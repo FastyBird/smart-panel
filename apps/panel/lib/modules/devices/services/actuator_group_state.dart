@@ -22,6 +22,16 @@ class ActuatorGroupState extends ChangeNotifier {
   int _generation = 0;
   bool _disposed = false;
   Timer? _refreshTimer;
+
+  /// Whether [configuration] was read since the connection was made.
+  bool _current = false;
+
+  /// Whether the group changed while a read was on its way.
+  bool _changedSince = false;
+
+  /// Whether the read on its way accepts a changed configuration.
+  bool _accepts = false;
+
   ActuatorGroupState({
     required this.channelId,
     this.socket,
@@ -35,15 +45,22 @@ class ActuatorGroupState extends ChangeNotifier {
     );
     socket?.addConnectionListener(_connection);
   }
+
+  /// Whether the group takes commands. A read on its way does not stop them:
+  /// the gateway tells of the group every second, and checks every command
+  /// against its own configuration.
   bool get commandable =>
       connected &&
-      !pending &&
+      _current &&
       !needsReload &&
       configuration != null &&
       error == null;
   void _connection(bool value) {
     connected = value;
     ++_generation;
+    _current = false;
+    _changedSince = false;
+    _accepts = false;
     pending = false;
     error = value ? null : 'disconnected';
     configuration = configuration?.copyWith(
@@ -61,7 +78,16 @@ class ActuatorGroupState extends ChangeNotifier {
         _refreshTimer != null) {
       return;
     }
-    ++_generation;
+    // Dropping the read on its way would starve a slow gateway's answers: it
+    // tells of the group more often than they take.
+    if (pending) {
+      _changedSince = true;
+      return;
+    }
+    _refreshSoon();
+  }
+
+  void _refreshSoon() {
     pending = true;
     notifyListeners();
     _refreshTimer = Timer(const Duration(milliseconds: 200), () {
@@ -73,6 +99,7 @@ class ActuatorGroupState extends ChangeNotifier {
   Future<void> refresh({bool explicit = false}) async {
     if (_disposed) return;
     final generation = ++_generation;
+    if (explicit) _accepts = true;
     pending = true;
     notifyListeners();
     try {
@@ -93,12 +120,16 @@ class ActuatorGroupState extends ChangeNotifier {
                   next.commonCapabilities.toString())) {
         needsReload = true;
       }
-      if (explicit) needsReload = false;
+      if (_accepts) needsReload = false;
+      _accepts = false;
+      _current = true;
       configuration = next;
       error = null;
     } catch (_) {
       if (!_disposed && generation == _generation) {
         error = 'unavailable';
+        // Nothing was accepted: a later read on its own must not count as it.
+        _accepts = false;
         configuration = configuration?.copyWith(
           reportedState: null,
           operations: null,
@@ -108,6 +139,10 @@ class ActuatorGroupState extends ChangeNotifier {
       if (!_disposed && generation == _generation) {
         pending = false;
         notifyListeners();
+        if (_changedSince && !_disposed && connected && _refreshTimer == null) {
+          _changedSince = false;
+          _refreshSoon();
+        }
       }
     }
   }

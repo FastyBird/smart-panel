@@ -1,116 +1,67 @@
 import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
-import 'package:fastybird_smart_panel/api/models/devices_module_permission_type.dart';
-import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
 import 'package:fastybird_smart_panel/modules/devices/utils/light_group_control.dart';
-import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-ChannelPropertyView property(
-  String id,
-  DevicesModulePropertyCategory category, {
-  List<DevicesModulePermissionType> permissions = const [
-    DevicesModulePermissionType.rw,
-  ],
-  double? step = 0.25,
-}) => ChannelPropertyView(
-  id: id,
-  type: 'virtual',
-  channel: 'light',
-  category: category,
-  permission: permissions,
-  dataType: DevicesModuleDataType.float,
-  format: NumberListFormatType([0.125, 1.125]),
-  step: step,
-  unit: 'native',
-);
+LightGroupNumericContract? contract({double? step = 0.25}) =>
+    LightGroupNumericContract.fromMetadata(
+      DevicesModuleDataType.float,
+      NumberListFormatType([0.125, 1.125]),
+      step,
+    );
 
 void main() {
   test(
     'snaps fractional native values onto an offset common grid without integer narrowing',
     () {
-      final contract = LightGroupNumericContract.fromProperty(
-        property('brightness', DevicesModulePropertyCategory.brightness),
-      )!;
-      expect(contract.target('0.6'), 0.625);
-      expect(contract.target('0.125'), 0.125);
-      expect(contract.target('1.125'), 1.125);
-      for (final invalid in ['0.124', '1.126', 'NaN', 'Infinity', '']) {
-        expect(contract.target(invalid), isNull);
+      final fractional = contract()!;
+      expect(fractional.target(0.6), 0.625);
+      expect(fractional.target(0.125), 0.125);
+      expect(fractional.target(1.125), 1.125);
+      for (final invalid in [0.124, 1.126, double.nan, double.infinity]) {
+        expect(fractional.target(invalid), isNull);
       }
     },
   );
-  test(
-    'refuses unsupported range/step and read-only metadata before transport',
-    () {
-      expect(
-        LightGroupNumericContract.fromProperty(
-          property('a', DevicesModulePropertyCategory.brightness, step: 0),
-        ),
-        isNull,
-      );
-      expect(
-        LightGroupNumericContract.fromProperty(
-          property(
-            'a',
-            DevicesModulePropertyCategory.brightness,
-            permissions: [DevicesModulePermissionType.ro],
-          ),
-        ),
-        isNull,
-      );
-    },
-  );
+  test('its decimals tell two settings apart', () {
+    LightGroupNumericContract of(
+      DevicesModuleDataType type,
+      List<num> range,
+      double? step,
+    ) => LightGroupNumericContract.fromMetadata(
+      type,
+      NumberListFormatType(range),
+      step,
+    )!;
+    const float = DevicesModuleDataType.float;
+
+    expect(of(DevicesModuleDataType.uchar, [0, 100], 1).decimals, 0);
+    expect(of(float, [0, 100], 1).decimals, 0);
+    expect(of(float, [0, 100], 0.5).decimals, 1);
+    // The grid starts at 0.125, so its values need all three.
+    expect(contract()!.decimals, 3);
+    expect(of(float, [0, 1], 0.000001).decimals, 6);
+    expect(of(float, [0, 100], null).decimals, 0);
+    expect(of(float, [0, 10], null).decimals, 1);
+    expect(of(float, [0, 1], null).decimals, 2);
+  });
+  test('a setting is not the one beside it', () {
+    final fractional = contract()!;
+    expect(fractional.isSame(0.625, 0.625), isTrue);
+    expect(fractional.isSame(0.6250001, 0.625), isTrue);
+    expect(fractional.isSame(0.375, 0.625), isFalse);
+    expect(contract(step: 0.000001)!.isSame(1.999999, 2), isFalse);
+    expect(contract(step: null)!.isSame(0.61, 0.6), isFalse);
+    expect(contract(step: null)!.isSame(0.6000000238, 0.6), isTrue);
+  });
+  test('refuses an unsupported step', () {
+    expect(contract(step: 0), isNull);
+  });
   test(
     'supports continuous native float contracts and refuses unrepresentable step precision',
     () {
-      final continuous = LightGroupNumericContract.fromProperty(
-        property(
-          'brightness',
-          DevicesModulePropertyCategory.brightness,
-          step: null,
-        ),
-      )!;
-      expect(continuous.target('0.6'), 0.6);
-      expect(
-        LightGroupNumericContract.fromProperty(
-          property(
-            'brightness',
-            DevicesModulePropertyCategory.brightness,
-            step: 0.0000001,
-          ),
-        ),
-        isNull,
-      );
-    },
-  );
-  test(
-    'requires a complete tuple and every explicit bounded finite native target',
-    () {
-      final tuple = [
-        property('red', DevicesModulePropertyCategory.colorRed),
-        property('green', DevicesModulePropertyCategory.colorGreen),
-        property('blue', DevicesModulePropertyCategory.colorBlue),
-      ];
-      final requested = {'red': '0.6', 'green': '0.125', 'blue': '1.125'};
-      List<dynamic>? targets(
-        List<ChannelPropertyView> props,
-        Map<String, String> values,
-      ) => lightGroupNumericTargets(
-        deviceId: 'group',
-        channelId: 'light',
-        properties: props,
-        requested: values,
-      );
-      expect(targets(tuple, requested)!.map((target) => target.value), [
-        0.625,
-        0.125,
-        1.125,
-      ]);
-      expect(targets(tuple.take(2).toList(), requested), isNull);
-      expect(targets(tuple, {...requested}..remove('blue')), isNull);
-      expect(targets(tuple, {...requested, 'blue': '2'}), isNull);
-      expect(targets(tuple, {...requested, 'green': 'NaN'}), isNull);
+      expect(contract(step: null)!.target(0.6), 0.6);
+      expect(contract(step: 0.0000001), isNull);
     },
   );
 }

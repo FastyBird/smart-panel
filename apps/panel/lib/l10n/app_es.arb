@@ -1140,9 +1140,8 @@
   "intent_error_toggle_device_error": "Error durante la conmutación del dispositivo",
   "settings_display_screen_lock_never": "Nunca",
   "virtual_measurement_quality": "Calidad: {quality}",
-  "virtual_measurement_members": "Miembros del agregado",
-  "virtual_measurement_conversion": "Entrada del convertidor",
-  "virtual_measurement_retry": "Reintentar diagnóstico",
+  "virtual_measurement_members": "Fuentes",
+  "virtual_measurement_conversion": "Fuente",
   "@virtual_measurement_quality": {
     "placeholders": {
       "quality": {
@@ -1187,29 +1186,10 @@
   "virtual_measurement_state_outlier": "Valor atípico excluido",
   "virtual_measurement_state_insufficient_comparison_cohort": "Fuentes insuficientes para comparar",
   "virtual_measurement_state_unknown_members": "Los miembros desconocidos impiden un resultado",
-  "virtual_measurement_grid": "Paso de salida: {step} {unit} (más cercano, empates hacia +∞)",
-  "@virtual_measurement_grid": {
-    "placeholders": {
-      "step": {
-        "type": "String"
-      },
-      "unit": {
-        "type": "String"
-      }
-    }
-  },
-  "virtual_measurement_weight": "Peso relativo: {weight}",
+  "virtual_measurement_weight": "Peso {weight}",
   "@virtual_measurement_weight": {
     "placeholders": {
       "weight": {
-        "type": "String"
-      }
-    }
-  },
-  "virtual_measurement_age": "Edad de la muestra: {age} s",
-  "@virtual_measurement_age": {
-    "placeholders": {
-      "age": {
         "type": "String"
       }
     }
@@ -1218,7 +1198,6 @@
   "virtual_measurement_false": "No detectado",
   "groupActualFeedback": "Información física recibida",
   "groupReload": "Recargar / reconectar",
-  "groupRepair": "La configuración o las capacidades cambiaron. Recargue y repare los miembros en Admin.",
   "groupUncertain": "Resultado del comando incierto. Recargue la información real antes de otro intento.",
   "groupUnknown": "Desconocido",
   "groupMixed": "Mixto",
@@ -1228,16 +1207,9 @@
   "groupOpen": "Abrir",
   "groupClose": "Cerrar",
   "groupStop": "Detener",
-  "groupSelectValue": "Seleccionar valor nativo",
-  "groupApply": "Aplicar",
-  "groupApplyTogether": "Aplicar juntos",
-  "groupConfigured": "Metadatos de configuración",
-  "groupMissing": "Falta un miembro; reparar en Admin",
   "groupReadinessUnavailable": "Disponibilidad del comando desconocida",
   "groupCoverMeaning": "ABRIR/CERRAR confirma el inicio del movimiento o un extremo alcanzado, no todo el recorrido. STOP requiere información de parada cualificada.",
-  "groupContributors": "{count}/{total} miembros contribuyentes",
   "groupCommandOutcome": "Comando de grupo: {status}",
-  "groupStep": "Paso {value}",
   "groupPending": "Pendiente",
   "groupConfirmed": "Confirmado",
   "groupPartial": "Parcial",
@@ -1253,35 +1225,12 @@
   "groupFieldTilt": "Inclinación",
   "groupFieldType": "Tipo",
   "groupFieldStatus": "Estado",
-  "groupFieldObstruction": "Obstrucción",
   "groupFieldInUse": "En uso",
   "groupFieldBrightness": "Brillo",
-  "groupFieldColorTemperature": "Temperatura de color",
-  "groupFieldColorRed": "Rojo",
-  "groupFieldColorGreen": "Verde",
-  "groupFieldColorBlue": "Azul",
-  "groupFieldHue": "Tono",
   "groupFieldSaturation": "Saturación",
-  "@groupContributors": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "@groupCommandOutcome": {
     "placeholders": {
       "status": {
-        "type": "String"
-      }
-    }
-  },
-  "@groupStep": {
-    "placeholders": {
-      "value": {
         "type": "String"
       }
     }
@@ -1315,9 +1264,7 @@
   "space_activity_unavailable": "No se pudieron cargar los modos. Actualice para continuar.",
   "space_activity_outcome_notice": "Son resultados de órdenes. El estado del dispositivo puede variar. Manual borra la selección sin restaurar los ajustes anteriores.",
   "dewPointTitle": "Punto de rocío",
-  "dewPointDryBulb": "Temperatura de bulbo seco (°C)",
-  "dewPointHumidity": "Humedad relativa (%)",
-  "dewPointBoundary": "El punto de rocío es una magnitud distinta. Requiere ambas entradas recientes; no es temperatura ambiente ni del suelo.",
+  "dewPointBoundary": "Se necesitan ambas lecturas. No es la temperatura de la habitación ni del suelo.",
   "space_schedule_title": "Horario",
   "space_schedule_loading": "Cargando horario…",
   "space_schedule_clock_uncertain": "La hora cambió; los activadores automáticos están en pausa.",
@@ -1751,5 +1698,38 @@
   "sensor_label_air_quality": "Calidad del aire",
   "input_age_minutes": "{count} min",
   "input_age_hours": "{count} h",
-  "input_age_days": "{count} d"
+  "input_age_days": "{count} d",
+  "group_refresh": "Actualizar",
+  "group_members": "Miembros",
+  "group_options": "Opciones",
+  "group_count": "Grupo de {count}",
+  "group_line_on": "Grupo de {count} · encendido",
+  "group_line_off": "Grupo de {count} · apagado",
+  "group_line_some_on": "Grupo · {count} de {total} encendidos",
+  "group_line_reporting": "Grupo · {count} de {total} informan",
+  "group_value_for_all": "{value} para todos",
+  "group_average": "Promedio de las luces encendidas",
+  "group_turn_on": "Encender",
+  "group_turn_off": "Apagar",
+  "group_lights_no_answer": "{count, plural, =1{1 luz no respondió} other{{count} luces no respondieron}}",
+  "group_devices_no_answer": "{count, plural, =1{1 dispositivo no respondió} other{{count} dispositivos no respondieron}}",
+  "group_not_completed": "{count} de {total} sin completar",
+  "group_moving": "En movimiento",
+  "group_member_removed": "Dispositivo eliminado",
+  "group_member_unknown": "Dispositivo desconocido",
+  "group_reason_missing": "El dispositivo ya no existe",
+  "group_reason_power_unknown": "No indica si está encendido",
+  "group_reason_no_report": "Sin informes recientes",
+  "group_reason_incompatible": "No encaja en el grupo",
+  "group_reason_not_calibrated": "Sin calibrar",
+  "group_reason_repair": "Hay que repararlo en el administrador",
+  "group_commands_some_off": "Algunos comandos no están disponibles",
+  "group_commands_off": "Los comandos no están disponibles",
+  "group_changed_note": "El grupo ha cambiado. Actualiza para ver cómo está ahora.",
+  "group_load_failed": "No se pudo cargar el grupo",
+  "group_yes": "Sí",
+  "group_no": "No",
+  "virtual_measurement_quality_label": "Calidad",
+  "virtual_measurement_result": "Resultado",
+  "virtual_measurement_rounded": "Redondeado a"
 }

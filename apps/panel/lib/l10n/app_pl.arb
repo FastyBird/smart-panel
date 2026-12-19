@@ -1140,9 +1140,8 @@
   "intent_error_toggle_device_error": "Błąd podczas przełączania urządzenia",
   "settings_display_screen_lock_never": "Nigdy",
   "virtual_measurement_quality": "Jakość: {quality}",
-  "virtual_measurement_members": "Członkowie agregacji",
-  "virtual_measurement_conversion": "Wejście konwertera",
-  "virtual_measurement_retry": "Ponów diagnostykę",
+  "virtual_measurement_members": "Źródła",
+  "virtual_measurement_conversion": "Źródło",
   "@virtual_measurement_quality": {
     "placeholders": {
       "quality": {
@@ -1187,29 +1186,10 @@
   "virtual_measurement_state_outlier": "Wartość odstająca wykluczona",
   "virtual_measurement_state_insufficient_comparison_cohort": "Za mało źródeł do porównania",
   "virtual_measurement_state_unknown_members": "Nieznani członkowie uniemożliwiają wynik",
-  "virtual_measurement_grid": "Krok wyjściowy: {step} {unit} (najbliższy, remisy do +∞)",
-  "@virtual_measurement_grid": {
-    "placeholders": {
-      "step": {
-        "type": "String"
-      },
-      "unit": {
-        "type": "String"
-      }
-    }
-  },
-  "virtual_measurement_weight": "Waga względna: {weight}",
+  "virtual_measurement_weight": "Waga {weight}",
   "@virtual_measurement_weight": {
     "placeholders": {
       "weight": {
-        "type": "String"
-      }
-    }
-  },
-  "virtual_measurement_age": "Wiek próbki: {age} s",
-  "@virtual_measurement_age": {
-    "placeholders": {
-      "age": {
         "type": "String"
       }
     }
@@ -1218,7 +1198,6 @@
   "virtual_measurement_false": "Nie wykryto",
   "groupActualFeedback": "Zgłoszony stan fizyczny",
   "groupReload": "Wczytaj / połącz ponownie",
-  "groupRepair": "Konfiguracja lub możliwości uległy zmianie. Wczytaj ponownie i napraw członkostwo w Adminie.",
   "groupUncertain": "Wynik polecenia niepewny. Przed kolejną próbą wczytaj rzeczywisty stan.",
   "groupUnknown": "Nieznany",
   "groupMixed": "Mieszany",
@@ -1228,16 +1207,9 @@
   "groupOpen": "Otwórz",
   "groupClose": "Zamknij",
   "groupStop": "Zatrzymaj",
-  "groupSelectValue": "Wybierz wartość natywną",
-  "groupApply": "Zastosuj",
-  "groupApplyTogether": "Zastosuj razem",
-  "groupConfigured": "Metadane konfiguracji",
-  "groupMissing": "Brak członka; napraw w Adminie",
   "groupReadinessUnavailable": "Gotowość polecenia niedostępna",
   "groupCoverMeaning": "OTWÓRZ/ZAMKNIJ potwierdza rozpoczęcie ruchu lub osiągnięty koniec, nie cały przejazd. STOP wymaga kwalifikowanego potwierdzenia zatrzymania.",
-  "groupContributors": "{count}/{total} uczestniczących członków",
   "groupCommandOutcome": "Polecenie grupy: {status}",
-  "groupStep": "Krok {value}",
   "groupPending": "Oczekiwanie",
   "groupConfirmed": "Potwierdzone",
   "groupPartial": "Częściowe",
@@ -1253,35 +1225,12 @@
   "groupFieldTilt": "Nachylenie",
   "groupFieldType": "Typ",
   "groupFieldStatus": "Stan",
-  "groupFieldObstruction": "Przeszkoda",
   "groupFieldInUse": "W użyciu",
   "groupFieldBrightness": "Jasność",
-  "groupFieldColorTemperature": "Temperatura barwowa",
-  "groupFieldColorRed": "Czerwony",
-  "groupFieldColorGreen": "Zielony",
-  "groupFieldColorBlue": "Niebieski",
-  "groupFieldHue": "Odcień",
   "groupFieldSaturation": "Nasycenie",
-  "@groupContributors": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "@groupCommandOutcome": {
     "placeholders": {
       "status": {
-        "type": "String"
-      }
-    }
-  },
-  "@groupStep": {
-    "placeholders": {
-      "value": {
         "type": "String"
       }
     }
@@ -1315,9 +1264,7 @@
   "space_activity_unavailable": "Nie udało się wczytać trybów. Odśwież, aby kontynuować.",
   "space_activity_outcome_notice": "To wyniki poleceń. Stan urządzeń może się różnić. Sterowanie ręczne usuwa wybór bez przywracania poprzednich ustawień.",
   "dewPointTitle": "Punkt rosy",
-  "dewPointDryBulb": "Temperatura suchego termometru (°C)",
-  "dewPointHumidity": "Wilgotność względna (%)",
-  "dewPointBoundary": "Punkt rosy to odrębna wielkość. Wymaga obu świeżych wejść; nie jest temperaturą pomieszczenia ani podłogi.",
+  "dewPointBoundary": "Potrzebne są oba odczyty. To nie jest temperatura pokoju ani podłogi.",
   "space_schedule_title": "Harmonogram",
   "space_schedule_loading": "Wczytywanie harmonogramu…",
   "space_schedule_clock_uncertain": "Czas został zmieniony; automatyczne wyzwalanie jest wstrzymane.",
@@ -1751,5 +1698,38 @@
   "sensor_label_air_quality": "Jakość powietrza",
   "input_age_minutes": "{count} min",
   "input_age_hours": "{count} godz.",
-  "input_age_days": "{count} d"
+  "input_age_days": "{count} d",
+  "group_refresh": "Odśwież",
+  "group_members": "Członkowie",
+  "group_options": "Opcje",
+  "group_count": "Grupa · {count, plural, =1{1 urządzenie} few{{count} urządzenia} other{{count} urządzeń}}",
+  "group_line_on": "Grupa · {count, plural, =1{1 urządzenie} few{{count} urządzenia} other{{count} urządzeń}} · wł.",
+  "group_line_off": "Grupa · {count, plural, =1{1 urządzenie} few{{count} urządzenia} other{{count} urządzeń}} · wył.",
+  "group_line_some_on": "Grupa · włączone {count} z {total}",
+  "group_line_reporting": "Grupa · zgłasza się {count} z {total}",
+  "group_value_for_all": "{value} dla wszystkich",
+  "group_average": "Średnia włączonych świateł",
+  "group_turn_on": "Włącz",
+  "group_turn_off": "Wyłącz",
+  "group_lights_no_answer": "{count, plural, =1{1 światło nie odpowiedziało} few{{count} światła nie odpowiedziały} other{{count} świateł nie odpowiedziało}}",
+  "group_devices_no_answer": "{count, plural, =1{1 urządzenie nie odpowiedziało} few{{count} urządzenia nie odpowiedziały} other{{count} urządzeń nie odpowiedziało}}",
+  "group_not_completed": "nie ukończono {count} z {total}",
+  "group_moving": "W ruchu",
+  "group_member_removed": "Usunięte urządzenie",
+  "group_member_unknown": "Nieznane urządzenie",
+  "group_reason_missing": "Urządzenie już nie istnieje",
+  "group_reason_power_unknown": "Nie podaje, czy jest włączone",
+  "group_reason_no_report": "Brak nowych danych",
+  "group_reason_incompatible": "Nie pasuje do grupy",
+  "group_reason_not_calibrated": "Nieskalibrowane",
+  "group_reason_repair": "Wymaga naprawy w panelu administracyjnym",
+  "group_commands_some_off": "Niektóre polecenia są niedostępne",
+  "group_commands_off": "Polecenia są niedostępne",
+  "group_changed_note": "Grupa została zmieniona. Odśwież, aby zobaczyć jej obecny stan.",
+  "group_load_failed": "Nie udało się wczytać grupy",
+  "group_yes": "Tak",
+  "group_no": "Nie",
+  "virtual_measurement_quality_label": "Jakość",
+  "virtual_measurement_result": "Wynik",
+  "virtual_measurement_rounded": "Zaokrąglone do"
 }

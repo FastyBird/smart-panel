@@ -1,13 +1,27 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/utils/datetime.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
+import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
+import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_number_format.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_detail_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
-import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
-import 'package:flutter/material.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
 
 /// Explains a producer status or reason while retaining any member identity.
 String measurementDiagnosticLabel(AppLocalizations l, String value) {
@@ -269,96 +283,282 @@ class _VirtualMeasurementDiagnosticsState
     super.dispose();
   }
 
-  String _sourceLabel(MeasurementInputDiagnostic input) {
-    if (!locator.isRegistered<DevicesService>()) return input.identity;
-    final service = locator<DevicesService>();
-    final property = input.sourceId == null
-        ? null
-        : service.getChannelProperty(input.sourceId!);
-    final channel = property == null
-        ? null
-        : service.getChannel(property.channel);
-    final device = channel == null ? null : service.getDevice(channel.device);
-    return device == null
-        ? input.identity
-        : '${device.name} / ${channel!.name} / ${input.identity}';
+  /// The device the input comes from, with its channel and what it measures
+  /// there as far as they tell the inputs apart.
+  List<String> _sourceNames(AppLocalizations l) {
+    final inputs = _data?.inputs ?? const <MeasurementInputDiagnostic>[];
+    final service = locator.isRegistered<DevicesService>()
+        ? locator<DevicesService>()
+        : null;
+    final sources = <({List<String> name, String identity})>[];
+    for (final input in inputs) {
+      final property = input.sourceId == null
+          ? null
+          : service?.getChannelProperty(input.sourceId!);
+      final channel = property == null
+          ? null
+          : service?.getChannel(property.channel);
+      final device = channel == null
+          ? null
+          : service?.getDevice(channel.device);
+      sources.add((
+        // The gateway drops the property of a source that is gone; one it
+        // still names is only not known here.
+        name: device == null
+            ? [
+                input.sourceId == null
+                    ? l.group_member_removed
+                    : l.group_member_unknown,
+              ]
+            : [device.name, channel!.name, property!.name],
+        identity: input.identity,
+      ));
+    }
+
+    return DeviceStateRows.distinctNames(sources);
   }
 
+  /// What the input reads now, as the sensor pages write it.
   String _inputValue(AppLocalizations l, MeasurementInputDiagnostic input) {
     final value = input.valueAt(DateTime.now());
     if (value is bool) {
       return value ? l.virtual_measurement_true : l.virtual_measurement_false;
     }
-    return value?.toString() ?? '—';
+    if (value is! num) return DeviceStateRows.unknown;
+
+    final service = locator.isRegistered<DevicesService>()
+        ? locator<DevicesService>()
+        : null;
+    final property = input.sourceId == null
+        ? null
+        : service?.getChannelProperty(input.sourceId!);
+    final channel = property == null
+        ? null
+        : service?.getChannel(property.channel);
+    if (channel != null) {
+      return SensorNumberFormat.of(
+        channel.category,
+        units: DisplayUnits.fromLocator(),
+        unit: input.unit,
+        property: property,
+      ).text(value.toDouble());
+    }
+
+    return input.unit == _celsius
+        ? _measure(
+            UnitConverter.convertTemperature(value.toDouble(), _temperature),
+            UnitConverter.temperatureSymbol(_temperature),
+          )
+        : _measure(value, input.unit);
+  }
+
+  /// The unit the gateway keeps temperatures in.
+  static const String _celsius = '°C';
+
+  /// The unit this display shows temperatures in.
+  static TemperatureUnit get _temperature =>
+      DisplayUnits.fromLocator().temperature;
+
+  /// The [step] the result is rounded to, in the unit the result is shown in.
+  String _stepText(num step) {
+    // The result's own unit: its first source can be gone.
+    final unit = widget.property.unit ?? _data?.unit;
+
+    return unit == _celsius
+        ? _withUnit(
+            UnitConverter.convertTemperatureDifference(
+              step.toDouble(),
+              _temperature,
+            ),
+            _exact,
+            UnitConverter.temperatureSymbol(_temperature),
+          )
+        : _withUnit(step, _exact, unit);
+  }
+
+  /// A number no device says how to write: three decimals, or for a small one
+  /// as many as keep its first six digits.
+  static String _measure(num value, String? unit) {
+    const digits = 6, least = 3;
+    final first = value == 0 ? 0 : (math.log(value.abs()) / math.ln10).floor();
+
+    return _withUnit(
+      value,
+      first >= 0 ? least : (digits - 1 - first).clamp(least, _exact),
+      unit,
+    );
+  }
+
+  /// The decimals that keep every digit someone configured.
+  static const int _exact = 12;
+
+  static String _withUnit(num value, int decimals, String? unit) {
+    final number = DeviceStateRows.number(value, decimals);
+
+    return unit == null || unit.isEmpty ? number : '$number $unit';
+  }
+
+  String _inputTitle(
+    AppLocalizations l,
+    MeasurementInputDiagnostic input,
+    String source,
+  ) => switch (input.role) {
+    'dry_bulb' => l.sensor_label_temperature,
+    'relative_humidity' => l.sensor_label_humidity,
+    _ => source,
+  };
+
+  Widget _row({
+    Key? key,
+    required String title,
+    String? value,
+    String? subtitle,
+    bool warning = false,
+  }) {
+    final theme = Theme.of(context);
+
+    return AppListRow(
+      key: key,
+      title: title,
+      subtitle: (subtitle ?? '').isEmpty ? null : subtitle,
+      icon: warning ? MdiIcons.alert : null,
+      warning: warning,
+      trailingTakesFreeWidth: true,
+      trailing: value == null
+          ? null
+          : Padding(
+              padding: EdgeInsetsDirectional.only(end: AppSpacings.pMd),
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppFontSize.small,
+                  fontWeight: FontWeight.w500,
+                  color: warning
+                      ? theme.status(AppStatus.warning).text
+                      : theme.neutrals.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _inputRow(
+    AppLocalizations l,
+    MeasurementInputDiagnostic input,
+    String source,
+  ) {
+    final title = _inputTitle(l, input, source);
+    final exclusion = input.exclusion;
+    final sampledAt = input.sampledAt;
+    final weight = input.weight;
+
+    return _row(
+      key: ValueKey('measurement-input-${input.identity}'),
+      title: title,
+      value: _inputValue(l, input),
+      subtitle: outcomeLine([
+        if (exclusion != null) measurementDiagnosticLabel(l, exclusion),
+        if (title != source) source,
+        if (weight != null)
+          l.virtual_measurement_weight(DeviceStateRows.number(weight, _exact)),
+        if (sampledAt != null) DatetimeUtils.formatTimeAgo(sampledAt, l),
+      ]),
+      warning: exclusion != null,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
+    final now = DateTime.now();
+    final data = _data;
     final producer = widget.property.valueState?.producer;
-    final current = producer?.isCurrentAt(DateTime.now()) == true;
-    final quality = current
-        ? producer!.quality.name
-        : PropertyProducerQuality.unavailable.name;
-    final reasons = [
+    final quality = producer?.isCurrentAt(now) == true
+        ? producer!.quality
+        : PropertyProducerQuality.unavailable;
+    final reasons = {
       ...?producer?.reasons,
-      if (producer?.expiresAt != null &&
-          !producer!.expiresAt!.isAfter(DateTime.now()))
-        'stale',
-    ];
+      if (producer?.expiresAt?.isAfter(now) == false) 'stale',
+    };
+    final label = measurementDiagnosticLabel(l, quality.name);
+    final step = data?.outputStep;
+    final sources = _sourceNames(l);
+    // What the value's own reasons do not say already.
+    final errors = {...?data?.errors}.difference(reasons);
+
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacings.pMd,
       children: [
-        Text(
-          l.virtual_measurement_quality(measurementDiagnosticLabel(l, quality)),
-          key: const ValueKey('measurement-quality'),
+        DeviceSideSections(
+          sections: [
+            DeviceSideSection(
+              label: data?.dewPoint == true
+                  ? l.dewPointTitle
+                  : l.virtual_measurement_result,
+              rows: [
+                _row(
+                  key: const ValueKey('measurement-quality'),
+                  title: l.virtual_measurement_quality_label,
+                  value: label,
+                  subtitle: reasons
+                      .map((r) => measurementDiagnosticLabel(l, r))
+                      .toSet()
+                      .where((text) => text != label)
+                      .join(', '),
+                  warning: quality != PropertyProducerQuality.good,
+                ),
+                if (step != null)
+                  _row(
+                    key: const ValueKey('measurement-step'),
+                    title: l.virtual_measurement_rounded,
+                    value: _stepText(step),
+                  ),
+                for (final error in errors)
+                  _row(
+                    title: measurementDiagnosticLabel(l, error),
+                    warning: true,
+                  ),
+              ],
+            ),
+            if (data != null && data.inputs.isNotEmpty)
+              DeviceSideSection(
+                label: data.transform
+                    ? l.virtual_measurement_conversion
+                    : l.virtual_measurement_members,
+                rows: [
+                  for (final (index, input) in data.inputs.indexed)
+                    _inputRow(l, input, sources[index]),
+                ],
+              ),
+          ],
         ),
-        if (reasons.isNotEmpty)
+        if (data?.dewPoint == true)
           Text(
-            reasons
-                .map((reason) => measurementDiagnosticLabel(l, reason))
-                .join(', '),
+            l.dewPointBoundary,
+            style: TextStyle(
+              color: Theme.of(context).neutrals.textSecondary,
+              fontSize: AppFontSize.extraSmall,
+            ),
           ),
         if (_failed)
-          TextButton(
-            onPressed: _refresh,
-            child: Text(l.virtual_measurement_retry),
+          StateTemplate(
+            key: const ValueKey('measurement-error'),
+            state: AppScreenState.error,
+            title: l.domain_data_load_failed(l.thermostat_details),
+            onAction: _refresh,
+          )
+        else if (data == null)
+          SkeletonBlock(
+            key: const ValueKey('measurement-loading'),
+            height: AppSpacings.scale(
+              AppListRowMetrics.heightFor(locator<ScreenService>().sizeClass),
+            ),
           ),
-        if (_data != null) ...[
-          if (_data!.outputStep != null)
-            Text(
-              l.virtual_measurement_grid(
-                '${_data!.outputStep}',
-                _data!.unit ?? '',
-              ),
-            ),
-          if (_data!.dewPoint) Text(l.dewPointBoundary),
-          Text(
-            _data!.dewPoint
-                ? l.dewPointTitle
-                : _data!.transform
-                ? l.virtual_measurement_conversion
-                : l.virtual_measurement_members,
-          ),
-          for (final input in _data!.inputs)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Text(
-                '${input.role == 'dry_bulb'
-                    ? '${l.dewPointDryBulb} · '
-                    : input.role == 'relative_humidity'
-                    ? '${l.dewPointHumidity} · '
-                    : ''}${_sourceLabel(input)}: ${_inputValue(l, input)} ${input.unit ?? ''}${input.exclusion == null ? '' : ' · ${measurementDiagnosticLabel(l, input.exclusion!)}'}${input.weight == null ? '' : ' · ${l.virtual_measurement_weight('${input.weight}')}'} · ${l.virtual_measurement_age(input.sampledAt == null ? '—' : '${DateTime.now().difference(input.sampledAt!).inSeconds}')}',
-              ),
-            ),
-          if (_data!.errors.isNotEmpty)
-            Text(
-              _data!.errors
-                  .map((error) => measurementDiagnosticLabel(l, error))
-                  .join(', '),
-            ),
-        ],
       ],
     );
   }

@@ -1191,9 +1191,8 @@
   "intent_error_toggle_device_error": "Chyba při přepínání zařízení",
   "settings_display_screen_lock_never": "Nikdy",
   "virtual_measurement_quality": "Kvalita: {quality}",
-  "virtual_measurement_members": "Vstupy agregace",
-  "virtual_measurement_conversion": "Vstup převodníku",
-  "virtual_measurement_retry": "Opakovat diagnostiku",
+  "virtual_measurement_members": "Zdroje",
+  "virtual_measurement_conversion": "Zdroj",
   "@virtual_measurement_quality": {
     "placeholders": {
       "quality": {
@@ -1238,29 +1237,10 @@
   "virtual_measurement_state_outlier": "Odlehlá hodnota vyloučena",
   "virtual_measurement_state_insufficient_comparison_cohort": "Nedostatek zdrojů pro porovnání",
   "virtual_measurement_state_unknown_members": "Neznámí členové brání výsledku",
-  "virtual_measurement_grid": "Krok výstupu: {step} {unit} (nejbližší, shoda směrem k +∞)",
-  "@virtual_measurement_grid": {
-    "placeholders": {
-      "step": {
-        "type": "String"
-      },
-      "unit": {
-        "type": "String"
-      }
-    }
-  },
-  "virtual_measurement_weight": "Relativní váha: {weight}",
+  "virtual_measurement_weight": "Váha {weight}",
   "@virtual_measurement_weight": {
     "placeholders": {
       "weight": {
-        "type": "String"
-      }
-    }
-  },
-  "virtual_measurement_age": "Stáří vzorku: {age} s",
-  "@virtual_measurement_age": {
-    "placeholders": {
-      "age": {
         "type": "String"
       }
     }
@@ -1269,7 +1249,6 @@
   "virtual_measurement_false": "Nedetekováno",
   "groupActualFeedback": "Nahlášená fyzická zpětná vazba",
   "groupReload": "Znovu načíst / připojit",
-  "groupRepair": "Konfigurace nebo schopnosti se změnily. Znovu načtěte a opravte členství v Adminu.",
   "groupUncertain": "Výsledek příkazu není jistý. Před dalším pokusem načtěte skutečnou zpětnou vazbu.",
   "groupUnknown": "Neznámé",
   "groupMixed": "Smíšené",
@@ -1279,16 +1258,9 @@
   "groupOpen": "Otevřít",
   "groupClose": "Zavřít",
   "groupStop": "Zastavit",
-  "groupSelectValue": "Vyberte nativní hodnotu",
-  "groupApply": "Použít",
-  "groupApplyTogether": "Použít společně",
-  "groupConfigured": "Konfigurační metadata",
-  "groupMissing": "Chybějící člen; opravte v Adminu",
   "groupReadinessUnavailable": "Připravenost příkazu není dostupná",
   "groupCoverMeaning": "OTEVŘÍT/ZAVŘÍT potvrzuje zahájení pohybu nebo již dosaženou krajní polohu, nikoli celý pohyb. STOP vyžaduje ověřené zastavení.",
-  "groupContributors": "{count}/{total} přispívajících členů",
   "groupCommandOutcome": "Příkaz skupiny: {status}",
-  "groupStep": "Krok {value}",
   "groupPending": "Čeká se",
   "groupConfirmed": "Potvrzeno",
   "groupPartial": "Částečně",
@@ -1304,35 +1276,12 @@
   "groupFieldTilt": "Náklon",
   "groupFieldType": "Typ",
   "groupFieldStatus": "Stav",
-  "groupFieldObstruction": "Překážka",
   "groupFieldInUse": "Používá se",
   "groupFieldBrightness": "Jas",
-  "groupFieldColorTemperature": "Teplota barvy",
-  "groupFieldColorRed": "Červená",
-  "groupFieldColorGreen": "Zelená",
-  "groupFieldColorBlue": "Modrá",
-  "groupFieldHue": "Odstín",
   "groupFieldSaturation": "Sytost",
-  "@groupContributors": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "@groupCommandOutcome": {
     "placeholders": {
       "status": {
-        "type": "String"
-      }
-    }
-  },
-  "@groupStep": {
-    "placeholders": {
-      "value": {
         "type": "String"
       }
     }
@@ -1366,9 +1315,7 @@
   "space_activity_unavailable": "Režimy se nepodařilo načíst. Pro pokračování obnovte data.",
   "space_activity_outcome_notice": "Jde o výsledky příkazů. Stav zařízení se může lišit. Ruční ovládání zruší výběr bez obnovení předchozího nastavení.",
   "dewPointTitle": "Rosný bod",
-  "dewPointDryBulb": "Teplota suchého teploměru (°C)",
-  "dewPointHumidity": "Relativní vlhkost (%)",
-  "dewPointBoundary": "Rosný bod je samostatná veličina. Vyžaduje oba čerstvé vstupy; není teplotou prostoru ani podlahy.",
+  "dewPointBoundary": "Jsou potřeba oba údaje. Není to teplota místnosti ani podlahy.",
   "space_schedule_title": "Časový plán",
   "space_schedule_loading": "Načítání plánu…",
   "space_schedule_clock_uncertain": "Čas se změnil; automatické spouštění je pozastaveno.",
@@ -1802,5 +1749,38 @@
   "sensor_label_air_quality": "Kvalita vzduchu",
   "input_age_minutes": "{count} min",
   "input_age_hours": "{count} h",
-  "input_age_days": "{count} d"
+  "input_age_days": "{count} d",
+  "group_refresh": "Obnovit",
+  "group_members": "Členové",
+  "group_options": "Možnosti",
+  "group_count": "Skupina · {count} zařízení",
+  "group_line_on": "Skupina · {count} zařízení · zapnuto",
+  "group_line_off": "Skupina · {count} zařízení · vypnuto",
+  "group_line_some_on": "Skupina · zapnuto {count} z {total}",
+  "group_line_reporting": "Skupina · hlásí {count} z {total}",
+  "group_value_for_all": "{value} pro všechny",
+  "group_average": "Průměr zapnutých světel",
+  "group_turn_on": "Zapnout",
+  "group_turn_off": "Vypnout",
+  "group_lights_no_answer": "{count, plural, =1{1 světlo neodpovědělo} few{{count} světla neodpověděla} other{{count} světel neodpovědělo}}",
+  "group_devices_no_answer": "{count, plural, =1{1 zařízení neodpovědělo} few{{count} zařízení neodpověděla} other{{count} zařízení neodpovědělo}}",
+  "group_not_completed": "nedokončeno {count} z {total}",
+  "group_moving": "V pohybu",
+  "group_member_removed": "Odebrané zařízení",
+  "group_member_unknown": "Neznámé zařízení",
+  "group_reason_missing": "Zařízení už neexistuje",
+  "group_reason_power_unknown": "Nehlásí, zda je zapnuté",
+  "group_reason_no_report": "Žádné nedávné hlášení",
+  "group_reason_incompatible": "Neodpovídá skupině",
+  "group_reason_not_calibrated": "Není zkalibrováno",
+  "group_reason_repair": "Je třeba opravit v administraci",
+  "group_commands_some_off": "Některé příkazy nejsou dostupné",
+  "group_commands_off": "Příkazy nejsou dostupné",
+  "group_changed_note": "Skupina byla změněna. Obnovte ji, abyste viděli aktuální stav.",
+  "group_load_failed": "Skupinu se nepodařilo načíst",
+  "group_yes": "Ano",
+  "group_no": "Ne",
+  "virtual_measurement_quality_label": "Kvalita",
+  "virtual_measurement_result": "Výsledek",
+  "virtual_measurement_rounded": "Zaokrouhleno na"
 }

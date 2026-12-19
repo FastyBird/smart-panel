@@ -72,6 +72,37 @@ class DeviceStateRows {
     return '$kind ${same.indexWhere((c) => c.id == channel.id) + 1}';
   }
 
+  /// The start of a gateway [identity], enough to tell two nameless sources
+  /// apart.
+  static String shortIdentity(String identity) =>
+      identity.length > 8 ? identity.substring(0, 8) : identity;
+
+  /// One line per source: as many parts of its name as tell it from the
+  /// others, and the start of its identity where the whole name does not.
+  static List<String> distinctNames(
+    List<({List<String> name, String identity})> sources,
+  ) {
+    final parts = [
+      for (final source in sources)
+        [...source.name, shortIdentity(source.identity), source.identity],
+    ];
+    String line(int index, int count) =>
+        outcomeLine(parts[index].take(count).toList());
+
+    return [
+      for (var i = 0; i < parts.length; i++)
+        line(
+          i,
+          Iterable<int>.generate(parts[i].length, (n) => n + 1).firstWhere(
+            (count) => Iterable<int>.generate(parts.length).every(
+              (other) => other == i || line(other, count) != line(i, count),
+            ),
+            orElse: () => parts[i].length,
+          ),
+        ),
+    ];
+  }
+
   /// [value] with at most [decimals] decimals, and no more than it needs.
   static String number(num value, int decimals) {
     var places = decimals;

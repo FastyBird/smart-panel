@@ -4403,9 +4403,8 @@
     "description": "Screen lock duration option for never"
   },
   "virtual_measurement_quality": "Quality: {quality}",
-  "virtual_measurement_members": "Aggregate members",
-  "virtual_measurement_conversion": "Converter input",
-  "virtual_measurement_retry": "Retry diagnostics",
+  "virtual_measurement_members": "Sources",
+  "virtual_measurement_conversion": "Source",
   "@virtual_measurement_quality": {
     "placeholders": {
       "quality": {
@@ -4450,29 +4449,10 @@
   "virtual_measurement_state_outlier": "Outlier excluded",
   "virtual_measurement_state_insufficient_comparison_cohort": "Not enough sources for comparison",
   "virtual_measurement_state_unknown_members": "Unknown members prevent a result",
-  "virtual_measurement_grid": "Output step: {step} {unit} (nearest, ties toward +∞)",
-  "@virtual_measurement_grid": {
-    "placeholders": {
-      "step": {
-        "type": "String"
-      },
-      "unit": {
-        "type": "String"
-      }
-    }
-  },
-  "virtual_measurement_weight": "Relative weight: {weight}",
+  "virtual_measurement_weight": "Weight {weight}",
   "@virtual_measurement_weight": {
     "placeholders": {
       "weight": {
-        "type": "String"
-      }
-    }
-  },
-  "virtual_measurement_age": "Sample age: {age} s",
-  "@virtual_measurement_age": {
-    "placeholders": {
-      "age": {
         "type": "String"
       }
     }
@@ -4481,7 +4461,6 @@
   "virtual_measurement_false": "Not detected",
   "groupActualFeedback": "Reported physical feedback",
   "groupReload": "Reload / reconnect",
-  "groupRepair": "Configuration or capabilities changed. Reload and repair membership in Admin.",
   "groupUncertain": "Command result uncertain. Reload actual feedback before another attempt.",
   "groupUnknown": "Unknown",
   "groupMixed": "Mixed",
@@ -4491,16 +4470,9 @@
   "groupOpen": "Open",
   "groupClose": "Close",
   "groupStop": "Stop",
-  "groupSelectValue": "Select native value",
-  "groupApply": "Apply",
-  "groupApplyTogether": "Apply together",
-  "groupConfigured": "Configured metadata",
-  "groupMissing": "Missing member; repair in Admin",
   "groupReadinessUnavailable": "Command readiness unavailable",
   "groupCoverMeaning": "OPEN/CLOSE confirms motion begun or an already reached endpoint, not full travel. STOP requires qualified stopped feedback.",
-  "groupContributors": "{count}/{total} contributing members",
   "groupCommandOutcome": "Group command: {status}",
-  "groupStep": "Step {value}",
   "groupPending": "Pending",
   "groupConfirmed": "Confirmed",
   "groupPartial": "Partial",
@@ -4516,35 +4488,12 @@
   "groupFieldTilt": "Tilt",
   "groupFieldType": "Type",
   "groupFieldStatus": "Status",
-  "groupFieldObstruction": "Obstruction",
   "groupFieldInUse": "In use",
   "groupFieldBrightness": "Brightness",
-  "groupFieldColorTemperature": "Color temperature",
-  "groupFieldColorRed": "Red",
-  "groupFieldColorGreen": "Green",
-  "groupFieldColorBlue": "Blue",
-  "groupFieldHue": "Hue",
   "groupFieldSaturation": "Saturation",
-  "@groupContributors": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "@groupCommandOutcome": {
     "placeholders": {
       "status": {
-        "type": "String"
-      }
-    }
-  },
-  "@groupStep": {
-    "placeholders": {
-      "value": {
         "type": "String"
       }
     }
@@ -4578,9 +4527,7 @@
   "space_activity_unavailable": "Modes could not be loaded. Refresh to continue.",
   "space_activity_outcome_notice": "These are command outcomes. Device state may differ. Manual clears the selection without restoring previous settings.",
   "dewPointTitle": "Dew point",
-  "dewPointDryBulb": "Dry-bulb temperature (°C)",
-  "dewPointHumidity": "Relative humidity (%)",
-  "dewPointBoundary": "Dew point is a distinct quantity. Both fresh inputs are required; it is not ambient or floor temperature.",
+  "dewPointBoundary": "Both readings are needed. This is not the room's or the floor's temperature.",
   "space_schedule_title": "Schedule",
   "space_schedule_loading": "Loading schedule…",
   "space_schedule_clock_uncertain": "Clock changed; automatic triggers are paused.",
@@ -6762,5 +6709,191 @@
         "type": "int"
       }
     }
+  },
+  "group_refresh": "Refresh",
+  "@group_refresh": {
+    "description": "Device group: the header button that reads the group's state again"
+  },
+  "group_members": "Members",
+  "@group_members": {
+    "description": "Device group: the list of the devices in the group"
+  },
+  "group_options": "Options",
+  "@group_options": {
+    "description": "Fan group: the list with swing, direction and mode"
+  },
+  "group_count": "Group of {count}",
+  "@group_count": {
+    "description": "Device group, header line without a state: \"Group of 4\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "group_line_on": "Group of {count} · on",
+  "@group_line_on": {
+    "description": "Device group, header line when every device is on: \"Group of 4 · on\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "group_line_off": "Group of {count} · off",
+  "@group_line_off": {
+    "description": "Device group, header line when every device is off: \"Group of 4 · off\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "group_line_some_on": "Group · {count} of {total} on",
+  "@group_line_some_on": {
+    "description": "Device group, header line when only some are on: \"Group · 2 of 4 on\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "group_line_reporting": "Group · {count} of {total} reporting",
+  "@group_line_reporting": {
+    "description": "Device group, header line when some devices say nothing: \"Group · 3 of 4 reporting\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "group_value_for_all": "{value} for all",
+  "@group_value_for_all": {
+    "description": "Device group: what the slider sets on every device, such as \"Brightness for all\"",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "group_average": "Average of the lights that are on",
+  "@group_average": {
+    "description": "Light group: what the brightness number means when the lights differ"
+  },
+  "group_turn_on": "Turn on",
+  "@group_turn_on": {
+    "description": "Device group: the button that turns every device on"
+  },
+  "group_turn_off": "Turn off",
+  "@group_turn_off": {
+    "description": "Device group: the button that turns every device off"
+  },
+  "group_lights_no_answer": "{count, plural, =1{1 light did not answer} other{{count} lights did not answer}}",
+  "@group_lights_no_answer": {
+    "description": "Light group, after Partial: \"1 light did not answer\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "group_devices_no_answer": "{count, plural, =1{1 device did not answer} other{{count} devices did not answer}}",
+  "@group_devices_no_answer": {
+    "description": "Device group, after Partial: \"1 device did not answer\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "group_not_completed": "{count} of {total} did not complete",
+  "@group_not_completed": {
+    "description": "Device group, after Partial when devices failed for other reasons: \"1 of 4 did not complete\"",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "group_moving": "Moving",
+  "@group_moving": {
+    "description": "Cover group, a member's value while the cover moves"
+  },
+  "group_member_removed": "Removed device",
+  "@group_member_removed": {
+    "description": "Device group: the name of a member whose device was deleted"
+  },
+  "group_member_unknown": "Unknown device",
+  "@group_member_unknown": {
+    "description": "Device group and virtual sensor: the name of a source the panel does not know"
+  },
+  "group_reason_missing": "Device no longer exists",
+  "@group_reason_missing": {
+    "description": "Device group: why a member takes no part, its device was deleted"
+  },
+  "group_reason_power_unknown": "Does not say whether it is on",
+  "@group_reason_power_unknown": {
+    "description": "Light group: why a member's brightness was not set"
+  },
+  "group_reason_no_report": "No recent report",
+  "@group_reason_no_report": {
+    "description": "Device group: the member reported nothing lately"
+  },
+  "group_reason_incompatible": "Does not fit the group",
+  "@group_reason_incompatible": {
+    "description": "Device group: the member does not support what the group does"
+  },
+  "group_reason_not_calibrated": "Not calibrated",
+  "@group_reason_not_calibrated": {
+    "description": "Cover group: the cover does not know its position"
+  },
+  "group_reason_repair": "Needs repair in the admin",
+  "@group_reason_repair": {
+    "description": "Device group: the group's set-up is broken; admins repair it"
+  },
+  "group_commands_some_off": "Some commands are not available",
+  "@group_commands_some_off": {
+    "description": "Cover group: not every one of Open, Stop and Close can be sent; opens the reasons"
+  },
+  "group_commands_off": "Commands are not available",
+  "@group_commands_off": {
+    "description": "Cover group: none of Open, Stop and Close can be sent; opens the reasons"
+  },
+  "group_changed_note": "The group was changed. Refresh to see it as it is now.",
+  "@group_changed_note": {
+    "description": "Device group: shown after \"Changed elsewhere\""
+  },
+  "group_load_failed": "The group could not be loaded",
+  "@group_load_failed": {
+    "description": "Device group: title of the error state"
+  },
+  "group_yes": "Yes",
+  "@group_yes": {
+    "description": "Outlet group: every outlet is in use"
+  },
+  "group_no": "No",
+  "@group_no": {
+    "description": "Outlet group: no outlet is in use"
+  },
+  "virtual_measurement_quality_label": "Quality",
+  "@virtual_measurement_quality_label": {
+    "description": "Virtual sensor details: how good the value is; the value follows, such as \"Good\""
+  },
+  "virtual_measurement_result": "Result",
+  "@virtual_measurement_result": {
+    "description": "Virtual sensor details: the block about the value the sensor reports"
+  },
+  "virtual_measurement_rounded": "Rounded to",
+  "@virtual_measurement_rounded": {
+    "description": "Virtual sensor details: the step the result is rounded to, such as \"0.1 lx\""
   }
 }
