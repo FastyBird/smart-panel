@@ -16,7 +16,6 @@
 // `DeviceStateDetail` keeps the commands and their feedback; this view draws
 // the data a kind builds from its device.
 
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -26,7 +25,6 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/base_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
@@ -43,6 +41,7 @@ import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/devic
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_landscape_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_power_button.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_dialogs.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart'
     show SecurityAlarmLook, SecurityStatusRing;
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/domain_view.dart'
@@ -439,14 +438,13 @@ class DeviceStateDetailView extends StatefulWidget {
 class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
   final ScreenService _screenService = locator<ScreenService>();
 
-  /// Bumped with every new [DeviceStateDetailData], so the open list follows
-  /// the device.
-  final ValueNotifier<int> _version = ValueNotifier(0);
-
-  /// The sheets opened over the page. They act for this detail, so they
-  /// close with it, such as when the device is removed.
-  final Set<Route<dynamic>> _routes = {};
-  bool _bumpScheduled = false;
+  /// The sheets and dialogs opened over the page. They act for this detail,
+  /// so they follow the device and close with the page, such as when the
+  /// device is removed.
+  late final DeviceStateDialogs _dialogs = DeviceStateDialogs(
+    rowOf: _rowOf,
+    isActive: () => mounted && _data.isOnline,
+  );
 
   /// The slider's place while the finger is on it, from 0 to 1.
   double? _drag;
@@ -473,28 +471,12 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
     super.didUpdateWidget(oldWidget);
     // A slider that stops taking input drops its gesture without an end.
     if (!_canSlide) _drag = null;
-    if (_bumpScheduled) return;
-
-    // The sheet is another route: rebuilding it while this page builds is
-    // not allowed, so it hears of it after the frame.
-    _bumpScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _bumpScheduled = false;
-      if (mounted) _version.value++;
-    });
+    _dialogs.refresh();
   }
 
   @override
   void dispose() {
-    final routes = [..._routes];
-    final version = _version;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      for (final route in routes) {
-        if (route.isActive) route.navigator?.removeRoute(route);
-      }
-      // The sheets listen to it until they are gone.
-      version.dispose();
-    });
+    _dialogs.dispose();
     super.dispose();
   }
 
@@ -1139,21 +1121,9 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
           ? null
           : () {
               HapticFeedback.selectionClick();
-              if (row.onTap case final onTap?) {
-                onTap();
-              } else if (row.choice != null) {
-                unawaited(_choose(context, row));
-              } else {
-                _showSlider(context, row.id);
-              }
+              _dialogs.open(context, row, _data.color);
             },
     );
-  }
-
-  /// Keeps [route] to close it with the detail, until it closes itself.
-  void _track(Route<dynamic> route) {
-    if (!_routes.add(route)) return;
-    unawaited(route.popped.whenComplete(() => _routes.remove(route)));
   }
 
   /// The row [id] as the device has it now, for a dialog that was open
@@ -1161,57 +1131,6 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
   DeviceStateRow? _rowOf(String id) => [
     for (final section in _sections) ...section.rows,
   ].where((row) => row.id == id).firstOrNull;
-
-  Future<void> _choose(BuildContext context, DeviceStateRow row) async {
-    final chosen = await showAppSelectionDialog<String>(
-      context: context,
-      title: row.label,
-      currentValue: row.choice?.selected,
-      options: [
-        for (final option in row.choice!.options)
-          SelectionOption(value: option.id, label: option.label),
-      ],
-      onRoute: _track,
-    );
-    if (chosen == null || !mounted || !_data.isOnline) return;
-    final choice = _rowOf(row.id)?.choice;
-    if (choice == null || choice.options.every((o) => o.id != chosen)) return;
-    choice.onChosen(chosen);
-  }
-
-  void _showSlider(BuildContext context, String id) {
-    final row = _rowOf(id);
-    if (row == null) return;
-    unawaited(
-      showAppDialog<void>(
-        context: context,
-        builder: (context) {
-          final route = ModalRoute.of(context);
-          if (route != null) _track(route);
-
-          return AppDialog(
-            title: row.label,
-            showCloseButton: true,
-            child: ListenableBuilder(
-              listenable: _version,
-              builder: (context, _) {
-                final live = _rowOf(id);
-                final slider = live?.slider;
-
-                return _RowSlider(
-                  // What it last showed stays once the value is gone.
-                  row: live != null && slider != null ? live : row,
-                  onChanged: _data.isOnline ? slider?.onChanged : null,
-                  color: _data.color,
-                  sizeClass: _screenService.sizeClass,
-                );
-              },
-            ),
-          );
-        },
-      ),
-    );
-  }
 
   /// On the square the list sits in a sheet.
   void _showSectionsSheet() {
@@ -1222,95 +1141,13 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
       itemCount: 1,
       tileBuilder: (c, _) {
         final route = ModalRoute.of(c);
-        if (route != null) _track(route);
+        if (route != null) _dialogs.track(route);
 
         return DeviceSideSections(
           sections: _buildSections(c, _screenService.sizeClass),
         );
       },
-      listenable: _version,
-    );
-  }
-}
-
-/// A row's slider in its dialog, under the value it sets.
-class _RowSlider extends StatefulWidget {
-  const _RowSlider({
-    required this.row,
-    required this.color,
-    required this.sizeClass,
-    required this.onChanged,
-  });
-
-  final DeviceStateRow row;
-  final ThemeColors color;
-  final ScreenSizeClass sizeClass;
-
-  /// Null while the value cannot be set.
-  final ValueChanged<double>? onChanged;
-
-  @override
-  State<_RowSlider> createState() => _RowSliderState();
-}
-
-class _RowSliderState extends State<_RowSlider> {
-  double? _drag;
-
-  @override
-  void didUpdateWidget(covariant _RowSlider oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // A slider that stops taking input drops its gesture without an end.
-    if (widget.onChanged == null) _drag = null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final row = widget.row;
-    final slider = row.slider;
-    if (slider == null) return const SizedBox.shrink();
-    final drag = _drag;
-    String textAt(double share) =>
-        '${slider.format(slider.valueAt(share))}${slider.unit ?? ''}';
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          drag == null ? row.value : textAt(drag),
-          key: const ValueKey('device-state-row-slider-value'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: AppFontSize.large,
-            fontWeight: FontWeight.w500,
-            color: theme.neutrals.textPrimary,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        AppSlider(
-          key: const ValueKey('device-state-row-slider'),
-          value: drag ?? slider.share,
-          hero: true,
-          sizeClass: widget.sizeClass,
-          color: widget.color,
-          divisions: slider.divisions,
-          state: row.state,
-          semanticLabel: slider.label,
-          semanticFormatter: textAt,
-          onChanged: widget.onChanged != null
-              ? (share) => setState(() => _drag = share)
-              : null,
-          onChangeEnd: widget.onChanged != null
-              ? (share) {
-                  setState(() => _drag = null);
-                  widget.onChanged?.call(slider.valueAt(share));
-                }
-              : null,
-        ),
-      ],
+      listenable: _dialogs.version,
     );
   }
 }
