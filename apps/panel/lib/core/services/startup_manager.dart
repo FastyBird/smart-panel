@@ -1189,6 +1189,7 @@ class StartupManagerService {
             brightness: display.brightness,
             screenLockDuration: display.screenLockDuration,
             screenSaver: display.screenSaver,
+            doorbellOverlay: display.doorbellOverlay,
             audioOutputSupported: display.audioOutputSupported,
             audioInputSupported: display.audioInputSupported,
             speaker: display.speaker,

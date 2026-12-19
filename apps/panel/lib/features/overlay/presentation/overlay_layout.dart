@@ -70,9 +70,21 @@ class OverlayMetrics {
 	static double rowFor(ScreenSizeClass sizeClass) =>
 			_pick(sizeClass, 28, 36, 36);
 
-	/// Rows a card lists before "+N more".
-	static int rowsFor(ScreenSizeClass sizeClass) =>
-			sizeClass == ScreenSizeClass.compact ? 2 : 3;
+	/// Rows a card lists before "+N more". A picture takes one's place on
+	/// Compact.
+	static int rowsFor(ScreenSizeClass sizeClass, {bool withMedia = false}) =>
+			switch (sizeClass) {
+				ScreenSizeClass.compact => withMedia ? 1 : 2,
+				_ => 3,
+			};
+
+	static const double mediaAspect = 16 / 9;
+
+	/// The most of a card's height its picture takes.
+	static const double mediaMaxShare = 0.4;
+
+	/// The least height of a picture; a card too short for it scrolls.
+	static const double mediaMinHeight = 40;
 
 	static const double radius = 12;
 	static const double headGap = 8;
@@ -190,6 +202,7 @@ class OverlayCardLayout extends StatelessWidget {
 		this.showProgress = false,
 		this.rows = const [],
 		this.rowTotal,
+		this.media,
 		this.content,
 		this.actions = const [],
 		this.fullScreen = false,
@@ -206,6 +219,10 @@ class OverlayCardLayout extends StatelessWidget {
 	final bool showProgress;
 	final List<OverlayRow> rows;
 	final int? rowTotal;
+
+	/// A 16:9 picture between the head and the message. It is as wide as the
+	/// card, or smaller so that the first row and the actions stay in view.
+	final Widget? media;
 	final Widget? content;
 	final List<OverlayAction> actions;
 	final bool fullScreen;
@@ -248,15 +265,16 @@ class OverlayCardLayout extends StatelessWidget {
 				final width = math.max(0.0, math.min(available, preferred));
 				final inner = math.max(0.0, width - 2 * padding);
 
+				final titleStyle = TextStyle(
+					color: neutrals.textPrimary,
+					fontSize: _s(OverlayMetrics.titleFor(resolvedClass)),
+					fontWeight: FontWeight.w500,
+					height: 1.2,
+				);
 				final titleText = Text(
 					title,
 					textAlign: textAlign,
-					style: TextStyle(
-						color: neutrals.textPrimary,
-						fontSize: _s(OverlayMetrics.titleFor(resolvedClass)),
-						fontWeight: FontWeight.w500,
-						height: 1.2,
-					),
+					style: titleStyle,
 				);
 				final circle = OverlayIconCircle(
 					icon: icon,
@@ -284,8 +302,42 @@ class OverlayCardLayout extends StatelessWidget {
 								],
 							);
 
+				final actionRow = OverlayActionRow(
+					actions: actions,
+					palette: alert ? colors : null,
+					sizeClass: resolvedClass,
+				);
+				final media = this.media;
+
 				final body = <Widget>[
 					head,
+					if (media != null) ...[
+						SizedBox(height: gap),
+						Center(
+							child: SizedBox(
+								height: _mediaHeight(
+									context,
+									resolvedClass,
+									// The card's outline takes its width too.
+									width: inner - (fullScreen ? 0 : 2 * _s(1)),
+									cardHeight:
+											constraints.maxHeight - safeVertical - 4 * pagePadding,
+									titleStyle: titleStyle,
+									iconBeside: iconBeside,
+									actionRow: actionRow,
+								),
+								child: AspectRatio(
+									aspectRatio: OverlayMetrics.mediaAspect,
+									child: ClipRRect(
+										borderRadius: BorderRadius.circular(
+											_s(OverlayMetrics.controlRadius),
+										),
+										child: media,
+									),
+								),
+							),
+						),
+					],
 					if (message != null) ...[
 						SizedBox(height: gap),
 						Text(
@@ -304,6 +356,7 @@ class OverlayCardLayout extends StatelessWidget {
 							rows: rows,
 							rowTotal: rowTotal,
 							width: inner,
+							withMedia: media != null,
 							sizeClass: resolvedClass,
 						),
 					],
@@ -338,12 +391,6 @@ class OverlayCardLayout extends StatelessWidget {
 						1.2;
 				final scrollTogether =
 						bounded && actions.isNotEmpty && room - actionCap < titleLine;
-
-				final actionRow = OverlayActionRow(
-					actions: actions,
-					palette: alert ? colors : null,
-					sizeClass: resolvedClass,
-				);
 
 				final card = Container(
 					width: width,
@@ -429,6 +476,97 @@ class OverlayCardLayout extends StatelessWidget {
 			},
 		);
 	}
+
+	/// The picture's height in a card [cardHeight] high with [width] for its
+	/// content: 16:9, but at most [OverlayMetrics.mediaMaxShare] of the card,
+	/// and no more than leaves the head, the first row and the actions in view.
+	/// "+N more" stays in view too while the picture is not tiny for it.
+	double _mediaHeight(
+		BuildContext context,
+		ScreenSizeClass resolvedClass, {
+		required double width,
+		required double cardHeight,
+		required TextStyle titleStyle,
+		required bool iconBeside,
+		required OverlayActionRow actionRow,
+	}) {
+		final whole = width / OverlayMetrics.mediaAspect;
+		if (!cardHeight.isFinite) return whole;
+
+		final gap = _s(OverlayMetrics.gapFor(resolvedClass));
+		final circle = _s(OverlayMetrics.iconCircleFor(resolvedClass));
+		final headGap = _s(OverlayMetrics.headGap);
+		final titleWidth = icon != null && iconBeside
+				? width - circle - headGap
+				: width;
+		final title = _textHeight(context, this.title, titleStyle, titleWidth);
+		final head = icon == null
+				? title
+				: iconBeside
+				? math.max(circle, title)
+				: circle + headGap + title;
+
+		// The padding and the outline, the head, and the gap over the picture.
+		var taken =
+				2 * _s(OverlayMetrics.paddingFor(resolvedClass)) + 2 * _s(1) + head + gap;
+		var more = 0.0;
+
+		if (rows.isNotEmpty) {
+			final label = TextStyle(fontSize: _s(OverlayMetrics.rowLabel));
+			taken += gap +
+					math.max(
+						_s(OverlayMetrics.rowFor(resolvedClass)),
+						_lineHeight(context, label) +
+								2 * _s(OverlayMetrics.rowPaddingVertical),
+					);
+
+			final listed = OverlayMetrics.rowsFor(resolvedClass, withMedia: true);
+			if (math.max(rowTotal ?? 0, rows.length) > listed) {
+				final detail = TextStyle(fontSize: _s(OverlayMetrics.rowDetail));
+				more = _s(OverlayMetrics.rowGap) + _lineHeight(context, detail);
+			}
+		}
+		if (actions.isNotEmpty) {
+			taken += gap + actionRow.heightFor(context, resolvedClass, width);
+		}
+
+		final least = _s(OverlayMetrics.mediaMinHeight);
+		final left = cardHeight - taken;
+		final wanted = left - more >= least ? left - more : math.max(left, least);
+
+		return math.max(
+			0,
+			math.min(
+				math.min(whole, cardHeight * OverlayMetrics.mediaMaxShare),
+				wanted,
+			),
+		);
+	}
+}
+
+/// The height of one line of text in [style], at the system text size.
+double _lineHeight(BuildContext context, TextStyle style) =>
+		_textHeight(context, ' ', style, double.infinity);
+
+/// The height of [text] wrapped to [width].
+double _textHeight(
+	BuildContext context,
+	String text,
+	TextStyle style,
+	double width,
+) {
+	final painter = TextPainter(
+		text: TextSpan(
+			text: text,
+			style: DefaultTextStyle.of(context).style.merge(style),
+		),
+		textScaler: MediaQuery.textScalerOf(context),
+		textDirection: Directionality.of(context),
+	)..layout(maxWidth: math.max(0, width));
+	final height = painter.height;
+	painter.dispose();
+
+	return height;
 }
 
 /// The most height stacked actions take of the [room] a card has for its
@@ -550,6 +688,7 @@ class OverlayRowList extends StatelessWidget {
 		required this.rows,
 		required this.width,
 		this.rowTotal,
+		this.withMedia = false,
 		this.sizeClass,
 	});
 
@@ -558,6 +697,9 @@ class OverlayRowList extends StatelessWidget {
 
 	/// The list's width, for the detail's share.
 	final double width;
+
+	/// Whether the card shows a picture, which leaves room for fewer rows.
+	final bool withMedia;
 	final ScreenSizeClass? sizeClass;
 
 	@override
@@ -571,7 +713,9 @@ class OverlayRowList extends StatelessWidget {
 		final neutrals = theme.neutrals;
 		final localizations = AppLocalizations.of(context)!;
 
-		final visible = rows.take(OverlayMetrics.rowsFor(resolvedClass)).toList();
+		final visible = rows
+				.take(OverlayMetrics.rowsFor(resolvedClass, withMedia: withMedia))
+				.toList();
 		final total = math.max(rowTotal ?? rows.length, rows.length);
 		final more = total - visible.length;
 		final rowPadding = _s(OverlayMetrics.rowPadding);
@@ -713,6 +857,39 @@ class OverlayActionRow extends StatelessWidget {
 		}
 
 		return true;
+	}
+
+	/// The height the actions take in [width].
+	double heightFor(
+		BuildContext context,
+		ScreenSizeClass resolvedClass,
+		double width,
+	) {
+		final localizations = AppLocalizations.of(context)!;
+		final labels = [for (final action in actions) action.label(localizations)];
+		if (labels.isEmpty) return 0;
+
+		final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
+			fontSize: _s(OverlayMetrics.actionTextFor(resolvedClass)),
+			fontWeight: FontWeight.w500,
+		);
+		final sideBySide = _fitsSideBySide(context, resolvedClass, labels, width);
+		final heights = [
+			for (final label in sideBySide ? labels.take(1) : labels)
+				math.max(
+					_s(OverlayMetrics.actionFor(resolvedClass)),
+					_textHeight(
+								context,
+								label,
+								style,
+								width - 2 * _s(OverlayMetrics.actionPadding),
+							) +
+							2 * _s(OverlayMetrics.actionPaddingVertical),
+				),
+		];
+
+		return heights.reduce((a, b) => a + b) +
+				(heights.length - 1) * _s(OverlayMetrics.actionGap);
 	}
 
 	Widget _build(

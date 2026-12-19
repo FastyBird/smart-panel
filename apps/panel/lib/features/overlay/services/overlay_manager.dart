@@ -80,6 +80,19 @@ class OverlayManager extends ChangeNotifier {
 		(e) => e.isActive && e.displayType == OverlayDisplayType.fullScreen,
 	);
 
+	/// Whether a full-screen overlay lies over the overlay [id], or over the
+	/// page for null.
+	bool isCovered([String? id]) {
+		final own = _entries[id]?.priority;
+
+		return _entries.values.any(
+			(e) =>
+				e.isActive &&
+				e.displayType == OverlayDisplayType.fullScreen &&
+				(own == null || e.priority > own),
+		);
+	}
+
 	/// Register a new overlay entry.
 	///
 	/// If an entry with the same [id] already exists, it is replaced.
@@ -102,8 +115,8 @@ class OverlayManager extends ChangeNotifier {
 	/// This is the primary API for providers that need to change how their
 	/// overlay is presented based on current state.
 	///
-	/// Nullable fields ([icon], [title], [message], [content], [rowTotal],
-	/// [customBuilder])
+	/// Nullable fields ([icon], [title], [message], [media], [content],
+	/// [rowTotal], [customBuilder])
 	/// use a sentinel default so that callers can explicitly pass `null` to
 	/// **clear** the field. Omitting the parameter keeps the current value.
 	void show(
@@ -115,6 +128,7 @@ class OverlayManager extends ChangeNotifier {
 		bool? showProgress,
 		LocalizedString? title = _unsetLocalizedString,
 		LocalizedString? message = _unsetLocalizedString,
+		Object? media = _unset,
 		Object? content = _unset,
 		List<OverlayRow>? rows,
 		Object? rowTotal = _unset,
@@ -153,6 +167,10 @@ class OverlayManager extends ChangeNotifier {
 		}
 		if (!identical(message, _unsetLocalizedString)) {
 			entry.message = message;
+			changed = true;
+		}
+		if (media is! _Unset) {
+			entry.media = media as Widget?;
 			changed = true;
 		}
 		if (content is! _Unset) {

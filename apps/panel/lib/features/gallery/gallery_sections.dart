@@ -142,7 +142,7 @@ const List<GallerySection> gallerySections = [
     id: 'cameras',
     task: 'UP-13',
     issue: 1189,
-    title: 'Cameras: snapshot and tile',
+    title: 'Cameras: snapshot, tile, doorbell ring and alert',
     entries: cameraEntries,
   ),
 ];

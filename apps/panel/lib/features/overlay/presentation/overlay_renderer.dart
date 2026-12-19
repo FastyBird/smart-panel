@@ -115,6 +115,7 @@ OverlayCardLayout _layoutFor(
 		showProgress: entry.showProgress,
 		rows: entry.rows,
 		rowTotal: entry.rowTotal,
+		media: entry.media,
 		content: entry.content,
 		actions: entry.actions,
 		fullScreen: fullScreen,

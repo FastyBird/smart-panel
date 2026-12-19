@@ -31,6 +31,9 @@ class DevicesModuleConstants {
   static const String channelPropertyValueStateChangedEvent =
       'DevicesModule.ChannelProperty.ValueStateChanged';
 
+  static const String channelInputOccurrenceEvent =
+      'DevicesModule.ChannelInput.Occurrence';
+
   // WebSocket command events
   static const String setPropertyEvent = 'DevicesModule.ChannelProperty.Set';
 }
