@@ -44,6 +44,11 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 
 	late bool _hasScreenSaver;
 
+	late bool _hasDoorbellOverlay;
+	// Counts the switches: only the last one decides what is shown and said.
+	int _doorbellOverlaySwitches = 0;
+	bool _savingDoorbellOverlay = false;
+
 	late bool _screenPowerOff;
 
 	late AppAccent _accent;
@@ -79,6 +84,10 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 			_brightness = _repository.brightness;
 			_screenLockDuration = _repository.screenLockDuration;
 			_hasScreenSaver = _repository.hasScreenSaver;
+			// While saving, the stored value may be that of an earlier switch.
+			if (!_savingDoorbellOverlay) {
+				_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
+			}
 			_screenPowerOff = _localPrefs.screenPowerOff;
 			_accent = _localPrefs.accent;
 			_temperatureUnit = _repository.temperatureUnit;
@@ -191,6 +200,18 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 				trailing: SettingsToggle(
 					value: _hasScreenSaver,
 					onChanged: (v) => _handleScreenSaverChange(context, v),
+				),
+			),
+			// Doorbell rings
+			SettingsCard(
+				icon: MdiIcons.bellRingOutline,
+				iconColor: primaryColor,
+				iconBgColor: primaryBg,
+				label: localizations.settings_display_settings_doorbell_overlay_title,
+				description: localizations.settings_display_settings_doorbell_overlay_description,
+				trailing: SettingsToggle(
+					value: _hasDoorbellOverlay,
+					onChanged: (v) => _handleDoorbellOverlayChange(context, v),
 				),
 			),
 			// Screen Power Off
@@ -720,6 +741,42 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 				}
 			},
 		);
+	}
+
+	Future<void> _handleDoorbellOverlayChange(
+		BuildContext context,
+		bool state,
+	) async {
+		HapticFeedback.lightImpact();
+
+		final current = ++_doorbellOverlaySwitches;
+
+		setState(() {
+			_savingDoorbellOverlay = true;
+			_hasDoorbellOverlay = state;
+		});
+
+		final success = await _repository.setDisplayDoorbellOverlay(state);
+
+		if (!success) {
+			await Future.delayed(
+				const Duration(milliseconds: 500),
+			);
+		}
+
+		if (!context.mounted || current != _doorbellOverlaySwitches) return;
+
+		setState(() {
+			_savingDoorbellOverlay = false;
+			_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
+		});
+
+		if (!success) {
+			Toast.showError(
+				context,
+				message: AppLocalizations.of(context)!.settings_save_failed,
+			);
+		}
 	}
 
 	Future<void> _handleTemperatureUnitChange(BuildContext context, String? value) async {

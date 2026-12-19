@@ -23,6 +23,7 @@ class InactivityOverlayProvider {
   bool _isInitialized = false;
   Timer? _inactivityTimer;
   bool _wasActive = false;
+  bool _wasCovered = false;
   bool _screenPowerOffRequested = false;
 
   int _screenLockDuration = 30;
@@ -152,6 +153,12 @@ class InactivityOverlayProvider {
       resetTimer();
     }
 
+    // Nobody can use the panel under a full-screen overlay: the time without
+    // use starts when the last one is gone, not at the last touch before it.
+    final isCovered = _overlayManager.hasActiveFullScreen;
+    if (_wasCovered && !isCovered) resetTimer();
+
     _wasActive = isActive;
+    _wasCovered = isCovered;
   }
 }

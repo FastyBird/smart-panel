@@ -144,11 +144,16 @@ class AppOverlayEntry {
 	/// Body text, resolved with [AppLocalizations] from [BuildContext].
 	LocalizedString? message;
 
+	/// A picture between the head and the message, such as what a camera sees.
+	/// The layout gives it its size.
+	Widget? media;
+
 	/// Custom widget shown under the message.
 	Widget? content;
 
 	/// Rows listed under the message. The card shows as many as its class
-	/// allows (two on Compact, three on Regular and up) and then "+N more".
+	/// allows (two on Compact, or one with [media]; three on Regular and up)
+	/// and then "+N more".
 	List<OverlayRow> rows;
 
 	/// How many rows there are in all, when [rows] holds only the first few.
@@ -176,6 +181,7 @@ class AppOverlayEntry {
 		this.showProgress = false,
 		this.title,
 		this.message,
+		this.media,
 		this.content,
 		this.rows = const [],
 		this.rowTotal,

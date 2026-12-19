@@ -19,7 +19,7 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 ///
 /// It asks for pictures only while its route is the current one, its tickers
 /// run, the app is in front, the camera is online and no full-screen overlay
-/// covers the page. Otherwise the last picture stays, and says how old it is.
+/// covers it. Otherwise the last picture stays, and says how old it is.
 ///
 /// It fills the space it is given and draws no frame of its own.
 class CameraSnapshotView extends StatefulWidget {
@@ -32,7 +32,7 @@ class CameraSnapshotView extends StatefulWidget {
     this.interval = const Duration(seconds: 2),
     this.highQuality = false,
     this.fit = BoxFit.cover,
-    this.pausedByOverlays = true,
+    this.overlayId,
     this.showAge = true,
   });
 
@@ -52,8 +52,9 @@ class CameraSnapshotView extends StatefulWidget {
   final bool highQuality;
   final BoxFit fit;
 
-  /// False inside an overlay, which would pause its own picture.
-  final bool pausedByOverlays;
+  /// The overlay that shows the picture; null on a page. Only an overlay over
+  /// this one covers the picture.
+  final String? overlayId;
 
   /// Whether an old picture says how old it is. Screen readers hear it
   /// either way.
@@ -86,7 +87,7 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
     final state = WidgetsBinding.instance.lifecycleState;
     _appIsInFront = state == null || state == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
-    if (widget.pausedByOverlays) _listenToOverlays();
+    _listenToOverlays();
     _poller = _createPoller();
   }
 
@@ -102,11 +103,6 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
   @override
   void didUpdateWidget(covariant CameraSnapshotView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.pausedByOverlays != oldWidget.pausedByOverlays) {
-      _overlays?.removeListener(_sync);
-      _overlays = null;
-      if (widget.pausedByOverlays) _listenToOverlays();
-    }
     if (widget.deviceId != oldWidget.deviceId ||
         widget.picture?.profileId != oldWidget.picture?.profileId ||
         widget.highQuality != oldWidget.highQuality ||
@@ -163,7 +159,7 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
         _routeIsCurrent &&
         _tickerRuns &&
         _appIsInFront &&
-        !(_overlays?.hasActiveFullScreen ?? false),
+        !(_overlays?.isCovered(widget.overlayId) ?? false),
   );
 
   // --------------------------------------------------------------------------
