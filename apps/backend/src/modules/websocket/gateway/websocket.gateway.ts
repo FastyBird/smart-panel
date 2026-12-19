@@ -22,6 +22,7 @@ import { AllowedOriginService } from '../../api/services/allowed-origin.service'
 import { ClientAddressService } from '../../api/services/client-address.service';
 import { createEngineCorsMiddleware } from '../../api/utils/cors.utils';
 import { EventType as AuthEventType, TokenOwnerType } from '../../auth/auth.constants';
+import { AuthException } from '../../auth/auth.exceptions';
 import { EventType as DisplaysEventType } from '../../displays/displays.constants';
 import { UserRole, EventType as UsersEventType } from '../../users/users.constants';
 import { ClientUserDto } from '../dto/client-user.dto';
@@ -39,7 +40,7 @@ import {
 	WEBSOCKET_MODULE_NAME,
 	WsEventType,
 } from '../websocket.constants';
-import { WebsocketNotAllowedException } from '../websocket.exceptions';
+import { WebsocketException, WebsocketNotAllowedException } from '../websocket.exceptions';
 
 // Bound on the "refused origin" warning set so a flood of distinct origins can't grow it without limit.
 const REFUSED_ORIGIN_WARNING_MAX_ENTRIES = 100;
@@ -146,8 +147,14 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 					);
 
 					// Deliberately not forwarding err.message: the client only needs to know it was
-					// refused, and the reason is already in the log.
-					next(new WebsocketNotAllowedException('Unauthorized'));
+					// refused, and the reason is already in the log. The panel gives up its pairing when
+					// it reads "Unauthorized", so a check that failed for another reason, such as a
+					// database error, has to say something else. The panel then tries again later.
+					next(
+						error instanceof WebsocketNotAllowedException || error instanceof AuthException
+							? new WebsocketNotAllowedException('Unauthorized')
+							: new WebsocketException('Service unavailable'),
+					);
 				});
 		});
 
