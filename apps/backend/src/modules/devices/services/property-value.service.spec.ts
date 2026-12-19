@@ -73,6 +73,50 @@ describe('PropertyValueService', () => {
 		jest.clearAllMocks();
 	});
 
+	describe('readValueSince', () => {
+		const STORED_AT = '2026-12-01T10:00:00.000Z';
+		const load = async (): Promise<ChannelPropertyEntity> => {
+			const property = { id: 'since-property', dataType: DataTypeType.BOOL, invalid: null } as ChannelPropertyEntity;
+
+			property.value = await service.readLatest(property);
+
+			return property;
+		};
+
+		beforeEach(() => {
+			storageService.query.mockResolvedValue([{ time: new Date(STORED_AT), stringValue: 'true' }]);
+		});
+
+		it('is the time of the stored sample, also after the device repeated the value', async () => {
+			const property = await load();
+
+			expect(service.readValueSince(property)).toBe(STORED_AT);
+
+			await service.write(property, true);
+
+			expect(property.value?.lastUpdated).not.toBe(STORED_AT);
+			expect(service.readValueSince(property)).toBe(STORED_AT);
+		});
+
+		it('is the time of the report that changed the value', async () => {
+			const before = await load();
+
+			await service.write(before, false);
+
+			// The entity still holds the value it was loaded with
+			expect(service.readValueSince(before)).toBeNull();
+
+			const after = await load();
+
+			expect(after.value?.value).toBe(false);
+			expect(service.readValueSince(after)).toBe(after.value?.lastUpdated);
+		});
+
+		it('is not known for a value that was never read', () => {
+			expect(service.readValueSince({ id: 'other-property' } as ChannelPropertyEntity)).toBeNull();
+		});
+	});
+
 	describe('current input freshness diagnostics', () => {
 		const property = {
 			id: 'freshness-property',

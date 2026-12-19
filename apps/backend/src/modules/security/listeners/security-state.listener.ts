@@ -1,12 +1,13 @@
 import { Repository } from 'typeorm';
 
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { ChannelCategory, EventType as DevicesEventType, PropertyCategory } from '../../devices/devices.constants';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
+import { StorageService } from '../../storage/services/storage.service';
 import { SecurityStateChangedPayload } from '../contracts/security-state-changed.type';
 import { SecurityStatusModel } from '../models/security-status.model';
 import {
@@ -14,6 +15,8 @@ import {
 	ArmedState,
 	EventType,
 	SECURITY_MODULE_NAME,
+	SECURITY_STARTUP_MAX_WAIT_MS,
+	SECURITY_STARTUP_POLL_MS,
 	SECURITY_STATE_DEBOUNCE_MS,
 	SECURITY_STATE_MAX_WAIT_MS,
 } from '../security.constants';
@@ -61,7 +64,7 @@ type SecurityStateTransitionValue<K extends 'armed' | 'alarm'> = K extends 'arme
 	: AlarmState | null;
 
 @Injectable()
-export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
+export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDestroy {
 	private readonly logger = createExtensionLogger(SECURITY_MODULE_NAME, 'SecurityStateListener');
 
 	private debounceTimer: NodeJS.Timeout | null = null;
@@ -70,7 +73,9 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 	/** Whether a run is waiting for the current one; it reads the state only once it starts */
 	private runQueued = false;
 	private processingLock: Promise<void> = Promise.resolve();
-	private seeded = false;
+	/** Whether the first check may run; until then a change only waits for it. See onApplicationBootstrap(). */
+	private started = false;
+	private startupTimer: NodeJS.Timeout | null = null;
 	/** The armed and the alarm state last known; a state is missing until a read knew it */
 	private readonly knownStates = new Map<'armed' | 'alarm', ArmedState | AlarmState | null>();
 
@@ -82,6 +87,7 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 		private readonly ackService: SecurityAlertAckService,
 		private readonly eventEmitter: EventEmitter2,
 		private readonly rulesLoader: DetectionRulesLoaderService,
+		private readonly storageService: StorageService,
 	) {}
 
 	/** A fixed security category, or one a loaded detection rule reads (a custom guard on `distance`, say) */
@@ -98,19 +104,39 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 		);
 	}
 
-	async onModuleInit(): Promise<void> {
-		this.logger.debug('Security state listener initialized');
+	/**
+	 * Starts the first check once the primary storage is connected.
+	 *
+	 * The storage plugins are managed services, started while the application bootstraps. Before that no property has a
+	 * value, so a check would find no alert and no armed state, and take that for the state of the home. The wait is
+	 * bounded: without the primary storage, alerts still have to work with the values devices report.
+	 */
+	onApplicationBootstrap(): void {
+		const deadline = performance.now() + SECURITY_STARTUP_MAX_WAIT_MS;
 
-		// Seed the events snapshot on startup so transitions during downtime
-		// are not silently missed.
-		try {
-			await this.enqueueStateChange();
-		} catch (error) {
-			this.logger.warn(`Failed to seed security state on init: ${error}`);
-		}
+		const startWhenReady = (): void => {
+			if (!this.storageService.isPrimaryAvailable() && performance.now() < deadline) {
+				this.startupTimer = setTimeout(startWhenReady, SECURITY_STARTUP_POLL_MS);
+				// A CLI command boots the application too, and never starts the storage
+				this.startupTimer.unref();
+
+				return;
+			}
+
+			this.startupTimer = null;
+			this.started = true;
+			void this.enqueueStateChange();
+		};
+
+		startWhenReady();
 	}
 
 	onModuleDestroy(): void {
+		if (this.startupTimer != null) {
+			clearTimeout(this.startupTimer);
+			this.startupTimer = null;
+		}
+
 		if (this.debounceTimer != null) {
 			clearTimeout(this.debounceTimer);
 			this.debounceTimer = null;
@@ -233,6 +259,11 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 	 * `distance`, say), and an unbounded debounce would hold back every alert, smoke included, until it went quiet.
 	 */
 	private scheduleStateRecalculation(): void {
+		// The first check reads the whole state, this change included
+		if (!this.started) {
+			return;
+		}
+
 		if (this.debounceTimer != null) {
 			clearTimeout(this.debounceTimer);
 		}
@@ -283,10 +314,20 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 
 	private async processSecurityStateChange(): Promise<void> {
 		try {
-			const { status, providerErrors } = await this.aggregator.aggregateWithErrors();
+			const { status, providerErrors, undecidedAlertIds } = await this.aggregator.aggregateWithErrors();
 
 			// First: it reads only the states, so nothing that fails further down can make a transition be missed
 			this.emitStateTransitions(status, providerErrors);
+
+			// Before the transitions are recorded: an alert acknowledged before a restart is not raised again after it
+			let annotated = false;
+
+			try {
+				await this.annotateAcknowledgements(status);
+				annotated = true;
+			} catch (error) {
+				this.logger.warn(`Failed to read alert acknowledgements: ${error}`);
+			}
 
 			// Record transitions
 			try {
@@ -299,20 +340,18 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 			// with partial data since it only touches present alerts), and clean
 			// up stale acks only when aggregation had zero provider errors.
 			try {
-				await this.syncAckRecords(status, providerErrors);
+				await this.syncAckRecords(status, providerErrors, undecidedAlertIds);
 			} catch (error) {
 				this.logger.warn(`Failed to sync ack records: ${error}`);
 			}
 
-			// Apply acknowledgements for the emitted status
-			if (status.activeAlerts.length > 0) {
+			// The emitted status needs the acknowledgements: without them it is not emitted
+			if (!annotated) {
 				await this.annotateAcknowledgements(status);
 			}
 
 			// Emit status update
 			this.eventEmitter.emit(EventType.SECURITY_STATUS, status);
-
-			this.seeded = true;
 		} catch (error) {
 			this.logger.warn(`Failed to process security state change: ${error}`);
 		}
@@ -362,6 +401,10 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 	 * alert.acknowledged flag without writing to DB.
 	 */
 	private async annotateAcknowledgements(status: SecurityStatusModel): Promise<void> {
+		if (status.activeAlerts.length === 0) {
+			return;
+		}
+
 		const alertIds = status.activeAlerts.map((a) => a.id);
 		const ackRecords = await this.ackService.findByIds(alertIds);
 		const ackMap = new Map(ackRecords.map((r) => [r.id, r]));
@@ -392,7 +435,11 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 	 * Sync ack records: reset acks for alerts with newer timestamps,
 	 * and clean up stale ack records for alerts that no longer exist.
 	 */
-	private async syncAckRecords(status: SecurityStatusModel, providerErrors: number): Promise<void> {
+	private async syncAckRecords(
+		status: SecurityStatusModel,
+		providerErrors: number,
+		undecidedAlertIds: string[],
+	): Promise<void> {
 		// Reset acks for alerts with newer timestamps — safe with partial
 		// data since it only touches alerts that ARE present.
 		if (status.activeAlerts.length > 0) {
@@ -420,9 +467,10 @@ export class SecurityStateListener implements OnModuleInit, OnModuleDestroy {
 		// Clean up stale ack records only when all providers succeeded.
 		// With partial failures, some providers' alerts may be missing,
 		// and cleanupStale would incorrectly delete their ack records.
+		// The same holds for an alert whose properties have no known value yet, as after a restart.
 		if (providerErrors === 0) {
 			const activeIds = status.activeAlerts.map((a) => a.id);
-			await this.ackService.cleanupStale(activeIds);
+			await this.ackService.cleanupStale([...activeIds, ...undecidedAlertIds]);
 		}
 	}
 }

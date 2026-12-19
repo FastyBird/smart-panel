@@ -48,6 +48,8 @@ export class SecurityEventsService implements OnModuleInit {
 	private lastKnownArmedState: ArmedState | null = null;
 	private lastKnownAlarmState: AlarmState | null = null;
 	private initialized = false;
+	/** Tells an alert that started in this run of the backend from one that held before it */
+	private readonly startedAt = Date.now();
 	private transitionLock: Promise<void> = Promise.resolve();
 
 	// Alert ids whose notification resolve() call rejected. `lastKnownAlertIds` already
@@ -158,7 +160,7 @@ export class SecurityEventsService implements OnModuleInit {
 		alarmState: AlarmState | null,
 	): Promise<void> {
 		if (!this.initialized) {
-			this.seedSnapshot(activeAlerts, armedState, alarmState);
+			await this.seedSnapshot(activeAlerts, armedState, alarmState);
 
 			return;
 		}
@@ -174,15 +176,9 @@ export class SecurityEventsService implements OnModuleInit {
 		await this.retryPendingAlertResolutions(currentIds);
 
 		for (const alert of activeAlerts) {
-			if (!this.lastKnownAlertIds.has(alert.id)) {
-				points.push(
-					this.buildPoint(SecurityEventType.ALERT_RAISED, {
-						severity: alert.severity ?? undefined,
-						alertId: alert.id,
-						alertType: alert.type ?? undefined,
-						sourceDeviceId: alert.sourceDeviceId ?? undefined,
-					}),
-				);
+			// An acknowledged alert was raised before: its value only became known again after a restart
+			if (!this.lastKnownAlertIds.has(alert.id) && !alert.acknowledged) {
+				points.push(this.buildRaisedPoint(alert));
 
 				await this.notifyAlertRaised(alert);
 			}
@@ -302,6 +298,15 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 	}
 
+	private buildRaisedPoint(alert: SecurityAlertModel): StoragePoint {
+		return this.buildPoint(SecurityEventType.ALERT_RAISED, {
+			severity: alert.severity ?? undefined,
+			alertId: alert.id,
+			alertType: alert.type ?? undefined,
+			sourceDeviceId: alert.sourceDeviceId ?? undefined,
+		});
+	}
+
 	private buildPoint(
 		eventType: SecurityEventType,
 		data: {
@@ -363,13 +368,32 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 	}
 
-	private seedSnapshot(
+	/**
+	 * Takes over the state found at start-up. It is not recorded as a transition, with one exception: an alert that
+	 * started since this process did.
+	 *
+	 * Every active alert nobody acknowledged is notified. The notifications module closes all open issues at start-up
+	 * and relies on their source to raise those that still hold, and an alert may have started while the backend was down.
+	 */
+	private async seedSnapshot(
 		activeAlerts: SecurityAlertModel[],
 		armedState: ArmedState | null,
 		alarmState: AlarmState | null,
-	): void {
+	): Promise<void> {
 		this.updateSnapshot(activeAlerts, armedState, alarmState);
 		this.initialized = true;
+
+		const raised = activeAlerts.filter((alert) => !alert.acknowledged);
+
+		for (const alert of raised) {
+			await this.notifyAlertRaised(alert);
+		}
+
+		const started = raised.filter((alert) => new Date(alert.timestamp).getTime() >= this.startedAt);
+
+		if (started.length > 0) {
+			await this.writePoints(started.map((alert) => this.buildRaisedPoint(alert)));
+		}
 	}
 
 	private updateSnapshot(

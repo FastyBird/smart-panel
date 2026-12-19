@@ -5,6 +5,7 @@ import { ChannelCategory, DeviceCategory, PropertyCategory } from '../../devices
 import { ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
 import { DevicesService } from '../../devices/services/devices.service';
 import { PropertyValueSourceRegistryService } from '../../devices/services/property-value-source.registry.service';
+import { PropertyValueService } from '../../devices/services/property-value.service';
 import { SecurityAggregationContext } from '../contracts/security-aggregation-context.type';
 import { SecurityAlert, SecuritySignal } from '../contracts/security-signal.type';
 import { SecurityStateProviderInterface } from '../contracts/security-state-provider.interface';
@@ -41,6 +42,8 @@ interface AlarmDeviceState {
 	triggeredTimestamp: string | null;
 	tamperedTimestamp: string | null;
 	faultTimestamp: string | null;
+	/** Alert types that can be neither raised nor ruled out, because a property deciding it has no known value */
+	undecided: SecurityAlertType[];
 }
 
 @Injectable()
@@ -50,6 +53,7 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 	constructor(
 		private readonly devicesService: DevicesService,
 		private readonly valueSourceRegistry: PropertyValueSourceRegistryService,
+		private readonly propertyValueService: PropertyValueService,
 	) {}
 
 	getKey(): string {
@@ -188,6 +192,20 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 			add(SecurityAlertType.FAULT, PropertyCategory.FAULT);
 		}
 
+		const hasNoValue = (category: PropertyCategory): boolean =>
+			properties.some((property) => property.category === category) &&
+			this.getPropertyValue(properties, category) == null;
+
+		const undecided = (
+			[
+				[SecurityAlertType.INTRUSION, [PropertyCategory.ALARM_STATE, PropertyCategory.TRIGGERED]],
+				[SecurityAlertType.TAMPER, [PropertyCategory.TAMPERED]],
+				[SecurityAlertType.FAULT, [PropertyCategory.ACTIVE, PropertyCategory.FAULT]],
+			] as const
+		)
+			.filter(([type, categories]) => !measurements.has(type) && categories.some(hasNoValue))
+			.map(([type]) => type);
+
 		return {
 			deviceId: device.id,
 			hidden: device.hidden === true,
@@ -202,6 +220,7 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 			triggeredTimestamp,
 			tamperedTimestamp,
 			faultTimestamp,
+			undecided,
 		};
 	}
 
@@ -336,6 +355,7 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 			hasCriticalAlert,
 			activeAlertsCount,
 			activeAlerts,
+			undecidedAlertIds: states.flatMap((s) => s.undecided.map((type) => `alarm:${s.deviceId}:${type}`)),
 		};
 
 		if (newestEvent != null) {
@@ -355,14 +375,20 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 	}
 
 	/**
-	 * Get a stable timestamp for a property: prefers the InfluxDB lastUpdated
-	 * value, then falls back to the entity's updatedAt / createdAt.
+	 * Get a stable timestamp for a property: prefers the time it took its present value,
+	 * which a repeat does not renew, then the InfluxDB lastUpdated value, then falls back to the entity's updatedAt / createdAt.
 	 */
 	private getPropertyTimestamp(properties: ChannelPropertyEntity[], category: PropertyCategory): string | null {
 		const prop = properties.find((p) => p.category === category);
 
 		if (prop == null) {
 			return null;
+		}
+
+		const since = this.propertyValueService.readValueSince(prop);
+
+		if (since != null) {
+			return since;
 		}
 
 		// Prefer InfluxDB measurement timestamp

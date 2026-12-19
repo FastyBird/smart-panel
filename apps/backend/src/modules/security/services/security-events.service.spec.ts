@@ -109,6 +109,34 @@ describe('SecurityEventsService', () => {
 			expect(influxDb.writePoints).not.toHaveBeenCalled();
 		});
 
+		it('should notify the active alerts found at start-up, without recording them as raised again', async () => {
+			await service.recordAlertTransitions([makeAlert()], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+		});
+
+		it('should record an alert found at start-up that started since the backend did', async () => {
+			const alert = makeAlert({ timestamp: new Date(Date.now() + 1000).toISOString() });
+
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+		});
+
+		it('should neither notify nor record an acknowledged alert found at start-up or after it', async () => {
+			await service.recordAlertTransitions([makeAlert({ acknowledged: true })], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions(
+				[makeAlert({ acknowledged: true }), makeAlert({ id: 'sensor:dev2:smoke', acknowledged: true })],
+				ArmedState.DISARMED,
+				AlarmState.IDLE,
+			);
+
+			expect(notifications.notify).not.toHaveBeenCalled();
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+		});
+
 		it('should generate alert_raised when new alert appears', async () => {
 			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
 

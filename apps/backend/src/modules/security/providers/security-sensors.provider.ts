@@ -8,6 +8,7 @@ import { PropertyValueState } from '../../devices/models/property-value-state.mo
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
 import { DevicesService } from '../../devices/services/devices.service';
 import { PropertyValueSourceRegistryService } from '../../devices/services/property-value-source.registry.service';
+import { PropertyValueService } from '../../devices/services/property-value.service';
 import { SecurityAggregationContext } from '../contracts/security-aggregation-context.type';
 import { SecurityAlert, SecuritySignal } from '../contracts/security-signal.type';
 import { SecurityStateProviderInterface } from '../contracts/security-state-provider.interface';
@@ -60,6 +61,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 		// Answers which series a property reads, which is what tells one sensor reported by two devices
 		// apart from two sensors. See dedupeBySensor().
 		private readonly valueSourceRegistry: PropertyValueSourceRegistryService,
+		private readonly propertyValueService: PropertyValueService,
 	) {}
 
 	getKey(): string {
@@ -96,6 +98,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 		const channelOfProperty = this.mapPropertiesToChannels(devices);
 
 		const candidates: SensorAlertCandidate[] = [];
+		const undecidedAlertIds: string[] = [];
 
 		for (const device of devices) {
 			const channels = device.channels ?? [];
@@ -110,6 +113,18 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 				for (const rule of rules.get(channel.category) ?? []) {
 					const result = this.evaluateRule(channel, rule);
 
+					// A per-type rule appends its subtype, so a person and a glass break on one camera, or
+					// camera motion next to a person, stay distinct alerts. A rule without a subtype keeps
+					// the ID it always had, which is what stored acknowledgements are keyed by.
+					const alertId =
+						rule.subtype === null
+							? `sensor:${device.id}:${rule.alertType}`
+							: `sensor:${device.id}:${rule.alertType}:${rule.subtype}`;
+
+					if (result.undecided) {
+						undecidedAlertIds.push(alertId);
+					}
+
 					if (!result.triggered) {
 						continue;
 					}
@@ -120,13 +135,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 					const sensor = await this.identifySensor(channel, rule, channelOfProperty);
 
 					const alert: SecurityAlert = {
-						// A per-type rule appends its subtype, so a person and a glass break on one camera, or
-						// camera motion next to a person, stay distinct alerts. A rule without a subtype keeps
-						// the ID it always had, which is what stored acknowledgements are keyed by.
-						id:
-							rule.subtype === null
-								? `sensor:${device.id}:${rule.alertType}`
-								: `sensor:${device.id}:${rule.alertType}:${rule.subtype}`,
+						id: alertId,
 						type: rule.alertType,
 						severity,
 						sourceDeviceId: device.id,
@@ -157,6 +166,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 				activeAlertsCount: 0,
 				hasCriticalAlert: false,
 				activeAlerts: [],
+				undecidedAlertIds,
 			};
 		}
 
@@ -180,6 +190,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 			activeAlertsCount: alerts.length,
 			hasCriticalAlert,
 			activeAlerts: alerts,
+			undecidedAlertIds,
 			lastEvent: {
 				type: lastAlert.type,
 				timestamp: lastAlert.timestamp,
@@ -434,13 +445,21 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 	private evaluateRule(
 		channel: ChannelEntity,
 		rule: ResolvedSensorRule,
-	): { triggered: boolean; lastUpdated: string | null; property: ChannelPropertyEntity | null } {
+	): {
+		triggered: boolean;
+		/** Whether the rule can be neither fired nor ruled out, because a property it reads has no known value */
+		undecided: boolean;
+		lastUpdated: string | null;
+		property: ChannelPropertyEntity | null;
+	} {
 		// The guard first: every check must match. A property that is missing or has no value fails it, so a
 		// channel that does not say what it detected never passes a per-type rule.
 		// Every check is asked, even after one failed, so that each one's transitions are followed.
 		// The time the guard started matching takes part in the occurrence time: a guard that starts matching
 		// while the trigger stays true is a new occurrence, which the acknowledgement records tell apart by time.
 		let guardMatches = true;
+		// Whether a guard is known not to match, as opposed to having no value to tell it from
+		let guardRuledOut = false;
 		let guardSince: string | null = null;
 
 		for (const check of rule.when) {
@@ -449,6 +468,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 
 			if (guardProperty == null || actual == null) {
 				guardMatches = false;
+				guardRuledOut ||= guardProperty == null;
 
 				continue;
 			}
@@ -462,17 +482,29 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 				guardSince = this.newerOf(guardSince, history.startSeen ? history.since : null);
 			} else {
 				guardMatches = false;
+				guardRuledOut = true;
 			}
 		}
 
 		if (!guardMatches) {
-			return { triggered: false, lastUpdated: null, property: null };
+			const undecided =
+				!guardRuledOut &&
+				rule.properties.some((check) => {
+					const property = this.findProperty(channel, check.property);
+					const actual = this.readValue(property);
+
+					return property !== null && (actual == null || this.matchesCondition(actual, check));
+				});
+
+			return { triggered: false, undecided, lastUpdated: null, property: null };
 		}
 
-		// A rule without a subtype or a guard keeps dating its alert by the trigger's latest reading, as it always did.
-		// The other rules date it by when the trigger started matching, so a repeated detection is not a new one.
+		// A rule without a subtype or a guard dates its alert by when the trigger took its present value, so a rising gas
+		// concentration is a new occurrence. The other rules date it by when the trigger started matching. A device
+		// repeating an unchanged value is a new occurrence for neither.
 		const tracksTrigger = rule.subtype !== null || rule.when.length > 0;
 
+		let undecided = false;
 		let fired: { property: ChannelPropertyEntity; since: string | null } | null = null;
 
 		for (const check of rule.properties) {
@@ -482,29 +514,35 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 				continue;
 			}
 
-			const valueState = prop.value;
+			const actual = this.readValue(prop);
 
-			if (valueState == null) {
+			if (actual == null) {
+				undecided = true;
+
 				continue;
 			}
 
-			const actual = valueState instanceof PropertyValueState ? valueState.value : valueState;
 			const matching = this.matchesCondition(actual, check);
 			const since = tracksTrigger ? this.trackCheck(prop, check, matching).since : null;
 
 			// The first matching trigger speaks for the rule; the others are only followed.
 			if (matching && fired === null) {
-				fired = { property: prop, since: since ?? this.readTimestamp(prop) };
+				fired = { property: prop, since: since ?? this.readValueSince(prop) };
 			}
 		}
 
 		if (fired === null) {
-			return { triggered: false, lastUpdated: null, property: null };
+			return { triggered: false, undecided, lastUpdated: null, property: null };
 		}
 
 		// The property is carried out with the verdict: which series it reads is what decides
 		// whether another device's alert is the same sensor or a different one.
-		return { triggered: true, lastUpdated: this.newerOf(fired.since, guardSince), property: fired.property };
+		return {
+			triggered: true,
+			undecided: false,
+			lastUpdated: this.newerOf(fired.since, guardSince),
+			property: fired.property,
+		};
 	}
 
 	/**
@@ -512,7 +550,8 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 	 *
 	 * A reading's own time does not answer that: a device repeating an unchanged value renews it, and an alert dated
 	 * by it would look like a new occurrence on every repeat and lose its acknowledgement. So the time is taken once,
-	 * when the check is first seen matching, and kept until it is seen not matching.
+	 * when the check is first seen matching, and kept until it is seen not matching. It is the time the value itself
+	 * started, which survives a restart, even when the device repeated the value before the first pass.
 	 *
 	 * Passes can overlap (a status request beside a recalculation), so a reading older than the newest one seen
 	 * changes nothing. A pass that did not load the property, or has no value for it, is not recorded at all.
@@ -537,7 +576,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 
 		const history: CheckHistory = {
 			matching,
-			since: matching ? readAt : null,
+			since: matching ? this.readValueSince(property) : null,
 			startSeen: matching && held !== undefined,
 			readAt: readAt ?? held?.readAt ?? null,
 		};
@@ -546,6 +585,11 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 		this.checkHistory.set(property.id, checks);
 
 		return history;
+	}
+
+	/** When the property took its present value, or when it was last reported if that is not known. */
+	private readValueSince(property: ChannelPropertyEntity): string | null {
+		return this.propertyValueService.readValueSince(property) ?? this.readTimestamp(property);
 	}
 
 	/** When the property was last reported: its sample's time, or the entity's own when there is no sample time. */

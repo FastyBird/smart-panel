@@ -156,6 +156,9 @@ export class PropertyValueService {
 
 	private valuesMap: Map<ChannelPropertyEntity['id'], PropertyValueState> = new Map();
 
+	/** When the cached value was first seen: unlike `lastUpdated`, a repeat of the same value does not renew it */
+	private readonly valueSinceMap: Map<ChannelPropertyEntity['id'], string | null> = new Map();
+
 	/**
 	 * Cache of recent values for trend computation.
 	 * Stores last N numeric values per property.
@@ -1131,6 +1134,28 @@ export class PropertyValueService {
 		return (await this.readSingleProperty(property, false)).state;
 	}
 
+	/**
+	 * When the property took the value it was loaded with. `lastUpdated` does not answer that: a device that repeats an
+	 * unchanged value renews it. After a restart this is the time of the stored sample, as repeats are not stored.
+	 *
+	 * Null when it is not known: the value is derived, was never read, or changed since the property was loaded.
+	 */
+	readValueSince(property: ChannelPropertyEntity): string | null {
+		const key = this.resolveBestEffort(property, 'read value start');
+
+		if (key === null || this.producers?.owns(key)) {
+			return null;
+		}
+
+		const cached = this.valuesMap.get(key);
+
+		if (cached === undefined || cached.value !== (property.value?.value ?? null)) {
+			return null;
+		}
+
+		return this.valueSinceMap.get(key) ?? null;
+	}
+
 	async readLatestStrict(property: ChannelPropertyEntity): Promise<PropertyValueState | null> {
 		return (await this.readSingleProperty(property, true)).state;
 	}
@@ -1556,6 +1581,12 @@ export class PropertyValueService {
 	}
 
 	private setCachedState(key: ChannelPropertyEntity['id'], state: PropertyValueState): void {
+		const previous = this.valuesMap.get(key);
+
+		if (previous === undefined || previous.value !== state.value) {
+			this.valueSinceMap.set(key, state.lastUpdated);
+		}
+
 		this.valuesMap.set(key, state);
 		this.bumpCacheVersion(key);
 	}
@@ -1776,6 +1807,7 @@ export class PropertyValueService {
 				this.logger.debug(`No stored value found for id=${property.id}`);
 				if (bypassCache && this.cacheVersion(key) === cacheVersionAtQueryStart) {
 					this.valuesMap.delete(key);
+					this.valueSinceMap.delete(key);
 					this.recentValuesMap.delete(key);
 					this.bumpCacheVersion(key);
 				}
@@ -1883,6 +1915,7 @@ export class PropertyValueService {
 		this.reportTimes.delete(property.id);
 		this.producers?.remove(property.id);
 		this.valuesMap.delete(property.id);
+		this.valueSinceMap.delete(property.id);
 		this.recentValuesMap.delete(property.id);
 		this.bumpCacheVersion(property.id);
 
@@ -1925,6 +1958,7 @@ export class PropertyValueService {
 		}
 
 		this.valuesMap.delete(key);
+		this.valueSinceMap.delete(key);
 		this.recentValuesMap.delete(key);
 		this.bumpCacheVersion(key);
 		const firstTransientMillisecond = new Date(since.getTime() + 1);
