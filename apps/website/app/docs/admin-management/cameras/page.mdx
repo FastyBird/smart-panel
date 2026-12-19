@@ -65,6 +65,8 @@ The relay is already included in the Raspberry Pi image and the Docker image. Th
 sudo sh /opt/smart-panel/dist/go2rtc/install-go2rtc.sh
 ```
 
+Smart Panel does not notice the new program by itself: restart it, or turn the Cameras module off and on.
+
 To install Smart Panel without the relay, pass `--skip-go2rtc` to the install script. A failed relay download never stops
 an installation; you then have snapshots only. The Raspberry Pi Zero and the first Raspberry Pi (ARMv6) are not
 supported by the relay.
@@ -140,8 +142,8 @@ Open **Configuration → Modules → Cameras** and read **Relay status**:
 
 | Message                                 | What to do                                                                                                           |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| go2rtc was not found at this path       | Install the relay; see [Installation](#installation).                                                                |
-| go2rtc was found but cannot be run      | Check the file's permissions, or install the relay again.                                                            |
+| go2rtc was not found at this path       | Install the relay (see [Installation](#installation)), then restart Smart Panel.                                     |
+| go2rtc was found but cannot be run      | Correct the file's permissions or install the relay again, then restart Smart Panel.                                 |
 | Another program is using the relay port | Stop the program that uses port `11984` on the server, then restart Smart Panel.                                     |
 | go2rtc stopped unexpectedly             | Smart Panel restarts it a few times. If it stays in **Error**, check the log and turn the Cameras module off and on. |
 | The external go2rtc does not answer     | Check the URL and whether your go2rtc runs. Smart Panel tries again every 30 seconds.                                |

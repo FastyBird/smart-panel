@@ -123,8 +123,9 @@ services:
 
 Smart Panel then listens directly on the host. To use another port than `3000`, change `FB_BACKEND_PORT` in the
 `environment` section of the file and the port in the `healthcheck` address; the value in `.env` is no longer used. If
-you use InfluxDB, set `FB_INFLUXDB_HOST` to `http://localhost:8086`, because the service name `influxdb` cannot be
-resolved from the host's network.
+you use InfluxDB, open **Configuration → Plugins → InfluxDB v1** in the Admin UI and set **Host** to `127.0.0.1`, because
+the service name `influxdb` cannot be resolved from the host's network. Smart Panel always connects to port `8086`, so
+keep `INFLUXDB_PORT` at its default. Then check the log: it must not say "Failed to start InfluxDB v1 storage".
 
 ---
 

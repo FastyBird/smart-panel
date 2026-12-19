@@ -7,7 +7,7 @@ Type: epic
 Scope: backend, admin, panel, installer, spec, website
 Size: large
 Parent: (none)
-Status: planned
+Status: in-progress
 Created: 2026-10-06
 GitHub: #1175
 

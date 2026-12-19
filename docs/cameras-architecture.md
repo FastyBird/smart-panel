@@ -156,9 +156,9 @@ admin's player changes. The reference is `devices-unifi-protect`, whose files ar
 `apps/backend/src/plugins/devices-unifi-protect/`).
 
 1. **Create the devices.** A device appears as a camera when its category is `camera` or `doorbell` and its `type` is the
-   plugin's discriminator. Give it one `camera` channel per lens or picture: the channel's id is the `channelId` of the
-   profiles and of the snapshot call, so a doorbell with a second camera needs a second `camera` channel (Protect:
-   `camera.main` and `camera.package`, `mappings/`). Never store a stream URL in the channel's `source` property or
+   plugin's discriminator. Give it one `camera` channel per lens or picture: the channel's id (the UUID of the entity, not
+   its `identifier`) is the `channelId` of the profiles and of the snapshot call, so a doorbell with a second camera
+   needs a second `camera` channel (Protect: the identifiers `camera.main` and `camera.package`, `mappings/`). Never store a stream URL in the channel's `source` property or
    anywhere else; a provider resolves it on demand. Keep the channel's `status` property up to date if the integration
    knows it.
 2. **Import `CamerasModule`** in the plugin module (`devices-unifi-protect.plugin.ts`) and inject
@@ -179,9 +179,11 @@ admin's player changes. The reference is `devices-unifi-protect`, whose files ar
    can contain an address. Log a category or a class name only, rate limited, because panels poll snapshots.
 5. **Bound and cancel your I/O.** Pass `options.signal` to every request and give each one its own deadline.
 6. **Verify the peer of an encrypted stream.** go2rtc does not check RTSPS certificates when it is given an `rtspx:`
-   source, which is what the transport `rtsps-insecure` produces. Protect therefore puts a loopback bridge in front
-   (`services/protect-stream-bridge.service.ts`) that verifies the certificate and hands go2rtc a plain `rtsp` URL. Use
-   `rtsps-insecure` only when the user has explicitly accepted an unverified camera.
+   source, which is what the transport `rtsps-insecure` produces. Protect therefore puts a bridge in front
+   (`services/protect-stream-bridge.service.ts`) that verifies the certificate and hands go2rtc a plain `rtsp` URL. For
+   a relay on the same host the bridge listens on loopback. For an external relay on another host it listens on the
+   local address that reaches the relay, and it accepts only the relay's addresses. Use `rtsps-insecure` only when the
+   user has explicitly accepted an unverified camera.
 7. **Register in `onModuleInit`, dispose in `onModuleDestroy`** (see [Registering a provider](#registering-a-provider)).
    `register()` returns `null` instead of throwing; log a warning then, because the cameras have no pictures. Stay
    registered while the plugin is disabled: `resolveSource` and `getSnapshot` then throw `CameraOfflineException`, and
