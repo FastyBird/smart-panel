@@ -773,9 +773,9 @@ view and on the full screen, when someone rings a doorbell and on security alert
 - After a failure the wait doubles up to 30 seconds; a picture resets it. 400, 403 and 404 mean that there is nothing to
   get: the next try is after 30 seconds. An answer that is not an image counts as a failure.
 - Only while the page is the current route, its tickers run, the app is in front, the device is online and no
-  full-screen overlay (lock, screen saver, alert) covers it. Otherwise the timer and the request are cancelled and the
-  last picture stays. A view inside an overlay sets `pausedByOverlays: false`. Grid tiles out of view do not exist, so
-  they do not ask.
+  full-screen overlay (lock, screen saver, ring) covers it. Otherwise the timer and the request are cancelled and the
+  last picture stays. A view inside an overlay names it with `overlayId`, so that only an overlay with a higher priority
+  pauses it. Grid tiles out of view do not exist, so they do not ask.
 
 ### How old it is
 
@@ -804,7 +804,7 @@ doorbell's picture, or a bell for one without pictures, its name, the time of th
   means that the source's clock is wrong; such a ring is shown.
 - A doorbell the panel does not know (hidden or removed) shows nothing, and the overlay closes when its device goes.
 - Each display can switch this off with `doorbell_overlay`, in the admin or under Settings › Display on the panel. It
-  is on by default.
+  is on by default. Switching it off closes a ring that shows.
 
 ### Alert pictures
 

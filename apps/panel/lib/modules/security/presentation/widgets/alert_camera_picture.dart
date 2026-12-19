@@ -8,12 +8,16 @@ import 'package:flutter/material.dart';
 class AlertCameraPicture extends StatelessWidget {
   /// The key keeps the picture when the card is drawn again for the same
   /// camera.
-  AlertCameraPicture({required this.deviceId}) : super(key: ValueKey(deviceId));
+  AlertCameraPicture({required this.deviceId, required this.overlayId})
+    : super(key: ValueKey(deviceId));
 
   /// As often as the tiles of the camera grid: a card may stay for hours.
   static const Duration _interval = Duration(seconds: 5);
 
   final String deviceId;
+
+  /// The overlay of the card.
+  final String overlayId;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +33,7 @@ class AlertCameraPicture extends StatelessWidget {
           semanticLabel: device?.name ?? '',
           online: device?.isOnline ?? false,
           interval: _interval,
-          pausedByOverlays: false,
+          overlayId: overlayId,
         );
       },
     );

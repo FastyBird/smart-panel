@@ -96,6 +96,7 @@ void main() {
           ).copyWith(textScaler: TextScaler.linear(textScale)),
           child: DoorbellRingView(
             deviceId: 'door',
+            overlayId: 'doorbell:ring',
             rangAt: rangAt ?? DateTime(2026, 12, 19, 21, 47),
             sizeClass: ScreenService.sizeClassFor(size.shortestSide),
             onOpen: () => tapped.add('open'),
@@ -123,7 +124,7 @@ void main() {
     expect(view.semanticLabel, 'Front door');
     expect(view.fit, BoxFit.contain);
     expect(view.interval, const Duration(seconds: 2));
-    expect(view.pausedByOverlays, isFalse);
+    expect(view.overlayId, 'doorbell:ring');
     expect(view.online, isTrue);
     expect(bell, findsNothing);
     expect(find.text('Front door'), findsOneWidget);

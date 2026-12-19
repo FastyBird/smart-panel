@@ -52,6 +52,7 @@ void main() {
   late ChannelInputOccurrencesService occurrences;
   late FakeDevices devices;
   late DoorbellOverlayProvider provider;
+  late ChangeNotifier settings;
   late bool enabled;
   late List<String> opened;
 
@@ -64,6 +65,7 @@ void main() {
     devices = FakeDevices()
       ..set(doorbell('door'))
       ..set(doorbell('gate'));
+    settings = ChangeNotifier();
     enabled = true;
     opened = [];
     elapsed = () => Duration.zero;
@@ -71,6 +73,7 @@ void main() {
       overlayManager: overlays,
       occurrences: occurrences,
       devicesService: devices,
+      settings: settings,
       isEnabled: () => enabled,
       openDevice: opened.add,
       clock: () => DateTime(2001).add(elapsed()),
@@ -148,6 +151,20 @@ void main() {
       expect(entry.priority, 90);
       // A tap on the picture does nothing.
       expect(entry.closable, isFalse);
+    });
+  });
+
+  test('closes when it is switched off', () {
+    withTime((async) {
+      publish();
+      async.flushMicrotasks();
+
+      settings.notifyListeners();
+      expect(shown(), isTrue);
+
+      enabled = false;
+      settings.notifyListeners();
+      expect(shown(), isFalse);
     });
   });
 

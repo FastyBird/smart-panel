@@ -362,7 +362,7 @@ void main() {
 
       final picture = find.byType(CameraSnapshotView);
       final view = tester.widget<CameraSnapshotView>(picture);
-      expect(view.pausedByOverlays, isFalse);
+      expect(view.overlayId, SecurityOverlayIds.alert);
       expect(view.semanticLabel, 'yard');
       final states = {tester.state(picture)};
       for (var i = 0; i < 10; i++) {

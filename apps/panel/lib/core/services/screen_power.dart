@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -22,6 +23,22 @@ class ScreenPowerService {
 	static const _channel = MethodChannel('com.fastybird.smartpanel/screen_power');
 	static const _tag = '[SCREEN POWER]';
 
+	/// How long a call waits for the one before it. One that hangs must not keep
+	/// the screen dark.
+	static const _patience = Duration(seconds: 5);
+
+	ScreenPowerService({
+		@visibleForTesting Future<bool> Function()? platformOff,
+		@visibleForTesting Future<bool> Function()? platformOn,
+	})	: _testOff = platformOff,
+		_testOn = platformOn;
+
+	final Future<bool> Function()? _testOff;
+	final Future<bool> Function()? _testOn;
+
+	/// The call that the next one waits for; it never fails.
+	Future<bool> _last = Future.value(true);
+
 	bool _isScreenOff = false;
 
 	// Saved backlight brightness for restore on Linux/DRM
@@ -37,13 +54,31 @@ class ScreenPowerService {
 	///
 	/// No-op if the screen is already off, to avoid overwriting the saved
 	/// brightness with the dimmed value.
-	Future<bool> screenOff() async {
+	Future<bool> screenOff() => _inOrder(_powerOff);
+
+	/// Turn the screen back on.
+	///
+	/// Always issues the platform call regardless of [isScreenOff]: the flag
+	/// may be wrong after a call that failed.
+	Future<bool> screenOn() => _inOrder(_powerOn);
+
+	/// One call after the other. Waking the screen while it is still being
+	/// turned off would restore nothing, and leave it dark.
+	Future<bool> _inOrder(Future<bool> Function() call) {
+		final previous = _last.timeout(_patience, onTimeout: () => false);
+
+		return _last = previous.then((_) => call());
+	}
+
+	Future<bool> _powerOff() async {
 		if (_isScreenOff) return true;
 
 		try {
 			bool success = false;
 
-			if (Platform.isLinux) {
+			if (_testOff case final off?) {
+				success = await off();
+			} else if (Platform.isLinux) {
 				success = await _linuxScreenOff();
 			} else if (Platform.isAndroid) {
 				success = await _androidScreenOff();
@@ -66,17 +101,13 @@ class ScreenPowerService {
 		}
 	}
 
-	/// Turn the screen back on.
-	///
-	/// Always issues the platform call regardless of [_isScreenOff].
-	/// A concurrent [screenOff] may still be in flight when this is
-	/// called, so skipping based on the flag could leave the display
-	/// permanently dark.
-	Future<bool> screenOn() async {
+	Future<bool> _powerOn() async {
 		try {
 			bool success = false;
 
-			if (Platform.isLinux) {
+			if (_testOn case final on?) {
+				success = await on();
+			} else if (Platform.isLinux) {
 				success = await _linuxScreenOn();
 			} else if (Platform.isAndroid) {
 				success = await _androidScreenOn();

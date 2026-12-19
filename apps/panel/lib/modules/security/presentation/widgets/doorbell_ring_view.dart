@@ -24,6 +24,7 @@ class DoorbellRingView extends StatefulWidget {
   const DoorbellRingView({
     super.key,
     required this.deviceId,
+    required this.overlayId,
     required this.rangAt,
     required this.onOpen,
     required this.onDismiss,
@@ -31,6 +32,9 @@ class DoorbellRingView extends StatefulWidget {
   });
 
   final String deviceId;
+
+  /// The overlay that shows this.
+  final String overlayId;
 
   /// When the last ring arrived, by the backend's clock.
   final DateTime rangAt;
@@ -123,7 +127,7 @@ class _DoorbellRingViewState extends State<DoorbellRingView> {
       picture: camera?.pictures.firstOrNull ?? const CameraPicture(),
       online: device.isOnline,
       fit: BoxFit.contain,
-      pausedByOverlays: false,
+      overlayId: widget.overlayId,
     );
   }
 }

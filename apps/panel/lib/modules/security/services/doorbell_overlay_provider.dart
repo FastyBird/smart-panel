@@ -7,7 +7,7 @@ import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occurrences.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/doorbell_ring_view.dart';
-import 'package:flutter/widgets.dart' show ValueKey;
+import 'package:flutter/widgets.dart' show Listenable, ValueKey;
 
 /// Shows a doorbell's camera on the whole screen while someone rings
 /// (docs/cameras-architecture.md, "Doorbell ring").
@@ -19,12 +19,14 @@ class DoorbellOverlayProvider {
     required OverlayManager overlayManager,
     required ChannelInputOccurrencesService occurrences,
     required DevicesService devicesService,
+    required Listenable settings,
     required bool Function() isEnabled,
     required void Function(String deviceId) openDevice,
     DateTime Function() clock = DateTime.now,
   }) : _overlayManager = overlayManager,
        _occurrences = occurrences,
        _devicesService = devicesService,
+       _settings = settings,
        _isEnabled = isEnabled,
        _openDevice = openDevice,
        _clock = clock;
@@ -50,6 +52,9 @@ class DoorbellOverlayProvider {
   final OverlayManager _overlayManager;
   final ChannelInputOccurrencesService _occurrences;
   final DevicesService _devicesService;
+
+  /// Tells when [_isEnabled] may have changed.
+  final Listenable _settings;
   final bool Function() _isEnabled;
   final void Function(String deviceId) _openDevice;
 
@@ -83,6 +88,7 @@ class DoorbellOverlayProvider {
         )
         .listen(_onRing);
     _devicesService.addListener(_onDevicesChanged);
+    _settings.addListener(_onSettingsChanged);
   }
 
   void dispose() {
@@ -94,6 +100,7 @@ class DoorbellOverlayProvider {
     _shownId = null;
     _answeredAt.clear();
     _devicesService.removeListener(_onDevicesChanged);
+    _settings.removeListener(_onSettingsChanged);
     _overlayManager.unregister(overlayId);
   }
 
@@ -117,6 +124,7 @@ class DoorbellOverlayProvider {
         // A repeated ring keeps the view, and its picture goes on.
         key: ValueKey(deviceId),
         deviceId: deviceId,
+        overlayId: overlayId,
         rangAt: ring.receivedAt,
         onOpen: () => _open(deviceId),
         onDismiss: () => _dismiss(deviceId),
@@ -160,6 +168,11 @@ class DoorbellOverlayProvider {
   void _onDevicesChanged() {
     final shownId = _shownId;
     if (shownId != null && _devicesService.getDevice(shownId) == null) _close();
+  }
+
+  /// A ring may come in before the panel hears that it was switched off.
+  void _onSettingsChanged() {
+    if (_shownId != null && !_isEnabled()) _close();
   }
 
   void _close() {

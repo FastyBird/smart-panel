@@ -100,6 +100,7 @@ class _AppBodyState extends State<AppBody> {
       overlayManager: _overlayManager,
       occurrences: locator<ChannelInputOccurrencesService>(),
       devicesService: locator<DevicesService>(),
+      settings: _displayRepository,
       isEnabled: () => _displayRepository.hasDoorbellOverlay,
       openDevice: (deviceId) => _navigator.showOnce('/device/$deviceId'),
     );

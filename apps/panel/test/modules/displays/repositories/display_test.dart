@@ -144,6 +144,23 @@ void main() {
     expect(repository.hasDoorbellOverlay, isTrue);
   });
 
+  test('keeps what the admin chose while a save was on its way', () async {
+    repository.setDisplay(DisplayModel.fromJson(displayJson()));
+    final answers = backend.held = [];
+
+    final off = repository.setDisplayDoorbellOverlay(false);
+    await pumpEventQueue();
+    // The save went through, then the admin switched it on again, and the
+    // answer to the save is the last to arrive.
+    repository
+      ..insertDisplay(displayJson({'doorbell_overlay': false}))
+      ..insertDisplay(displayJson({'doorbell_overlay': true}));
+    answers.single.complete();
+
+    expect(await off, isTrue);
+    expect(repository.hasDoorbellOverlay, isTrue);
+  });
+
   test('a failed save does not hold up the next one', () async {
     repository.setDisplay(DisplayModel.fromJson(displayJson()));
     final answers = backend.held = [];

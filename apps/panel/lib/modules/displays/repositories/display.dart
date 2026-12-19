@@ -59,6 +59,9 @@ class DisplayRepository extends ChangeNotifier {
   /// The doorbell overlay save that the next one waits for; it never fails.
   Future<bool> _doorbellOverlaySave = Future.value(true);
 
+  /// Counts the displays received from the backend.
+  int _received = 0;
+
   DisplayRepository({
     required ApiClient apiClient,
     required Dio dio,
@@ -139,6 +142,7 @@ class DisplayRepository extends ChangeNotifier {
   /// Pass null to clear the display model
   void setDisplay(DisplayModel? display) {
     _display = display;
+    _received++;
     notifyListeners();
   }
 
@@ -146,6 +150,7 @@ class DisplayRepository extends ChangeNotifier {
   void insertDisplay(Map<String, dynamic> json) {
     try {
       final newDisplay = DisplayModel.fromJson(json);
+      _received++;
 
       if (_display != newDisplay) {
         if (kDebugMode) {
@@ -254,6 +259,7 @@ class DisplayRepository extends ChangeNotifier {
         final data = response.data.data;
 
         _display = _displayModelFromApiData(data);
+        _received++;
 
         _isLoading = false;
         notifyListeners();
@@ -302,6 +308,7 @@ class DisplayRepository extends ChangeNotifier {
         final data = response.data.data;
 
         _display = _displayModelFromApiData(data);
+        _received++;
 
         _isLoading = false;
         notifyListeners();
@@ -700,6 +707,8 @@ class DisplayRepository extends ChangeNotifier {
   Future<bool> _saveDoorbellOverlay(bool enabled) async {
     if (_display == null) return false;
 
+    final received = _received;
+
     try {
       // Not through the generated client: its update always names every setting,
       // and could put back one that was changed meanwhile, here or in the admin.
@@ -711,8 +720,12 @@ class DisplayRepository extends ChangeNotifier {
       );
 
       if (response.statusCode == 200) {
-        _display = _display!.copyWith(doorbellOverlay: enabled);
-        notifyListeners();
+        // A display received meanwhile may hold a later change from the admin.
+        // If it was sent before this save, the one with this save follows.
+        if (_received == received) {
+          _display = _display!.copyWith(doorbellOverlay: enabled);
+          notifyListeners();
+        }
         return true;
       }
 

@@ -80,6 +80,19 @@ class OverlayManager extends ChangeNotifier {
 		(e) => e.isActive && e.displayType == OverlayDisplayType.fullScreen,
 	);
 
+	/// Whether a full-screen overlay lies over the overlay [id], or over the
+	/// page for null.
+	bool isCovered([String? id]) {
+		final own = _entries[id]?.priority;
+
+		return _entries.values.any(
+			(e) =>
+				e.isActive &&
+				e.displayType == OverlayDisplayType.fullScreen &&
+				(own == null || e.priority > own),
+		);
+	}
+
 	/// Register a new overlay entry.
 	///
 	/// If an entry with the same [id] already exists, it is replaced.

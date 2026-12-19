@@ -158,7 +158,10 @@ class SecurityOverlayProvider {
 				title: (l) => _securityController.overlayTitle(l),
 				media: cameraId == null
 						? null
-						: AlertCameraPicture(deviceId: cameraId),
+						: AlertCameraPicture(
+								deviceId: cameraId,
+								overlayId: SecurityOverlayIds.alert,
+							),
 				content: null,
 				rows: [
 					for (final alert in alerts)
