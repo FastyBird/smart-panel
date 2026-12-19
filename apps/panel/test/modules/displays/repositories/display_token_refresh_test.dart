@@ -22,6 +22,7 @@ class _Backend implements HttpClientAdapter {
   /// How many refreshes lose their answer, though the token is replaced
   int lostAnswers = 0;
   bool refuseRefresh = false;
+  bool refuseRequests = false;
 
   int refreshes = 0;
   final List<String?> requests = [];
@@ -38,7 +39,7 @@ class _Backend implements HttpClientAdapter {
     if (!options.path.endsWith('/me/refresh-token')) {
       requests.add(token);
 
-      return _answer(token == validToken ? 200 : 401, {});
+      return _answer(token == validToken && !refuseRequests ? 200 : 401, {});
     }
 
     refreshes++;
@@ -261,6 +262,74 @@ void main() {
       throwsA(isA<DioException>()),
     );
     expect(backend.refreshes, 1);
+  });
+
+  test('a request refused with the new token too fails, and blocks nothing',
+      () async {
+    connect(expiring);
+    backend.refuseRequests = true;
+
+    Future<void> request() => dio
+        .get<void>('/modules/devices/devices')
+        .timeout(const Duration(seconds: 5));
+
+    await Future.wait([
+      expectLater(request(), throwsA(isA<DioException>())),
+      expectLater(request(), throwsA(isA<DioException>())),
+    ]);
+
+    backend.refuseRequests = false;
+    await request();
+  });
+
+  test('uses an answer that arrives after the timeout', () {
+    fakeAsync((async) {
+      connect(expiring);
+      backend.refreshGate = Completer<void>();
+
+      TokenRefreshResult? result;
+      repository.refreshToken().then((value) => result = value);
+      async.elapse(const Duration(seconds: 11));
+      expect(result, TokenRefreshResult.failed);
+      expect(stored, expiring);
+
+      backend.refreshGate!.complete();
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 1));
+      expect(stored, fresh);
+      expect(dio.options.headers['Authorization'], 'Bearer $fresh');
+    });
+  });
+
+  group('replaceRefusedToken', () {
+    test('keeps the pairing when there is a replacement', () async {
+      connect(expiring);
+      backend.refreshGate = Completer<void>();
+
+      unawaited(repository.refreshExpiringToken());
+      await pumpEventQueue();
+      final replaced = repository.replaceRefusedToken();
+      backend.refreshGate!.complete();
+
+      expect(await replaced, isTrue);
+      expect(stored, fresh);
+      expect(backend.refreshes, 1);
+    });
+
+    test('gives up when the refresh is refused', () async {
+      connect(expiring);
+      backend.refuseRefresh = true;
+
+      expect(await repository.replaceRefusedToken(), isFalse);
+    });
+
+    test('gives up when the replacement is refused as well', () async {
+      connect(expiring);
+
+      expect(await repository.replaceRefusedToken(), isTrue);
+      expect(await repository.replaceRefusedToken(), isFalse);
+      expect(backend.refreshes, 1);
+    });
   });
 
   test('drops the new token when the display was reset meanwhile', () async {

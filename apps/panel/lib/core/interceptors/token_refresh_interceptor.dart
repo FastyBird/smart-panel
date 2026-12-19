@@ -7,6 +7,9 @@ import 'package:flutter/foundation.dart';
 /// Interceptor that automatically refreshes tokens on 401 errors
 /// and retries the original request with the new token
 class TokenRefreshInterceptor extends Interceptor {
+  /// Key in [RequestOptions.extra]; true for a request that was repeated.
+  static const String _repeatedKey = 'tokenRefreshRepeated';
+
   final DisplayRepository _displayRepository;
   bool _isRefreshing = false;
   final List<_PendingRequest> _pendingRequests = [];
@@ -28,6 +31,12 @@ class TokenRefreshInterceptor extends Interceptor {
     // The refresh itself was refused. Refreshing again would wait for its own
     // result, so the one who started it has to handle the failure.
     if (err.requestOptions.path.endsWith('/me/refresh-token')) {
+      return handler.next(err);
+    }
+
+    // Refused again with the new token. Waiting for a refresh here would block
+    // the one that waits for this request.
+    if (err.requestOptions.extra[_repeatedKey] == true) {
       return handler.next(err);
     }
 
@@ -132,6 +141,8 @@ class TokenRefreshInterceptor extends Interceptor {
   }
 
   Future<Response<dynamic>> _repeat(RequestOptions options) {
+    options.extra[_repeatedKey] = true;
+
     // A FormData body is finalized once it was sent and cannot be sent again.
     // The clone keeps the boundary, so the Content-Type header still matches.
     final data = options.data;

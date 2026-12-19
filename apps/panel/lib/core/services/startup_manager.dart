@@ -414,9 +414,9 @@ class StartupManagerService {
         _currentBackendUrl!,
         onTokenInvalid: () {
           if (kDebugMode) {
-            debugPrint('[STARTUP MANAGER] Token invalidated via socket error, resetting to discovery');
+            debugPrint('[STARTUP MANAGER] Token refused via socket error');
           }
-          resetToDiscovery();
+          _onSocketTokenRefused();
         },
       );
     }
@@ -965,6 +965,14 @@ class StartupManagerService {
 
   }
 
+  /// The refused token may be one whose replacement did not arrive here yet, so
+  /// the pairing is given up only when there is no replacement.
+  Future<void> _onSocketTokenRefused() async {
+    if (!await locator<DisplayRepository>().replaceRefusedToken()) {
+      await resetToDiscovery();
+    }
+  }
+
   /// Callback for when token is refreshed - persists the new token
   Future<void> _onTokenRefreshed(String newToken) async {
     await _tokenStore.save(newToken);
@@ -1169,6 +1177,13 @@ class StartupManagerService {
         // Store the access token
         _apiIoService.options.headers['Authorization'] = 'Bearer $accessToken';
         await _tokenStore.save(accessToken);
+
+        if (_apiSecret != accessToken) {
+          throw InitializationException(
+            'The display was reset during its registration.',
+            InitializationResult.error,
+          );
+        }
 
         // Initialize displays module with the registration data
         final displaysModule = locator.get<DisplaysModuleService>();

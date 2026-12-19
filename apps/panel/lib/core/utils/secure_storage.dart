@@ -5,6 +5,10 @@ class SecureStorageFallback {
   late final File _storageFile;
   late Map<String, String> _cache;
 
+  /// Changes run one after another: each writes the whole file, so one that
+  /// finished late would bring back the values another has replaced.
+  Future<void> _last = Future<void>.value();
+
   /// Stores in `storage.json` under [directory], by default the
   /// `FB_SECURE_STORAGE_PATH` build value or `/var/smart-panel`.
   SecureStorageFallback({String? directory}) {
@@ -42,28 +46,31 @@ class SecureStorageFallback {
     required String key,
     required String value,
     bool throwOnFailure = false,
-  }) async {
-    final hadKey = _cache.containsKey(key);
-    final previous = _cache[key];
+  }) {
+    return _enqueue(() async {
+      final hadKey = _cache.containsKey(key);
+      final previous = _cache[key];
 
-    _cache[key] = value;
+      _cache[key] = value;
 
-    try {
-      final data = jsonEncode(_cache);
-      await _storageFile.writeAsString(data, flush: true);
-    } catch (e) {
-      stderr.writeln('[SecureStorageFallback] Failed to write key "$key": $e');
+      try {
+        final data = jsonEncode(_cache);
+        await _storageFile.writeAsString(data, flush: true);
+      } catch (e) {
+        stderr
+            .writeln('[SecureStorageFallback] Failed to write key "$key": $e');
 
-      if (throwOnFailure) {
-        if (hadKey) {
-          _cache[key] = previous!;
-        } else {
-          _cache.remove(key);
+        if (throwOnFailure) {
+          if (hadKey) {
+            _cache[key] = previous!;
+          } else {
+            _cache.remove(key);
+          }
+
+          rethrow;
         }
-
-        rethrow;
       }
-    }
+    });
   }
 
   Future<String?> read({required String key}) async {
@@ -75,22 +82,34 @@ class SecureStorageFallback {
     }
   }
 
-  Future<void> delete({required String key}) async {
-    try {
-      _cache.remove(key);
-      final data = jsonEncode(_cache);
-      await _storageFile.writeAsString(data, flush: true);
-    } catch (e) {
-      stderr.writeln('[SecureStorageFallback] Failed to delete key "$key": $e');
-    }
+  Future<void> delete({required String key}) {
+    return _enqueue(() async {
+      try {
+        _cache.remove(key);
+        final data = jsonEncode(_cache);
+        await _storageFile.writeAsString(data, flush: true);
+      } catch (e) {
+        stderr
+            .writeln('[SecureStorageFallback] Failed to delete key "$key": $e');
+      }
+    });
   }
 
-  Future<void> clear() async {
-    try {
-      _cache.clear();
-      await _storageFile.writeAsString('{}', flush: true);
-    } catch (e) {
-      stderr.writeln('[SecureStorageFallback] Failed to clear storage: $e');
-    }
+  Future<void> clear() {
+    return _enqueue(() async {
+      try {
+        _cache.clear();
+        await _storageFile.writeAsString('{}', flush: true);
+      } catch (e) {
+        stderr.writeln('[SecureStorageFallback] Failed to clear storage: $e');
+      }
+    });
+  }
+
+  Future<void> _enqueue(Future<void> Function() operation) {
+    final result = _last.then((_) => operation());
+    _last = result.catchError((Object _) {});
+
+    return result;
   }
 }

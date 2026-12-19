@@ -74,6 +74,7 @@ class DisplayRepository extends ChangeNotifier {
   bool _isLoading = false;
   Future<TokenRefreshResult>? _tokenRefresh;
   Stopwatch? _sinceTokenRefresh;
+  String? _replacedRefusedToken;
 
   /// How long a doorbell overlay save may take. Nothing else limits it.
   static const _doorbellOverlayPatience = Duration(seconds: 10);
@@ -208,7 +209,6 @@ class DisplayRepository extends ChangeNotifier {
       }
 
       if (await refreshToken() == TokenRefreshResult.success) {
-        _sinceTokenRefresh = Stopwatch()..start();
         return;
       }
 
@@ -226,10 +226,40 @@ class DisplayRepository extends ChangeNotifier {
         expiry.difference(DateTime.now()) < tokenRefreshWindow;
   }
 
+  /// Looks for a replacement after the backend refused the current token.
+  ///
+  /// Returns false when the pairing is lost. A replacement that is refused as
+  /// well is not replaced again.
+  Future<bool> replaceRefusedToken() async {
+    final refused = getCurrentToken();
+
+    if (refused == null || refused == _replacedRefusedToken) {
+      return false;
+    }
+
+    await refreshToken();
+
+    final current = getCurrentToken();
+    if (current == refused) {
+      return false;
+    }
+
+    _replacedRefusedToken = current;
+
+    return true;
+  }
+
   /// Refresh the display token. A call made while a refresh is running waits for
   /// that one and gets its result.
   Future<TokenRefreshResult> refreshToken() {
-    return _tokenRefresh ??= _refreshToken().whenComplete(() {
+    // An answer that arrives after the timeout is still used: the backend has
+    // replaced the token by then
+    return _tokenRefresh ??= _refreshToken()
+        .timeout(
+      _tokenRefreshTimeout,
+      onTimeout: () => TokenRefreshResult.failed,
+    )
+        .whenComplete(() {
       _tokenRefresh = null;
     });
   }
@@ -250,15 +280,22 @@ class DisplayRepository extends ChangeNotifier {
 
       final response = await _apiClient.displaysModule.createDisplaysModuleDisplayRefreshToken(
         authorization: 'Bearer $currentToken',
-      ).timeout(_tokenRefreshTimeout);
+      );
 
       if (response.response.statusCode == 200) {
+        final newToken = response.data.data.accessToken;
+
+        // The answer to an earlier attempt already brought this token
+        if (getCurrentToken() == newToken) {
+          return TokenRefreshResult.success;
+        }
+
         // The display was reset or paired again meanwhile
         if (getCurrentToken() != currentToken) {
           return TokenRefreshResult.failed;
         }
 
-        final newToken = response.data.data.accessToken;
+        _sinceTokenRefresh = Stopwatch()..start();
 
         // Update the Dio headers with the new token
         _dio.options.headers['Authorization'] = 'Bearer $newToken';

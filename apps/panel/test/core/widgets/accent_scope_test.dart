@@ -518,6 +518,22 @@ void main() {
       await storage.write(key: 'ui_accent', value: 'sage');
       expect(await storage.read(key: 'ui_accent'), 'sage');
     });
+
+    test('changes made at the same time are stored in their order', () async {
+      final storage = SecureStorageFallback(directory: dir.path);
+
+      await Future.wait([
+        for (var i = 0; i < 50; i++) ...[
+          storage.write(key: 'ui_accent', value: '$i'),
+          storage.write(key: 'api_secret', value: 'token-$i'),
+        ],
+        storage.delete(key: 'ui_accent'),
+      ]);
+
+      final reopened = SecureStorageFallback(directory: dir.path);
+      expect(await reopened.read(key: 'api_secret'), 'token-49');
+      expect(await reopened.read(key: 'ui_accent'), isNull);
+    });
   });
 
   group('LocalPreferencesService', () {
