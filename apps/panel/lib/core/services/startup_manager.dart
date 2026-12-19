@@ -20,6 +20,7 @@ import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/application.dart';
 import 'package:fastybird_smart_panel/core/utils/secure_storage.dart';
+import 'package:fastybird_smart_panel/core/utils/token_store.dart';
 import 'package:fastybird_smart_panel/modules/cameras/module.dart';
 import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
@@ -111,7 +112,22 @@ class StartupManagerService {
   final double screenHeight;
   final double pixelRatio;
 
-  late String? _apiSecret;
+  late final TokenStore _tokenStore = Platform.isAndroid || Platform.isIOS
+      ? TokenStore(
+          read: () => _securedStorage.read(key: _apiSecretKey),
+          write: (token) =>
+              _securedStorage.write(key: _apiSecretKey, value: token),
+          delete: () => _securedStorage.delete(key: _apiSecretKey),
+        )
+      : TokenStore(
+          read: () => _securedStorageFallback.read(key: _apiSecretKey),
+          write: (token) =>
+              _securedStorageFallback.write(key: _apiSecretKey, value: token),
+          delete: () => _securedStorageFallback.delete(key: _apiSecretKey),
+        );
+
+  String? get _apiSecret => _tokenStore.value;
+
   late ApiClient _apiClient;
   late Dio _apiIoService;
 
@@ -311,11 +327,7 @@ class StartupManagerService {
   }
 
   Future<InitializationResult> _performInitialization() async {
-    if (Platform.isAndroid || Platform.isIOS) {
-      _apiSecret = await _securedStorage.read(key: _apiSecretKey);
-    } else {
-      _apiSecret = await _securedStorageFallback.read(key: _apiSecretKey);
-    }
+    await _tokenStore.load();
 
     if (_apiSecret != null) {
       _apiIoService.options.headers['Authorization'] = 'Bearer $_apiSecret';
@@ -946,12 +958,12 @@ class StartupManagerService {
 
   /// Callback for when token is refreshed - persists the new token
   Future<void> _onTokenRefreshed(String newToken) async {
-    if (Platform.isAndroid || Platform.isIOS) {
-      await _securedStorage.write(key: _apiSecretKey, value: newToken);
-    } else {
-      await _securedStorageFallback.write(key: _apiSecretKey, value: newToken);
+    await _tokenStore.replace(newToken);
+
+    // The display was reset or paired again meanwhile
+    if (_apiSecret != newToken) {
+      return;
     }
-    _apiSecret = newToken;
 
     // Also reinitialize the socket with the new token
     if (_currentBackendUrl != null) {
@@ -1076,13 +1088,8 @@ class StartupManagerService {
 
   /// Clear the stored API secret
   Future<void> _clearStoredApiSecret() async {
-    if (Platform.isAndroid || Platform.isIOS) {
-      await _securedStorage.delete(key: _apiSecretKey);
-    } else {
-      await _securedStorageFallback.delete(key: _apiSecretKey);
-    }
-    _apiSecret = null;
     _apiIoService.options.headers.remove('Authorization');
+    await _tokenStore.clear();
   }
 
   /// Register the display with the backend
@@ -1151,16 +1158,8 @@ class StartupManagerService {
         }
 
         // Store the access token
-        if (Platform.isAndroid || Platform.isIOS) {
-          await _securedStorage.write(key: _apiSecretKey, value: accessToken);
-        } else {
-          await _securedStorageFallback.write(
-            key: _apiSecretKey,
-            value: accessToken,
-          );
-        }
+        await _tokenStore.save(accessToken);
 
-        _apiSecret = accessToken;
         _apiIoService.options.headers['Authorization'] = 'Bearer $accessToken';
 
         // Initialize displays module with the registration data

@@ -254,4 +254,19 @@ void main() {
     expect(await refresh, TokenRefreshResult.failed);
     expect(stored, isNull);
   });
+
+  test('does not use the new token when the display is reset while it is stored',
+      () async {
+    connect(expiring);
+    repository.setTokenCallbacks(
+      onTokenRefreshed: (_) async {
+        stored = null;
+        dio.options.headers.remove('Authorization');
+      },
+      getCurrentToken: () => stored,
+    );
+
+    expect(await repository.refreshToken(), TokenRefreshResult.failed);
+    expect(dio.options.headers['Authorization'], isNull);
+  });
 }
