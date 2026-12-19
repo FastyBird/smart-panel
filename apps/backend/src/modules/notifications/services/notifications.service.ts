@@ -14,6 +14,7 @@ import {
 	NOTIFICATIONS_MODULE_NAME,
 	NOTIFICATION_RATE_LIMIT_PER_MINUTE,
 	NOTIFICATION_RATE_LIMIT_WINDOW_MS,
+	NotificationBudget,
 	NotificationKind,
 	NotificationSeverity,
 } from '../notifications.constants';
@@ -36,6 +37,17 @@ export interface CreateNotificationInput {
 	data?: NotificationData;
 	/** Issues only. A persistent issue is not resolved by the boot cleanup. */
 	persistent?: boolean;
+}
+
+export interface NotifyOptions {
+	/** The rate budget the call is counted against; {@link NotificationBudget.DEFAULT} if omitted. */
+	budget?: NotificationBudget;
+
+	/**
+	 * Closes the notification that is open for this key and creates a new one, instead of updating it.
+	 * Channels are only sent new ones. If the new one is refused, the open one stays.
+	 */
+	replace?: boolean;
 }
 
 export type NotificationsStatusFilter = 'active' | 'dismissed' | 'resolved' | 'all';
@@ -72,7 +84,7 @@ export interface NotificationEventPayload {
 }
 
 interface RateWindow {
-	/** Timestamps of the calls this source got through, oldest first. */
+	/** Timestamps of the calls this source got through on one budget, oldest first. */
 	acceptedAt: number[];
 	/** When this source was last warned, so a flood costs one log line a minute. */
 	warnedAt: number | null;
@@ -147,8 +159,11 @@ export class NotificationsService {
 	 * Never throws: a refused input and a failed write are both one log line and a `null`,
 	 * because the callers are reconnect loops, cron jobs and request handlers that must not
 	 * fail because the notifications table did.
+	 *
+	 * `options` are for core modules only and are deliberately not part of the input that
+	 * extensions send: see {@link NotificationBudget}.
 	 */
-	async notify(input: CreateNotificationInput): Promise<NotificationEntity | null> {
+	async notify(input: CreateNotificationInput, options: NotifyOptions = {}): Promise<NotificationEntity | null> {
 		const validation = this.validator.validate(input);
 
 		if (validation.outcome === 'rejected') {
@@ -159,13 +174,13 @@ export class NotificationsService {
 
 		const value = validation.value;
 
-		if (!this.consumeRateBudget(value.source)) {
+		if (!this.consumeRateBudget(value.source, options.budget ?? NotificationBudget.DEFAULT)) {
 			return null;
 		}
 
 		const write = async (): Promise<NotificationEntity | null> => {
 			try {
-				return value.key === null ? await this.insert(value) : await this.upsertKeyed(value);
+				return value.key === null ? await this.insert(value) : await this.writeKeyed(value, options.replace);
 			} catch (error) {
 				const err = error as Error;
 
@@ -324,6 +339,24 @@ export class NotificationsService {
 		});
 	}
 
+	/**
+	 * Keeps the issue that is open for this key out of the boot cleanup, for a source that finds at
+	 * startup that its condition still holds. Nothing is sent and nothing counts against the rate limit.
+	 *
+	 * Returns the issue, or null if none is open. Throws when the database does.
+	 */
+	async keepOpen(source: string, key: string): Promise<NotificationEntity | null> {
+		return this.enqueue(source, key, async () => {
+			const notification = await this.repository.findOneBy({ source, key, resolvedAt: IsNull() });
+
+			if (notification !== null) {
+				await this.repository.update(notification.id, { updatedAt: new Date() });
+			}
+
+			return notification;
+		});
+	}
+
 	async findOne(id: string): Promise<NotificationEntity | null> {
 		return this.repository.findOne({ where: { id } });
 	}
@@ -410,6 +443,35 @@ export class NotificationsService {
 		this.emit(EventType.NOTIFICATION_CREATED, notification);
 
 		return notification;
+	}
+
+	private async writeKeyed(value: ValidatedNotificationInput, replace = false): Promise<NotificationEntity> {
+		const open = replace
+			? await this.repository.findOneBy({ source: value.source, key: value.key, resolvedAt: IsNull() })
+			: null;
+
+		if (open === null) {
+			return this.upsertKeyed(value);
+		}
+
+		const { updatedAt } = open;
+
+		open.resolvedAt = open.updatedAt = new Date();
+		await this.repository.update(open.id, { resolvedAt: open.resolvedAt, updatedAt: open.updatedAt });
+
+		let created: NotificationEntity;
+
+		try {
+			created = await this.insert(value);
+		} catch (error) {
+			await this.repository.update(open.id, { resolvedAt: null, updatedAt });
+
+			throw error;
+		}
+
+		this.emit(EventType.NOTIFICATION_UPDATED, open);
+
+		return created;
 	}
 
 	/**
@@ -563,7 +625,7 @@ export class NotificationsService {
 	}
 
 	/**
-	 * Sliding window per source: at most 60 accepted calls in any 60 seconds, not in each
+	 * Sliding window per source and budget: at most 60 accepted calls in any 60 seconds, not in each
 	 * wall-clock minute. A fixed window would let a source spend its whole budget just before
 	 * the boundary and the next one just after, which is 120 notifications inside one rolling
 	 * minute - exactly the reconnect-loop burst the guard exists to absorb.
@@ -571,12 +633,13 @@ export class NotificationsService {
 	 * The history is the accepted timestamps, so it is bounded by the limit itself, and a
 	 * flooding source costs one log line a minute rather than one per dropped call.
 	 */
-	private consumeRateBudget(source: string): boolean {
+	private consumeRateBudget(source: string, budget: NotificationBudget): boolean {
 		const now = Date.now();
-		const window = this.rateWindows.get(source) ?? { acceptedAt: [], warnedAt: null };
+		const windowKey = `${budget}:${source}`;
+		const window = this.rateWindows.get(windowKey) ?? { acceptedAt: [], warnedAt: null };
 		const windowStartedAt = now - NOTIFICATION_RATE_LIMIT_WINDOW_MS;
 
-		this.rateWindows.set(source, window);
+		this.rateWindows.set(windowKey, window);
 
 		while (window.acceptedAt.length > 0 && window.acceptedAt[0] <= windowStartedAt) {
 			window.acceptedAt.shift();
@@ -592,7 +655,7 @@ export class NotificationsService {
 			window.warnedAt = now;
 
 			this.logger.warn(
-				`Source=${source} exceeded ${NOTIFICATION_RATE_LIMIT_PER_MINUTE} notifications per minute, dropping the rest until its oldest calls age out`,
+				`Source=${source} exceeded ${NOTIFICATION_RATE_LIMIT_PER_MINUTE} notifications per minute (budget=${budget}), dropping the rest until its oldest calls age out`,
 			);
 		}
 

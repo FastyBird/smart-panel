@@ -13,6 +13,7 @@ import {
 	NOTIFICATION_RATE_LIMIT_PER_MINUTE,
 	NOTIFICATION_TITLE_MAX_LENGTH,
 	NotificationActionType,
+	NotificationBudget,
 	NotificationKind,
 	NotificationSeverity,
 } from '../notifications.constants';
@@ -707,6 +708,68 @@ describe('NotificationsService', () => {
 		});
 	});
 
+	describe('notify - replace', () => {
+		const issue = (severity: NotificationSeverity): CreateNotificationInput =>
+			baseInput({ kind: NotificationKind.ISSUE, key: 'sync', severity });
+		const open = () => repository.findOneByOrFail({ key: 'sync', resolvedAt: IsNull() });
+
+		it('closes the open row and creates a new one', async () => {
+			const first = await service.notify(issue(NotificationSeverity.INFO), { replace: true });
+			const second = await service.notify(issue(NotificationSeverity.WARNING), { replace: true });
+
+			await expect(open()).resolves.toMatchObject({ id: second?.id, occurrences: 1 });
+			await expect(repository.findOneByOrFail({ id: first?.id })).resolves.toMatchObject({
+				resolvedAt: expect.any(Date) as Date,
+			});
+			expect(eventEmitter.emit.mock.calls).toEqual([
+				[EventType.NOTIFICATION_CREATED, expect.objectContaining({ id: first?.id })],
+				[EventType.NOTIFICATION_CREATED, expect.objectContaining({ id: second?.id })],
+				[EventType.NOTIFICATION_UPDATED, expect.objectContaining({ id: first?.id })],
+			]);
+		});
+
+		it('leaves the open row as it was when the new one cannot be stored', async () => {
+			jest.spyOn(Logger.prototype, 'error').mockImplementation();
+			const before = await seed({ kind: NotificationKind.ISSUE, key: 'sync', dismissedAt: new Date('2026-09-02') });
+			jest.spyOn(repository, 'save').mockRejectedValueOnce(new Error('locked'));
+
+			await expect(service.notify(issue(NotificationSeverity.WARNING), { replace: true })).resolves.toBeNull();
+			await expect(open()).resolves.toEqual(before);
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('leaves the open row as it was when the rate limit is used up', async () => {
+			jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+			const before = await seed({ kind: NotificationKind.ISSUE, key: 'sync' });
+
+			for (let i = 0; i < NOTIFICATION_RATE_LIMIT_PER_MINUTE; i++) {
+				await service.notify(baseInput());
+			}
+
+			await expect(service.notify(issue(NotificationSeverity.WARNING), { replace: true })).resolves.toBeNull();
+			await expect(open()).resolves.toEqual(before);
+		});
+	});
+
+	describe('keepOpen', () => {
+		it('only marks the open row as current', async () => {
+			const before = await seed({ kind: NotificationKind.ISSUE, key: 'sync' });
+
+			await expect(service.keepOpen('system-module', 'sync')).resolves.toMatchObject({ id: before.id });
+
+			const after = await repository.findOneByOrFail({ id: before.id });
+			expect(new Date(after.updatedAt).getTime()).toBeGreaterThan(new Date(before.updatedAt).getTime());
+			expect({ ...after, updatedAt: null }).toEqual({ ...before, updatedAt: null });
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
+		});
+
+		it('finds nothing once the row is resolved', async () => {
+			await seed({ kind: NotificationKind.ISSUE, key: 'sync', resolvedAt: new Date() });
+
+			await expect(service.keepOpen('system-module', 'sync')).resolves.toBeNull();
+		});
+	});
+
 	describe('notify - rate guard', () => {
 		it('drops calls beyond the per-minute budget and warns once per source', async () => {
 			const warn = jest.spyOn(Logger.prototype, 'warn');
@@ -729,6 +792,23 @@ describe('NotificationsService', () => {
 
 			await expect(service.notify(baseInput())).resolves.toBeNull();
 			await expect(service.notify(baseInput({ source: 'weather-module' }))).resolves.not.toBeNull();
+		});
+
+		it('keeps the life-safety budget of a source apart from its other calls', async () => {
+			const safety = { budget: NotificationBudget.LIFE_SAFETY };
+
+			for (let attempt = 0; attempt < NOTIFICATION_RATE_LIMIT_PER_MINUTE; attempt++) {
+				await service.notify(baseInput());
+			}
+
+			await expect(service.notify(baseInput())).resolves.toBeNull();
+
+			// It is limited as well, so a source stuck in a loop cannot fill the table through it.
+			for (let attempt = 0; attempt < NOTIFICATION_RATE_LIMIT_PER_MINUTE; attempt++) {
+				await expect(service.notify(baseInput(), safety)).resolves.not.toBeNull();
+			}
+
+			await expect(service.notify(baseInput(), safety)).resolves.toBeNull();
 		});
 
 		it('lets the window slide once the oldest calls have aged out', async () => {

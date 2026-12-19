@@ -71,6 +71,18 @@ condition that cleared while the process was down from lingering forever. A pers
 (for example "the last update failed") survives that boot cleanup untouched, because nothing
 will ever re-detect it; the administrator dismissing it is the only way it ends (see Lifecycle).
 
+Re-raising an open issue during startup only updates it, so channels do not send it again. A core
+module can also call `keepOpen(source, key)`, which tells the cleanup that the condition still holds
+without counting against the rate limit, and returns `null` if no issue is open. A *new* issue raised
+during startup reaches no channel: they receive it through an event, and Nest attaches event
+listeners only once every module is initialised. A source that must not miss a condition waits for
+`EventEmitterReadinessWatcher.waitUntilReady()` before it raises one. The security module does both
+for the alerts that are active when the backend starts.
+
+To tell channels that an open issue got worse, a core module raises it with
+`notify(input, { replace: true })`. This closes the open row and creates a new one. If the new one is
+refused or cannot be stored, the open row stays as it was.
+
 ## Lifecycle
 
 | | Event without a key | Event with a key | Issue |
@@ -205,7 +217,13 @@ or a request handler that must not go down because the notifications table did.
   write itself fails, for the same reason `notify()` never throws.
 - Per source, at most 60 `notify()` calls are accepted per rolling minute (upserts of an
   existing key count too); calls beyond that are dropped with one `warn` per source per
-  minute, not one per dropped call.
+  minute, not one per dropped call. A core module can count a call against a separate budget of
+  the same size with `notify(input, { budget: NotificationBudget.LIFE_SAFETY })`. The security
+  module does so for smoke, CO, gas and water leaks, and uses `NotificationBudget.CRITICAL` for
+  its other critical alerts, so a burst of camera alerts cannot hold them back. This option is not part of the input and not offered in the extension SDK.
+- A dropped call is not stored anywhere, and `notify()` returns `null` for it. An emitter whose
+  condition must not be missed has to submit it again, as the security module does every 10
+  seconds while the alert is active.
 
 See `notification-input.validator.ts` and `notifications.service.ts` for the exact rules if
 you need an edge case - both have full unit test coverage you can read alongside them,

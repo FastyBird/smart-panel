@@ -67,6 +67,18 @@ export const NOTIFICATION_RATE_LIMIT_PER_MINUTE = 60;
 
 export const NOTIFICATION_RATE_LIMIT_WINDOW_MS = 60_000;
 
+/**
+ * The rate budgets of one source. Each has its own limit, so what is spent from one never holds
+ * back another.
+ */
+export enum NotificationBudget {
+	DEFAULT = 'default',
+	/** Smoke, carbon monoxide, gas and water: must get through whatever else the source reports. */
+	LIFE_SAFETY = 'life-safety',
+	/** Other critical conditions, such as a triggered alarm. */
+	CRITICAL = 'critical',
+}
+
 export const NOTIFICATIONS_DEFAULT_PAGE_SIZE = 50;
 
 export const NOTIFICATIONS_MAX_PAGE_SIZE = 200;

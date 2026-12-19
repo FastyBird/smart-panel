@@ -58,6 +58,9 @@ export const SECURITY_STATE_DEBOUNCE_MS = 150;
 /** The longest a steady stream of changes can hold a recalculation back */
 export const SECURITY_STATE_MAX_WAIT_MS = 1_000;
 
+/** How soon alerts whose notification was not accepted are submitted again */
+export const SECURITY_NOTIFICATION_RETRY_MS = 10_000;
+
 export const SECURITY_EVENTS_MAX_ROWS = 200;
 
 export const SECURITY_EVENTS_DEFAULT_LIMIT = 50;
@@ -73,3 +76,11 @@ export enum SecurityAlertType {
 	FAULT = 'fault',
 	DEVICE_OFFLINE = 'device_offline',
 }
+
+/** Alerts about immediate danger: no other alert may keep their notification from being sent */
+export const LIFE_SAFETY_ALERT_TYPES: ReadonlySet<SecurityAlertType> = new Set([
+	SecurityAlertType.SMOKE,
+	SecurityAlertType.CO,
+	SecurityAlertType.GAS,
+	SecurityAlertType.WATER_LEAK,
+]);
