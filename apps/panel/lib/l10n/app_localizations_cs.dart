@@ -2259,6 +2259,12 @@ class AppLocalizationsCs extends AppLocalizations {
   String get device_fan_mode => 'Režim ventilátoru';
 
   @override
+  String get device_fan_timer => 'Časovač ventilátoru';
+
+  @override
+  String get device_fan_lock => 'Zámek ventilátoru';
+
+  @override
   String get device_timer => 'Časovač';
 
   @override

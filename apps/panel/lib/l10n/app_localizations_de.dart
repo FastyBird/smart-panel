@@ -2260,6 +2260,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get device_fan_mode => 'Ventilatormodus';
 
   @override
+  String get device_fan_timer => 'Ventilator-Timer';
+
+  @override
+  String get device_fan_lock => 'Ventilatorsperre';
+
+  @override
   String get device_timer => 'Timer';
 
   @override

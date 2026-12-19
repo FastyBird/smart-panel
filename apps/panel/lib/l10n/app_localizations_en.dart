@@ -2240,6 +2240,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get device_fan_mode => 'Fan Mode';
 
   @override
+  String get device_fan_timer => 'Fan Timer';
+
+  @override
+  String get device_fan_lock => 'Fan Lock';
+
+  @override
   String get device_timer => 'Timer';
 
   @override

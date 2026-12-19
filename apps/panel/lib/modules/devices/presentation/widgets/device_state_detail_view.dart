@@ -224,8 +224,8 @@ class DeviceStateSlider {
     this.unit,
     this.caption,
     this.track,
-    this.onChanged,
-  });
+    ValueChanged<double>? onChanged,
+  }) : _onChanged = onChanged;
 
   final double value;
   final double min;
@@ -248,14 +248,20 @@ class DeviceStateSlider {
   /// The track's colours, for a value they tell: brightness, hue.
   final List<Color>? track;
 
-  /// Null for a value the device only reports.
-  final ValueChanged<double>? onChanged;
+  final ValueChanged<double>? _onChanged;
+
+  /// Null for a value the device only reports, and for a range shorter than
+  /// a step: its only value is the start, so there is nothing to choose.
+  ValueChanged<double>? get onChanged => _steps == 0 ? null : _onChanged;
 
   /// The whole steps that fit in the range; null for a slider without steps.
-  int? get divisions => step > 0 && max > min
+  int? get _steps => step > 0 && max > min
       // A range of three steps of 0.1 counts 2.9999999999999996.
-      ? math.max(1, ((max - min) / step + 1e-6).floor())
+      ? ((max - min) / step + 1e-6).floor()
       : null;
+
+  /// The steps to snap to; null for a slider that snaps to none.
+  int? get divisions => _steps == 0 ? null : _steps;
 
   /// The last step of the range: 96 of 0 to 100 by 8, as 100 is none.
   double get _last => switch (divisions) {

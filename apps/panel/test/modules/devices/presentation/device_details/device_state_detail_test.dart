@@ -1059,6 +1059,33 @@ void main() {
       }
     });
 
+    testWidgets('a range shorter than a step leaves nothing to slide', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.fan, [
+          fan(
+            speed: P(
+              Prop.speed,
+              5,
+              unit: '%',
+              writable: true,
+              format: NumberListFormatType([0, 5]),
+              step: 10,
+            ),
+          ),
+        ]),
+      );
+      final slider = tester.widget<AppSlider>(key('slider'));
+      expect(slider.onChanged, isNull);
+      expect(slider.divisions, isNull);
+      expect(slider.value, 1);
+      await tester.drag(key('slider'), const Offset(-200, 0));
+      await tester.pump(_settled);
+      expect(sent, isEmpty);
+    });
+
     testWidgets('a fine step is sent as the number it shows', (tester) async {
       await pump(
         tester,
@@ -1636,9 +1663,44 @@ void main() {
       );
       expect(rowOf(tester, 'fan-speed').onTap, isNull);
       expect(rowOf(tester, 'fan-swing').onTap, isNotNull);
-      // Its timer is that of the device.
-      expect(key('row-dehumidifier-timer'), findsOneWidget);
-      expect(key('row-fan-timer'), findsNothing);
+    });
+
+    testWidgets('a fan with its own timer and lock keeps them beside the '
+        "device's", (tester) async {
+      const lock = P(Prop.locked, false, writable: true);
+      await pump(
+        tester,
+        device(Kind.airHumidifier, [
+          humidifier(),
+          fan(more: const [lock]),
+        ]),
+      );
+      for (final (id, label) in [
+        ('humidifier-timer', 'Timer'),
+        ('fan-timer', 'Fan Timer'),
+        ('humidifier-locked', 'Child Lock'),
+        ('fan-locked', 'Fan Lock'),
+      ]) {
+        expect(rowOf(tester, id).title, label);
+      }
+      await choose(tester, 'fan-timer', '30m');
+      await tester.pumpAndSettle();
+      await tap(tester, key('row-fan-locked'));
+      expect(sent, [('fan-timer', 1800), ('fan-locked', true)]);
+      await tester.pump(_settled);
+
+      // The only ones the device has need no fan in their names.
+      await pump(
+        tester,
+        device(Kind.airHumidifier, [
+          channel('humidifier', Ch.humidifier, const [
+            P(Prop.valueOn, true, writable: true),
+          ]),
+          fan(more: const [lock]),
+        ]),
+      );
+      expect(rowOf(tester, 'fan-timer').title, 'Timer');
+      expect(rowOf(tester, 'fan-locked').title, 'Child Lock');
     });
 
     testWidgets('a timer of presets is chosen by name', (tester) async {

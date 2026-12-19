@@ -404,15 +404,15 @@ class AirDeviceControls {
         null => null,
       };
 
-  /// The timer that switches [channel] off.
-  List<DeviceStateRow> timer(ChannelView channel) {
+  /// The timer that switches [channel] off, as [label] or just "Timer".
+  List<DeviceStateRow> timer(ChannelView channel, {String? label}) {
     final property = channel.propertyOf(DevicesModulePropertyCategory.timer);
     if (property == null) return const [];
     if (property.format is StringListFormatType) {
       return value(
         channel,
         DevicesModulePropertyCategory.timer,
-        l.device_timer,
+        label ?? l.device_timer,
         _timerPreset,
       );
     }
@@ -429,7 +429,7 @@ class AirDeviceControls {
     return [
       DeviceStateRow(
         id: property.id,
-        label: l.device_timer,
+        label: label ?? l.device_timer,
         value: time == null
             ? DeviceStateRows.unknown
             : FanUtils.formatMinutes(l, (time / perMinute).ceil()),
@@ -470,10 +470,10 @@ class AirDeviceControls {
     return (steps - steps.round()).abs() < 1e-6;
   }
 
-  List<DeviceStateRow> locked(ChannelView channel) => toggle(
+  List<DeviceStateRow> locked(ChannelView channel, {String? label}) => toggle(
     channel,
     DevicesModulePropertyCategory.locked,
-    l.device_child_lock,
+    label ?? l.device_child_lock,
   );
 
   /// What a [fan] does besides its speed and mode.
@@ -496,7 +496,7 @@ class AirDeviceControls {
   ];
 
   /// Everything the [fan] beside the device's own channel does. Its timer
-  /// and lock count only where the device has none of its own.
+  /// and lock name the fan where the device has its own as well.
   List<DeviceStateRow> fanOptions(ChannelView fan) => [
     ...value(
       fan,
@@ -513,10 +513,18 @@ class AirDeviceControls {
       canSet: isOn,
     ),
     ...fanMotion(fan),
-    if (channel?.propertyOf(DevicesModulePropertyCategory.timer) == null)
-      ...timer(fan),
-    if (channel?.propertyOf(DevicesModulePropertyCategory.locked) == null)
-      ...locked(fan),
+    ...timer(
+      fan,
+      label: channel?.propertyOf(DevicesModulePropertyCategory.timer) == null
+          ? null
+          : l.device_fan_timer,
+    ),
+    ...locked(
+      fan,
+      label: channel?.propertyOf(DevicesModulePropertyCategory.locked) == null
+          ? null
+          : l.device_fan_lock,
+    ),
   ];
 
   // --------------------------------------------------------------------------

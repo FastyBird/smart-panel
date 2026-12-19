@@ -2285,6 +2285,12 @@ class AppLocalizationsPl extends AppLocalizations {
   String get device_fan_mode => 'Tryb wentylatora';
 
   @override
+  String get device_fan_timer => 'Czasomierz wentylatora';
+
+  @override
+  String get device_fan_lock => 'Blokada wentylatora';
+
+  @override
   String get device_timer => 'Czasomierz';
 
   @override

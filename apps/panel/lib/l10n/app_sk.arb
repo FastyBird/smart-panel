@@ -657,6 +657,8 @@
   "device_current_temperature": "Teplota",
   "device_fan_speed": "Rýchlosť",
   "device_fan_mode": "Režim ventilátora",
+  "device_fan_timer": "Časovač ventilátora",
+  "device_fan_lock": "Poistka ventilátora",
   "device_timer": "Časovač",
   "device_child_lock": "Detská poistka",
   "device_oscillation": "Oscilácia",

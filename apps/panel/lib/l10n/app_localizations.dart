@@ -4048,6 +4048,18 @@ abstract class AppLocalizations {
   /// **'Fan Mode'**
   String get device_fan_mode;
 
+  /// Timer of the fan, on a device that has a timer of its own as well
+  ///
+  /// In en, this message translates to:
+  /// **'Fan Timer'**
+  String get device_fan_timer;
+
+  /// Child lock of the fan, on a device that has a child lock of its own as well
+  ///
+  /// In en, this message translates to:
+  /// **'Fan Lock'**
+  String get device_fan_lock;
+
   /// Timer label
   ///
   /// In en, this message translates to:

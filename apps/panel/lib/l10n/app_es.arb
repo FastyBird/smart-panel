@@ -657,6 +657,8 @@
   "device_current_temperature": "Temperatura",
   "device_fan_speed": "Velocidad",
   "device_fan_mode": "Modo ventilador",
+  "device_fan_timer": "Temporizador ventilador",
+  "device_fan_lock": "Bloqueo ventilador",
   "device_timer": "Temporizador",
   "device_child_lock": "Bloqueo infantil",
   "device_oscillation": "Oscilación",

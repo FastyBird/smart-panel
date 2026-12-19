@@ -2820,6 +2820,14 @@
   "@device_fan_mode": {
     "description": "Fan mode label"
   },
+  "device_fan_timer": "Fan Timer",
+  "@device_fan_timer": {
+    "description": "Timer of the fan, on a device that has a timer of its own as well"
+  },
+  "device_fan_lock": "Fan Lock",
+  "@device_fan_lock": {
+    "description": "Child lock of the fan, on a device that has a child lock of its own as well"
+  },
   "device_timer": "Timer",
   "@device_timer": {
     "description": "Timer label"

@@ -2262,6 +2262,12 @@ class AppLocalizationsSk extends AppLocalizations {
   String get device_fan_mode => 'Režim ventilátora';
 
   @override
+  String get device_fan_timer => 'Časovač ventilátora';
+
+  @override
+  String get device_fan_lock => 'Poistka ventilátora';
+
+  @override
   String get device_timer => 'Časovač';
 
   @override
