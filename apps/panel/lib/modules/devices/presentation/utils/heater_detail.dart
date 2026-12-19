@@ -167,7 +167,7 @@ class HeaterDetail {
     if (step <= 0) return 0.5;
     final steps = 0.5 / step;
 
-    return steps >= 1 && (steps - steps.round()).abs() < 1e-6 ? 0.5 : step;
+    return (steps - steps.round()).abs() < 1e-6 ? 0.5 : step;
   }
 
   /// [value] in °C, on a step of [target] that [channel] takes, else to a

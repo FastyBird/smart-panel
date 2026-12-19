@@ -17,6 +17,7 @@ import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/air_conditioner.dart';
@@ -351,6 +352,19 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a speed with its own Auto leaves the mode alone', (
+    tester,
+  ) async {
+    await pump(tester, airConditioner(modes: ['auto', 'manual'], mode: 'auto'));
+    expect(fan('Auto'), findsOneWidget);
+    expect(line(tester), endsWith('fan low'));
+    await tester.tap(fan('High'));
+    await tester.pump();
+    expect(sent, [('fan-speed', 'high')]);
+    expect(batches, isEmpty);
+    await tester.pump(_settled);
+  });
+
   testWidgets('a speed in percent has a slider, sent once on release', (
     tester,
   ) async {
@@ -387,6 +401,9 @@ void main() {
     final off = airConditioner(coolerOn: false, cooling: false, fanOn: false);
     await pump(tester, off);
     expect(line(tester), 'Off');
+    ControlState look() =>
+        tester.widget<ThermostatModeRow<String>>(key('fan')).state;
+    expect(look(), ControlState.disabled);
     await tester.tap(fan('High'), warnIfMissed: false);
     await tester.pump();
     expect(sent, isEmpty);
@@ -394,6 +411,7 @@ void main() {
     // A fan that blows on its own can be set.
     await pump(tester, airConditioner(coolerOn: false, cooling: false));
     expect(line(tester), 'Off · fan low');
+    expect(look(), ControlState.idle);
     await tester.tap(fan('High'));
     await tester.pump();
     expect(sent, [('fan-speed', 'high')]);

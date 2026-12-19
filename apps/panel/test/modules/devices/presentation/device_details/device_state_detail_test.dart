@@ -1799,6 +1799,7 @@ void main() {
       display.unit = TemperatureUnit.fahrenheit;
       await pump(tester, radiator(step: 0.5));
       expect(line(tester), 'Heating to 73.4°');
+      expect(slider(tester).divisions, 45);
       // From 41 to 86 °F.
       slider(tester).onChangeEnd!(29 / 45);
       await tester.pump();
