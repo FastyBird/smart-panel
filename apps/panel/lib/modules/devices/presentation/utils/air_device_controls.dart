@@ -1,0 +1,624 @@
+import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
+import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
+import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
+import 'package:fastybird_smart_panel/modules/devices/utils/fan_utils.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
+import 'package:fastybird_smart_panel/spec/channels_properties_payloads_spec.g.dart';
+import 'package:flutter/widgets.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+
+/// What the details of the devices that move or treat the air share (fan,
+/// humidifier, dehumidifier, purifier): the power, the modes, the speed and
+/// the options, read and set through [control].
+class AirDeviceControls {
+  const AirDeviceControls(this.l, this.control, this.channel, {this.fan});
+
+  final AppLocalizations l;
+  final DeviceStateControl control;
+
+  /// The channel with the device's power and modes.
+  final ChannelView? channel;
+
+  /// A fan beside [channel]; it goes on and off with it.
+  final ChannelView? fan;
+
+  static ChannelView? channelOf(
+    DeviceView device,
+    DevicesModuleChannelCategory category,
+  ) => device.channels.where((c) => c.category == category).firstOrNull;
+
+  // --------------------------------------------------------------------------
+  // POWER
+  // --------------------------------------------------------------------------
+
+  ChannelPropertyView? get _power => channel?.onProperty;
+
+  bool? get _reportsOn => switch (channel) {
+    final channel? => control.isOn(channel, _power),
+    null => null,
+  };
+
+  /// Without a power it is on.
+  bool get isOn => channel != null && (_reportsOn ?? _power == null);
+
+  /// Whether it has not said if it is on.
+  bool get isUnknown => _reportsOn == null && (_power != null || !isOn);
+
+  /// "On", "Off" or "No data".
+  String get powerText => isUnknown
+      ? l.outcome_no_data
+      : isOn
+      ? l.on_state_on
+      : l.on_state_off;
+
+  /// The header's line: the power, and with it on [detail].
+  String line(String? detail) => outcomeLine([powerText, if (isOn) detail]);
+
+  /// The power button. A device that has not said whether it is on has
+  /// [powerButtons] instead: the button would show it as off.
+  DeviceStatePower? get power => _power == null || isUnknown
+      ? null
+      : DeviceStatePower(
+          isOn: isOn,
+          onTap: _power!.isWritable ? () => _setPower(!isOn) : null,
+        );
+
+  List<DeviceStateButton> get powerButtons => [
+    if (isUnknown && (_power?.isWritable ?? false))
+      for (final on in const [false, true])
+        DeviceStateButton(
+          id: on ? 'on' : 'off',
+          label: on ? l.on_state_on : l.on_state_off,
+          onTap: () => _setPower(on),
+        ),
+  ];
+
+  void _setPower(bool on) => control.setAll([
+    for (final channel in [channel, fan])
+      if (channel != null)
+        if (channel.onProperty case final property?)
+          (channel: channel, property: property, value: on),
+  ]);
+
+  /// The worst feedback of the power and of [properties] of [channel].
+  ControlState stateOf(List<DevicesModulePropertyCategory> properties) =>
+      switch (channel) {
+        final channel? => worstControlState([
+          control.stateOf(channel, _power),
+          for (final property in properties)
+            control.stateOf(channel, channel.propertyOf(property)),
+        ]),
+        null => ControlState.idle,
+      };
+
+  // --------------------------------------------------------------------------
+  // MODES
+  // --------------------------------------------------------------------------
+
+  /// The name of the mode it is in; null for one not known here.
+  String? mode(String? Function(String mode) labelOf) {
+    final channel = this.channel;
+    final mode = channel == null
+        ? null
+        : control.text(
+            channel,
+            channel.propertyOf(DevicesModulePropertyCategory.mode),
+          );
+
+    return mode == null ? null : labelOf(mode);
+  }
+
+  /// The modes it offers, while it is on and there is a choice.
+  List<DeviceStateSegment> modes(
+    String? Function(String mode) labelOf,
+    IconData Function(String mode) iconOf,
+  ) {
+    final channel = this.channel;
+    final property = channel?.propertyOf(DevicesModulePropertyCategory.mode);
+    if (channel == null || property == null || !isOn) return const [];
+
+    final current = control.text(channel, property);
+    final names = _namesOf(property, labelOf);
+
+    return [
+      if (names.length > 1)
+        for (final (:id, :label) in names)
+          DeviceStateSegment(
+            id: id,
+            label: label,
+            icon: iconOf(id),
+            selected: id == current,
+            onTap: property.isWritable
+                ? () => control.set(channel, property, id)
+                : null,
+          ),
+    ];
+  }
+
+  List<DeviceStateSegment> get fanModes => modes(
+    _fanMode,
+    (mode) => switch (FanModeValue.fromValue(mode)) {
+      final known? => FanUtils.getModeIcon(known),
+      null => MdiIcons.fan,
+    },
+  );
+
+  String? get fanMode => mode(_fanMode);
+
+  String? _fanMode(String mode) => switch (FanModeValue.fromValue(mode)) {
+    final known? => FanUtils.getModeLabel(l, known),
+    null => null,
+  };
+
+  // --------------------------------------------------------------------------
+  // SPEED
+  // --------------------------------------------------------------------------
+
+  ChannelPropertyView? get _speed =>
+      channel?.propertyOf(DevicesModulePropertyCategory.speed);
+
+  String? _speedLevel(String level) =>
+      switch (FanSpeedLevelValue.fromValue(level)) {
+        final known? => FanUtils.getSpeedLevelLabel(l, known),
+        null => null,
+      };
+
+  static IconData _speedIcon(String level) => switch (level) {
+    'low' => MdiIcons.fanSpeed1,
+    'medium' => MdiIcons.fanSpeed2,
+    'high' => MdiIcons.fanSpeed3,
+    'turbo' => MdiIcons.fanPlus,
+    _ => MdiIcons.fanAuto,
+  };
+
+  /// The speed [channel] has: "40 %", "Low"; null without one.
+  String? get speedText => switch (channel) {
+    final channel? => _valueText(channel, _speed, _speedLevel),
+    null => null,
+  };
+
+  /// The speed levels it offers as buttons, while it is on. Off is the
+  /// power's.
+  List<DeviceStateButton> get speedButtons {
+    final channel = this.channel;
+    final speed = _speed;
+    if (channel == null || speed == null || !isOn) return const [];
+    final current = control.text(channel, speed);
+
+    return [
+      for (final (:id, :label) in _namesOf(speed, _speedLevel))
+        if (id != FanSpeedLevelValue.off.value)
+          DeviceStateButton(
+            id: 'speed-$id',
+            label: label,
+            icon: _speedIcon(id),
+            selected: id == current,
+            onTap: speed.isWritable
+                ? () => control.set(channel, speed, id)
+                : null,
+          ),
+    ];
+  }
+
+  /// The slider of a speed in numbers, while it is on.
+  DeviceStateSlider? get speedSlider => channel != null && isOn
+      ? slider(channel!, _speed, l.groupFieldSpeed)
+      : null;
+
+  /// The fan's speed as the hero's value, with [feedback]; what it shows with
+  /// the device off or without a speed is the power.
+  DeviceStateHero speedHero({String? feedback}) {
+    final speed = isOn ? _speed : null;
+    final number = speed == null ? null : control.number(channel!, speed);
+    final levels = speed != null && _namesOf(speed, _speedLevel).isNotEmpty;
+    final slider = speedSlider;
+
+    return DeviceStateHero(
+      value: speed == null
+          ? powerText
+          : slider != null && number != null
+          ? slider.format(number)
+          : speedText ?? DeviceStateRows.unknown,
+      unit: slider != null && number != null ? slider.unit : null,
+      caption: speed == null ? null : l.groupFieldSpeed,
+      isWord: speed == null || levels,
+      dimmed: !isOn || speed != null && speedText == null,
+      feedback: feedback,
+      state: stateOf(const [
+        DevicesModulePropertyCategory.speed,
+        DevicesModulePropertyCategory.mode,
+      ]),
+      segments: fanModes,
+      slider: slider,
+      buttons: [...powerButtons, ...speedButtons],
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // VALUES
+  // --------------------------------------------------------------------------
+
+  /// The names [property] can take, with what they are called here.
+  static List<({String id, String label})> _namesOf(
+    ChannelPropertyView? property,
+    String? Function(String name) labelOf,
+  ) => [
+    if (property?.format case StringListFormatType(:final value))
+      for (final name in value)
+        if (labelOf(name) case final label?) (id: name, label: label),
+  ];
+
+  static ({double min, double max}) _rangeOf(
+    ChannelPropertyView property, {
+    double max = 100,
+  }) => switch (property.format) {
+    NumberListFormatType(value: [final low, final high]) => (
+      min: low is num ? low.toDouble() : 0,
+      max: high is num ? high.toDouble() : max,
+    ),
+    _ => (min: 0, max: max),
+  };
+
+  static String _unitOf(ChannelPropertyView property) =>
+      ' ${property.unit ?? '%'}';
+
+  /// The slider that sets the number [property], or without [canSet] only
+  /// shows it; null for a property without one, or one that takes names.
+  DeviceStateSlider? slider(
+    ChannelView channel,
+    ChannelPropertyView? property,
+    String label, {
+    bool canSet = true,
+  }) {
+    if (property == null || property.format is StringListFormatType) {
+      return null;
+    }
+    final number = control.number(channel, property);
+    // Without a range and a number it is not known to be a number.
+    if (number == null && property.format == null) return null;
+    final (:min, :max) = _rangeOf(property);
+    final step = property.step ?? 1;
+
+    return DeviceStateSlider(
+      value: number ?? min,
+      min: min,
+      max: max,
+      step: step > 0 ? step : 1,
+      label: label,
+      caption: label,
+      unit: _unitOf(property),
+      format: (value) => DeviceStateRows.number(value, 1),
+      onChanged: canSet && property.isWritable
+          ? (value) => control.set(channel, property, _whole(value))
+          : null,
+    );
+  }
+
+  /// [value] without a decimal point it does not need, nor the hair that
+  /// counting in steps leaves ("40.300000000000004").
+  static num _whole(double value) {
+    final exact = double.parse(value.toStringAsFixed(4));
+
+    return exact == exact.roundToDouble() ? exact.toInt() : exact;
+  }
+
+  String? _valueText(
+    ChannelView channel,
+    ChannelPropertyView? property,
+    String? Function(String name) labelOf,
+  ) {
+    if (property == null) return null;
+    final name = control.text(channel, property);
+    if (name != null && labelOf(name) != null) return labelOf(name);
+    final number = control.number(channel, property);
+
+    return number == null
+        ? null
+        : '${DeviceStateRows.number(number, 1)}${_unitOf(property)}';
+  }
+
+  /// The row of a value that is a name or a number: a tap opens the names,
+  /// or the slider. Without [canSet] it only tells the value.
+  List<DeviceStateRow> value(
+    ChannelView channel,
+    DevicesModulePropertyCategory category,
+    String label,
+    String? Function(String name) labelOf, {
+    bool canSet = true,
+  }) {
+    final property = channel.propertyOf(category);
+    if (property == null) return const [];
+    final name = control.text(channel, property);
+    final text = _valueText(channel, property, labelOf);
+    final names = _namesOf(property, labelOf);
+    final settable = canSet && property.isWritable;
+
+    return [
+      DeviceStateRow(
+        id: property.id,
+        label: label,
+        value: text ?? DeviceStateRows.unknown,
+        tone: text == null || name == 'off'
+            ? DeviceStateTone.dim
+            : DeviceStateTone.plain,
+        state: control.stateOf(channel, property),
+        choice: settable && names.isNotEmpty
+            ? DeviceStateChoice(
+                options: names,
+                selected: name,
+                onChosen: (id) => control.set(channel, property, id),
+              )
+            : null,
+        slider: slider(channel, property, label, canSet: canSet),
+      ),
+    ];
+  }
+
+  /// The row of something that is on or off: a tap switches it.
+  List<DeviceStateRow> toggle(
+    ChannelView channel,
+    DevicesModulePropertyCategory category,
+    String label,
+  ) {
+    final property = channel.propertyOf(category);
+    if (property == null) return const [];
+    final on = control.isOn(channel, property);
+
+    return [
+      DeviceStateRow(
+        id: property.id,
+        label: label,
+        value: switch (on) {
+          true => l.on_state_on,
+          false => l.on_state_off,
+          null => DeviceStateRows.unknown,
+        },
+        tone: on ?? false ? DeviceStateTone.plain : DeviceStateTone.dim,
+        state: control.stateOf(channel, property),
+        onTap: property.isWritable
+            ? () => control.set(channel, property, !(on ?? false))
+            : null,
+      ),
+    ];
+  }
+
+  // --------------------------------------------------------------------------
+  // OPTIONS
+  // --------------------------------------------------------------------------
+
+  /// The timer presets of a timer that takes any time, in minutes.
+  static const List<int> _timerMinutes = [0, 30, 60, 120, 240, 480, 720];
+
+  String? _timerPreset(String preset) =>
+      switch (FanTimerPresetValue.fromValue(preset)) {
+        final known? => FanUtils.getTimerPresetLabel(l, known),
+        null => null,
+      };
+
+  /// The timer that switches [channel] off, as [label] or just "Timer".
+  List<DeviceStateRow> timer(ChannelView channel, {String? label}) {
+    final property = channel.propertyOf(DevicesModulePropertyCategory.timer);
+    if (property == null) return const [];
+    if (property.format is StringListFormatType) {
+      return value(
+        channel,
+        DevicesModulePropertyCategory.timer,
+        label ?? l.device_timer,
+        _timerPreset,
+      );
+    }
+
+    final time = control.number(channel, property);
+    // Seconds, unless the device counts otherwise.
+    final perMinute = switch (property.unit?.toLowerCase()) {
+      'min' || 'minute' || 'minutes' || 'm' => 1.0,
+      'h' || 'hour' || 'hours' => 1 / 60,
+      _ => 60.0,
+    };
+    final range = _rangeOf(property, max: 720 * perMinute);
+
+    return [
+      DeviceStateRow(
+        id: property.id,
+        label: label ?? l.device_timer,
+        value: time == null
+            ? DeviceStateRows.unknown
+            : FanUtils.formatMinutes(l, (time / perMinute).ceil()),
+        tone: time == null || time == 0
+            ? DeviceStateTone.dim
+            : DeviceStateTone.plain,
+        state: control.stateOf(channel, property),
+        choice: property.isWritable
+            ? DeviceStateChoice(
+                options: [
+                  for (final minutes in _timerMinutes)
+                    if (_takes(property, range, minutes * perMinute))
+                      (
+                        id: '${_whole(minutes * perMinute)}',
+                        label: FanUtils.formatMinutes(l, minutes),
+                      ),
+                ],
+                selected: time == null ? null : '${_whole(time)}',
+                onChosen: (id) => control.set(channel, property, num.parse(id)),
+              )
+            : null,
+      ),
+    ];
+  }
+
+  /// Whether [property] accepts [value]: in its [range] and on a step, which
+  /// counts from the start of the range.
+  static bool _takes(
+    ChannelPropertyView property,
+    ({double min, double max}) range,
+    double value,
+  ) {
+    if (value < range.min || value > range.max) return false;
+    final step = property.step ?? 0;
+    if (step <= 0) return true;
+    final steps = (value - range.min) / step;
+
+    return (steps - steps.round()).abs() < 1e-6;
+  }
+
+  List<DeviceStateRow> locked(ChannelView channel, {String? label}) => toggle(
+    channel,
+    DevicesModulePropertyCategory.locked,
+    label ?? l.device_child_lock,
+  );
+
+  /// What a [fan] does besides its speed and mode.
+  List<DeviceStateRow> fanMotion(ChannelView fan) => [
+    ...toggle(fan, DevicesModulePropertyCategory.swing, l.device_oscillation),
+    ...toggle(
+      fan,
+      DevicesModulePropertyCategory.naturalBreeze,
+      l.device_natural_breeze,
+    ),
+    ...value(
+      fan,
+      DevicesModulePropertyCategory.direction,
+      l.device_direction,
+      (name) => switch (FanDirectionValue.fromValue(name)) {
+        final known? => FanUtils.getDirectionLabel(l, known),
+        null => null,
+      },
+    ),
+  ];
+
+  /// Everything the [fan] beside the device's own channel does. Its timer
+  /// and lock name the fan where the device has its own as well.
+  List<DeviceStateRow> fanOptions(ChannelView fan) => [
+    ...value(
+      fan,
+      DevicesModulePropertyCategory.speed,
+      l.device_fan_speed,
+      _speedLevel,
+      canSet: isOn,
+    ),
+    ...value(
+      fan,
+      DevicesModulePropertyCategory.mode,
+      l.device_fan_mode,
+      _fanMode,
+      canSet: isOn,
+    ),
+    ...fanMotion(fan),
+    ...timer(
+      fan,
+      label: channel?.propertyOf(DevicesModulePropertyCategory.timer) == null
+          ? null
+          : l.device_fan_timer,
+    ),
+    ...locked(
+      fan,
+      label: channel?.propertyOf(DevicesModulePropertyCategory.locked) == null
+          ? null
+          : l.device_fan_lock,
+    ),
+  ];
+
+  // --------------------------------------------------------------------------
+  // HUMIDITY
+  // --------------------------------------------------------------------------
+
+  /// The target humidity as the hero's value, with what the room is at and
+  /// what the device is [doing].
+  DeviceStateHero humidityHero(
+    DeviceView device, {
+    required List<DeviceStateSegment> segments,
+    String? doing,
+  }) {
+    final target = isOn
+        ? channel?.propertyOf(DevicesModulePropertyCategory.humidity)
+        : null;
+    final asked = target == null ? null : control.number(channel!, target);
+    final room = numberValueOf(
+      channelOf(
+        device,
+        DevicesModuleChannelCategory.humidity,
+      )?.propertyOf(DevicesModulePropertyCategory.humidity),
+    );
+
+    return DeviceStateHero(
+      value: target == null
+          ? powerText
+          : asked == null
+          ? DeviceStateRows.unknown
+          : DeviceStateRows.number(asked, 1),
+      unit: asked == null ? null : _unitOf(target!),
+      caption: target == null ? null : l.device_target_humidity,
+      isWord: target == null,
+      dimmed: !isOn || target != null && asked == null,
+      feedback: outcomeLine([
+        if (room != null)
+          l.device_state_now('${DeviceStateRows.number(room, 0)} %'),
+        if (isOn) doing,
+      ]),
+      state: stateOf(const [
+        DevicesModulePropertyCategory.humidity,
+        DevicesModulePropertyCategory.mode,
+      ]),
+      segments: segments,
+      slider: target == null
+          ? null
+          : slider(channel!, target, l.device_target_humidity),
+      buttons: powerButtons,
+    );
+  }
+
+  /// "50 %": the target humidity it is set to.
+  String? get targetHumidity => switch (channel) {
+    final channel? => _valueText(
+      channel,
+      channel.propertyOf(DevicesModulePropertyCategory.humidity),
+      (_) => null,
+    ),
+    null => null,
+  };
+
+  /// The water tank: [alertText] while its [alert] is on, else how full it
+  /// is, which needs attention where [warnsAt] says so.
+  List<DeviceStateRow> waterTank({
+    required DevicesModulePropertyCategory alert,
+    required String alertText,
+    required bool Function(num level) warnsAt,
+  }) {
+    final indicator = channel?.propertyOf(alert);
+    final gauge = channel?.propertyOf(
+      DevicesModulePropertyCategory.waterTankLevel,
+    );
+    final property = gauge ?? indicator;
+    if (property == null) return const [];
+    final alerts = boolValueOf(indicator);
+    final level = numberValueOf(gauge);
+
+    return [
+      DeviceStateRow(
+        id: property.id,
+        label: l.humidifier_water_tank,
+        value: alerts ?? false
+            ? alertText
+            : level != null
+            ? '${DeviceStateRows.number(level, 0)} %'
+            : alerts == null
+            ? DeviceStateRows.unknown
+            : l.sensor_enum_battery_status_ok,
+        tone: (alerts ?? false) || level != null && warnsAt(level)
+            ? DeviceStateTone.warning
+            : alerts == null && level == null
+            ? DeviceStateTone.dim
+            : DeviceStateTone.ok,
+      ),
+    ];
+  }
+}

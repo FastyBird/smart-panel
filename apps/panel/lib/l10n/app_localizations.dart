@@ -3940,54 +3940,6 @@ abstract class AppLocalizations {
   /// **'Defrosting'**
   String get dehumidifier_status_defrosting;
 
-  /// Dehumidifier timer - off
-  ///
-  /// In en, this message translates to:
-  /// **'Off'**
-  String get dehumidifier_timer_off;
-
-  /// Dehumidifier timer - 30 minutes
-  ///
-  /// In en, this message translates to:
-  /// **'30 min'**
-  String get dehumidifier_timer_30m;
-
-  /// Dehumidifier timer - 1 hour
-  ///
-  /// In en, this message translates to:
-  /// **'1 hour'**
-  String get dehumidifier_timer_1h;
-
-  /// Dehumidifier timer - 2 hours
-  ///
-  /// In en, this message translates to:
-  /// **'2 hours'**
-  String get dehumidifier_timer_2h;
-
-  /// Dehumidifier timer - 4 hours
-  ///
-  /// In en, this message translates to:
-  /// **'4 hours'**
-  String get dehumidifier_timer_4h;
-
-  /// Dehumidifier timer - 8 hours
-  ///
-  /// In en, this message translates to:
-  /// **'8 hours'**
-  String get dehumidifier_timer_8h;
-
-  /// Dehumidifier timer - 12 hours
-  ///
-  /// In en, this message translates to:
-  /// **'12 hours'**
-  String get dehumidifier_timer_12h;
-
-  /// Dehumidifier water tank label
-  ///
-  /// In en, this message translates to:
-  /// **'Water Tank'**
-  String get dehumidifier_water_tank;
-
   /// Dehumidifier defrost cycle label
   ///
   /// In en, this message translates to:
@@ -4023,12 +3975,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Baby'**
   String get humidifier_mode_baby;
-
-  /// Humidifier status - idle
-  ///
-  /// In en, this message translates to:
-  /// **'Idle'**
-  String get humidifier_status_idle;
 
   /// Humidifier status - actively humidifying
   ///
@@ -4066,48 +4012,6 @@ abstract class AppLocalizations {
   /// **'High'**
   String get humidifier_mist_level_high;
 
-  /// Humidifier timer - off
-  ///
-  /// In en, this message translates to:
-  /// **'Off'**
-  String get humidifier_timer_off;
-
-  /// Humidifier timer - 30 minutes
-  ///
-  /// In en, this message translates to:
-  /// **'30 min'**
-  String get humidifier_timer_30m;
-
-  /// Humidifier timer - 1 hour
-  ///
-  /// In en, this message translates to:
-  /// **'1 hour'**
-  String get humidifier_timer_1h;
-
-  /// Humidifier timer - 2 hours
-  ///
-  /// In en, this message translates to:
-  /// **'2 hours'**
-  String get humidifier_timer_2h;
-
-  /// Humidifier timer - 4 hours
-  ///
-  /// In en, this message translates to:
-  /// **'4 hours'**
-  String get humidifier_timer_4h;
-
-  /// Humidifier timer - 8 hours
-  ///
-  /// In en, this message translates to:
-  /// **'8 hours'**
-  String get humidifier_timer_8h;
-
-  /// Humidifier timer - 12 hours
-  ///
-  /// In en, this message translates to:
-  /// **'12 hours'**
-  String get humidifier_timer_12h;
-
   /// Humidifier water tank label
   ///
   /// In en, this message translates to:
@@ -4143,6 +4047,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Fan Mode'**
   String get device_fan_mode;
+
+  /// Timer of the fan, on a device that has a timer of its own as well
+  ///
+  /// In en, this message translates to:
+  /// **'Fan Timer'**
+  String get device_fan_timer;
+
+  /// Child lock of the fan, on a device that has a child lock of its own as well
+  ///
+  /// In en, this message translates to:
+  /// **'Fan Lock'**
+  String get device_fan_lock;
 
   /// Timer label
   ///
@@ -4191,48 +4107,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Filter'**
   String get device_filter_status;
-
-  /// Volatile organic compounds label
-  ///
-  /// In en, this message translates to:
-  /// **'VOC'**
-  String get device_voc;
-
-  /// Carbon dioxide label
-  ///
-  /// In en, this message translates to:
-  /// **'CO₂'**
-  String get device_co2;
-
-  /// Carbon monoxide label
-  ///
-  /// In en, this message translates to:
-  /// **'CO'**
-  String get device_co;
-
-  /// Nitrogen dioxide label
-  ///
-  /// In en, this message translates to:
-  /// **'NO₂'**
-  String get device_no2;
-
-  /// Ozone label
-  ///
-  /// In en, this message translates to:
-  /// **'O₃'**
-  String get device_o3;
-
-  /// Sulphur dioxide label
-  ///
-  /// In en, this message translates to:
-  /// **'SO₂'**
-  String get device_so2;
-
-  /// Atmospheric pressure label
-  ///
-  /// In en, this message translates to:
-  /// **'Pressure'**
-  String get device_pressure;
 
   /// Air quality status when healthy
   ///
@@ -10431,6 +10305,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rounded to'**
   String get virtual_measurement_rounded;
+
+  /// Device details: the mode the device is in, such as "Sleep mode"
+  ///
+  /// In en, this message translates to:
+  /// **'{mode} mode'**
+  String device_mode_named(String mode);
+
+  /// Humidifier and dehumidifier details: what the number in the middle and its slider set
+  ///
+  /// In en, this message translates to:
+  /// **'Target humidity'**
+  String get device_target_humidity;
+
+  /// Humidifier details: the water tank is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Empty'**
+  String get device_water_tank_empty;
+
+  /// Dehumidifier details: the water tank is full
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get device_water_tank_full;
+
+  /// Humidifier details: the warning under the device's name
+  ///
+  /// In en, this message translates to:
+  /// **'Water tank empty'**
+  String get device_water_tank_empty_warning;
+
+  /// Dehumidifier details: the warning under the device's name
+  ///
+  /// In en, this message translates to:
+  /// **'Water tank full'**
+  String get device_water_tank_full_warning;
+
+  /// Air purifier details: the warning under the device's name
+  ///
+  /// In en, this message translates to:
+  /// **'Replace the filter'**
+  String get device_filter_warning;
 }
 
 class _AppLocalizationsDelegate

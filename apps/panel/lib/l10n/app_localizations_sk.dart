@@ -2208,30 +2208,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String get dehumidifier_status_defrosting => 'Odmrazuje';
 
   @override
-  String get dehumidifier_timer_off => 'Vypnuté';
-
-  @override
-  String get dehumidifier_timer_30m => '30 min';
-
-  @override
-  String get dehumidifier_timer_1h => '1 hodina';
-
-  @override
-  String get dehumidifier_timer_2h => '2 hodiny';
-
-  @override
-  String get dehumidifier_timer_4h => '4 hodiny';
-
-  @override
-  String get dehumidifier_timer_8h => '8 hodín';
-
-  @override
-  String get dehumidifier_timer_12h => '12 hodín';
-
-  @override
-  String get dehumidifier_water_tank => 'Nádrž';
-
-  @override
   String get dehumidifier_defrost => 'Odmrazovanie';
 
   @override
@@ -2248,9 +2224,6 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get humidifier_mode_baby => 'Detský';
-
-  @override
-  String get humidifier_status_idle => 'Nečinný';
 
   @override
   String get humidifier_status_humidifying => 'Zvlhčuje';
@@ -2271,27 +2244,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String get humidifier_mist_level_high => 'Vysoká';
 
   @override
-  String get humidifier_timer_off => 'Vypnuté';
-
-  @override
-  String get humidifier_timer_30m => '30 min';
-
-  @override
-  String get humidifier_timer_1h => '1 hodina';
-
-  @override
-  String get humidifier_timer_2h => '2 hodiny';
-
-  @override
-  String get humidifier_timer_4h => '4 hodiny';
-
-  @override
-  String get humidifier_timer_8h => '8 hodín';
-
-  @override
-  String get humidifier_timer_12h => '12 hodín';
-
-  @override
   String get humidifier_water_tank => 'Nádrž';
 
   @override
@@ -2308,6 +2260,12 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get device_fan_mode => 'Režim ventilátora';
+
+  @override
+  String get device_fan_timer => 'Časovač ventilátora';
+
+  @override
+  String get device_fan_lock => 'Poistka ventilátora';
 
   @override
   String get device_timer => 'Časovač';
@@ -2332,27 +2290,6 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get device_filter_status => 'Filter';
-
-  @override
-  String get device_voc => 'VOC';
-
-  @override
-  String get device_co2 => 'CO₂';
-
-  @override
-  String get device_co => 'CO';
-
-  @override
-  String get device_no2 => 'NO₂';
-
-  @override
-  String get device_o3 => 'O₃';
-
-  @override
-  String get device_so2 => 'SO₂';
-
-  @override
-  String get device_pressure => 'Tlak';
 
   @override
   String get air_quality_healthy => 'Zdravý';
@@ -5979,4 +5916,27 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get virtual_measurement_rounded => 'Zaokrúhlené na';
+
+  @override
+  String device_mode_named(String mode) {
+    return 'Režim $mode';
+  }
+
+  @override
+  String get device_target_humidity => 'Cieľová vlhkosť';
+
+  @override
+  String get device_water_tank_empty => 'Prázdna';
+
+  @override
+  String get device_water_tank_full => 'Plná';
+
+  @override
+  String get device_water_tank_empty_warning => 'Nádrž je prázdna';
+
+  @override
+  String get device_water_tank_full_warning => 'Nádrž je plná';
+
+  @override
+  String get device_filter_warning => 'Vymeňte filter';
 }

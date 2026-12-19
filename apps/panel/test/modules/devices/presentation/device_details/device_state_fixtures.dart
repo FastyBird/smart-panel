@@ -22,10 +22,14 @@ import 'package:fastybird_smart_panel/modules/devices/views/channels/robot_vacuu
 import 'package:fastybird_smart_panel/modules/devices/views/channels/switcher.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/valve.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/air_dehumidifier.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/air_humidifier.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/air_purifier.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/alarm.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/camera.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/door.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/doorbell.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/fan.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/generic.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/input_controller.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/lock.dart';
@@ -56,6 +60,7 @@ class P {
     this.name,
     this.at,
     this.format,
+    this.step,
   });
 
   final Prop category;
@@ -67,6 +72,7 @@ class P {
   final String? name;
   final DateTime? at;
   final FormatType? format;
+  final double? step;
 
   ChannelPropertyView build(String channel) {
     final id = '$channel-${category.json}';
@@ -107,6 +113,7 @@ class P {
             dataType: type,
             unit: unit,
             format: format,
+            step: step,
             valueState: state,
           );
   }
@@ -356,6 +363,38 @@ DeviceView device(
     channels: channels,
     isOnline: online,
   ),
+  Kind.airDehumidifier => AirDehumidifierDeviceView(
+    id: deviceId,
+    type: 'test',
+    category: kind,
+    name: name,
+    channels: channels,
+    isOnline: online,
+  ),
+  Kind.airHumidifier => AirHumidifierDeviceView(
+    id: deviceId,
+    type: 'test',
+    category: kind,
+    name: name,
+    channels: channels,
+    isOnline: online,
+  ),
+  Kind.airPurifier => AirPurifierDeviceView(
+    id: deviceId,
+    type: 'test',
+    category: kind,
+    name: name,
+    channels: channels,
+    isOnline: online,
+  ),
+  Kind.fan => FanDeviceView(
+    id: deviceId,
+    type: 'test',
+    category: kind,
+    name: name,
+    channels: channels,
+    isOnline: online,
+  ),
   Kind.waterHeater => WaterHeaterDeviceView(
     id: deviceId,
     type: 'test',
@@ -488,6 +527,48 @@ Map<Kind, DeviceView> samples() => {
     ]),
     energy(),
   ]),
+  Kind.fan: device(Kind.fan, name: 'Standing fan', [
+    fan(),
+    channel('room', Ch.temperature, const [
+      P(Prop.temperature, 21.4, unit: '°C'),
+    ]),
+  ]),
+  Kind.airHumidifier: device(Kind.airHumidifier, name: 'Bedroom humidifier', [
+    humidifier(),
+    humidity(46),
+  ]),
+  Kind.airDehumidifier: device(Kind.airDehumidifier, name: 'Dehumidifier', [
+    dehumidifier(),
+    channel('fan', Ch.fan, [
+      const P(Prop.valueOn, true, writable: true),
+      P(
+        Prop.speed,
+        'medium',
+        writable: true,
+        format: StringListFormatType(['low', 'medium', 'high']),
+      ),
+    ]),
+    humidity(58),
+  ]),
+  Kind.airPurifier: device(Kind.airPurifier, name: 'Air purifier', [
+    fan(
+      speed: P(
+        Prop.speed,
+        'low',
+        writable: true,
+        format: StringListFormatType(['low', 'medium', 'high']),
+      ),
+      modes: const ['auto', 'sleep', 'turbo'],
+      mode: 'auto',
+      more: const [P(Prop.locked, false, writable: true)],
+    ),
+    dust(12),
+    channel('quality', Ch.airQuality, const [P(Prop.level, 'good')]),
+    channel('filter', Ch.filter, const [
+      P(Prop.lifeRemaining, 74, unit: '%'),
+      P(Prop.status, 'good'),
+    ]),
+  ]),
   Kind.inputController: device(Kind.inputController, name: 'Panel buttons', [
     channel('f1', Ch.button, name: 'F1', [
       P(Prop.event, 'press', at: ago(const Duration(minutes: 2))),
@@ -554,6 +635,132 @@ ChannelView heater({
   P(Prop.status, heating),
 ]);
 
+/// A fan with a [speed] in percent, its modes, and a timer in seconds.
+ChannelView fan({
+  bool? on = true,
+  P? speed,
+  List<String> modes = const ['manual', 'natural', 'sleep'],
+  String? mode = 'manual',
+  num? timer = 0,
+  bool writable = true,
+  List<P>? more,
+}) => channel('fan', Ch.fan, [
+  P(Prop.valueOn, on, writable: writable),
+  speed ??
+      P(
+        Prop.speed,
+        40,
+        unit: '%',
+        writable: writable,
+        format: NumberListFormatType([0, 100]),
+        step: 1,
+      ),
+  P(Prop.mode, mode, writable: writable, format: StringListFormatType(modes)),
+  P(
+    Prop.timer,
+    timer,
+    unit: 's',
+    writable: writable,
+    format: NumberListFormatType([0, 86400]),
+    step: 60,
+  ),
+  ...more ??
+      [
+        P(Prop.swing, true, writable: writable),
+        P(
+          Prop.direction,
+          'clockwise',
+          writable: writable,
+          format: StringListFormatType(['clockwise', 'counter_clockwise']),
+        ),
+      ],
+]);
+
+/// The target humidity of a (de)humidifier.
+P _target(num? value, {required bool writable}) => P(
+  Prop.humidity,
+  value,
+  unit: '%',
+  writable: writable,
+  format: NumberListFormatType([30, 80]),
+  step: 1,
+);
+
+ChannelView humidifier({
+  bool? on = true,
+  num? target = 50,
+  String? status = 'humidifying',
+  bool? empty = false,
+  num? tank,
+  P? mist,
+  bool writable = true,
+}) => channel('humidifier', Ch.humidifier, [
+  P(Prop.valueOn, on, writable: writable),
+  _target(target, writable: writable),
+  P(
+    Prop.mode,
+    'auto',
+    writable: writable,
+    format: StringListFormatType(['auto', 'manual', 'sleep']),
+  ),
+  P(Prop.status, status),
+  P(Prop.waterTankEmpty, empty),
+  if (tank != null) P(Prop.waterTankLevel, tank, unit: '%'),
+  mist ??
+      P(
+        Prop.mistLevel,
+        'medium',
+        writable: writable,
+        format: StringListFormatType(['off', 'low', 'medium', 'high']),
+      ),
+  P(Prop.warmMist, false, writable: writable),
+  P(
+    Prop.timer,
+    'off',
+    writable: writable,
+    format: StringListFormatType(['off', '1h', '2h', '4h']),
+  ),
+  P(Prop.locked, false, writable: writable),
+]);
+
+ChannelView dehumidifier({
+  bool? on = true,
+  num? target = 50,
+  String? status = 'dehumidifying',
+  bool? full = false,
+  num? tank = 80,
+  bool? defrosting = false,
+}) => channel('dehumidifier', Ch.dehumidifier, [
+  P(Prop.valueOn, on, writable: true),
+  _target(target, writable: true),
+  P(
+    Prop.mode,
+    'auto',
+    writable: true,
+    format: StringListFormatType(['auto', 'continuous', 'laundry']),
+  ),
+  P(Prop.status, status),
+  P(Prop.waterTankFull, full),
+  P(Prop.waterTankLevel, tank, unit: '%'),
+  P(Prop.defrostActive, defrosting),
+  P(
+    Prop.timer,
+    0,
+    unit: 's',
+    writable: true,
+    format: NumberListFormatType([0, 86400]),
+  ),
+]);
+
+ChannelView humidity(num? value) =>
+    channel('humidity', Ch.humidity, [P(Prop.humidity, value, unit: '%')]);
+
+ChannelView dust(num? density, {String mode = 'pm2_5'}) => channel(
+  'dust',
+  Ch.airParticulate,
+  [P(Prop.concentration, density, unit: 'µg/m³'), P(Prop.mode, mode)],
+);
+
 /// [channel] as it is before it has reported anything.
 ChannelView emptied(ChannelView view) => channel(view.id, view.category, [
   for (final property in view.properties)
@@ -562,5 +769,7 @@ ChannelView emptied(ChannelView view) => channel(view.id, view.category, [
       null,
       writable: property.isWritable,
       unit: property.unit,
+      format: property.format,
+      step: property.step,
     ),
 ], name: view.hasName ? view.name : null);

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
@@ -9,8 +10,10 @@ import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart'
     show buildDeviceIcon;
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/repositories/channel_properties.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
@@ -49,6 +52,13 @@ class DeviceStateDetailContent {
   final List<DeviceStateSection> sections;
 }
 
+/// One property and the value it is to take.
+typedef DeviceStateCommand = ({
+  ChannelView channel,
+  ChannelPropertyView property,
+  Object value,
+});
+
 /// Reads a device's values as the detail shows them, and sets them.
 abstract class DeviceStateControl {
   /// Whether [property] is on: the state asked for while the command is on
@@ -57,6 +67,9 @@ abstract class DeviceStateControl {
 
   /// The number [property] has, asked for or reported.
   double? number(ChannelView channel, ChannelPropertyView? property);
+
+  /// The name [property] has, asked for or reported, such as a mode.
+  String? text(ChannelView channel, ChannelPropertyView? property);
 
   /// The feedback of the last command to [property].
   ControlState stateOf(ChannelView channel, ChannelPropertyView? property);
@@ -69,6 +82,12 @@ abstract class DeviceStateControl {
     Object value, {
     bool resend = false,
   });
+
+  /// Sets several properties at once, as one command to the gateway. Those
+  /// that cannot be set, or have their value already, are left out. One such
+  /// command goes at a time: the next waits for its answer, and one that was
+  /// taken over while it waited is not sent.
+  void setAll(List<DeviceStateCommand> commands);
 
   /// Whether the detail still shows its device, for work that waited on a
   /// question.
@@ -118,6 +137,9 @@ class _DeviceStateDetailState<T extends DeviceView>
 
   /// By property: what it had reported before the command on its way.
   final Map<String, _Report> _before = {};
+
+  /// The last command for several properties; done once it was answered.
+  Future<void> _lastBatch = Future.value();
 
   /// Letting a command go tells the listeners, this one too.
   bool _checking = false;
@@ -193,6 +215,13 @@ class _DeviceStateDetailState<T extends DeviceView>
       };
 
   @override
+  String? text(ChannelView channel, ChannelPropertyView? property) =>
+      switch (_askedFor(channel, property)) {
+        final String asked => asked,
+        _ => textValueOf(property),
+      };
+
+  @override
   ControlState stateOf(ChannelView channel, ChannelPropertyView? property) {
     if (property == null) return ControlState.idle;
 
@@ -216,38 +245,92 @@ class _DeviceStateDetailState<T extends DeviceView>
     bool resend = false,
   }) {
     if (!isActive || !property.isWritable) return;
-    if (!resend &&
-        stateOf(channel, property) == ControlState.idle &&
-        _isValue(_reported(property), value)) {
-      return;
-    }
+    final command = (channel: channel, property: property, value: value);
+    if (!resend && _has(command)) return;
 
-    final deviceId = widget.device.id;
-    final service = _controlState;
-    _before[property.id] = (
-      value: _reported(property),
-      at: property.lastUpdated,
+    unawaited(
+      _send([
+        command,
+      ], (_) => _devicesService.setPropertyValue(property.id, value)),
     );
-    service?.setPending(deviceId, channel.id, property.id, value);
-    final command = service
-        ?.getState(deviceId, channel.id, property.id)
-        ?.generation;
-
-    unawaited(_send(channel, property, value, command));
   }
 
+  @override
+  void setAll(List<DeviceStateCommand> commands) {
+    if (commands case [final command]) {
+      set(command.channel, command.property, command.value);
+
+      return;
+    }
+    final due = [
+      for (final command in commands)
+        if (command.property.isWritable && !_has(command)) command,
+    ];
+    if (!isActive || due.isEmpty) return;
+
+    // One left over goes this way too: a single write waits for a moment, and
+    // the next command for both would overtake it.
+    _lastBatch = _send(
+      due,
+      (current) => _devicesService
+          .setMultiplePropertyValues(
+            properties: [
+              for (final command in current)
+                PropertyCommandItem(
+                  deviceId: widget.device.id,
+                  channelId: command.channel.id,
+                  propertyId: command.property.id,
+                  value: command.value,
+                ),
+            ],
+          )
+          // An answer lost with the connection must not hold up the next.
+          .timeout(ChannelPropertiesRepository.writeTimeout),
+      after: _lastBatch,
+    );
+  }
+
+  /// Whether the property reports the value already, with no command to it on
+  /// its way.
+  bool _has(DeviceStateCommand command) =>
+      stateOf(command.channel, command.property) == ControlState.idle &&
+      _isValue(_reported(command.property), command.value);
+
   Future<void> _send(
-    ChannelView channel,
-    ChannelPropertyView property,
-    Object value,
-    Object? command,
-  ) async {
+    List<DeviceStateCommand> commands,
+    Future<bool> Function(List<DeviceStateCommand> commands) send, {
+    Future<void>? after,
+  }) async {
     final deviceId = widget.device.id;
     final service = _controlState;
+    Object? generationOf(DeviceStateCommand command) => service
+        ?.getState(deviceId, command.channel.id, command.property.id)
+        ?.generation;
+
+    for (final (:channel, :property, :value) in commands) {
+      _before[property.id] = (
+        value: _reported(property),
+        at: property.lastUpdated,
+      );
+      service?.setPending(deviceId, channel.id, property.id, value);
+    }
+    final generations = [for (final command in commands) generationOf(command)];
+
+    // What a newer command to the same property has not taken over.
+    List<DeviceStateCommand> untaken() => [
+      for (final (index, command) in commands.indexed)
+        if (service == null || generationOf(command) == generations[index])
+          command,
+    ];
+
+    if (after != null) {
+      await after;
+      if (untaken().isEmpty) return;
+    }
 
     bool sent;
     try {
-      sent = await _devicesService.setPropertyValue(property.id, value);
+      sent = await send(untaken());
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[DEVICE STATE DETAIL] Command failed: $e');
@@ -255,23 +338,19 @@ class _DeviceStateDetailState<T extends DeviceView>
       sent = false;
     }
 
-    // A newer command to the same property has taken over.
-    if (service != null &&
-        service.getState(deviceId, channel.id, property.id)?.generation !=
-            command) {
-      return;
+    final current = untaken();
+    if (current.isEmpty) return;
+
+    for (final (:channel, :property, value: _) in current) {
+      if (sent) {
+        // This tells the listeners: a report that came before the answer
+        // ends the command right here.
+        service?.setSettling(deviceId, channel.id, property.id);
+      } else {
+        service?.clear(deviceId, channel.id, property.id);
+      }
     }
-
-    if (sent) {
-      // This tells the listeners: a report that came before the answer ends
-      // the command right here.
-      service?.setSettling(deviceId, channel.id, property.id);
-
-      return;
-    }
-
-    service?.clear(deviceId, channel.id, property.id);
-    if (!mounted) return;
+    if (sent || !mounted) return;
     Toast.showError(
       context,
       message: AppLocalizations.of(context)!.action_failed,
@@ -334,7 +413,12 @@ class _DeviceStateDetailState<T extends DeviceView>
   }
 
   static Object? _reported(ChannelPropertyView property) =>
-      boolValueOf(property) ?? numberValueOf(property);
+      switch (property.dataType) {
+        // A name that looks like a number or a yes or no is still a name.
+        DevicesModuleDataType.valueEnum ||
+        DevicesModuleDataType.string => textValueOf(property),
+        _ => boolValueOf(property) ?? numberValueOf(property),
+      };
 
   static bool _isValue(Object? a, Object? b) =>
       a is num && b is num ? (a - b).abs() < 0.05 : a == b;

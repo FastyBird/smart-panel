@@ -1,5 +1,6 @@
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_permission_type.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
@@ -66,6 +67,7 @@ FanDeviceView _fan({required bool isOnline}) => FanDeviceView(
           type: 'on',
           channel: 'fan',
           category: DevicesModulePropertyCategory.valueOn,
+          permission: const [DevicesModulePermissionType.rw],
           valueState: PropertyValueState(value: BooleanValueType(true)),
         ),
       ],

@@ -8,6 +8,7 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
@@ -21,12 +22,15 @@ import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_s
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail_page.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/outlet.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/water_heater.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
+import 'package:fastybird_smart_panel/modules/devices/repositories/channel_properties.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/formats.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/outlet.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/water_heater.dart';
@@ -83,6 +87,9 @@ void main() {
   /// What was sent: the property and the value.
   late List<(String, Object?)> sent;
 
+  /// What was sent as one command for several properties.
+  late List<List<(String, Object?)>> batches;
+
   /// What the next command is answered with; true right away without one.
   Completer<bool>? answer;
 
@@ -94,7 +101,22 @@ void main() {
     cameras = FakeCameras();
     snapshots = FakeSnapshots();
     sent = [];
+    batches = [];
     answer = null;
+    registerFallbackValue(<PropertyCommandItem>[]);
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+      ),
+    ).thenAnswer((i) {
+      batches.add([
+        for (final item
+            in i.namedArguments[#properties] as List<PropertyCommandItem>)
+          (item.propertyId, item.value),
+      ]);
+
+      return answer?.future ?? Future.value(true);
+    });
     when(() => devices.addListener(any())).thenAnswer((i) {
       listeners.add(i.positionalArguments.first as VoidCallback);
     });
@@ -1288,6 +1310,947 @@ void main() {
       await tap(tester, key('power'));
       expect(sent, [('heater-${Prop.valueOn.json}', false)]);
       await tester.pump(_settled);
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // AIR
+  // --------------------------------------------------------------------------
+
+  AppListRow rowOf(WidgetTester tester, String id) =>
+      tester.widget<AppListRow>(key('row-$id'));
+
+  /// Whether the value of the row [id] has the colour of [status], or of a
+  /// value not worth a look without one.
+  void expectTone(WidgetTester tester, String id, AppStatus? status) {
+    final theme = Theme.of(tester.element(key('hero')));
+    final value = tester
+        .widgetList<Text>(
+          find.descendant(of: key('row-$id'), matching: find.byType(Text)),
+        )
+        .last;
+    expect(
+      value.style?.color,
+      status == null ? theme.neutrals.textSecondary : theme.status(status).text,
+      reason: '${value.data}',
+    );
+  }
+
+  /// Drags the slider [id] to [share], and lets it go with [release].
+  Future<void> slide(
+    WidgetTester tester,
+    String id,
+    double share, {
+    bool release = true,
+  }) async {
+    tester.widget<AppSlider>(key(id)).onChanged!(share);
+    await tester.pump();
+    if (!release) return;
+    tester.widget<AppSlider>(key(id)).onChangeEnd!(share);
+    await tester.pump();
+  }
+
+  /// Opens the choices of the row [id] and picks the one named [label].
+  Future<void> choose(WidgetTester tester, String id, String label) async {
+    await tap(tester, key('row-$id'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(AppDialog), matching: find.text(label)),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  P levels(List<String> names, String? value) =>
+      P(Prop.speed, value, writable: true, format: StringListFormatType(names));
+
+  group('fan', () {
+    testWidgets('it shows and sets the speed in percent', (tester) async {
+      await pump(tester, samples()[Kind.fan]!);
+      expect(inHero('Speed'), findsOneWidget);
+      expect(find.textContaining('40 %', findRichText: true), findsWidgets);
+      expect(line(tester), 'On · 40 %');
+      expect(inHero('Manual mode'), findsOneWidget);
+
+      await slide(tester, 'slider', 0.7);
+      expect(sent, [('fan-speed', 70)]);
+      expect(line(tester), 'On · 70 %');
+      expect(inHero('Setting'), findsOneWidget);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('the end of the slider is the last whole step', (tester) async {
+      for (final (min, max, step, last, middle) in [
+        (0, 100, 8.0, 96, 48),
+        (0, 100, 10.0, 100, 50),
+        (10, 45, 10.0, 40, 30),
+        (0, 0.3, 0.1, 0.3, 0.2),
+      ]) {
+        sent.clear();
+        controlState.clear(deviceId, 'fan', 'fan-speed');
+        await pump(
+          tester,
+          device(Kind.fan, [
+            fan(
+              speed: P(
+                Prop.speed,
+                max,
+                unit: '%',
+                writable: true,
+                format: NumberListFormatType([min, max]),
+                step: step,
+              ),
+            ),
+          ]),
+        );
+        expect(tester.widget<AppSlider>(key('slider')).value, 1);
+        await slide(tester, 'slider', 0.5);
+        if (max != last) await slide(tester, 'slider', 1);
+        expect(sent.map((s) => s.$2), [middle, if (max != last) last]);
+        await tester.pump(_settled);
+      }
+    });
+
+    testWidgets('a range shorter than a step leaves nothing to slide', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.fan, [
+          fan(
+            speed: P(
+              Prop.speed,
+              5,
+              unit: '%',
+              writable: true,
+              format: NumberListFormatType([0, 5]),
+              step: 10,
+            ),
+          ),
+        ]),
+      );
+      final slider = tester.widget<AppSlider>(key('slider'));
+      expect(slider.onChanged, isNull);
+      expect(slider.divisions, isNull);
+      expect(slider.value, 1);
+      await tester.drag(key('slider'), const Offset(-200, 0));
+      await tester.pump(_settled);
+      expect(sent, isEmpty);
+    });
+
+    testWidgets('a fine step is sent as the number it shows', (tester) async {
+      await pump(
+        tester,
+        device(Kind.fan, [
+          fan(
+            speed: P(
+              Prop.speed,
+              0,
+              unit: '%',
+              writable: true,
+              format: NumberListFormatType([0, 1]),
+              step: 0.1,
+            ),
+          ),
+        ]),
+      );
+      await slide(tester, 'slider', 0.3);
+      expect(line(tester), 'On · 0.3 %');
+      expect(sent, [('fan-speed', 0.3)]);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('speed levels are buttons, without the one that is off', (
+      tester,
+    ) async {
+      DeviceView view(String? speed) => device(Kind.fan, [
+        fan(speed: levels(['off', 'low', 'medium', 'high', 'auto'], speed)),
+      ]);
+      await pump(tester, view('low'));
+      expect(key('slider'), findsNothing);
+      expect(key('speed-off'), findsNothing);
+      expect(line(tester), 'On · Low');
+      expect(
+        tester
+            .widgetList<HeroButtonRow>(find.byType(HeroButtonRow))
+            .single
+            .buttons
+            .where((b) => b.selected)
+            .map((b) => b.label),
+        ['Low'],
+      );
+
+      await tap(tester, key('speed-high'));
+      expect(sent, [('fan-speed', 'high')]);
+      expect(line(tester), 'On · High');
+      await report(tester, view('high'));
+      await tester.pump(_settled);
+      expect(inHero('Not confirmed'), findsNothing);
+      expect(line(tester), 'On · High');
+    });
+
+    testWidgets('a mode the device reports ends the command, also another', (
+      tester,
+    ) async {
+      DeviceView view(String mode) => device(Kind.fan, [
+        fan(mode: mode, speed: levels(['low'], 'low')),
+      ]);
+      await pump(tester, view('manual'));
+      await tester.tap(
+        find.descendant(of: key('segments'), matching: find.text('Sleep')),
+      );
+      await tester.pump();
+      expect(sent, [('fan-mode', 'sleep')]);
+      expect(inHero('Setting'), findsOneWidget);
+
+      await report(tester, view('natural'));
+      expect(inHero('Setting'), findsNothing);
+      expect(inHero('Natural mode'), findsOneWidget);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('the mode it is in already is not sent again', (tester) async {
+      await pump(tester, samples()[Kind.fan]!);
+      await tester.tap(
+        find.descendant(of: key('segments'), matching: find.text('Manual')),
+      );
+      await tester.pump();
+      expect(sent, isEmpty);
+    });
+
+    testWidgets('off it has no controls but the power', (tester) async {
+      await pump(tester, device(Kind.fan, [fan(on: false)]));
+      expect(line(tester), 'Off');
+      expect(key('slider'), findsNothing);
+      expect(key('segments'), findsNothing);
+      await tap(tester, key('power'));
+      expect(sent, [('fan-on', true)]);
+      expect(key('slider'), findsOneWidget);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('one that has not said if it is on takes either', (
+      tester,
+    ) async {
+      await pump(tester, device(Kind.fan, [fan(on: null)]));
+      expect(line(tester), 'No data');
+      expect(key('power'), findsNothing);
+      await tap(tester, key('off'));
+      expect(sent, [('fan-on', false)]);
+      await tester.pump(_settled);
+    });
+
+    testWidgets(
+      'a speed that says neither a value nor its range has no slider',
+      (tester) async {
+        await pump(
+          tester,
+          device(Kind.fan, [
+            fan(speed: const P(Prop.speed, null, writable: true)),
+          ]),
+        );
+        expect(inHero('–'), findsOneWidget);
+        expect(key('slider'), findsNothing);
+      },
+    );
+
+    testWidgets('one without a speed says it is on', (tester) async {
+      await pump(tester, device(Kind.fan, [onOff('fan', Ch.fan, true)]));
+      expect(inHero('On'), findsOneWidget);
+      expect(inHero('Speed'), findsNothing);
+    });
+
+    testWidgets('one that only reports takes nothing', (tester) async {
+      await pump(tester, device(Kind.fan, [fan(writable: false)]));
+      expect(tester.widget<AppSlider>(key('slider')).onChanged, isNull);
+      await tester.tap(key('segments'), warnIfMissed: false);
+      await tap(tester, key('power'));
+      for (final id in ['swing', 'direction', 'timer']) {
+        expect(rowOf(tester, 'fan-$id').onTap, isNull, reason: id);
+      }
+      expect(sent, isEmpty);
+    });
+
+    testWidgets('oscillation switches, the direction is chosen', (
+      tester,
+    ) async {
+      await pump(tester, samples()[Kind.fan]!);
+      await tap(tester, key('row-fan-swing'));
+      expect(sent, [('fan-swing', false)]);
+      expect(valueOf(tester, 'fan-swing'), 'Off');
+
+      await choose(tester, 'fan-direction', 'Counter-Clockwise');
+      expect(sent.last, ('fan-direction', 'counter_clockwise'));
+      expect(valueOf(tester, 'fan-direction'), 'Counter-Clockwise');
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+    });
+
+    testWidgets('a timer offers only times on a step of the device', (
+      tester,
+    ) async {
+      for (final (min, max, step, offers) in [
+        (0, 7200, 3600.0, ['0', '3600', '7200']),
+        // The steps count from the start of the range.
+        (1800, 9000, 1800.0, ['1800', '3600', '7200']),
+        (1800, 9000, 3600.0, ['1800']),
+        (0, 7200, null, ['0', '1800', '3600', '7200']),
+      ]) {
+        await pump(
+          tester,
+          device(Kind.fan, [
+            channel('fan', Ch.fan, [
+              const P(Prop.valueOn, true, writable: true),
+              P(
+                Prop.timer,
+                min,
+                unit: 's',
+                writable: true,
+                format: NumberListFormatType([min, max]),
+                step: step,
+              ),
+            ]),
+          ]),
+        );
+        await tap(tester, key('row-fan-timer'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<AppSelectionList<String>>(
+                find.byType(AppSelectionList<String>),
+              )
+              .options
+              .map((o) => o.value),
+          offers,
+          reason: '$min to $max by $step',
+        );
+        await tester.tapAt(Offset.zero);
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a timer counts in the unit of the device, seconds without', (
+      tester,
+    ) async {
+      DeviceView view(num time, String? unit, num max) => device(Kind.fan, [
+        channel('fan', Ch.fan, [
+          const P(Prop.valueOn, true, writable: true),
+          P(
+            Prop.timer,
+            time,
+            unit: unit,
+            writable: true,
+            format: NumberListFormatType([0, max]),
+          ),
+        ]),
+      ]);
+
+      for (final (unit, max, time, shown, sends) in [
+        ('s', 86400, 5400, '1h 30m', 1800),
+        (null, 86400, 61, '2m', 1800),
+        ('min', 1440, 90, '1h 30m', 30),
+      ]) {
+        sent.clear();
+        controlState.clear(deviceId, 'fan', 'fan-timer');
+        await pump(tester, view(time, unit, max));
+        expect(valueOf(tester, 'fan-timer'), shown, reason: '$unit');
+        await choose(tester, 'fan-timer', '30m');
+        expect(sent, [('fan-timer', sends)], reason: '$unit');
+        expect(valueOf(tester, 'fan-timer'), '30m');
+        await tester.pumpAndSettle();
+        await tester.pump(_settled);
+      }
+
+      // Only the times the device takes.
+      controlState.clear(deviceId, 'fan', 'fan-timer');
+      await pump(tester, view(0, 's', 7200));
+      expect(valueOf(tester, 'fan-timer'), 'Off');
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<AppSelectionList<String>>(
+              find.byType(AppSelectionList<String>),
+            )
+            .options
+            .map((o) => o.label),
+        ['Off', '30m', '1h', '2h'],
+      );
+    });
+
+    testWidgets('a choice open while the device goes offline sends nothing', (
+      tester,
+    ) async {
+      await pump(tester, samples()[Kind.fan]!);
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      await report(
+        tester,
+        device(Kind.fan, samples()[Kind.fan]!.channels, online: false),
+      );
+      await tester.tap(find.text('1h'));
+      await tester.pumpAndSettle();
+      expect(sent, isEmpty);
+    });
+
+    testWidgets('an open choice goes by what the device reports by then', (
+      tester,
+    ) async {
+      DeviceView view(num timer) => device(Kind.fan, [fan(timer: timer)]);
+      await pump(tester, view(3600));
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      await report(tester, view(0));
+      await tester.tap(
+        find.descendant(of: find.byType(AppDialog), matching: find.text('1h')),
+      );
+      await tester.pumpAndSettle();
+      expect(sent, [('fan-timer', 3600)]);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('an open choice or slider closes with the detail', (
+      tester,
+    ) async {
+      final views = {
+        'fan-timer': samples()[Kind.fan]!,
+        'fan-speed': device(Kind.airDehumidifier, [dehumidifier(), fan()]),
+      };
+      for (final MapEntry(key: row, value: view) in views.entries) {
+        await pump(
+          tester,
+          view,
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => buildDeviceWidget(view),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        final page = ModalRoute.of(tester.element(key('hero')))!;
+        await tap(tester, key('row-$row'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppDialog), findsOneWidget);
+
+        navigator.removeRoute(page);
+        await tester.pumpAndSettle();
+        expect(find.byType(AppDialog), findsNothing);
+      }
+    });
+  });
+
+  group('humidifier and dehumidifier', () {
+    testWidgets('it shows and sets the target, and what the room is at', (
+      tester,
+    ) async {
+      await pump(tester, samples()[Kind.airHumidifier]!);
+      expect(inHero('Target humidity'), findsOneWidget);
+      expect(inHero('Now 46 % · Humidifying'), findsOneWidget);
+      expect(line(tester), 'On · 50 %');
+
+      // From 30 to 80, as the device takes it.
+      await slide(tester, 'slider', 0.5);
+      expect(sent, [('humidifier-humidity', 55)]);
+      expect(line(tester), 'On · 55 %');
+      await tester.pump(_settled);
+    });
+
+    testWidgets('what it does is what it reports, not a guess', (tester) async {
+      for (final (status, text) in [
+        ('idle', 'Now 46 %'),
+        (null, 'Now 46 %'),
+        ('humidifying', 'Now 46 % · Humidifying'),
+      ]) {
+        await pump(
+          tester,
+          device(Kind.airHumidifier, [
+            humidifier(status: status, target: 60),
+            humidity(46),
+          ]),
+        );
+        expect(inHero(text), findsOneWidget, reason: '$status');
+      }
+    });
+
+    testWidgets('a target not reported yet can still be set', (tester) async {
+      await pump(
+        tester,
+        device(Kind.airHumidifier, [humidifier(target: null)]),
+      );
+      expect(inHero('–'), findsOneWidget);
+      expect(line(tester), 'On');
+      expect(tester.widget<AppSlider>(key('slider')).value, 0);
+      await slide(tester, 'slider', 1);
+      expect(sent, [('humidifier-humidity', 80)]);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('the power switches the fan with it, as one command', (
+      tester,
+    ) async {
+      DeviceView view(bool on, bool? fanOn) => device(Kind.airDehumidifier, [
+        dehumidifier(on: on),
+        onOff('fan', Ch.fan, fanOn),
+      ]);
+      await pump(tester, view(true, true));
+      await tap(tester, key('power'));
+      expect(batches, [
+        [('dehumidifier-on', false), ('fan-on', false)],
+      ]);
+      expect(sent, isEmpty);
+      expect(line(tester), 'Off');
+      await report(tester, view(false, false));
+      await tester.pump(_settled);
+      expect(line(tester), 'Off');
+
+      // A fan that is off already needs nothing.
+      batches.clear();
+      await pump(tester, view(true, false));
+      await tap(tester, key('power'));
+      expect(batches, [
+        [('dehumidifier-on', false)],
+      ]);
+      expect(sent, isEmpty);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('power commands go one at a time, and only the last waiting', (
+      tester,
+    ) async {
+      final first = answer = Completer();
+      await pump(
+        tester,
+        device(Kind.airHumidifier, [humidifier(), onOff('fan', Ch.fan, false)]),
+      );
+      // Off, on, off and on again, before the first is answered.
+      for (final says in ['Off', 'On · 50 %', 'Off', 'On · 50 %']) {
+        await tap(tester, key('power'));
+        expect(line(tester), says);
+      }
+      expect(batches, [
+        [('humidifier-on', false)],
+      ]);
+
+      answer = Completer();
+      first.complete(true);
+      await tester.pump();
+      expect(batches.skip(1), [
+        [('humidifier-on', true), ('fan-on', true)],
+      ]);
+      expect(sent, isEmpty);
+      expect(line(tester), 'On · 50 %');
+      answer!.complete(true);
+      await tester.pump();
+      await tester.pump(_settled);
+    });
+
+    testWidgets('a power command without an answer is given up', (
+      tester,
+    ) async {
+      answer = Completer();
+      await pump(
+        tester,
+        device(Kind.airHumidifier, [humidifier(), onOff('fan', Ch.fan, true)]),
+      );
+      await tap(tester, key('power'));
+      await tap(tester, key('power'));
+      expect(batches, hasLength(1));
+
+      answer = null;
+      await tester.pump(ChannelPropertiesRepository.writeTimeout);
+      await tester.pump();
+      expect(batches, hasLength(2));
+      expect(batches.last, [('humidifier-on', true), ('fan-on', true)]);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('a failed command for both tells it once and undoes both', (
+      tester,
+    ) async {
+      answer = Completer();
+      await pump(
+        tester,
+        device(Kind.airHumidifier, [humidifier(), onOff('fan', Ch.fan, true)]),
+      );
+      await tap(tester, key('power'));
+      expect(line(tester), 'Off');
+      answer!.complete(false);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Action could not be processed'), findsOneWidget);
+      expect(line(tester), 'On · 50 %');
+      expect(
+        controlState.isLocked(deviceId, 'fan', 'fan-${Prop.valueOn.json}'),
+        isFalse,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the water tank warns when it runs out or fills up', (
+      tester,
+    ) async {
+      const ok = AppStatus.ok;
+      const warning = AppStatus.warning;
+
+      for (final (view, value, color, says) in [
+        (humidifier(), 'OK', ok, null),
+        (humidifier(tank: 20), '20 %', ok, null),
+        (humidifier(tank: 19), '19 %', warning, null),
+        (
+          humidifier(empty: true, tank: 0),
+          'Empty',
+          warning,
+          'Water tank empty',
+        ),
+        (dehumidifier(tank: 75), '75 %', ok, null),
+        (dehumidifier(tank: 76), '76 %', warning, null),
+        (dehumidifier(full: true), 'Full', warning, 'Water tank full'),
+      ]) {
+        final kind = view.category == Ch.humidifier
+            ? Kind.airHumidifier
+            : Kind.airDehumidifier;
+        await pump(tester, device(kind, [view]));
+        final id =
+            '${view.id}-${view.properties.any((p) => p.category == Prop.waterTankLevel) ? 'water_tank_level' : 'water_tank_empty'}';
+        expect(valueOf(tester, id), value);
+        expectTone(tester, id, color);
+        expect(line(tester), says ?? 'On · 50 %');
+      }
+
+      await pump(tester, device(Kind.airHumidifier, [humidifier(empty: null)]));
+      expect(valueOf(tester, 'humidifier-water_tank_empty'), '–');
+    });
+
+    testWidgets('defrosting is said in either way it is reported', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.airDehumidifier, [dehumidifier(defrosting: true)]),
+      );
+      expect(inHero('Defrosting'), findsOneWidget);
+      expect(valueOf(tester, 'dehumidifier-defrost_active'), 'Defrosting');
+
+      await pump(
+        tester,
+        device(Kind.airDehumidifier, [dehumidifier(status: 'defrosting')]),
+      );
+      expect(inHero('Defrosting'), findsOneWidget);
+    });
+
+    testWidgets('a mist level in percent is set in a dialog', (tester) async {
+      DeviceView view(num level, {bool on = true}) =>
+          device(Kind.airHumidifier, [
+            humidifier(
+              on: on,
+              mist: P(
+                Prop.mistLevel,
+                level,
+                unit: '%',
+                writable: true,
+                format: NumberListFormatType([0, 100]),
+                step: 10,
+              ),
+            ),
+          ]);
+      await pump(tester, view(40));
+      expect(valueOf(tester, 'humidifier-mist_level'), '40 %');
+      await tap(tester, key('row-humidifier-mist_level'));
+      await tester.pumpAndSettle();
+      final shown = key('row-slider-value');
+      expect(tester.widget<Text>(shown).data, '40 %');
+
+      await slide(tester, 'row-slider', 0.72, release: false);
+      expect(tester.widget<Text>(shown).data, '70 %');
+      expect(sent, isEmpty);
+      await slide(tester, 'row-slider', 0.72);
+      expect(sent, [('humidifier-mist_level', 70)]);
+
+      // The dialog follows the device, and stops with it.
+      await report(tester, view(20));
+      await tester.pump();
+      expect(tester.widget<Text>(shown).data, '20 %');
+      AppSlider slider() => tester.widget<AppSlider>(key('row-slider'));
+      expect(slider().onChanged, isNotNull);
+      await report(tester, view(20, on: false));
+      await tester.pump();
+      expect(find.byType(AppDialog), findsOneWidget);
+      expect(slider().onChanged, isNull);
+      expect(slider().onChangeEnd, isNull);
+      expect(tester.widget<Text>(shown).data, '20 %');
+      await report(tester, view(30));
+      await tester.pump();
+      expect(slider().onChanged, isNotNull);
+      await report(
+        tester,
+        device(Kind.airHumidifier, view(30).channels, online: false),
+      );
+      await tester.pump();
+      expect(slider().onChanged, isNull);
+      expect(tester.widget<Text>(shown).data, '30 %');
+      await tester.pump(_settled);
+    });
+
+    testWidgets('the fan beside it has its speed in the options', (
+      tester,
+    ) async {
+      await pump(tester, samples()[Kind.airDehumidifier]!);
+      expect(valueOf(tester, 'fan-speed'), 'Med');
+      await choose(tester, 'fan-speed', 'High');
+      expect(sent, [('fan-speed', 'high')]);
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+
+      await pump(
+        tester,
+        device(Kind.airDehumidifier, [dehumidifier(on: false), fan(on: false)]),
+      );
+      expect(rowOf(tester, 'fan-speed').onTap, isNull);
+      expect(rowOf(tester, 'fan-swing').onTap, isNotNull);
+    });
+
+    testWidgets('a fan with its own timer and lock keeps them beside the '
+        "device's", (tester) async {
+      const lock = P(Prop.locked, false, writable: true);
+      await pump(
+        tester,
+        device(Kind.airHumidifier, [
+          humidifier(),
+          fan(more: const [lock]),
+        ]),
+      );
+      for (final (id, label) in [
+        ('humidifier-timer', 'Timer'),
+        ('fan-timer', 'Fan Timer'),
+        ('humidifier-locked', 'Child Lock'),
+        ('fan-locked', 'Fan Lock'),
+      ]) {
+        expect(rowOf(tester, id).title, label);
+      }
+      await choose(tester, 'fan-timer', '30m');
+      await tester.pumpAndSettle();
+      await tap(tester, key('row-fan-locked'));
+      expect(sent, [('fan-timer', 1800), ('fan-locked', true)]);
+      await tester.pump(_settled);
+
+      // The only ones the device has need no fan in their names.
+      await pump(
+        tester,
+        device(Kind.airHumidifier, [
+          channel('humidifier', Ch.humidifier, const [
+            P(Prop.valueOn, true, writable: true),
+          ]),
+          fan(more: const [lock]),
+        ]),
+      );
+      expect(rowOf(tester, 'fan-timer').title, 'Timer');
+      expect(rowOf(tester, 'fan-locked').title, 'Child Lock');
+    });
+
+    testWidgets('a timer of presets is chosen by name', (tester) async {
+      await pump(tester, samples()[Kind.airHumidifier]!);
+      expect(valueOf(tester, 'humidifier-timer'), 'Off');
+      await choose(tester, 'humidifier-timer', '2h');
+      expect(sent, [('humidifier-timer', '2h')]);
+      expect(valueOf(tester, 'humidifier-timer'), '2h');
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+    });
+  });
+
+  group('air purifier', () {
+    testWidgets('the fine dust is the hero, with how good the air is', (
+      tester,
+    ) async {
+      await pump(tester, samples()[Kind.airPurifier]!);
+      expect(inHero('PM2.5'), findsOneWidget);
+      expect(inHero('Air quality · Good'), findsOneWidget);
+      expect(line(tester), 'On · Auto');
+      expect(key('row-dust'), findsNothing);
+      expect(valueOf(tester, 'quality'), 'Good');
+
+      // Not judged by the device: by what the dust stands for.
+      await pump(
+        tester,
+        device(Kind.airPurifier, [fan(), dust(80, mode: 'pm10')]),
+      );
+      expect(inHero('PM10'), findsOneWidget);
+      expect(inHero('Air quality · Moderate'), findsOneWidget);
+    });
+
+    testWidgets('an index on a limit still has the better name', (
+      tester,
+    ) async {
+      for (final (index, name) in [
+        (50, 'Good'),
+        (51, 'Moderate'),
+        (100, 'Moderate'),
+        (150, 'Unhealthy (Sensitive)'),
+        (200, 'Unhealthy'),
+        (300, 'Very Unhealthy'),
+        (301, 'Hazardous'),
+      ]) {
+        await pump(
+          tester,
+          device(Kind.airPurifier, [
+            fan(),
+            channel('quality', Ch.airQuality, [P(Prop.aqi, index)]),
+          ]),
+        );
+        expect(inHero('Air quality · $name'), findsOneWidget);
+      }
+    });
+
+    testWidgets('without dust the index or the level leads, else the speed', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.airPurifier, [
+          fan(),
+          dust(null),
+          channel('quality', Ch.airQuality, const [
+            P(Prop.aqi, 120),
+            P(Prop.level, 'unknown'),
+          ]),
+        ]),
+      );
+      expect(inHero('Air Quality Index'), findsOneWidget);
+      expect(inHero('Air quality · Unhealthy (Sensitive)'), findsOneWidget);
+      expect(valueOf(tester, 'dust'), '–');
+
+      await pump(
+        tester,
+        device(Kind.airPurifier, [
+          fan(),
+          channel('quality', Ch.airQuality, const [P(Prop.level, 'fair')]),
+        ]),
+      );
+      expect(inHero('Fair'), findsOneWidget);
+      expect(inHero('Manual mode'), findsOneWidget);
+      expect(key('row-quality'), findsNothing);
+
+      await pump(tester, device(Kind.airPurifier, [fan()]));
+      expect(inHero('Speed'), findsOneWidget);
+    });
+
+    testWidgets('the slider shows the speed while a finger is on it', (
+      tester,
+    ) async {
+      await pump(tester, device(Kind.airPurifier, [fan(), dust(12)]));
+      expect(inHero('Speed'), findsNothing);
+      await slide(tester, 'slider', 0.8, release: false);
+      expect(inHero('Speed'), findsOneWidget);
+      expect(inHero('PM2.5'), findsNothing);
+      await slide(tester, 'slider', 0.8);
+      expect(inHero('PM2.5'), findsOneWidget);
+      expect(sent, [('fan-speed', 80)]);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('the speed stays readable beside the air', (tester) async {
+      await pump(tester, device(Kind.airPurifier, [fan(), dust(12)]));
+      expect(line(tester), 'On · 40 % · Manual');
+      await slide(tester, 'slider', 0.8);
+      expect(line(tester), 'On · 80 % · Manual');
+      await tester.pump(_settled);
+
+      // The hero says it, or the buttons do.
+      controlState.clear(deviceId, 'fan', 'fan-speed');
+      await pump(tester, device(Kind.airPurifier, [fan()]));
+      expect(line(tester), 'On · Manual');
+      await pump(
+        tester,
+        device(Kind.airPurifier, [
+          fan(
+            speed: P(
+              Prop.speed,
+              'low',
+              writable: true,
+              format: StringListFormatType(['low', 'high']),
+            ),
+          ),
+          dust(12),
+        ]),
+      );
+      expect(line(tester), 'On · Manual');
+    });
+
+    testWidgets('off it still shows the air', (tester) async {
+      await pump(tester, device(Kind.airPurifier, [fan(on: false), dust(12)]));
+      expect(line(tester), 'Off');
+      expect(inHero('PM2.5'), findsOneWidget);
+      expect(key('slider'), findsNothing);
+      expect(key('segments'), findsNothing);
+    });
+
+    testWidgets('the filter warns when it is nearly used up, or has to go', (
+      tester,
+    ) async {
+      const ok = AppStatus.ok;
+      const warning = AppStatus.warning;
+
+      for (final (properties, value, color, says) in [
+        (const [P(Prop.lifeRemaining, 30)], '30 %', ok, null),
+        (const [P(Prop.lifeRemaining, 29)], '29 %', warning, null),
+        (const [P(Prop.status, 'good')], 'Good', ok, null),
+        (const [P(Prop.status, 'replace_soon')], 'Due Soon', warning, null),
+        (
+          const [P(Prop.status, 'replace_now')],
+          'Replace',
+          warning,
+          'Replace the filter',
+        ),
+        (
+          const [P(Prop.changeNeeded, true)],
+          'Replace',
+          warning,
+          'Replace the filter',
+        ),
+        (const [P(Prop.changeNeeded, false)], 'Good', ok, null),
+        (const [P(Prop.lifeRemaining, null)], '–', null, null),
+      ]) {
+        await pump(
+          tester,
+          device(Kind.airPurifier, [
+            fan(),
+            channel('filter', Ch.filter, properties),
+          ]),
+        );
+        expect(valueOf(tester, 'filter'), value);
+        expectTone(tester, 'filter', color);
+        expect(line(tester), says ?? 'On · Manual');
+      }
+    });
+
+    testWidgets('a gas over its limit needs attention', (tester) async {
+      for (final (category, limit) in [
+        (Ch.carbonMonoxide, 35),
+        (Ch.carbonDioxide, 1000),
+        (Ch.ozone, 100),
+        (Ch.nitrogenDioxide, 200),
+        (Ch.sulphurDioxide, 500),
+      ]) {
+        for (final over in [false, true]) {
+          await pump(
+            tester,
+            device(Kind.airPurifier, [
+              fan(),
+              channel('gas', category, [
+                P(Prop.concentration, over ? limit + 1 : limit),
+              ]),
+            ]),
+          );
+          expect(rowOf(tester, 'gas').warning, over, reason: category.json);
+        }
+      }
     });
   });
 
