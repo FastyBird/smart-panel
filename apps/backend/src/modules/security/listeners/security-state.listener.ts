@@ -19,6 +19,7 @@ import {
 	SECURITY_STARTUP_POLL_MS,
 	SECURITY_STATE_DEBOUNCE_MS,
 	SECURITY_STATE_MAX_WAIT_MS,
+	SECURITY_STATE_RETRY_MS,
 } from '../security.constants';
 import { SecurityAggregatorService } from '../services/security-aggregator.service';
 import { SecurityAlertAckService } from '../services/security-alert-ack.service';
@@ -76,6 +77,7 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	/** Whether the first check may run; until then a change only waits for it. See onApplicationBootstrap(). */
 	private started = false;
 	private startupTimer: NodeJS.Timeout | null = null;
+	private retryTimer: NodeJS.Timeout | null = null;
 	/** The armed and the alarm state last known; a state is missing until a read knew it */
 	private readonly knownStates = new Map<'armed' | 'alarm', ArmedState | AlarmState | null>();
 
@@ -135,6 +137,11 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 		if (this.startupTimer != null) {
 			clearTimeout(this.startupTimer);
 			this.startupTimer = null;
+		}
+
+		if (this.retryTimer != null) {
+			clearTimeout(this.retryTimer);
+			this.retryTimer = null;
 		}
 
 		if (this.debounceTimer != null) {
@@ -284,6 +291,15 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 		}, delay);
 	}
 
+	/** Checks again after a failure, as no further change may come while the alert stays active. */
+	private scheduleRetry(): void {
+		this.retryTimer ??= setTimeout(() => {
+			this.retryTimer = null;
+			this.scheduleStateRecalculation();
+		}, SECURITY_STATE_RETRY_MS);
+		this.retryTimer.unref();
+	}
+
 	/**
 	 * Serialize state changes so only one processSecurityStateChange()
 	 * runs at a time. Prevents out-of-order status emissions when a
@@ -319,19 +335,29 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 			// First: it reads only the states, so nothing that fails further down can make a transition be missed
 			this.emitStateTransitions(status, providerErrors);
 
-			// Before the transitions are recorded: an alert acknowledged before a restart is not raised again after it
-			let annotated = false;
-
+			// Before the transitions are recorded: an alert acknowledged before a restart is not raised again after it.
+			// Without the acknowledgements that can not be told, so the rest waits for the next check.
 			try {
 				await this.annotateAcknowledgements(status);
-				annotated = true;
 			} catch (error) {
-				this.logger.warn(`Failed to read alert acknowledgements: ${error}`);
+				this.logger.warn(`Failed to read alert acknowledgements, checking again later: ${error}`);
+				this.scheduleRetry();
+
+				return;
 			}
 
 			// Record transitions
 			try {
-				await this.eventsService.recordAlertTransitions(status.activeAlerts, status.armedState, status.alarmState);
+				const unsent = await this.eventsService.recordAlertTransitions(
+					status.activeAlerts,
+					status.armedState,
+					status.alarmState,
+					undecidedAlertIds,
+				);
+
+				if (unsent) {
+					this.scheduleRetry();
+				}
 			} catch (error) {
 				this.logger.warn(`Failed to record alert transitions: ${error}`);
 			}
@@ -343,11 +369,6 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 				await this.syncAckRecords(status, providerErrors, undecidedAlertIds);
 			} catch (error) {
 				this.logger.warn(`Failed to sync ack records: ${error}`);
-			}
-
-			// The emitted status needs the acknowledgements: without them it is not emitted
-			if (!annotated) {
-				await this.annotateAcknowledgements(status);
 			}
 
 			// Emit status update

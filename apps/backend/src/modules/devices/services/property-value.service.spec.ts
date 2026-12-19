@@ -112,6 +112,22 @@ describe('PropertyValueService', () => {
 			expect(service.readValueSince(after)).toBe(after.value?.lastUpdated);
 		});
 
+		it('is the time of the first real report after a replay that was only displayed', async () => {
+			storageService.query.mockResolvedValue([{ time: new Date(STORED_AT), stringValue: 'false' }]);
+
+			const property = await load();
+			const replayed = service['writeDisplayOnly'](property, property.id, true, property.value, Date.parse(STORED_AT));
+
+			expect(replayed.changed).toBe(true);
+
+			await service.write(property, true);
+
+			const confirmed = await load();
+
+			expect(service.readValueSince(confirmed)).toBe(confirmed.value?.lastUpdated);
+			expect(service.readValueSince(confirmed)).not.toBe(STORED_AT);
+		});
+
 		it('is not known for a value that was never read', () => {
 			expect(service.readValueSince({ id: 'other-property' } as ChannelPropertyEntity)).toBeNull();
 		});

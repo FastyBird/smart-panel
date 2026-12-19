@@ -33,7 +33,7 @@ interface CheckHistory {
 	matching: boolean;
 	/** The time of the reading that the current match was first seen with; null while the check does not match */
 	since: string | null;
-	/** Whether the check was seen not matching before, so that `since` is when the match started */
+	/** Whether `since` is when the match started: the check was seen not matching before, or the value's start is known */
 	startSeen: boolean;
 	/** The time of the newest reading seen */
 	readAt: string | null;
@@ -477,8 +477,8 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 			const history = this.trackCheck(guardProperty, check, matching);
 
 			if (matching) {
-				// A guard that already matched when first seen, as after a restart, started at a time nobody saw. Its
-				// reading may be a repeat, so it is not used, and the trigger alone dates the alert.
+				// A guard that already matched when first seen, as after a restart, counts only when the start of its value
+				// is known. Otherwise its reading may be a repeat, and the trigger alone dates the alert.
 				guardSince = this.newerOf(guardSince, history.startSeen ? history.since : null);
 			} else {
 				guardMatches = false;
@@ -525,9 +525,13 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 			const matching = this.matchesCondition(actual, check);
 			const since = tracksTrigger ? this.trackCheck(prop, check, matching).since : null;
 
-			// The first matching trigger speaks for the rule; the others are only followed.
+			// The first matching trigger speaks for the rule. For a rule that tracks its trigger the others are only
+			// followed; otherwise the newest one dates the alert, so a concentration rising beside an unchanged
+			// `detected` is a new occurrence.
 			if (matching && fired === null) {
 				fired = { property: prop, since: since ?? this.readValueSince(prop) };
+			} else if (matching && fired !== null && !tracksTrigger) {
+				fired.since = this.newerOf(fired.since, this.readValueSince(prop));
 			}
 		}
 
@@ -577,7 +581,7 @@ export class SecuritySensorsProvider implements SecurityStateProviderInterface {
 		const history: CheckHistory = {
 			matching,
 			since: matching ? this.readValueSince(property) : null,
-			startSeen: matching && held !== undefined,
+			startSeen: matching && (held !== undefined || this.propertyValueService.readValueSince(property) !== null),
 			readAt: readAt ?? held?.readAt ?? null,
 		};
 

@@ -1280,6 +1280,32 @@ describe('SecuritySensorsProvider', () => {
 				expect(await alertTimes()).toEqual(['2026-12-17T10:03:00.000Z']);
 			});
 
+			it('is when the guard started matching, also when that was before a restart', async () => {
+				propertyValueService.readValueSince.mockImplementation((property: ChannelPropertyEntity) =>
+					property.id === distanceProperty.id ? '2026-12-17T10:05:00.000Z' : '2026-12-17T10:00:00.000Z',
+				);
+
+				setReadings([true, '2026-12-17T10:30:00.000Z'], [3, '2026-12-17T10:30:00.000Z']);
+				expect(await alertTimes()).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
+			it('is the newest start among the matching triggers of a rule without a subtype or a guard', async () => {
+				const detected = createProperty(PropertyCategory.DETECTED, true);
+				const concentration = createProperty(PropertyCategory.CONCENTRATION, 60);
+
+				rulesLoader.getSensorRules.mockReturnValue(loadBuiltinRules());
+				devicesService.findAll.mockResolvedValue([
+					createDevice('d1', [createChannel(ChannelCategory.CARBON_MONOXIDE, [detected, concentration])]),
+				]);
+				propertyValueService.readValueSince.mockImplementation((property: ChannelPropertyEntity) =>
+					property.id === concentration.id ? '2026-12-17T10:05:00.000Z' : '2026-12-17T10:00:00.000Z',
+				);
+
+				const signal = await provider.getSignals();
+
+				expect(signal.activeAlerts?.map((alert) => alert.timestamp)).toEqual(['2026-12-17T10:05:00.000Z']);
+			});
+
 			it('is when the trigger started when it was reported again before the first pass, as after a restart', async () => {
 				propertyValueService.readValueSince.mockImplementation((property: ChannelPropertyEntity) =>
 					property.id === detectedProperty.id ? '2026-12-17T10:00:00.000Z' : null,

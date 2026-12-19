@@ -1583,7 +1583,11 @@ export class PropertyValueService {
 	private setCachedState(key: ChannelPropertyEntity['id'], state: PropertyValueState): void {
 		const previous = this.valuesMap.get(key);
 
-		if (previous === undefined || previous.value !== state.value) {
+		// A replayed value is only displayed, with the time of an older observation: the first real report starts it
+		const confirmed =
+			previous !== undefined && this.displayOnlyStates.has(previous) && !this.displayOnlyStates.has(state);
+
+		if (previous === undefined || previous.value !== state.value || confirmed) {
 			this.valueSinceMap.set(key, state.lastUpdated);
 		}
 

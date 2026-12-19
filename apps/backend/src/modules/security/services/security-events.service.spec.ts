@@ -41,7 +41,7 @@ describe('SecurityEventsService', () => {
 
 	beforeEach(async () => {
 		notifications = {
-			notify: jest.fn().mockResolvedValue(null),
+			notify: jest.fn().mockResolvedValue({ id: 'notification' }),
 			resolve: jest.fn().mockResolvedValue(true),
 		};
 
@@ -135,6 +135,56 @@ describe('SecurityEventsService', () => {
 
 			expect(notifications.notify).not.toHaveBeenCalled();
 			expect(influxDb.writePoints).not.toHaveBeenCalled();
+		});
+
+		it('should notify but not record an alert from before the start whose value became known later', async () => {
+			const id = 'sensor:dev1:smoke';
+
+			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE, [id]);
+			await service.recordAlertTransitions([makeAlert({ id })], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+
+			// Decided by now, so the next one is a new alert, whatever the clock of the device says
+			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
+			influxDb.writePoints.mockClear();
+			await service.recordAlertTransitions([makeAlert({ id })], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+		});
+
+		it.each(['found at start-up', 'raised later'])(
+			'should retry the notification of an alert %s until it is stored, and only until then',
+			async (when) => {
+				if (when === 'raised later') {
+					await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
+				}
+
+				const check = () => service.recordAlertTransitions([makeAlert()], ArmedState.DISARMED, AlarmState.IDLE);
+
+				notifications.notify.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+
+				await expect(check()).resolves.toBe(true);
+				await expect(check()).resolves.toBe(true);
+				await expect(check()).resolves.toBe(false);
+				await expect(check()).resolves.toBe(false);
+
+				expect(notifications.notify).toHaveBeenCalledTimes(3);
+			},
+		);
+
+		it('should give up the notification of an alert that ended or was acknowledged', async () => {
+			for (const next of [[], [makeAlert({ acknowledged: true })]]) {
+				notifications.notify.mockResolvedValueOnce(null);
+				await service.recordAlertTransitions([makeAlert()], ArmedState.DISARMED, AlarmState.IDLE);
+				notifications.notify.mockClear();
+
+				await expect(service.recordAlertTransitions(next, ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBe(false);
+				expect(notifications.notify).not.toHaveBeenCalled();
+
+				await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
+			}
 		});
 
 		it('should generate alert_raised when new alert appears', async () => {
@@ -311,7 +361,7 @@ describe('SecurityEventsService', () => {
 			const alert = makeAlert({ id: 'sensor:dev1:smoke' });
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
-			await expect(service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBeUndefined();
+			await expect(service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBe(false);
 		});
 
 		it('should retry a failed resolution on a later poll', async () => {

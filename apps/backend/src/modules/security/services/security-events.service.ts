@@ -57,6 +57,13 @@ export class SecurityEventsService implements OnModuleInit {
 	// be revisited - retried independently on every later poll until it succeeds.
 	private pendingAlertResolutions = new Set<string>();
 
+	// Active alerts whose notification was not stored (a failed write, or the source's rate limit). Retried on every
+	// later check while the alert stays active and nobody acknowledged it.
+	private pendingAlertRaises = new Set<string>();
+
+	// Alerts that could not be decided since the start. One of them that turns out active may have started before it.
+	private undecidedSinceStart = new Set<string>();
+
 	constructor(
 		private readonly storageService: StorageService,
 		private readonly notifications: NotificationsService,
@@ -136,11 +143,18 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 	}
 
+	/**
+	 * Records what changed since the previous call and notifies it.
+	 *
+	 * @param undecidedAlertIds - Alerts that can be neither raised nor ruled out, as their values are not known yet
+	 * @returns Whether a notification could not be stored, so the caller has to check again
+	 */
 	async recordAlertTransitions(
 		activeAlerts: SecurityAlertModel[],
 		armedState: ArmedState | null,
 		alarmState: AlarmState | null,
-	): Promise<void> {
+		undecidedAlertIds: string[] = [],
+	): Promise<boolean> {
 		// Serialize concurrent calls to prevent duplicate event generation
 		const previous = this.transitionLock;
 		let resolve: () => void = () => {};
@@ -148,7 +162,9 @@ export class SecurityEventsService implements OnModuleInit {
 
 		try {
 			await previous;
-			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState);
+			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState, undecidedAlertIds);
+
+			return this.pendingAlertRaises.size > 0;
 		} finally {
 			resolve();
 		}
@@ -158,8 +174,11 @@ export class SecurityEventsService implements OnModuleInit {
 		activeAlerts: SecurityAlertModel[],
 		armedState: ArmedState | null,
 		alarmState: AlarmState | null,
+		undecidedAlertIds: string[],
 	): Promise<void> {
 		if (!this.initialized) {
+			this.undecidedSinceStart = new Set(undecidedAlertIds);
+
 			await this.seedSnapshot(activeAlerts, armedState, alarmState);
 
 			return;
@@ -175,12 +194,25 @@ export class SecurityEventsService implements OnModuleInit {
 		// which re-opens the same key rather than this retrying a resolve out from under it.
 		await this.retryPendingAlertResolutions(currentIds);
 
+		await this.retryPendingAlertRaises(activeAlerts);
+
 		for (const alert of activeAlerts) {
 			// An acknowledged alert was raised before: its value only became known again after a restart
 			if (!this.lastKnownAlertIds.has(alert.id) && !alert.acknowledged) {
-				points.push(this.buildRaisedPoint(alert));
+				if (!this.undecidedSinceStart.has(alert.id) || this.startedInThisRun(alert)) {
+					points.push(this.buildRaisedPoint(alert));
+				}
 
 				await this.notifyAlertRaised(alert);
+			}
+		}
+
+		// Once an alert was decided, its next raise is a new one
+		const undecided = new Set(undecidedAlertIds);
+
+		for (const id of this.undecidedSinceStart) {
+			if (!undecided.has(id)) {
+				this.undecidedSinceStart.delete(id);
 			}
 		}
 
@@ -249,10 +281,11 @@ export class SecurityEventsService implements OnModuleInit {
 	 * outside the app - the bridge that carries it to Discord/Slack/webhook channels. Always
 	 * `critical` regardless of the alert's own `severity`: every security alert type here
 	 * (intrusion, smoke, CO, gas, water leak, tamper, fault, device offline) is something the
-	 * administrator must see. notify() never throws, so this needs no try/catch of its own.
+	 * administrator must see. notify() never throws, so this needs no try/catch of its own: it
+	 * answers null for a notification it did not store, which is kept for a retry.
 	 */
 	private async notifyAlertRaised(alert: SecurityAlertModel): Promise<void> {
-		await this.notifications.notify({
+		const notification = await this.notifications.notify({
 			source: SECURITY_MODULE_NAME,
 			kind: NotificationKind.ISSUE,
 			key: `alert:${alert.id}`,
@@ -263,6 +296,12 @@ export class SecurityEventsService implements OnModuleInit {
 			actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
 			data: { alert_type: alert.type, source_device_id: alert.sourceDeviceId ?? null },
 		});
+
+		if (notification === null) {
+			this.pendingAlertRaises.add(alert.id);
+		} else {
+			this.pendingAlertRaises.delete(alert.id);
+		}
 	}
 
 	/**
@@ -296,6 +335,25 @@ export class SecurityEventsService implements OnModuleInit {
 				await this.resolveAlertNotification(alertId);
 			}
 		}
+	}
+
+	/** Retries the notifications that were not stored, and gives up those whose alert ended or was acknowledged. */
+	private async retryPendingAlertRaises(activeAlerts: SecurityAlertModel[]): Promise<void> {
+		const waiting = new Map(activeAlerts.filter((alert) => !alert.acknowledged).map((alert) => [alert.id, alert]));
+
+		for (const alertId of [...this.pendingAlertRaises]) {
+			const alert = waiting.get(alertId);
+
+			if (alert === undefined) {
+				this.pendingAlertRaises.delete(alertId);
+			} else if (this.lastKnownAlertIds.has(alertId)) {
+				await this.notifyAlertRaised(alert);
+			}
+		}
+	}
+
+	private startedInThisRun(alert: SecurityAlertModel): boolean {
+		return new Date(alert.timestamp).getTime() >= this.startedAt;
 	}
 
 	private buildRaisedPoint(alert: SecurityAlertModel): StoragePoint {
@@ -389,7 +447,7 @@ export class SecurityEventsService implements OnModuleInit {
 			await this.notifyAlertRaised(alert);
 		}
 
-		const started = raised.filter((alert) => new Date(alert.timestamp).getTime() >= this.startedAt);
+		const started = raised.filter((alert) => this.startedInThisRun(alert));
 
 		if (started.length > 0) {
 			await this.writePoints(started.map((alert) => this.buildRaisedPoint(alert)));

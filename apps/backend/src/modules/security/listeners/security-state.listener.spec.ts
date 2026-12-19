@@ -17,6 +17,7 @@ import {
 	SECURITY_STARTUP_POLL_MS,
 	SECURITY_STATE_DEBOUNCE_MS,
 	SECURITY_STATE_MAX_WAIT_MS,
+	SECURITY_STATE_RETRY_MS,
 } from '../security.constants';
 import { SecurityAggregatorService } from '../services/security-aggregator.service';
 import { SecurityAlertAckService } from '../services/security-alert-ack.service';
@@ -536,6 +537,41 @@ describe('SecurityStateListener', () => {
 			expect(aggregator.aggregateWithErrors).not.toHaveBeenCalled();
 		});
 
+		it('records nothing while the acknowledgements can not be read, and checks again later', async () => {
+			jest.useFakeTimers();
+
+			const record = module?.get<{ recordAlertTransitions: jest.Mock }>(SecurityEventsService).recordAlertTransitions;
+
+			acks().findByIds.mockRejectedValueOnce(new Error('Database is locked'));
+			aggregator.aggregateWithErrors.mockResolvedValue(result([{ id: ALERT_ID, timestamp: RAISED_AT }]));
+
+			await start();
+
+			expect(record).not.toHaveBeenCalled();
+
+			jest.advanceTimersByTime(SECURITY_STATE_RETRY_MS);
+			await flushDebounce();
+
+			expect(record).toHaveBeenCalledTimes(1);
+		});
+
+		it('checks again later while a notification could not be stored', async () => {
+			jest.useFakeTimers();
+
+			const record = module?.get<{ recordAlertTransitions: jest.Mock }>(SecurityEventsService).recordAlertTransitions;
+
+			record?.mockResolvedValueOnce(true).mockResolvedValue(false);
+
+			await start();
+
+			for (let wait = 0; wait < 3; wait++) {
+				jest.advanceTimersByTime(SECURITY_STATE_RETRY_MS);
+				await flushDebounce();
+			}
+
+			expect(record).toHaveBeenCalledTimes(2);
+		});
+
 		it('keeps the acknowledgement of an alert whose value is not known yet', async () => {
 			aggregator.aggregateWithErrors.mockResolvedValueOnce(result([], [ALERT_ID]));
 
@@ -566,6 +602,7 @@ describe('SecurityStateListener', () => {
 				[expect.objectContaining({ id: ALERT_ID, acknowledged: true })],
 				ArmedState.ARMED_AWAY,
 				AlarmState.IDLE,
+				[],
 			);
 			expect(acks().resetAcknowledgement).not.toHaveBeenCalled();
 		});
