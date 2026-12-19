@@ -52,10 +52,11 @@ enum ThermostatMode {
 enum _Branch { heat, cool }
 
 /// A plain thermostat (heater and/or cooler channels) or an air conditioner
-/// on the one thermostat layout (docs/display-ui-design-spec.md §6, "Thermostat"): the dial with
-/// one thumb, or two in Auto; the modes; the status line; and the Details
-/// layer with the readings and the child lock. An air conditioner has its
-/// fan's speed as one more row, and the fan's options in the Details.
+/// on the one thermostat layout (docs/display-ui-design-spec.md §6,
+/// "Thermostat"): the dial with one thumb, or two in Auto; the modes; the
+/// status line; and the Details layer with the readings and the child lock.
+/// An air conditioner has its fan's speed as one more row, and the fan's
+/// options in the Details.
 class ThermostatDeviceDetail extends StatefulWidget {
   final DeviceClimateUnitMixin _device;
   final VoidCallback? onBack;
