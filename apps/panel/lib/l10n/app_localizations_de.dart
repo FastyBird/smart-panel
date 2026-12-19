@@ -1035,6 +1035,14 @@ class AppLocalizationsDe extends AppLocalizations {
       'Bildschirmschoner bei Inaktivität anzeigen.';
 
   @override
+  String get settings_display_settings_doorbell_overlay_title =>
+      'Türklingeln anzeigen';
+
+  @override
+  String get settings_display_settings_doorbell_overlay_description =>
+      'Display aktivieren und die Türklingelkamera zeigen, wenn jemand klingelt.';
+
+  @override
   String get settings_display_settings_screen_power_off_title =>
       'Bildschirm ausschalten';
 
@@ -5813,6 +5821,17 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get camera_full_screen => 'Vollbild';
+
+  @override
+  String doorbell_ringing(String time) {
+    return 'Es klingelt · $time';
+  }
+
+  @override
+  String get doorbell_open => 'Öffnen';
+
+  @override
+  String get doorbell_dismiss => 'Schließen';
 
   @override
   String get sensor_label_flow => 'Durchfluss';

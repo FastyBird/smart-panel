@@ -86,6 +86,9 @@ class DisplayRepository extends ChangeNotifier {
 
   bool get hasScreenSaver => _display?.screenSaver ?? true;
 
+  /// Whether a doorbell's ring wakes this display and shows on it.
+  bool get hasDoorbellOverlay => _display?.doorbellOverlay ?? true;
+
   // Audio settings getters
   bool get audioOutputSupported => _display?.audioOutputSupported ?? false;
 
@@ -401,6 +404,7 @@ class DisplayRepository extends ChangeNotifier {
       brightness: data.brightness,
       screenLockDuration: data.screenLockDuration,
       screenSaver: data.screenSaver,
+      doorbellOverlay: data.doorbellOverlay,
       audioOutputSupported: data.audioOutputSupported,
       audioInputSupported: data.audioInputSupported,
       speaker: data.speaker,
@@ -490,6 +494,7 @@ class DisplayRepository extends ChangeNotifier {
     int? brightness,
     int? screenLockDuration,
     bool? screenSaver,
+    bool? doorbellOverlay,
     bool? speaker,
     int? speakerVolume,
     bool? microphone,
@@ -518,6 +523,9 @@ class DisplayRepository extends ChangeNotifier {
       brightness: brightness ?? _display!.brightness,
       screenLockDuration: screenLockDuration ?? _display!.screenLockDuration,
       screenSaver: screenSaver ?? _display!.screenSaver,
+      // Null leaves it as it is: another setting's change must not bring back
+      // what the admin has just switched.
+      doorbellOverlay: doorbellOverlay,
       // Display configuration
       name: _display!.name,
       spaceId: identical(spaceId, _unset)

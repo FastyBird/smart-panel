@@ -1786,6 +1786,18 @@ abstract class AppLocalizations {
   /// **'Show screen saver when idle.'**
   String get settings_display_settings_screen_saver_description;
 
+  /// Title of the switch that shows a doorbell's ring on this panel
+  ///
+  /// In en, this message translates to:
+  /// **'Show doorbell rings'**
+  String get settings_display_settings_doorbell_overlay_title;
+
+  /// What the switch for doorbell rings does
+  ///
+  /// In en, this message translates to:
+  /// **'Wake this display and show the doorbell\'s camera when someone rings.'**
+  String get settings_display_settings_doorbell_overlay_description;
+
   /// Label for enabling physical screen power off when idle.
   ///
   /// In en, this message translates to:
@@ -10203,6 +10215,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Full screen'**
   String get camera_full_screen;
+
+  /// Someone rings the doorbell; time is when, as a clock time
+  ///
+  /// In en, this message translates to:
+  /// **'Ringing · {time}'**
+  String doorbell_ringing(String time);
+
+  /// Opens the page of the doorbell that rings
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get doorbell_open;
+
+  /// Closes the notice of a ring
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get doorbell_dismiss;
 
   /// Label of a water flow sensor
   ///

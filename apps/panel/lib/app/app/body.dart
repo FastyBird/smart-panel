@@ -11,9 +11,12 @@ import 'package:fastybird_smart_panel/modules/system/services/system_actions_ove
 import 'package:fastybird_smart_panel/core/types/connection_state.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail_page.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occurrences.dart';
 import 'package:fastybird_smart_panel/features/overlay/presentation/overlay_renderer.dart';
 import 'package:fastybird_smart_panel/core/services/connection_overlay_provider.dart';
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
+import 'package:fastybird_smart_panel/modules/security/services/doorbell_overlay_provider.dart';
 import 'package:fastybird_smart_panel/modules/security/services/security_overlay_provider.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
@@ -60,6 +63,7 @@ class _AppBodyState extends State<AppBody> {
   // Overlay providers
   late final ConnectionOverlayProvider _connectionOverlayProvider;
   late final SecurityOverlayProvider _securityOverlayProvider;
+  late final DoorbellOverlayProvider _doorbellOverlayProvider;
   late final SystemActionsOverlayProvider _systemActionsOverlayProvider;
   late final InactivityOverlayProvider _inactivityOverlayProvider;
 
@@ -89,6 +93,14 @@ class _AppBodyState extends State<AppBody> {
       eventBus: locator<EventBus>(),
     );
 
+    _doorbellOverlayProvider = DoorbellOverlayProvider(
+      overlayManager: _overlayManager,
+      occurrences: locator<ChannelInputOccurrencesService>(),
+      devicesService: locator<DevicesService>(),
+      isEnabled: () => _displayRepository.hasDoorbellOverlay,
+      openDevice: (deviceId) => _navigator.navigateTo('/device/$deviceId'),
+    );
+
     _systemActionsOverlayProvider = SystemActionsOverlayProvider(
       overlayManager: _overlayManager,
       eventBus: locator<EventBus>(),
@@ -102,6 +114,7 @@ class _AppBodyState extends State<AppBody> {
     // Register overlay entries before any state sync that may start timers
     _connectionOverlayProvider.init();
     _securityOverlayProvider.init();
+    _doorbellOverlayProvider.init();
     _systemActionsOverlayProvider.init();
     _inactivityOverlayProvider.init();
 
@@ -231,6 +244,7 @@ class _AppBodyState extends State<AppBody> {
   void dispose() {
     _connectionOverlayProvider.dispose();
     _securityOverlayProvider.dispose();
+    _doorbellOverlayProvider.dispose();
     _systemActionsOverlayProvider.dispose();
     _inactivityOverlayProvider.dispose();
 

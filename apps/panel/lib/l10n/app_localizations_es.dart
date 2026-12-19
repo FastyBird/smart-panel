@@ -1035,6 +1035,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'Mostrar salvapantallas en reposo.';
 
   @override
+  String get settings_display_settings_doorbell_overlay_title =>
+      'Mostrar llamadas al timbre';
+
+  @override
+  String get settings_display_settings_doorbell_overlay_description =>
+      'Activar la pantalla y mostrar la cámara del timbre cuando alguien llama.';
+
+  @override
   String get settings_display_settings_screen_power_off_title =>
       'Apagar la pantalla';
 
@@ -5799,6 +5807,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get camera_full_screen => 'Pantalla completa';
+
+  @override
+  String doorbell_ringing(String time) {
+    return 'Llaman al timbre · $time';
+  }
+
+  @override
+  String get doorbell_open => 'Abrir';
+
+  @override
+  String get doorbell_dismiss => 'Cerrar';
 
   @override
   String get sensor_label_flow => 'Caudal';

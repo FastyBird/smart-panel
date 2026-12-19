@@ -1,0 +1,169 @@
+import 'dart:async';
+
+import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
+import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
+import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occurrences.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
+import 'package:fastybird_smart_panel/modules/security/presentation/widgets/doorbell_ring_view.dart';
+import 'package:flutter/widgets.dart' show ValueKey;
+
+/// Shows a doorbell's camera on the whole screen while someone rings
+/// (docs/cameras-architecture.md, "Doorbell ring").
+///
+/// There is one overlay: a new ring of the same doorbell keeps it, and one of
+/// another doorbell takes its place.
+class DoorbellOverlayProvider {
+  DoorbellOverlayProvider({
+    required OverlayManager overlayManager,
+    required ChannelInputOccurrencesService occurrences,
+    required DevicesService devicesService,
+    required bool Function() isEnabled,
+    required void Function(String deviceId) openDevice,
+    DateTime Function() clock = DateTime.now,
+  }) : _overlayManager = overlayManager,
+       _occurrences = occurrences,
+       _devicesService = devicesService,
+       _isEnabled = isEnabled,
+       _openDevice = openDevice,
+       _clock = clock;
+
+  static const String overlayId = 'doorbell:ring';
+
+  /// Over the screen saver (50), under security alerts (100) and connection
+  /// loss (200).
+  static const int _priority = 90;
+
+  /// How long it stays after the last ring.
+  static const Duration visibleFor = Duration(seconds: 60);
+
+  /// How long more rings of a doorbell are ignored after Dismiss.
+  static const Duration quietAfterDismiss = Duration(seconds: 10);
+
+  /// A ring that took longer than this to arrive is over.
+  static const Duration tooLate = Duration(seconds: 60);
+
+  /// No ring takes longer than this to arrive: the source's clock is wrong.
+  static const Duration wrongClock = Duration(minutes: 10);
+
+  final OverlayManager _overlayManager;
+  final ChannelInputOccurrencesService _occurrences;
+  final DevicesService _devicesService;
+  final bool Function() _isEnabled;
+  final void Function(String deviceId) _openDevice;
+
+  /// Only measures the time since Dismiss.
+  final DateTime Function() _clock;
+
+  bool _isInitialized = false;
+  StreamSubscription<ChannelInputOccurrence>? _rings;
+  Timer? _closing;
+
+  /// The doorbell that shows; null while none does.
+  String? _shownId;
+
+  /// When each doorbell was dismissed.
+  final Map<String, DateTime> _dismissedAt = {};
+
+  void init() {
+    if (_isInitialized) return;
+    _isInitialized = true;
+
+    _overlayManager.register(
+      AppOverlayEntry(
+        id: overlayId,
+        displayType: OverlayDisplayType.fullScreen,
+        priority: _priority,
+      ),
+    );
+    _rings = _occurrences.stream
+        .where(
+          (o) => o.channelCategory == DevicesModuleChannelCategory.doorbell,
+        )
+        .listen(_onRing);
+    _devicesService.addListener(_onDevicesChanged);
+  }
+
+  void dispose() {
+    if (!_isInitialized) return;
+    _isInitialized = false;
+
+    unawaited(_rings?.cancel());
+    _closing?.cancel();
+    _shownId = null;
+    _dismissedAt.clear();
+    _devicesService.removeListener(_onDevicesChanged);
+    _overlayManager.unregister(overlayId);
+  }
+
+  void _onRing(ChannelInputOccurrence ring) {
+    final deviceId = ring.deviceId;
+    if (!_isEnabled() ||
+        _isLate(ring) ||
+        _isQuiet(deviceId) ||
+        // The panel does not know it: it is hidden, or gone.
+        _devicesService.getDevice(deviceId) == null) {
+      return;
+    }
+
+    _shownId = deviceId;
+    _closing?.cancel();
+    _closing = Timer(visibleFor, _close);
+
+    _overlayManager.show(
+      overlayId,
+      customBuilder: (_) => DoorbellRingView(
+        // A repeated ring keeps the view, and its picture goes on.
+        key: ValueKey(deviceId),
+        deviceId: deviceId,
+        rangAt: ring.receivedAt,
+        onOpen: () => _open(deviceId),
+        onDismiss: () => _dismiss(deviceId),
+      ),
+    );
+    // Wakes the panel: this also powers on a screen that is off.
+    _overlayManager.hide(InactivityOverlayIds.inactivity);
+  }
+
+  /// Whether the ring was delivered so late that nobody waits any more. Both
+  /// times come with it: the panel's own clock has no say.
+  bool _isLate(ChannelInputOccurrence ring) {
+    final happenedAt = ring.happenedAt;
+    if (happenedAt == null) return false;
+    final delay = ring.receivedAt.difference(happenedAt);
+
+    return delay > tooLate && delay <= wrongClock;
+  }
+
+  bool _isQuiet(String deviceId) {
+    final dismissedAt = _dismissedAt[deviceId];
+    if (dismissedAt == null) return false;
+    final since = _clock().difference(dismissedAt);
+
+    return !since.isNegative && since <= quietAfterDismiss;
+  }
+
+  void _dismiss(String deviceId) {
+    if (deviceId != _shownId) return;
+    _dismissedAt[deviceId] = _clock();
+    _close();
+  }
+
+  void _open(String deviceId) {
+    if (deviceId != _shownId) return;
+    _close();
+    _openDevice(deviceId);
+  }
+
+  void _onDevicesChanged() {
+    final shownId = _shownId;
+    if (shownId != null && _devicesService.getDevice(shownId) == null) _close();
+  }
+
+  void _close() {
+    _closing?.cancel();
+    _shownId = null;
+    _overlayManager.hide(overlayId);
+  }
+}

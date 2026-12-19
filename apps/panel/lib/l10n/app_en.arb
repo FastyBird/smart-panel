@@ -1244,6 +1244,14 @@
   "@settings_display_settings_screen_saver_description": {
     "description": "Description explaining the screen saver setting."
   },
+  "settings_display_settings_doorbell_overlay_title": "Show doorbell rings",
+  "@settings_display_settings_doorbell_overlay_title": {
+    "description": "Title of the switch that shows a doorbell's ring on this panel"
+  },
+  "settings_display_settings_doorbell_overlay_description": "Wake this display and show the doorbell's camera when someone rings.",
+  "@settings_display_settings_doorbell_overlay_description": {
+    "description": "What the switch for doorbell rings does"
+  },
   "settings_display_settings_screen_power_off_title": "Screen Power Off",
   "@settings_display_settings_screen_power_off_title": {
     "description": "Label for enabling physical screen power off when idle."
@@ -6714,6 +6722,23 @@
   "camera_full_screen": "Full screen",
   "@camera_full_screen": {
     "description": "Opens the camera's picture on the whole screen"
+  },
+  "doorbell_ringing": "Ringing · {time}",
+  "@doorbell_ringing": {
+    "description": "Someone rings the doorbell; time is when, as a clock time",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "doorbell_open": "Open",
+  "@doorbell_open": {
+    "description": "Opens the page of the doorbell that rings"
+  },
+  "doorbell_dismiss": "Dismiss",
+  "@doorbell_dismiss": {
+    "description": "Closes the notice of a ring"
   },
   "sensor_label_flow": "Flow",
   "@sensor_label_flow": {

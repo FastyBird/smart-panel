@@ -1023,6 +1023,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show screen saver when idle.';
 
   @override
+  String get settings_display_settings_doorbell_overlay_title =>
+      'Show doorbell rings';
+
+  @override
+  String get settings_display_settings_doorbell_overlay_description =>
+      'Wake this display and show the doorbell\'s camera when someone rings.';
+
+  @override
   String get settings_display_settings_screen_power_off_title =>
       'Screen Power Off';
 
@@ -5751,6 +5759,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get camera_full_screen => 'Full screen';
+
+  @override
+  String doorbell_ringing(String time) {
+    return 'Ringing · $time';
+  }
+
+  @override
+  String get doorbell_open => 'Open';
+
+  @override
+  String get doorbell_dismiss => 'Dismiss';
 
   @override
   String get sensor_label_flow => 'Flow';

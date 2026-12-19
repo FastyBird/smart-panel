@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/modules/devices/repositories/device_contro
 import 'package:fastybird_smart_panel/modules/devices/repositories/devices.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/validation.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occurrences.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/composite_command_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/role_control_state_repository.dart';
@@ -40,6 +41,8 @@ class DevicesModuleService {
 
   late DevicesService _devicesService;
   late CompositeCommandService _compositeCommands;
+  final ChannelInputOccurrencesService _channelInputOccurrences =
+      ChannelInputOccurrencesService();
 
   bool _isLoading = true;
 
@@ -141,6 +144,7 @@ class DevicesModuleService {
     locator.registerSingleton(_deviceControlStateService);
 
     locator.registerSingleton(_devicesService);
+    locator.registerSingleton(_channelInputOccurrences);
   }
 
   Future<void> initialize() async {
@@ -197,6 +201,10 @@ class DevicesModuleService {
       _socketEventHandler,
     );
 
+    _channelInputOccurrences.dispose();
+    if (locator.isRegistered<ChannelInputOccurrencesService>()) {
+      locator.unregister<ChannelInputOccurrencesService>();
+    }
     if (locator.isRegistered<DevicesService>()) {
       locator.unregister<DevicesService>();
     }
@@ -288,6 +296,10 @@ class DevicesModuleService {
     } else if (event == DevicesModuleConstants.channelPropertyDeletedEvent &&
         payload.containsKey('id')) {
       _channelPropertiesRepository.delete(payload['id']);
+
+      /// Input OCCURRENCE: a button or a doorbell was pressed
+    } else if (event == DevicesModuleConstants.channelInputOccurrenceEvent) {
+      _channelInputOccurrences.add(payload);
     }
   }
 }

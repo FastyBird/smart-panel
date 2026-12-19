@@ -1038,6 +1038,14 @@ class AppLocalizationsSk extends AppLocalizations {
       'Zobraziť šetrič pri nečinnosti.';
 
   @override
+  String get settings_display_settings_doorbell_overlay_title =>
+      'Zobraziť zvonenie pri dverách';
+
+  @override
+  String get settings_display_settings_doorbell_overlay_description =>
+      'Keď niekto zazvoní, prebudiť displej a zobraziť kameru zvončeka.';
+
+  @override
   String get settings_display_settings_screen_power_off_title =>
       'Vypnutie displeja';
 
@@ -5805,6 +5813,17 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get camera_full_screen => 'Celá obrazovka';
+
+  @override
+  String doorbell_ringing(String time) {
+    return 'Zvoní · $time';
+  }
+
+  @override
+  String get doorbell_open => 'Otvoriť';
+
+  @override
+  String get doorbell_dismiss => 'Zavrieť';
 
   @override
   String get sensor_label_flow => 'Prietok';
