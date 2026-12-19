@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_data_display_home_mode.dart';
@@ -10,6 +12,7 @@ import 'package:fastybird_smart_panel/api/models/displays_module_update_display_
 import 'package:fastybird_smart_panel/api/models/displays_module_update_display_pressure_unit.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_update_display_temperature_unit.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_update_display_wind_speed_unit.dart';
+import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 import 'package:flutter/foundation.dart';
@@ -55,6 +58,9 @@ class DisplayRepository extends ChangeNotifier {
   DisplayModel? _display;
   bool _isLoading = false;
   bool _isRefreshingToken = false;
+
+  /// How long a doorbell overlay save may take. Nothing else limits it.
+  static const _doorbellOverlayPatience = Duration(seconds: 10);
 
   /// The doorbell overlay save that the next one waits for; it never fails.
   Future<bool> _doorbellOverlaySave = Future.value(true);
@@ -709,6 +715,10 @@ class DisplayRepository extends ChangeNotifier {
 
     final received = _received;
 
+    // The next save waits for this one, so it must not wait forever.
+    final cancelToken = CancelToken();
+    final patience = Timer(_doorbellOverlayPatience, cancelToken.cancel);
+
     try {
       // Not through the generated client: its update always names every setting,
       // and could put back one that was changed meanwhile, here or in the admin.
@@ -717,6 +727,9 @@ class DisplayRepository extends ChangeNotifier {
         data: {
           'data': {'doorbell_overlay': enabled},
         },
+        cancelToken: cancelToken,
+        // Sent again later, it could undo what the admin chose in the meantime.
+        options: Options(extra: {RetryInterceptor.noRetryKey: true}),
       );
 
       if (response.statusCode == 200) {
@@ -743,6 +756,8 @@ class DisplayRepository extends ChangeNotifier {
         debugPrint('[DISPLAYS MODULE] Failed to update doorbell overlay: $e');
       }
       return false;
+    } finally {
+      patience.cancel();
     }
   }
 

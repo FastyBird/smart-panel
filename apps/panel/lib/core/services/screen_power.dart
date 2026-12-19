@@ -175,7 +175,7 @@ class ScreenPowerService {
 	Future<bool> screenOff() {
 		_wantsOff = true;
 
-		return _inOrder(_powerOff);
+		return _inOrder(_powerOff, off: true);
 	}
 
 	/// Turn the screen back on.
@@ -185,16 +185,16 @@ class ScreenPowerService {
 	Future<bool> screenOn() {
 		_wantsOff = false;
 
-		return _inOrder(_powerOn);
+		return _inOrder(_powerOn, off: false);
 	}
 
 	/// One call after the other. Waking the screen while it is still being
 	/// turned off would restore nothing, and leave it dark.
-	Future<bool> _inOrder(Future<bool> Function() call) {
+	Future<bool> _inOrder(Future<bool> Function() call, {required bool off}) {
 		final result = Completer<bool>();
 
 		_ready = _ready.then((_) async {
-			final running = _run(call);
+			final running = _run(call, off: off);
 
 			result.complete(running);
 			await running.timeout(_patience, onTimeout: () => false);
@@ -203,13 +203,17 @@ class ScreenPowerService {
 		return result.future;
 	}
 
-	Future<bool> _run(Future<bool> Function() call) async {
+	Future<bool> _run(Future<bool> Function() call, {required bool off}) async {
 		final number = ++_started;
 		final success = await call();
 
-		// The next call did not wait for this one, so either may have had the last
-		// word on the screen. What was asked for last is done once more.
-		if (_started != number) {
+		if (_started == number) {
+			if (off && success) _isScreenOff = true;
+		} else if (off != _wantsOff) {
+			// The next call did not wait for this one, so either may have had the last
+			// word on the screen. What was asked for last is done once more. A late call
+			// that did just that needs no repair: where every call is slow, each repair
+			// would be late as well and ask for another.
 			_isScreenOff = false;
 			unawaited(_wantsOff ? screenOff() : screenOn());
 		}
@@ -231,12 +235,8 @@ class ScreenPowerService {
 				success = await _androidScreenOff();
 			}
 
-			if (success) {
-				_isScreenOff = true;
-
-				if (kDebugMode) {
-					debugPrint('$_tag Screen powered off');
-				}
+			if (success && kDebugMode) {
+				debugPrint('$_tag Screen powered off');
 			}
 
 			return success;

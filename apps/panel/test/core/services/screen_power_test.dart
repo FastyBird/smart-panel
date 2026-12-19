@@ -112,6 +112,46 @@ void main() {
     });
   });
 
+  test('comes to rest when every call takes longer than it is waited for', () {
+    onFakeClock((async) {
+      service = ScreenPowerService(
+        platformOff: () {
+          calls.add('off');
+
+          return Future.delayed(const Duration(seconds: 6), () => true);
+        },
+        platformOn: () {
+          calls.add('on');
+
+          return Future.delayed(const Duration(seconds: 6), () => true);
+        },
+      );
+      unawaited(service.screenOff());
+      unawaited(service.screenOn());
+      async.elapse(const Duration(minutes: 5));
+      // The last one makes up for the first, which finished during the wake.
+      expect(calls, ['off', 'on', 'on']);
+      expect(service.isScreenOff, isFalse);
+    });
+  });
+
+  test('turns the screen off after a wake, although an earlier call was late', () {
+    onFakeClock((async) {
+      on = Completer<bool>();
+      unawaited(service.screenOff());
+      unawaited(service.screenOn());
+      unawaited(service.screenOff());
+      async.elapse(const Duration(seconds: 5));
+      // It is done before the wake is, so it does not count as off.
+      off.complete(true);
+      async.flushMicrotasks();
+      on.complete(true);
+      async.flushMicrotasks();
+      expect(calls, ['off', 'on', 'off']);
+      expect(service.isScreenOff, isTrue);
+    });
+  });
+
   test('waits for each call from when it starts, not from when it is asked for', () {
     onFakeClock((async) {
       on = Completer<bool>();

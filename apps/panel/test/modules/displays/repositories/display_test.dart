@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/displays_module/displays_module_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_req_update_display.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_res_display.dart';
+import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -178,6 +180,47 @@ void main() {
     expect(await second, isTrue);
     expect(backend.sent, [_only(false), _only(false)]);
     expect(repository.hasDoorbellOverlay, isFalse);
+  });
+
+  test('a save that is never answered does not hold up the next one', () {
+    fakeAsync((async) {
+      final backend = _Backend()..held = [];
+      final repository = DisplayRepository(
+        apiClient: _ApiClient(),
+        dio: Dio()..httpClientAdapter = backend,
+      )..setDisplay(DisplayModel.fromJson(displayJson()));
+
+      bool? first;
+      bool? second;
+      repository.setDisplayDoorbellOverlay(false).then((saved) => first = saved);
+      repository.setDisplayDoorbellOverlay(false).then((saved) => second = saved);
+      async.elapse(const Duration(seconds: 9));
+      expect(backend.sent, hasLength(1));
+
+      async.elapse(const Duration(seconds: 1));
+      expect(first, isFalse);
+      expect(repository.hasDoorbellOverlay, isTrue);
+      expect(backend.sent, hasLength(2));
+
+      backend.held!.last.complete();
+      async.flushMicrotasks();
+      async.elapse(Duration.zero);
+      expect(second, isTrue);
+      expect(repository.hasDoorbellOverlay, isFalse);
+      expect(async.pendingTimers, isEmpty);
+    });
+  });
+
+  test('never sends a failed save again on its own', () async {
+    // A later change from the admin could be undone by it.
+    final dio = Dio()..httpClientAdapter = backend;
+    dio.interceptors.add(RetryInterceptor(dio, config: RetryConfig.testConfig));
+    repository = DisplayRepository(apiClient: _ApiClient(), dio: dio)
+      ..setDisplay(DisplayModel.fromJson(displayJson()));
+
+    backend.status = 503;
+    expect(await repository.setDisplayDoorbellOverlay(false), isFalse);
+    expect(backend.sent, [_only(false)]);
   });
 
   test('another setting leaves the doorbell overlay out', () async {
