@@ -1,4 +1,4 @@
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, IsNull, MoreThan, Repository } from 'typeorm';
 
 import { EventEmitter2, EventEmitterReadinessWatcher } from '@nestjs/event-emitter';
 
@@ -60,6 +60,8 @@ describe('SecurityEventsService with the notifications service', () => {
 		await readiness.waitUntilReady().catch(() => undefined);
 		await (service as unknown as { transitionLock: Promise<void> }).transitionLock;
 	};
+	const openNotification = (id: string): Promise<NotificationEntity | null> =>
+		repository.findOneBy({ key: `alert:${id}`, resolvedAt: IsNull() });
 	const sent = (): unknown[] => emit.mock.calls.filter(([event]) => event === EventType.NOTIFICATION_CREATED);
 
 	beforeEach(async () => {
@@ -123,18 +125,28 @@ describe('SecurityEventsService with the notifications service', () => {
 		);
 	});
 
-	it('keeps the open notification when the rise is over before it could be replaced', async () => {
+	it('keeps the open notification when the rise is over before it was accepted, and sends the next one', async () => {
 		const person = (severity: Severity): SecurityAlertModel => alert('person', SecurityAlertType.INTRUSION, severity);
 		await record([person(Severity.INFO)], ArmedState.DISARMED);
-		const before = await notifications.findOpen('security-module', 'alert:person');
+		const before = await openNotification('person');
 
-		jest.spyOn(notifications, 'resolve').mockRejectedValueOnce(new Error('locked'));
+		jest.spyOn(repository, 'save').mockRejectedValueOnce(new Error('locked'));
 		await record([person(Severity.WARNING)]);
+		await expect(openNotification('person')).resolves.toEqual(before);
 		await record([person(Severity.INFO)], ArmedState.DISARMED);
 		expect(sent()).toHaveLength(1);
-		await expect(notifications.findOpen('security-module', 'alert:person')).resolves.toMatchObject({ id: before?.id });
+		await expect(openNotification('person')).resolves.toEqual(before);
 
 		await record([person(Severity.WARNING)]);
+		expect(sent()).toHaveLength(2);
+	});
+
+	it('sends an alert that comes back although its last notification could not be resolved', async () => {
+		await record([smoke]);
+		jest.spyOn(notifications, 'resolve').mockRejectedValueOnce(new Error('locked'));
+		await record([]);
+		await record([smoke]);
+
 		expect(sent()).toHaveLength(2);
 	});
 
@@ -179,12 +191,25 @@ describe('SecurityEventsService with the notifications service', () => {
 
 			start();
 			await record([smoke]);
-			const open = await notifications.findOpen('security-module', 'alert:smoke');
+			const open = await openNotification('smoke');
 			expect(new Date(open?.updatedAt ?? 0).getTime()).toBeGreaterThanOrEqual(startedAt.getTime());
 
 			await finishStart();
 			await record([smoke]);
 			expect(sent()).toHaveLength(1);
+		});
+
+		it('keeps more notifications open than the rate limit would allow to send', async () => {
+			await record(cameras.slice(0, NOTIFICATION_RATE_LIMIT_PER_MINUTE));
+			now += NOTIFICATION_RATE_LIMIT_WINDOW_MS + 1;
+			await record(cameras);
+			await repository.update({ source: 'security-module' }, { updatedAt: new Date(0) });
+
+			start();
+			await record(cameras);
+			await expect(repository.countBy({ updatedAt: MoreThan(new Date(1)) })).resolves.toBe(cameras.length);
+			await finishStart();
+			expect(sent()).toHaveLength(cameras.length);
 		});
 
 		it('sends an alert again that became more severe in the meantime', async () => {
@@ -194,7 +219,7 @@ describe('SecurityEventsService with the notifications service', () => {
 			await finishStart();
 
 			expect(sent()).toHaveLength(2);
-			await expect(notifications.findOpen('security-module', 'alert:door')).resolves.toMatchObject({
+			await expect(openNotification('door')).resolves.toMatchObject({
 				severity: NotificationSeverity.WARNING,
 			});
 		});
@@ -234,8 +259,8 @@ describe('SecurityEventsService with the notifications service', () => {
 		it('sends a rise also when its open notification cannot be looked up at first', async () => {
 			await record([door], ArmedState.DISARMED);
 			start();
-			const findOpen = jest.spyOn(notifications, 'findOpen');
-			findOpen.mockRejectedValueOnce(new Error('locked')).mockRejectedValueOnce(new Error('locked'));
+			const keepOpen = jest.spyOn(notifications, 'keepOpen');
+			keepOpen.mockRejectedValueOnce(new Error('locked')).mockRejectedValueOnce(new Error('locked'));
 			await record([door]);
 			await finishStart();
 			expect(sent()).toHaveLength(1);
@@ -255,7 +280,7 @@ describe('SecurityEventsService with the notifications service', () => {
 
 		it('sends an alert when its open notification cannot be looked up', async () => {
 			start();
-			jest.spyOn(notifications, 'findOpen').mockRejectedValueOnce(new Error('locked'));
+			jest.spyOn(notifications, 'keepOpen').mockRejectedValueOnce(new Error('locked'));
 			await record([smoke]);
 			await finishStart();
 

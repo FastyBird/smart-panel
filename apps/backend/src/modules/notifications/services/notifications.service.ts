@@ -42,6 +42,12 @@ export interface CreateNotificationInput {
 export interface NotifyOptions {
 	/** The rate budget the call is counted against; {@link NotificationBudget.DEFAULT} if omitted. */
 	budget?: NotificationBudget;
+
+	/**
+	 * Closes the notification that is open for this key and creates a new one, instead of updating it.
+	 * Channels are only sent new ones. If the new one is refused, the open one stays.
+	 */
+	replace?: boolean;
 }
 
 export type NotificationsStatusFilter = 'active' | 'dismissed' | 'resolved' | 'all';
@@ -154,7 +160,7 @@ export class NotificationsService {
 	 * because the callers are reconnect loops, cron jobs and request handlers that must not
 	 * fail because the notifications table did.
 	 *
-	 * `options.budget` is for core modules only and is deliberately not part of the input that
+	 * `options` are for core modules only and are deliberately not part of the input that
 	 * extensions send: see {@link NotificationBudget}.
 	 */
 	async notify(input: CreateNotificationInput, options: NotifyOptions = {}): Promise<NotificationEntity | null> {
@@ -174,7 +180,7 @@ export class NotificationsService {
 
 		const write = async (): Promise<NotificationEntity | null> => {
 			try {
-				return value.key === null ? await this.insert(value) : await this.upsertKeyed(value);
+				return value.key === null ? await this.insert(value) : await this.writeKeyed(value, options.replace);
 			} catch (error) {
 				const err = error as Error;
 
@@ -333,9 +339,22 @@ export class NotificationsService {
 		});
 	}
 
-	/** The notification `notify()` would update for this key, so without sending it to the channels again. */
-	async findOpen(source: string, key: string): Promise<NotificationEntity | null> {
-		return this.repository.findOneBy({ source, key, resolvedAt: IsNull() });
+	/**
+	 * Keeps the issue that is open for this key out of the boot cleanup, for a source that finds at
+	 * startup that its condition still holds. Nothing is sent and nothing counts against the rate limit.
+	 *
+	 * Returns the issue, or null if none is open. Throws when the database does.
+	 */
+	async keepOpen(source: string, key: string): Promise<NotificationEntity | null> {
+		return this.enqueue(source, key, async () => {
+			const notification = await this.repository.findOneBy({ source, key, resolvedAt: IsNull() });
+
+			if (notification !== null) {
+				await this.repository.update(notification.id, { updatedAt: new Date() });
+			}
+
+			return notification;
+		});
 	}
 
 	async findOne(id: string): Promise<NotificationEntity | null> {
@@ -424,6 +443,35 @@ export class NotificationsService {
 		this.emit(EventType.NOTIFICATION_CREATED, notification);
 
 		return notification;
+	}
+
+	private async writeKeyed(value: ValidatedNotificationInput, replace = false): Promise<NotificationEntity> {
+		const open = replace
+			? await this.repository.findOneBy({ source: value.source, key: value.key, resolvedAt: IsNull() })
+			: null;
+
+		if (open === null) {
+			return this.upsertKeyed(value);
+		}
+
+		const { updatedAt } = open;
+
+		open.resolvedAt = open.updatedAt = new Date();
+		await this.repository.update(open.id, { resolvedAt: open.resolvedAt, updatedAt: open.updatedAt });
+
+		let created: NotificationEntity;
+
+		try {
+			created = await this.insert(value);
+		} catch (error) {
+			await this.repository.update(open.id, { resolvedAt: null, updatedAt });
+
+			throw error;
+		}
+
+		this.emit(EventType.NOTIFICATION_UPDATED, open);
+
+		return created;
 	}
 
 	/**
