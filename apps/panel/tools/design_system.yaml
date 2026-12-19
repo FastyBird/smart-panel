@@ -151,6 +151,9 @@ strict:
   # UP-13: the camera snapshots, the Cameras tab's grid and the full screen.
   - lib/modules/cameras/
   - lib/modules/devices/presentation/device_details/camera_picture.dart
+  # UP-14: the doorbell ring; its view is under the Security view above.
+  - lib/modules/security/services/doorbell_overlay_provider.dart
+  - lib/modules/devices/services/channel_input_occurrences.dart
 
 # Generated code is never checked.
 exclude:

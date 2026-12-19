@@ -1,0 +1,166 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:fastybird_smart_panel/core/services/screen_power.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late List<String> calls;
+  late Completer<bool> off;
+  late ScreenPowerService service;
+
+  setUp(() {
+    calls = [];
+    off = Completer<bool>();
+    service = ScreenPowerService(
+      platformOff: () {
+        calls.add('off');
+
+        return off.future;
+      },
+      platformOn: () async {
+        calls.add('on');
+
+        return true;
+      },
+    );
+  });
+
+  test('wakes the screen only once it is off', () async {
+    final turnedOff = service.screenOff();
+    final wokenUp = service.screenOn();
+    await pumpEventQueue();
+    // Waking it now would restore nothing, and it would go dark after that.
+    expect(calls, ['off']);
+
+    off.complete(true);
+    expect(await turnedOff, isTrue);
+    expect(await wokenUp, isTrue);
+    expect(calls, ['off', 'on']);
+    expect(service.isScreenOff, isFalse);
+  });
+
+  test('wakes the screen after turning it off has failed', () async {
+    final turnedOff = service.screenOff();
+    final wokenUp = service.screenOn();
+    off.completeError(StateError('no backlight'));
+
+    expect(await turnedOff, isFalse);
+    expect(await wokenUp, isTrue);
+  });
+
+  test('does not wait for a call that hangs', () {
+    fakeAsync((async) {
+      unawaited(service.screenOff());
+      unawaited(service.screenOn());
+      async.elapse(const Duration(seconds: 5));
+      expect(calls, ['off', 'on']);
+    });
+  });
+
+  test('wakes the screen again when a call that hung turns it off after all', () {
+    fakeAsync((async) {
+      // Created here, so that its callbacks run on the fake clock
+      off = Completer<bool>();
+      unawaited(service.screenOff());
+      unawaited(service.screenOn());
+      async.elapse(const Duration(seconds: 5));
+      off.complete(true);
+      async.flushMicrotasks();
+      expect(calls, ['off', 'on', 'on']);
+      expect(service.isScreenOff, isFalse);
+    });
+  });
+
+  test('leaves the screen off when that was asked for again in the meantime', () {
+    fakeAsync((async) {
+      // Created here, so that its callbacks run on the fake clock
+      off = Completer<bool>();
+      unawaited(service.screenOff());
+      unawaited(service.screenOn());
+      async.elapse(const Duration(seconds: 5));
+      unawaited(service.screenOff());
+      off.complete(true);
+      async.flushMicrotasks();
+      expect(calls.last, 'off');
+      expect(service.isScreenOff, isTrue);
+    });
+  });
+
+  test('turns it off only once', () async {
+    off.complete(true);
+    await service.screenOff();
+    await service.screenOff();
+    expect(calls, ['off']);
+    expect(service.isScreenOff, isTrue);
+  });
+
+  group('Linux backlight', () {
+    late Directory directory;
+    late List<(int, Completer<bool>)> writes;
+    late LinuxBacklight backlight;
+
+    setUp(() {
+      directory = Directory.systemTemp.createTempSync('backlight');
+      File('${directory.path}/panel/brightness')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('80\n');
+      writes = [];
+      backlight = LinuxBacklight(
+        directory: directory.path,
+        write: (path, brightness) {
+          expect(path, '${directory.path}/panel/brightness');
+          final done = Completer<bool>();
+          writes.add((brightness, done));
+
+          return done.future;
+        },
+      );
+    });
+
+    tearDown(() => directory.deleteSync(recursive: true));
+
+    /// Waits for the next write; the files before it are read for real.
+    Future<void> written(int count) async {
+      while (writes.length < count) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+    }
+
+    test('restores the brightness once', () async {
+      final turnedOff = backlight.off();
+      await written(1);
+      writes[0].$2.complete(true);
+      expect(await turnedOff, isTrue);
+
+      final wokenUp = backlight.on();
+      writes[1].$2.complete(true);
+      expect(await wokenUp, isTrue);
+      expect(writes.map((write) => write.$1), [0, 80]);
+      expect(await backlight.on(), isFalse);
+    });
+
+    for (final wakeFinishesFirst in [true, false]) {
+      test('can restore it again when it goes dark ${wakeFinishesFirst ? 'after' : 'during'} a wake', () async {
+        final turnedOff = backlight.off();
+        await written(1);
+        final wokenUp = backlight.on();
+
+        if (wakeFinishesFirst) {
+          writes[1].$2.complete(true);
+          await wokenUp;
+        }
+        writes[0].$2.complete(true);
+        await turnedOff;
+        if (!wakeFinishesFirst) {
+          writes[1].$2.complete(true);
+          await wokenUp;
+        }
+
+        unawaited(backlight.on());
+        expect(writes.map((write) => write.$1), [0, 80, 80]);
+      });
+    }
+  });
+}

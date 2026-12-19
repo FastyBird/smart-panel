@@ -69,7 +69,7 @@ void main() {
     String deviceId = 'door',
     CameraPicture? picture,
     bool online = true,
-    bool pausedByOverlays = true,
+    String? overlayId,
     bool showAge = true,
     Size size = const Size(320, 180),
   }) => SizedBox.fromSize(
@@ -79,7 +79,7 @@ void main() {
       semanticLabel: 'Front door',
       picture: picture,
       online: online,
-      pausedByOverlays: pausedByOverlays,
+      overlayId: overlayId,
       showAge: showAge,
     ),
   );
@@ -186,7 +186,7 @@ void main() {
           data: const MediaQueryData(),
           child: Directionality(
             textDirection: TextDirection.ltr,
-            child: Center(child: view(pausedByOverlays: false)),
+            child: Center(child: view(overlayId: 'saver')),
           ),
         ),
       ),
@@ -194,6 +194,21 @@ void main() {
     await tester.pump();
 
     await expectPolling(tester);
+    await expectPolling(tester);
+
+    // Another one lies over it.
+    overlays
+      ..register(
+        AppOverlayEntry(
+          id: 'connection',
+          displayType: OverlayDisplayType.fullScreen,
+          priority: 1000,
+        ),
+      )
+      ..show('connection');
+    await expectPaused(tester);
+
+    overlays.hide('connection');
     await expectPolling(tester);
     await close(tester);
   });

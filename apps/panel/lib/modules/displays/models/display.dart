@@ -18,6 +18,9 @@ class DisplayModel {
   final int brightness;
   final int screenLockDuration;
   final bool screenSaver;
+
+  /// Whether a doorbell's ring wakes this display and shows on it.
+  final bool doorbellOverlay;
   final bool audioOutputSupported;
   final bool audioInputSupported;
   final bool speaker;
@@ -56,6 +59,7 @@ class DisplayModel {
     required this.brightness,
     required this.screenLockDuration,
     required this.screenSaver,
+    this.doorbellOverlay = true,
     required this.audioOutputSupported,
     required this.audioInputSupported,
     required this.speaker,
@@ -94,6 +98,8 @@ class DisplayModel {
       brightness: json['brightness'] as int,
       screenLockDuration: json['screen_lock_duration'] as int,
       screenSaver: json['screen_saver'] as bool,
+      // An older backend does not send it.
+      doorbellOverlay: json['doorbell_overlay'] as bool? ?? true,
       audioOutputSupported: json['audio_output_supported'] as bool,
       audioInputSupported: json['audio_input_supported'] as bool,
       speaker: json['speaker'] as bool,
@@ -159,6 +165,7 @@ class DisplayModel {
     int? brightness,
     int? screenLockDuration,
     bool? screenSaver,
+    bool? doorbellOverlay,
     bool? audioOutputSupported,
     bool? audioInputSupported,
     bool? speaker,
@@ -195,6 +202,7 @@ class DisplayModel {
       brightness: brightness ?? this.brightness,
       screenLockDuration: screenLockDuration ?? this.screenLockDuration,
       screenSaver: screenSaver ?? this.screenSaver,
+      doorbellOverlay: doorbellOverlay ?? this.doorbellOverlay,
       audioOutputSupported: audioOutputSupported ?? this.audioOutputSupported,
       audioInputSupported: audioInputSupported ?? this.audioInputSupported,
       speaker: speaker ?? this.speaker,
@@ -250,6 +258,7 @@ class DisplayModel {
         other.brightness == brightness &&
         other.screenLockDuration == screenLockDuration &&
         other.screenSaver == screenSaver &&
+        other.doorbellOverlay == doorbellOverlay &&
         other.audioOutputSupported == audioOutputSupported &&
         other.audioInputSupported == audioInputSupported &&
         other.speaker == speaker &&
@@ -287,6 +296,7 @@ class DisplayModel {
       brightness,
       screenLockDuration,
       screenSaver,
+      doorbellOverlay,
       audioOutputSupported,
       audioInputSupported,
       speaker,

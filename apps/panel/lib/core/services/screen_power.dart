@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,107 @@ enum _LinuxScreenOffMethod {
 	framebuffer,
 }
 
+/// The backlight of a Linux display: `/sys/class/backlight/*/brightness`
+@visibleForTesting
+class LinuxBacklight {
+	static const _tag = '[SCREEN POWER]';
+
+	LinuxBacklight({
+		this.directory = '/sys/class/backlight',
+		Future<bool> Function(String path, int brightness)? write,
+	}) : _write = write ?? _sudoWrite;
+
+	final String directory;
+	final Future<bool> Function(String path, int brightness) _write;
+
+	/// What [on] restores.
+	({String path, int brightness})? _saved;
+
+	/// Counts the saves, so that [on] does not drop one made while it was writing.
+	int _saves = 0;
+
+	Future<bool> off() async {
+		try {
+			final backlightDir = Directory(directory);
+			if (!await backlightDir.exists()) return false;
+
+			final entries = await backlightDir.list().toList();
+			if (entries.isEmpty) return false;
+
+			final path = '${entries.first.path}/brightness';
+			final brightnessFile = File(path);
+
+			if (!await brightnessFile.exists()) return false;
+
+			// Save current brightness for restore (even if 0)
+			final current = await brightnessFile.readAsString();
+			final brightness = int.tryParse(current.trim());
+
+			if (brightness == null) {
+				if (kDebugMode) {
+					debugPrint('$_tag Could not parse backlight brightness: "$current"');
+				}
+				return false;
+			}
+
+			_save(path, brightness);
+
+			if (!await _write(path, 0)) return false;
+
+			// Once more: a wake that did not wait for this has dropped it, or is about to
+			_save(path, brightness);
+
+			if (kDebugMode) {
+				debugPrint('$_tag Backlight set to 0 at $path');
+			}
+			return true;
+		} catch (e) {
+			if (kDebugMode) {
+				debugPrint('$_tag Backlight off failed: $e');
+			}
+			return false;
+		}
+	}
+
+	Future<bool> on() async {
+		final saved = _saved;
+		final saves = _saves;
+
+		if (saved == null) return false;
+
+		try {
+			if (!await _write(saved.path, saved.brightness)) return false;
+
+			if (_saves == saves) _saved = null;
+
+			if (kDebugMode) {
+				debugPrint('$_tag Backlight restored to ${saved.brightness} at ${saved.path}');
+			}
+			return true;
+		} catch (e) {
+			if (kDebugMode) {
+				debugPrint('$_tag Backlight on failed: $e');
+			}
+			return false;
+		}
+	}
+
+	void _save(String path, int brightness) {
+		_saved = (path: path, brightness: brightness);
+		_saves++;
+	}
+
+	static Future<bool> _sudoWrite(String path, int brightness) async {
+		final quotedPath = path.replaceAll("'", r"'\''");
+		final result = await Process.run(
+			'bash',
+			['-c', "echo $brightness | sudo tee '$quotedPath'"],
+		);
+
+		return result.exitCode == 0;
+	}
+}
+
 /// Service for controlling the physical display power state.
 ///
 /// Supports turning the screen on/off across multiple platforms:
@@ -22,11 +124,32 @@ class ScreenPowerService {
 	static const _channel = MethodChannel('com.fastybird.smartpanel/screen_power');
 	static const _tag = '[SCREEN POWER]';
 
+	/// How long a call waits for the one before it. One that hangs must not keep
+	/// the screen dark.
+	static const _patience = Duration(seconds: 5);
+
+	ScreenPowerService({
+		@visibleForTesting Future<bool> Function()? platformOff,
+		@visibleForTesting Future<bool> Function()? platformOn,
+	})	: _testOff = platformOff,
+		_testOn = platformOn;
+
+	final Future<bool> Function()? _testOff;
+	final Future<bool> Function()? _testOn;
+
+	/// The call that the next one waits for; it never fails.
+	Future<bool> _last = Future.value(true);
+
 	bool _isScreenOff = false;
 
-	// Saved backlight brightness for restore on Linux/DRM
-	int? _savedBacklightBrightness;
-	String? _backlightPath;
+	/// What was asked for last, whether or not it was done yet.
+	bool _wantsOff = false;
+
+	/// How many times the screen has been woken, to notice a wake that did not
+	/// wait for turning it off.
+	int _wakes = 0;
+
+	final _backlight = LinuxBacklight();
 
 	// Which Linux strategy was used to turn the screen off
 	_LinuxScreenOffMethod? _linuxMethod;
@@ -37,13 +160,41 @@ class ScreenPowerService {
 	///
 	/// No-op if the screen is already off, to avoid overwriting the saved
 	/// brightness with the dimmed value.
-	Future<bool> screenOff() async {
+	Future<bool> screenOff() {
+		_wantsOff = true;
+
+		return _inOrder(_powerOff);
+	}
+
+	/// Turn the screen back on.
+	///
+	/// Always issues the platform call regardless of [isScreenOff]: the flag
+	/// may be wrong after a call that failed.
+	Future<bool> screenOn() {
+		_wantsOff = false;
+
+		return _inOrder(_powerOn);
+	}
+
+	/// One call after the other. Waking the screen while it is still being
+	/// turned off would restore nothing, and leave it dark.
+	Future<bool> _inOrder(Future<bool> Function() call) {
+		final previous = _last.timeout(_patience, onTimeout: () => false);
+
+		return _last = previous.then((_) => call());
+	}
+
+	Future<bool> _powerOff() async {
 		if (_isScreenOff) return true;
+
+		final wakes = _wakes;
 
 		try {
 			bool success = false;
 
-			if (Platform.isLinux) {
+			if (_testOff case final off?) {
+				success = await off();
+			} else if (Platform.isLinux) {
 				success = await _linuxScreenOff();
 			} else if (Platform.isAndroid) {
 				success = await _androidScreenOff();
@@ -54,6 +205,11 @@ class ScreenPowerService {
 
 				if (kDebugMode) {
 					debugPrint('$_tag Screen powered off');
+				}
+
+				// It took longer than the wake waited, and went dark after it
+				if (_wakes != wakes && !_wantsOff) {
+					unawaited(screenOn());
 				}
 			}
 
@@ -66,17 +222,15 @@ class ScreenPowerService {
 		}
 	}
 
-	/// Turn the screen back on.
-	///
-	/// Always issues the platform call regardless of [_isScreenOff].
-	/// A concurrent [screenOff] may still be in flight when this is
-	/// called, so skipping based on the flag could leave the display
-	/// permanently dark.
-	Future<bool> screenOn() async {
+	Future<bool> _powerOn() async {
+		_wakes++;
+
 		try {
 			bool success = false;
 
-			if (Platform.isLinux) {
+			if (_testOn case final on?) {
+				success = await on();
+			} else if (Platform.isLinux) {
 				success = await _linuxScreenOn();
 			} else if (Platform.isAndroid) {
 				success = await _androidScreenOn();
@@ -101,7 +255,7 @@ class ScreenPowerService {
 
 	Future<bool> _linuxScreenOff() async {
 		// Strategy 1: Backlight sysfs (Raspberry Pi official display, etc.)
-		if (await _linuxBacklightOff()) {
+		if (await _backlight.off()) {
 			_linuxMethod = _LinuxScreenOffMethod.backlight;
 			return true;
 		}
@@ -130,98 +284,17 @@ class ScreenPowerService {
 
 		switch (method) {
 			case _LinuxScreenOffMethod.backlight:
-				return _linuxBacklightOn();
+				return _backlight.on();
 			case _LinuxScreenOffMethod.dpms:
 				return _linuxDpmsOn();
 			case _LinuxScreenOffMethod.framebuffer:
 				return _linuxFbBlankOn();
 			case null:
 				// No method recorded — try all as a fallback
-				if (await _linuxBacklightOn()) return true;
+				if (await _backlight.on()) return true;
 				if (await _linuxDpmsOn()) return true;
 				if (await _linuxFbBlankOn()) return true;
 				return false;
-		}
-	}
-
-	/// Backlight sysfs: `/sys/class/backlight/*/brightness`
-	Future<bool> _linuxBacklightOff() async {
-		try {
-			final backlightDir = Directory('/sys/class/backlight');
-			if (!await backlightDir.exists()) return false;
-
-			final entries = await backlightDir.list().toList();
-			if (entries.isEmpty) return false;
-
-			final path = entries.first.path;
-			final brightnessFile = File('$path/brightness');
-
-			if (!await brightnessFile.exists()) return false;
-
-			// Save current brightness for restore (even if 0)
-			final current = await brightnessFile.readAsString();
-			final parsedBrightness = int.tryParse(current.trim());
-
-			if (parsedBrightness == null) {
-				if (kDebugMode) {
-					debugPrint('$_tag Could not parse backlight brightness: "$current"');
-				}
-				return false;
-			}
-
-			_savedBacklightBrightness = parsedBrightness;
-			_backlightPath = path;
-
-			final quotedPath = path.replaceAll("'", r"'\''");
-			final result = await Process.run(
-				'bash',
-				['-c', "echo 0 | sudo tee '$quotedPath/brightness'"],
-			);
-
-			if (result.exitCode == 0) {
-				if (kDebugMode) {
-					debugPrint('$_tag Backlight set to 0 at $path');
-				}
-				return true;
-			}
-
-			return false;
-		} catch (e) {
-			if (kDebugMode) {
-				debugPrint('$_tag Backlight off failed: $e');
-			}
-			return false;
-		}
-	}
-
-	Future<bool> _linuxBacklightOn() async {
-		if (_backlightPath == null || _savedBacklightBrightness == null) return false;
-
-		try {
-			final brightness = _savedBacklightBrightness!;
-			final path = _backlightPath!;
-
-			final quotedPath = path.replaceAll("'", r"'\''");
-			final result = await Process.run(
-				'bash',
-				['-c', "echo $brightness | sudo tee '$quotedPath/brightness'"],
-			);
-
-			if (result.exitCode == 0) {
-				if (kDebugMode) {
-					debugPrint('$_tag Backlight restored to $brightness at $path');
-				}
-				_savedBacklightBrightness = null;
-				_backlightPath = null;
-				return true;
-			}
-
-			return false;
-		} catch (e) {
-			if (kDebugMode) {
-				debugPrint('$_tag Backlight on failed: $e');
-			}
-			return false;
 		}
 	}
 

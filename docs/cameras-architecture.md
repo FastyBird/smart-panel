@@ -647,8 +647,8 @@ type (`detected`, `object_type`) and one `sound_detection` channel per sound typ
   notification carries it.
 - Users change the defaults in `var/security/detection-rules.yaml`: a rule replaces the built-in rule with the same
   channel category and subtype, and a new subtype is added (for example an `animal` rule to be told about animals).
-- **A doorbell ring is not a security alert.** There is no rule for the `doorbell` channel. A separate panel doorbell
-  overlay is planned to handle a ring (UP-14, #1190); until it ships, a ring shows nothing on the panel.
+- **A doorbell ring is not a security alert.** There is no rule for the `doorbell` channel. The panel shows a ring with
+  an overlay of its own (see [Doorbell ring](#doorbell-ring)).
 
 ## Admin
 
@@ -754,7 +754,7 @@ open (the host passes `active`).
 ## Panel
 
 The panel's `lib/modules/cameras/` shows snapshots on the camera and doorbell pages, in the Cameras tab of the Security
-view and on the full screen. Live video is UP-15 (#1192).
+view and on the full screen, when someone rings a doorbell and on security alerts. Live video is UP-15 (#1192).
 
 ### Parts
 
@@ -790,9 +790,9 @@ view and on the full screen. Live video is UP-15 (#1192).
 - After a failure the wait doubles up to 30 seconds; a picture resets it. 400, 403 and 404 mean that there is nothing to
   get: the next try is after 30 seconds. An answer that is not an image counts as a failure.
 - Only while the page is the current route, its tickers run, the app is in front, the device is online and no
-  full-screen overlay (lock, screen saver, alert) covers it. Otherwise the timer and the request are cancelled and the
-  last picture stays. A view inside an overlay sets `pausedByOverlays: false`. Grid tiles out of view do not exist, so
-  they do not ask.
+  full-screen overlay (lock, screen saver, ring) covers it. Otherwise the timer and the request are cancelled and the
+  last picture stays. A view inside an overlay names it with `overlayId`, so that only an overlay with a higher priority
+  pauses it. Grid tiles out of view do not exist, so they do not ask.
 
 ### How old it is
 
@@ -802,6 +802,32 @@ is paused, so a panel that wakes after an hour starts with the loading state and
 
 Flutter keeps decoded images in a cache of its own. The view decodes to the size it is drawn at and removes each picture
 from that cache once the next one is on the screen, so it holds two at most.
+
+### Doorbell ring
+
+`DoorbellOverlayProvider` (`lib/modules/security/services/`) shows `DoorbellRingView` over the whole screen: the
+doorbell's picture, or a bell for one without pictures, its name, the time of the ring, **Details** (the device page) and
+**Dismiss**. The first is not called Open: next to a ringing doorbell that reads as opening the door.
+
+- A ring is every event of a `doorbell` channel, from any integration. The devices module passes the socket event
+  `DevicesModule.ChannelInput.Occurrence` on as a stream (`ChannelInputOccurrencesService`). The backend does not repeat
+  it, so a ring while the panel is not connected is never shown.
+- It hides the screen saver or the lock and a screen that is off comes on. The time until the screen locks starts again
+  when the overlay closes. It lies under security alerts and connection loss.
+- It closes 60 seconds after the last ring. A new ring of the same doorbell updates the time and keeps the picture; one
+  of another doorbell takes its place. For 10 seconds after Dismiss or Details, rings of that doorbell are
+  ignored.
+- A ring that arrived more than 60 seconds late is not shown. A difference of more than 10 minutes, or a negative one,
+  means that the source's clock is wrong; such a ring is shown.
+- A doorbell the panel does not know (hidden or removed) shows nothing, and the overlay closes when its device goes.
+- Each display can switch this off with `doorbell_overlay`, in the admin or under Settings › Display on the panel. It
+  is on by default. Switching it off closes a ring that shows.
+
+### Alert pictures
+
+The card of a security alert shows a picture when an alert that is not acknowledged came from a camera or doorbell with
+pictures. It is that of the first such alert, in the order of the card. It refreshes every 5 seconds, because a card may
+stay for hours. A card without such an alert looks as before.
 
 ## Not yet implemented
 

@@ -56,6 +56,12 @@ class DisplayRepository extends ChangeNotifier {
   bool _isLoading = false;
   bool _isRefreshingToken = false;
 
+  /// The doorbell overlay save that the next one waits for; it never fails.
+  Future<bool> _doorbellOverlaySave = Future.value(true);
+
+  /// Counts the displays received from the backend.
+  int _received = 0;
+
   DisplayRepository({
     required ApiClient apiClient,
     required Dio dio,
@@ -85,6 +91,9 @@ class DisplayRepository extends ChangeNotifier {
   int get screenLockDuration => _display?.screenLockDuration ?? 30;
 
   bool get hasScreenSaver => _display?.screenSaver ?? true;
+
+  /// Whether a doorbell's ring wakes this display and shows on it.
+  bool get hasDoorbellOverlay => _display?.doorbellOverlay ?? true;
 
   // Audio settings getters
   bool get audioOutputSupported => _display?.audioOutputSupported ?? false;
@@ -133,6 +142,7 @@ class DisplayRepository extends ChangeNotifier {
   /// Pass null to clear the display model
   void setDisplay(DisplayModel? display) {
     _display = display;
+    _received++;
     notifyListeners();
   }
 
@@ -140,6 +150,7 @@ class DisplayRepository extends ChangeNotifier {
   void insertDisplay(Map<String, dynamic> json) {
     try {
       final newDisplay = DisplayModel.fromJson(json);
+      _received++;
 
       if (_display != newDisplay) {
         if (kDebugMode) {
@@ -248,6 +259,7 @@ class DisplayRepository extends ChangeNotifier {
         final data = response.data.data;
 
         _display = _displayModelFromApiData(data);
+        _received++;
 
         _isLoading = false;
         notifyListeners();
@@ -296,6 +308,7 @@ class DisplayRepository extends ChangeNotifier {
         final data = response.data.data;
 
         _display = _displayModelFromApiData(data);
+        _received++;
 
         _isLoading = false;
         notifyListeners();
@@ -401,6 +414,7 @@ class DisplayRepository extends ChangeNotifier {
       brightness: data.brightness,
       screenLockDuration: data.screenLockDuration,
       screenSaver: data.screenSaver,
+      doorbellOverlay: data.doorbellOverlay,
       audioOutputSupported: data.audioOutputSupported,
       audioInputSupported: data.audioInputSupported,
       speaker: data.speaker,
@@ -518,6 +532,8 @@ class DisplayRepository extends ChangeNotifier {
       brightness: brightness ?? _display!.brightness,
       screenLockDuration: screenLockDuration ?? _display!.screenLockDuration,
       screenSaver: screenSaver ?? _display!.screenSaver,
+      // Left out of every other setting's change, see _saveDoorbellOverlay().
+      doorbellOverlay: null,
       // Display configuration
       name: _display!.name,
       spaceId: identical(spaceId, _unset)
@@ -674,6 +690,57 @@ class DisplayRepository extends ChangeNotifier {
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[DISPLAYS MODULE] Failed to update screen saver: $e');
+      }
+      return false;
+    }
+  }
+
+  /// Update whether a doorbell ring shows on this display
+  ///
+  /// One save at a time, in the order asked for: requests sent side by side
+  /// could finish the other way round and leave an earlier choice stored.
+  Future<bool> setDisplayDoorbellOverlay(bool enabled) =>
+      _doorbellOverlaySave = _doorbellOverlaySave.then(
+        (_) => _saveDoorbellOverlay(enabled),
+      );
+
+  Future<bool> _saveDoorbellOverlay(bool enabled) async {
+    if (_display == null) return false;
+
+    final received = _received;
+
+    try {
+      // Not through the generated client: its update always names every setting,
+      // and could put back one that was changed meanwhile, here or in the admin.
+      final response = await _dio.patch<dynamic>(
+        '/modules/displays/displays/me',
+        data: {
+          'data': {'doorbell_overlay': enabled},
+        },
+      );
+
+      if (response.statusCode == 200) {
+        // A display received meanwhile may hold a later change from the admin.
+        // If it was sent before this save, the one with this save follows.
+        if (_received == received) {
+          _display = _display!.copyWith(doorbellOverlay: enabled);
+          notifyListeners();
+        }
+        return true;
+      }
+
+      return false;
+    } on DioException catch (e) {
+      if (kDebugMode) {
+        debugPrint(
+          'API error: ${e.response?.statusCode} - ${e.message}',
+        );
+        debugPrint('Response data: ${e.response?.data}');
+      }
+      return false;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[DISPLAYS MODULE] Failed to update doorbell overlay: $e');
       }
       return false;
     }

@@ -1050,6 +1050,14 @@ class AppLocalizationsPl extends AppLocalizations {
       'Pokaż wygaszacz ekranu podczas bezczynności.';
 
   @override
+  String get settings_display_settings_doorbell_overlay_title =>
+      'Pokazuj dzwonek do drzwi';
+
+  @override
+  String get settings_display_settings_doorbell_overlay_description =>
+      'Wybudź wyświetlacz i pokaż kamerę dzwonka, gdy ktoś zadzwoni.';
+
+  @override
   String get settings_display_settings_screen_power_off_title =>
       'Wyłączanie wyświetlacza';
 
@@ -5852,6 +5860,17 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get camera_full_screen => 'Pełny ekran';
+
+  @override
+  String doorbell_ringing(String time) {
+    return 'Dzwoni · $time';
+  }
+
+  @override
+  String get doorbell_details => 'Szczegóły';
+
+  @override
+  String get doorbell_dismiss => 'Zamknij';
 
   @override
   String get sensor_label_flow => 'Przepływ';
