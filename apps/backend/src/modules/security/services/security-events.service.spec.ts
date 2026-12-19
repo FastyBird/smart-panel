@@ -174,17 +174,52 @@ describe('SecurityEventsService', () => {
 			},
 		);
 
-		it('should give up the notification of an alert that ended or was acknowledged', async () => {
-			for (const next of [[], [makeAlert({ acknowledged: true })]]) {
-				notifications.notify.mockResolvedValueOnce(null);
-				await service.recordAlertTransitions([makeAlert()], ArmedState.DISARMED, AlarmState.IDLE);
-				notifications.notify.mockClear();
+		it('should give up the notification of an alert that was acknowledged', async () => {
+			notifications.notify.mockResolvedValueOnce(null);
+			await service.recordAlertTransitions([makeAlert()], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.notify.mockClear();
 
-				await expect(service.recordAlertTransitions(next, ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBe(false);
-				expect(notifications.notify).not.toHaveBeenCalled();
+			await expect(
+				service.recordAlertTransitions([makeAlert({ acknowledged: true })], ArmedState.DISARMED, AlarmState.IDLE),
+			).resolves.toBe(false);
+			expect(notifications.notify).not.toHaveBeenCalled();
+		});
 
-				await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
-			}
+		it('should notify an alert that ended before its notification was stored, and only then resolve it', async () => {
+			const check = (active: SecurityAlertModel[]) =>
+				service.recordAlertTransitions(active, ArmedState.DISARMED, AlarmState.IDLE);
+
+			await check([]);
+			notifications.notify.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+
+			await expect(check([makeAlert()])).resolves.toBe(true);
+			influxDb.writePoints.mockClear();
+
+			await expect(check([])).resolves.toBe(true);
+			expect(notifications.resolve).not.toHaveBeenCalled();
+			expect(influxDb.writePoints).not.toHaveBeenCalled();
+
+			await expect(check([])).resolves.toBe(false);
+			expect(notifications.notify).toHaveBeenCalledTimes(3);
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+
+			await check([]);
+			expect(notifications.notify).toHaveBeenCalledTimes(3);
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+		});
+
+		it('should notify an alert that started again once, also when an earlier notification was still waiting', async () => {
+			const alert = makeAlert();
+
+			notifications.notify.mockResolvedValueOnce(null);
+			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.notify.mockClear();
+
+			await expect(
+				service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE, [], [alert.id]),
+			).resolves.toBe(false);
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
 		});
 
 		it('should keep an alert whose value became unknown, without resolving or raising it again', async () => {

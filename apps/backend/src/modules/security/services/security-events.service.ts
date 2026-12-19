@@ -58,8 +58,8 @@ export class SecurityEventsService implements OnModuleInit {
 	// be revisited - retried independently on every later poll until it succeeds.
 	private pendingAlertResolutions = new Set<string>();
 
-	// Active alerts whose notification was not stored (a failed write, or the source's rate limit). Retried on every
-	// later check while the alert stays active and nobody acknowledged it.
+	// Alerts whose notification was not stored (a failed write, or the source's rate limit). Retried on every later
+	// check until it is, unless somebody acknowledged the alert. One that ended meanwhile is only then resolved.
 	private pendingAlertRaises = new Set<string>();
 
 	// Alerts that could not be decided since the start. One of them that turns out active may have started before it.
@@ -202,9 +202,9 @@ export class SecurityEventsService implements OnModuleInit {
 		// closes the old issue before it opens a new one.
 		await this.retryPendingAlertResolutions(currentIds);
 
-		await this.retryPendingAlertRaises(activeAlerts, undecided);
-
 		const reoccurred = new Set(reoccurredAlertIds);
+
+		await this.retryPendingAlertRaises(activeAlerts, undecided, reoccurred);
 
 		for (const alert of activeAlerts) {
 			// An acknowledged alert was raised before: its value only became known again after a restart
@@ -230,13 +230,18 @@ export class SecurityEventsService implements OnModuleInit {
 			}
 		}
 
-		// Detect resolved alerts. One whose values became unknown has not ended: it stays in the snapshot.
-		const undecidedAlerts: SecurityAlertModel[] = [];
+		// Detect resolved alerts. One whose values became unknown has not ended, and one that ended before its
+		// notification was stored still has to be notified: both stay in the snapshot.
+		const keptAlerts: SecurityAlertModel[] = [];
 
 		for (const [id, prev] of this.lastKnownAlertIds) {
-			if (!currentIds.has(id) && undecided.has(id)) {
-				undecidedAlerts.push(prev);
-			} else if (!currentIds.has(id)) {
+			if (currentIds.has(id)) {
+				continue;
+			}
+
+			if (undecided.has(id) || this.pendingAlertRaises.has(id)) {
+				keptAlerts.push(prev);
+			} else {
 				points.push(
 					this.buildPoint(SecurityEventType.ALERT_RESOLVED, {
 						severity: prev.severity ?? undefined,
@@ -271,7 +276,7 @@ export class SecurityEventsService implements OnModuleInit {
 
 		// Always advance the snapshot so we never re-detect the same transitions,
 		// even if persistence fails (event recording is best-effort).
-		this.updateSnapshot([...undecidedAlerts, ...activeAlerts], armedState, alarmState);
+		this.updateSnapshot([...keptAlerts, ...activeAlerts], armedState, alarmState);
 
 		if (points.length > 0) {
 			await this.writePoints(points);
@@ -367,19 +372,30 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 	}
 
-	/** Retries the notifications that were not stored, and gives up those whose alert ended or was acknowledged. */
-	private async retryPendingAlertRaises(activeAlerts: SecurityAlertModel[], undecided: Set<string>): Promise<void> {
-		const waiting = new Map(activeAlerts.filter((alert) => !alert.acknowledged).map((alert) => [alert.id, alert]));
+	/**
+	 * Retries the notifications that were not stored, also those of alerts that ended meanwhile, and gives up those
+	 * whose alert was acknowledged. An alert that started again is left out: its raise follows, and covers both.
+	 */
+	private async retryPendingAlertRaises(
+		activeAlerts: SecurityAlertModel[],
+		undecided: Set<string>,
+		reoccurred: Set<string>,
+	): Promise<void> {
+		const active = new Map(activeAlerts.map((alert) => [alert.id, alert]));
 
 		for (const alertId of [...this.pendingAlertRaises]) {
-			const alert = waiting.get(alertId);
+			const alert = active.get(alertId);
 
-			if (alert === undefined && undecided.has(alertId)) {
+			if (reoccurred.has(alertId) || (alert === undefined && undecided.has(alertId))) {
 				continue;
-			} else if (alert === undefined) {
+			}
+
+			const waiting = alert ?? this.lastKnownAlertIds.get(alertId);
+
+			if (waiting === undefined || waiting.acknowledged) {
 				this.pendingAlertRaises.delete(alertId);
-			} else if (this.lastKnownAlertIds.has(alertId)) {
-				await this.notifyAlertRaised(alert);
+			} else {
+				await this.notifyAlertRaised(waiting);
 			}
 		}
 	}
