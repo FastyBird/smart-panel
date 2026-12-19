@@ -1819,6 +1819,56 @@ void main() {
       expect(slider(tester).divisions, 50);
     });
 
+    testWidgets('what the slider shows is what it sends', (tester) async {
+      final id = 'heater-${Prop.temperature.json}';
+
+      /// Drags to [share]: the hero shows [shown], and letting go sends
+      /// [celsius].
+      Future<void> choose(double share, String shown, double celsius) async {
+        sent.clear();
+        slider(tester).onChanged!(share);
+        await tester.pump();
+        expect(
+          tester
+              .widgetList<RichText>(
+                find.descendant(
+                  of: key('hero'),
+                  matching: find.byType(RichText),
+                ),
+              )
+              .map((text) => text.text.toPlainText()),
+          contains(startsWith(shown)),
+        );
+        slider(tester).onChangeEnd!(share);
+        await tester.pump();
+        expect(sent, [(id, celsius)]);
+        await tester.pump(_settled);
+      }
+
+      // 16.2, 16.7 … 30.2: no half degree is on its steps.
+      await pump(tester, radiator(step: 0.5, range: (16.2, 30.2)));
+      expect(slider(tester).divisions, 28);
+      await choose(1 / 28, '16.7', 16.7);
+      await choose(0, '16.2', 16.2);
+      await choose(1, '30.2', 30.2);
+
+      // Half degrees are on finer steps, so they stay round.
+      await pump(tester, radiator(step: 0.1, range: (16.2, 30.2)));
+      expect(slider(tester).divisions, 27);
+      await choose(0, '16.5', 16.5);
+
+      // 70 °F is sent as 21.0 °C, which is 69.8 °F.
+      display.unit = TemperatureUnit.fahrenheit;
+      await pump(tester, radiator(step: 0.5));
+      await choose(29 / 45, '69.8', 21);
+      display.unit = TemperatureUnit.celsius;
+
+      // Whole degrees are not on steps of 5 either.
+      await pump(tester, device(Kind.waterHeater, [heater(step: 5)]));
+      expect(slider(tester).divisions, 10);
+      await choose(0.6, '60', 60);
+    });
+
     testWidgets('off it has no slider, and its power button turns it on', (
       tester,
     ) async {
@@ -1851,10 +1901,7 @@ void main() {
       await pump(tester, samples()[Kind.heatingUnit]!);
       expect(find.text('Window'), findsOneWidget);
       expect(find.text('Room temperature'), findsOneWidget);
-      expect(
-        tester.widget<AppListRow>(key('row-window')).warning,
-        isTrue,
-      );
+      expect(tester.widget<AppListRow>(key('row-window')).warning, isTrue);
       expect(tester.widget<AppListRow>(key('row-room')).warning, isFalse);
     });
   });

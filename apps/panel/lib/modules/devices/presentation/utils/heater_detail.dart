@@ -48,10 +48,11 @@ class HeaterDetail {
     final unit = DisplayUnits.fromLocator().temperature;
     final degrees = UnitConverter.temperatureDegreeSymbol(unit);
     // °F are finer, so whole ones do for any heater.
-    final step = inWholeDegrees || unit == TemperatureUnit.fahrenheit
+    final whole = inWholeDegrees || unit == TemperatureUnit.fahrenheit;
+    final step = unit == TemperatureUnit.fahrenheit
         ? 1.0
-        : _halves(target);
-    String text(double value) => step == 1
+        : _step(target, whole ? 1 : 0.5);
+    String text(double value) => whole
         ? DeviceStateRows.number(value, 1)
         : NumberUtils.formatDecimal(value, decimalPlaces: 1);
     final asked = channel == null ? null : control.number(channel, target);
@@ -127,25 +128,20 @@ class HeaterDetail {
         slider: isOn && channel != null && target != null && shown != null
             ? DeviceStateSlider(
                 value: shown,
-                min:
-                    (UnitConverter.convertTemperature(
-                              channel.minTemperature,
-                              unit,
-                            ) /
-                            step)
-                        .ceil() *
-                    step,
-                max:
-                    (UnitConverter.convertTemperature(
-                              channel.maxTemperature,
-                              unit,
-                            ) /
-                            step)
-                        .floor() *
-                    step,
+                min: _start(channel, target, unit, step),
+                max: UnitConverter.convertTemperature(
+                  channel.maxTemperature,
+                  unit,
+                ),
                 step: step,
                 label: l.thermostat_target_label,
-                format: text,
+                // What is sent, which in °F is seldom a whole degree.
+                format: (value) => text(
+                  UnitConverter.convertTemperature(
+                    _celsius(value, unit, channel, target),
+                    unit,
+                  ),
+                ),
                 onChanged: target.isWritable
                     ? (value) => control.set(
                         channel,
@@ -160,15 +156,32 @@ class HeaterDetail {
     );
   }
 
-  /// The slider's step: half degrees, or the heater's own where those would
+  /// The slider's step in °C: [wanted], or the heater's own where that would
   /// not be on it.
-  static double _halves(ChannelPropertyView? target) {
+  static double _step(ChannelPropertyView? target, double wanted) {
     final step = target?.step ?? 0;
-    if (step <= 0) return 0.5;
-    final steps = 0.5 / step;
 
-    return (steps - steps.round()).abs() < 1e-6 ? 0.5 : step;
+    return step <= 0 || _isWhole(wanted / step) ? wanted : step;
   }
+
+  /// Where the slider starts: on a round value the heater takes, else at the
+  /// start of its range, which its own steps count from.
+  static double _start(
+    HeaterChannelView channel,
+    ChannelPropertyView target,
+    TemperatureUnit unit,
+    double step,
+  ) {
+    final min = UnitConverter.convertTemperature(channel.minTemperature, unit);
+    final round = (min / step - 1e-6).ceil() * step;
+    final own = target.step ?? 0;
+    if (own <= 0) return round;
+    final celsius = UnitConverter.temperatureToCelsius(round, unit);
+
+    return _isWhole((celsius - channel.minTemperature) / own) ? round : min;
+  }
+
+  static bool _isWhole(double steps) => (steps - steps.round()).abs() < 1e-6;
 
   /// [value] in °C, on a step of [target] that [channel] takes, else to a
   /// tenth.
