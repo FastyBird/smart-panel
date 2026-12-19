@@ -2210,30 +2210,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get dehumidifier_status_defrosting => 'Descongelando';
 
   @override
-  String get dehumidifier_timer_off => 'Apagado';
-
-  @override
-  String get dehumidifier_timer_30m => '30 minutos';
-
-  @override
-  String get dehumidifier_timer_1h => '1 hora';
-
-  @override
-  String get dehumidifier_timer_2h => '2 horas';
-
-  @override
-  String get dehumidifier_timer_4h => '4 horas';
-
-  @override
-  String get dehumidifier_timer_8h => '8 horas';
-
-  @override
-  String get dehumidifier_timer_12h => '12 horas';
-
-  @override
-  String get dehumidifier_water_tank => 'Depósito de agua';
-
-  @override
   String get dehumidifier_defrost => 'Descongelación';
 
   @override
@@ -2250,9 +2226,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get humidifier_mode_baby => 'Bebé';
-
-  @override
-  String get humidifier_status_idle => 'Inactivo';
 
   @override
   String get humidifier_status_humidifying => 'Humidificando';
@@ -2273,27 +2246,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get humidifier_mist_level_high => 'Alto';
 
   @override
-  String get humidifier_timer_off => 'Apagado';
-
-  @override
-  String get humidifier_timer_30m => '30 minutos';
-
-  @override
-  String get humidifier_timer_1h => '1 hora';
-
-  @override
-  String get humidifier_timer_2h => '2 horas';
-
-  @override
-  String get humidifier_timer_4h => '4 horas';
-
-  @override
-  String get humidifier_timer_8h => '8 horas';
-
-  @override
-  String get humidifier_timer_12h => '12 horas';
-
-  @override
   String get humidifier_water_tank => 'Depósito de agua';
 
   @override
@@ -2310,6 +2262,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get device_fan_mode => 'Modo ventilador';
+
+  @override
+  String get device_fan_timer => 'Temporizador ventilador';
+
+  @override
+  String get device_fan_lock => 'Bloqueo ventilador';
 
   @override
   String get device_timer => 'Temporizador';
@@ -2334,27 +2292,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get device_filter_status => 'Filtro';
-
-  @override
-  String get device_voc => 'COV';
-
-  @override
-  String get device_co2 => 'CO₂';
-
-  @override
-  String get device_co => 'CO';
-
-  @override
-  String get device_no2 => 'NO₂';
-
-  @override
-  String get device_o3 => 'O₃';
-
-  @override
-  String get device_so2 => 'SO₂';
-
-  @override
-  String get device_pressure => 'Presión';
 
   @override
   String get air_quality_healthy => 'Saludable';
@@ -5950,4 +5887,27 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get virtual_measurement_rounded => 'Redondeado a';
+
+  @override
+  String device_mode_named(String mode) {
+    return 'Modo $mode';
+  }
+
+  @override
+  String get device_target_humidity => 'Humedad objetivo';
+
+  @override
+  String get device_water_tank_empty => 'Vacío';
+
+  @override
+  String get device_water_tank_full => 'Lleno';
+
+  @override
+  String get device_water_tank_empty_warning => 'Depósito de agua vacío';
+
+  @override
+  String get device_water_tank_full_warning => 'Depósito de agua lleno';
+
+  @override
+  String get device_filter_warning => 'Cambie el filtro';
 }
