@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fastybird_smart_panel/api/cameras_module/cameras_module_client.dart';
 import 'package:fastybird_smart_panel/api/models/cameras_module_data_camera.dart';
 import 'package:fastybird_smart_panel/modules/cameras/models/camera.dart';
@@ -21,6 +23,9 @@ class CamerasRepository extends ChangeNotifier {
   /// last: a list can arrive after a newer answer for one of its cameras.
   int _requests = 0;
   final Map<String, int> _answeredBy = {};
+
+  /// The same, without the answers that left the profiles open.
+  final Map<String, int> _settledBy = {};
   Future<bool>? _loading;
   bool _disposed = false;
 
@@ -64,22 +69,24 @@ class CamerasRepository extends ChangeNotifier {
 
     var changed = false;
     for (final data in loaded) {
-      if ((_answeredBy[data.deviceId] ?? 0) > number) continue;
-      _answeredBy[data.deviceId] = number;
+      final id = data.deviceId;
+      final hasProfiles = data.liveView && data.profiles.isNotEmpty;
+      // An integration that cannot be reached lists no profiles.
+      final settled = hasProfiles || !data.liveView;
 
-      final known = _cameras[data.deviceId];
-      // An integration that cannot be reached lists no profiles: the camera
-      // still has the pictures it had.
-      if (known != null &&
-          known.hasPictures &&
-          data.liveView &&
-          data.profiles.isEmpty) {
-        continue;
-      }
+      // Profiles give way only to an answer that settled them.
+      final newest = (hasProfiles ? _settledBy : _answeredBy)[id] ?? 0;
+      if (newest > number) continue;
+      _answeredBy[id] = math.max(_answeredBy[id] ?? 0, number);
+      if (settled) _settledBy[id] = number;
+
+      // Without a list, the camera still has the pictures it had.
+      final known = _cameras[id];
+      if (!settled && known != null && known.hasPictures) continue;
 
       final camera = CameraModel.fromData(data);
       if (camera == known) continue;
-      _cameras[data.deviceId] = camera;
+      _cameras[id] = camera;
       changed = true;
     }
     if (changed) notifyListeners();

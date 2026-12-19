@@ -182,6 +182,33 @@ void main() {
     expect(repository.camera('a')?.hasPictures, isTrue);
   });
 
+  test('a newer answer without profiles leaves them to an older one', () async {
+    Future<void> answerInReverse(Object older, Object newer) async {
+      final late = Completer<ResponseBody>();
+      adapter.answer = (_) => late.future;
+      final waiting = repository.fetchAll();
+      await pumpEventQueue();
+      adapter.answer = (_) => _json(newer);
+      await repository.fetchOne('a');
+      late.complete(await _json([older]));
+      await waiting;
+    }
+
+    // For a camera that is not known yet.
+    final one = _camera('a', profiles: [('high', 'A')]);
+    await answerInReverse(one, _camera('a'));
+    expect(repository.camera('a')?.pictures.single.channelId, 'A');
+
+    // For one whose pictures changed.
+    final two = _camera('a', profiles: [('high', 'A'), ('package', 'B')]);
+    await answerInReverse(two, _camera('a'));
+    expect(repository.camera('a')?.pictures, hasLength(2));
+
+    // The newer one still says that there is a live view.
+    await answerInReverse(_camera('a', liveView: false), _camera('a'));
+    expect(repository.camera('a')?.pictures, hasLength(2));
+  });
+
   test('an answer after it was disposed of changes nothing', () async {
     final answer = Completer<ResponseBody>();
     adapter.answer = (_) => answer.future;
