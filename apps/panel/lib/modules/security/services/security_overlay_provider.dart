@@ -48,6 +48,10 @@ class SecurityOverlayProvider {
 	/// be asked again.
 	final Map<String, Object> _unanswered = {};
 
+	/// The one to ask next: the card shows it, while the others are only asked
+	/// whether they still have no pictures.
+	String? _askNext;
+
 	/// Asks them one after the other, however many there are.
 	final CameraLookup _lookup = CameraLookup();
 	bool _isAsking = false;
@@ -132,6 +136,7 @@ class SecurityOverlayProvider {
 				break;
 			}
 		}
+		_askNext = found;
 		_lookUp(candidates);
 
 		return found;
@@ -171,9 +176,12 @@ class SecurityOverlayProvider {
 		_isAsking = true;
 		try {
 			while (true) {
-				final next = _unanswered.entries
-						.where((e) => !asked.contains(e.value))
-						.firstOrNull;
+				final waiting = _unanswered.entries.where(
+					(e) => !asked.contains(e.value),
+				);
+				final next =
+						waiting.where((e) => e.key == _askNext).firstOrNull ??
+						waiting.firstOrNull;
 				if (next == null) return _unanswered.isEmpty;
 
 				final MapEntry(key: id, value: request) = next;
