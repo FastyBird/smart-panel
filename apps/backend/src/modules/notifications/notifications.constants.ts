@@ -75,6 +75,8 @@ export enum NotificationBudget {
 	DEFAULT = 'default',
 	/** Smoke, carbon monoxide, gas and water: must get through whatever else the source reports. */
 	LIFE_SAFETY = 'life-safety',
+	/** Other critical conditions, such as a triggered alarm. */
+	CRITICAL = 'critical',
 }
 
 export const NOTIFICATIONS_DEFAULT_PAGE_SIZE = 50;

@@ -20,6 +20,7 @@ import {
 	SECURITY_MODULE_NAME,
 	SECURITY_NOTIFICATION_RETRY_MS,
 	SEVERITY_RANK,
+	SecurityAlertType,
 	SecurityEventType,
 	Severity,
 } from '../security.constants';
@@ -32,7 +33,16 @@ const NOTIFICATION_SEVERITIES: Record<Severity, NotificationSeverity> = {
 	[Severity.CRITICAL]: NotificationSeverity.CRITICAL,
 };
 
+/** Alerts whose severity depends on whether the alarm is armed */
+const ARMED_STATE_ALERT_TYPES: ReadonlySet<SecurityAlertType> = new Set([
+	SecurityAlertType.INTRUSION,
+	SecurityAlertType.ENTRY_OPEN,
+]);
+
 interface PendingRaise {
+	/** What to send it as, see notificationSeverity() */
+	severity: Severity;
+
 	/** The alert became more severe: its open notification is closed, so that a new one is sent out */
 	reopen: boolean;
 }
@@ -225,8 +235,10 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 					}),
 				);
 
-				this.pendingRaises.set(alert.id, { reopen: false });
-				this.weighedSeverities.set(alert.id, alert.severity);
+				const severity = this.notificationSeverity(alert, armedState);
+
+				this.pendingRaises.set(alert.id, { severity, reopen: false });
+				this.weighedSeverities.set(alert.id, severity);
 			} else {
 				this.weighKnownAlert(alert, armedState);
 			}
@@ -298,38 +310,54 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
+	 * The severity of the alert, but an entry opened while the alarm is armed is at least a warning. The
+	 * detection rules report it as info at all times, and channels do not send info by default. An alarm
+	 * whose state cannot be read counts as armed.
+	 */
+	private notificationSeverity(alert: SecurityAlertModel, armedState: ArmedState | null): Severity {
+		const armed = armedState === null ? this.armedStateSeen : armedState !== ArmedState.DISARMED;
+
+		return armed && alert.type === SecurityAlertType.ENTRY_OPEN && alert.severity === Severity.INFO
+			? Severity.WARNING
+			: alert.severity;
+	}
+
+	/**
 	 * Follows the severity of an alert that was active before. A rise is submitted as a new
 	 * notification: updating the open one would not reach the channels, which only send new ones, and
 	 * they may have held the first one back as not severe enough.
 	 */
 	private weighKnownAlert(alert: SecurityAlertModel, armedState: ArmedState | null): void {
+		const severity = this.notificationSeverity(alert, armedState);
 		const previous = this.weighedSeverities.get(alert.id);
+		const pending = this.pendingRaises.get(alert.id);
+		const rises = previous !== undefined && SEVERITY_RANK[severity] > SEVERITY_RANK[previous];
 
-		if (previous === undefined || SEVERITY_RANK[alert.severity] <= SEVERITY_RANK[previous]) {
-			this.weighedSeverities.set(alert.id, alert.severity);
-
+		// These are only info while the alarm is known to be disarmed. When its state cannot be read for a moment
+		// they rise, although nothing happened. They are weighed again once the state is known.
+		if (armedState === null && this.armedStateSeen && ARMED_STATE_ALERT_TYPES.has(alert.type)) {
 			return;
 		}
 
-		// Intrusions are only info while the alarm is known to be disarmed. When its state cannot be read for a
-		// moment they rise, although nothing happened. The rise counts once the state is known again.
-		if (armedState === null && this.armedStateSeen) {
-			return;
-		}
+		this.weighedSeverities.set(alert.id, severity);
 
-		this.weighedSeverities.set(alert.id, alert.severity);
-
-		if (!this.pendingRaises.has(alert.id)) {
-			this.pendingRaises.set(alert.id, { reopen: true });
+		if (pending !== undefined) {
+			pending.severity = severity;
+		} else if (rises) {
+			this.pendingRaises.set(alert.id, { severity, reopen: true });
 		}
 	}
 
 	/**
-	 * Submits every raise that is still to be accepted, and tries again later for as long as one is
+	 * Submits every raise that is still to be accepted, the most severe first, and tries again later for as long as one is
 	 * left and its alert is active.
 	 */
 	private async submitPendingRaises(): Promise<void> {
-		for (const [alertId, pending] of this.pendingRaises) {
+		const raises = [...this.pendingRaises].sort(
+			([, a], [, b]) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity],
+		);
+
+		for (const [alertId, pending] of raises) {
 			const alert = this.lastKnownAlertIds.get(alertId);
 
 			if (alert === undefined) {
@@ -346,7 +374,7 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 				pending.reopen = false;
 			}
 
-			if (await this.notifyAlertRaised(alert)) {
+			if (await this.notifyAlertRaised(alert, pending.severity)) {
 				this.pendingRaises.delete(alertId);
 			}
 		}
@@ -372,31 +400,37 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 
 	/**
 	 * Raises the notification an alert needs to reach the admin outside the app - the bridge that
-	 * carries it to Discord/Slack/webhook channels. It has the severity of the alert, so the minimum
-	 * severity of a channel applies. Smoke, CO, gas and water have a rate budget of their own: a burst
-	 * of camera alerts must not use up theirs.
+	 * carries it to Discord/Slack/webhook channels. The minimum severity of a channel
+	 * applies. Smoke, CO, gas and water have a rate budget of their own, and so have other critical
+	 * alerts: a burst of camera alerts must not use up theirs.
 	 *
 	 * notify() never throws, so this needs no try/catch of its own. Returns whether it was accepted.
 	 */
-	private async notifyAlertRaised(alert: SecurityAlertModel): Promise<boolean> {
+	private async notifyAlertRaised(alert: SecurityAlertModel, severity: Severity): Promise<boolean> {
 		const notification = await this.notifications.notify(
 			{
 				source: SECURITY_MODULE_NAME,
 				kind: NotificationKind.ISSUE,
 				key: `alert:${alert.id}`,
-				severity: NOTIFICATION_SEVERITIES[alert.severity],
+				severity: NOTIFICATION_SEVERITIES[severity],
 				title: `Security alert: ${alert.type}`,
 				// Per-type alerts name what was detected and where ("Person detected by Front door").
 				...(alert.message ? { message: alert.message } : {}),
 				actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
 				data: { alert_type: alert.type, source_device_id: alert.sourceDeviceId ?? null },
 			},
-			{
-				budget: LIFE_SAFETY_ALERT_TYPES.has(alert.type) ? NotificationBudget.LIFE_SAFETY : NotificationBudget.DEFAULT,
-			},
+			{ budget: this.budgetOf(alert, severity) },
 		);
 
 		return notification !== null;
+	}
+
+	private budgetOf(alert: SecurityAlertModel, severity: Severity): NotificationBudget {
+		if (LIFE_SAFETY_ALERT_TYPES.has(alert.type)) {
+			return NotificationBudget.LIFE_SAFETY;
+		}
+
+		return severity === Severity.CRITICAL ? NotificationBudget.CRITICAL : NotificationBudget.DEFAULT;
 	}
 
 	/**

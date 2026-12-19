@@ -207,8 +207,8 @@ or a request handler that must not go down because the notifications table did.
   existing key count too); calls beyond that are dropped with one `warn` per source per
   minute, not one per dropped call. A core module can count a call against a separate budget of
   the same size with `notify(input, { budget: NotificationBudget.LIFE_SAFETY })`. The security
-  module does so for smoke, CO, gas and water leaks, so a burst of camera alerts cannot hold
-  them back. This option is not part of the input and not offered in the extension SDK.
+  module does so for smoke, CO, gas and water leaks, and uses `NotificationBudget.CRITICAL` for
+  its other critical alerts, so a burst of camera alerts cannot hold them back. This option is not part of the input and not offered in the extension SDK.
 - A dropped call is not stored anywhere, and `notify()` returns `null` for it. An emitter whose
   condition must not be missed has to submit it again, as the security module does every 10
   seconds while the alert is active.

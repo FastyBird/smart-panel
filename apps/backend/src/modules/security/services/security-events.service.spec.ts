@@ -395,6 +395,39 @@ describe('SecurityEventsService', () => {
 			expect(sent()).toEqual([NotificationSeverity.WARNING]);
 		});
 
+		it.each([
+			[ArmedState.DISARMED, NotificationSeverity.INFO],
+			[null, NotificationSeverity.INFO],
+			[ArmedState.ARMED_HOME, NotificationSeverity.WARNING],
+			[ArmedState.ARMED_NIGHT, NotificationSeverity.WARNING],
+			[ArmedState.ARMED_AWAY, NotificationSeverity.WARNING],
+		])('should send an opened door with the alarm %s as %s', async (armed, expected) => {
+			const door = makeAlert({ id: 'door', type: SecurityAlertType.ENTRY_OPEN, severity: Severity.INFO });
+			await service.recordAlertTransitions([], armed, AlarmState.IDLE);
+			await service.recordAlertTransitions([door], armed, AlarmState.IDLE);
+
+			expect(sent()).toEqual([expected]);
+		});
+
+		it('should not send an opened door again after the armed state was unreadable', async () => {
+			const door = makeAlert({ id: 'door', type: SecurityAlertType.ENTRY_OPEN, severity: Severity.INFO });
+			await service.recordAlertTransitions([], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([door], null, null);
+			await service.recordAlertTransitions([door], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([door], null, null);
+			await service.recordAlertTransitions([door], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([NotificationSeverity.WARNING]);
+		});
+
+		it('should warn about a door that is open when the alarm is armed', async () => {
+			const door = makeAlert({ id: 'door', type: SecurityAlertType.ENTRY_OPEN, severity: Severity.INFO });
+			await service.recordAlertTransitions([door], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions([door], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([NotificationSeverity.WARNING]);
+		});
+
 		it('should follow a rise in a home without an alarm', async () => {
 			await service.recordAlertTransitions([person(Severity.INFO)], null, null);
 			await service.recordAlertTransitions([person(Severity.CRITICAL)], null, null);
@@ -418,12 +451,12 @@ describe('SecurityEventsService', () => {
 			[SecurityAlertType.WATER_LEAK, NotificationBudget.LIFE_SAFETY],
 			[SecurityAlertType.INTRUSION, NotificationBudget.DEFAULT],
 			[SecurityAlertType.ENTRY_OPEN, NotificationBudget.DEFAULT],
-			[SecurityAlertType.TAMPER, NotificationBudget.DEFAULT],
 			[SecurityAlertType.FAULT, NotificationBudget.DEFAULT],
-			[SecurityAlertType.DEVICE_OFFLINE, NotificationBudget.DEFAULT],
-		])('should count %s against the %s budget', async (type, budget) => {
+			[SecurityAlertType.INTRUSION, NotificationBudget.CRITICAL, Severity.CRITICAL],
+			[SecurityAlertType.TAMPER, NotificationBudget.CRITICAL, Severity.CRITICAL],
+		])('should count %s against the %s budget', async (type, budget, severity = Severity.WARNING) => {
 			await service.recordAlertTransitions([], null, null);
-			await service.recordAlertTransitions([makeAlert({ type })], null, null);
+			await service.recordAlertTransitions([makeAlert({ type, severity })], null, null);
 
 			expect(notifications.notify).toHaveBeenCalledWith(expect.anything(), { budget });
 		});
@@ -457,15 +490,16 @@ describe('SecurityEventsService', () => {
 			expect(notifications.notify).toHaveBeenCalledTimes(1);
 		});
 
-		it('should not let a refused one hold back the others', async () => {
-			const person = makeAlert({ id: 'person', type: SecurityAlertType.INTRUSION });
-			notifications.notify.mockResolvedValueOnce(null);
+		it('should send the most severe first and submit only refused ones again', async () => {
+			const person = makeAlert({ id: 'person', type: SecurityAlertType.INTRUSION, severity: Severity.WARNING });
+			notifications.notify.mockResolvedValueOnce({ id: 'stored' }).mockResolvedValueOnce(null);
 			await service.recordAlertTransitions([], null, null);
 			await service.recordAlertTransitions([person, smoke], null, null);
-			expect(keys()).toEqual(['alert:person', 'alert:sensor:dev1:smoke']);
+			// The most severe first, whatever the order they were found in.
+			expect(keys()).toEqual(['alert:sensor:dev1:smoke', 'alert:person']);
 
 			await jest.advanceTimersByTimeAsync(SECURITY_NOTIFICATION_RETRY_MS);
-			expect(keys()).toEqual(['alert:person', 'alert:sensor:dev1:smoke', 'alert:person']);
+			expect(keys()).toEqual(['alert:sensor:dev1:smoke', 'alert:person', 'alert:person']);
 		});
 
 		it('should close the open notification of a more severe alert before sending the new one', async () => {

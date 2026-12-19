@@ -67,6 +67,13 @@ describe('SecurityEventsService with the notifications service', () => {
 		await expect(repository.countBy({ key: 'alert:smoke' })).resolves.toBe(1);
 	});
 
+	it('gets a triggered alarm through in the same minute as a burst of camera alerts', async () => {
+		await record(cameras);
+		await record([...cameras, alert('alarm', SecurityAlertType.INTRUSION, Severity.CRITICAL)]);
+
+		await expect(repository.countBy({ key: 'alert:alarm' })).resolves.toBe(1);
+	});
+
 	it('sends the dropped alerts that are still active once the limit allows', async () => {
 		await record(cameras);
 		const stillActive = cameras.slice(0, -2);

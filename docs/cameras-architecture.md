@@ -627,8 +627,9 @@ type (`detected`, `object_type`) and one `sound_detection` channel per sound typ
   tracked on its own. Rules without a subtype keep the ID `sensor:<deviceId>:<alertType>`.
 - Like every intrusion alert, these drop to `info` while the alarm is disarmed.
 - The alert message names the detection type and the device (`Person detected by Front door`), and the raised
-  notification carries it, with the severity of the alert. An alert that becomes more severe while it is active (a person
-  in view when the alarm is armed) sends a new notification, because channels only send new ones.
+  notification carries it, with the severity of the alert. An entry opened while the alarm is armed is sent as a warning.
+  An alert that becomes more severe while it is active (a person in view when the alarm is armed) sends a new
+  notification, because channels only send new ones.
 - Users change the defaults in `var/security/detection-rules.yaml`: a rule replaces the built-in rule with the same
   channel category and subtype, and a new subtype is added (for example an `animal` rule to be told about animals).
 - **A doorbell ring is not a security alert.** There is no rule for the `doorbell` channel. A separate panel doorbell
