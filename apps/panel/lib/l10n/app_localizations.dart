@@ -10347,6 +10347,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Replace the filter'**
   String get device_filter_warning;
+
+  /// Thermostat screen of an air conditioner: name of the fan speed row
+  ///
+  /// In en, this message translates to:
+  /// **'Fan speed'**
+  String get thermostat_fan_speed;
+
+  /// Follows "Cooling to 24.0°" on the status line of an air conditioner; the speed is in lower case ("auto", "low", "40 %")
+  ///
+  /// In en, this message translates to:
+  /// **'fan {speed}'**
+  String thermostat_fan_state(String speed);
+
+  /// Thermostat square rail: screen reader label of the fan button
+  ///
+  /// In en, this message translates to:
+  /// **'Fan speed: {speed}'**
+  String thermostat_rail_fan(String speed);
+
+  /// How far a heating unit is opened or how hard it heats, in percent
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get heating_unit_output;
 }
 
 class _AppLocalizationsDelegate

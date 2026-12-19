@@ -5910,4 +5910,20 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get device_filter_warning => 'Cambie el filtro';
+
+  @override
+  String get thermostat_fan_speed => 'Velocidad del ventilador';
+
+  @override
+  String thermostat_fan_state(String speed) {
+    return 'ventilador: $speed';
+  }
+
+  @override
+  String thermostat_rail_fan(String speed) {
+    return 'Velocidad del ventilador: $speed';
+  }
+
+  @override
+  String get heating_unit_output => 'Potencia';
 }

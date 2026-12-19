@@ -5862,4 +5862,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get device_filter_warning => 'Replace the filter';
+
+  @override
+  String get thermostat_fan_speed => 'Fan speed';
+
+  @override
+  String thermostat_fan_state(String speed) {
+    return 'fan $speed';
+  }
+
+  @override
+  String thermostat_rail_fan(String speed) {
+    return 'Fan speed: $speed';
+  }
+
+  @override
+  String get heating_unit_output => 'Output';
 }

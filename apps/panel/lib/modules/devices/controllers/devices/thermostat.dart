@@ -1,5 +1,5 @@
 import 'package:fastybird_smart_panel/modules/devices/controllers/channels/cooler.dart';
-import 'package:fastybird_smart_panel/modules/devices/controllers/channels/fan.dart';
+import 'package:fastybird_smart_panel/modules/devices/controllers/channels/error_callback.dart';
 import 'package:fastybird_smart_panel/modules/devices/controllers/channels/heater.dart';
 import 'package:fastybird_smart_panel/modules/devices/controllers/channels/thermostat.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';

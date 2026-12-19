@@ -5986,4 +5986,20 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get device_filter_warning => 'Wymień filtr';
+
+  @override
+  String get thermostat_fan_speed => 'Prędkość wentylatora';
+
+  @override
+  String thermostat_fan_state(String speed) {
+    return 'wentylator: $speed';
+  }
+
+  @override
+  String thermostat_rail_fan(String speed) {
+    return 'Prędkość wentylatora: $speed';
+  }
+
+  @override
+  String get heating_unit_output => 'Moc';
 }

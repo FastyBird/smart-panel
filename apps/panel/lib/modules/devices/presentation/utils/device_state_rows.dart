@@ -560,4 +560,58 @@ class DeviceStateRows {
       tone: level == null ? DeviceStateTone.dim : DeviceStateTone.plain,
     );
   }
+
+  // --------------------------------------------------------------------------
+  // FILTER
+  // --------------------------------------------------------------------------
+
+  /// Below this a filter is to be replaced soon, in percent.
+  static const num _lowFilter = 30;
+
+  static FilterStatusValue? _filterStatus(ChannelView? filter) =>
+      FilterStatusValue.fromValue(
+        textValueOf(filter?.propertyOf(_Property.status)) ?? '',
+      );
+
+  /// Whether the filter has to be replaced now.
+  static bool isFilterSpent(ChannelView? filter) =>
+      _filterStatus(filter) == FilterStatusValue.replaceNow ||
+      (boolValueOf(filter?.propertyOf(_Property.changeNeeded)) ?? false);
+
+  /// How much of the [filter] is left, else what it says about itself.
+  static List<DeviceStateRow> filter(AppLocalizations l, ChannelView? filter) {
+    if (filter == null) return const [];
+    final life = numberValueOf(filter.propertyOf(_Property.lifeRemaining));
+    final spent = isFilterSpent(filter);
+    final status = _filterStatus(filter);
+
+    return [
+      DeviceStateRow(
+        id: filter.id,
+        label: l.sensor_label_filter,
+        value: life != null
+            ? '${number(life, 0)} %'
+            : spent
+            ? l.filter_status_replace_now
+            : switch (status) {
+                FilterStatusValue.replaceSoon => l.filter_status_replace_soon,
+                FilterStatusValue.good => l.filter_status_good,
+                _ =>
+                  boolValueOf(filter.propertyOf(_Property.changeNeeded)) == null
+                      ? unknown
+                      : l.filter_status_good,
+              },
+        tone:
+            spent ||
+                status == FilterStatusValue.replaceSoon ||
+                life != null && life < _lowFilter
+            ? DeviceStateTone.warning
+            : life == null &&
+                  status == null &&
+                  boolValueOf(filter.propertyOf(_Property.changeNeeded)) == null
+            ? DeviceStateTone.dim
+            : DeviceStateTone.ok,
+      ),
+    ];
+  }
 }

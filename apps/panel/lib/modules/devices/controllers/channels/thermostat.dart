@@ -1,4 +1,4 @@
-import 'package:fastybird_smart_panel/modules/devices/controllers/channels/fan.dart';
+import 'package:fastybird_smart_panel/modules/devices/controllers/channels/error_callback.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/thermostat.dart';

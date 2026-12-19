@@ -1727,5 +1727,9 @@
   "device_water_tank_full": "Lleno",
   "device_water_tank_empty_warning": "Depósito de agua vacío",
   "device_water_tank_full_warning": "Depósito de agua lleno",
-  "device_filter_warning": "Cambie el filtro"
+  "device_filter_warning": "Cambie el filtro",
+  "thermostat_fan_speed": "Velocidad del ventilador",
+  "thermostat_fan_state": "ventilador: {speed}",
+  "thermostat_rail_fan": "Velocidad del ventilador: {speed}",
+  "heating_unit_output": "Potencia"
 }

@@ -5924,4 +5924,20 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get device_filter_warning => 'Filter wechseln';
+
+  @override
+  String get thermostat_fan_speed => 'Ventilatorstufe';
+
+  @override
+  String thermostat_fan_state(String speed) {
+    return 'Ventilator: $speed';
+  }
+
+  @override
+  String thermostat_rail_fan(String speed) {
+    return 'Ventilatorstufe: $speed';
+  }
+
+  @override
+  String get heating_unit_output => 'Leistung';
 }

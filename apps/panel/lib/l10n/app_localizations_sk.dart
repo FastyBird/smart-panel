@@ -5939,4 +5939,20 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get device_filter_warning => 'Vymeňte filter';
+
+  @override
+  String get thermostat_fan_speed => 'Rýchlosť ventilátora';
+
+  @override
+  String thermostat_fan_state(String speed) {
+    return 'ventilátor: $speed';
+  }
+
+  @override
+  String thermostat_rail_fan(String speed) {
+    return 'Rýchlosť ventilátora: $speed';
+  }
+
+  @override
+  String get heating_unit_output => 'Výkon';
 }
