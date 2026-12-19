@@ -1207,6 +1207,49 @@ void main() {
       await tester.pump(_settled);
     });
 
+    testWidgets('a timer offers only times on a step of the device', (
+      tester,
+    ) async {
+      for (final (min, max, step, offers) in [
+        (0, 7200, 3600.0, ['0', '3600', '7200']),
+        // The steps count from the start of the range.
+        (1800, 9000, 1800.0, ['1800', '3600', '7200']),
+        (1800, 9000, 3600.0, ['1800']),
+        (0, 7200, null, ['0', '1800', '3600', '7200']),
+      ]) {
+        await pump(
+          tester,
+          device(Kind.fan, [
+            channel('fan', Ch.fan, [
+              const P(Prop.valueOn, true, writable: true),
+              P(
+                Prop.timer,
+                min,
+                unit: 's',
+                writable: true,
+                format: NumberListFormatType([min, max]),
+                step: step,
+              ),
+            ]),
+          ]),
+        );
+        await tap(tester, key('row-fan-timer'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<AppSelectionList<String>>(
+                find.byType(AppSelectionList<String>),
+              )
+              .options
+              .map((o) => o.value),
+          offers,
+          reason: '$min to $max by $step',
+        );
+        await tester.tapAt(Offset.zero);
+        await tester.pumpAndSettle();
+      }
+    });
+
     testWidgets('a timer counts in the unit of the device, seconds without', (
       tester,
     ) async {
@@ -1697,6 +1740,34 @@ void main() {
       expect(inHero('PM2.5'), findsOneWidget);
       expect(sent, [('fan-speed', 80)]);
       await tester.pump(_settled);
+    });
+
+    testWidgets('the speed stays readable beside the air', (tester) async {
+      await pump(tester, device(Kind.airPurifier, [fan(), dust(12)]));
+      expect(line(tester), 'On · 40 % · Manual');
+      await slide(tester, 'slider', 0.8);
+      expect(line(tester), 'On · 80 % · Manual');
+      await tester.pump(_settled);
+
+      // The hero says it, or the buttons do.
+      controlState.clear(deviceId, 'fan', 'fan-speed');
+      await pump(tester, device(Kind.airPurifier, [fan()]));
+      expect(line(tester), 'On · Manual');
+      await pump(
+        tester,
+        device(Kind.airPurifier, [
+          fan(
+            speed: P(
+              Prop.speed,
+              'low',
+              writable: true,
+              format: StringListFormatType(['low', 'high']),
+            ),
+          ),
+          dust(12),
+        ]),
+      );
+      expect(line(tester), 'On · Manual');
     });
 
     testWidgets('off it still shows the air', (tester) async {

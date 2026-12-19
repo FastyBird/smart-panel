@@ -441,8 +441,7 @@ class AirDeviceControls {
             ? DeviceStateChoice(
                 options: [
                   for (final minutes in _timerMinutes)
-                    if (minutes * perMinute >= range.min &&
-                        minutes * perMinute <= range.max)
+                    if (_takes(property, range, minutes * perMinute))
                       (
                         id: '${_whole(minutes * perMinute)}',
                         label: FanUtils.formatMinutes(l, minutes),
@@ -454,6 +453,21 @@ class AirDeviceControls {
             : null,
       ),
     ];
+  }
+
+  /// Whether [property] accepts [value]: in its [range] and on a step, which
+  /// counts from the start of the range.
+  static bool _takes(
+    ChannelPropertyView property,
+    ({double min, double max}) range,
+    double value,
+  ) {
+    if (value < range.min || value > range.max) return false;
+    final step = property.step ?? 0;
+    if (step <= 0) return true;
+    final steps = (value - range.min) / step;
+
+    return (steps - steps.round()).abs() < 1e-6;
   }
 
   List<DeviceStateRow> locked(ChannelView channel) => toggle(

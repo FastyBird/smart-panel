@@ -87,7 +87,16 @@ class AirPurifierDeviceDetail extends StatelessWidget {
     final filter = AirDeviceControls.channelOf(device, _Channel.filter);
 
     return DeviceStateDetailContent(
-      line: controls.line(mode ?? controls.speedText),
+      line: controls.line(
+        mode == null
+            ? controls.speedText
+            // The hero shows the air, so the speed is read here: first, as a
+            // narrow header cuts the end off, and the mode is also on its
+            // button. Names of speeds are on buttons too.
+            : air != null && controls.speedSlider != null
+            ? outcomeLine([controls.speedText, mode])
+            : mode,
+      ),
       warnings: [
         if (_isSpent(filter)) l.device_filter_warning,
         ...DeviceStateRows.warnings(l, device),
