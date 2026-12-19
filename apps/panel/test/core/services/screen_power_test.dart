@@ -8,21 +8,23 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   late List<String> calls;
   late Completer<bool> off;
+  late Completer<bool> on;
   late ScreenPowerService service;
 
   setUp(() {
     calls = [];
     off = Completer<bool>();
+    on = Completer<bool>()..complete(true);
     service = ScreenPowerService(
       platformOff: () {
         calls.add('off');
 
         return off.future;
       },
-      platformOn: () async {
+      platformOn: () {
         calls.add('on');
 
-        return true;
+        return on.future;
       },
     );
   });
@@ -61,8 +63,9 @@ void main() {
 
   test('wakes the screen again when a call that hung turns it off after all', () {
     fakeAsync((async) {
-      // Created here, so that its callbacks run on the fake clock
+      // Created here, so that their callbacks run on the fake clock
       off = Completer<bool>();
+      on = Completer<bool>()..complete(true);
       unawaited(service.screenOff());
       unawaited(service.screenOn());
       async.elapse(const Duration(seconds: 5));
@@ -75,8 +78,9 @@ void main() {
 
   test('leaves the screen off when that was asked for again in the meantime', () {
     fakeAsync((async) {
-      // Created here, so that its callbacks run on the fake clock
+      // Created here, so that their callbacks run on the fake clock
       off = Completer<bool>();
+      on = Completer<bool>()..complete(true);
       unawaited(service.screenOff());
       unawaited(service.screenOn());
       async.elapse(const Duration(seconds: 5));
@@ -84,6 +88,25 @@ void main() {
       off.complete(true);
       async.flushMicrotasks();
       expect(calls.last, 'off');
+      expect(service.isScreenOff, isTrue);
+    });
+  });
+
+  test('turns the screen off again when a wake that hung wakes it after all', () {
+    fakeAsync((async) {
+      // Created here, so that their callbacks run on the fake clock
+      off = Completer<bool>()..complete(true);
+      on = Completer<bool>();
+      unawaited(service.screenOff());
+      unawaited(service.screenOn());
+      async.flushMicrotasks();
+      unawaited(service.screenOff());
+      async.elapse(const Duration(seconds: 5));
+      expect(calls, ['off', 'on', 'off']);
+
+      on.complete(true);
+      async.flushMicrotasks();
+      expect(calls, ['off', 'on', 'off', 'off']);
       expect(service.isScreenOff, isTrue);
     });
   });
@@ -139,6 +162,19 @@ void main() {
       expect(await wokenUp, isTrue);
       expect(writes.map((write) => write.$1), [0, 80]);
       expect(await backlight.on(), isFalse);
+    });
+
+    test('restores the first brightness after turning it off twice', () async {
+      unawaited(backlight.off());
+      await written(1);
+      unawaited(backlight.on());
+      // The first call has reached the display, although it has not finished.
+      File('${directory.path}/panel/brightness').writeAsStringSync('0\n');
+      unawaited(backlight.off());
+      await written(3);
+
+      unawaited(backlight.on());
+      expect(writes.map((write) => write.$1), [0, 80, 0, 80]);
     });
 
     for (final wakeFinishesFirst in [true, false]) {

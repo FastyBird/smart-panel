@@ -28,6 +28,10 @@ class LinuxBacklight {
 	/// What [on] restores.
 	({String path, int brightness})? _saved;
 
+	/// The last level that was not dark. While an earlier [off] is still under way,
+	/// the level read from the display may already be the 0 it wrote.
+	int? _lastLit;
+
 	/// Counts the saves, so that [on] does not drop one made while it was writing.
 	int _saves = 0;
 
@@ -44,16 +48,19 @@ class LinuxBacklight {
 
 			if (!await brightnessFile.exists()) return false;
 
-			// Save current brightness for restore (even if 0)
-			final current = await brightnessFile.readAsString();
-			final brightness = int.tryParse(current.trim());
+			final content = await brightnessFile.readAsString();
+			final current = int.tryParse(content.trim());
 
-			if (brightness == null) {
+			if (current == null) {
 				if (kDebugMode) {
-					debugPrint('$_tag Could not parse backlight brightness: "$current"');
+					debugPrint('$_tag Could not parse backlight brightness: "$content"');
 				}
 				return false;
 			}
+
+			// Save current brightness for restore
+			if (current > 0) _lastLit = current;
+			final brightness = _lastLit ?? current;
 
 			_save(path, brightness);
 
@@ -145,9 +152,9 @@ class ScreenPowerService {
 	/// What was asked for last, whether or not it was done yet.
 	bool _wantsOff = false;
 
-	/// How many times the screen has been woken, to notice a wake that did not
-	/// wait for turning it off.
-	int _wakes = 0;
+	/// How many calls have been started, to notice one that another did not wait
+	/// for.
+	int _started = 0;
 
 	final _backlight = LinuxBacklight();
 
@@ -181,13 +188,23 @@ class ScreenPowerService {
 	Future<bool> _inOrder(Future<bool> Function() call) {
 		final previous = _last.timeout(_patience, onTimeout: () => false);
 
-		return _last = previous.then((_) => call());
+		return _last = previous.then((_) async {
+			final number = ++_started;
+			final success = await call();
+
+			// The next call did not wait for this one, so either may have had the last
+			// word on the screen. What was asked for last is done once more.
+			if (_started != number) {
+				_isScreenOff = false;
+				unawaited(_wantsOff ? screenOff() : screenOn());
+			}
+
+			return success;
+		});
 	}
 
 	Future<bool> _powerOff() async {
 		if (_isScreenOff) return true;
-
-		final wakes = _wakes;
 
 		try {
 			bool success = false;
@@ -206,11 +223,6 @@ class ScreenPowerService {
 				if (kDebugMode) {
 					debugPrint('$_tag Screen powered off');
 				}
-
-				// It took longer than the wake waited, and went dark after it
-				if (_wakes != wakes && !_wantsOff) {
-					unawaited(screenOn());
-				}
 			}
 
 			return success;
@@ -223,7 +235,8 @@ class ScreenPowerService {
 	}
 
 	Future<bool> _powerOn() async {
-		_wakes++;
+		// Turning it off must not be skipped while this is under way
+		_isScreenOff = false;
 
 		try {
 			bool success = false;
@@ -235,8 +248,6 @@ class ScreenPowerService {
 			} else if (Platform.isAndroid) {
 				success = await _androidScreenOn();
 			}
-
-			_isScreenOff = false;
 
 			if (success && kDebugMode) {
 				debugPrint('$_tag Screen powered on');

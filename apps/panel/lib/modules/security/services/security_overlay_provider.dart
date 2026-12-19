@@ -113,12 +113,20 @@ class SecurityOverlayProvider {
 							when isCameraDevice(device))
 						device,
 		};
-		_lookUp(cameras);
 
-		return cameras
-				.where((c) => _cameras.camera(c.id)?.hasPictures ?? true)
-				.firstOrNull
-				?.id;
+		// Those after it are not asked for: the card has room for one picture
+		final candidates = <DeviceView>[];
+		String? found;
+		for (final camera in cameras) {
+			candidates.add(camera);
+			if (_cameras.camera(camera.id)?.hasPictures ?? true) {
+				found = camera.id;
+				break;
+			}
+		}
+		_lookUp(candidates);
+
+		return found;
 	}
 
 	DeviceView? _deviceOf(String? id) =>

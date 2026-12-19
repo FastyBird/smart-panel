@@ -308,6 +308,21 @@ void main() {
       });
     });
 
+    test('looks the next camera up only once it is needed', () {
+      fakeAsync((async) {
+        cameras.answers = false;
+        update([fromCamera('yard'), fromCamera('garage', minutesAgo: 1)]);
+        async.elapse(const Duration(minutes: 5));
+        expect(cameras.loaded.toSet(), {'yard'});
+
+        cameras.set(const CameraModel(deviceId: 'yard', hasPictures: false));
+        async.flushMicrotasks();
+        expect(camera(), 'garage');
+        expect(cameras.loaded, contains('garage'));
+        provider.dispose();
+      });
+    });
+
     test('repeats a failed lookup for as long as the card shows it', () {
       fakeAsync((async) {
         cameras.answers = false;
