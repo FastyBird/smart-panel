@@ -78,7 +78,7 @@
         "outDir": "dist"
       },
       {
-        "include": "plugins/simulator/frames/*.jpg",
+        "include": "plugins/simulator/frames/**/*.jpg",
         "outDir": "dist"
       },
       {
