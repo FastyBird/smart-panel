@@ -20,6 +20,9 @@ import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/application.dart';
 import 'package:fastybird_smart_panel/core/utils/secure_storage.dart';
+import 'package:fastybird_smart_panel/modules/cameras/module.dart';
+import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 // LanguageConfigRepository and WeatherConfigRepository moved to their respective modules
 import 'package:fastybird_smart_panel/modules/dashboard/module.dart';
@@ -358,6 +361,7 @@ class StartupManagerService {
         locator.get<IntentsModuleService>().initialize(),
         locator.get<DashboardModuleService>().initialize(),
         locator.get<EnergyModuleService>().initialize(),
+        locator.get<CamerasModuleService>().initialize(),
         locator.get<BuddyModuleService>().initialize(),
       ]);
     } catch (e, stackTrace) {
@@ -427,6 +431,7 @@ class StartupManagerService {
     service.register('automations', () => locator<AutomationsModuleService>().refresh());
     service.register('dashboard', () => locator<DashboardModuleService>().refresh());
     service.register('energy', () => locator<EnergyModuleService>().refresh());
+    service.register('cameras', () => locator<CamerasModuleService>().refresh());
     service.register('buddy', () => locator<BuddyModuleService>().refresh());
 
     service.start();
@@ -503,6 +508,16 @@ class StartupManagerService {
     }
     if (locator.isRegistered<EnergyService>()) {
       try { locator.unregister<EnergyService>(); } catch (_) {}
+    }
+    if (locator.isRegistered<CamerasModuleService>()) {
+      try { locator.unregister<CamerasModuleService>(); } catch (_) {}
+    }
+    if (locator.isRegistered<CamerasRepository>()) {
+      try { locator<CamerasRepository>().dispose(); } catch (_) {}
+      try { locator.unregister<CamerasRepository>(); } catch (_) {}
+    }
+    if (locator.isRegistered<CameraSnapshotService>()) {
+      try { locator.unregister<CameraSnapshotService>(); } catch (_) {}
     }
     if (locator.isRegistered<WeatherModuleService>()) {
       try { locator<WeatherModuleService>().dispose(); } catch (_) {}
@@ -889,6 +904,14 @@ class StartupManagerService {
     );
     locator.registerSingleton(energyModuleService);
     locator.registerSingleton(energyModuleService.repository);
+
+    // Cameras module service
+    var camerasModuleService = CamerasModuleService(
+      dio: _apiIoService,
+    );
+    locator.registerSingleton(camerasModuleService);
+    locator.registerSingleton(camerasModuleService.repository);
+    locator.registerSingleton(camerasModuleService.snapshotService);
 
     // Buddy module service
     var buddyModuleService = BuddyModuleService(

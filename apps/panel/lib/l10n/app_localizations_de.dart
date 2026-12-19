@@ -5785,6 +5785,36 @@ class AppLocalizationsDe extends AppLocalizations {
   String get camera_state_starting => 'Startet';
 
   @override
+  String get camera_no_image => 'Kein Bild';
+
+  @override
+  String get camera_under_a_minute_ago => 'vor weniger als 1 Min';
+
+  @override
+  String get camera_detection_person => 'Person';
+
+  @override
+  String get camera_detection_vehicle => 'Fahrzeug';
+
+  @override
+  String get camera_detection_animal => 'Tier';
+
+  @override
+  String get camera_detection_package => 'Paket';
+
+  @override
+  String get camera_detection_license_plate => 'Kennzeichen';
+
+  @override
+  String get camera_detection_face => 'Gesicht';
+
+  @override
+  String get camera_detection_object => 'Objekt';
+
+  @override
+  String get camera_full_screen => 'Vollbild';
+
+  @override
   String get sensor_label_flow => 'Durchfluss';
 
   @override

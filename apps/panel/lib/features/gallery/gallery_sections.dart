@@ -1,3 +1,4 @@
+import 'package:fastybird_smart_panel/features/gallery/entries/camera_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/card_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/control_entries.dart';
 import 'package:fastybird_smart_panel/features/gallery/entries/energy_entries.dart';
@@ -36,7 +37,7 @@ class GallerySection {
   /// Stable key for tests and the section switcher.
   final String id;
 
-  /// The redesign task, for example `DR-5`.
+  /// The task that builds it, for example `DR-5`.
   final String task;
 
   /// The task's GitHub issue number.
@@ -136,5 +137,12 @@ const List<GallerySection> gallerySections = [
     issue: 1726,
     title: 'Media: now playing, activities and steps',
     entries: mediaEntries,
+  ),
+  GallerySection(
+    id: 'cameras',
+    task: 'UP-13',
+    issue: 1189,
+    title: 'Cameras: snapshot and tile',
+    entries: cameraEntries,
   ),
 ];

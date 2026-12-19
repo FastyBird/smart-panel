@@ -1,6 +1,7 @@
 # Cameras Architecture
 
-Reference for the backend `cameras` module (`apps/backend/src/modules/cameras/`).
+Reference for the backend `cameras` module (`apps/backend/src/modules/cameras/`) and the admin and panel screens that
+use it.
 
 ## Purpose
 
@@ -669,6 +670,58 @@ stream gets the player's "Live view off" state described above. The module-disab
 for admins and owners; the no-stream state (the device is not a camera the module knows) has no link. The Overview tab
 that holds the section stays mounted, so the section stops its live view and pauses snapshots while another tab is
 open (the host passes `active`).
+
+## Panel
+
+The panel's `lib/modules/cameras/` shows snapshots on the camera and doorbell pages, in the Cameras tab of the Security
+view and on the full screen. Live video is UP-15 (#1192).
+
+### Parts
+
+- **`CamerasRepository`** keeps what `GET /cameras` says about each camera. It loads at the start without delaying it,
+  with the panel's periodic refresh, when a camera page opens or its device gains a camera (one camera), when the
+  camera grid appears (all) and when a camera in it is added or its camera channels change (that one). A failed load
+  keeps what is known, and so does an empty profile list from an integration that cannot be reached. An answer never
+  replaces that of a newer request, unless the newer one had no profiles to give.
+  A request is cancelled after 30 seconds, so that one without an answer does not go on behind the next.
+- **`CameraLookup`** repeats the load of a camera page or the grid that got no answer, or no profiles for a camera with
+  live view: after 5 seconds, then ever more slowly up to once a minute, until it succeeds or the page is closed.
+- **`CameraSnapshotService`** downloads one picture and gives either the image with the time it was taken (from
+  `X-Snapshot-Age`) or a failure. It skips the shared retry interceptor, gives up after 20 seconds, and logs neither
+  images nor URLs.
+- **`SnapshotPoller`** decides when the next picture is downloaded and how old the last one is.
+- **`CameraSnapshotView`** draws the picture and tells the poller whether it can be seen.
+
+### Which picture
+
+- A camera has one picture per distinct `channel_id` in its profiles: stream qualities of one channel show the same.
+  The first one is requested without `profile`, so that every panel shares one cache entry of the backend. Its label is
+  the name of the device's channel.
+- Tiles and device pages ask for the default quality. Only the full screen sends `hq=true`.
+- "Cameras" are the devices of category `camera` and the `doorbell` devices with a `camera` channel
+  (`cameraDevicesOf`). The Cameras tab and the Entry overview use the same rule.
+- A camera with `live_view: false` is never asked for a picture: its page keeps the status ring, and its tile shows
+  "No image".
+
+### When it is downloaded
+
+- Every 2 seconds on a device page and the full screen, every 5 seconds in a tile, counted from the start of a request.
+  A view has at most one request on its way and waits at least 500 ms after an answer.
+- After a failure the wait doubles up to 30 seconds; a picture resets it. 400, 403 and 404 mean that there is nothing to
+  get: the next try is after 30 seconds. An answer that is not an image counts as a failure.
+- Only while the page is the current route, its tickers run, the app is in front, the device is online and no
+  full-screen overlay (lock, screen saver, alert) covers it. Otherwise the timer and the request are cancelled and the
+  last picture stays. A view inside an overlay sets `pausedByOverlays: false`. Grid tiles out of view do not exist, so
+  they do not ask.
+
+### How old it is
+
+The word "Live" is not used for snapshots. A picture that could not be refreshed stays. From 10 seconds on it says how
+old it is; at 5 minutes, the backend's own limit, it is dropped and "No image" shows. The age also counts while the view
+is paused, so a panel that wakes after an hour starts with the loading state and not with the old picture.
+
+Flutter keeps decoded images in a cache of its own. The view decodes to the size it is drawn at and removes each picture
+from that cache once the next one is on the screen, so it holds two at most.
 
 ## Not yet implemented
 

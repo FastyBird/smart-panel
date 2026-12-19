@@ -5777,6 +5777,36 @@ class AppLocalizationsSk extends AppLocalizations {
   String get camera_state_starting => 'Spúšťa sa';
 
   @override
+  String get camera_no_image => 'Bez obrazu';
+
+  @override
+  String get camera_under_a_minute_ago => 'pred menej ako minútou';
+
+  @override
+  String get camera_detection_person => 'Osoba';
+
+  @override
+  String get camera_detection_vehicle => 'Vozidlo';
+
+  @override
+  String get camera_detection_animal => 'Zviera';
+
+  @override
+  String get camera_detection_package => 'Balík';
+
+  @override
+  String get camera_detection_license_plate => 'EČV';
+
+  @override
+  String get camera_detection_face => 'Tvár';
+
+  @override
+  String get camera_detection_object => 'Objekt';
+
+  @override
+  String get camera_full_screen => 'Celá obrazovka';
+
+  @override
   String get sensor_label_flow => 'Prietok';
 
   @override
