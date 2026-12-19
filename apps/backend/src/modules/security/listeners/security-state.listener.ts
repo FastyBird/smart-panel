@@ -20,6 +20,7 @@ import {
 	SECURITY_STATE_DEBOUNCE_MS,
 	SECURITY_STATE_MAX_WAIT_MS,
 	SECURITY_STATE_RETRY_MS,
+	SecurityAlertType,
 } from '../security.constants';
 import { SecurityAggregatorService } from '../services/security-aggregator.service';
 import { SecurityAlertAckService } from '../services/security-alert-ack.service';
@@ -64,6 +65,12 @@ type SecurityStateTransitionValue<K extends 'armed' | 'alarm'> = K extends 'arme
 	? ArmedState | null
 	: AlarmState | null;
 
+/** The armed and the alarm state; undefined when it is not known, which is different from there being none */
+interface KnownSecurityStates {
+	armed: ArmedState | null | undefined;
+	alarm: AlarmState | null | undefined;
+}
+
 @Injectable()
 export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDestroy {
 	private readonly logger = createExtensionLogger(SECURITY_MODULE_NAME, 'SecurityStateListener');
@@ -74,7 +81,7 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	/** Whether a run is waiting for the current one; it reads the state only once it starts */
 	private runQueued = false;
 	private processingLock: Promise<void> = Promise.resolve();
-	/** Whether the first check may run; until then a change only waits for it. See onApplicationBootstrap(). */
+	/** Whether the stored values can be read; until then only reported ones are known. See onApplicationBootstrap(). */
 	private started = false;
 	private startupTimer: NodeJS.Timeout | null = null;
 	private retryTimer: NodeJS.Timeout | null = null;
@@ -107,11 +114,14 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	}
 
 	/**
-	 * Starts the first check once the primary storage is connected.
+	 * Starts the first full check once the primary storage is connected.
 	 *
 	 * The storage plugins are managed services, started while the application bootstraps. Before that no property has a
 	 * value, so a check would find no alert and no armed state, and take that for the state of the home. The wait is
 	 * bounded: without the primary storage, alerts still have to work with the values devices report.
+	 *
+	 * A change reported during the wait is checked at once, so an alarm that ends before the storage connects is not
+	 * lost. Such a check does not take what has no value yet for a state. See knownStatesOf().
 	 */
 	onApplicationBootstrap(): void {
 		const deadline = performance.now() + SECURITY_STARTUP_MAX_WAIT_MS;
@@ -266,11 +276,6 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	 * `distance`, say), and an unbounded debounce would hold back every alert, smoke included, until it went quiet.
 	 */
 	private scheduleStateRecalculation(): void {
-		// The first check reads the whole state, this change included
-		if (!this.started) {
-			return;
-		}
-
 		if (this.debounceTimer != null) {
 			clearTimeout(this.debounceTimer);
 		}
@@ -330,10 +335,13 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 
 	private async processSecurityStateChange(): Promise<void> {
 		try {
+			const valuesLoaded = this.started;
 			const { status, providerErrors, undecidedAlertIds } = await this.aggregator.aggregateWithErrors();
 
 			// First: it reads only the states, so nothing that fails further down can make a transition be missed
-			this.emitStateTransitions(status, providerErrors);
+			const states = this.knownStatesOf(status, undecidedAlertIds, valuesLoaded);
+
+			this.emitStateTransitions(states, providerErrors);
 
 			// Before the transitions are recorded: an alert acknowledged before a restart is not raised again after it.
 			// Without the acknowledgements that can not be told, so the rest waits for the next check.
@@ -350,8 +358,8 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 			try {
 				const unsent = await this.eventsService.recordAlertTransitions(
 					status.activeAlerts,
-					status.armedState,
-					status.alarmState,
+					states.armed,
+					states.alarm,
 					undecidedAlertIds,
 				);
 
@@ -379,17 +387,43 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 	}
 
 	/**
+	 * Before the stored values are loaded, no armed state, or an idle alarm while an alarm device has no value for it,
+	 * only says that nothing was reported yet. Taken for a state, the real one would look like a change later.
+	 */
+	private knownStatesOf(
+		status: SecurityStatusModel,
+		undecidedAlertIds: string[],
+		valuesLoaded: boolean,
+	): KnownSecurityStates {
+		const armed = status.armedState ?? null;
+		const alarm = status.alarmState ?? null;
+
+		if (valuesLoaded) {
+			return { armed, alarm };
+		}
+
+		const alarmUndecided = undecidedAlertIds.some(
+			(id) => id.startsWith('alarm:') && id.endsWith(`:${SecurityAlertType.INTRUSION}`),
+		);
+
+		return {
+			armed: armed ?? undefined,
+			alarm: alarm === null || (alarm === AlarmState.IDLE && alarmUndecided) ? undefined : alarm,
+		};
+	}
+
+	/**
 	 * Emits `SecurityModule.State.Changed` once for each of the armed and the alarm state that differs from
 	 * the one known before. The first read that knows a state only records it: what holds when the backend
 	 * starts is not a transition. A state that is unknown while a provider failed says nothing about the
 	 * home: it neither sets the baseline - a failed start-up read would make an alarm armed all along look
 	 * like it was just armed - nor counts as a change to "none".
 	 */
-	private emitStateTransitions(status: SecurityStatusModel, providerErrors: number): void {
+	private emitStateTransitions(states: KnownSecurityStates, providerErrors: number): void {
 		const transitions: SecurityStateChangedPayload[] = [];
 
-		const follow = <K extends 'armed' | 'alarm'>(kind: K, next: SecurityStateTransitionValue<K>): void => {
-			if (next === null && providerErrors > 0) return;
+		const follow = <K extends 'armed' | 'alarm'>(kind: K, next: SecurityStateTransitionValue<K> | undefined): void => {
+			if (next === undefined || (next === null && providerErrors > 0)) return;
 
 			if (!this.knownStates.has(kind)) {
 				this.knownStates.set(kind, next);
@@ -405,8 +439,8 @@ export class SecurityStateListener implements OnApplicationBootstrap, OnModuleDe
 			transitions.push({ kind, from: previous, to: next } as SecurityStateChangedPayload);
 		};
 
-		follow('armed', status.armedState ?? null);
-		follow('alarm', status.alarmState ?? null);
+		follow('armed', states.armed);
+		follow('alarm', states.alarm);
 
 		for (const transition of transitions) {
 			try {

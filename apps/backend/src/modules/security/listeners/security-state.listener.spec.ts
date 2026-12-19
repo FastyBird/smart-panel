@@ -499,8 +499,6 @@ describe('SecurityStateListener', () => {
 			storageService.isPrimaryAvailable.mockReturnValue(false);
 
 			await start();
-			// A change reported meanwhile waits for the first check as well
-			listener.handleModuleReset();
 			jest.advanceTimersByTime(SECURITY_STARTUP_POLL_MS * 3);
 			await settle();
 
@@ -512,6 +510,62 @@ describe('SecurityStateListener', () => {
 			await settle();
 
 			expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(1);
+		});
+
+		it('checks a change reported during the wait, without taking unknown states for real ones', async () => {
+			jest.useFakeTimers();
+			storageService.isPrimaryAvailable.mockReturnValue(false);
+
+			const record = module?.get<{ recordAlertTransitions: jest.Mock }>(SecurityEventsService).recordAlertTransitions;
+			const unknownAlarm = 'alarm:device-2:intrusion';
+			const report = async (
+				activeAlerts: unknown[],
+				armedState: ArmedState | null,
+				alarmState: AlarmState,
+				undecidedAlertIds: string[],
+			): Promise<void> => {
+				aggregator.aggregateWithErrors.mockResolvedValueOnce({
+					status: { activeAlerts, armedState, alarmState },
+					providerErrors: 0,
+					undecidedAlertIds,
+				} as unknown as Awaited<ReturnType<SecurityAggregatorService['aggregateWithErrors']>>);
+				listener.handleModuleReset();
+				await flushDebounce();
+			};
+			const transitions = () =>
+				eventEmitter.emit.mock.calls.filter(([event]) => event === EventType.SECURITY_STATE_CHANGED);
+
+			await start();
+
+			// Smoke starts and ends before the storage connects; the alarm device has not reported
+			await report([{ id: ALERT_ID, timestamp: RAISED_AT }], null, AlarmState.IDLE, [unknownAlarm]);
+			await report([], null, AlarmState.IDLE, [unknownAlarm]);
+
+			expect(record).toHaveBeenNthCalledWith(1, [expect.objectContaining({ id: ALERT_ID })], undefined, undefined, [
+				unknownAlarm,
+			]);
+			expect(record).toHaveBeenNthCalledWith(2, [], undefined, undefined, [unknownAlarm]);
+
+			// The alarm device reports idle, then an alarm: the first is the baseline, the second a change
+			await report([], null, AlarmState.IDLE, []);
+			expect(transitions()).toEqual([]);
+
+			await report([], null, AlarmState.TRIGGERED, []);
+			expect(transitions()).toEqual([
+				[EventType.SECURITY_STATE_CHANGED, { kind: 'alarm', from: AlarmState.IDLE, to: AlarmState.TRIGGERED }],
+			]);
+
+			// The storage connects: the armed state it holds is the baseline as well
+			aggregator.aggregateWithErrors.mockResolvedValueOnce({
+				...result([]),
+				status: { activeAlerts: [], armedState: ArmedState.ARMED_AWAY, alarmState: AlarmState.TRIGGERED },
+			} as unknown as Awaited<ReturnType<SecurityAggregatorService['aggregateWithErrors']>>);
+			storageService.isPrimaryAvailable.mockReturnValue(true);
+			jest.advanceTimersByTime(SECURITY_STARTUP_POLL_MS);
+			await settle();
+
+			expect(aggregator.aggregateWithErrors).toHaveBeenCalledTimes(5);
+			expect(transitions()).toHaveLength(1);
 		});
 
 		it('goes on without the primary storage after the longest wait', async () => {

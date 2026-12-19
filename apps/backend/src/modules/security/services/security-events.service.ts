@@ -45,8 +45,9 @@ export class SecurityEventsService implements OnModuleInit {
 	private readonly logger = createExtensionLogger(SECURITY_MODULE_NAME, 'SecurityEventsService');
 
 	private lastKnownAlertIds = new Map<string, SecurityAlertModel>();
-	private lastKnownArmedState: ArmedState | null = null;
-	private lastKnownAlarmState: AlarmState | null = null;
+	// Undefined until a check knew the state: what it finds first is not a change
+	private lastKnownArmedState: ArmedState | null | undefined;
+	private lastKnownAlarmState: AlarmState | null | undefined;
 	private initialized = false;
 	/** Tells an alert that started in this run of the backend from one that held before it */
 	private readonly startedAt = Date.now();
@@ -146,13 +147,15 @@ export class SecurityEventsService implements OnModuleInit {
 	/**
 	 * Records what changed since the previous call and notifies it.
 	 *
-	 * @param undecidedAlertIds - Alerts that can be neither raised nor ruled out, as their values are not known yet
+	 * @param armedState - Undefined while it is not known, which is neither a state nor a change
+	 * @param alarmState - Undefined while it is not known, as above
+	 * @param undecidedAlertIds - Alerts that can be neither raised nor ruled out, as their values are not known
 	 * @returns Whether a notification could not be stored, so the caller has to check again
 	 */
 	async recordAlertTransitions(
 		activeAlerts: SecurityAlertModel[],
-		armedState: ArmedState | null,
-		alarmState: AlarmState | null,
+		armedState: ArmedState | null | undefined,
+		alarmState: AlarmState | null | undefined,
 		undecidedAlertIds: string[] = [],
 	): Promise<boolean> {
 		// Serialize concurrent calls to prevent duplicate event generation
@@ -172,12 +175,14 @@ export class SecurityEventsService implements OnModuleInit {
 
 	private async doRecordAlertTransitions(
 		activeAlerts: SecurityAlertModel[],
-		armedState: ArmedState | null,
-		alarmState: AlarmState | null,
+		armedState: ArmedState | null | undefined,
+		alarmState: AlarmState | null | undefined,
 		undecidedAlertIds: string[],
 	): Promise<void> {
+		const undecided = new Set(undecidedAlertIds);
+
 		if (!this.initialized) {
-			this.undecidedSinceStart = new Set(undecidedAlertIds);
+			this.undecidedSinceStart = new Set(undecided);
 
 			await this.seedSnapshot(activeAlerts, armedState, alarmState);
 
@@ -194,7 +199,7 @@ export class SecurityEventsService implements OnModuleInit {
 		// which re-opens the same key rather than this retrying a resolve out from under it.
 		await this.retryPendingAlertResolutions(currentIds);
 
-		await this.retryPendingAlertRaises(activeAlerts);
+		await this.retryPendingAlertRaises(activeAlerts, undecided);
 
 		for (const alert of activeAlerts) {
 			// An acknowledged alert was raised before: its value only became known again after a restart
@@ -208,17 +213,19 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 
 		// Once an alert was decided, its next raise is a new one
-		const undecided = new Set(undecidedAlertIds);
-
 		for (const id of this.undecidedSinceStart) {
 			if (!undecided.has(id)) {
 				this.undecidedSinceStart.delete(id);
 			}
 		}
 
-		// Detect resolved alerts
+		// Detect resolved alerts. One whose values became unknown has not ended: it stays in the snapshot.
+		const undecidedAlerts: SecurityAlertModel[] = [];
+
 		for (const [id, prev] of this.lastKnownAlertIds) {
-			if (!currentIds.has(id)) {
+			if (!currentIds.has(id) && undecided.has(id)) {
+				undecidedAlerts.push(prev);
+			} else if (!currentIds.has(id)) {
 				points.push(
 					this.buildPoint(SecurityEventType.ALERT_RESOLVED, {
 						severity: prev.severity ?? undefined,
@@ -233,7 +240,7 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 
 		// Detect armed state change
-		if (armedState !== this.lastKnownArmedState) {
+		if (armedState !== undefined && this.hasChanged(this.lastKnownArmedState, armedState)) {
 			points.push(
 				this.buildPoint(SecurityEventType.ARMED_STATE_CHANGED, {
 					payload: JSON.stringify({ from: this.lastKnownArmedState, to: armedState }),
@@ -242,7 +249,7 @@ export class SecurityEventsService implements OnModuleInit {
 		}
 
 		// Detect alarm state change
-		if (alarmState !== this.lastKnownAlarmState) {
+		if (alarmState !== undefined && this.hasChanged(this.lastKnownAlarmState, alarmState)) {
 			points.push(
 				this.buildPoint(SecurityEventType.ALARM_STATE_CHANGED, {
 					severity: alarmState === AlarmState.TRIGGERED ? Severity.CRITICAL : undefined,
@@ -253,7 +260,7 @@ export class SecurityEventsService implements OnModuleInit {
 
 		// Always advance the snapshot so we never re-detect the same transitions,
 		// even if persistence fails (event recording is best-effort).
-		this.updateSnapshot(activeAlerts, armedState, alarmState);
+		this.updateSnapshot([...undecidedAlerts, ...activeAlerts], armedState, alarmState);
 
 		if (points.length > 0) {
 			await this.writePoints(points);
@@ -338,18 +345,24 @@ export class SecurityEventsService implements OnModuleInit {
 	}
 
 	/** Retries the notifications that were not stored, and gives up those whose alert ended or was acknowledged. */
-	private async retryPendingAlertRaises(activeAlerts: SecurityAlertModel[]): Promise<void> {
+	private async retryPendingAlertRaises(activeAlerts: SecurityAlertModel[], undecided: Set<string>): Promise<void> {
 		const waiting = new Map(activeAlerts.filter((alert) => !alert.acknowledged).map((alert) => [alert.id, alert]));
 
 		for (const alertId of [...this.pendingAlertRaises]) {
 			const alert = waiting.get(alertId);
 
-			if (alert === undefined) {
+			if (alert === undefined && undecided.has(alertId)) {
+				continue;
+			} else if (alert === undefined) {
 				this.pendingAlertRaises.delete(alertId);
 			} else if (this.lastKnownAlertIds.has(alertId)) {
 				await this.notifyAlertRaised(alert);
 			}
 		}
+	}
+
+	private hasChanged<T>(previous: T | undefined, next: T): boolean {
+		return previous !== undefined && previous !== next;
 	}
 
 	private startedInThisRun(alert: SecurityAlertModel): boolean {
@@ -435,8 +448,8 @@ export class SecurityEventsService implements OnModuleInit {
 	 */
 	private async seedSnapshot(
 		activeAlerts: SecurityAlertModel[],
-		armedState: ArmedState | null,
-		alarmState: AlarmState | null,
+		armedState: ArmedState | null | undefined,
+		alarmState: AlarmState | null | undefined,
 	): Promise<void> {
 		this.updateSnapshot(activeAlerts, armedState, alarmState);
 		this.initialized = true;
@@ -456,11 +469,17 @@ export class SecurityEventsService implements OnModuleInit {
 
 	private updateSnapshot(
 		activeAlerts: SecurityAlertModel[],
-		armedState: ArmedState | null,
-		alarmState: AlarmState | null,
+		armedState: ArmedState | null | undefined,
+		alarmState: AlarmState | null | undefined,
 	): void {
 		this.lastKnownAlertIds = new Map(activeAlerts.map((a) => [a.id, a]));
-		this.lastKnownArmedState = armedState;
-		this.lastKnownAlarmState = alarmState;
+
+		if (armedState !== undefined) {
+			this.lastKnownArmedState = armedState;
+		}
+
+		if (alarmState !== undefined) {
+			this.lastKnownAlarmState = alarmState;
+		}
 	}
 }
