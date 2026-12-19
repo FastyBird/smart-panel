@@ -65,11 +65,11 @@ class AirQualityUtils {
 
   /// Get human-readable label for AQI value.
   static String getAqiLabel(AppLocalizations localizations, int aqi) {
-    if (aqi < 50) return localizations.aqi_label_good;
-    if (aqi < 100) return localizations.aqi_label_moderate;
-    if (aqi < 150) return localizations.aqi_label_unhealthy_sensitive;
-    if (aqi < 200) return localizations.aqi_label_unhealthy;
-    if (aqi < 300) return localizations.aqi_label_very_unhealthy;
+    if (aqi <= 50) return localizations.aqi_label_good;
+    if (aqi <= 100) return localizations.aqi_label_moderate;
+    if (aqi <= 150) return localizations.aqi_label_unhealthy_sensitive;
+    if (aqi <= 200) return localizations.aqi_label_unhealthy;
+    if (aqi <= 300) return localizations.aqi_label_very_unhealthy;
     return localizations.aqi_label_hazardous;
   }
 

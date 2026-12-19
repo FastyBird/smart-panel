@@ -1128,6 +1128,20 @@ void main() {
       await tester.pump(_settled);
     });
 
+    testWidgets(
+      'a speed that says neither a value nor its range has no slider',
+      (tester) async {
+        await pump(
+          tester,
+          device(Kind.fan, [
+            fan(speed: const P(Prop.speed, null, writable: true)),
+          ]),
+        );
+        expect(inHero('–'), findsOneWidget);
+        expect(key('slider'), findsNothing);
+      },
+    );
+
     testWidgets('one without a speed says it is on', (tester) async {
       await pump(tester, device(Kind.fan, [onOff('fan', Ch.fan, true)]));
       expect(inHero('On'), findsOneWidget);
@@ -1240,32 +1254,40 @@ void main() {
       await tester.pump(_settled);
     });
 
-    testWidgets('an open choice closes with the detail', (tester) async {
-      await pump(
-        tester,
-        samples()[Kind.fan]!,
-        child: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => buildDeviceWidget(samples()[Kind.fan]!),
+    testWidgets('an open choice or slider closes with the detail', (
+      tester,
+    ) async {
+      final views = {
+        'fan-timer': samples()[Kind.fan]!,
+        'fan-speed': device(Kind.airDehumidifier, [dehumidifier(), fan()]),
+      };
+      for (final MapEntry(key: row, value: view) in views.entries) {
+        await pump(
+          tester,
+          view,
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => buildDeviceWidget(view),
+                ),
               ),
+              child: const Text('open'),
             ),
-            child: const Text('open'),
           ),
-        ),
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-      final page = ModalRoute.of(tester.element(key('hero')))!;
-      await tap(tester, key('row-fan-timer'));
-      await tester.pumpAndSettle();
-      expect(find.byType(AppDialog), findsOneWidget);
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        final page = ModalRoute.of(tester.element(key('hero')))!;
+        await tap(tester, key('row-$row'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppDialog), findsOneWidget);
 
-      navigator.removeRoute(page);
-      await tester.pumpAndSettle();
-      expect(find.byType(AppDialog), findsNothing);
+        navigator.removeRoute(page);
+        await tester.pumpAndSettle();
+        expect(find.byType(AppDialog), findsNothing);
+      }
     });
   });
 
@@ -1309,6 +1331,7 @@ void main() {
       );
       expect(inHero('–'), findsOneWidget);
       expect(line(tester), 'On');
+      expect(tester.widget<AppSlider>(key('slider')).value, 0);
       await slide(tester, 'slider', 1);
       expect(sent, [('humidifier-humidity', 80)]);
       await tester.pump(_settled);
@@ -1448,9 +1471,24 @@ void main() {
       await report(tester, view(20));
       await tester.pump();
       expect(tester.widget<Text>(shown).data, '20 %');
+      AppSlider slider() => tester.widget<AppSlider>(key('row-slider'));
+      expect(slider().onChanged, isNotNull);
       await report(tester, view(20, on: false));
       await tester.pump();
       expect(find.byType(AppDialog), findsOneWidget);
+      expect(slider().onChanged, isNull);
+      expect(slider().onChangeEnd, isNull);
+      expect(tester.widget<Text>(shown).data, '20 %');
+      await report(tester, view(30));
+      await tester.pump();
+      expect(slider().onChanged, isNotNull);
+      await report(
+        tester,
+        device(Kind.airHumidifier, view(30).channels, online: false),
+      );
+      await tester.pump();
+      expect(slider().onChanged, isNull);
+      expect(tester.widget<Text>(shown).data, '30 %');
       await tester.pump(_settled);
     });
 
@@ -1504,6 +1542,29 @@ void main() {
       );
       expect(inHero('PM10'), findsOneWidget);
       expect(inHero('Air quality · Moderate'), findsOneWidget);
+    });
+
+    testWidgets('an index on a limit still has the better name', (
+      tester,
+    ) async {
+      for (final (index, name) in [
+        (50, 'Good'),
+        (51, 'Moderate'),
+        (100, 'Moderate'),
+        (150, 'Unhealthy (Sensitive)'),
+        (200, 'Unhealthy'),
+        (300, 'Very Unhealthy'),
+        (301, 'Hazardous'),
+      ]) {
+        await pump(
+          tester,
+          device(Kind.airPurifier, [
+            fan(),
+            channel('quality', Ch.airQuality, [P(Prop.aqi, index)]),
+          ]),
+        );
+        expect(inHero('Air quality · $name'), findsOneWidget);
+      }
     });
 
     testWidgets('without dust the index or the level leads, else the speed', (

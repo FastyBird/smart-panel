@@ -271,13 +271,14 @@ class AirDeviceControls {
   static String _unitOf(ChannelPropertyView property) =>
       ' ${property.unit ?? '%'}';
 
-  /// The slider that sets the number [property]; null for a property without
-  /// one, or one that takes names.
+  /// The slider that sets the number [property], or without [canSet] only
+  /// shows it; null for a property without one, or one that takes names.
   DeviceStateSlider? slider(
     ChannelView channel,
     ChannelPropertyView? property,
-    String label,
-  ) {
+    String label, {
+    bool canSet = true,
+  }) {
     if (property == null || property.format is StringListFormatType) {
       return null;
     }
@@ -296,7 +297,7 @@ class AirDeviceControls {
       caption: label,
       unit: _unitOf(property),
       format: (value) => DeviceStateRows.number(value, 1),
-      onChanged: property.isWritable
+      onChanged: canSet && property.isWritable
           ? (value) => control.set(channel, property, _whole(value))
           : null,
     );
@@ -357,7 +358,7 @@ class AirDeviceControls {
                 onChosen: (id) => control.set(channel, property, id),
               )
             : null,
-        slider: settable ? slider(channel, property, label) : null,
+        slider: slider(channel, property, label, canSet: canSet),
       ),
     ];
   }

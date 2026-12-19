@@ -1063,13 +1063,11 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
     );
   }
 
-  /// The row [id] as the device has it now; null once the device is offline
-  /// or no longer has it. A dialog that was open meanwhile acts on this one.
-  DeviceStateRow? _rowOf(String id) => !mounted || !_data.isOnline
-      ? null
-      : [
-          for (final section in _sections) ...section.rows,
-        ].where((row) => row.id == id).firstOrNull;
+  /// The row [id] as the device has it now, for a dialog that was open
+  /// meanwhile; null once the device no longer has it.
+  DeviceStateRow? _rowOf(String id) => [
+    for (final section in _sections) ...section.rows,
+  ].where((row) => row.id == id).firstOrNull;
 
   Future<void> _choose(BuildContext context, DeviceStateRow row) async {
     final chosen = await showAppSelectionDialog<String>(
@@ -1082,7 +1080,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
       ],
       onRoute: _routes.add,
     );
-    if (chosen == null) return;
+    if (chosen == null || !mounted || !_data.isOnline) return;
     final choice = _rowOf(row.id)?.choice;
     if (choice == null || choice.options.every((o) => o.id != chosen)) return;
     choice.onChosen(chosen);
@@ -1103,15 +1101,18 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
             showCloseButton: true,
             child: ListenableBuilder(
               listenable: _version,
-              builder: (context, _) => _RowSlider(
-                // The row it opened with stays to be seen once it is gone.
-                row: _rowOf(id) ?? row,
-                enabled: _rowOf(id)?.slider?.onChanged != null,
-                color: _data.color,
-                sizeClass: _screenService.sizeClass,
-                onChanged: (value) =>
-                    _rowOf(id)?.slider?.onChanged?.call(value),
-              ),
+              builder: (context, _) {
+                final live = _rowOf(id);
+                final slider = live?.slider;
+
+                return _RowSlider(
+                  // What it last showed stays once the value is gone.
+                  row: live != null && slider != null ? live : row,
+                  onChanged: _data.isOnline ? slider?.onChanged : null,
+                  color: _data.color,
+                  sizeClass: _screenService.sizeClass,
+                );
+              },
             ),
           );
         },
@@ -1143,17 +1144,17 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
 class _RowSlider extends StatefulWidget {
   const _RowSlider({
     required this.row,
-    required this.enabled,
     required this.color,
     required this.sizeClass,
     required this.onChanged,
   });
 
   final DeviceStateRow row;
-  final bool enabled;
   final ThemeColors color;
   final ScreenSizeClass sizeClass;
-  final ValueChanged<double> onChanged;
+
+  /// Null while the value cannot be set.
+  final ValueChanged<double>? onChanged;
 
   @override
   State<_RowSlider> createState() => _RowSliderState();
@@ -1166,7 +1167,7 @@ class _RowSliderState extends State<_RowSlider> {
   void didUpdateWidget(covariant _RowSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
     // A slider that stops taking input drops its gesture without an end.
-    if (!widget.enabled) _drag = null;
+    if (widget.onChanged == null) _drag = null;
   }
 
   @override
@@ -1206,13 +1207,13 @@ class _RowSliderState extends State<_RowSlider> {
           state: row.state,
           semanticLabel: slider.label,
           semanticFormatter: textAt,
-          onChanged: widget.enabled
+          onChanged: widget.onChanged != null
               ? (share) => setState(() => _drag = share)
               : null,
-          onChangeEnd: widget.enabled
+          onChangeEnd: widget.onChanged != null
               ? (share) {
                   setState(() => _drag = null);
-                  widget.onChanged(slider.valueAt(share));
+                  widget.onChanged?.call(slider.valueAt(share));
                 }
               : null,
         ),
