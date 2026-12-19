@@ -1,8 +1,9 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 
 import { createExtensionLogger } from '../../../common/logger';
 import {
 	NotificationActionType,
+	NotificationBudget,
 	NotificationKind,
 	NotificationSeverity,
 } from '../../notifications/notifications.constants';
@@ -13,14 +14,28 @@ import { SecurityAlertModel } from '../models/security-status.model';
 import {
 	AlarmState,
 	ArmedState,
+	LIFE_SAFETY_ALERT_TYPES,
 	SECURITY_EVENTS_DEFAULT_LIMIT,
 	SECURITY_EVENTS_MAX_ROWS,
 	SECURITY_MODULE_NAME,
+	SECURITY_NOTIFICATION_RETRY_MS,
+	SEVERITY_RANK,
 	SecurityEventType,
 	Severity,
 } from '../security.constants';
 
 const MEASUREMENT_NAME = 'security_event';
+
+const NOTIFICATION_SEVERITIES: Record<Severity, NotificationSeverity> = {
+	[Severity.INFO]: NotificationSeverity.INFO,
+	[Severity.WARNING]: NotificationSeverity.WARNING,
+	[Severity.CRITICAL]: NotificationSeverity.CRITICAL,
+};
+
+interface PendingRaise {
+	/** The alert became more severe: its open notification is closed, so that a new one is sent out */
+	reopen: boolean;
+}
 
 interface EventsQuery {
 	limit?: number;
@@ -41,7 +56,7 @@ export interface SecurityEventRecord {
 }
 
 @Injectable()
-export class SecurityEventsService implements OnModuleInit {
+export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = createExtensionLogger(SECURITY_MODULE_NAME, 'SecurityEventsService');
 
 	private lastKnownAlertIds = new Map<string, SecurityAlertModel>();
@@ -54,6 +69,17 @@ export class SecurityEventsService implements OnModuleInit {
 	// dropped them the moment they were detected resolved, so without this they would never
 	// be revisited - retried independently on every later poll until it succeeds.
 	private pendingAlertResolutions = new Set<string>();
+
+	// Active alerts whose notification is still to be accepted, by alert id. `notify()` refuses a
+	// call when the rate limit is used up or the write fails, and the snapshot advances either way.
+	private readonly pendingRaises = new Map<string, PendingRaise>();
+	private retryTimer: NodeJS.Timeout | null = null;
+	private destroyed = false;
+
+	// The severity each active alert was last weighed at. Kept apart from the snapshot because a rise
+	// that only comes from losing sight of the armed state is not taken over, see weighKnownAlert().
+	private readonly weighedSeverities = new Map<string, Severity>();
+	private armedStateSeen = false;
 
 	constructor(
 		private readonly storageService: StorageService,
@@ -73,6 +99,15 @@ export class SecurityEventsService implements OnModuleInit {
 		});
 
 		this.logger.debug('Security events storage schema registered');
+	}
+
+	onModuleDestroy(): void {
+		this.destroyed = true;
+
+		if (this.retryTimer !== null) {
+			clearTimeout(this.retryTimer);
+			this.retryTimer = null;
+		}
 	}
 
 	async findRecent(query: EventsQuery = {}): Promise<SecurityEventRecord[]> {
@@ -139,14 +174,18 @@ export class SecurityEventsService implements OnModuleInit {
 		armedState: ArmedState | null,
 		alarmState: AlarmState | null,
 	): Promise<void> {
-		// Serialize concurrent calls to prevent duplicate event generation
+		await this.runExclusive(() => this.doRecordAlertTransitions(activeAlerts, armedState, alarmState));
+	}
+
+	/** Serializes the passes, so that concurrent calls cannot record or notify the same alert twice */
+	private async runExclusive(task: () => Promise<void>): Promise<void> {
 		const previous = this.transitionLock;
 		let resolve: () => void = () => {};
 		this.transitionLock = new Promise<void>((r) => (resolve = r));
 
 		try {
 			await previous;
-			await this.doRecordAlertTransitions(activeAlerts, armedState, alarmState);
+			await task();
 		} finally {
 			resolve();
 		}
@@ -157,6 +196,8 @@ export class SecurityEventsService implements OnModuleInit {
 		armedState: ArmedState | null,
 		alarmState: AlarmState | null,
 	): Promise<void> {
+		this.armedStateSeen ||= armedState !== null;
+
 		if (!this.initialized) {
 			this.seedSnapshot(activeAlerts, armedState, alarmState);
 
@@ -184,7 +225,10 @@ export class SecurityEventsService implements OnModuleInit {
 					}),
 				);
 
-				await this.notifyAlertRaised(alert);
+				this.pendingRaises.set(alert.id, { reopen: false });
+				this.weighedSeverities.set(alert.id, alert.severity);
+			} else {
+				this.weighKnownAlert(alert, armedState);
 			}
 		}
 
@@ -199,6 +243,9 @@ export class SecurityEventsService implements OnModuleInit {
 						sourceDeviceId: prev.sourceDeviceId ?? undefined,
 					}),
 				);
+
+				this.pendingRaises.delete(id);
+				this.weighedSeverities.delete(id);
 
 				await this.resolveAlertNotification(id);
 			}
@@ -227,6 +274,8 @@ export class SecurityEventsService implements OnModuleInit {
 		// even if persistence fails (event recording is best-effort).
 		this.updateSnapshot(activeAlerts, armedState, alarmState);
 
+		await this.submitPendingRaises();
+
 		if (points.length > 0) {
 			await this.writePoints(points);
 		}
@@ -249,24 +298,105 @@ export class SecurityEventsService implements OnModuleInit {
 	}
 
 	/**
-	 * Raises the notification a smoke, CO or other life-safety alert needs to reach the admin
-	 * outside the app - the bridge that carries it to Discord/Slack/webhook channels. Always
-	 * `critical` regardless of the alert's own `severity`: every security alert type here
-	 * (intrusion, smoke, CO, gas, water leak, tamper, fault, device offline) is something the
-	 * administrator must see. notify() never throws, so this needs no try/catch of its own.
+	 * Follows the severity of an alert that was active before. A rise is submitted as a new
+	 * notification: updating the open one would not reach the channels, which only send new ones, and
+	 * they may have held the first one back as not severe enough.
 	 */
-	private async notifyAlertRaised(alert: SecurityAlertModel): Promise<void> {
-		await this.notifications.notify({
-			source: SECURITY_MODULE_NAME,
-			kind: NotificationKind.ISSUE,
-			key: `alert:${alert.id}`,
-			severity: NotificationSeverity.CRITICAL,
-			title: `Security alert: ${alert.type}`,
-			// Per-type alerts name what was detected and where ("Person detected by Front door").
-			...(alert.message ? { message: alert.message } : {}),
-			actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
-			data: { alert_type: alert.type, source_device_id: alert.sourceDeviceId ?? null },
-		});
+	private weighKnownAlert(alert: SecurityAlertModel, armedState: ArmedState | null): void {
+		const previous = this.weighedSeverities.get(alert.id);
+
+		if (previous === undefined || SEVERITY_RANK[alert.severity] <= SEVERITY_RANK[previous]) {
+			this.weighedSeverities.set(alert.id, alert.severity);
+
+			return;
+		}
+
+		// Intrusions are only info while the alarm is known to be disarmed. When its state cannot be read for a
+		// moment they rise, although nothing happened. The rise counts once the state is known again.
+		if (armedState === null && this.armedStateSeen) {
+			return;
+		}
+
+		this.weighedSeverities.set(alert.id, alert.severity);
+
+		if (!this.pendingRaises.has(alert.id)) {
+			this.pendingRaises.set(alert.id, { reopen: true });
+		}
+	}
+
+	/**
+	 * Submits every raise that is still to be accepted, and tries again later for as long as one is
+	 * left and its alert is active.
+	 */
+	private async submitPendingRaises(): Promise<void> {
+		for (const [alertId, pending] of this.pendingRaises) {
+			const alert = this.lastKnownAlertIds.get(alertId);
+
+			if (alert === undefined) {
+				this.pendingRaises.delete(alertId);
+
+				continue;
+			}
+
+			if (pending.reopen) {
+				if (!(await this.resolveAlertNotification(alertId))) {
+					continue;
+				}
+
+				pending.reopen = false;
+			}
+
+			if (await this.notifyAlertRaised(alert)) {
+				this.pendingRaises.delete(alertId);
+			}
+		}
+
+		if (this.pendingRaises.size > 0) {
+			this.scheduleRetry();
+		}
+	}
+
+	private scheduleRetry(): void {
+		if (this.retryTimer !== null || this.destroyed) {
+			return;
+		}
+
+		this.retryTimer = setTimeout(() => {
+			this.retryTimer = null;
+
+			void this.runExclusive(() => this.submitPendingRaises());
+		}, SECURITY_NOTIFICATION_RETRY_MS);
+
+		this.retryTimer.unref();
+	}
+
+	/**
+	 * Raises the notification an alert needs to reach the admin outside the app - the bridge that
+	 * carries it to Discord/Slack/webhook channels. It has the severity of the alert, so the minimum
+	 * severity of a channel applies. Smoke, CO, gas and water have a rate budget of their own: a burst
+	 * of camera alerts must not use up theirs.
+	 *
+	 * notify() never throws, so this needs no try/catch of its own. Returns whether it was accepted.
+	 */
+	private async notifyAlertRaised(alert: SecurityAlertModel): Promise<boolean> {
+		const notification = await this.notifications.notify(
+			{
+				source: SECURITY_MODULE_NAME,
+				kind: NotificationKind.ISSUE,
+				key: `alert:${alert.id}`,
+				severity: NOTIFICATION_SEVERITIES[alert.severity],
+				title: `Security alert: ${alert.type}`,
+				// Per-type alerts name what was detected and where ("Person detected by Front door").
+				...(alert.message ? { message: alert.message } : {}),
+				actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
+				data: { alert_type: alert.type, source_device_id: alert.sourceDeviceId ?? null },
+			},
+			{
+				budget: LIFE_SAFETY_ALERT_TYPES.has(alert.type) ? NotificationBudget.LIFE_SAFETY : NotificationBudget.DEFAULT,
+			},
+		);
+
+		return notification !== null;
 	}
 
 	/**
@@ -277,15 +407,19 @@ export class SecurityEventsService implements OnModuleInit {
 	 * {@link pendingAlertResolutions} for {@link retryPendingAlertResolutions} to retry on the
 	 * next poll, rather than the issue staying open forever.
 	 */
-	private async resolveAlertNotification(alertId: string): Promise<void> {
+	private async resolveAlertNotification(alertId: string): Promise<boolean> {
 		try {
 			await this.notifications.resolve(SECURITY_MODULE_NAME, `alert:${alertId}`);
 
 			this.pendingAlertResolutions.delete(alertId);
+
+			return true;
 		} catch (error) {
 			this.pendingAlertResolutions.add(alertId);
 
 			this.logger.error(`Failed to resolve the notification for alert=${alertId}: ${error}`);
+
+			return false;
 		}
 	}
 
@@ -369,6 +503,11 @@ export class SecurityEventsService implements OnModuleInit {
 		alarmState: AlarmState | null,
 	): void {
 		this.updateSnapshot(activeAlerts, armedState, alarmState);
+
+		for (const alert of activeAlerts) {
+			this.weighedSeverities.set(alert.id, alert.severity);
+		}
+
 		this.initialized = true;
 	}
 

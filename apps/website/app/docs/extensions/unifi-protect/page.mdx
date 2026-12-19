@@ -180,9 +180,10 @@ severity from the table. Each type of detection is its own alert: a person and b
 listed, acknowledged and cleared separately. The message says what was detected and where, for example "Person detected by
 Front door".
 
-Every new alert also creates a notification, which can be sent to your configured notification channels. The notification
-is always marked **critical**, even for an **Info** alert such as a passing vehicle, so the minimum severity of a channel
-does not hold it back.
+Every new alert also creates a notification with the same severity. It is sent to the notification channels whose minimum
+severity it reaches. The default is **Warning**, so **Info** alerts, such as a passing vehicle or a person while the alarm is
+disarmed, appear only in the notification list of the Admin UI. Set a channel's minimum severity to **Info** to receive them
+too. If an alert becomes more severe while it is active, for example because you arm the alarm, a new notification is sent.
 
 The rules can be changed with a `detection-rules.yaml` file, for example to be told about animals. The default file and its
 format are in the

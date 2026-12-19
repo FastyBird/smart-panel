@@ -4,6 +4,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 
 import {
 	NotificationActionType,
+	NotificationBudget,
 	NotificationKind,
 	NotificationSeverity,
 } from '../../notifications/notifications.constants';
@@ -14,6 +15,7 @@ import {
 	AlarmState,
 	ArmedState,
 	SECURITY_MODULE_NAME,
+	SECURITY_NOTIFICATION_RETRY_MS,
 	SecurityAlertType,
 	SecurityEventType,
 	Severity,
@@ -41,7 +43,7 @@ describe('SecurityEventsService', () => {
 
 	beforeEach(async () => {
 		notifications = {
-			notify: jest.fn().mockResolvedValue(null),
+			notify: jest.fn().mockResolvedValue({ id: 'stored' }),
 			resolve: jest.fn().mockResolvedValue(true),
 		};
 
@@ -206,15 +208,18 @@ describe('SecurityEventsService', () => {
 			const alert = makeAlert({ id: 'sensor:dev1:smoke', type: SecurityAlertType.SMOKE, sourceDeviceId: 'dev1' });
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
-			expect(notifications.notify).toHaveBeenCalledWith({
-				source: SECURITY_MODULE_NAME,
-				kind: NotificationKind.ISSUE,
-				key: 'alert:sensor:dev1:smoke',
-				severity: NotificationSeverity.CRITICAL,
-				title: 'Security alert: smoke',
-				actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
-				data: { alert_type: SecurityAlertType.SMOKE, source_device_id: 'dev1' },
-			});
+			expect(notifications.notify).toHaveBeenCalledWith(
+				{
+					source: SECURITY_MODULE_NAME,
+					kind: NotificationKind.ISSUE,
+					key: 'alert:sensor:dev1:smoke',
+					severity: NotificationSeverity.CRITICAL,
+					title: 'Security alert: smoke',
+					actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
+					data: { alert_type: SecurityAlertType.SMOKE, source_device_id: 'dev1' },
+				},
+				{ budget: NotificationBudget.LIFE_SAFETY },
+			);
 		});
 
 		it('should carry the alert message into the notification when the alert has one', async () => {
@@ -235,6 +240,7 @@ describe('SecurityEventsService', () => {
 					title: 'Security alert: intrusion',
 					message: 'Person detected by Front door',
 				}),
+				expect.anything(),
 			);
 		});
 
@@ -265,6 +271,7 @@ describe('SecurityEventsService', () => {
 				expect.objectContaining({
 					data: { alert_type: SecurityAlertType.TAMPER, source_device_id: null },
 				}),
+				expect.anything(),
 			);
 		});
 
@@ -319,7 +326,170 @@ describe('SecurityEventsService', () => {
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
 			expect(notifications.resolve).toHaveBeenCalledTimes(1);
-			expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ key: 'alert:sensor:dev1:smoke' }));
+			expect(notifications.notify).toHaveBeenCalledWith(
+				expect.objectContaining({ key: 'alert:sensor:dev1:smoke' }),
+				expect.anything(),
+			);
+		});
+	});
+
+	describe('severity of the notification', () => {
+		const person = (severity: Severity): SecurityAlertModel =>
+			makeAlert({ id: 'sensor:cam:intrusion:person', type: SecurityAlertType.INTRUSION, severity });
+		const sent = (): unknown[] =>
+			(notifications.notify as jest.Mock<unknown, [{ severity: NotificationSeverity }]>).mock.calls.map(
+				([input]) => input.severity,
+			);
+
+		it.each([
+			[Severity.INFO, NotificationSeverity.INFO],
+			[Severity.WARNING, NotificationSeverity.WARNING],
+			[Severity.CRITICAL, NotificationSeverity.CRITICAL],
+		])('should send an alert of severity %s as %s', async (severity, expected) => {
+			await service.recordAlertTransitions([], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(severity)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([expected]);
+		});
+
+		it('should send a new notification when an active alert becomes more severe', async () => {
+			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+			expect(notifications.resolve).not.toHaveBeenCalled();
+
+			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			// Channels only send new rows, so the open one is closed first.
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+			expect(notifications.resolve.mock.invocationCallOrder[0]).toBeLessThan(
+				notifications.notify.mock.invocationCallOrder[1],
+			);
+			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.WARNING]);
+		});
+
+		it('should send one for an alert from before the start that becomes more severe', async () => {
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([NotificationSeverity.WARNING]);
+		});
+
+		it('should not send anything when an alert becomes less severe', async () => {
+			await service.recordAlertTransitions([], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(sent()).toEqual([NotificationSeverity.WARNING]);
+			expect(notifications.resolve).not.toHaveBeenCalled();
+		});
+
+		it('should not take an armed state it cannot read for a rise', async () => {
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.WARNING)], null, null);
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+			expect(sent()).toEqual([]);
+
+			await service.recordAlertTransitions([person(Severity.WARNING)], null, null);
+			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			expect(sent()).toEqual([NotificationSeverity.WARNING]);
+		});
+
+		it('should follow a rise in a home without an alarm', async () => {
+			await service.recordAlertTransitions([person(Severity.INFO)], null, null);
+			await service.recordAlertTransitions([person(Severity.CRITICAL)], null, null);
+
+			expect(sent()).toEqual([NotificationSeverity.CRITICAL]);
+		});
+	});
+
+	describe('notifications that are not accepted', () => {
+		const smoke = makeAlert({ id: 'sensor:dev1:smoke' });
+		const keys = (): unknown[] =>
+			(notifications.notify as jest.Mock<unknown, [{ key: string }]>).mock.calls.map(([input]) => input.key);
+
+		beforeEach(() => jest.useFakeTimers());
+		afterEach(() => jest.useRealTimers());
+
+		it.each([
+			[SecurityAlertType.SMOKE, NotificationBudget.LIFE_SAFETY],
+			[SecurityAlertType.CO, NotificationBudget.LIFE_SAFETY],
+			[SecurityAlertType.GAS, NotificationBudget.LIFE_SAFETY],
+			[SecurityAlertType.WATER_LEAK, NotificationBudget.LIFE_SAFETY],
+			[SecurityAlertType.INTRUSION, NotificationBudget.DEFAULT],
+			[SecurityAlertType.ENTRY_OPEN, NotificationBudget.DEFAULT],
+			[SecurityAlertType.TAMPER, NotificationBudget.DEFAULT],
+			[SecurityAlertType.FAULT, NotificationBudget.DEFAULT],
+			[SecurityAlertType.DEVICE_OFFLINE, NotificationBudget.DEFAULT],
+		])('should count %s against the %s budget', async (type, budget) => {
+			await service.recordAlertTransitions([], null, null);
+			await service.recordAlertTransitions([makeAlert({ type })], null, null);
+
+			expect(notifications.notify).toHaveBeenCalledWith(expect.anything(), { budget });
+		});
+
+		it('should submit a refused one again until it is accepted, without any change', async () => {
+			notifications.notify.mockResolvedValue(null);
+			await service.recordAlertTransitions([], null, null);
+			await service.recordAlertTransitions([smoke], null, null);
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+
+			await jest.advanceTimersByTimeAsync(SECURITY_NOTIFICATION_RETRY_MS);
+			expect(notifications.notify).toHaveBeenCalledTimes(2);
+
+			notifications.notify.mockResolvedValue({ id: 'stored' });
+			await jest.advanceTimersByTimeAsync(SECURITY_NOTIFICATION_RETRY_MS);
+			expect(notifications.notify).toHaveBeenCalledTimes(3);
+
+			await jest.advanceTimersByTimeAsync(10 * SECURITY_NOTIFICATION_RETRY_MS);
+			expect(notifications.notify).toHaveBeenCalledTimes(3);
+			// It is one alert, however often its notification is submitted.
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+		});
+
+		it('should give up when the alert is over', async () => {
+			notifications.notify.mockResolvedValue(null);
+			await service.recordAlertTransitions([], null, null);
+			await service.recordAlertTransitions([smoke], null, null);
+			await service.recordAlertTransitions([], null, null);
+
+			await jest.advanceTimersByTimeAsync(10 * SECURITY_NOTIFICATION_RETRY_MS);
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+		});
+
+		it('should not let a refused one hold back the others', async () => {
+			const person = makeAlert({ id: 'person', type: SecurityAlertType.INTRUSION });
+			notifications.notify.mockResolvedValueOnce(null);
+			await service.recordAlertTransitions([], null, null);
+			await service.recordAlertTransitions([person, smoke], null, null);
+			expect(keys()).toEqual(['alert:person', 'alert:sensor:dev1:smoke']);
+
+			await jest.advanceTimersByTimeAsync(SECURITY_NOTIFICATION_RETRY_MS);
+			expect(keys()).toEqual(['alert:person', 'alert:sensor:dev1:smoke', 'alert:person']);
+		});
+
+		it('should close the open notification of a more severe alert before sending the new one', async () => {
+			const person = (severity: Severity) => makeAlert({ type: SecurityAlertType.INTRUSION, severity });
+			await service.recordAlertTransitions([person(Severity.INFO)], null, null);
+			notifications.resolve.mockRejectedValueOnce(new Error('db is down'));
+			await service.recordAlertTransitions([person(Severity.CRITICAL)], null, null);
+			expect(notifications.notify).not.toHaveBeenCalled();
+
+			notifications.notify.mockResolvedValueOnce(null);
+			await jest.advanceTimersByTimeAsync(SECURITY_NOTIFICATION_RETRY_MS);
+			await jest.advanceTimersByTimeAsync(SECURITY_NOTIFICATION_RETRY_MS);
+			expect(notifications.resolve).toHaveBeenCalledTimes(2);
+			expect(notifications.notify).toHaveBeenCalledTimes(2);
+		});
+
+		it('should stop when the module is destroyed', async () => {
+			notifications.notify.mockResolvedValue(null);
+			await service.recordAlertTransitions([], null, null);
+			await service.recordAlertTransitions([smoke], null, null);
+			service.onModuleDestroy();
+
+			await jest.advanceTimersByTimeAsync(10 * SECURITY_NOTIFICATION_RETRY_MS);
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
 		});
 	});
 

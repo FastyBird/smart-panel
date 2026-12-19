@@ -205,7 +205,13 @@ or a request handler that must not go down because the notifications table did.
   write itself fails, for the same reason `notify()` never throws.
 - Per source, at most 60 `notify()` calls are accepted per rolling minute (upserts of an
   existing key count too); calls beyond that are dropped with one `warn` per source per
-  minute, not one per dropped call.
+  minute, not one per dropped call. A core module can count a call against a separate budget of
+  the same size with `notify(input, { budget: NotificationBudget.LIFE_SAFETY })`. The security
+  module does so for smoke, CO, gas and water leaks, so a burst of camera alerts cannot hold
+  them back. This option is not part of the input and not offered in the extension SDK.
+- A dropped call is not stored anywhere, and `notify()` returns `null` for it. An emitter whose
+  condition must not be missed has to submit it again, as the security module does every 10
+  seconds while the alert is active.
 
 See `notification-input.validator.ts` and `notifications.service.ts` for the exact rules if
 you need an edge case - both have full unit test coverage you can read alongside them,
