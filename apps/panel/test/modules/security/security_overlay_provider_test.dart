@@ -323,6 +323,30 @@ void main() {
       });
     });
 
+    test('asks cameras known to have none one at a time, and all of them', () {
+      fakeAsync((async) {
+        for (final id in ['yard', 'garage', 'door']) {
+          cameras.set(CameraModel(deviceId: id, hasPictures: false));
+        }
+        cameras.answers = false;
+        update([
+          fromCamera('yard'),
+          fromCamera('garage', minutesAgo: 1),
+          fromCamera('door', minutesAgo: 2),
+        ]);
+        expect(cameras.loaded, ['yard']);
+
+        async.elapse(const Duration(seconds: 4));
+        expect(cameras.loaded, ['yard', 'garage', 'door']);
+        expect(async.pendingTimers, hasLength(1));
+
+        cameras.answers = true;
+        async.elapse(const Duration(minutes: 5));
+        expect(cameras.loaded, hasLength(6));
+        expect(async.pendingTimers, isEmpty);
+      });
+    });
+
     test('repeats a failed lookup for as long as the card shows it', () {
       fakeAsync((async) {
         cameras.answers = false;

@@ -35,7 +35,9 @@ class LinuxBacklight {
 	/// Counts the saves, so that [on] does not drop one made while it was writing.
 	int _saves = 0;
 
-	Future<bool> off() async {
+	/// Turns it dark, unless [isWanted] says after the preparations that it is no
+	/// longer asked for: a wake may have passed them.
+	Future<bool> off({bool Function() isWanted = _always}) async {
 		try {
 			final backlightDir = Directory(directory);
 			if (!await backlightDir.exists()) return false;
@@ -62,6 +64,7 @@ class LinuxBacklight {
 			if (current > 0) _lastLit = current;
 			final brightness = _lastLit ?? current;
 
+			if (!isWanted()) return false;
 			_save(path, brightness);
 
 			if (!await _write(path, 0)) return false;
@@ -109,6 +112,8 @@ class LinuxBacklight {
 		_saves++;
 	}
 
+	static bool _always() => true;
+
 	static Future<bool> _sudoWrite(String path, int brightness) async {
 		final quotedPath = path.replaceAll("'", r"'\''");
 		final result = await Process.run(
@@ -131,7 +136,7 @@ class ScreenPowerService {
 	static const _channel = MethodChannel('com.fastybird.smartpanel/screen_power');
 	static const _tag = '[SCREEN POWER]';
 
-	/// How long a call waits for the one before it. One that hangs must not keep
+	/// How long a call may take before the next one starts. One that hangs must not keep
 	/// the screen dark.
 	static const _patience = Duration(seconds: 5);
 
@@ -144,8 +149,8 @@ class ScreenPowerService {
 	final Future<bool> Function()? _testOff;
 	final Future<bool> Function()? _testOn;
 
-	/// The call that the next one waits for; it never fails.
-	Future<bool> _last = Future.value(true);
+	/// Done once the next call may start; it never fails.
+	Future<void> _ready = Future.value();
 
 	bool _isScreenOff = false;
 
@@ -186,21 +191,30 @@ class ScreenPowerService {
 	/// One call after the other. Waking the screen while it is still being
 	/// turned off would restore nothing, and leave it dark.
 	Future<bool> _inOrder(Future<bool> Function() call) {
-		final previous = _last.timeout(_patience, onTimeout: () => false);
+		final result = Completer<bool>();
 
-		return _last = previous.then((_) async {
-			final number = ++_started;
-			final success = await call();
+		_ready = _ready.then((_) async {
+			final running = _run(call);
 
-			// The next call did not wait for this one, so either may have had the last
-			// word on the screen. What was asked for last is done once more.
-			if (_started != number) {
-				_isScreenOff = false;
-				unawaited(_wantsOff ? screenOff() : screenOn());
-			}
-
-			return success;
+			result.complete(running);
+			await running.timeout(_patience, onTimeout: () => false);
 		});
+
+		return result.future;
+	}
+
+	Future<bool> _run(Future<bool> Function() call) async {
+		final number = ++_started;
+		final success = await call();
+
+		// The next call did not wait for this one, so either may have had the last
+		// word on the screen. What was asked for last is done once more.
+		if (_started != number) {
+			_isScreenOff = false;
+			unawaited(_wantsOff ? screenOff() : screenOn());
+		}
+
+		return success;
 	}
 
 	Future<bool> _powerOff() async {
@@ -266,19 +280,19 @@ class ScreenPowerService {
 
 	Future<bool> _linuxScreenOff() async {
 		// Strategy 1: Backlight sysfs (Raspberry Pi official display, etc.)
-		if (await _backlight.off()) {
+		if (await _backlight.off(isWanted: () => _wantsOff)) {
 			_linuxMethod = _LinuxScreenOffMethod.backlight;
 			return true;
 		}
 
 		// Strategy 2: DPMS via xset (X11 sessions)
-		if (await _linuxDpmsOff()) {
+		if (_wantsOff && await _linuxDpmsOff()) {
 			_linuxMethod = _LinuxScreenOffMethod.dpms;
 			return true;
 		}
 
 		// Strategy 3: Framebuffer blanking (DRM/KMS without backlight sysfs)
-		if (await _linuxFbBlankOff()) {
+		if (_wantsOff && await _linuxFbBlankOff()) {
 			_linuxMethod = _LinuxScreenOffMethod.framebuffer;
 			return true;
 		}

@@ -42,7 +42,15 @@ class SecurityOverlayProvider {
 
 	/// The cameras behind the alerts of the card, with the camera channels they
 	/// had when their pictures were looked up.
-	final Map<String, ({Set<String> channels, CameraLookup lookup})> _lookups = {};
+	final Map<String, Set<String>> _channels = {};
+
+	/// Those of them that have not answered yet. The value changes when one has to
+	/// be asked again.
+	final Map<String, Object> _unanswered = {};
+
+	/// Asks them one after the other, however many there are.
+	final CameraLookup _lookup = CameraLookup();
+	bool _isAsking = false;
 
 	bool _isInitialized = false;
 
@@ -136,21 +144,46 @@ class SecurityOverlayProvider {
 	/// channels of one change. Gives up on all others.
 	void _lookUp(Iterable<DeviceView> cameras) {
 		final channels = {for (final c in cameras) c.id: cameraChannelsOf(c)};
+		var isNew = false;
 
-		_lookups.removeWhere((id, known) {
-			if (setEquals(known.channels, channels[id])) return false;
-			known.lookup.cancel();
-
-			return true;
-		});
+		_channels.removeWhere((id, known) => !setEquals(known, channels[id]));
+		_unanswered.removeWhere((id, _) => !_channels.containsKey(id));
 		for (final MapEntry(key: id, value: channels) in channels.entries) {
-			_lookups.putIfAbsent(
-				id,
-				() => (
-					channels: channels,
-					lookup: CameraLookup()..start(() => _cameras.fetchOne(id)),
-				),
-			);
+			if (_channels.containsKey(id)) continue;
+			_channels[id] = channels;
+			_unanswered[id] = Object();
+			isNew = true;
+		}
+
+		// A round that is under way notices the change itself
+		if (_isAsking) return;
+		if (_unanswered.isEmpty) {
+			_lookup.cancel();
+		} else if (isNew) {
+			_lookup.start(_askCameras);
+		}
+	}
+
+	/// Asks every camera that has not answered once; whether all have by then.
+	Future<bool> _askCameras() async {
+		final asked = <Object>{};
+
+		_isAsking = true;
+		try {
+			while (true) {
+				final next = _unanswered.entries
+						.where((e) => !asked.contains(e.value))
+						.firstOrNull;
+				if (next == null) return _unanswered.isEmpty;
+
+				final MapEntry(key: id, value: request) = next;
+				asked.add(request);
+				if (await _cameras.fetchOne(id) && _unanswered[id] == request) {
+					_unanswered.remove(id);
+				}
+			}
+		} finally {
+			_isAsking = false;
 		}
 	}
 

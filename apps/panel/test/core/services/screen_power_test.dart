@@ -11,7 +11,7 @@ void main() {
   late Completer<bool> on;
   late ScreenPowerService service;
 
-  setUp(() {
+  void create() {
     calls = [];
     off = Completer<bool>();
     on = Completer<bool>()..complete(true);
@@ -27,7 +27,15 @@ void main() {
         return on.future;
       },
     );
+  }
+
+  /// The futures are created on the fake clock too, or it would not run them.
+  void onFakeClock(void Function(FakeAsync async) body) => fakeAsync((async) {
+    create();
+    body(async);
   });
+
+  setUp(create);
 
   test('wakes the screen only once it is off', () async {
     final turnedOff = service.screenOff();
@@ -53,7 +61,7 @@ void main() {
   });
 
   test('does not wait for a call that hangs', () {
-    fakeAsync((async) {
+    onFakeClock((async) {
       unawaited(service.screenOff());
       unawaited(service.screenOn());
       async.elapse(const Duration(seconds: 5));
@@ -62,10 +70,7 @@ void main() {
   });
 
   test('wakes the screen again when a call that hung turns it off after all', () {
-    fakeAsync((async) {
-      // Created here, so that their callbacks run on the fake clock
-      off = Completer<bool>();
-      on = Completer<bool>()..complete(true);
+    onFakeClock((async) {
       unawaited(service.screenOff());
       unawaited(service.screenOn());
       async.elapse(const Duration(seconds: 5));
@@ -77,10 +82,7 @@ void main() {
   });
 
   test('leaves the screen off when that was asked for again in the meantime', () {
-    fakeAsync((async) {
-      // Created here, so that their callbacks run on the fake clock
-      off = Completer<bool>();
-      on = Completer<bool>()..complete(true);
+    onFakeClock((async) {
       unawaited(service.screenOff());
       unawaited(service.screenOn());
       async.elapse(const Duration(seconds: 5));
@@ -93,9 +95,8 @@ void main() {
   });
 
   test('turns the screen off again when a wake that hung wakes it after all', () {
-    fakeAsync((async) {
-      // Created here, so that their callbacks run on the fake clock
-      off = Completer<bool>()..complete(true);
+    onFakeClock((async) {
+      off.complete(true);
       on = Completer<bool>();
       unawaited(service.screenOff());
       unawaited(service.screenOn());
@@ -107,6 +108,24 @@ void main() {
       on.complete(true);
       async.flushMicrotasks();
       expect(calls, ['off', 'on', 'off', 'off']);
+      expect(service.isScreenOff, isTrue);
+    });
+  });
+
+  test('waits for each call from when it starts, not from when it is asked for', () {
+    onFakeClock((async) {
+      on = Completer<bool>();
+      unawaited(service.screenOff());
+      unawaited(service.screenOn());
+      unawaited(service.screenOff());
+      async.elapse(const Duration(seconds: 4));
+      off.complete(true);
+      async.elapse(const Duration(seconds: 4));
+      expect(calls, ['off', 'on']);
+
+      on.complete(true);
+      async.flushMicrotasks();
+      expect(calls, ['off', 'on', 'off']);
       expect(service.isScreenOff, isTrue);
     });
   });
@@ -162,6 +181,11 @@ void main() {
       expect(await wokenUp, isTrue);
       expect(writes.map((write) => write.$1), [0, 80]);
       expect(await backlight.on(), isFalse);
+    });
+
+    test('stays lit when it is no longer wanted dark by the time it is ready', () async {
+      expect(await backlight.off(isWanted: () => false), isFalse);
+      expect(writes, isEmpty);
     });
 
     test('restores the first brightness after turning it off twice', () async {
