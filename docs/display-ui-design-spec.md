@@ -335,7 +335,9 @@ are new. Confirm each row against the code before changing it, and keep the widg
 | Arm control and status ring | — | **New** (follow-up epic, §10). |
 | PIN keypad (alarm and protection) | — | **New** (follow-up epic). |
 | Countdown (exit and entry delay) | — | **New** (follow-up epic). |
-| Camera tile, grid and live frame | — | **New** (UniFi Protect epic). |
+| Camera snapshot | `CameraSnapshotView`; `CameraSnapshotFrame` draws its states | One picture that refreshes itself while it can be seen: loading, ready, with its age, "No image". Under 96 px wide the words go and the icons stay. Pills over it sit on the scrim. |
+| Camera tile and grid | `CameraTile`, `CameraGrid` | The 16:9 picture with what the camera detects now, or "Offline", and the name under it. |
+| Live camera frame | — | **New** (#1192). |
 | Call bar actions (mute, hang up) | — | **New** (follow-up epic). |
 | Lock badge, unlocked pill, read-only state | — | **New** (follow-up epic). |
 
@@ -352,7 +354,8 @@ The canvas page for each screen and the rules that are not obvious from the boar
 | **Room overview** | 2 · Room overview | Sky panel with clock and weather card; one **Room mode** control (domain cards show state, never a domain mode name); domain cards per §4; status strip (Regular, Expanded) or one line in the weather card (Compact). Holds at 208 px wide. Sparse and empty rooms keep the sky and show a state template. |
 | **Lights, Climate, Shading** | 3 · Domain views | Hero card plus role tiles. Every domain mode control names its domain ("Lights mode: Relax"). Grouped covers show members and a **Mixed** value. Auxiliary-only climate shows "No heating or cooling in this room". Comfort presets and a running override sit in the Climate view. |
 | **Navigation and overlays** | 4 · Navigation and overlays | Sheets, drawer, mode popup, loading skeleton, connection loss (banner → overlay → full screen), security alerts (2 rows Compact, 3 rows Regular and up, then "+N more"). One overlay layout for banner, card and full screen. |
-| **Security, Entry** | 5 · Security, Entry, cameras | Status ring with the arming state, entry points with Locked / Closed / Open / Offline, events. Arm control, keypad, cameras and the doorbell are follow-up work (§10). |
+| **Security, Entry** | 5 · Security, Entry, cameras | Status ring with the arming state, entry points with Locked / Closed / Open / Offline, cameras, alerts, events. Arm control, keypad and the doorbell ring are follow-up work (§10). |
+| **Cameras** | 5 · Security, Entry, cameras | Pictures are snapshots, so the word "Live" is not used. They refresh every 2 s on a device page and on the full screen and every 5 s in the grid, and only while they can be seen. A picture that is not refreshed stays; from 10 s it says how old it is, and after 5 min it gives way to "No image". The **Cameras** tab of Security comes after Entry points and shows only when there is a camera, or a doorbell with one; Alerts stays the tab shown first. The Entry overview's Cameras row opens that tab. On a camera or doorbell page the picture takes the place of the status ring, edge to edge, with buttons under it when there is more than one; a tap shows it whole on the full screen. A camera whose integration has no pictures keeps the status ring. Panel behaviour: [`cameras-architecture.md`](cameras-architecture.md), "Panel". |
 | **Thermostat** | 6 · Thermostat | One dial for plain, native and virtual thermostats; one or two thumbs; minus and plus at the foot. Override picker with five durations replaces typed minutes. Diagnostics move into a read-only "Details" layer in plain language. No comfort configuration editing on the panel. |
 | **Media, Sensors, Energy** | 7 · Media, Sensors, Energy | All Media body states and the "Media needs a live connection" block. "No devices" uses a **Check again** button, not pull to refresh. The Energy range picker sits inside the chart card (a header button on the square). |
 | **Square 240 × 240** | 8 · Square | Every screen at the smallest panel; the worst case for §4. |
@@ -495,7 +498,7 @@ separate epic built on this spec's components:
 | Exit delay | Countdown in the status ring, Cancel arming | An exit-delay state | Follow-up alarm keypad epic |
 | Entry delay and triggered | Full-screen keypad on every panel, Silence, camera link | Existing pending, triggered and siren | Follow-up alarm keypad epic |
 | Arming with open entry points | List of what is open, Arm anyway | A bypass on arming | Follow-up alarm keypad epic |
-| Cameras | Tile, grid, full-screen view, snapshots with age | The cameras module | UniFi Protect epic (#1189, #1192) |
+| Live camera video | Live picture in place of the snapshots, with "Live" and "HD" | A video player in the panel | UniFi Protect epic (#1192) |
 | Doorbell ring | Full-screen interrupt with Answer, Unlock, Dismiss; missed rings | Ring delivery to chosen panels | UniFi Protect epic (#1190) and a follow-up doorbell epic |
 | Two-way talk | Tap to talk, Mute, Hang up | Audio path; panels with microphone and speaker | Follow-up doorbell epic |
 | Screen protection | Lock badges, protected Settings and panel, unlocked session with auto-relock, read-only controls, guest mode | Per-display configuration in the admin | Follow-up epic |
@@ -513,10 +516,10 @@ from §5 and §7 and add them to the canvas when a designer is available:
 | Room overview | Loading and error; room mode outcomes (partial, failed, interrupted, conflict, unavailable); schedule and occupancy variants; the mode chooser on Compact; the Buddy button on this screen |
 | Domain views | Loading, error, not configured, rollback; role list sheet; Lights capabilities other than brightness and the on/off-only role; Climate cooler-only, system off and the room temperature notice; comfort preset change on Compact landscape |
 | Navigation and overlays | Ring over an entry-delay banner; system action overlays (restart, power off, reset in progress, done, failed); error toasts; inactivity handling |
-| Security, Entry, cameras | Speaker volume and visitor level in the call; doorbell device detail; "answered on another panel" and "no camera"; "camera hidden on this panel"; camera connection states; several alarm systems; unconfigured house modes; square list views for the Security tabs |
+| Security, Entry, cameras | Speaker volume and visitor level in the call; "answered on another panel" and "no camera"; "camera hidden on this panel"; camera connection states; several alarm systems; unconfigured house modes; square list views for the Security tabs |
 | Thermostat | Fan mode and speed for air conditioners; picker and details as a real sheet or drawer; copy for "refused" and "unknown" |
 | Media, Sensors, Energy | Remote; devices and source sheets; Sensors filter popup; Top consumers sheet; net import; standalone Energy; chart gridlines and value labels |
-| Device details | Colour temperature, hue, saturation and white sliders; sticky channel selector; cover types other than the roller shutter; tilt as a control; TV remote and source sheet; sensor events; air devices; camera, doorbell and alarm details; pump, robot vacuum, sprinkler, switcher, valve, water heater; pending and never confirmed per device |
+| Device details | Colour temperature, hue, saturation and white sliders; sticky channel selector; cover types other than the roller shutter; tilt as a control; TV remote and source sheet; sensor events; air devices; alarm details; pump, robot vacuum, sprinkler, switcher, valve, water heater; pending and never confirmed per device |
 | Master and dashboards | Master loading, error and no scenes; scenes on the square Master; icon tap versus body tap on device tiles; the device-detail page type; grid derived from a target tile size |
 | Settings and weather | Speaker-only and microphone-only Audio; microphone unavailable; accent "following the room"; restart and power-off confirmations; About loading and error; Weather with no locations; weather detail loading, not configured and no data |
 | Screen protection | Lock badge on tiles and in "All pages"; hidden device details; read-only on device detail screens |

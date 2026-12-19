@@ -444,11 +444,11 @@ Adopt UniFi Protect cameras, doorbells, UP-Sense sensors and floodlights through
 | 1   | Camera streaming core: cameras module, go2rtc relay, installer (UP-2 … UP-4)         | backend, installer      | :white_check_mark: Done |
 | 2   | Plugin backend: client, discovery, adoption, sync, control, streams (UP-5 … UP-10)   | backend                 | :white_check_mark: Done |
 | 3   | Admin live view and plugin wizard (UP-11, UP-12)                                     | admin                   | :white_check_mark: Done |
-| 4   | Panel snapshots and doorbell overlay (UP-13, UP-14); post-MVP live video (UP-15): UP-13 (#1189) in progress   | panel, installer        | :construction: In Progress |
+| 4   | Panel snapshots and doorbell overlay (UP-13, UP-14); post-MVP live video (UP-15): UP-13 (#1189) done, UP-14 (#1190) in progress   | panel, installer        | :construction: In Progress |
 | 5   | Per-type security rules, person detection as occupancy, optional alarm manager and full-access mode (UP-16 … UP-18, UP-21): UP-16 and UP-21 done, the optional UP-17 and UP-18 open | backend | :construction: In Progress |
 | 6   | Docs and hardware acceptance (UP-19, UP-20): UP-19 done, UP-20 (#1197) open                                        | website, docs           | :construction: In Progress |
 
-**Next up:** UP-13 (panel snapshots, #1189), then UP-14 (doorbell overlay and alert camera, #1190) and the hardware acceptance UP-20 (#1197), which also covers the open hardware items of UP-0 (#1176). User guide: `apps/website/app/docs/extensions/unifi-protect/page.mdx`; developer reference: `docs/cameras-architecture.md`.
+**Next up:** UP-14 (doorbell overlay and alert camera, #1190), then the hardware acceptance UP-20 (#1197), which also covers the open hardware items of UP-0 (#1176). User guide: `apps/website/app/docs/extensions/unifi-protect/page.mdx`; developer reference: `docs/cameras-architecture.md`.
 
 ---
 

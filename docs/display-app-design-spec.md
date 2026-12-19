@@ -805,17 +805,17 @@ A page whose entire body is one device's detail screen (§12).
 
 Opened via the route `/device/{id}`, from device-preview tiles, from domain sheets, and from the security entry-point grid.
 
-**Three tiers.** 30 of the 32 device categories are registered in the detail registry and bring their **own** `Scaffold` + `PageHeader`; only unregistered categories fall through to the shared top bar. The important nuance for a designer is that "registered" does **not** mean "designed" — 12 of those 30 are registered placeholders.
+**Three tiers.** 30 of the 32 device categories are registered in the detail registry and bring their **own** `Scaffold` + `PageHeader`; only unregistered categories fall through to the shared top bar. The important nuance for a designer is that "registered" does **not** mean "designed" — 10 of those 30 are registered placeholders.
 
 | Tier | Shell | Categories | Body |
 |---|---|---|---|
-| **1 — Rich** (18) | Own `Scaffold` + `PageHeader` + portrait/landscape layouts | lighting, window covering, sensor, thermostat, air conditioner, air humidifier, air dehumidifier, air purifier, fan, heating unit, television, speaker, AV receiver, projector, set-top box, streaming service, game console, media | Full purpose-built controls |
-| **2 — Registered placeholder** (12) | **Same** own `Scaffold` + `PageHeader` (back button + device icon + name, optional trailing) | alarm, camera, door, doorbell, lock, outlet, pump, robot vacuum, sprinkler, switcher, valve, water heater | A centred **"detail preparing"** state: warning-tinted alert icon 64, title, description. **No controls at all.** |
+| **1 — Rich** (20) | Own `Scaffold` + `PageHeader` + portrait/landscape layouts | lighting, window covering, sensor, thermostat, air conditioner, air humidifier, air dehumidifier, air purifier, fan, heating unit, television, speaker, AV receiver, projector, set-top box, streaming service, game console, media, camera, doorbell | Full purpose-built controls |
+| **2 — Registered placeholder** (10) | **Same** own `Scaffold` + `PageHeader` (back button + device icon + name, optional trailing) | alarm, door, lock, outlet, pump, robot vacuum, sprinkler, switcher, valve, water heater | A centred **"detail preparing"** state: warning-tinted alert icon 64, title, description. **No controls at all.** |
 | **3 — Generic fallback** | Shared **`AppTopBar`** (device name + category icon, an **Offline** warning chip when disconnected, and a close ✕) | Anything *not* registered — `generic`, `terminal`, unknown | `GenericDeviceDetail` body |
 
 The header of tiers 1 and 2 is configurable per call site (`DeviceDetailConfig`): the header can be suppressed entirely, the back button hidden, and the title/icon/trailing overridden — this is how a device detail gets embedded inside a dashboard "device detail" page rather than pushed as its own route.
 
-> **Design opportunity:** tier 2 is 12 categories — including everything security-adjacent (alarm, lock, door, doorbell, camera) — currently showing a dead-end placeholder. These are prime candidates for the new design, and they already have the correct shell, so a design drops straight in.
+> **Design opportunity:** tier 2 is 10 categories — including alarm, lock and door — currently showing a dead-end placeholder. These are prime candidates for the new design, and they already have the correct shell, so a design drops straight in.
 
 Shared building blocks:
 
@@ -1297,7 +1297,7 @@ Deck stays on screen; after 2 s a warning banner appears; after 10 s a modal ove
 **Known weak spots — a redesign is explicitly welcome here**
 
 - The **signage info panel** is a shell, and it does not yet suppress the deck chrome or the idle overlay (§8.4).
-- **12 device-detail screens are registered placeholders** showing only a "detail preparing" message — alarm, camera, door, doorbell, lock, outlet, pump, robot vacuum, sprinkler, switcher, valve, water heater (§12, tier 2). The shell is already correct, so designs drop straight in.
+- **10 device-detail screens are registered placeholders** showing only a "detail preparing" message — alarm, door, lock, outlet, pump, robot vacuum, sprinkler, switcher, valve, water heater (§12, tier 2). The shell is already correct, so designs drop straight in.
 - The **lock screen** is a plain black rectangle; there is no PIN keypad implemented in the display app today despite the concept appearing in older docs.
 - **All nine time surfaces are 24-hour, and the timezone setting is unwired**; both settings are surfaced in Settings › Language but consumed by nothing (§20).
 - **The sky panel ignores the temperature-unit override**, rendering a bare `°` while the weather tiles and detail page convert correctly (§8.1).

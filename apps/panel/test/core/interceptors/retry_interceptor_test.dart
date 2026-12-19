@@ -117,6 +117,30 @@ void main() {
         verifyNever(() => mockDio.fetch(any()));
       });
 
+      test('should pass every error of a request that asks for no retry on at once', () {
+        final requestOptions = createRequestOptions(
+          extra: {RetryInterceptor.noRetryKey: true},
+        );
+        final errors = [
+          DioException(
+            type: DioExceptionType.badResponse,
+            requestOptions: requestOptions,
+            response: Response(requestOptions: requestOptions, statusCode: 503),
+          ),
+          DioException(
+            type: DioExceptionType.connectionError,
+            requestOptions: requestOptions,
+          ),
+        ];
+
+        for (final error in errors) {
+          interceptor.onError(error, mockHandler);
+
+          verify(() => mockHandler.next(error)).called(1);
+        }
+        verifyNever(() => mockDio.fetch(any()));
+      });
+
       test('should retry on connection timeout', () async {
         final requestOptions = createRequestOptions();
         final error = DioException(

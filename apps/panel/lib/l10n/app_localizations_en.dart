@@ -3791,13 +3791,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get virtual_measurement_members => 'Aggregate members';
+  String get virtual_measurement_members => 'Sources';
 
   @override
-  String get virtual_measurement_conversion => 'Converter input';
-
-  @override
-  String get virtual_measurement_retry => 'Retry diagnostics';
+  String get virtual_measurement_conversion => 'Source';
 
   @override
   String get virtual_measurement_state_good => 'Good';
@@ -3926,18 +3923,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unknown members prevent a result';
 
   @override
-  String virtual_measurement_grid(String step, String unit) {
-    return 'Output step: $step $unit (nearest, ties toward +∞)';
-  }
-
-  @override
   String virtual_measurement_weight(String weight) {
-    return 'Relative weight: $weight';
-  }
-
-  @override
-  String virtual_measurement_age(String age) {
-    return 'Sample age: $age s';
+    return 'Weight $weight';
   }
 
   @override
@@ -3951,10 +3938,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get groupReload => 'Reload / reconnect';
-
-  @override
-  String get groupRepair =>
-      'Configuration or capabilities changed. Reload and repair membership in Admin.';
 
   @override
   String get groupUncertain =>
@@ -3985,21 +3968,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get groupStop => 'Stop';
 
   @override
-  String get groupSelectValue => 'Select native value';
-
-  @override
-  String get groupApply => 'Apply';
-
-  @override
-  String get groupApplyTogether => 'Apply together';
-
-  @override
-  String get groupConfigured => 'Configured metadata';
-
-  @override
-  String get groupMissing => 'Missing member; repair in Admin';
-
-  @override
   String get groupReadinessUnavailable => 'Command readiness unavailable';
 
   @override
@@ -4007,18 +3975,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'OPEN/CLOSE confirms motion begun or an already reached endpoint, not full travel. STOP requires qualified stopped feedback.';
 
   @override
-  String groupContributors(int count, int total) {
-    return '$count/$total contributing members';
-  }
-
-  @override
   String groupCommandOutcome(String status) {
     return 'Group command: $status';
-  }
-
-  @override
-  String groupStep(String value) {
-    return 'Step $value';
   }
 
   @override
@@ -4067,28 +4025,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get groupFieldStatus => 'Status';
 
   @override
-  String get groupFieldObstruction => 'Obstruction';
-
-  @override
   String get groupFieldInUse => 'In use';
 
   @override
   String get groupFieldBrightness => 'Brightness';
-
-  @override
-  String get groupFieldColorTemperature => 'Color temperature';
-
-  @override
-  String get groupFieldColorRed => 'Red';
-
-  @override
-  String get groupFieldColorGreen => 'Green';
-
-  @override
-  String get groupFieldColorBlue => 'Blue';
-
-  @override
-  String get groupFieldHue => 'Hue';
 
   @override
   String get groupFieldSaturation => 'Saturation';
@@ -4186,14 +4126,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dewPointTitle => 'Dew point';
 
   @override
-  String get dewPointDryBulb => 'Dry-bulb temperature (°C)';
-
-  @override
-  String get dewPointHumidity => 'Relative humidity (%)';
-
-  @override
   String get dewPointBoundary =>
-      'Dew point is a distinct quantity. Both fresh inputs are required; it is not ambient or floor temperature.';
+      'Both readings are needed. This is not the room\'s or the floor\'s temperature.';
 
   @override
   String get space_schedule_title => 'Schedule';
@@ -5789,6 +5723,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get camera_state_starting => 'Starting';
 
   @override
+  String get camera_no_image => 'No image';
+
+  @override
+  String get camera_under_a_minute_ago => 'under 1 min ago';
+
+  @override
+  String get camera_detection_person => 'Person';
+
+  @override
+  String get camera_detection_vehicle => 'Vehicle';
+
+  @override
+  String get camera_detection_animal => 'Animal';
+
+  @override
+  String get camera_detection_package => 'Package';
+
+  @override
+  String get camera_detection_license_plate => 'License plate';
+
+  @override
+  String get camera_detection_face => 'Face';
+
+  @override
+  String get camera_detection_object => 'Object';
+
+  @override
+  String get camera_full_screen => 'Full screen';
+
+  @override
   String get sensor_label_flow => 'Flow';
 
   @override
@@ -5808,4 +5772,134 @@ class AppLocalizationsEn extends AppLocalizations {
   String input_age_days(int count) {
     return '$count d';
   }
+
+  @override
+  String get group_refresh => 'Refresh';
+
+  @override
+  String get group_members => 'Members';
+
+  @override
+  String get group_options => 'Options';
+
+  @override
+  String group_count(int count) {
+    return 'Group of $count';
+  }
+
+  @override
+  String group_line_on(int count) {
+    return 'Group of $count · on';
+  }
+
+  @override
+  String group_line_off(int count) {
+    return 'Group of $count · off';
+  }
+
+  @override
+  String group_line_some_on(int count, int total) {
+    return 'Group · $count of $total on';
+  }
+
+  @override
+  String group_line_reporting(int count, int total) {
+    return 'Group · $count of $total reporting';
+  }
+
+  @override
+  String group_value_for_all(String value) {
+    return '$value for all';
+  }
+
+  @override
+  String get group_average => 'Average of the lights that are on';
+
+  @override
+  String get group_turn_on => 'Turn on';
+
+  @override
+  String get group_turn_off => 'Turn off';
+
+  @override
+  String group_lights_no_answer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lights did not answer',
+      one: '1 light did not answer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String group_devices_no_answer(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count devices did not answer',
+      one: '1 device did not answer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String group_not_completed(int count, int total) {
+    return '$count of $total did not complete';
+  }
+
+  @override
+  String get group_moving => 'Moving';
+
+  @override
+  String get group_member_removed => 'Removed device';
+
+  @override
+  String get group_member_unknown => 'Unknown device';
+
+  @override
+  String get group_reason_missing => 'Device no longer exists';
+
+  @override
+  String get group_reason_power_unknown => 'Does not say whether it is on';
+
+  @override
+  String get group_reason_no_report => 'No recent report';
+
+  @override
+  String get group_reason_incompatible => 'Does not fit the group';
+
+  @override
+  String get group_reason_not_calibrated => 'Not calibrated';
+
+  @override
+  String get group_reason_repair => 'Needs repair in the admin';
+
+  @override
+  String get group_commands_some_off => 'Some commands are not available';
+
+  @override
+  String get group_commands_off => 'Commands are not available';
+
+  @override
+  String get group_changed_note =>
+      'The group was changed. Refresh to see it as it is now.';
+
+  @override
+  String get group_load_failed => 'The group could not be loaded';
+
+  @override
+  String get group_yes => 'Yes';
+
+  @override
+  String get group_no => 'No';
+
+  @override
+  String get virtual_measurement_quality_label => 'Quality';
+
+  @override
+  String get virtual_measurement_result => 'Result';
+
+  @override
+  String get virtual_measurement_rounded => 'Rounded to';
 }

@@ -65,6 +65,11 @@ class RetryInterceptor extends Interceptor {
   /// passed on at once, whatever its status.
   static const String finalCodesKey = 'retryFinalCodes';
 
+  /// Key in [RequestOptions.extra]; true for a request that is never sent
+  /// again: every error is passed on at once. For a caller that asks again
+  /// on its own terms.
+  static const String noRetryKey = 'noRetry';
+
   final Dio _dio;
   final RetryConfig _config;
 
@@ -197,6 +202,10 @@ class RetryInterceptor extends Interceptor {
   bool _shouldRetry(DioException err) {
     // Don't retry cancelled requests
     if (err.type == DioExceptionType.cancel) {
+      return false;
+    }
+
+    if (err.requestOptions.extra[noRetryKey] == true) {
       return false;
     }
 

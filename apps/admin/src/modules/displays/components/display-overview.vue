@@ -100,6 +100,7 @@ const sections = computed<Section[]>((): Section[] => {
 				{ label: t('displaysModule.detail.settings.screenLockDuration'), value: screenLockDuration(display.screenLockDuration) },
 				{ label: t('displaysModule.detail.settings.screenSaver'), value: onOff(display.screenSaver) },
 				{ label: t('displaysModule.detail.settings.screenPowerOff'), value: onOff(display.screenPowerOff) },
+				{ label: t('displaysModule.detail.settings.doorbellOverlay'), value: onOff(display.doorbellOverlay) },
 			],
 		},
 	];

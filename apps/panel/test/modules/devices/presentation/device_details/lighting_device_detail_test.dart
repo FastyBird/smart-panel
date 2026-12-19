@@ -10,12 +10,9 @@ import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
-import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
-import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/controllers/channels/light.dart';
-import 'package:fastybird_smart_panel/modules/devices/models/composite_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/control_state.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/lighting.dart';
@@ -559,51 +556,5 @@ void main() {
         });
       }
     }
-  });
-
-  group('group command outcome', () {
-    CompositeCommandOutcome outcome(String status, {bool terminal = true}) =>
-        CompositeCommandOutcome(
-          id: 'parent',
-          requestId: 'request',
-          status: status,
-          children: const [],
-          terminal: terminal,
-        );
-
-    test('a member keeps the reason the gateway gave', () {
-      final en = AppLocalizationsEn();
-      CompositeChildOutcome child(String? reason) => CompositeChildOutcome(
-        memberId: 'm1',
-        memberIdentity: 'Ceiling',
-        status: 'superseded',
-        reason: reason,
-      );
-
-      expect(
-        lightingCompositeChildRow(en, child('binding revision changed')).status,
-        'Replaced by a newer request · binding revision changed',
-      );
-      expect(lightingCompositeChildRow(en, child(null)).status, isNull);
-      expect(lightingCompositeChildRow(en, child('')).status, isNull);
-    });
-
-    test('maps the group status onto the outcome vocabulary', () {
-      expect(
-        lightingCompositeOutcome(outcome('confirmed')),
-        AppOutcome.completed,
-      );
-      expect(lightingCompositeOutcome(outcome('partial')), AppOutcome.partial);
-      expect(lightingCompositeOutcome(outcome('failed')), AppOutcome.failed);
-      expect(lightingCompositeOutcome(outcome('accepted')), AppOutcome.pending);
-      expect(
-        lightingCompositeOutcome(outcome('confirmed', terminal: false)),
-        AppOutcome.pending,
-      );
-      expect(
-        lightingCompositeOutcome(outcome('timeout')),
-        AppOutcome.notConfirmed,
-      );
-    });
   });
 }

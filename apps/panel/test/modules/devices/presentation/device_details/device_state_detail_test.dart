@@ -12,6 +12,12 @@ import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/cameras/models/camera.dart';
+import 'package:fastybird_smart_panel/modules/cameras/presentation/camera_full_screen_page.dart';
+import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_snapshot_view.dart';
+import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/camera_lookup.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
@@ -33,6 +39,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
 
+import '../../../cameras/camera_fixtures.dart';
 import 'device_state_fixtures.dart';
 
 class _MockDevicesService extends Mock implements DevicesService {}
@@ -69,6 +76,8 @@ void main() {
   late DeviceControlStateService controlState;
   late _Display display;
   late Set<VoidCallback> listeners;
+  late FakeCameras cameras;
+  late FakeSnapshots snapshots;
   DeviceView? current;
 
   /// What was sent: the property and the value.
@@ -82,6 +91,8 @@ void main() {
     controlState = DeviceControlStateService();
     display = _Display();
     listeners = {};
+    cameras = FakeCameras();
+    snapshots = FakeSnapshots();
     sent = [];
     answer = null;
     when(() => devices.addListener(any())).thenAnswer((i) {
@@ -104,6 +115,8 @@ void main() {
       ..registerSingleton<DeviceControlStateService>(controlState)
       ..registerSingleton<EventBus>(EventBus())
       ..registerSingleton<DisplayRepository>(display)
+      ..registerSingleton<CamerasRepository>(cameras)
+      ..registerSingleton<CameraSnapshotService>(snapshots)
       ..registerSingleton<ConfigModuleService>(_Config());
   });
 
@@ -432,6 +445,7 @@ void main() {
     });
 
     testWidgets('a camera that does not work warns', (tester) async {
+      cameras.set(const CameraModel(deviceId: deviceId, hasPictures: false));
       DeviceView camera(String? status) => device(Kind.camera, [
         channel('camera', Ch.camera, [P(Prop.status, status)]),
         channel('microphone', Ch.microphone, const [P(Prop.active, true)]),
@@ -467,6 +481,343 @@ void main() {
       expect(inHero('Idle'), findsOneWidget);
       expect(inHero('Last ring'), findsNothing);
     });
+  });
+
+  // --------------------------------------------------------------------------
+  // CAMERA PICTURES
+  // --------------------------------------------------------------------------
+
+  group('camera pictures', () {
+    const one = CameraModel(
+      deviceId: deviceId,
+      hasPictures: true,
+      pictures: [CameraPicture(channelId: 'camera')],
+    );
+    const two = CameraModel(
+      deviceId: deviceId,
+      hasPictures: true,
+      pictures: [
+        CameraPicture(channelId: 'camera'),
+        CameraPicture(profileId: 'package', channelId: 'porch'),
+      ],
+    );
+    final picture = find.byType(CameraSnapshotView);
+    final statusRing = find.byType(SecurityStatusRing);
+
+    DeviceView camera({
+      String? status = 'available',
+      bool person = false,
+      bool vehicle = false,
+      bool online = true,
+    }) => device(Kind.camera, online: online, [
+      channel('camera', Ch.camera, [P(Prop.status, status)]),
+      channel('person', Ch.objectDetection, [
+        P(Prop.detected, person),
+        const P(Prop.objectType, 'person'),
+      ]),
+      channel('vehicle', Ch.objectDetection, [
+        P(Prop.detected, vehicle),
+        const P(Prop.objectType, 'vehicle'),
+      ]),
+      channel('light', Ch.light, const [P(Prop.valueOn, true)]),
+      channel('microphone', Ch.microphone, const [P(Prop.active, false)]),
+    ]);
+
+    DeviceView doorbell({String? event = 'single_press', bool camera = true}) =>
+        device(Kind.doorbell, name: 'Front door', [
+          channel('bell', Ch.doorbell, [
+            P(Prop.event, event, at: ago(const Duration(minutes: 12))),
+          ]),
+          if (camera) ...[
+            channel('camera', Ch.camera, const [
+              P(Prop.status, 'available'),
+            ], name: 'Visitors'),
+            channel('porch', Ch.camera, const [
+              P(Prop.status, 'available'),
+            ], name: 'Parcels'),
+          ],
+        ]);
+
+    Future<void> close(WidgetTester tester) =>
+        tester.pumpWidget(const SizedBox.shrink());
+
+    testWidgets('a camera shows its picture, its status and what it detects', (
+      tester,
+    ) async {
+      cameras.set(one);
+      await pump(tester, camera(person: true, vehicle: true));
+      await decode(tester);
+      expect(
+        find.descendant(of: key('hero'), matching: picture),
+        findsOneWidget,
+      );
+      expect(statusRing, findsNothing);
+      expect(snapshots.requests.first.highQuality, isFalse);
+      expect(snapshots.requests.first.profileId, isNull);
+      expect(line(tester), 'Available');
+      expect(inHero('Person'), findsOneWidget);
+      expect(inHero('Vehicle'), findsOneWidget);
+      expect(valueOf(tester, 'light'), 'On');
+      expect(valueOf(tester, 'microphone'), 'Off');
+      expect(key('picture-0'), findsNothing);
+
+      await report(tester, camera(status: 'in_use', vehicle: true));
+      expect(line(tester), 'In use');
+      expect(inHero('Person'), findsNothing);
+      expect(inHero('Vehicle'), findsOneWidget);
+
+      await report(tester, camera(status: 'offline'));
+      expect(line(tester), 'Offline');
+      expect(inHero('Vehicle'), findsNothing);
+      await close(tester);
+    });
+
+    testWidgets('the card keeps its edges: no inset around the picture', (
+      tester,
+    ) async {
+      cameras.set(one);
+      await pump(tester, camera());
+      final card = tester.getRect(key('hero'));
+      final inside = tester.getRect(picture);
+      expect(inside.left - card.left, lessThanOrEqualTo(1));
+      expect(card.right - inside.right, lessThanOrEqualTo(1));
+      expect(inside.top - card.top, lessThanOrEqualTo(1));
+      expect(card.bottom - inside.bottom, lessThanOrEqualTo(1));
+      await close(tester);
+    });
+
+    testWidgets('a camera without pictures keeps its ring and is not asked', (
+      tester,
+    ) async {
+      cameras.set(const CameraModel(deviceId: deviceId, hasPictures: false));
+      await pump(tester, camera());
+      await tester.pump(const Duration(seconds: 31));
+      expect(statusRing, findsOneWidget);
+      expect(picture, findsNothing);
+      expect(snapshots.requests, isEmpty);
+    });
+
+    testWidgets('a camera not known yet loads, and is looked up once', (
+      tester,
+    ) async {
+      snapshots.result = null;
+      await pump(tester, camera());
+      expect(picture, findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Device, Loading')), findsOneWidget);
+      await report(tester, camera(person: true));
+      expect(cameras.loaded, [deviceId]);
+
+      // It turns out to have none.
+      cameras.set(const CameraModel(deviceId: deviceId, hasPictures: false));
+      await tester.pump();
+      expect(picture, findsNothing);
+      expect(statusRing, findsOneWidget);
+      expect(snapshots.requests.single.token?.isCancelled, isTrue);
+    });
+
+    testWidgets('a camera that drops out and returns goes on by itself', (
+      tester,
+    ) async {
+      cameras.set(one);
+      await pump(tester, camera());
+      await report(tester, camera(online: false));
+      final asked = snapshots.requests.length;
+      await tester.pump(const Duration(seconds: 31));
+      expect(snapshots.requests, hasLength(asked));
+      expect(picture, findsOneWidget);
+
+      await report(tester, camera());
+      await tester.pump(const Duration(seconds: 2));
+      expect(snapshots.requests.length, greaterThan(asked));
+      await close(tester);
+    });
+
+    testWidgets('a doorbell with two pictures lets one choose', (tester) async {
+      cameras.set(two);
+      await pump(tester, doorbell());
+      expect(find.text('Visitors'), findsOneWidget);
+      expect(find.text('Parcels'), findsOneWidget);
+      expect(snapshots.requests.single.profileId, isNull);
+
+      await tap(tester, key('picture-1'));
+      expect(snapshots.requests.last.profileId, 'package');
+      final first = tester
+          .widget<HeroButtonRow>(find.byType(HeroButtonRow))
+          .buttons;
+      expect(first.map((b) => b.selected), [false, true]);
+
+      // The list changes under it: the first picture is left.
+      cameras.set(one);
+      await tester.pump();
+      expect(key('picture-0'), findsNothing);
+      expect(snapshots.requests.last.profileId, isNull);
+      await close(tester);
+    });
+
+    testWidgets('a doorbell with a picture says when it last rang', (
+      tester,
+    ) async {
+      cameras.set(one);
+      await pump(tester, doorbell());
+      expect(inHero('Last ring · 12 min ago'), findsOneWidget);
+      expect(line(tester), 'Pressed');
+
+      await report(tester, doorbell(event: null));
+      expect(inHero('Last ring · 12 min ago'), findsNothing);
+      expect(line(tester), 'Idle');
+      await close(tester);
+    });
+
+    testWidgets('a doorbell without a camera stays as it is', (tester) async {
+      await pump(tester, doorbell(camera: false));
+      expect(picture, findsNothing);
+      expect(statusRing, findsOneWidget);
+      expect(inHero('Pressed'), findsOneWidget);
+      expect(line(tester), '12 min ago');
+      expect(cameras.loaded, isEmpty);
+      expect(snapshots.requests, isEmpty);
+      await close(tester);
+    });
+
+    testWidgets('a doorbell that gains a camera while open loads it', (
+      tester,
+    ) async {
+      await pump(tester, doorbell(camera: false));
+      expect(cameras.loaded, isEmpty);
+
+      await report(tester, doorbell());
+      expect(cameras.loaded, [deviceId]);
+      expect(picture, findsOneWidget);
+
+      // A value that changes is no reason to load again; a camera is.
+      await report(tester, doorbell(event: null));
+      expect(cameras.loaded, [deviceId]);
+      await report(tester, doorbell(camera: false));
+      await report(tester, doorbell());
+      expect(cameras.loaded, [deviceId, deviceId]);
+      await close(tester);
+    });
+
+    testWidgets('a lookup that fails is repeated while the page is open', (
+      tester,
+    ) async {
+      cameras.answers = false;
+      await pump(tester, doorbell());
+      expect(cameras.loaded, hasLength(1));
+      await tester.pump(CameraLookup.firstDelay);
+      expect(cameras.loaded, hasLength(2));
+
+      // Without a camera there is nothing to ask for.
+      await report(tester, doorbell(camera: false));
+      await tester.pump(CameraLookup.maxDelay);
+      expect(cameras.loaded, hasLength(2));
+
+      await report(tester, doorbell());
+      cameras.answers = true;
+      await tester.pump(CameraLookup.firstDelay);
+      expect(cameras.loaded, hasLength(4));
+      await tester.pump(CameraLookup.maxDelay * 2);
+      expect(cameras.loaded, hasLength(4));
+
+      cameras.answers = false;
+      await report(tester, doorbell(camera: false));
+      await report(tester, doorbell());
+      await close(tester);
+      await tester.pump(CameraLookup.maxDelay * 2);
+      expect(cameras.loaded, hasLength(5));
+    });
+
+    testWidgets('without a header a doorbell says its state and last ring', (
+      tester,
+    ) async {
+      cameras.set(one);
+      await pump(
+        tester,
+        doorbell(),
+        child: Scaffold(
+          body: buildDeviceWidget(
+            doorbell(),
+            config: const DeviceDetailConfig(showHeader: false),
+          ),
+        ),
+      );
+      expect(inHero('Pressed · Last ring · 12 min ago'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('without a header the hero says the status', (tester) async {
+      cameras.set(one);
+      Widget detail(DeviceView view) => Scaffold(
+        body: buildDeviceWidget(
+          view,
+          config: const DeviceDetailConfig(showHeader: false),
+        ),
+      );
+      await pump(tester, camera(), child: detail(camera()));
+      expect(inHero('Available'), findsOneWidget);
+
+      await report(tester, camera(status: 'error'));
+      expect(key('warning'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('a tap opens the picture on the whole screen', (tester) async {
+      final handle = tester.ensureSemantics();
+      cameras.set(two);
+      await pump(tester, doorbell());
+      await decode(tester);
+      await tap(tester, key('picture-1'));
+      expect(
+        tester.getSemantics(find.byKey(const ValueKey('camera-picture'))),
+        isSemantics(isButton: true, hasTapAction: true),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('camera-picture')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(CameraFullScreenPage), findsOneWidget);
+      expect(snapshots.requests.last.highQuality, isTrue);
+      expect(snapshots.requests.last.profileId, 'package');
+      await close(tester);
+      handle.dispose();
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('fit every size${dark ? ' in the dark' : ''}', (
+        tester,
+      ) async {
+        cameras.set(two);
+        for (final MapEntry(key: name, value: size) in _sizes.entries) {
+          for (final (result, header) in [
+            (FakeSnapshots.image, true),
+            (() => const SnapshotFailure(), false),
+          ]) {
+            snapshots.result = result;
+            final view = doorbell();
+            await pump(
+              tester,
+              view,
+              size: size,
+              dark: dark,
+              child: Scaffold(
+                body: buildDeviceWidget(
+                  view,
+                  config: DeviceDetailConfig(showHeader: header),
+                ),
+              ),
+            );
+            await decode(tester);
+            expect(tester.takeException(), isNull, reason: '$name $header');
+            expect(
+              tester.getSize(picture).height,
+              greaterThan(60),
+              reason: '$name $header',
+            );
+          }
+        }
+        await close(tester);
+      });
+    }
   });
 
   // --------------------------------------------------------------------------

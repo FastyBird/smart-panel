@@ -2,19 +2,71 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
 import 'package:fastybird_smart_panel/plugins/devices-virtual/presentation/measurement_diagnostics.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../helpers/screen_service.dart';
+
 class MockDevicesService extends Mock implements DevicesService {}
 
+class _Display extends ChangeNotifier implements DisplayRepository {
+  @override
+  TemperatureUnit? temperatureUnit;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Config extends Mock implements ConfigModuleService {}
+
 void main() {
+  late _Display display;
+
+  setUp(() {
+    registerTestScreenService();
+    display = _Display();
+    locator
+      ..registerSingleton<DisplayRepository>(display)
+      ..registerSingleton<ConfigModuleService>(_Config());
+  });
+  tearDown(() {
+    locator
+      ..unregister<DisplayRepository>()
+      ..unregister<ConfigModuleService>();
+  });
+
+  /// What the row of the input [id] says: its title, the line under it and
+  /// its value.
+  List<String?> row(WidgetTester tester, String id) => tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.byKey(ValueKey('measurement-input-$id')),
+          matching: find.byType(Text),
+        ),
+      )
+      .map((text) => text.data)
+      .toList();
+
+  List<String?> quality(WidgetTester tester) => tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.byKey(const ValueKey('measurement-quality')),
+          matching: find.byType(Text),
+        ),
+      )
+      .map((text) => text.data)
+      .toList();
+
   Widget app(
     ChannelPropertyView property,
     MeasurementDiagnosticsLoader loader,
@@ -22,7 +74,12 @@ void main() {
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: Scaffold(
-      body: VirtualMeasurementDiagnostics(property: property, loader: loader),
+      body: SingleChildScrollView(
+        child: VirtualMeasurementDiagnostics(
+          property: property,
+          loader: loader,
+        ),
+      ),
     ),
   );
   ChannelPropertyView property() => ChannelPropertyView(
@@ -71,12 +128,195 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Quality: Unavailable'), findsOneWidget);
-      expect(find.text('Aggregate members'), findsOneWidget);
-      expect(find.textContaining('deleted member: —'), findsOneWidget);
+      expect(quality(tester), ['Quality', 'Source missing', 'Unavailable']);
+      expect(find.text('SOURCES'), findsOneWidget);
+      // The id of a device that is gone says nothing to the reader.
+      expect(row(tester, 'deleted member'), [
+        'Removed device',
+        'Source missing',
+        '–',
+      ]);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+  testWidgets('a quality whose reason reads the same says it once', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    await tester.pumpWidget(
+      app(
+        ChannelPropertyView(
+          id: 'output',
+          type: 'virtual',
+          channel: 'channel',
+          valueState: PropertyValueState(
+            producer: PropertyProducerState(
+              quality: PropertyProducerQuality.degraded,
+              reasons: const ['input_degraded'],
+              revision: 1,
+              evaluatedAt: now,
+              sampledAt: now,
+              expiresAt: now.add(const Duration(hours: 1)),
+            ),
+          ),
+        ),
+        (_) async => const MeasurementDiagnostics(transform: false, inputs: []),
+      ),
+    );
+    await tester.pump();
+    expect(quality(tester), ['Quality', 'Reduced quality']);
+  });
+
+  testWidgets('a source the panel does not know is not called removed', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      app(
+        property(),
+        (_) async => const MeasurementDiagnostics(
+          transform: false,
+          inputs: [
+            MeasurementInputDiagnostic(identity: 'aaaaaaaa-1', sourceId: 'a'),
+            MeasurementInputDiagnostic(identity: 'bbbbbbbb-1', sourceId: 'b'),
+            MeasurementInputDiagnostic(identity: 'cccccccc-1'),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(row(tester, 'aaaaaaaa-1').first, 'Unknown device · aaaaaaaa');
+    expect(row(tester, 'bbbbbbbb-1').first, 'Unknown device · bbbbbbbb');
+    expect(row(tester, 'cccccccc-1').first, 'Removed device');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('sources of one name show their identity, and small weights', (
+    tester,
+  ) async {
+    final service = MockDevicesService();
+    locator.registerSingleton<DevicesService>(service);
+    addTearDown(() => locator.unregister<DevicesService>());
+    for (final id in ['a', 'b']) {
+      when(() => service.getChannelProperty(id)).thenReturn(
+        ChannelPropertyView(
+          id: id,
+          type: 'generic',
+          name: 'Value',
+          channel: 'channel-$id',
+        ),
+      );
+      when(() => service.getChannel('channel-$id')).thenReturn(
+        ChannelView(
+          id: 'channel-$id',
+          type: 'generic',
+          name: 'Reading',
+          device: 'device-$id',
+          properties: const [],
+        ),
+      );
+      when(() => service.getDevice('device-$id')).thenReturn(
+        DeviceView(
+          id: 'device-$id',
+          type: 'generic',
+          name: 'Meter',
+          channels: const [],
+        ),
+      );
+    }
+    await tester.pumpWidget(
+      app(
+        property(),
+        (_) async => const MeasurementDiagnostics(
+          transform: false,
+          inputs: [
+            MeasurementInputDiagnostic(
+              identity: 'aaaaaaaa-1',
+              sourceId: 'a',
+              weight: 0.001,
+            ),
+            MeasurementInputDiagnostic(
+              identity: 'bbbbbbbb-1',
+              sourceId: 'b',
+              weight: 2,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(row(tester, 'aaaaaaaa-1').take(2), [
+      'Meter · Reading · Value · aaaaaaaa',
+      'Weight 0.001',
+    ]);
+    expect(row(tester, 'bbbbbbbb-1').take(2), [
+      'Meter · Reading · Value · bbbbbbbb',
+      'Weight 2',
+    ]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('a small rounding step keeps its digits', (tester) async {
+    for (final (step, text) in [
+      (0.0001, '0.0001 V'),
+      (0.00025, '0.00025 V'),
+      (0.000001, '0.000001 V'),
+      (2.5, '2.5 V'),
+      (1.0001, '1.0001 V'),
+    ]) {
+      await tester.pumpWidget(
+        app(
+          property(),
+          (_) async => MeasurementDiagnostics(
+            transform: false,
+            outputStep: step,
+            unit: 'V',
+            inputs: const [],
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text(text), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+  testWidgets('temperatures follow the unit of the display', (tester) async {
+    final now = DateTime.now();
+    for (final (unit, step, rounded, value) in [
+      (TemperatureUnit.celsius, 1, '1 °C', '21.5 °C'),
+      (TemperatureUnit.fahrenheit, 1, '1.8 °F', '70.7 °F'),
+      (TemperatureUnit.fahrenheit, 0.1, '0.18 °F', '70.7 °F'),
+      (TemperatureUnit.fahrenheit, 0.01, '0.018 °F', '70.7 °F'),
+    ]) {
+      display.temperatureUnit = unit;
+      await tester.pumpWidget(
+        app(
+          // The unit of the result counts, also when no source tells one.
+          ChannelPropertyView(
+            id: 'output',
+            type: 'virtual',
+            channel: 'channel',
+            unit: '°C',
+          ),
+          (_) async => MeasurementDiagnostics(
+            transform: false,
+            outputStep: step,
+            inputs: [
+              MeasurementInputDiagnostic(
+                identity: 'elsewhere',
+                sourceId: 'not-known-here',
+                value: 21.5,
+                unit: '°C',
+                sampledAt: now.subtract(const Duration(seconds: 2)),
+                expiresAt: now.add(const Duration(seconds: 60)),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text(rounded), findsOneWidget);
+      expect(row(tester, 'elsewhere').last, value);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
   testWidgets('distinguishes two resolved inputs from the same channel', (
     tester,
   ) async {
@@ -98,7 +338,12 @@ void main() {
     );
     for (final id in ['voltage', 'current']) {
       when(() => service.getChannelProperty(id)).thenReturn(
-        ChannelPropertyView(id: id, type: 'generic', channel: channel.id),
+        ChannelPropertyView(
+          id: id,
+          type: 'generic',
+          name: id == 'voltage' ? 'Voltage' : 'Current',
+          channel: channel.id,
+        ),
       );
     }
     when(() => service.getChannel(channel.id)).thenReturn(channel);
@@ -122,14 +367,8 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(
-      find.textContaining('Meter / Measurements / voltage:'),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('Meter / Measurements / current:'),
-      findsOneWidget,
-    );
+    expect(find.text('Meter · Measurements · Voltage'), findsOneWidget);
+    expect(find.text('Meter · Measurements · Current'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   testWidgets('shows converter input error separately from live quality', (
@@ -153,20 +392,32 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Converter input'), findsOneWidget);
-    expect(find.text('Quality: Unavailable'), findsOneWidget);
-    expect(find.textContaining('Outside mathematical domain'), findsWidgets);
+    expect(find.text('SOURCE'), findsOneWidget);
+    expect(quality(tester).last, 'Unavailable');
+    expect(row(tester, 'voltage input')[1], 'Outside mathematical domain');
+    expect(find.text('Outside mathematical domain'), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox.shrink());
   });
   testWidgets(
     'failed diagnostics clears prior data and offers a read-only retry',
     (tester) async {
+      var calls = 0;
       await tester.pumpWidget(
-        app(property(), (_) async => throw StateError('offline')),
+        app(property(), (_) async {
+          calls++;
+          if (calls == 1) throw StateError('offline');
+
+          return const MeasurementDiagnostics(transform: false, inputs: []);
+        }),
       );
       await tester.pump();
-      expect(find.text('Retry diagnostics'), findsOneWidget);
-      expect(find.text('Quality: Unavailable'), findsOneWidget);
+      expect(find.text('Failed to load Details'), findsOneWidget);
+      expect(quality(tester).last, 'Unavailable');
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(calls, 2);
+      expect(find.byKey(const ValueKey('measurement-error')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -202,17 +453,18 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(
-        find.textContaining('boolean source: Not detected'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('rejected source: — lx · Outlier excluded'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Output step: 0.1 lx'), findsOneWidget);
-      expect(find.textContaining('Sample age: 2 s'), findsWidgets);
-      expect(find.textContaining('Relative weight: 2'), findsOneWidget);
+      expect(row(tester, 'boolean source'), [
+        'Removed device · boolean ',
+        'just now',
+        'Not detected',
+      ]);
+      expect(row(tester, 'rejected source'), [
+        'Removed device · rejected',
+        'Outlier excluded · Weight 2 · just now',
+        '–',
+      ]);
+      expect(find.text('Rounded to'), findsOneWidget);
+      expect(find.text('0.1 lx'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -381,11 +633,14 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Dew point'), findsOneWidget);
-      expect(find.textContaining('Dry-bulb temperature'), findsOneWidget);
-      expect(find.textContaining('Relative humidity'), findsOneWidget);
-      expect(find.textContaining('retained-rh: —'), findsOneWidget);
-      expect(find.text('Quality: Unavailable'), findsOneWidget);
+      expect(find.text('DEW POINT'), findsOneWidget);
+      expect(row(tester, 'temperature-id').first, 'Temperature');
+      expect(row(tester, 'retained-rh'), [
+        'Humidity',
+        'Source missing · Removed device · retained',
+        '–',
+      ]);
+      expect(quality(tester).last, 'Unavailable');
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

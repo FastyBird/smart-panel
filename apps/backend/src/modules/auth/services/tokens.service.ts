@@ -491,6 +491,16 @@ export class TokensService {
 		return refreshToken ? refreshFamilyOf(refreshToken) : null;
 	}
 
+	/** Whether a login session still has a refresh token that is neither revoked nor expired. */
+	async isSessionActive(sessionId: string): Promise<boolean> {
+		// A token without a family is the root of its own, see `refreshFamilyOf`
+		const tokens = await this.dataSource
+			.getRepository(RefreshTokenEntity)
+			.find({ where: [{ familyId: sessionId }, { id: sessionId }] });
+
+		return tokens.some((token) => !token.revoked && (!token.expiresAt || token.expiresAt >= new Date()));
+	}
+
 	/** Runtime credential lookup. Administrative token reads retain fresh telemetry and full entities. */
 	findAuthenticationTokenByHash(hashedToken: string): Promise<AuthenticationToken | null> {
 		return this.tokenMetadata.findByHash(hashedToken);

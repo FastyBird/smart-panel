@@ -38,6 +38,7 @@ describe('CardsPageNestedBuilderService', () => {
 		screenLockDuration: 30,
 		screenSaver: true,
 		screenPowerOff: false,
+		doorbellOverlay: true,
 		audioOutputSupported: false,
 		audioInputSupported: false,
 		speaker: false,

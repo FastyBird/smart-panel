@@ -140,6 +140,10 @@
 			"screenPowerOff": {
 				"title": "Apagar pantalla"
 			},
+			"doorbellOverlay": {
+				"title": "Mostrar llamadas al timbre",
+				"description": "Activa esta pantalla y muestra la cámara del timbre cuando alguien llama."
+			},
 			"audio": {
 				"speaker": {
 					"title": "Altavoz (salida de audio)"
@@ -391,6 +395,7 @@
 			"screenLockDuration": "Duración del bloqueo de pantalla",
 			"screenSaver": "Salvapantallas",
 			"screenPowerOff": "Apagar pantalla",
+			"doorbellOverlay": "Mostrar llamadas al timbre",
 			"speakerEnabled": "Altavoz activado",
 			"speakerVolume": "Volumen del altavoz",
 			"microphoneEnabled": "Micrófono activado",

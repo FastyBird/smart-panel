@@ -6,8 +6,13 @@ import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
+import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_tile.dart';
+import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
 import 'package:fastybird_smart_panel/modules/deck/services/bottom_nav_mode_notifier.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail_page.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/contact.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/security/models/security_alert.dart';
@@ -26,7 +31,12 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
 
-class _Devices extends Mock implements DevicesService {}
+import '../cameras/camera_fixtures.dart';
+import '../devices/presentation/device_details/device_state_fixtures.dart' as fixtures;
+
+class _Devices extends Mock with ChangeNotifier implements DevicesService {
+	void changed() => notifyListeners();
+}
 
 class _Door extends Mock implements DeviceView {}
 
@@ -368,7 +378,12 @@ void main() {
 			await locator.reset();
 		});
 
-		Future<void> mount(WidgetTester tester, Size size, {bool reduceMotion = false}) async {
+		Future<void> mount(
+			WidgetTester tester,
+			Size size, {
+			bool reduceMotion = false,
+			SecurityTab? initialTab,
+		}) async {
 			// One design px is one logical px at DPR 2 and density 1.0.
 			locator.registerSingleton<ScreenService>(
 				ScreenService(screenWidth: size.width * 2, screenHeight: size.height * 2, pixelRatio: 2),
@@ -395,7 +410,7 @@ void main() {
 							data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
 							child: child!,
 						),
-						home: const SecurityScreen(embedded: true),
+						home: SecurityScreen(embedded: true, initialTab: initialTab),
 					),
 				),
 			);
@@ -436,6 +451,136 @@ void main() {
 				tester.getTopLeft(find.text('Patio door')).dy,
 				lessThanOrEqualTo(tester.getTopLeft(find.text('Front door')).dy),
 			);
+		});
+
+		group('cameras', () {
+			late FakeCameras cameras;
+			late FakeSnapshots snapshots;
+
+			setUp(() {
+				cameras = FakeCameras();
+				snapshots = FakeSnapshots();
+				locator
+					..registerSingleton<CamerasRepository>(cameras)
+					..registerSingleton<CameraSnapshotService>(snapshots);
+				controller.updateStatus(_status(armed: ArmedState.disarmed));
+			});
+
+			void install(List<DeviceView> list) => when(
+						() => devices.getDevicesByCategory(DevicesModuleDeviceCategory.camera),
+					).thenReturn(list);
+
+			final yard = fixtures.device(DevicesModuleDeviceCategory.camera, const [], name: 'Yard');
+
+			testWidgets('no tab without a camera', (tester) async {
+				await mount(tester, const Size(800, 480));
+
+				expect(_tab(MdiIcons.cctv), findsNothing);
+				expect(cameras.listed, 0);
+			});
+
+			testWidgets('the tab comes after Entry points; Alerts stays the first one shown', (tester) async {
+				final doors = [_door('d1', 'Front door', open: false)];
+				when(() => devices.getDevicesByCategory(DevicesModuleDeviceCategory.door)).thenReturn(doors);
+				install([yard]);
+				await mount(tester, const Size(1280, 800));
+
+				expect(find.text(_l10n.security_alerts_empty_title), findsOneWidget);
+				expect(find.byType(CameraGrid), findsNothing);
+				expect(snapshots.requests, isEmpty);
+				final left = [
+					for (final icon in [MdiIcons.doorOpen, MdiIcons.cctv, MdiIcons.alertOutline, MdiIcons.history])
+						tester.getTopLeft(_tab(icon)).dx,
+				];
+				expect(left, [...left]..sort());
+
+				await tester.tap(_tab(MdiIcons.cctv));
+				await tester.pump();
+
+				expect(find.byType(CameraTile), findsOneWidget);
+				expect(find.text('Yard'), findsOneWidget);
+				expect(cameras.listed, 1);
+
+				// Another tap on the open tab loads nothing.
+				await tester.tap(_tab(MdiIcons.cctv));
+				await tester.pump();
+				expect(cameras.listed, 1);
+				await tester.pumpWidget(const SizedBox());
+			});
+
+			testWidgets('Alerts shows when the last camera goes while its tab is open', (tester) async {
+				install([yard]);
+				await mount(tester, const Size(800, 480), initialTab: SecurityTab.cameras);
+				expect(find.byType(CameraTile), findsOneWidget);
+				expect(cameras.listed, 1);
+
+				install(const []);
+				devices.changed();
+				await tester.pump();
+
+				expect(find.byType(CameraGrid), findsNothing);
+				expect(_tab(MdiIcons.cctv), findsNothing);
+				expect(find.text(_l10n.security_alerts_empty_title), findsOneWidget);
+
+				// When one is back, the grid is too, and what it can show is loaded again.
+				install([yard]);
+				devices.changed();
+				await tester.pump();
+				expect(find.byType(CameraTile), findsOneWidget);
+				expect(cameras.listed, 2);
+				await tester.pumpWidget(const SizedBox());
+			});
+
+			testWidgets('opened on its cameras, the square shows them and not the alarm card', (tester) async {
+				install([yard]);
+				await mount(tester, const Size(240, 240), initialTab: SecurityTab.cameras);
+
+				expect(find.byType(SecurityAlarmCard), findsNothing);
+				expect(find.byType(CameraTile), findsOneWidget);
+				expect(tester.takeException(), isNull);
+
+				await tester.tap(find.bySemanticsLabel(_l10n.security_back_to_alarm));
+				await tester.pump();
+				expect(find.byType(SecurityAlarmCard), findsOneWidget);
+
+				// Back on the list, they are loaded again.
+				await tester.tap(_tab(MdiIcons.cctv));
+				await tester.pump();
+				expect(cameras.listed, 2);
+				await tester.pumpWidget(const SizedBox());
+			});
+
+			testWidgets('a tile opens its device', (tester) async {
+				locator.registerSingleton<DevicesService>(devices);
+				locator.registerSingleton<DeviceControlStateService>(
+					DeviceControlStateService(),
+					dispose: (s) => s.dispose(),
+				);
+				install([yard]);
+				when(() => devices.getDevice(any())).thenReturn(yard);
+				await mount(tester, const Size(800, 480), initialTab: SecurityTab.cameras);
+
+				await tester.tap(find.byType(CameraTile));
+				await tester.pump();
+				await tester.pump(const Duration(seconds: 1));
+				expect(find.byType(DeviceDetailPage), findsOneWidget);
+				expect(tester.takeException(), isNull);
+				await tester.pumpWidget(const SizedBox());
+			});
+
+			for (final size in const [Size(240, 240), Size(208, 400), Size(320, 480), Size(480, 320), Size(1280, 800), Size(800, 1280)]) {
+				testWidgets('four tabs and the grid fit ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+					final doors = [_door('d1', 'Front door', open: false)];
+					when(() => devices.getDevicesByCategory(DevicesModuleDeviceCategory.door)).thenReturn(doors);
+					install([yard]);
+					await mount(tester, size, initialTab: SecurityTab.cameras);
+					await decode(tester);
+
+					expect(tester.takeException(), isNull);
+					expect(tester.getSize(find.byType(CameraTile)).height, greaterThan(60));
+					await tester.pumpWidget(const SizedBox());
+				});
+			}
 		});
 
 		testWidgets('acknowledges one alert, and all of them', (tester) async {

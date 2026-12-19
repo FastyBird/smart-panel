@@ -6949,20 +6949,14 @@ abstract class AppLocalizations {
   /// No description provided for @virtual_measurement_members.
   ///
   /// In en, this message translates to:
-  /// **'Aggregate members'**
+  /// **'Sources'**
   String get virtual_measurement_members;
 
   /// No description provided for @virtual_measurement_conversion.
   ///
   /// In en, this message translates to:
-  /// **'Converter input'**
+  /// **'Source'**
   String get virtual_measurement_conversion;
-
-  /// No description provided for @virtual_measurement_retry.
-  ///
-  /// In en, this message translates to:
-  /// **'Retry diagnostics'**
-  String get virtual_measurement_retry;
 
   /// No description provided for @virtual_measurement_state_good.
   ///
@@ -7186,23 +7180,11 @@ abstract class AppLocalizations {
   /// **'Unknown members prevent a result'**
   String get virtual_measurement_state_unknown_members;
 
-  /// No description provided for @virtual_measurement_grid.
-  ///
-  /// In en, this message translates to:
-  /// **'Output step: {step} {unit} (nearest, ties toward +∞)'**
-  String virtual_measurement_grid(String step, String unit);
-
   /// No description provided for @virtual_measurement_weight.
   ///
   /// In en, this message translates to:
-  /// **'Relative weight: {weight}'**
+  /// **'Weight {weight}'**
   String virtual_measurement_weight(String weight);
-
-  /// No description provided for @virtual_measurement_age.
-  ///
-  /// In en, this message translates to:
-  /// **'Sample age: {age} s'**
-  String virtual_measurement_age(String age);
 
   /// No description provided for @virtual_measurement_true.
   ///
@@ -7227,12 +7209,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reload / reconnect'**
   String get groupReload;
-
-  /// No description provided for @groupRepair.
-  ///
-  /// In en, this message translates to:
-  /// **'Configuration or capabilities changed. Reload and repair membership in Admin.'**
-  String get groupRepair;
 
   /// No description provided for @groupUncertain.
   ///
@@ -7288,36 +7264,6 @@ abstract class AppLocalizations {
   /// **'Stop'**
   String get groupStop;
 
-  /// No description provided for @groupSelectValue.
-  ///
-  /// In en, this message translates to:
-  /// **'Select native value'**
-  String get groupSelectValue;
-
-  /// No description provided for @groupApply.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply'**
-  String get groupApply;
-
-  /// No description provided for @groupApplyTogether.
-  ///
-  /// In en, this message translates to:
-  /// **'Apply together'**
-  String get groupApplyTogether;
-
-  /// No description provided for @groupConfigured.
-  ///
-  /// In en, this message translates to:
-  /// **'Configured metadata'**
-  String get groupConfigured;
-
-  /// No description provided for @groupMissing.
-  ///
-  /// In en, this message translates to:
-  /// **'Missing member; repair in Admin'**
-  String get groupMissing;
-
   /// No description provided for @groupReadinessUnavailable.
   ///
   /// In en, this message translates to:
@@ -7330,23 +7276,11 @@ abstract class AppLocalizations {
   /// **'OPEN/CLOSE confirms motion begun or an already reached endpoint, not full travel. STOP requires qualified stopped feedback.'**
   String get groupCoverMeaning;
 
-  /// No description provided for @groupContributors.
-  ///
-  /// In en, this message translates to:
-  /// **'{count}/{total} contributing members'**
-  String groupContributors(int count, int total);
-
   /// No description provided for @groupCommandOutcome.
   ///
   /// In en, this message translates to:
   /// **'Group command: {status}'**
   String groupCommandOutcome(String status);
-
-  /// No description provided for @groupStep.
-  ///
-  /// In en, this message translates to:
-  /// **'Step {value}'**
-  String groupStep(String value);
 
   /// No description provided for @groupPending.
   ///
@@ -7438,12 +7372,6 @@ abstract class AppLocalizations {
   /// **'Status'**
   String get groupFieldStatus;
 
-  /// No description provided for @groupFieldObstruction.
-  ///
-  /// In en, this message translates to:
-  /// **'Obstruction'**
-  String get groupFieldObstruction;
-
   /// No description provided for @groupFieldInUse.
   ///
   /// In en, this message translates to:
@@ -7455,36 +7383,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Brightness'**
   String get groupFieldBrightness;
-
-  /// No description provided for @groupFieldColorTemperature.
-  ///
-  /// In en, this message translates to:
-  /// **'Color temperature'**
-  String get groupFieldColorTemperature;
-
-  /// No description provided for @groupFieldColorRed.
-  ///
-  /// In en, this message translates to:
-  /// **'Red'**
-  String get groupFieldColorRed;
-
-  /// No description provided for @groupFieldColorGreen.
-  ///
-  /// In en, this message translates to:
-  /// **'Green'**
-  String get groupFieldColorGreen;
-
-  /// No description provided for @groupFieldColorBlue.
-  ///
-  /// In en, this message translates to:
-  /// **'Blue'**
-  String get groupFieldColorBlue;
-
-  /// No description provided for @groupFieldHue.
-  ///
-  /// In en, this message translates to:
-  /// **'Hue'**
-  String get groupFieldHue;
 
   /// No description provided for @groupFieldSaturation.
   ///
@@ -7666,22 +7564,10 @@ abstract class AppLocalizations {
   /// **'Dew point'**
   String get dewPointTitle;
 
-  /// No description provided for @dewPointDryBulb.
-  ///
-  /// In en, this message translates to:
-  /// **'Dry-bulb temperature (°C)'**
-  String get dewPointDryBulb;
-
-  /// No description provided for @dewPointHumidity.
-  ///
-  /// In en, this message translates to:
-  /// **'Relative humidity (%)'**
-  String get dewPointHumidity;
-
   /// No description provided for @dewPointBoundary.
   ///
   /// In en, this message translates to:
-  /// **'Dew point is a distinct quantity. Both fresh inputs are required; it is not ambient or floor temperature.'**
+  /// **'Both readings are needed. This is not the room\'s or the floor\'s temperature.'**
   String get dewPointBoundary;
 
   /// No description provided for @space_schedule_title.
@@ -10258,6 +10144,66 @@ abstract class AppLocalizations {
   /// **'Starting'**
   String get camera_state_starting;
 
+  /// Where a camera's picture would be, when there is none
+  ///
+  /// In en, this message translates to:
+  /// **'No image'**
+  String get camera_no_image;
+
+  /// The age of a camera's picture that stopped refreshing less than a minute ago
+  ///
+  /// In en, this message translates to:
+  /// **'under 1 min ago'**
+  String get camera_under_a_minute_ago;
+
+  /// A person is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Person'**
+  String get camera_detection_person;
+
+  /// A vehicle is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Vehicle'**
+  String get camera_detection_vehicle;
+
+  /// An animal is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Animal'**
+  String get camera_detection_animal;
+
+  /// A package is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Package'**
+  String get camera_detection_package;
+
+  /// A license plate is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'License plate'**
+  String get camera_detection_license_plate;
+
+  /// A face is in view of the camera
+  ///
+  /// In en, this message translates to:
+  /// **'Face'**
+  String get camera_detection_face;
+
+  /// The camera detects something it cannot name
+  ///
+  /// In en, this message translates to:
+  /// **'Object'**
+  String get camera_detection_object;
+
+  /// Opens the camera's picture on the whole screen
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get camera_full_screen;
+
   /// Label of a water flow sensor
   ///
   /// In en, this message translates to:
@@ -10287,6 +10233,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} d'**
   String input_age_days(int count);
+
+  /// Device group: the header button that reads the group's state again
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get group_refresh;
+
+  /// Device group: the list of the devices in the group
+  ///
+  /// In en, this message translates to:
+  /// **'Members'**
+  String get group_members;
+
+  /// Fan group: the list with swing, direction and mode
+  ///
+  /// In en, this message translates to:
+  /// **'Options'**
+  String get group_options;
+
+  /// Device group, header line without a state: "Group of 4"
+  ///
+  /// In en, this message translates to:
+  /// **'Group of {count}'**
+  String group_count(int count);
+
+  /// Device group, header line when every device is on: "Group of 4 · on"
+  ///
+  /// In en, this message translates to:
+  /// **'Group of {count} · on'**
+  String group_line_on(int count);
+
+  /// Device group, header line when every device is off: "Group of 4 · off"
+  ///
+  /// In en, this message translates to:
+  /// **'Group of {count} · off'**
+  String group_line_off(int count);
+
+  /// Device group, header line when only some are on: "Group · 2 of 4 on"
+  ///
+  /// In en, this message translates to:
+  /// **'Group · {count} of {total} on'**
+  String group_line_some_on(int count, int total);
+
+  /// Device group, header line when some devices say nothing: "Group · 3 of 4 reporting"
+  ///
+  /// In en, this message translates to:
+  /// **'Group · {count} of {total} reporting'**
+  String group_line_reporting(int count, int total);
+
+  /// Device group: what the slider sets on every device, such as "Brightness for all"
+  ///
+  /// In en, this message translates to:
+  /// **'{value} for all'**
+  String group_value_for_all(String value);
+
+  /// Light group: what the brightness number means when the lights differ
+  ///
+  /// In en, this message translates to:
+  /// **'Average of the lights that are on'**
+  String get group_average;
+
+  /// Device group: the button that turns every device on
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get group_turn_on;
+
+  /// Device group: the button that turns every device off
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get group_turn_off;
+
+  /// Light group, after Partial: "1 light did not answer"
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 light did not answer} other{{count} lights did not answer}}'**
+  String group_lights_no_answer(int count);
+
+  /// Device group, after Partial: "1 device did not answer"
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 device did not answer} other{{count} devices did not answer}}'**
+  String group_devices_no_answer(int count);
+
+  /// Device group, after Partial when devices failed for other reasons: "1 of 4 did not complete"
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {total} did not complete'**
+  String group_not_completed(int count, int total);
+
+  /// Cover group, a member's value while the cover moves
+  ///
+  /// In en, this message translates to:
+  /// **'Moving'**
+  String get group_moving;
+
+  /// Device group: the name of a member whose device was deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Removed device'**
+  String get group_member_removed;
+
+  /// Device group and virtual sensor: the name of a source the panel does not know
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown device'**
+  String get group_member_unknown;
+
+  /// Device group: why a member takes no part, its device was deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Device no longer exists'**
+  String get group_reason_missing;
+
+  /// Light group: why a member's brightness was not set
+  ///
+  /// In en, this message translates to:
+  /// **'Does not say whether it is on'**
+  String get group_reason_power_unknown;
+
+  /// Device group: the member reported nothing lately
+  ///
+  /// In en, this message translates to:
+  /// **'No recent report'**
+  String get group_reason_no_report;
+
+  /// Device group: the member does not support what the group does
+  ///
+  /// In en, this message translates to:
+  /// **'Does not fit the group'**
+  String get group_reason_incompatible;
+
+  /// Cover group: the cover does not know its position
+  ///
+  /// In en, this message translates to:
+  /// **'Not calibrated'**
+  String get group_reason_not_calibrated;
+
+  /// Device group: the group's set-up is broken; admins repair it
+  ///
+  /// In en, this message translates to:
+  /// **'Needs repair in the admin'**
+  String get group_reason_repair;
+
+  /// Cover group: not every one of Open, Stop and Close can be sent; opens the reasons
+  ///
+  /// In en, this message translates to:
+  /// **'Some commands are not available'**
+  String get group_commands_some_off;
+
+  /// Cover group: none of Open, Stop and Close can be sent; opens the reasons
+  ///
+  /// In en, this message translates to:
+  /// **'Commands are not available'**
+  String get group_commands_off;
+
+  /// Device group: shown after "Changed elsewhere"
+  ///
+  /// In en, this message translates to:
+  /// **'The group was changed. Refresh to see it as it is now.'**
+  String get group_changed_note;
+
+  /// Device group: title of the error state
+  ///
+  /// In en, this message translates to:
+  /// **'The group could not be loaded'**
+  String get group_load_failed;
+
+  /// Outlet group: every outlet is in use
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get group_yes;
+
+  /// Outlet group: no outlet is in use
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get group_no;
+
+  /// Virtual sensor details: how good the value is; the value follows, such as "Good"
+  ///
+  /// In en, this message translates to:
+  /// **'Quality'**
+  String get virtual_measurement_quality_label;
+
+  /// Virtual sensor details: the block about the value the sensor reports
+  ///
+  /// In en, this message translates to:
+  /// **'Result'**
+  String get virtual_measurement_result;
+
+  /// Virtual sensor details: the step the result is rounded to, such as "0.1 lx"
+  ///
+  /// In en, this message translates to:
+  /// **'Rounded to'**
+  String get virtual_measurement_rounded;
 }
 
 class _AppLocalizationsDelegate

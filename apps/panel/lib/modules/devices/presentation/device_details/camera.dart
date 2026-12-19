@@ -3,6 +3,7 @@ import 'package:fastybird_smart_panel/api/models/devices_module_property_categor
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/camera_picture.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/channel_values.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail.dart';
@@ -18,8 +19,7 @@ import 'package:fastybird_smart_panel/modules/security/presentation/widgets/secu
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
-/// A camera: whether it can be watched, and what it detects. The live image
-/// is a follow-up.
+/// A camera: its picture, whether it can be watched, and what it detects.
 class CameraDeviceDetail extends StatelessWidget {
   final CameraDeviceView device;
   final DeviceDetailConfig? config;
@@ -27,17 +27,16 @@ class CameraDeviceDetail extends StatelessWidget {
   const CameraDeviceDetail({super.key, required this.device, this.config});
 
   @override
-  Widget build(BuildContext context) => DeviceStateDetail<CameraDeviceView>(
+  Widget build(BuildContext context) => CameraPictureDetail<CameraDeviceView>(
     device: device,
     config: config,
-    color: ThemeColors.indigo,
     builder: _content,
   );
 
   static DeviceStateDetailContent _content(
     BuildContext context,
     CameraDeviceView device,
-    DeviceStateControl control,
+    CameraHeroPicture? picture,
   ) {
     final l = AppLocalizations.of(context)!;
     final channel = selectMainCameraChannel(
@@ -85,6 +84,8 @@ class CameraDeviceDetail extends StatelessWidget {
           icon: broken ? MdiIcons.videoOff : MdiIcons.video,
           label: word,
         ),
+        media: picture?.media,
+        buttons: picture?.buttons ?? const [],
       ),
       sections: [
         DeviceStateSection(

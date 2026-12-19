@@ -233,6 +233,22 @@ export class DisplayEntity extends BaseEntity {
 	@Column({ type: 'boolean', default: false })
 	screenPowerOff: boolean;
 
+	@ApiProperty({
+		name: 'doorbell_overlay',
+		description: "Wake the display and show the doorbell's camera when someone rings",
+		type: 'boolean',
+		example: true,
+	})
+	@Expose({ name: 'doorbell_overlay' })
+	@IsBoolean()
+	@Transform(
+		({ obj }: { obj: { doorbell_overlay?: boolean; doorbellOverlay?: boolean } }) =>
+			obj.doorbell_overlay ?? obj.doorbellOverlay,
+		{ toClassOnly: true },
+	)
+	@Column({ type: 'boolean', default: true })
+	doorbellOverlay: boolean;
+
 	// === Display Name and Settings ===
 
 	@ApiPropertyOptional({

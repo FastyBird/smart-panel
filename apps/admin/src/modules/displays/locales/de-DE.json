@@ -140,6 +140,10 @@
 			"screenPowerOff": {
 				"title": "Bildschirm ausschalten"
 			},
+			"doorbellOverlay": {
+				"title": "Türklingeln anzeigen",
+				"description": "Aktiviert dieses Display und zeigt die Kamera der Türklingel, wenn jemand klingelt."
+			},
 			"audio": {
 				"speaker": {
 					"title": "Lautsprecher (Audioausgang)"
@@ -391,6 +395,7 @@
 			"screenLockDuration": "Bildschirmsperrdauer",
 			"screenSaver": "Bildschirmschoner",
 			"screenPowerOff": "Bildschirm ausschalten",
+			"doorbellOverlay": "Türklingeln anzeigen",
 			"speakerEnabled": "Lautsprecher aktiviert",
 			"speakerVolume": "Lautsprecherlautstärke",
 			"microphoneEnabled": "Mikrofon aktiviert",
