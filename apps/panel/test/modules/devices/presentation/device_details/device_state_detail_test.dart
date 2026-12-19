@@ -1857,6 +1857,12 @@ void main() {
       expect(slider(tester).divisions, 27);
       await choose(0, '16.5', 16.5);
 
+      // Its own steps start at the start of the range, though 9.3 / 0.3 is
+      // a little over a whole number.
+      await pump(tester, radiator(step: 0.3, range: (9.3, 18.3)));
+      expect(slider(tester).divisions, 30);
+      await choose(0, '9.3', 9.3);
+
       // 70 °F is sent as 21.0 °C, which is 69.8 °F.
       display.unit = TemperatureUnit.fahrenheit;
       await pump(tester, radiator(step: 0.5));
