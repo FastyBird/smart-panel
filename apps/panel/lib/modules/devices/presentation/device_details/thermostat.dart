@@ -18,15 +18,21 @@ import 'package:fastybird_smart_panel/modules/devices/controllers/devices/thermo
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/air_device_controls.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_utils.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_commands.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_dialogs.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_channel_detail_page.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/sensor_data.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_controls.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_layout.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
-import 'package:fastybird_smart_panel/modules/devices/views/devices/thermostat.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/view.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/climate_unit.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -45,18 +51,19 @@ enum ThermostatMode {
 /// One setpoint of the thermostat: the heater's or the cooler's.
 enum _Branch { heat, cool }
 
-/// A plain thermostat (heater and/or cooler channels) on the one thermostat
-/// layout (docs/display-ui-design-spec.md §6, "Thermostat"): the dial with
+/// A plain thermostat (heater and/or cooler channels) or an air conditioner
+/// on the one thermostat layout (docs/display-ui-design-spec.md §6, "Thermostat"): the dial with
 /// one thumb, or two in Auto; the modes; the status line; and the Details
-/// layer with the readings and the child lock.
+/// layer with the readings and the child lock. An air conditioner has its
+/// fan's speed as one more row, and the fan's options in the Details.
 class ThermostatDeviceDetail extends StatefulWidget {
-  final ThermostatDeviceView _device;
+  final DeviceClimateUnitMixin _device;
   final VoidCallback? onBack;
   final DeviceDetailConfig? config;
 
   const ThermostatDeviceDetail({
     super.key,
-    required ThermostatDeviceView device,
+    required DeviceClimateUnitMixin device,
     this.onBack,
     this.config,
   }) : _device = device;
@@ -65,7 +72,8 @@ class ThermostatDeviceDetail extends StatefulWidget {
   State<ThermostatDeviceDetail> createState() => _ThermostatDeviceDetailState();
 }
 
-class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
+class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
+    with DeviceStateCommands<ThermostatDeviceDetail> {
   final ScreenService _screenService = locator<ScreenService>();
   final DevicesService _devicesService = locator<DevicesService>();
   DeviceControlStateService? _deviceControlStateService;
@@ -97,6 +105,16 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
 
   /// The Details layer is open in place of the controls.
   bool _showDetails = false;
+
+  /// The choices and sliders of the fan.
+  late final DeviceStateDialogs _dialogs = DeviceStateDialogs(
+    rowOf: (id) => mounted
+        ? _fanRows(
+            AppLocalizations.of(context)!,
+          ).where((row) => row.id == id).firstOrNull
+        : null,
+    isActive: () => mounted && _device.isOnline,
+  );
 
   @override
   void initState() {
@@ -159,6 +177,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
 
   @override
   void dispose() {
+    _dialogs.dispose();
     for (final timer in _setpointTimers.values) {
       timer.cancel();
     }
@@ -187,6 +206,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
         return;
       }
       _checkConvergence();
+      checkCommands();
       _initController();
       setState(() {});
     });
@@ -239,12 +259,22 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   }
 
   void _onControlStateChanged() {
-    if (mounted && !_isDragging) setState(() {});
+    if (!mounted || isCheckingCommands) return;
+    checkCommands();
+    if (!_isDragging) setState(() {});
   }
 
-  ThermostatDeviceView get _device {
+  @override
+  String get commandDeviceId => _device.id;
+
+  /// The fan goes through [DeviceStateCommands]; the heater and the cooler
+  /// have their own controller.
+  @override
+  Iterable<ChannelView> get commandChannels => [?_device.fanChannel];
+
+  DeviceClimateUnitMixin get _device {
     final updated = _devicesService.getDevice(widget._device.id);
-    if (updated is ThermostatDeviceView) {
+    if (updated is DeviceClimateUnitMixin) {
       return updated;
     }
     return widget._device;
@@ -395,7 +425,16 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     };
   }
 
-  /// The properties a command on this screen may be waiting for.
+  /// The fan's power, speed and mode, which the mode and the fan's row set.
+  Iterable<(String, ChannelPropertyView)> get _fanProps sync* {
+    final fan = _device.fanChannel;
+    if (fan == null) return;
+    yield (fan.id, fan.onProp);
+    if (fan.speedProp case final speed?) yield (fan.id, speed);
+    if (fan.modeProp case final mode?) yield (fan.id, mode);
+  }
+
+  /// The properties a command on the dial or the modes may be waiting for.
   Iterable<(String, ChannelPropertyView)> get _controlledProps sync* {
     final heater = _device.heaterChannel;
     if (heater != null) {
@@ -409,12 +448,15 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     }
   }
 
-  /// Pending while a command waits; not confirmed when one timed out
-  /// unconfirmed.
-  ControlState get _controlState {
+  /// The feedback of the dial and the modes.
+  ControlState get _controlState => _stateOf(_controlledProps);
+
+  /// Pending while a command to [properties] waits; not confirmed when one
+  /// timed out unconfirmed.
+  ControlState _stateOf(Iterable<(String, ChannelPropertyView)> properties) {
     final controlState = _deviceControlStateService;
     if (controlState == null) return ControlState.idle;
-    final props = _controlledProps.toList();
+    final props = properties.toList();
     if (props.any((p) => controlState.isMixed(_device.id, p.$1, p.$2.id))) {
       return ControlState.unconfirmed;
     }
@@ -470,6 +512,14 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           channelId: coolerChannel.id,
           propertyId: coolerChannel.onProp.id,
           value: coolerOn,
+        ),
+      // The fan blows what the unit makes: it goes on and off with it.
+      if (_device.fanChannel case final fan? when fan.onProp.isWritable)
+        PropertyCommandItem(
+          deviceId: _device.id,
+          channelId: fan.id,
+          propertyId: fan.onProp.id,
+          value: heaterOn || coolerOn,
         ),
     ];
 
@@ -684,6 +734,42 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
   }
 
   // --------------------------------------------------------------------------
+  // FAN
+  // --------------------------------------------------------------------------
+
+  AirDeviceControls? _fan(AppLocalizations localizations) =>
+      switch (_device.fanChannel) {
+        final fan? => AirDeviceControls(localizations, this, fan),
+        null => null,
+      };
+
+  /// Whether the fan blows: while the unit heats or cools, or on its own.
+  bool _isFanRunning(AirDeviceControls fan) =>
+      _currentMode != ThermostatMode.off || fan.isOn;
+
+  /// The fan's speed; null for a unit without one.
+  DeviceStateRow? _fanSpeed(AppLocalizations localizations) {
+    final fan = _fan(localizations);
+
+    return fan?.fanSpeed(
+      localizations.thermostat_fan_speed,
+      canSet: _isFanRunning(fan),
+    );
+  }
+
+  /// The fan's speed and its options, for the Details.
+  List<DeviceStateRow> _fanRows(AppLocalizations localizations) {
+    final fan = _fan(localizations);
+    final channel = fan?.channel;
+    if (fan == null || channel == null) return const [];
+
+    return [
+      ?_fanSpeed(localizations),
+      ...fan.fanOptions(channel, canSet: _isFanRunning(fan), withSpeed: false),
+    ];
+  }
+
+  // --------------------------------------------------------------------------
   // LABELS
   // --------------------------------------------------------------------------
 
@@ -704,9 +790,22 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     return localizations.thermostat_activity_idle;
   }
 
+  /// "Heating to 22.0°", with the fan of an air conditioner "Cooling to
+  /// 24.0° · fan auto".
+  String _statusLabel(AppLocalizations localizations) {
+    final fan = _fan(localizations);
+    final speed = fan != null && _isFanRunning(fan) ? fan.fanText : null;
+
+    return outcomeLine([
+      _unitLabel(localizations),
+      if (speed != null)
+        localizations.thermostat_fan_state(speed.toLowerCase()),
+    ]);
+  }
+
   /// "Heating to 22.0°", "Idle at 22.0°", "Inside the range · nothing to do"
   /// or "Off".
-  String _statusLabel(AppLocalizations localizations) {
+  String _unitLabel(AppLocalizations localizations) {
     final mode = _currentMode;
     if (mode == ThermostatMode.off) return localizations.thermostat_mode_off;
     // The reported activity names its own target, also while a mode change
@@ -773,6 +872,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     final localizations = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final showHeader = widget.config?.showHeader ?? true;
+    _dialogs.refresh();
 
     // The resolved device, so the overlay, the dial and the send guard
     // agree on whether the unit is online.
@@ -880,9 +980,26 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     bool showHeader,
   ) {
     final localizations = AppLocalizations.of(context)!;
-    final controlState = _controlState;
+    final dialState = _controlState;
+    final controlState = worstControlState([dialState, _stateOf(_fanProps)]);
     final modes = _modes;
     final square = _screenService.isSquare;
+    final fanSpeed = _fanSpeed(localizations);
+    final warnings = [
+      ...DeviceStateRows.warnings(localizations, _device),
+      for (final channel in _device.channels)
+        if (channel.category == DevicesModuleChannelCategory.filter &&
+            DeviceStateRows.isFilterSpent(channel))
+          localizations.device_filter_warning,
+    ];
+    final warning = warnings.isEmpty
+        ? null
+        : ThermostatNote(
+            key: const ValueKey('thermostat-warning'),
+            text: outcomeLine(warnings),
+            tone: ThermostatNoteTone.warning,
+            sizeClass: sizeClass,
+          );
 
     final status = ThermostatStatusLine(
       key: const ValueKey('thermostat-status'),
@@ -965,7 +1082,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
     return ThermostatLayout(
       sizeClass: sizeClass,
       square: square && showHeader,
-      dial: (size) => _buildDial(localizations, size, sizeClass, controlState),
+      dial: (size) => _buildDial(localizations, size, sizeClass, dialState),
       panel: details,
       // One row: Setting or Not confirmed wins, so a command's outcome is
       // never hidden behind the note.
@@ -973,8 +1090,9 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           controlState == ControlState.pending ||
               controlState == ControlState.unconfirmed
           ? status
-          : crossed ?? status,
+          : crossed ?? warning ?? status,
       controls: [
+        ?warning,
         ?crossed,
         ThermostatModeRow<ThermostatMode>(
           key: const ValueKey('thermostat-modes'),
@@ -990,6 +1108,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           onChanged: _onModeChanged,
           sizeClass: sizeClass,
         ),
+        if (fanSpeed != null) ?_buildFanSpeed(fanSpeed, sizeClass),
         status,
         ?bodyButtons,
       ],
@@ -1005,7 +1124,59 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           ),
           onTap: () => _chooseMode(localizations, modes),
         ),
+        if (fanSpeed != null && _isFanSettable)
+          ThermostatRailButton(
+            key: const ValueKey('thermostat-rail-fan'),
+            icon: _fanIcon(fanSpeed),
+            semanticLabel: localizations.thermostat_rail_fan(fanSpeed.value),
+            onTap: fanSpeed.isTappable
+                ? () => _dialogs.open(context, fanSpeed, ThemeColors.climate)
+                : null,
+          ),
       ],
+    );
+  }
+
+  /// Whether the fan takes a speed at all; one that only reports has it in
+  /// the Details.
+  bool get _isFanSettable => _device.fanChannel?.speedProp?.isWritable ?? false;
+
+  IconData _fanIcon(DeviceStateRow speed) => switch (speed.choice?.selected) {
+    final level? => AirDeviceControls.speedIcon(level),
+    null => MdiIcons.fan,
+  };
+
+  /// The fan's speed as a control row: its names, or a slider. It keeps its
+  /// place while the unit is off, with nothing to set.
+  Widget? _buildFanSpeed(DeviceStateRow speed, ScreenSizeClass sizeClass) {
+    if (!_isFanSettable) return null;
+    const key = ValueKey('thermostat-fan');
+    if (speed.slider != null) {
+      return ThermostatSliderRow(
+        key: key,
+        icon: MdiIcons.fan,
+        row: speed,
+        sizeClass: sizeClass,
+      );
+    }
+    final choice = speed.choice;
+    if (choice == null) return null;
+
+    return ThermostatModeRow<String>(
+      key: key,
+      label: speed.label,
+      modes: [
+        for (final option in choice.options)
+          ModeOption(
+            value: option.id,
+            icon: AirDeviceControls.speedIcon(option.id),
+            label: option.label,
+          ),
+      ],
+      selected: choice.selected,
+      onChanged: (id) => choice.onChosen?.call(id),
+      sizeClass: sizeClass,
+      state: speed.isTappable ? ControlState.idle : ControlState.disabled,
     );
   }
 
@@ -1245,10 +1416,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           if (powerChannel != null)
             ThermostatDetailRow(
               label: localizations.electrical_power_power_title,
-              value: reading(
-                _device.electricalPowerPower,
-                powerChannel.category,
-              ),
+              value: reading(powerChannel.power, powerChannel.category),
               onTap: _openSensor(
                 SensorUtils.buildSensorData(
                   powerChannel,
@@ -1259,10 +1427,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
           if (energyChannel != null)
             ThermostatDetailRow(
               label: localizations.electrical_energy_consumption_title,
-              value: reading(
-                _device.electricalEnergyConsumption,
-                energyChannel.category,
-              ),
+              value: reading(energyChannel.consumption, energyChannel.category),
               onTap: _openSensor(
                 SensorUtils.buildSensorData(
                   energyChannel,
@@ -1277,8 +1442,63 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail> {
                   ? localizations.thermostat_lock_locked
                   : localizations.thermostat_lock_unlocked,
             ),
+          for (final channel in _device.channels)
+            if (channel.category == DevicesModuleChannelCategory.filter)
+              for (final row in DeviceStateRows.filter(localizations, channel))
+                _detailRow(localizations, row),
+          for (final row in DeviceStateRows.readings(
+            localizations,
+            _device,
+            except: _shownAbove,
+          ))
+            _detailRow(localizations, row),
+        ],
+      ),
+      ThermostatDetailSection(
+        title: localizations.group_options,
+        rows: [
+          for (final row in _fanRows(localizations))
+            _detailRow(localizations, row),
+        ],
+      ),
+      ThermostatDetailSection(
+        title: localizations.input_list,
+        rows: [
+          for (final row in DeviceStateRows.inputs(localizations, _device))
+            _detailRow(localizations, row),
         ],
       ),
     ];
   }
+
+  /// The readings that have their own row in the Details.
+  static const Set<DevicesModuleChannelCategory> _shownAbove = {
+    DevicesModuleChannelCategory.temperature,
+    DevicesModuleChannelCategory.humidity,
+    DevicesModuleChannelCategory.contact,
+    DevicesModuleChannelCategory.electricalPower,
+    DevicesModuleChannelCategory.electricalEnergy,
+    DevicesModuleChannelCategory.filter,
+  };
+
+  ThermostatDetailRow _detailRow(
+    AppLocalizations localizations,
+    DeviceStateRow row,
+  ) => ThermostatDetailRow(
+    label: row.label,
+    value: outcomeLine([
+      row.value,
+      switch (row.state) {
+        ControlState.pending => localizations.outcome_setting,
+        ControlState.unconfirmed => localizations.outcome_not_confirmed,
+        _ => null,
+      },
+    ]),
+    warning:
+        row.tone == DeviceStateTone.warning ||
+        row.state == ControlState.unconfirmed,
+    onTap: row.isTappable && _device.isOnline
+        ? () => _dialogs.open(context, row, ThemeColors.climate)
+        : null,
+  );
 }

@@ -85,7 +85,7 @@ class DeviceStateDialogs {
     if (chosen == null || !isActive()) return;
     final choice = rowOf(row.id)?.choice;
     if (choice == null || choice.options.every((o) => o.id != chosen)) return;
-    choice.onChosen(chosen);
+    choice.onChosen?.call(chosen);
   }
 
   void _showSlider(BuildContext context, String id, ThemeColors color) {

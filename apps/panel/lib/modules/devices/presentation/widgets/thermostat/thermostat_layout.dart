@@ -63,6 +63,9 @@ class ThermostatMetrics {
   static const double railIcon = 18;
   static const double railGap = 6;
 
+  /// The value beside a control row's slider: "100 %".
+  static const double sliderValue = 44;
+
   // ── Picker and details ─────────────────────────────────────────────
 
   static double panelPaddingFor(ScreenSizeClass c) => _pick(c, 6, 10, 16);

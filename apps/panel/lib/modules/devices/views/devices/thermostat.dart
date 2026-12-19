@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/channels/heater.dart
 import 'package:fastybird_smart_panel/modules/devices/views/channels/humidity.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/temperature.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/thermostat.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/climate_unit.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/mixins.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 
@@ -19,7 +20,8 @@ class ThermostatDeviceView extends DeviceView
         DeviceHeaterMixin,
         DeviceHumidityMixin,
         DeviceElectricalEnergyMixin,
-        DeviceElectricalPowerMixin {
+        DeviceElectricalPowerMixin,
+        DeviceClimateUnitMixin {
   ThermostatDeviceView({
     required super.id,
     required super.type,
@@ -45,6 +47,7 @@ class ThermostatDeviceView extends DeviceView
   TemperatureChannelView get temperatureChannel =>
       channels.whereType<TemperatureChannelView>().first;
 
+  @override
   ThermostatChannelView get thermostatChannel =>
       channels.whereType<ThermostatChannelView>().first;
 
@@ -79,8 +82,4 @@ class ThermostatDeviceView extends DeviceView
     final coolerOn = coolerChannel?.on ?? false;
     return heaterOn || coolerOn;
   }
-
-  bool get hasThermostatLock => thermostatChannel.lockedProp != null;
-
-  bool get isThermostatLocked => thermostatChannel.isLocked;
 }

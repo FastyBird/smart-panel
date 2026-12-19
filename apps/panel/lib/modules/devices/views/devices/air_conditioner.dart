@@ -9,6 +9,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/channels/heater.dart
 import 'package:fastybird_smart_panel/modules/devices/views/channels/humidity.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/leak.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/channels/temperature.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/climate_unit.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/mixins.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 
@@ -24,7 +25,8 @@ class AirConditionerDeviceView extends DeviceView
         DeviceElectricalPowerMixin,
         DeviceHeaterMixin,
         DeviceHumidityMixin,
-        DeviceLeakMixin {
+        DeviceLeakMixin,
+        DeviceClimateUnitMixin {
   AirConditionerDeviceView({
     required super.id,
     required super.type,

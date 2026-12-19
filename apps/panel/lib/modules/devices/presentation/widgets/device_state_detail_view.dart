@@ -101,7 +101,7 @@ class DeviceStateRow {
   /// Whether a tap on the row does something.
   bool get isTappable =>
       onTap != null ||
-      (choice?.options.isNotEmpty ?? false) ||
+      (choice?.options.isNotEmpty ?? false) && choice?.onChosen != null ||
       slider?.onChanged != null;
 }
 
@@ -118,7 +118,9 @@ class DeviceStateChoice {
 
   /// The id of the value it has; null when it is none of [options].
   final String? selected;
-  final ValueChanged<String> onChosen;
+
+  /// Null while none can be set.
+  final ValueChanged<String>? onChosen;
 }
 
 /// One titled block of the list.
