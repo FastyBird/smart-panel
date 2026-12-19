@@ -209,7 +209,8 @@ export class SecurityEventsService implements OnModuleInit {
 		// closes the old issue before it opens a new one.
 		await this.retryPendingAlertResolutions(currentIds);
 
-		const reoccurred = new Set(reoccurredAlertIds);
+		// The acknowledgement is reset after this, which can fail. The same occurrence is then named again.
+		const reoccurred = new Set(reoccurredAlertIds.filter((id) => !this.isAlreadyRaised(id, activeAlerts)));
 
 		await this.retryPendingAlertRaises(activeAlerts, undecided, reoccurred);
 
@@ -293,20 +294,24 @@ export class SecurityEventsService implements OnModuleInit {
 	/**
 	 * Records that an alert was acknowledged. A notification still waiting for a retry is given up at once: the alert
 	 * may end before the next check, which then no longer finds its acknowledgement.
+	 *
+	 * @param alertTime - The time of the acknowledged occurrence. A later one that was raised meanwhile is left alone.
 	 */
 	async recordAcknowledgement(
 		alertId: string,
 		alertType?: string,
 		sourceDeviceId?: string,
 		severity?: Severity,
+		alertTime?: Date,
 	): Promise<void> {
 		await this.withTransitionLock(() => {
 			const known = this.lastKnownAlertIds.get(alertId);
 
-			if (known !== undefined) {
-				known.acknowledged = true;
+			if (known === undefined || (alertTime !== undefined && this.startedAfter(known, alertTime))) {
+				return;
 			}
 
+			known.acknowledged = true;
 			this.pendingAlertRaises.delete(alertId);
 		});
 
@@ -423,6 +428,25 @@ export class SecurityEventsService implements OnModuleInit {
 
 	private hasChanged<T>(previous: T | undefined, next: T): boolean {
 		return previous !== undefined && previous !== next;
+	}
+
+	/** Whether the alert is the occurrence the last check left unacknowledged, so it was raised by then */
+	private isAlreadyRaised(alertId: string, activeAlerts: SecurityAlertModel[]): boolean {
+		const known = this.lastKnownAlertIds.get(alertId);
+
+		return (
+			known !== undefined &&
+			!known.acknowledged &&
+			activeAlerts.some((alert) => alert.id === alertId && alert.timestamp === known.timestamp)
+		);
+	}
+
+	/** Compares whole seconds, as the acknowledgements do */
+	private startedAfter(alert: SecurityAlertModel, time: Date): boolean {
+		const startedAt = new Date(alert.timestamp);
+		startedAt.setMilliseconds(0);
+
+		return startedAt > time;
 	}
 
 	private startedInThisRun(alert: SecurityAlertModel): boolean {

@@ -261,6 +261,8 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 		const ownsAlert = (state: AlarmDeviceState, type: SecurityAlertType) =>
 			(state.measurements.get(type) ?? []).some(({ id }) => owners.get(`${type}:${id}`)?.state === state);
 
+		// A panel reports one intrusion through two properties, so the first of them dates it: the second one joining is
+		// no new intrusion. A fault is dated by the newest, as another fault code is a new fault.
 		const alertTimestamp = (state: AlarmDeviceState, type: SecurityAlertType) => {
 			const timestamps = (state.measurements.get(type) ?? [])
 				.map(({ id }) => owners.get(`${type}:${id}`))
@@ -268,7 +270,9 @@ export class AlarmSecurityProvider implements SecurityStateProviderInterface {
 				.map((owner) => owner?.timestamp)
 				.filter((timestamp): timestamp is string => timestamp != null)
 				.sort((a, b) => Date.parse(b) - Date.parse(a));
-			return timestamps[0] ?? new Date().toISOString();
+			const timestamp = type === SecurityAlertType.INTRUSION ? timestamps.at(-1) : timestamps[0];
+
+			return timestamp ?? new Date().toISOString();
 		};
 
 		for (const s of states) {

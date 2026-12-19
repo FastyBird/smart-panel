@@ -216,8 +216,10 @@ describe('SecurityEventsService', () => {
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 			notifications.notify.mockClear();
 
+			const later = makeAlert({ timestamp: '2025-01-18T12:05:00Z' });
+
 			await expect(
-				service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE, [], [alert.id]),
+				service.recordAlertTransitions([later], ArmedState.DISARMED, AlarmState.IDLE, [], [alert.id]),
 			).resolves.toBe(false);
 			expect(notifications.notify).toHaveBeenCalledTimes(1);
 		});
@@ -244,10 +246,9 @@ describe('SecurityEventsService', () => {
 		});
 
 		it('should raise an acknowledged alert again when it started again without ending', async () => {
-			const alert = makeAlert();
+			const alert = makeAlert({ timestamp: '2025-01-18T12:05:00Z' });
 
-			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
-			notifications.notify.mockClear();
+			await service.recordAlertTransitions([makeAlert({ acknowledged: true })], ArmedState.DISARMED, AlarmState.IDLE);
 
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE, [], [alert.id]);
 
@@ -258,15 +259,26 @@ describe('SecurityEventsService', () => {
 				notifications.notify.mock.invocationCallOrder[0],
 			);
 			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
+
+			// Its acknowledgement could not be reset, so it is named once more
+			await service.recordAlertTransitions(
+				[makeAlert({ timestamp: alert.timestamp })],
+				ArmedState.DISARMED,
+				AlarmState.IDLE,
+				[],
+				[alert.id],
+			);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(influxDb.writePoints).toHaveBeenCalledTimes(1);
 		});
 
 		it('should wait with the raise until the issue of the acknowledged occurrence is closed', async () => {
-			const alert = makeAlert();
+			const alert = makeAlert({ timestamp: '2025-01-18T12:05:00Z' });
 			const check = (reoccurred: string[] = []) =>
 				service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE, [], reoccurred);
 
-			await check();
-			notifications.notify.mockClear();
+			await service.recordAlertTransitions([makeAlert({ acknowledged: true })], ArmedState.DISARMED, AlarmState.IDLE);
 			notifications.resolve.mockRejectedValueOnce(new Error('db is down'));
 
 			await expect(check([alert.id])).resolves.toBe(true);
@@ -555,6 +567,19 @@ describe('SecurityEventsService', () => {
 			await expect(service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE)).resolves.toBe(false);
 			expect(notifications.notify).not.toHaveBeenCalled();
 			expect(notifications.resolve).toHaveBeenCalledTimes(1);
+		});
+
+		it('should keep the waiting notification of a later occurrence than the acknowledged one', async () => {
+			const later = makeAlert({ timestamp: '2025-01-18T12:05:00Z' });
+
+			notifications.notify.mockResolvedValueOnce(null);
+			await service.recordAlertTransitions([later], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.notify.mockClear();
+
+			await service.recordAcknowledgement(later.id, undefined, undefined, undefined, new Date('2025-01-18T12:00:00Z'));
+			await service.recordAlertTransitions([later], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
 		});
 
 		it('should not write when disconnected', async () => {
