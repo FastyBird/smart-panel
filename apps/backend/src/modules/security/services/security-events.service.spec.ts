@@ -474,16 +474,19 @@ describe('SecurityEventsService', () => {
 			const alert = makeAlert({ id: 'sensor:dev1:smoke', type: SecurityAlertType.SMOKE, sourceDeviceId: 'dev1' });
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
-			expect(notifications.notify).toHaveBeenCalledWith({
-				source: SECURITY_MODULE_NAME,
-				kind: NotificationKind.ISSUE,
-				key: 'alert:sensor:dev1:smoke',
-				severity: NotificationSeverity.CRITICAL,
-				title: 'Security alert: smoke',
-				actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
-				data: { alert_type: SecurityAlertType.SMOKE, source_device_id: 'dev1' },
-				priority: true,
-			});
+			expect(notifications.notify).toHaveBeenCalledWith(
+				{
+					source: SECURITY_MODULE_NAME,
+					kind: NotificationKind.ISSUE,
+					key: 'alert:sensor:dev1:smoke',
+					severity: NotificationSeverity.CRITICAL,
+					title: 'Security alert: smoke',
+					actions: [{ type: NotificationActionType.LINK, label: 'Open security', url: '/security', primary: true }],
+					data: { alert_type: SecurityAlertType.SMOKE, source_device_id: 'dev1' },
+					priority: true,
+				},
+				{ replace: true },
+			);
 		});
 
 		it('should send only life-safety alerts with priority', async () => {
@@ -523,6 +526,7 @@ describe('SecurityEventsService', () => {
 					title: 'Security alert: intrusion',
 					message: 'Person detected by Front door',
 				}),
+				expect.anything(),
 			);
 		});
 
@@ -553,6 +557,7 @@ describe('SecurityEventsService', () => {
 				expect.objectContaining({
 					data: { alert_type: SecurityAlertType.TAMPER, source_device_id: null },
 				}),
+				expect.anything(),
 			);
 		});
 
@@ -607,7 +612,139 @@ describe('SecurityEventsService', () => {
 			await service.recordAlertTransitions([alert], ArmedState.DISARMED, AlarmState.IDLE);
 
 			expect(notifications.resolve).toHaveBeenCalledTimes(2);
-			expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ key: 'alert:sensor:dev1:smoke' }));
+			expect(notifications.notify).toHaveBeenCalledWith(
+				expect.objectContaining({ key: 'alert:sensor:dev1:smoke' }),
+				expect.anything(),
+			);
+		});
+	});
+
+	describe('severity of the notification', () => {
+		const person = (severity: Severity): SecurityAlertModel =>
+			makeAlert({ id: 'sensor:cam:intrusion:person', type: SecurityAlertType.INTRUSION, severity });
+		const sent = (): unknown[] =>
+			(notifications.notify as jest.Mock<unknown, [{ severity: NotificationSeverity }]>).mock.calls.map(
+				([input]) => input.severity,
+			);
+
+		it.each([
+			[Severity.INFO, NotificationSeverity.INFO],
+			[Severity.WARNING, NotificationSeverity.WARNING],
+			[Severity.CRITICAL, NotificationSeverity.CRITICAL],
+		])('should send an alert of severity %s as %s', async (severity, expected) => {
+			await service.recordAlertTransitions([], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(severity)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([expected]);
+		});
+
+		it('should send a new notification when an active alert becomes more severe', async () => {
+			await service.recordAlertTransitions([], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+
+			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.WARNING]);
+		});
+
+		it('should send one for an alert from before the start that becomes more severe', async () => {
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.WARNING]);
+		});
+
+		it('should not send anything when an alert becomes less severe', async () => {
+			await service.recordAlertTransitions([], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+
+			expect(sent()).toEqual([NotificationSeverity.WARNING]);
+			expect(notifications.resolve).not.toHaveBeenCalled();
+		});
+
+		it('should not take an armed state it cannot read for a rise', async () => {
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions([person(Severity.WARNING)], null, null);
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+			expect(sent()).toEqual([NotificationSeverity.INFO]);
+
+			await service.recordAlertTransitions([person(Severity.WARNING)], null, null);
+			await service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.WARNING]);
+		});
+
+		it.each([
+			[ArmedState.DISARMED, NotificationSeverity.INFO],
+			[null, NotificationSeverity.INFO],
+			[ArmedState.ARMED_HOME, NotificationSeverity.WARNING],
+			[ArmedState.ARMED_NIGHT, NotificationSeverity.WARNING],
+			[ArmedState.ARMED_AWAY, NotificationSeverity.WARNING],
+		])('should send an opened door with the alarm %s as %s', async (armed, expected) => {
+			const door = makeAlert({ id: 'door', type: SecurityAlertType.ENTRY_OPEN, severity: Severity.INFO });
+			await service.recordAlertTransitions([], armed, AlarmState.IDLE);
+			await service.recordAlertTransitions([door], armed, AlarmState.IDLE);
+
+			expect(sent()).toEqual([expected]);
+		});
+
+		it('should not send an opened door again after the armed state was unreadable', async () => {
+			const door = makeAlert({ id: 'door', type: SecurityAlertType.ENTRY_OPEN, severity: Severity.INFO });
+			await service.recordAlertTransitions([], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([door], null, null);
+			await service.recordAlertTransitions([door], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+			await service.recordAlertTransitions([door], null, null);
+			await service.recordAlertTransitions([door], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([NotificationSeverity.WARNING]);
+		});
+
+		it('should warn about a door that is open when the alarm is armed', async () => {
+			const door = makeAlert({ id: 'door', type: SecurityAlertType.ENTRY_OPEN, severity: Severity.INFO });
+			await service.recordAlertTransitions([door], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions([door], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.WARNING]);
+		});
+
+		it('should follow a rise in a home without an alarm', async () => {
+			await service.recordAlertTransitions([person(Severity.INFO)], null, null);
+			await service.recordAlertTransitions([person(Severity.CRITICAL)], null, null);
+
+			expect(sent()).toEqual([NotificationSeverity.INFO, NotificationSeverity.CRITICAL]);
+		});
+
+		it('should not notify an acknowledged alert that becomes more severe', async () => {
+			const seen = (severity: Severity) =>
+				makeAlert({ type: SecurityAlertType.INTRUSION, severity, acknowledged: true });
+			await service.recordAlertTransitions([seen(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+			await service.recordAlertTransitions([seen(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([]);
+		});
+
+		it('should submit the most severe of the waiting notifications first', async () => {
+			const alerts = [Severity.INFO, Severity.CRITICAL, Severity.WARNING].map((severity) =>
+				makeAlert({ id: severity, type: SecurityAlertType.INTRUSION, severity }),
+			);
+			await service.recordAlertTransitions(alerts, ArmedState.ARMED_AWAY, AlarmState.IDLE);
+
+			expect(sent()).toEqual([NotificationSeverity.CRITICAL, NotificationSeverity.WARNING, NotificationSeverity.INFO]);
+		});
+
+		it('should not send a rise that was refused when the alert has ended', async () => {
+			await service.recordAlertTransitions([person(Severity.INFO)], ArmedState.DISARMED, AlarmState.IDLE);
+			notifications.notify.mockClear();
+			notifications.notify.mockResolvedValueOnce(null);
+
+			await expect(
+				service.recordAlertTransitions([person(Severity.WARNING)], ArmedState.ARMED_AWAY, AlarmState.IDLE),
+			).resolves.toBe(true);
+			await expect(service.recordAlertTransitions([], ArmedState.ARMED_AWAY, AlarmState.IDLE)).resolves.toBe(false);
+
+			expect(notifications.notify).toHaveBeenCalledTimes(1);
+			expect(notifications.resolve).toHaveBeenCalledTimes(1);
 		});
 	});
 

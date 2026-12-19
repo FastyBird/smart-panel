@@ -43,6 +43,14 @@ export interface CreateNotificationInput {
 	priority?: boolean;
 }
 
+export interface NotifyOptions {
+	/**
+	 * Closes the notification that is open for this key and creates a new one, instead of updating it.
+	 * Channels are only sent new ones. If the new one is refused, the open one stays.
+	 */
+	replace?: boolean;
+}
+
 export type NotificationsStatusFilter = 'active' | 'dismissed' | 'resolved' | 'all';
 
 /** Every value `NotificationsStatusFilter` admits, for boundary validation of raw query input. */
@@ -155,8 +163,11 @@ export class NotificationsService {
 	 * Never throws: a refused input and a failed write are both one log line and a `null`,
 	 * because the callers are reconnect loops, cron jobs and request handlers that must not
 	 * fail because the notifications table did.
+	 *
+	 * `options` are for core modules only and are deliberately not part of the input that
+	 * extensions send.
 	 */
-	async notify(input: CreateNotificationInput): Promise<NotificationEntity | null> {
+	async notify(input: CreateNotificationInput, options: NotifyOptions = {}): Promise<NotificationEntity | null> {
 		const validation = this.validator.validate(input);
 
 		if (validation.outcome === 'rejected') {
@@ -173,7 +184,7 @@ export class NotificationsService {
 
 		const write = async (): Promise<NotificationEntity | null> => {
 			try {
-				return value.key === null ? await this.insert(value) : await this.upsertKeyed(value);
+				return value.key === null ? await this.insert(value) : await this.writeKeyed(value, options.replace);
 			} catch (error) {
 				const err = error as Error;
 
@@ -393,10 +404,29 @@ export class NotificationsService {
 	}
 
 	private async insert(value: ValidatedNotificationInput): Promise<NotificationEntity> {
+		const notification = await this.store(this.repository, value);
+
+		this.announceCreated(notification);
+
+		return notification;
+	}
+
+	private announceCreated(notification: NotificationEntity): void {
+		this.logger.debug(
+			`Created notification id=${notification.id} source=${notification.source} kind=${notification.kind}`,
+		);
+
+		this.emit(EventType.NOTIFICATION_CREATED, notification);
+	}
+
+	private async store(
+		repository: Repository<NotificationEntity>,
+		value: ValidatedNotificationInput,
+	): Promise<NotificationEntity> {
 		const now = new Date();
 
-		const notification = await this.repository.save(
-			this.repository.create({
+		return repository.save(
+			repository.create({
 				...value,
 				occurrences: 1,
 				readAt: null,
@@ -412,12 +442,39 @@ export class NotificationsService {
 			// instead of one cleanly losing the unique-index race for upsertKeyed() to retry.
 			{ transaction: false },
 		);
+	}
 
-		this.logger.debug(`Created notification id=${notification.id} source=${value.source} kind=${value.kind}`);
+	private async writeKeyed(value: ValidatedNotificationInput, replace = false): Promise<NotificationEntity> {
+		return (replace ? await this.replaceOpen(value) : null) ?? (await this.upsertKeyed(value));
+	}
 
-		this.emit(EventType.NOTIFICATION_CREATED, notification);
+	/**
+	 * Closes the open row and stores the new one in one transaction: if either write fails, the open row
+	 * stays as it was. The events follow once it is committed. Returns null if no row is open.
+	 */
+	private async replaceOpen(value: ValidatedNotificationInput): Promise<NotificationEntity | null> {
+		const replaced = await this.repository.manager.transaction(async (manager) => {
+			const repository = manager.getRepository(NotificationEntity);
+			const closed = await repository.findOneBy({ source: value.source, key: value.key, resolvedAt: IsNull() });
 
-		return notification;
+			if (closed === null) {
+				return null;
+			}
+
+			closed.resolvedAt = closed.updatedAt = new Date();
+			await repository.update(closed.id, { resolvedAt: closed.resolvedAt, updatedAt: closed.updatedAt });
+
+			return { closed, created: await this.store(repository, value) };
+		});
+
+		if (replaced === null) {
+			return null;
+		}
+
+		this.emit(EventType.NOTIFICATION_UPDATED, replaced.closed);
+		this.announceCreated(replaced.created);
+
+		return replaced.created;
 	}
 
 	/**

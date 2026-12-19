@@ -71,6 +71,10 @@ condition that cleared while the process was down from lingering forever. A pers
 (for example "the last update failed") survives that boot cleanup untouched, because nothing
 will ever re-detect it; the administrator dismissing it is the only way it ends (see Lifecycle).
 
+To tell channels that an open issue got worse, a core module raises it with
+`notify(input, { replace: true })`. This closes the open row and creates a new one. If the new one is
+refused or cannot be stored, the open row stays as it was.
+
 ## Lifecycle
 
 | | Event without a key | Event with a key | Issue |
@@ -212,6 +216,9 @@ or a request handler that must not go down because the notifications table did.
   notification is dangerous. The security module sets it for smoke, CO, gas and water leak alerts.
   It is not stored, and it changes neither the severity nor the delivery. The SDK types leave it
   out on purpose.
+- A dropped call is not stored anywhere, and `notify()` returns `null` for it. An emitter whose
+  condition must not be missed has to submit it again, as the security module does with
+  every check of the alerts, at the latest after 30 seconds.
 
 See `notification-input.validator.ts` and `notifications.service.ts` for the exact rules if
 you need an edge case - both have full unit test coverage you can read alongside them,
