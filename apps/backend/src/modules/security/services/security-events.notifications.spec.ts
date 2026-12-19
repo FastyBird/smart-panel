@@ -123,6 +123,21 @@ describe('SecurityEventsService with the notifications service', () => {
 		);
 	});
 
+	it('keeps the open notification when the rise is over before it could be replaced', async () => {
+		const person = (severity: Severity): SecurityAlertModel => alert('person', SecurityAlertType.INTRUSION, severity);
+		await record([person(Severity.INFO)], ArmedState.DISARMED);
+		const before = await notifications.findOpen('security-module', 'alert:person');
+
+		jest.spyOn(notifications, 'resolve').mockRejectedValueOnce(new Error('locked'));
+		await record([person(Severity.WARNING)]);
+		await record([person(Severity.INFO)], ArmedState.DISARMED);
+		expect(sent()).toHaveLength(1);
+		await expect(notifications.findOpen('security-module', 'alert:person')).resolves.toMatchObject({ id: before?.id });
+
+		await record([person(Severity.WARNING)]);
+		expect(sent()).toHaveLength(2);
+	});
+
 	describe('when the backend starts while an alert is active', () => {
 		const door = alert('door', SecurityAlertType.ENTRY_OPEN, Severity.INFO);
 
@@ -203,6 +218,30 @@ describe('SecurityEventsService with the notifications service', () => {
 			await record([door]);
 
 			expect(sent()).toHaveLength(1);
+		});
+
+		it('does not send it again either when the armed state stays unreadable for a while', async () => {
+			await record([door]);
+			start();
+			await service.recordAlertTransitions([door], null, null);
+			await finishStart();
+			await service.recordAlertTransitions([door], null, null);
+			await record([door]);
+
+			expect(sent()).toHaveLength(1);
+		});
+
+		it('sends a rise also when its open notification cannot be looked up at first', async () => {
+			await record([door], ArmedState.DISARMED);
+			start();
+			const findOpen = jest.spyOn(notifications, 'findOpen');
+			findOpen.mockRejectedValueOnce(new Error('locked')).mockRejectedValueOnce(new Error('locked'));
+			await record([door]);
+			await finishStart();
+			expect(sent()).toHaveLength(1);
+
+			await record([door]);
+			expect(sent()).toHaveLength(2);
 		});
 
 		it('drops an alert that ended before the channels listened', async () => {

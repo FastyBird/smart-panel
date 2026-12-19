@@ -2,6 +2,7 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EventEmitterReadinessWatcher } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
+import { NotificationEntity } from '../../notifications/entities/notifications.entity';
 import {
 	NotificationActionType,
 	NotificationBudget,
@@ -44,8 +45,11 @@ interface PendingRaise {
 	/** What to send it as, see notificationSeverity() */
 	severity: Severity;
 
-	/** The alert became more severe: its open notification is closed, so that a new one is sent out */
-	reopen: boolean;
+	/** The severity of the open notification to close first, so that channels are sent a new one */
+	replaces: Severity | null;
+
+	/** Whether the alert was active at start, and its open notification is still to be looked up */
+	unchecked: boolean;
 }
 
 interface EventsQuery {
@@ -213,7 +217,7 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 
 		if (!this.initialized) {
 			this.seedSnapshot(activeAlerts, armedState, alarmState);
-			await this.adoptOpenNotifications(armedState);
+			await this.submitPendingRaises();
 			this.submitOnceEventsAreReady();
 
 			return;
@@ -242,7 +246,7 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 
 				const severity = this.notificationSeverity(alert, armedState);
 
-				this.pendingRaises.set(alert.id, { severity, reopen: false });
+				this.pendingRaises.set(alert.id, { severity, replaces: null, unchecked: false });
 				this.weighedSeverities.set(alert.id, severity);
 			} else {
 				this.weighKnownAlert(alert, armedState);
@@ -334,13 +338,14 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 	 */
 	private weighKnownAlert(alert: SecurityAlertModel, armedState: ArmedState | null): void {
 		const severity = this.notificationSeverity(alert, armedState);
-		const previous = this.weighedSeverities.get(alert.id);
+		const previous = this.weighedSeverities.get(alert.id) ?? severity;
 		const pending = this.pendingRaises.get(alert.id);
-		const rises = previous !== undefined && SEVERITY_RANK[severity] > SEVERITY_RANK[previous];
+		const change = SEVERITY_RANK[severity] - SEVERITY_RANK[previous];
 
 		// These are only info while the alarm is known to be disarmed. When its state cannot be read for a moment
-		// they rise, although nothing happened. They are weighed again once the state is known.
-		if (armedState === null && this.armedStateSeen && ARMED_STATE_ALERT_TYPES.has(alert.type)) {
+		// they rise, although nothing happened, and before it was first read they may look less severe than they
+		// were before the start. They are weighed again once the state is known.
+		if (armedState === null && ARMED_STATE_ALERT_TYPES.has(alert.type) && (this.armedStateSeen || change < 0)) {
 			return;
 		}
 
@@ -348,48 +353,51 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 
 		if (pending !== undefined) {
 			pending.severity = severity;
-		} else if (rises) {
-			this.pendingRaises.set(alert.id, { severity, reopen: true });
+
+			// The rise is over before it was submitted, so the open notification stays and is only updated
+			if (pending.replaces !== null && SEVERITY_RANK[severity] <= SEVERITY_RANK[pending.replaces]) {
+				pending.replaces = null;
+			}
+		} else if (change > 0) {
+			this.pendingRaises.set(alert.id, { severity, replaces: previous, unchecked: false });
 		}
 	}
 
 	/**
-	 * At start, raises the alerts again whose notification is still open from before. That only updates
-	 * it, so channels do not send it twice, and keeps the boot cleanup from resolving it. An alert stays
-	 * pending if it began or became more severe while the backend was down, or if its notification had
-	 * not been accepted before.
+	 * Looks for the notification of an alert that was active at start. If it is still open from before,
+	 * raising the alert only updates it, so channels do not send it twice, and the boot cleanup does not
+	 * resolve it. If the alert has become more severe since, the notification is to be replaced.
+	 *
+	 * Returns whether one is open, or null if that could not be found out.
 	 */
-	private async adoptOpenNotifications(armedState: ArmedState | null): Promise<void> {
-		for (const [alertId, pending] of this.pendingRaises) {
-			const alert = this.lastKnownAlertIds.get(alertId);
+	private async checkOpenNotification(alert: SecurityAlertModel, pending: PendingRaise): Promise<boolean | null> {
+		let open: NotificationEntity | null;
 
-			try {
-				const open = await this.notifications.findOpen(SECURITY_MODULE_NAME, `alert:${alertId}`);
-				const sentAs = Object.values(Severity).find((value) => NOTIFICATION_SEVERITIES[value] === open?.severity);
+		try {
+			open = await this.notifications.findOpen(SECURITY_MODULE_NAME, `alert:${alert.id}`);
+		} catch (error) {
+			this.logger.warn(`Failed to look up the notification for alert=${alert.id}: ${error}`);
 
-				if (alert === undefined || sentAs === undefined) {
-					continue;
-				}
-
-				// Until the armed state is known, what was sent before says more than the alert does
-				if (
-					armedState === null &&
-					ARMED_STATE_ALERT_TYPES.has(alert.type) &&
-					SEVERITY_RANK[sentAs] > SEVERITY_RANK[pending.severity]
-				) {
-					pending.severity = sentAs;
-					this.weighedSeverities.set(alertId, sentAs);
-				}
-
-				if (SEVERITY_RANK[pending.severity] > SEVERITY_RANK[sentAs]) {
-					pending.reopen = true;
-				} else if (await this.notifyAlertRaised(alert, pending.severity)) {
-					this.pendingRaises.delete(alertId);
-				}
-			} catch (error) {
-				this.logger.warn(`Failed to look up the notification for alert=${alertId}: ${error}`);
-			}
+			return null;
 		}
+
+		const sentAs = Object.values(Severity).find((value) => NOTIFICATION_SEVERITIES[value] === open?.severity);
+
+		if (sentAs === undefined) {
+			return false;
+		}
+
+		const rise = SEVERITY_RANK[pending.severity] - SEVERITY_RANK[sentAs];
+
+		if (rise > 0) {
+			pending.replaces = sentAs;
+		} else if (rise < 0 && this.lastKnownArmedState === null && ARMED_STATE_ALERT_TYPES.has(alert.type)) {
+			// Until the armed state is known, what was sent before says more than the alert does
+			pending.severity = sentAs;
+			this.weighedSeverities.set(alert.id, sentAs);
+		}
+
+		return true;
 	}
 
 	/** Channels hear about a new notification through an event, which nobody receives before the start is over */
@@ -405,10 +413,10 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 
 	/**
 	 * Submits every raise that is still to be accepted, the most severe first, and tries again later for as long as one is
-	 * left and its alert is active.
+	 * left and its alert is active. Until the events are ready, it only updates notifications that are open already.
 	 */
 	private async submitPendingRaises(): Promise<void> {
-		if (!this.eventsReady || this.destroyed) {
+		if (this.destroyed) {
 			return;
 		}
 
@@ -425,20 +433,34 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 				continue;
 			}
 
-			if (pending.reopen) {
+			const open = pending.unchecked && (await this.checkOpenNotification(alert, pending));
+
+			if (open === null) {
+				continue;
+			}
+
+			const updates = open && pending.replaces === null;
+
+			if (!updates && !this.eventsReady) {
+				continue;
+			}
+
+			if (pending.replaces !== null) {
 				if (!(await this.resolveAlertNotification(alertId))) {
 					continue;
 				}
 
-				pending.reopen = false;
+				pending.replaces = null;
 			}
+
+			pending.unchecked = false;
 
 			if (await this.notifyAlertRaised(alert, pending.severity)) {
 				this.pendingRaises.delete(alertId);
 			}
 		}
 
-		if (this.pendingRaises.size > 0) {
+		if (this.pendingRaises.size > 0 && this.eventsReady) {
 			this.scheduleRetry();
 		}
 	}
@@ -600,7 +622,7 @@ export class SecurityEventsService implements OnModuleInit, OnModuleDestroy {
 		for (const alert of activeAlerts) {
 			const severity = this.notificationSeverity(alert, armedState);
 
-			this.pendingRaises.set(alert.id, { severity, reopen: false });
+			this.pendingRaises.set(alert.id, { severity, replaces: null, unchecked: true });
 			this.weighedSeverities.set(alert.id, severity);
 		}
 
