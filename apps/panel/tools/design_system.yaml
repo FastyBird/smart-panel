@@ -147,6 +147,11 @@ strict:
   - lib/modules/devices/presentation/device_detail_page.dart
   - lib/plugins/pages-device-detail/presentation/page.dart
   - lib/modules/devices/presentation/device_details/actuator_group.dart
+  - lib/modules/devices/presentation/utils/air_device_controls.dart
+  - lib/modules/devices/presentation/device_details/fan.dart
+  - lib/modules/devices/presentation/device_details/air_humidifier.dart
+  - lib/modules/devices/presentation/device_details/air_dehumidifier.dart
+  - lib/modules/devices/presentation/device_details/air_purifier.dart
   - lib/plugins/devices-virtual/presentation/measurement_diagnostics.dart
 
 # Generated code is never checked.

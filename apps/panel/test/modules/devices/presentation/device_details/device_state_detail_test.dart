@@ -1026,6 +1026,28 @@ void main() {
       await tester.pump(_settled);
     });
 
+    testWidgets('a fine step is sent as the number it shows', (tester) async {
+      await pump(
+        tester,
+        device(Kind.fan, [
+          fan(
+            speed: P(
+              Prop.speed,
+              0,
+              unit: '%',
+              writable: true,
+              format: NumberListFormatType([0, 1]),
+              step: 0.1,
+            ),
+          ),
+        ]),
+      );
+      await slide(tester, 'slider', 0.3);
+      expect(line(tester), 'On · 0.3 %');
+      expect(sent, [('fan-speed', 0.3)]);
+      await tester.pump(_settled);
+    });
+
     testWidgets('speed levels are buttons, without the one that is off', (
       tester,
     ) async {

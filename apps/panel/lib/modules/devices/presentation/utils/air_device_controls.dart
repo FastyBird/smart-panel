@@ -302,9 +302,13 @@ class AirDeviceControls {
     );
   }
 
-  /// [value] without a decimal point it does not need.
-  static num _whole(double value) =>
-      value == value.roundToDouble() ? value.toInt() : value;
+  /// [value] without a decimal point it does not need, nor the hair that
+  /// counting in steps leaves ("40.300000000000004").
+  static num _whole(double value) {
+    final exact = double.parse(value.toStringAsFixed(4));
+
+    return exact == exact.roundToDouble() ? exact.toInt() : exact;
+  }
 
   String? _valueText(
     ChannelView channel,
