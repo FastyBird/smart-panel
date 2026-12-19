@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_data_display_home_mode.dart';
@@ -10,6 +12,7 @@ import 'package:fastybird_smart_panel/api/models/displays_module_update_display_
 import 'package:fastybird_smart_panel/api/models/displays_module_update_display_pressure_unit.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_update_display_temperature_unit.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_update_display_wind_speed_unit.dart';
+import 'package:fastybird_smart_panel/core/utils/jwt.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 import 'package:flutter/foundation.dart';
@@ -41,6 +44,20 @@ typedef TokenPersistCallback = Future<void> Function(String newToken);
 typedef GetCurrentTokenCallback = String? Function();
 
 class DisplayRepository extends ChangeNotifier {
+  /// How long before its expiry the token is replaced. An expired one can not
+  /// be refreshed any more, the display would have to be paired again.
+  static const Duration tokenRefreshWindow = Duration(days: 30);
+
+  /// The backend repeats the answer to a refresh for 60 seconds. All attempts
+  /// fit into that time, so a lost answer does not cost the pairing.
+  static const int _tokenRefreshAttempts = 3;
+  static const Duration _tokenRefreshTimeout = Duration(seconds: 10);
+  static const Duration _tokenRefreshRetryDelay = Duration(seconds: 5);
+
+  /// The least time between two refreshes ahead of the expiry. When the clock
+  /// of the display is wrong, a new token can look like an expiring one too.
+  static const Duration _tokenRefreshPause = Duration(days: 1);
+
   final ApiClient _apiClient;
   final Dio _dio;
   TokenPersistCallback? _tokenPersistCallback;
@@ -54,7 +71,8 @@ class DisplayRepository extends ChangeNotifier {
 
   DisplayModel? _display;
   bool _isLoading = false;
-  bool _isRefreshingToken = false;
+  Future<TokenRefreshResult>? _tokenRefresh;
+  Stopwatch? _sinceTokenRefresh;
 
   DisplayRepository({
     required ApiClient apiClient,
@@ -160,16 +178,48 @@ class DisplayRepository extends ChangeNotifier {
     }
   }
 
-  /// Refresh the display token
-  /// Returns true if refresh was successful, false otherwise
-  Future<TokenRefreshResult> refreshToken() async {
-    if (_isRefreshingToken) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Token refresh already in progress');
-      }
-      return TokenRefreshResult.failed;
-    }
+  /// Refresh the display token once it is close to its expiry.
+  ///
+  /// The expiry is read from the token itself, so this also works for a token
+  /// that was issued before the panel knew about it. When the refresh fails, the
+  /// token is kept and the next call tries again.
+  Future<void> refreshExpiringToken() async {
+    for (var attempt = 1; attempt <= _tokenRefreshAttempts; attempt++) {
+      final sinceRefresh = _sinceTokenRefresh;
 
+      if (!_isTokenExpiring() ||
+          (sinceRefresh != null && sinceRefresh.elapsed < _tokenRefreshPause)) {
+        return;
+      }
+
+      if (await refreshToken() == TokenRefreshResult.success) {
+        _sinceTokenRefresh = Stopwatch()..start();
+        return;
+      }
+
+      if (attempt < _tokenRefreshAttempts) {
+        await Future<void>.delayed(_tokenRefreshRetryDelay);
+      }
+    }
+  }
+
+  bool _isTokenExpiring() {
+    final token = getCurrentToken();
+    final expiry = token != null ? jwtExpiry(token) : null;
+
+    return expiry != null &&
+        expiry.difference(DateTime.now()) < tokenRefreshWindow;
+  }
+
+  /// Refresh the display token. A call made while a refresh is running waits for
+  /// that one and gets its result.
+  Future<TokenRefreshResult> refreshToken() {
+    return _tokenRefresh ??= _refreshToken().whenComplete(() {
+      _tokenRefresh = null;
+    });
+  }
+
+  Future<TokenRefreshResult> _refreshToken() async {
     final currentToken = _getCurrentTokenCallback?.call();
     if (currentToken == null) {
       if (kDebugMode) {
@@ -178,8 +228,6 @@ class DisplayRepository extends ChangeNotifier {
       return TokenRefreshResult.failed;
     }
 
-    _isRefreshingToken = true;
-
     try {
       if (kDebugMode) {
         debugPrint('[DISPLAYS MODULE] Attempting to refresh token...');
@@ -187,9 +235,14 @@ class DisplayRepository extends ChangeNotifier {
 
       final response = await _apiClient.displaysModule.createDisplaysModuleDisplayRefreshToken(
         authorization: 'Bearer $currentToken',
-      );
+      ).timeout(_tokenRefreshTimeout);
 
       if (response.response.statusCode == 200) {
+        // The display was reset or paired again meanwhile
+        if (getCurrentToken() != currentToken) {
+          return TokenRefreshResult.failed;
+        }
+
         final newToken = response.data.data.accessToken;
 
         // Update the Dio headers with the new token
@@ -204,7 +257,6 @@ class DisplayRepository extends ChangeNotifier {
           debugPrint('[DISPLAYS MODULE] Token refreshed successfully');
         }
 
-        _isRefreshingToken = false;
         return TokenRefreshResult.success;
       }
 
@@ -214,7 +266,6 @@ class DisplayRepository extends ChangeNotifier {
         );
       }
 
-      _isRefreshingToken = false;
       return TokenRefreshResult.failed;
     } on DioException catch (e) {
       if (kDebugMode) {
@@ -223,14 +274,12 @@ class DisplayRepository extends ChangeNotifier {
         );
       }
 
-      _isRefreshingToken = false;
       return TokenRefreshResult.failed;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[DISPLAYS MODULE] Token refresh error: $e');
       }
 
-      _isRefreshingToken = false;
       return TokenRefreshResult.failed;
     }
   }

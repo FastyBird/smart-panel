@@ -25,6 +25,30 @@ class TokenRefreshInterceptor extends Interceptor {
       return handler.next(err);
     }
 
+    // The refresh itself was refused. Refreshing again would wait for its own
+    // result, so the one who started it has to handle the failure.
+    if (err.requestOptions.path.endsWith('/me/refresh-token')) {
+      return handler.next(err);
+    }
+
+    // The token was replaced while this request was on its way: only the
+    // request has to be repeated, not the refresh.
+    final activeToken = _displayRepository.getCurrentToken();
+    final sentAuthorization = err.requestOptions.headers['Authorization'];
+    if (activeToken != null &&
+        sentAuthorization != null &&
+        sentAuthorization != 'Bearer $activeToken') {
+      err.requestOptions.headers['Authorization'] = 'Bearer $activeToken';
+
+      try {
+        return handler.resolve(
+          await _displayRepository.dio.fetch(err.requestOptions),
+        );
+      } on DioException catch (e) {
+        return handler.reject(e);
+      }
+    }
+
     // If we're already refreshing, queue this request
     if (_isRefreshing) {
       if (kDebugMode) {

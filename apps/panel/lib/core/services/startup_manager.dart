@@ -421,6 +421,11 @@ class StartupManagerService {
       socketService: _socketClient,
     );
 
+    // First, as a replaced token reconnects the socket and ends the cycle
+    service.register(
+      'display token',
+      () => locator<DisplayRepository>().refreshExpiringToken(),
+    );
     service.register('config', () => locator<ConfigModuleService>().refresh());
     service.register('system', () => locator<SystemModuleService>().refresh());
     service.register('security', () => locator<SecurityModuleService>().refresh());
