@@ -394,7 +394,8 @@ changes is the look:
 - **Never confirmed (MIXED):** a distinct warning look, "Not confirmed", never the same as settling.
 - **Rollback:** the value snaps back and an error toast appears.
 - **Locks** are the exception to the first rule: the panel shows what the lock reports and never what was asked for, so
-  a door reads "Locked" with "Setting" until it says it is unlocked. It has 10 s for that before "Not confirmed".
+  a door reads "Locked" with "Setting" until it says it is unlocked. It has 10 s for that before "Not confirmed". In the
+  Entry overview's row both stand together, "Locked · Setting", on more lines where one is too narrow.
 - Controls that give less feedback on purpose (room card quick actions, landscape role tiles, sheet toggles, media
   transport) change instantly and never lock.
 
