@@ -886,6 +886,10 @@ void main() {
           ),
         );
         expect(dial(tester).value, shown);
+        expect(
+          dial(tester).stepOrigin,
+          unit == fahrenheit || step != 0.5 || range.$1 == 16 ? 0 : range.$1,
+        );
         await tester.tap(find.byIcon(icon));
         await tester.pump(const Duration(milliseconds: 600));
         await tester.pump(const Duration(milliseconds: 400));
@@ -945,6 +949,28 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(writes, [('heater-target', 21.5), ('cooler-target', 26.0)]);
       await settleCommands(tester);
+    });
+
+    testWidgets('a thumb let go where it was keeps its target', (tester) async {
+      display.unit = fahrenheit;
+      await mount(
+        tester,
+        _device(cooler: false, heatTarget: 21, heatStep: 0.5),
+      );
+      dial(tester).onChanged!(dial(tester).value);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(writes, [('heater-target', 21.0)]);
+      await settleCommands(tester);
+    });
+
+    testWidgets('a malformed range falls back to 16 to 30', (tester) async {
+      await mount(
+        tester,
+        _device(cooler: false, heatTarget: 21, heatMin: 30, heatMax: 10),
+      );
+      final shown = dial(tester);
+      expect((shown.minValue, shown.maxValue), (16.0, 30.0));
+      expect((shown.thumbMinValue, shown.thumbMaxValue), (16.0, 30.0));
     });
 
     testWidgets('a unit that takes one target has a dial at rest', (

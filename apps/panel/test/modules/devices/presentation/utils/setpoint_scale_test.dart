@@ -55,8 +55,8 @@ void main() {
   test('its last target is on a step', () {
     expect(scale(16, 30.2, 0.5).last, 30.0);
     expect(scale(16, 30.2).last, 30.2);
-    // Counting by 0.1 leaves a hair under the last step.
-    expect(scale(16.2, 30.2, 0.1).last, 30.2);
+    // Counting leaves this one a hair under its last step.
+    expect(scale(5.2, 8.2, 0.1).last, 8.2);
     expect(scale(20, 20.4, 1).last, 20.0);
   });
 }
