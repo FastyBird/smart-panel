@@ -182,6 +182,7 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
             ? devicesService.setPropertyValue(property.id, value)
             : _write([(channel: channel, property: property, value: value)]),
         wait: wait,
+        isReported: report != null,
       ),
     );
   }
@@ -242,6 +243,7 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
     Future<bool> Function(List<DeviceStateCommand> commands) send, {
     Future<void>? after,
     Duration? wait,
+    bool isReported = false,
   }) async {
     final deviceId = commandDeviceId;
     final service = controlStateService;
@@ -262,6 +264,7 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
     for (final (index, command) in commands.indexed) {
       if (generations[index] case final generation?) {
         _Reports.before[generation] = _Reports.of(command.property);
+        if (isReported) _Reports.seen[generation] = false;
       }
     }
 
@@ -376,6 +379,11 @@ abstract final class _Reports {
   /// page that shows the device shares it, and it goes with the command.
   static final Expando<_Report> before = Expando();
 
+  /// By a command's generation: whether the device has reported the value
+  /// asked for while the gateway had not answered yet. Only for commands whose
+  /// property changes by a report alone; others show the value asked for.
+  static final Expando<bool> seen = Expando();
+
   static _Report of(ChannelPropertyView property) =>
       (value: valueOf(property), at: property.lastUpdated);
 
@@ -387,12 +395,24 @@ abstract final class _Reports {
     for (final channel in channels) {
       for (final property in channel.properties) {
         final state = service.getState(deviceId, channel.id, property.id);
-        if (state == null || !(state.isSettling || state.isMixed)) continue;
+        if (state == null) continue;
+        if (state.isPending) {
+          if (seen[state.generation] == false) {
+            final value = valueOf(property);
+            seen[state.generation] =
+                isValue(value, state.desiredValue) &&
+                !isValue(value, before[state.generation]?.value);
+          }
+          continue;
+        }
+        if (!(state.isSettling || state.isMixed)) continue;
 
         final report = of(property);
         if (report.value == null) continue;
         final had = before[state.generation] ??= report;
-        final confirmed = isValue(report.value, state.desiredValue);
+        final confirmed =
+            seen[state.generation] == true ||
+            isValue(report.value, state.desiredValue);
         final changed = !isValue(report.value, had.value);
         final reportedAgain = state.isMixed && report.at != had.at;
         if (!confirmed && !changed && !reportedAgain) {

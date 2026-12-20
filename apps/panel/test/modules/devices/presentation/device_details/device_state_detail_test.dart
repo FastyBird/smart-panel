@@ -657,6 +657,27 @@ void main() {
       }
     });
 
+    testWidgets('a lock that opened and locked again before the gateway '
+        'answered is confirmed', (tester) async {
+      for (final closed in [false, true]) {
+        answer = Completer();
+        await pump(tester, lock('locked'));
+        await confirm(tester);
+        if (closed) await tester.pumpWidget(const SizedBox.shrink());
+        await report(tester, lock('unlocked'));
+        final again = lock('locked');
+        await report(tester, again);
+        answer!.complete(true);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 11));
+
+        if (closed) await pump(tester, again);
+        await tester.pump();
+        expect(line(tester), 'Locked', reason: 'closed: $closed');
+        expect(controlState.hasActiveState, isFalse);
+      }
+    });
+
     testWidgets('a lock that stayed locked while the page was closed is not '
         'confirmed', (tester) async {
       await pump(tester, lock('locked'));
