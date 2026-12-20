@@ -46,7 +46,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { InternalRuleItem } from 'async-validator';
@@ -123,13 +123,30 @@ watch(
 	{ immediate: true }
 );
 
-let timer: number;
+let timer: number | undefined;
 
 const clearResult = (): void => {
 	window.clearTimeout(timer);
 
 	emit('update:remoteFormResult', FormResult.NONE);
 };
+
+let unmounted = false;
+
+// A save can settle after the user has left the form; nothing is left to reset then
+const clearResultLater = (): void => {
+	window.clearTimeout(timer);
+
+	if (!unmounted) {
+		timer = window.setTimeout(clearResult, 2000);
+	}
+};
+
+onBeforeUnmount((): void => {
+	unmounted = true;
+
+	window.clearTimeout(timer);
+});
 
 watch(
 	(): boolean => props.remoteFormSubmit,
@@ -143,6 +160,9 @@ watch(
 				if (!valid) {
 					return;
 				}
+
+				// The reset planned by an earlier save would end this one's progress
+				window.clearTimeout(timer);
 
 				emit('update:remoteFormResult', FormResult.WORKING);
 
@@ -185,7 +205,7 @@ watch(
 
 					flashMessage.success(t('authModule.messages.passwordEdited'));
 
-					timer = window.setTimeout(clearResult, 2000);
+					clearResultLater();
 				} catch (error: unknown) {
 					if (error instanceof Error && 'exception' in error && error.exception instanceof Error) {
 						flashMessage.exception(errorMessage);
@@ -195,7 +215,7 @@ watch(
 
 					emit('update:remoteFormResult', FormResult.ERROR);
 
-					timer = window.setTimeout(clearResult, 2000);
+					clearResultLater();
 				}
 			});
 		}
