@@ -36,9 +36,6 @@ enum TokenRefreshResult {
   success,
   /// Token refresh failed, or its answer did not arrive in time
   failed,
-
-  /// The backend does not replace this token
-  refused,
 }
 
 /// Callback type for persisting the refreshed token
@@ -80,7 +77,12 @@ class DisplayRepository extends ChangeNotifier {
   bool _isLoading = false;
   Future<TokenRefreshResult>? _tokenRefresh;
   Stopwatch? _sinceTokenRefresh;
-  String? _replacedRefusedToken;
+
+  /// The token the socket was refused with, the one that replaced it, and the
+  /// one the backend refused to replace
+  String? _refusedToken;
+  String? _refusedTokenReplacement;
+  String? _irreplaceableToken;
 
   /// How long a doorbell overlay save may take. Nothing else limits it.
   static const _doorbellOverlayPatience = Duration(seconds: 10);
@@ -232,26 +234,28 @@ class DisplayRepository extends ChangeNotifier {
         expiry.difference(DateTime.now()) < tokenRefreshWindow;
   }
 
-  /// Looks for a replacement after the backend refused the current token.
+  /// Looks for a replacement after the backend refused the token [refused].
   ///
   /// Returns false when the pairing is lost. Only an answer of the backend tells
   /// that, so this goes on asking while there is none: a replacement may still
   /// be on its way. A replacement that is refused as well is not replaced again.
-  Future<bool> replaceRefusedToken() async {
-    final refused = getCurrentToken();
-
-    if (refused == null || refused == _replacedRefusedToken) {
-      return false;
+  Future<bool> replaceRefusedToken(String refused) async {
+    if (refused == _refusedTokenReplacement) {
+      return getCurrentToken() != refused;
     }
 
+    _refusedToken = refused;
+    _irreplaceableToken = null;
+
     for (var attempt = 1; getCurrentToken() == refused; attempt++) {
-      final result = await refreshToken();
+      await refreshToken();
 
       if (getCurrentToken() != refused) {
         break;
       }
 
-      if (result == TokenRefreshResult.refused) {
+      // The refusal of an earlier attempt may have arrived after its timeout
+      if (_irreplaceableToken == refused) {
         return false;
       }
 
@@ -260,9 +264,11 @@ class DisplayRepository extends ChangeNotifier {
             ? _tokenRefreshRetryDelay
             : _refusedTokenRetryDelay,
       );
-    }
 
-    _replacedRefusedToken = getCurrentToken();
+      if (_irreplaceableToken == refused) {
+        return getCurrentToken() != refused;
+      }
+    }
 
     return true;
   }
@@ -314,6 +320,9 @@ class DisplayRepository extends ChangeNotifier {
         }
 
         _sinceTokenRefresh = Stopwatch()..start();
+        if (currentToken == _refusedToken) {
+          _refusedTokenReplacement = newToken;
+        }
 
         // Update the Dio headers with the new token
         _dio.options.headers['Authorization'] = 'Bearer $newToken';
@@ -349,9 +358,11 @@ class DisplayRepository extends ChangeNotifier {
         );
       }
 
-      return const {401, 403, 404}.contains(e.response?.statusCode)
-          ? TokenRefreshResult.refused
-          : TokenRefreshResult.failed;
+      if (const {401, 403, 404}.contains(e.response?.statusCode)) {
+        _irreplaceableToken = currentToken;
+      }
+
+      return TokenRefreshResult.failed;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[DISPLAYS MODULE] Token refresh error: $e');

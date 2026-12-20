@@ -175,6 +175,9 @@ class SocketService {
   // Callback for token invalidation
   void Function()? _onTokenInvalid;
 
+  /// The token of the current connection, or of the one that was refused
+  String? get token => _currentApiSecret;
+
   final Map<String, List<void Function(String, Map<String, dynamic>)>>
       _eventCallbacks = {};
 

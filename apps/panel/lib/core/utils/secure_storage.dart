@@ -28,13 +28,35 @@ class SecureStorageFallback {
 
       if (_storageFile.existsSync()) {
         final content = _storageFile.readAsStringSync();
-        final Map<String, dynamic> parsed = jsonDecode(content);
-        _cache = parsed.map((k, v) => MapEntry(k, v.toString()));
+        _cache = _parse(content);
       }
     } catch (e) {
       stderr.writeln('[SecureStorageFallback] Failed to initialize: $e');
       rethrow;
     }
+  }
+
+  /// A damaged file is the same as none: the panel can be paired again, but it
+  /// could not start at all otherwise.
+  static Map<String, String> _parse(String content) {
+    try {
+      final parsed = jsonDecode(content) as Map<String, dynamic>;
+
+      return parsed.map((k, v) => MapEntry(k, v.toString()));
+    } catch (e) {
+      stderr.writeln(
+          '[SecureStorageFallback] The storage file is damaged (${e.runtimeType}), starting without it');
+
+      return {};
+    }
+  }
+
+  /// Replaces the file in one step, so an interrupted write leaves the old one.
+  Future<void> _writeFile() async {
+    final next = File('${_storageFile.path}.tmp');
+
+    await next.writeAsString(jsonEncode(_cache), flush: true);
+    await next.rename(_storageFile.path);
   }
 
   /// Stores [value] under [key].
@@ -54,8 +76,7 @@ class SecureStorageFallback {
       _cache[key] = value;
 
       try {
-        final data = jsonEncode(_cache);
-        await _storageFile.writeAsString(data, flush: true);
+        await _writeFile();
       } catch (e) {
         stderr
             .writeln('[SecureStorageFallback] Failed to write key "$key": $e');
@@ -86,8 +107,7 @@ class SecureStorageFallback {
     return _enqueue(() async {
       try {
         _cache.remove(key);
-        final data = jsonEncode(_cache);
-        await _storageFile.writeAsString(data, flush: true);
+        await _writeFile();
       } catch (e) {
         stderr
             .writeln('[SecureStorageFallback] Failed to delete key "$key": $e');
@@ -99,7 +119,7 @@ class SecureStorageFallback {
     return _enqueue(() async {
       try {
         _cache.clear();
-        await _storageFile.writeAsString('{}', flush: true);
+        await _writeFile();
       } catch (e) {
         stderr.writeln('[SecureStorageFallback] Failed to clear storage: $e');
       }

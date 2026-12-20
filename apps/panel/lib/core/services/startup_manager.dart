@@ -416,7 +416,7 @@ class StartupManagerService {
           if (kDebugMode) {
             debugPrint('[STARTUP MANAGER] Token refused via socket error');
           }
-          _onSocketTokenRefused();
+          _onSocketTokenRefused(_socketClient.token);
         },
       );
     }
@@ -967,8 +967,9 @@ class StartupManagerService {
 
   /// The refused token may be one whose replacement did not arrive here yet, so
   /// the pairing is given up only when there is no replacement.
-  Future<void> _onSocketTokenRefused() async {
-    if (!await locator<DisplayRepository>().replaceRefusedToken()) {
+  Future<void> _onSocketTokenRefused(String? refused) async {
+    if (refused == null ||
+        !await locator<DisplayRepository>().replaceRefusedToken(refused)) {
       await resetToDiscovery();
     }
   }

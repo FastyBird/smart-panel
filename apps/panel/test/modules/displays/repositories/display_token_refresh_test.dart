@@ -18,6 +18,7 @@ class _Backend implements HttpClientAdapter {
 
   /// Holds back the answer to a refresh until it completes
   Completer<void>? refreshGate;
+  Duration? refreshDelay;
 
   /// How many refreshes lose their answer, though the token is replaced
   int lostAnswers = 0;
@@ -44,6 +45,9 @@ class _Backend implements HttpClientAdapter {
 
     refreshes++;
     await refreshGate?.future;
+    if (refreshDelay case final delay?) {
+      await Future<void>.delayed(delay);
+    }
 
     if (refuseRefresh) {
       return _answer(401, {});
@@ -308,7 +312,7 @@ void main() {
 
       unawaited(repository.refreshExpiringToken());
       await pumpEventQueue();
-      final replaced = repository.replaceRefusedToken();
+      final replaced = repository.replaceRefusedToken(expiring);
       backend.refreshGate!.complete();
 
       expect(await replaced, isTrue);
@@ -322,7 +326,7 @@ void main() {
         backend.refreshGate = Completer<void>();
 
         bool? paired;
-        repository.replaceRefusedToken().then((value) => paired = value);
+        repository.replaceRefusedToken(expiring).then((value) => paired = value);
         async.elapse(const Duration(seconds: 50));
         expect(paired, isNull);
 
@@ -339,7 +343,7 @@ void main() {
         backend.lostAnswers = 100;
 
         bool? paired;
-        repository.replaceRefusedToken().then((value) => paired = value);
+        repository.replaceRefusedToken(expiring).then((value) => paired = value);
         async.elapse(const Duration(minutes: 5));
         expect(paired, isNull);
 
@@ -355,7 +359,7 @@ void main() {
         backend.lostAnswers = 100;
 
         bool? paired;
-        repository.replaceRefusedToken().then((value) => paired = value);
+        repository.replaceRefusedToken(expiring).then((value) => paired = value);
         async.elapse(const Duration(seconds: 1));
         stored = null;
         async.elapse(const Duration(minutes: 2));
@@ -368,15 +372,41 @@ void main() {
       connect(expiring);
       backend.refuseRefresh = true;
 
-      expect(await repository.replaceRefusedToken(), isFalse);
+      expect(await repository.replaceRefusedToken(expiring), isFalse);
     });
 
     test('gives up when the replacement is refused as well', () async {
       connect(expiring);
 
-      expect(await repository.replaceRefusedToken(), isTrue);
-      expect(await repository.replaceRefusedToken(), isFalse);
+      expect(await repository.replaceRefusedToken(expiring), isTrue);
+      expect(await repository.replaceRefusedToken(fresh), isFalse);
       expect(backend.refreshes, 1);
+    });
+
+    test('gives up when every refusal arrives after the timeout', () {
+      fakeAsync((async) {
+        connect(expiring);
+        backend
+          ..refuseRefresh = true
+          ..refreshDelay = const Duration(seconds: 11);
+
+        bool? paired;
+        repository
+            .replaceRefusedToken(expiring)
+            .then((value) => paired = value);
+        async.elapse(const Duration(seconds: 20));
+
+        expect(paired, isFalse);
+      });
+    });
+
+    test('leaves the new token alone when the old one was refused', () async {
+      connect(expiring);
+      await repository.refreshToken();
+
+      expect(await repository.replaceRefusedToken(expiring), isTrue);
+      expect(backend.refreshes, 1);
+      expect(stored, fresh);
     });
   });
 
