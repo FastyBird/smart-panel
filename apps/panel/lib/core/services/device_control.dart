@@ -4,8 +4,12 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Runs a program of the system, as [Process.run] does.
-typedef ProcessRunner = Future<ProcessResult> Function(String executable, List<String> arguments);
+/// Starts a program of the system, as [Process.start] does.
+typedef ProcessStarter = Future<Process> Function(
+	String executable,
+	List<String> arguments, {
+	Map<String, String>? environment,
+});
 
 /// A change of the hardware waiting for its turn
 class _Command {
@@ -28,17 +32,17 @@ class DeviceControlService {
 	static const _channel = MethodChannel('com.fastybird.smartpanel/device_control');
 	static const _tag = '[DEVICE CONTROL]';
 
-	/// How long the next command waits for one that does not finish
+	/// How long a program may take before it is stopped
 	static const _patience = Duration(seconds: 5);
 
 	DeviceControlService({
 		@visibleForTesting bool? isLinux,
-		@visibleForTesting ProcessRunner runProcess = Process.run,
+		@visibleForTesting ProcessStarter startProcess = Process.start,
 	})  : _isLinux = isLinux ?? Platform.isLinux,
-				_runProcess = runProcess;
+				_startProcess = startProcess;
 
 	final bool _isLinux;
-	final ProcessRunner _runProcess;
+	final ProcessStarter _startProcess;
 
 	/// The commands waiting for the running one, for each part of the hardware
 	final Map<String, List<_Command>> _waiting = {};
@@ -78,12 +82,35 @@ class DeviceControlService {
 		while (waiting.isNotEmpty) {
 			final command = waiting.removeAt(0);
 
-			command.result.complete(
-				await command.run().timeout(_patience, onTimeout: () => false),
-			);
+			command.result.complete(await command.run());
 		}
 
 		_waiting.remove(part);
+	}
+
+	/// Run a program, and stop it when it takes too long.
+	///
+	/// It has ended when this returns: one that is still running could undo the
+	/// commands after it.
+	Future<ProcessResult> _run(
+		String executable,
+		List<String> arguments, {
+		Map<String, String>? environment,
+	}) async {
+		final process = await _startProcess(executable, arguments, environment: environment);
+		final patience = Timer(_patience, () => process.kill(ProcessSignal.sigkill));
+
+		try {
+			final (output, errors, exitCode) = await (
+				process.stdout.transform(systemEncoding.decoder).join(),
+				process.stderr.transform(systemEncoding.decoder).join(),
+				process.exitCode,
+			).wait;
+
+			return ProcessResult(process.pid, exitCode, output, errors);
+		} finally {
+			patience.cancel();
+		}
 	}
 
 	// ---- Brightness ----
@@ -293,7 +320,7 @@ class DeviceControlService {
 			if (display == null || display.isEmpty) return false;
 
 			// Get connected output name
-			final queryResult = await Process.run(
+			final queryResult = await _run(
 				'xrandr',
 				['--query'],
 				environment: {'DISPLAY': display},
@@ -309,7 +336,7 @@ class DeviceControlService {
 			final outputName = outputMatch.group(1)!;
 			final brightnessValue = (percent / 100.0).clamp(0.1, 1.0);
 
-			final result = await Process.run(
+			final result = await _run(
 				'xrandr',
 				['--output', outputName, '--brightness', brightnessValue.toStringAsFixed(2)],
 				environment: {'DISPLAY': display},
@@ -354,7 +381,7 @@ class DeviceControlService {
 	/// Run an amixer command and return true on success.
 	Future<bool> _linuxRunAmixer(List<String> args) async {
 		try {
-			final result = await _runProcess('amixer', args);
+			final result = await _run('amixer', args);
 
 			if (result.exitCode == 0) {
 				if (kDebugMode) {

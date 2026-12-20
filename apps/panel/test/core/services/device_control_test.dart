@@ -5,28 +5,55 @@ import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/core/services/device_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _Process extends Fake implements Process {
+  _Process(this.command);
+
+  final String command;
+  final Completer<int> _end = Completer<int>();
+  ProcessSignal? killedBy;
+
+  void end([int code = 0]) => _end.complete(code);
+
+  @override
+  int get pid => 1;
+
+  @override
+  Stream<List<int>> get stdout => const Stream.empty();
+
+  @override
+  Stream<List<int>> get stderr => const Stream.empty();
+
+  @override
+  Future<int> get exitCode => _end.future;
+
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    killedBy = signal;
+
+    return true;
+  }
+}
+
 void main() {
-  late List<(String, Completer<void>)> started;
+  late List<_Process> started;
   late DeviceControlService device;
 
   setUp(() {
     started = [];
     device = DeviceControlService(
       isLinux: true,
-      runProcess: (executable, arguments) async {
-        final end = Completer<void>();
-        started.add((arguments.skip(1).join(' '), end));
-        await end.future;
+      startProcess: (executable, arguments, {environment}) async {
+        started.add(_Process(arguments.skip(1).join(' ')));
 
-        return ProcessResult(0, 0, '', '');
+        return started.last;
       },
     );
   });
 
-  List<String> commands() => [for (final (command, _) in started) command];
+  List<String> commands() => [for (final process in started) process.command];
 
   Future<void> finish(int index) {
-    started[index].$2.complete();
+    started[index].end();
 
     return pumpEventQueue();
   }
@@ -74,17 +101,34 @@ void main() {
     expect(await Future.wait(results), everyElement(isTrue));
   });
 
-  test('goes on after a command that does not finish', () {
+  test('stops a program that does not finish before the next one', () {
     fakeAsync((async) {
-      bool? volume;
-      device.setSpeakerVolume(50).then((success) => volume = success);
-      unawaited(device.setSpeakerMute(false));
+      bool? unmuted;
+      device.setSpeakerMute(false).then((success) => unmuted = success);
+      unawaited(device.setSpeakerVolume(50));
+      unawaited(device.setSpeakerMute(true));
       async.elapse(const Duration(seconds: 4));
-      expect(commands(), ['Master 50%']);
+      expect(started.single.killedBy, isNull);
 
       async.elapse(const Duration(seconds: 1));
-      expect(volume, isFalse);
-      expect(commands(), ['Master 50%', 'Master unmute']);
+      expect(started.single.killedBy, ProcessSignal.sigkill);
+      // It may still unmute until it has really ended.
+      expect(commands(), ['Master unmute']);
+
+      started.single.end(-9);
+      async.flushMicrotasks();
+      expect(unmuted, isFalse);
+      expect(commands(), ['Master unmute', 'Master 50%']);
+    });
+  });
+
+  test('leaves a program alone that finishes in time', () {
+    fakeAsync((async) {
+      unawaited(device.setSpeakerVolume(50));
+      async.flushMicrotasks();
+      started.single.end();
+      async.elapse(const Duration(seconds: 10));
+      expect(started.single.killedBy, isNull);
     });
   });
 }
