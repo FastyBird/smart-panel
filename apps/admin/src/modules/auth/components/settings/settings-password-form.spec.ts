@@ -198,4 +198,82 @@ describe('SettingsPasswordForm', (): void => {
 		expect(wrapper.vm.passwordForm.newPassword).toBe('');
 		expect(wrapper.vm.passwordForm.repeatPassword).toBe('');
 	});
+
+	describe('reset of the result', (): void => {
+		beforeEach((): void => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		});
+
+		afterEach((): void => {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		});
+
+		// Element Plus keeps timers of its own; only the form's reset takes two seconds
+		const watchResets = (): (() => number) => {
+			const set = vi.spyOn(window, 'setTimeout');
+			const clear = vi.spyOn(window, 'clearTimeout');
+
+			return (): number =>
+				set.mock.results.filter((result, index) => set.mock.calls[index]?.[1] === 2000 && !clear.mock.calls.some(([timer]) => timer === result.value))
+					.length;
+		};
+
+		const submit = async (): Promise<void> => {
+			await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
+			await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
+			await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
+
+			await wrapper.setProps({ remoteFormSubmit: true });
+			await flushPromises();
+		};
+
+		it.each([
+			['saved', (): Mock => (mockSessionStore.edit as Mock).mockResolvedValueOnce({})],
+			['failed', (): Mock => (mockSessionStore.edit as Mock).mockRejectedValueOnce(new Error())],
+		])('runs two seconds after the form %s', async (_result: string, answer: () => Mock): Promise<void> => {
+			answer();
+
+			await submit();
+
+			vi.advanceTimersByTime(2000);
+
+			expect(wrapper.emitted('update:remoteFormResult')?.at(-1)).toEqual([FormResult.NONE]);
+		});
+
+		it.each([
+			['saved', (): Mock => (mockSessionStore.edit as Mock).mockResolvedValueOnce({})],
+			['failed', (): Mock => (mockSessionStore.edit as Mock).mockRejectedValueOnce(new Error())],
+		])('does not outlive a form that %s', async (_result: string, answer: () => Mock): Promise<void> => {
+			const waitingResets = watchResets();
+
+			answer();
+
+			await submit();
+
+			expect(waitingResets()).toBe(1);
+
+			wrapper.unmount();
+
+			expect(waitingResets()).toBe(0);
+		});
+
+		it('is not planned when the save settles after the form is gone', async (): Promise<void> => {
+			const waitingResets = watchResets();
+
+			let resolveEdit: (value: unknown) => void = () => {};
+
+			(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
+
+			await submit();
+
+			wrapper.unmount();
+
+			resolveEdit({});
+			await flushPromises();
+
+			expect(mockFlash.success).toHaveBeenCalled();
+			expect(waitingResets()).toBe(0);
+		});
+	});
 });
