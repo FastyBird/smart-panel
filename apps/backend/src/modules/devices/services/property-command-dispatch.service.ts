@@ -177,9 +177,22 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		}
 	}
 
-	/** An alias and its source are one property, so the order is kept under the canonical id. */
 	private isSuperseded(update: IDevicePropertyData, order: PropertyCommandTicket | undefined): boolean {
-		return order?.isSuperseded(this.valueSourceRegistry.resolve(update.property)) ?? false;
+		return !!order && this.orderKeys(update).some((key) => order.isSuperseded(key));
+	}
+
+	/**
+	 * What a newer command has to share with an older one to replace it. An alias and its source are one
+	 * property, and position, tilt and open/close/stop of a cover drive one motor.
+	 */
+	private orderKeys(update: IDevicePropertyData): string[] {
+		const propertyId = this.valueSourceRegistry.resolve(update.property);
+
+		return isCoverControl(update) ? [propertyId, `cover:${this.coverScope(update)}`] : [propertyId];
+	}
+
+	private coverScope(update: IDevicePropertyData): string {
+		return this.platformRegistryService.get(update.device)?.getCoverEffectScope?.(update) ?? update.channel.id;
 	}
 
 	private async dispatchCurrent(
@@ -239,7 +252,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			}
 			if (!isCurrent()) return { success: false, reason: 'Command admission changed or expired' };
 			if (hasSuperseded()) return new SupersededDispatch();
-			options.order.admit(updates.map((update) => this.valueSourceRegistry.resolve(update.property)));
+			options.order.admit(updates.flatMap((update) => this.orderKeys(update)));
 		}
 
 		const handles = options.windowHandles ?? (await this.admitWindows(updates, options))?.map(({ handle }) => handle);
@@ -588,27 +601,10 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			updates.some((update) => update.property.id === id && this.isSuperseded(update, options.order));
 		const isLeafSuperseded = (leaf: { indexes: readonly number[] }) =>
 			leaf.indexes.some((index) => requestedIdsOf(index).some(isRequestSuperseded));
-		const admittedIds = new Set<string>();
-		if (options.order) {
-			// Only properties with a leaf that may be sent count as a newer command.
-			for (const leaf of leaves.values()) {
-				try {
-					for (const update of [leaf.update, ...leaf.indexes.map((index) => plan.children[index].update)]) {
-						await options.commandEntry?.assertAllowed(update);
-						await admission?.assertAllowed(update);
-					}
-				} catch {
-					// The same check reports the refused leaf when its channel is dispatched.
-					continue;
-				}
-				for (const index of leaf.indexes) for (const id of requestedIdsOf(index)) admittedIds.add(id);
-			}
-			if (updates.some((update) => this.isSuperseded(update, options.order))) {
-				plan.dispose?.();
-				throw new CompositeSupersededError();
-			}
+		if (updates.some((update) => this.isSuperseded(update, options.order))) {
+			plan.dispose?.();
+			throw new CompositeSupersededError();
 		}
-		// No await from here until the command is admitted, so an older one cannot take a reservation between.
 		const effectEpochs = new Map<string, string>();
 		const releaseEffects = () => {
 			for (const [scope, epoch] of effectEpochs) this.commandWindowService.releaseCoverEffect(scope, epoch);
@@ -616,16 +612,15 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		const effectChannels = new Map<string, string>();
 		for (const leaf of leaves.values())
 			if (isCoverControl(leaf.update)) {
-				const scope =
-					this.platformRegistryService.get(leaf.update.device)?.getCoverEffectScope?.(leaf.update) ??
-					leaf.update.channel.id;
+				const scope = this.coverScope(leaf.update);
 				if (effectChannels.has(scope) && effectChannels.get(scope) !== leaf.update.channel.id) {
 					plan.dispose?.();
 					releaseEffects();
 					return { success: false, reason: 'Multiple logical channels resolve to one physical cover motor' };
 				}
 				effectChannels.set(scope, leaf.update.channel.id);
-				if (effectEpochs.has(scope)) continue;
+				// An ordered command takes the motor only once its channel is ready to be sent.
+				if (options.order || effectEpochs.has(scope)) continue;
 				const epoch = this.commandWindowService.beginCoverEffect(scope);
 				if (epoch === null) {
 					plan.dispose?.();
@@ -635,13 +630,6 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				effectEpochs.set(scope, epoch);
 			}
 
-		if (options.isRequestCurrent?.() ?? true)
-			options.order?.admit(
-				updates
-					.filter((update) => admittedIds.has(update.property.id))
-					.map((update) => this.valueSourceRegistry.resolve(update.property)),
-			);
-
 		// An ordered command keeps moving its other covers when one of them got a newer command.
 		const effectsCurrent = (channelId: string) =>
 			[...effectEpochs].every(
@@ -649,6 +637,21 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					(options.order && effectChannels.get(scope) !== channelId) ||
 					this.commandWindowService.isCoverEffectCurrent(scope, epoch),
 			);
+		/** Makes the command the newest one for what this channel was asked for, without any await. */
+		const admitChannel = (channel: readonly { update: IDevicePropertyData; indexes: number[] }[]): boolean => {
+			for (const [scope, channelId] of effectChannels) {
+				if (channelId !== channel[0].update.channel.id) continue;
+				const epoch = this.commandWindowService.beginCoverEffect(scope);
+				if (epoch === null) return false;
+				effectEpochs.set(scope, epoch);
+			}
+			const ids = new Set(channel.flatMap((leaf) => leaf.indexes.flatMap(requestedIdsOf)));
+			options.order?.admit(
+				updates.filter((update) => ids.has(update.property.id)).flatMap((update) => this.orderKeys(update)),
+			);
+
+			return true;
+		};
 		const work = [...channels.values()];
 		const preparedBatches = new Map<(typeof work)[number], PreparedCompositeDeviceBatch>();
 		// Resolve every provider lease/target before any physical command starts. Preparation is
@@ -811,8 +814,13 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				let unsent: typeof channel = [];
 				// Retires the replaced leaves; the others are prepared again while nothing was sent.
 				const splitSuperseded = (): boolean => {
-					const replaced = channel.filter(isLeafSuperseded);
-					if (!replaced.length) return false;
+					const direct = channel.filter(isLeafSuperseded);
+					if (!direct.length) return false;
+					// The newer command owns the motor, so the other controls of the same cover go with it.
+					const motorTaken = direct.some((leaf) => isCoverControl(leaf.update));
+					const replaced = channel.filter(
+						(leaf) => direct.includes(leaf) || (motorTaken && isCoverControl(leaf.update)),
+					);
 					for (const leaf of replaced)
 						if (leaf.indexes.some((index) => outcomes[index].status === 'accepted'))
 							setLeaf(leaf, 'superseded', SUPERSEDED_COMMAND_REASON);
@@ -860,6 +868,25 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						await admission?.assertAllowed(update);
 					}
 					if (splitSuperseded()) continue;
+					if (options.order) {
+						const ready = await this.withCompositeDeadline(
+							this.canOpenWindows(
+								channel.map((leaf) => leaf.update),
+								prepared.coverAction,
+							),
+							deadline,
+						);
+						if (splitSuperseded()) continue;
+						// Only a channel that is ready to be sent counts as a newer command.
+						if (!ready || !prepared.isCurrent() || !(options.isRequestCurrent?.() ?? true)) {
+							setPending('unavailable', 'No correlated physical readback admission');
+							continue;
+						}
+						if (!admitChannel(channel)) {
+							setPending('unavailable', 'Cover effect is reserved or capacity exceeded');
+							continue;
+						}
+					}
 					// Keep compound RGB/HS requests in the same prepared physical channel batch.
 					const admitted = await this.withCompositeDeadline(
 						this.admitWindows(
@@ -1188,6 +1215,24 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			optimisticEligible:
 				first.admission.canonicalPropertyId === update.property.id && first.admission.baseline !== null,
 		};
+	}
+
+	/** Whether every update passes the checks `admitWindows` makes; opens nothing. */
+	private async canOpenWindows(
+		updates: readonly IDevicePropertyData[],
+		cover: PreparedCoverAction | undefined,
+	): Promise<boolean> {
+		return this.structureLock.runShared(async () => {
+			for (const update of updates) {
+				const canonicalPropertyId = this.valueSourceRegistry.resolve(update.property);
+				const admission = await this.propertyStateCoordinator.run(canonicalPropertyId, () =>
+					this.createAdmission(canonicalPropertyId, [update], cover),
+				);
+				if (!admission?.eligible) return false;
+			}
+
+			return true;
+		});
 	}
 
 	private async admitWindows(

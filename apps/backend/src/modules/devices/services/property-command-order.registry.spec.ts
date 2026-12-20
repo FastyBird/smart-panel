@@ -36,29 +36,37 @@ describe('PropertyCommandOrderRegistry', () => {
 		expect(first.isSuperseded('on')).toBe(false);
 	});
 
-	it('limits the history per session and keeps the evidence of a command in progress', () => {
+	it('refuses a late command whose property left the limited history', () => {
 		const registry = new PropertyCommandOrderRegistry(2, 2);
 		const older = registry.begin({ session, sequence: 1 });
 		registry.begin({ session, sequence: 2 }).admit(['a', 'b', 'c']);
-		registry.begin({ session: otherSession, sequence: 1 }).admit(['d', 'e', 'f']);
 
 		expect(older.isSuperseded('a')).toBe(true);
+		expect(older.isSuperseded('other')).toBe(false);
 		const late = registry.begin({ session, sequence: 1 });
-		expect(late.isSuperseded('a')).toBe(false);
+		expect(late.isSuperseded('a')).toBe(true);
 		expect(late.isSuperseded('b')).toBe(true);
-		expect(late.isSuperseded('c')).toBe(true);
+		expect(registry.begin({ session, sequence: 3 }).isSuperseded('a')).toBe(false);
 	});
 
-	it('forgets only sessions without a command in progress', () => {
+	it('refuses a late command of a session that was reduced to its highest sequence', () => {
 		const registry = new PropertyCommandOrderRegistry(1);
-		const running = registry.begin({ session, sequence: 1 });
-		const done = registry.begin({ session: otherSession, sequence: 2 });
+		const done = registry.begin({ session, sequence: 2 });
 		done.admit(['on']);
 		done.release();
-		registry.begin({ session: 'f1b7c1f0-4b64-4f5f-9c55-3a3c9b6f1a11', sequence: 1 });
+		registry.begin({ session: otherSession, sequence: 1 }).release();
+		registry.begin({ session: 'f1b7c1f0-4b64-4f5f-9c55-3a3c9b6f1a11', sequence: 1 }).release();
+
+		expect(registry.begin({ session, sequence: 1 }).isSuperseded('on')).toBe(true);
+		expect(registry.begin({ session, sequence: 3 }).isSuperseded('on')).toBe(false);
+	});
+
+	it('does not reduce a session with a command in progress', () => {
+		const registry = new PropertyCommandOrderRegistry(1);
+		const running = registry.begin({ session, sequence: 1 });
+		registry.begin({ session: otherSession, sequence: 1 });
 
 		registry.begin({ session, sequence: 2 }).admit(['on']);
 		expect(running.isSuperseded('on')).toBe(true);
-		expect(registry.begin({ session: otherSession, sequence: 1 }).isSuperseded('on')).toBe(false);
 	});
 });

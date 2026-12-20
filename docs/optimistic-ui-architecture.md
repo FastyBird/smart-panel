@@ -136,6 +136,10 @@ the property is left out and the rest of the command still goes. The answer is t
 the property as superseded (`Superseded by a newer command`). A command that is refused, for example for an
 invalid value, does not replace an older one. Commands without `order` are never superseded this way.
 
+An alias and its source count as one property, and so do position, tilt and open/close/stop of one cover
+motor. The backend keeps the order of the latest properties and sessions only. For older ones it remembers
+just the highest sequence, so a very late command is refused rather than sent over a newer one.
+
 The check covers the time up to the platform call. Platforms that use a prepared dispatch repeat it right
 before they send; for the others, the platform itself decides the order of what it already accepted.
 

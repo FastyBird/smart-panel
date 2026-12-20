@@ -720,11 +720,66 @@ describe('PropertyCommandDispatchService', () => {
 			Object.assign(platform, { getCoverEffectScope: () => 'motor' });
 			Object.assign(properties, { getGeneration: () => 1 });
 			jest.spyOn(windows, 'beginCoverEffect').mockReturnValue(null);
+			Object.assign(service, { canOpenWindows: () => Promise.resolve(true) });
+			platform.prepareCompositeBatch = jest.fn((updates) =>
+				Promise.resolve({ updates, isCurrent: () => true, dispatch: jest.fn() }),
+			);
 
 			await expect(
 				service.dispatchBatch([{ ...update(), channel: cover, property: position }], { order }),
-			).resolves.toMatchObject({ success: false, reason: 'Cover effect is reserved or capacity exceeded' });
+			).resolves.toMatchObject({
+				success: false,
+				composite: {
+					children: [{ status: 'unavailable', reason: 'Cover effect is reserved or capacity exceeded' }],
+				},
+			});
 			expect(admit).not.toHaveBeenCalled();
+		});
+
+		it.each(['fails', 'is not current', 'cannot be read back'])(
+			'does not count a group command whose preparation %s',
+			async (cause) => {
+				const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+				const dispatch = jest.fn();
+				composites.register({
+					canHandle: (property) => property.id === group.id,
+					plan: () =>
+						Promise.resolve({
+							revision: 1,
+							children: [{ memberId: 'member', update: update() }],
+							isCurrent: () => Promise.resolve(true),
+						}),
+				});
+				if (cause === 'cannot be read back') platformRegistry.usesAuthoritativePropertyReadback.mockReturnValue(true);
+				platform.prepareCompositeBatch = jest.fn((updates) =>
+					cause === 'fails'
+						? Promise.reject(new Error('Device is unreachable'))
+						: Promise.resolve({ updates, isCurrent: () => cause !== 'is not current', dispatch }),
+				);
+
+				await expect(
+					service.dispatchBatch([{ ...update(), property: group }], { order, ttlMs: 500 }),
+				).resolves.toMatchObject({ success: false, composite: { children: [{ status: 'unavailable' }] } });
+				expect(admit).not.toHaveBeenCalled();
+				expect(dispatch).not.toHaveBeenCalled();
+			},
+		);
+
+		it('treats the controls of one cover motor as one target', async () => {
+			const cover = { ...channel, category: ChannelCategory.WINDOW_COVERING } as ChannelEntity;
+			const control = (category: PropertyCategory) => ({
+				...update(),
+				channel: cover,
+				property: { ...sourceProperty, id: category, category, channel: cover } as ChannelPropertyEntity,
+			});
+			Object.assign(platform, { getCoverEffectScope: () => 'motor' });
+			replaced.add('cover:motor');
+
+			await expect(service.dispatchBatch([control(PropertyCategory.TILT)], { order })).resolves.toMatchObject({
+				success: false,
+				reason,
+				superseded: [PropertyCategory.TILT],
+			});
 		});
 
 		it('leaves a command that nothing replaced on the ordinary path', async () => {
