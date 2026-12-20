@@ -13,6 +13,7 @@ import 'package:fastybird_smart_panel/api/models/displays_module_update_display_
 import 'package:fastybird_smart_panel/api/models/displays_module_update_display_temperature_unit.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_update_display_wind_speed_unit.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
+import 'package:fastybird_smart_panel/core/utils/jwt.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 import 'package:flutter/foundation.dart';
@@ -33,7 +34,7 @@ enum FetchDisplayResult {
 enum TokenRefreshResult {
   /// Token refreshed successfully
   success,
-  /// Token refresh failed
+  /// Token refresh failed, or its answer did not arrive in time
   failed,
 }
 
@@ -44,6 +45,23 @@ typedef TokenPersistCallback = Future<void> Function(String newToken);
 typedef GetCurrentTokenCallback = String? Function();
 
 class DisplayRepository extends ChangeNotifier {
+  /// How long before its expiry the token is replaced. An expired one can not
+  /// be refreshed any more, the display would have to be paired again.
+  static const Duration tokenRefreshWindow = Duration(days: 30);
+
+  /// The backend repeats the answer to a refresh for 60 seconds. All attempts
+  /// fit into that time, so a lost answer does not cost the pairing.
+  static const int _tokenRefreshAttempts = 3;
+  static const Duration _tokenRefreshTimeout = Duration(seconds: 10);
+  static const Duration _tokenRefreshRetryDelay = Duration(seconds: 5);
+
+  /// The pause between further attempts for a token that was refused
+  static const Duration _refusedTokenRetryDelay = Duration(minutes: 1);
+
+  /// The least time between two refreshes ahead of the expiry. When the clock
+  /// of the display is wrong, a new token can look like an expiring one too.
+  static const Duration _tokenRefreshPause = Duration(days: 1);
+
   final ApiClient _apiClient;
   final Dio _dio;
   TokenPersistCallback? _tokenPersistCallback;
@@ -57,7 +75,14 @@ class DisplayRepository extends ChangeNotifier {
 
   DisplayModel? _display;
   bool _isLoading = false;
-  bool _isRefreshingToken = false;
+  Future<TokenRefreshResult>? _tokenRefresh;
+  Stopwatch? _sinceTokenRefresh;
+
+  /// The token the socket was refused with, the one that replaced it, and the
+  /// one the backend refused to replace
+  String? _refusedToken;
+  String? _refusedTokenReplacement;
+  String? _irreplaceableToken;
 
   /// How long a doorbell overlay save may take. Nothing else limits it.
   static const _doorbellOverlayPatience = Duration(seconds: 10);
@@ -177,16 +202,93 @@ class DisplayRepository extends ChangeNotifier {
     }
   }
 
-  /// Refresh the display token
-  /// Returns true if refresh was successful, false otherwise
-  Future<TokenRefreshResult> refreshToken() async {
-    if (_isRefreshingToken) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Token refresh already in progress');
+  /// Refresh the display token once it is close to its expiry.
+  ///
+  /// The expiry is read from the token itself, so this also works for a token
+  /// that was issued before the panel knew about it. When the refresh fails, the
+  /// token is kept and the next call tries again.
+  Future<void> refreshExpiringToken() async {
+    for (var attempt = 1; attempt <= _tokenRefreshAttempts; attempt++) {
+      final sinceRefresh = _sinceTokenRefresh;
+
+      if (!_isTokenExpiring() ||
+          (sinceRefresh != null && sinceRefresh.elapsed < _tokenRefreshPause)) {
+        return;
       }
-      return TokenRefreshResult.failed;
+
+      if (await refreshToken() == TokenRefreshResult.success) {
+        return;
+      }
+
+      if (attempt < _tokenRefreshAttempts) {
+        await Future<void>.delayed(_tokenRefreshRetryDelay);
+      }
+    }
+  }
+
+  bool _isTokenExpiring() {
+    final token = getCurrentToken();
+    final expiry = token != null ? jwtExpiry(token) : null;
+
+    return expiry != null &&
+        expiry.difference(DateTime.now()) < tokenRefreshWindow;
+  }
+
+  /// Looks for a replacement after the backend refused the token [refused].
+  ///
+  /// Returns false when the pairing is lost. Only an answer of the backend tells
+  /// that, so this goes on asking while there is none: a replacement may still
+  /// be on its way. A replacement that is refused as well is not replaced again.
+  Future<bool> replaceRefusedToken(String refused) async {
+    if (refused == _refusedTokenReplacement) {
+      return getCurrentToken() != refused;
     }
 
+    _refusedToken = refused;
+    _irreplaceableToken = null;
+
+    for (var attempt = 1; getCurrentToken() == refused; attempt++) {
+      await refreshToken();
+
+      if (getCurrentToken() != refused) {
+        break;
+      }
+
+      // The refusal of an earlier attempt may have arrived after its timeout
+      if (_irreplaceableToken == refused) {
+        return false;
+      }
+
+      await Future<void>.delayed(
+        attempt < _tokenRefreshAttempts
+            ? _tokenRefreshRetryDelay
+            : _refusedTokenRetryDelay,
+      );
+
+      if (_irreplaceableToken == refused) {
+        return getCurrentToken() != refused;
+      }
+    }
+
+    return true;
+  }
+
+  /// Refresh the display token. A call made while a refresh is running waits for
+  /// that one and gets its result.
+  Future<TokenRefreshResult> refreshToken() {
+    // An answer that arrives after the timeout is still used: the backend has
+    // replaced the token by then
+    return _tokenRefresh ??= _refreshToken()
+        .timeout(
+      _tokenRefreshTimeout,
+      onTimeout: () => TokenRefreshResult.failed,
+    )
+        .whenComplete(() {
+      _tokenRefresh = null;
+    });
+  }
+
+  Future<TokenRefreshResult> _refreshToken() async {
     final currentToken = _getCurrentTokenCallback?.call();
     if (currentToken == null) {
       if (kDebugMode) {
@@ -194,8 +296,6 @@ class DisplayRepository extends ChangeNotifier {
       }
       return TokenRefreshResult.failed;
     }
-
-    _isRefreshingToken = true;
 
     try {
       if (kDebugMode) {
@@ -209,6 +309,21 @@ class DisplayRepository extends ChangeNotifier {
       if (response.response.statusCode == 200) {
         final newToken = response.data.data.accessToken;
 
+        // The answer to an earlier attempt already brought this token
+        if (getCurrentToken() == newToken) {
+          return TokenRefreshResult.success;
+        }
+
+        // The display was reset or paired again meanwhile
+        if (getCurrentToken() != currentToken) {
+          return TokenRefreshResult.failed;
+        }
+
+        _sinceTokenRefresh = Stopwatch()..start();
+        if (currentToken == _refusedToken) {
+          _refusedTokenReplacement = newToken;
+        }
+
         // Update the Dio headers with the new token
         _dio.options.headers['Authorization'] = 'Bearer $newToken';
 
@@ -217,11 +332,15 @@ class DisplayRepository extends ChangeNotifier {
           await _tokenPersistCallback!(newToken);
         }
 
+        // A reset or a new pairing while it was persisted wins as well
+        if (getCurrentToken() != newToken) {
+          return TokenRefreshResult.failed;
+        }
+
         if (kDebugMode) {
           debugPrint('[DISPLAYS MODULE] Token refreshed successfully');
         }
 
-        _isRefreshingToken = false;
         return TokenRefreshResult.success;
       }
 
@@ -231,7 +350,6 @@ class DisplayRepository extends ChangeNotifier {
         );
       }
 
-      _isRefreshingToken = false;
       return TokenRefreshResult.failed;
     } on DioException catch (e) {
       if (kDebugMode) {
@@ -240,14 +358,16 @@ class DisplayRepository extends ChangeNotifier {
         );
       }
 
-      _isRefreshingToken = false;
+      if (const {401, 403, 404}.contains(e.response?.statusCode)) {
+        _irreplaceableToken = currentToken;
+      }
+
       return TokenRefreshResult.failed;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[DISPLAYS MODULE] Token refresh error: $e');
       }
 
-      _isRefreshingToken = false;
       return TokenRefreshResult.failed;
     }
   }

@@ -7,6 +7,9 @@ import 'package:flutter/foundation.dart';
 /// Interceptor that automatically refreshes tokens on 401 errors
 /// and retries the original request with the new token
 class TokenRefreshInterceptor extends Interceptor {
+  /// Key in [RequestOptions.extra]; true for a request that was repeated.
+  static const String _repeatedKey = 'tokenRefreshRepeated';
+
   final DisplayRepository _displayRepository;
   bool _isRefreshing = false;
   final List<_PendingRequest> _pendingRequests = [];
@@ -23,6 +26,36 @@ class TokenRefreshInterceptor extends Interceptor {
     // Only handle 401 Unauthorized errors
     if (err.response?.statusCode != 401) {
       return handler.next(err);
+    }
+
+    // The refresh itself was refused. Refreshing again would wait for its own
+    // result, so the one who started it has to handle the failure.
+    if (err.requestOptions.path.endsWith('/me/refresh-token')) {
+      return handler.next(err);
+    }
+
+    // Refused again with the new token. Waiting for a refresh here would block
+    // the one that waits for this request.
+    if (err.requestOptions.extra[_repeatedKey] == true) {
+      return handler.next(err);
+    }
+
+    // The token was replaced while this request was on its way: only the
+    // request has to be repeated, not the refresh.
+    final activeToken = _displayRepository.getCurrentToken();
+    final sentAuthorization = err.requestOptions.headers['Authorization'];
+    if (activeToken != null &&
+        sentAuthorization != null &&
+        sentAuthorization != 'Bearer $activeToken') {
+      err.requestOptions.headers['Authorization'] = 'Bearer $activeToken';
+
+      try {
+        return handler.resolve(
+          await _repeat(err.requestOptions),
+        );
+      } on DioException catch (e) {
+        return handler.reject(e);
+      }
     }
 
     // If we're already refreshing, queue this request
@@ -73,7 +106,7 @@ class TokenRefreshInterceptor extends Interceptor {
           opts.headers['Authorization'] = 'Bearer $currentToken';
         }
 
-        final response = await _displayRepository.dio.fetch(opts);
+        final response = await _repeat(opts);
 
         // Process any pending requests
         _processPendingRequests(response);
@@ -107,6 +140,19 @@ class TokenRefreshInterceptor extends Interceptor {
     }
   }
 
+  Future<Response<dynamic>> _repeat(RequestOptions options) {
+    options.extra[_repeatedKey] = true;
+
+    // A FormData body is finalized once it was sent and cannot be sent again.
+    // The clone keeps the boundary, so the Content-Type header still matches.
+    final data = options.data;
+    if (data is FormData) {
+      options.data = data.clone();
+    }
+
+    return _displayRepository.dio.fetch<dynamic>(options);
+  }
+
   void _processPendingRequests(Response response) {
     final currentToken = _displayRepository.getCurrentToken();
 
@@ -117,8 +163,7 @@ class TokenRefreshInterceptor extends Interceptor {
       }
 
       // Retry the pending request
-      _displayRepository.dio
-          .fetch(pending.requestOptions)
+      _repeat(pending.requestOptions)
           .then((response) => pending.completer.complete(response))
           .catchError((error) => pending.completer.completeError(error));
     }
