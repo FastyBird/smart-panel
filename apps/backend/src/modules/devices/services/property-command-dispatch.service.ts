@@ -240,7 +240,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		}
 
 		if (options.order) {
-			// Admit the command first: one that is refused here must not replace an older valid command.
+			// Refuse the command here if it can't be sent: it must not replace an older valid command.
 			const targets = await this.canonicalOrdinaryUpdates(updates);
 			const values = new Map(targets?.map((target) => [target.property.id, target.value]));
 			if (!targets || targets.some((target) => values.get(target.property.id) !== target.value)) {
@@ -252,10 +252,17 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			}
 			if (!isCurrent()) return { success: false, reason: 'Command admission changed or expired' };
 			if (hasSuperseded()) return new SupersededDispatch();
-			options.order.admit(updates.flatMap((update) => this.orderKeys(update)));
 		}
 
-		const handles = options.windowHandles ?? (await this.admitWindows(updates, options))?.map(({ handle }) => handle);
+		const handles =
+			options.windowHandles ??
+			(
+				await this.admitWindows(updates, options, undefined, undefined, () => {
+					options.order?.admit(updates.flatMap((update) => this.orderKeys(update)));
+
+					return true;
+				})
+			)?.map(({ handle }) => handle);
 
 		if (hasSuperseded()) {
 			this.failOwned(handles ?? []);
@@ -868,25 +875,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						await admission?.assertAllowed(update);
 					}
 					if (splitSuperseded()) continue;
-					if (options.order) {
-						const ready = await this.withCompositeDeadline(
-							this.canOpenWindows(
-								channel.map((leaf) => leaf.update),
-								prepared.coverAction,
-							),
-							deadline,
-						);
-						if (splitSuperseded()) continue;
-						// Only a channel that is ready to be sent counts as a newer command.
-						if (!ready || !prepared.isCurrent() || !(options.isRequestCurrent?.() ?? true)) {
-							setPending('unavailable', 'No correlated physical readback admission');
-							continue;
-						}
-						if (!admitChannel(channel)) {
-							setPending('unavailable', 'Cover effect is reserved or capacity exceeded');
-							continue;
-						}
-					}
+					let motorAvailable = true;
 					// Keep compound RGB/HS requests in the same prepared physical channel batch.
 					const admitted = await this.withCompositeDeadline(
 						this.admitWindows(
@@ -909,6 +898,13 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								]),
 							),
 							prepared.coverAction,
+							(eligible) => {
+								if (!options.order) return true;
+								// Only a channel that is ready to be sent counts as a newer command.
+								if (eligible !== channel.length || !prepared.isCurrent() || !(options.isRequestCurrent?.() ?? true))
+									return false;
+								return (motorAvailable = admitChannel(channel));
+							},
 						),
 						deadline,
 					);
@@ -916,7 +912,12 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					// A newer command may have taken one leaf while the next one was admitted.
 					if (splitSuperseded()) continue;
 					if (!admitted || handles.length !== channel.length) {
-						setPending('unavailable', 'No correlated physical readback admission');
+						setPending(
+							'unavailable',
+							motorAvailable
+								? 'No correlated physical readback admission'
+								: 'Cover effect is reserved or capacity exceeded',
+						);
 						continue;
 					}
 					if (
@@ -1217,29 +1218,16 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		};
 	}
 
-	/** Whether every update passes the checks `admitWindows` makes; opens nothing. */
-	private async canOpenWindows(
-		updates: readonly IDevicePropertyData[],
-		cover: PreparedCoverAction | undefined,
-	): Promise<boolean> {
-		return this.structureLock.runShared(async () => {
-			for (const update of updates) {
-				const canonicalPropertyId = this.valueSourceRegistry.resolve(update.property);
-				const admission = await this.propertyStateCoordinator.run(canonicalPropertyId, () =>
-					this.createAdmission(canonicalPropertyId, [update], cover),
-				);
-				if (!admission?.eligible) return false;
-			}
-
-			return true;
-		});
-	}
-
+	/**
+	 * Opens the command windows of a batch. Every admission is checked first; `admit` and all windows then
+	 * follow without an await, so a refused batch opens nothing and no other command gets in between.
+	 */
 	private async admitWindows(
 		updates: readonly IDevicePropertyData[],
 		options: PropertyCommandDispatchOptions,
 		checks?: ReadonlyMap<string, readonly (() => boolean)[]>,
 		cover?: PreparedCoverAction,
+		admit?: (eligible: number) => boolean,
 	): Promise<readonly AdmittedWindow[] | null> {
 		return this.structureLock.runShared(async () => {
 			const requestedByCanonical = new Map<string, IDevicePropertyData[]>();
@@ -1252,47 +1240,40 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				requestedByCanonical.set(canonicalPropertyId, requested);
 			}
 
-			const admitted: AdmittedWindow[] = [];
+			const admissions: WindowAdmission[] = [];
 
 			for (const [canonicalPropertyId, requestedUpdates] of requestedByCanonical) {
-				let admission: WindowAdmission | null;
-				try {
-					admission = await this.propertyStateCoordinator.run(canonicalPropertyId, () =>
-						this.createAdmission(canonicalPropertyId, requestedUpdates, cover),
-					);
-				} catch (error) {
-					this.failOwned(admitted.map(({ handle }) => handle));
-					throw error;
-				}
+				const admission = await this.propertyStateCoordinator.run(canonicalPropertyId, () =>
+					this.createAdmission(canonicalPropertyId, requestedUpdates, cover),
+				);
 
-				if (admission === null) {
-					this.failOwned(admitted.map(({ handle }) => handle));
+				if (admission === null) return null;
 
-					return null;
-				}
+				admissions.push(admission);
+			}
 
-				if (
-					this.disposed ||
-					!(options.commandEntry?.isActive() ?? true) ||
-					!(options.isRequestCurrent?.() ?? true) ||
-					(options.deadlineAt !== undefined && Date.now() >= options.deadlineAt)
-				) {
-					this.failOwned(admitted.map(({ handle }) => handle));
-					return null;
-				}
+			if (
+				this.disposed ||
+				!(options.commandEntry?.isActive() ?? true) ||
+				!(options.isRequestCurrent?.() ?? true) ||
+				(options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) ||
 				// Opening a window now would take the property back from the newer command.
-				if (requestedUpdates.some((update) => this.isSuperseded(update, options.order))) {
-					this.failOwned(admitted.map(({ handle }) => handle));
-					return null;
-				}
-				if (!admission.eligible) {
-					continue;
-				}
+				updates.some((update) => this.isSuperseded(update, options.order))
+			) {
+				return null;
+			}
 
+			const eligible = admissions.filter((admission) => admission.eligible);
+
+			for (const { canonicalPropertyId } of eligible) {
 				if (checks?.get(canonicalPropertyId)?.some((check) => !check())) {
-					this.failOwned(admitted.map(({ handle }) => handle));
 					throw new CompositeAdmissionSnapshotChangedError('Preserved power snapshot changed before admission');
 				}
+			}
+
+			if (admit && !admit(eligible.length)) return null;
+
+			return eligible.map((admission) => {
 				const handle = this.commandWindowService.open({
 					canonicalTarget: admission.canonicalTarget,
 					requestedTargets: admission.requestedTargets,
@@ -1309,13 +1290,9 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					admission.canonicalPropertyId,
 					handle.generation,
 				);
-				admitted.push({
-					handle,
-					admission,
-				});
-			}
 
-			return admitted;
+				return { handle, admission };
+			});
 		});
 	}
 

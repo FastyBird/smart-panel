@@ -1,4 +1,4 @@
-import { PropertyCommandOrderRegistry } from './property-command-order.registry';
+import { COMMAND_ORDER_RETENTION_MS, PropertyCommandOrderRegistry } from './property-command-order.registry';
 
 describe('PropertyCommandOrderRegistry', () => {
 	const session = '0b5ad3a4-6c3b-4a55-9d3c-5f1f0a6f2f11';
@@ -36,37 +36,38 @@ describe('PropertyCommandOrderRegistry', () => {
 		expect(first.isSuperseded('on')).toBe(false);
 	});
 
-	it('refuses a late command whose property left the limited history', () => {
-		const registry = new PropertyCommandOrderRegistry(2, 2);
-		const older = registry.begin({ session, sequence: 1 });
-		registry.begin({ session, sequence: 2 }).admit(['a', 'b', 'c']);
-
-		expect(older.isSuperseded('a')).toBe(true);
-		expect(older.isSuperseded('other')).toBe(false);
-		const late = registry.begin({ session, sequence: 1 });
-		expect(late.isSuperseded('a')).toBe(true);
-		expect(late.isSuperseded('b')).toBe(true);
-		expect(registry.begin({ session, sequence: 3 }).isSuperseded('a')).toBe(false);
-	});
-
-	it('refuses a late command of a session that was reduced to its highest sequence', () => {
-		const registry = new PropertyCommandOrderRegistry(1);
-		const done = registry.begin({ session, sequence: 2 });
-		done.admit(['on']);
-		done.release();
-		registry.begin({ session: otherSession, sequence: 1 }).release();
-		registry.begin({ session: 'f1b7c1f0-4b64-4f5f-9c55-3a3c9b6f1a11', sequence: 1 }).release();
-
-		expect(registry.begin({ session, sequence: 1 }).isSuperseded('on')).toBe(true);
-		expect(registry.begin({ session, sequence: 3 }).isSuperseded('on')).toBe(false);
-	});
-
-	it('does not reduce a session with a command in progress', () => {
-		const registry = new PropertyCommandOrderRegistry(1);
-		const running = registry.begin({ session, sequence: 1 });
-		registry.begin({ session: otherSession, sequence: 1 });
-
+	it('keeps what it knows whatever else is commanded', () => {
+		const registry = new PropertyCommandOrderRegistry();
 		registry.begin({ session, sequence: 2 }).admit(['on']);
-		expect(running.isSuperseded('on')).toBe(true);
+		registry.begin({ session, sequence: 3 }).admit(Array.from({ length: 5000 }, (_, index) => `other-${index}`));
+
+		const late = registry.begin({ session, sequence: 1 });
+		expect(late.isSuperseded('on')).toBe(true);
+		expect(late.isSuperseded('untouched')).toBe(false);
+		registry.dispose();
+	});
+
+	it('forgets an admitted command only after the retention time', () => {
+		jest.useFakeTimers();
+		try {
+			const registry = new PropertyCommandOrderRegistry();
+			const running = registry.begin({ session, sequence: 1 });
+			registry.begin({ session, sequence: 2 }).admit(['on']);
+			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS / 2);
+			registry.begin({ session, sequence: 3 }).admit(['brightness']);
+
+			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS / 2);
+			const late = registry.begin({ session, sequence: 1 });
+			expect(late.isSuperseded('on')).toBe(false);
+			expect(late.isSuperseded('brightness')).toBe(true);
+			expect(running.isSuperseded('on')).toBe(true);
+
+			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS);
+			expect(registry.begin({ session, sequence: 1 }).isSuperseded('brightness')).toBe(false);
+			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS);
+			expect(jest.getTimerCount()).toBe(0);
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 });

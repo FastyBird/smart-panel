@@ -99,6 +99,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 	private stopped = false;
 	onModuleDestroy(): void {
 		this.stopped = true;
+		this.commandOrder.dispose();
 		for (const entry of this.requestEntries) entry.dispose();
 		this.requestEntries.clear();
 	}

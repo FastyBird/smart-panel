@@ -484,7 +484,11 @@ describe('PropertyCommandDispatchService', () => {
 
 		it('does not take the window from a newer command admitted during its own admission', async () => {
 			let generation: string | null = null;
-			admit.mockImplementation(() => {
+			let reads = 0;
+			properties.findOne.mockImplementation(() => {
+				// The first read is the check before the admission.
+				reads += 1;
+				if (reads !== 2) return Promise.resolve(sourceProperty);
 				replaced.add(sourceProperty.id);
 				generation = windows.open({
 					canonicalTarget: { deviceId: device.id, channelId: channel.id, propertyId: sourceProperty.id },
@@ -493,12 +497,16 @@ describe('PropertyCommandDispatchService', () => {
 					previousValue: null,
 					ttlMs: 1000,
 				}).generation;
+
+				return Promise.resolve(sourceProperty);
 			});
 
 			await expect(service.dispatchBatch([update()], { order })).resolves.toMatchObject({
 				success: false,
 				reason,
 			});
+			expect(generation).not.toBeNull();
+			expect(admit).not.toHaveBeenCalled();
 			expect(platform.processBatch).not.toHaveBeenCalled();
 			expect(windows.peekGeneration(sourceProperty.id)).toBe(generation);
 		});
@@ -720,7 +728,9 @@ describe('PropertyCommandDispatchService', () => {
 			Object.assign(platform, { getCoverEffectScope: () => 'motor' });
 			Object.assign(properties, { getGeneration: () => 1 });
 			jest.spyOn(windows, 'beginCoverEffect').mockReturnValue(null);
-			Object.assign(service, { canOpenWindows: () => Promise.resolve(true) });
+			Object.assign(service, {
+				createAdmission: () => Promise.resolve({ canonicalPropertyId: position.id, eligible: true }),
+			});
 			platform.prepareCompositeBatch = jest.fn((updates) =>
 				Promise.resolve({ updates, isCurrent: () => true, dispatch: jest.fn() }),
 			);
@@ -733,6 +743,45 @@ describe('PropertyCommandDispatchService', () => {
 					children: [{ status: 'unavailable', reason: 'Cover effect is reserved or capacity exceeded' }],
 				},
 			});
+			expect(admit).not.toHaveBeenCalled();
+		});
+
+		it('does not count a command whose target changes while its windows are admitted', async () => {
+			let reads = 0;
+			properties.findOne.mockImplementation((id) => {
+				// The first two reads are the check before the admission.
+				reads += 1;
+				return Promise.resolve(
+					reads > 2 && id === brightness.id ? null : id === brightness.id ? brightness : sourceProperty,
+				);
+			});
+
+			await expect(service.dispatchBatch([update(), update(brightness.id)], { order })).resolves.toMatchObject({
+				success: false,
+			});
+			expect(admit).not.toHaveBeenCalled();
+			expect(windows.get(sourceProperty.id)).toBeNull();
+			expect(platform.processBatch).not.toHaveBeenCalled();
+		});
+
+		it('does not count a group command refused by its last check', async () => {
+			const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+			composites.register({
+				canHandle: (property) => property.id === group.id,
+				plan: () =>
+					Promise.resolve({
+						revision: 1,
+						children: [{ memberId: 'member', update: update(), admissionCheck: () => false }],
+						isCurrent: () => Promise.resolve(true),
+					}),
+			});
+			platform.prepareCompositeBatch = jest.fn((updates) =>
+				Promise.resolve({ updates, isCurrent: () => true, dispatch: jest.fn() }),
+			);
+
+			await expect(
+				service.dispatchBatch([{ ...update(), property: group }], { order, ttlMs: 500 }),
+			).resolves.toMatchObject({ success: false });
 			expect(admit).not.toHaveBeenCalled();
 		});
 
