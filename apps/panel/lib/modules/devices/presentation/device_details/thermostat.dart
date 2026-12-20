@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
@@ -21,6 +22,7 @@ import 'package:fastybird_smart_panel/modules/devices/models/property_command.da
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/air_device_controls.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/sensor_utils.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/setpoint_scale.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_offline_overlay.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_commands.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
@@ -383,33 +385,28 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
   /// targets the unit ends up with.
   bool get _rangeOrdered => _heatHigh < _coolLow - 1e-9;
 
-  /// The setpoint range in Celsius: the branch's, or both branches' in Auto.
-  /// Malformed ranges fall back to 16–30.
-  (double, double) get _validSetpointRange {
+  /// The targets [branch]'s unit takes. A malformed range falls back to
+  /// 16–30.
+  SetpointScale _scaleOf(_Branch branch) {
     final heater = _device.heaterChannel;
     final cooler = _device.coolerChannel;
-    double min;
-    double max;
-    if (_twoThumbs) {
-      min = heater!.minTemperature < cooler!.minTemperature
-          ? heater.minTemperature
-          : cooler.minTemperature;
-      max = heater.maxTemperature > cooler.maxTemperature
-          ? heater.maxTemperature
-          : cooler.maxTemperature;
-    } else if (_branch == _Branch.cool) {
-      min = cooler?.minTemperature ?? 16.0;
-      max = cooler?.maxTemperature ?? 30.0;
-    } else {
-      min = heater?.minTemperature ?? 16.0;
-      max = heater?.maxTemperature ?? 30.0;
-    }
-    if (min >= max) {
-      min = 16.0;
-      max = 30.0;
-    }
+    final (min, max, step) = switch (branch) {
+      _Branch.heat when heater != null => (
+        heater.minTemperature,
+        heater.maxTemperature,
+        heater.temperatureProp.step,
+      ),
+      _Branch.cool when cooler != null => (
+        cooler.minTemperature,
+        cooler.maxTemperature,
+        cooler.temperatureProp.step,
+      ),
+      _ => (16.0, 30.0, null),
+    };
 
-    return (min, max);
+    return min < max
+        ? SetpointScale(min: min, max: max, step: step)
+        : SetpointScale(min: 16, max: 30, step: step);
   }
 
   /// A branch's setpoint in Celsius, with a pending command's value.
@@ -541,43 +538,24 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
     }
   }
 
-  void _onSetpointChanged(
-    _Branch branch,
-    double displayValue,
-    TemperatureUnit tempUnit,
-  ) {
+  /// Takes in an edit of [branch]'s target to [celsius], one its unit takes.
+  void _onSetpointChanged(_Branch branch, double celsius) {
     final controller = _controller;
     final heater = _device.heaterChannel;
     final cooler = _device.coolerChannel;
-    // (channel, setpoint property, minimum, maximum) of the branch.
+    // (channel, setpoint property) of the branch.
     final target = switch (branch) {
-      _Branch.heat when heater != null => (
-        heater.id,
-        heater.temperatureProp,
-        heater.minTemperature,
-        heater.maxTemperature,
-      ),
-      _Branch.cool when cooler != null => (
-        cooler.id,
-        cooler.temperatureProp,
-        cooler.minTemperature,
-        cooler.maxTemperature,
-      ),
+      _Branch.heat when heater != null => (heater.id, heater.temperatureProp),
+      _Branch.cool when cooler != null => (cooler.id, cooler.temperatureProp),
       _ => null,
     };
     if (controller == null || target == null) return;
     if (!_branchActive(branch)) return;
-    final (channelId, setpointProp, minimum, maximum) = target;
-
-    // The dial emits values in the display unit (°F or °C).
-    final celsiusValue = UnitConverter.displayToCelsius(displayValue, tempUnit);
-    final clampedValue = minimum < maximum
-        ? celsiusValue.clamp(minimum, maximum).toDouble()
-        : celsiusValue;
+    final (channelId, setpointProp) = target;
 
     // In Auto the heating target stays below the cooling one: an edit onto
     // or past the other target is not sent, and the dial goes back.
-    if (!_keepsOrder(branch, clampedValue)) {
+    if (!_keepsOrder(branch, celsius)) {
       _dropSetpoint(branch);
       return;
     }
@@ -587,12 +565,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
     // Set PENDING state immediately for responsive UI (for dial visual feedback)
     final deviceId = _device.id;
     final controlState = _deviceControlStateService;
-    controlState?.setPending(
-      deviceId,
-      channelId,
-      setpointProp.id,
-      clampedValue,
-    );
+    controlState?.setPending(deviceId, channelId, setpointProp.id, celsius);
     setState(() {});
 
     _setpointTimers[branch]?.cancel();
@@ -611,7 +584,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
           !_device.isOnline ||
           _setpointIds(branch) != (channelId, setpointProp.id) ||
           !_branchActive(branch) ||
-          !_keepsOrder(branch, clampedValue) ||
+          !_keepsOrder(branch, celsius) ||
           _superseded(_unsentSetpoints[branch])) {
         _dropSetpoint(branch);
         return;
@@ -622,9 +595,9 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
 
       switch (branch) {
         case _Branch.heat:
-          controller.setHeatingTemperature(clampedValue);
+          controller.setHeatingTemperature(celsius);
         case _Branch.cool:
-          controller.setCoolingTemperature(clampedValue);
+          controller.setCoolingTemperature(celsius);
       }
       _catchUp();
     });
@@ -1217,52 +1190,65 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
     ScreenSizeClass sizeClass,
     ControlState controlState,
   ) {
-    final (minSetpoint, maxSetpoint) = _validSetpointRange;
     final tempUnit = DisplayUnits.fromLocator().temperature;
+    final fahrenheit = tempUnit == TemperatureUnit.fahrenheit;
     final off = _currentMode == ThermostatMode.off;
     final two = _twoThumbs;
     final first = two ? _Branch.heat : _branch;
 
-    final dial = UnitConverter.dialTemperatureRange(
-      celsiusValue: _setpoint(first).clamp(minSetpoint, maxSetpoint),
-      celsiusMin: minSetpoint,
-      celsiusMax: maxSetpoint,
-      unit: tempUnit,
-    );
-    double? second;
-    if (two) {
-      final cool = UnitConverter.convertTemperature(
-        _setpoint(_Branch.cool).clamp(minSetpoint, maxSetpoint),
-        tempUnit,
-      );
-      second = ((cool / dial.step).roundToDouble() * dial.step)
-          .clamp(dial.value, dial.max)
-          .toDouble();
+    // Each target keeps to its own unit's range and steps, so the dial never
+    // offers one the unit refuses. In Auto the arc spans both units.
+    final scale = _scaleOf(first);
+    final coolScale = two ? _scaleOf(_Branch.cool) : null;
+
+    // In °F the dial counts in the unit's own steps too: 69.8, 70.7 and so
+    // on for half °C. A unit that takes any target has whole °F, rounded to
+    // the tenth between its ends, so its 21.1 °C is 70 and not 69.98.
+    bool inWholeF(SetpointScale scale) => fahrenheit && scale.step == null;
+
+    double shown(SetpointScale scale, double celsius) {
+      final value = UnitConverter.convertTemperature(celsius, tempUnit);
+
+      return inWholeF(scale) && celsius > scale.min && celsius < scale.max
+          ? (value * 10).round() / 10
+          : value;
     }
 
-    // In Auto the arc spans both units: each thumb keeps to its own unit's
-    // bounds, on the dial's grid, so the dial never shows a target the
-    // unit cannot take. A range with no grid point keeps the unit's own
-    // ends, so both stay reachable.
-    (double, double)? bounds(double? minimum, double? maximum) {
-      if (!two || minimum == null || maximum == null) return null;
-      if (minimum >= maximum) return null;
-      final low = UnitConverter.convertTemperature(minimum, tempUnit);
-      final high = UnitConverter.convertTemperature(maximum, tempUnit);
-      final gridLow = (low / dial.step - 1e-9).ceil() * dial.step;
-      final gridHigh = (high / dial.step + 1e-9).floor() * dial.step;
-      final onGrid = gridLow <= gridHigh;
+    double stepOf(SetpointScale scale) => inWholeF(scale)
+        ? 1
+        : UnitConverter.convertTemperatureDifference(scale.offered, tempUnit);
 
-      return (
-        (onGrid ? gridLow : low).clamp(dial.min, dial.max).toDouble(),
-        (onGrid ? gridHigh : high).clamp(dial.min, dial.max).toDouble(),
-      );
+    double originOf(SetpointScale scale) => inWholeF(scale)
+        ? 0
+        : UnitConverter.convertTemperature(scale.origin, tempUnit);
+
+    // The edit in °C: as the unit takes it, a whole °F as it is. The ends of
+    // a range are sent exact.
+    double edited(SetpointScale scale, double value) {
+      final celsius = UnitConverter.temperatureToCelsius(value, tempUnit);
+      if (!inWholeF(scale)) return scale.taken(celsius);
+      if (value <= shown(scale, scale.min)) return scale.min;
+      if (value >= shown(scale, scale.max)) return scale.max;
+
+      return celsius;
     }
 
-    final heater = _device.heaterChannel;
-    final cooler = _device.coolerChannel;
-    final heatBounds = bounds(heater?.minTemperature, heater?.maxTemperature);
-    final coolBounds = bounds(cooler?.minTemperature, cooler?.maxTemperature);
+    final heatMin = shown(scale, scale.min);
+    final heatMax = shown(scale, scale.last);
+    final coolMin = coolScale == null ? null : shown(coolScale, coolScale.min);
+    final coolMax = coolScale == null ? null : shown(coolScale, coolScale.last);
+    final minValue = math.min(heatMin, coolMin ?? heatMin);
+    final maxValue = math.max(heatMax, coolMax ?? heatMax);
+    final value = shown(
+      scale,
+      _setpoint(first),
+    ).clamp(minValue, maxValue).toDouble();
+    final second = coolScale == null
+        ? null
+        : shown(
+            coolScale,
+            _setpoint(_Branch.cool),
+          ).clamp(value, maxValue).toDouble();
 
     // A new dial when the screen shows another unit, the thumbs change
     // branch or an edit was dropped: an edit still waiting is dropped, never
@@ -1277,19 +1263,24 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
       )),
       child: CircularControlDial(
         key: const ValueKey('thermostat-dial'),
-        value: dial.value,
+        value: value,
         secondValue: second,
         currentValue: UnitConverter.convertTemperature(
           _currentTemperature,
           tempUnit,
         ),
-        minValue: dial.min,
-        maxValue: dial.max,
-        step: dial.step,
-        thumbMinValue: heatBounds?.$1,
-        thumbMaxValue: heatBounds?.$2,
-        secondMinValue: coolBounds?.$1,
-        secondMaxValue: coolBounds?.$2,
+        minValue: minValue,
+        // The dial needs an arc: a unit that takes one target rests on one.
+        maxValue: maxValue > minValue ? maxValue : minValue + 1,
+        // Both ends of a range are reached, on a step of the dial or not.
+        step: stepOf(scale),
+        stepOrigin: originOf(scale),
+        secondStep: coolScale == null ? null : stepOf(coolScale),
+        secondStepOrigin: coolScale == null ? null : originOf(coolScale),
+        thumbMinValue: heatMin,
+        thumbMaxValue: heatMax,
+        secondMinValue: coolMin,
+        secondMaxValue: coolMax,
         size: size,
         accentType: _dialAccent,
         isActive: !off,
@@ -1299,10 +1290,10 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
         temperatureUnitSymbol: UnitConverter.temperatureSymbol(tempUnit),
         state: controlState,
         sizeClass: sizeClass,
-        onChanged: (v) => _onSetpointChanged(first, v, tempUnit),
-        onSecondChanged: two
-            ? (v) => _onSetpointChanged(_Branch.cool, v, tempUnit)
-            : null,
+        onChanged: (v) => _onSetpointChanged(first, edited(scale, v)),
+        onSecondChanged: coolScale == null
+            ? null
+            : (v) => _onSetpointChanged(_Branch.cool, edited(coolScale, v)),
       ),
     );
   }

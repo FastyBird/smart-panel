@@ -1587,6 +1587,17 @@ void main() {
       expect(reported, [23]);
     });
 
+    testWidgets('a whole value with a hair from counting reads as whole', (tester) async {
+      for (final value in [21.999999999999996, 22.000000000000004]) {
+        await _pump(tester, dial(value: value));
+        expect(
+          find.byWidgetPredicate((w) => w is Text && w.textSpan?.toPlainText() == '22°'),
+          findsOneWidget,
+          reason: '$value',
+        );
+      }
+    });
+
     testWidgets('two thumbs: the second is the cool setpoint', (tester) async {
       final heat = <double>[];
       final cool = <double>[];
