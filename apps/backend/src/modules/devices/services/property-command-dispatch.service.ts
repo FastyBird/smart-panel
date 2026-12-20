@@ -886,6 +886,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						deadline,
 					);
 					handles = admitted?.map((window) => window.handle) ?? [];
+					// A newer command may have taken one leaf while the next one was admitted.
+					if (splitSuperseded()) continue;
 					if (!admitted || handles.length !== channel.length) {
 						setPending('unavailable', 'No correlated physical readback admission');
 						continue;

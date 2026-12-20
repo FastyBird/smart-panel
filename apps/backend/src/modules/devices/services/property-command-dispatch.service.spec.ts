@@ -618,7 +618,7 @@ describe('PropertyCommandDispatchService', () => {
 			expect(windows.get(sourceProperty.id)).not.toBeNull();
 		});
 
-		it.each(['planning', 'preparation', 'admission', 'queue'])(
+		it.each(['planning', 'preparation', 'admission', 'admission of the next leaf', 'queue'])(
 			'sends what is left of a composite channel replaced in part during its %s',
 			async (phase) => {
 				const events = { emit: jest.fn() };
@@ -648,6 +648,22 @@ describe('PropertyCommandDispatchService', () => {
 						properties.findOne.mockImplementation((id) => {
 							replace();
 							return Promise.resolve(id === brightness.id ? brightness : sourceProperty);
+						});
+					if (phase === 'admission of the next leaf')
+						properties.findOne.mockImplementation((id) => {
+							if (id !== brightness.id) return Promise.resolve(sourceProperty);
+							if (!replaced.size && windows.peekGeneration(sourceProperty.id)) {
+								replace();
+								windows.open({
+									canonicalTarget: { deviceId: device.id, channelId: channel.id, propertyId: sourceProperty.id },
+									requestedTargets: [],
+									commandedValue: false,
+									previousValue: null,
+									ttlMs: 1000,
+								});
+							}
+
+							return Promise.resolve(brightness);
 						});
 					return Promise.resolve({
 						updates,
