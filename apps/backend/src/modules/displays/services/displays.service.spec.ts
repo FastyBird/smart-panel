@@ -333,6 +333,48 @@ describe('DisplaysService', () => {
 			expect(repository.update).toHaveBeenCalledWith(mockDisplay.id, written);
 		});
 
+		it('stores a valid pair of home mode and home page when two updates arrive together', async () => {
+			const pageId = uuid().toString();
+			const nextPageId = uuid().toString();
+			const display = stored({ homeMode: HomeMode.EXPLICIT, homePageId: pageId });
+
+			jest.spyOn(repository, 'findOne').mockImplementation(() => Promise.resolve(stored(display)));
+			jest.spyOn(repository, 'update').mockImplementation((_id, changes) => {
+				Object.assign(display, changes);
+
+				return Promise.resolve({ raw: [], generatedMaps: [] });
+			});
+
+			// The page of the first update is found only after the second one could have finished
+			jest
+				.spyOn(module.get<Repository<PageEntity>>(getRepositoryToken(PageEntity)), 'findOne')
+				.mockImplementation(async () => {
+					await new Promise((resolve) => setTimeout(resolve, 20));
+
+					return { id: nextPageId } as PageEntity;
+				});
+
+			await Promise.all([
+				service.update(mockDisplay.id, { home_mode: HomeMode.EXPLICIT, home_page_id: nextPageId }),
+				service.update(mockDisplay.id, { home_mode: HomeMode.AUTO_SPACE, home_page_id: null }),
+			]);
+
+			expect(display).toMatchObject({ homeMode: HomeMode.AUTO_SPACE, homePageId: null });
+		});
+
+		it('goes on with the next update after one that failed', async () => {
+			jest.spyOn(repository, 'findOne').mockImplementation(() => Promise.resolve(stored()));
+
+			const [refused, accepted] = await Promise.allSettled([
+				service.update(mockDisplay.id, { home_mode: HomeMode.EXPLICIT }),
+				service.update(mockDisplay.id, { brightness: 80 }),
+			]);
+
+			expect(refused.status).toBe('rejected');
+			expect(accepted.status).toBe('fulfilled');
+			expect(repository.update).toHaveBeenCalledWith(mockDisplay.id, { brightness: 80 });
+		});
+
 		it('writes and reports nothing when nothing changes', async () => {
 			jest.spyOn(repository, 'findOne').mockImplementation(() => Promise.resolve(stored({ online: true })));
 

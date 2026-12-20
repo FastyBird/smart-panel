@@ -25,6 +25,9 @@ import { SpaceSelectionValidatorRegistryService } from './space-selection-valida
 export class DisplaysService {
 	private readonly logger = createExtensionLogger(DISPLAYS_MODULE_NAME, 'DisplaysService');
 
+	/** For each display the update that its next one waits for; it never fails. */
+	private readonly updates = new Map<string, Promise<void>>();
+
 	constructor(
 		@InjectRepository(DisplayEntity)
 		private readonly repository: Repository<DisplayEntity>,
@@ -95,7 +98,29 @@ export class DisplaysService {
 		return savedDisplay;
 	}
 
+	/**
+	 * Updates of one display run one after another. Home mode and home page are only valid together: an update checked
+	 * against a display that another one is just changing could store a pair that nobody asked for.
+	 */
 	async update(id: string, updateDto: UpdateDisplayDto): Promise<DisplayEntity> {
+		const result = (this.updates.get(id) ?? Promise.resolve()).then(() => this.applyUpdate(id, updateDto));
+		const settled = result.then(
+			(): void => undefined,
+			(): void => undefined,
+		);
+
+		this.updates.set(id, settled);
+
+		try {
+			return await result;
+		} finally {
+			if (this.updates.get(id) === settled) {
+				this.updates.delete(id);
+			}
+		}
+	}
+
+	private async applyUpdate(id: string, updateDto: UpdateDisplayDto): Promise<DisplayEntity> {
 		this.logger.debug(`Updating display with id=${id}`);
 
 		const display = await this.getOneOrThrow(id);
