@@ -26,6 +26,7 @@ import { PlatformRegistryService } from './platform.registry.service';
 import { PropertyCommandAdmissionRegistryService } from './property-command-admission.registry.service';
 import { PropertyCommandDispatchService } from './property-command-dispatch.service';
 import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot';
+import { PropertyCommandTicket } from './property-command-order.registry';
 import { PropertyCommandWindowService } from './property-command-window.service';
 import { PropertyMetadataService } from './property-metadata.service';
 import { PropertyStateCoordinatorService } from './property-state-coordinator.service';
@@ -456,10 +457,13 @@ describe('PropertyCommandDispatchService', () => {
 		const reason = 'Superseded by a newer command';
 		const brightness = { ...sourceProperty, id: 'brightness' } as ChannelPropertyEntity;
 		let replaced: Set<string>;
-		const isSuperseded = (id: string) => replaced.has(id);
+		let admit: jest.Mock;
+		let order: PropertyCommandTicket;
 
 		beforeEach(() => {
 			replaced = new Set();
+			admit = jest.fn();
+			order = { isSuperseded: (id) => replaced.has(id), admit, release: jest.fn() };
 			properties.findOne.mockImplementation((id) =>
 				Promise.resolve(id === brightness.id ? brightness : id === 'group' ? null : sourceProperty),
 			);
@@ -469,7 +473,7 @@ describe('PropertyCommandDispatchService', () => {
 			const newer = await service.prepareApiCommand(update(sourceProperty.id, false), 1000);
 			replaced.add(sourceProperty.id);
 
-			await expect(service.dispatchBatch([update()], { isSuperseded })).resolves.toEqual({
+			await expect(service.dispatchBatch([update()], { order })).resolves.toEqual({
 				success: false,
 				reason,
 				superseded: [sourceProperty.id],
@@ -480,7 +484,7 @@ describe('PropertyCommandDispatchService', () => {
 
 		it('does not take the window from a newer command admitted during its own admission', async () => {
 			let generation: string | null = null;
-			properties.findOne.mockImplementationOnce(() => {
+			admit.mockImplementation(() => {
 				replaced.add(sourceProperty.id);
 				generation = windows.open({
 					canonicalTarget: { deviceId: device.id, channelId: channel.id, propertyId: sourceProperty.id },
@@ -489,11 +493,9 @@ describe('PropertyCommandDispatchService', () => {
 					previousValue: null,
 					ttlMs: 1000,
 				}).generation;
-
-				return Promise.resolve(sourceProperty);
 			});
 
-			await expect(service.dispatchBatch([update()], { isSuperseded })).resolves.toMatchObject({
+			await expect(service.dispatchBatch([update()], { order })).resolves.toMatchObject({
 				success: false,
 				reason,
 			});
@@ -510,7 +512,7 @@ describe('PropertyCommandDispatchService', () => {
 				allowsStructureLockedDispatch: true,
 			});
 
-			await expect(service.dispatchBatch([update()], { isSuperseded })).resolves.toMatchObject({
+			await expect(service.dispatchBatch([update()], { order })).resolves.toMatchObject({
 				success: false,
 				reason,
 			});
@@ -525,7 +527,7 @@ describe('PropertyCommandDispatchService', () => {
 				return Promise.resolve(sourceProperty);
 			});
 
-			await expect(service.dispatchBatch([update(), update(brightness.id)], { isSuperseded })).resolves.toEqual({
+			await expect(service.dispatchBatch([update(), update(brightness.id)], { order })).resolves.toEqual({
 				success: true,
 				superseded: [sourceProperty.id],
 			});
@@ -535,8 +537,20 @@ describe('PropertyCommandDispatchService', () => {
 			]);
 		});
 
+		it.each(['value', 'ownership'])('does not count a command refused for its %s', async (cause) => {
+			if (cause === 'ownership')
+				admission.register({ assertAllowed: () => Promise.reject(new Error('Output is reserved')) });
+			const target = update(sourceProperty.id, cause === 'value' ? 'invalid' : true);
+
+			await service.dispatchBatch([target], { order }).catch(() => undefined);
+
+			expect(admit).not.toHaveBeenCalled();
+			expect(platform.processBatch).not.toHaveBeenCalled();
+		});
+
 		it('leaves a command that nothing replaced on the ordinary path', async () => {
-			await expect(service.dispatchBatch([update()], { isSuperseded })).resolves.toEqual({ success: true });
+			await expect(service.dispatchBatch([update()], { order })).resolves.toEqual({ success: true });
+			expect(admit).toHaveBeenCalledWith([sourceProperty.id]);
 			expect(platform.processBatch).toHaveBeenCalledTimes(1);
 		});
 
@@ -585,13 +599,16 @@ describe('PropertyCommandDispatchService', () => {
 					});
 				});
 
-				const result = await service.dispatchBatch([{ ...update(), property: group }], { isSuperseded, ttlMs: 500 });
+				const result = await service.dispatchBatch([{ ...update(), property: group }], { order, ttlMs: 500 });
 
 				expect(result.success).toBe(false);
 				expect(actualSend).not.toHaveBeenCalled();
 				expect(windows.get(sourceProperty.id)).toBeNull();
 				if (phase === 'planning') expect(result).toEqual({ success: false, reason, superseded: ['group'] });
-				else expect(result.composite.children).toEqual([expect.objectContaining({ status: 'superseded', reason })]);
+				else {
+					expect(result).toMatchObject({ reason, superseded: ['group'] });
+					expect(result.composite.children).toEqual([expect.objectContaining({ status: 'superseded', reason })]);
+				}
 			},
 		);
 	});

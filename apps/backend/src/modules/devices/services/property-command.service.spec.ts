@@ -495,6 +495,41 @@ describe('PropertyCommandService', () => {
 			expect(processBatch).toHaveBeenCalledTimes(1);
 		});
 
+		it('does not let a refused newer command replace an older one', async () => {
+			const refused = { ...ordered(2, true), properties: [{ ...validPayload.properties[0], value: 'invalid' }] };
+			await expect(service.handleInternal(mockWsUser, refused)).resolves.toMatchObject({ success: false });
+
+			await expect(service.handleInternal(mockWsUser, ordered(1, false))).resolves.toMatchObject({ success: true });
+			expect(processBatch).toHaveBeenCalledTimes(1);
+		});
+
+		it('does not report a partly replaced batch as a full success', async () => {
+			const on = toInstance(MockChannelProperty, mockChannelProperty);
+			const other = toInstance(MockChannelProperty, { ...mockChannelProperty, id: uuid() });
+			const device = deviceWithProperties([on, other]);
+			on.channel = device.channels[0];
+			other.channel = device.channels[0];
+			jest.spyOn(devicesService, 'findOne').mockResolvedValue(device);
+			jest
+				.spyOn(channelsPropertiesService, 'findOne')
+				.mockImplementation((id) => Promise.resolve(id === other.id ? other : on));
+			await service.handleInternal(mockWsUser, ordered(2, true));
+
+			await expect(
+				service.executePropertyCommands(
+					[on, other].map(({ id }) => ({ propertyId: id, value: false })),
+					{ order: { session, sequence: 1 } },
+				),
+			).resolves.toMatchObject({
+				success: false,
+				results: [
+					{ property: on.id, success: false, reason: 'Superseded by a newer command' },
+					{ property: other.id, success: true },
+				],
+			});
+			expect(processBatch).toHaveBeenLastCalledWith([expect.objectContaining({ property: other })]);
+		});
+
 		it('keeps sending commands without an order', async () => {
 			await service.handleInternal(mockWsUser, ordered(2, true));
 

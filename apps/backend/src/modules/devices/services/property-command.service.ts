@@ -38,6 +38,7 @@ import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot'
 import {
 	PropertyCommandOrder,
 	PropertyCommandOrderRegistry,
+	PropertyCommandTicket,
 	SUPERSEDED_COMMAND_REASON,
 } from './property-command-order.registry';
 import { PropertyCommandWindowHandle, PropertyCommandWindowService } from './property-command-window.service';
@@ -68,7 +69,7 @@ export interface DevicePropertyCommandResult {
 	success: boolean;
 	reason?: string;
 	composite?: CompositeCommandOutcome;
-	/** Properties left out because the client had sent a newer command for them. */
+	/** Properties a newer command of the client replaced. */
 	superseded?: readonly string[];
 }
 
@@ -479,7 +480,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 			channel: r.channel.id,
 			property: r.property.id,
 			value: r.value,
-			success: executionSuccess && !deviceResult?.superseded?.includes(r.property.id),
+			success: (deviceResult?.success ?? false) && !deviceResult?.superseded?.includes(r.property.id),
 			composite: deviceResult?.composite,
 			reason: deviceResult?.superseded?.includes(r.property.id)
 				? SUPERSEDED_COMMAND_REASON
@@ -496,13 +497,25 @@ export class PropertyCommandService implements OnModuleDestroy {
 		commands: PropertyCommandValueDto[],
 		options: PropertyCommandExecutionOptions,
 	): Promise<{ success: boolean; results: DevicePropertyCommandResult[] | string }> {
-		// Recorded before any work on this command, so one that is still in progress learns about it at once.
-		const isSuperseded = options.order
-			? this.commandOrder.register(
+		const order = options.order
+			? this.commandOrder.begin(
 					options.order,
 					commands.map((command) => command.property),
 				)
 			: undefined;
+
+		try {
+			return await this.executeCommandsInOrder(commands, options, order);
+		} finally {
+			order?.release();
+		}
+	}
+
+	private async executeCommandsInOrder(
+		commands: PropertyCommandValueDto[],
+		options: PropertyCommandExecutionOptions,
+		order: PropertyCommandTicket | undefined,
+	): Promise<{ success: boolean; results: DevicePropertyCommandResult[] | string }> {
 		const targets: IntentTarget[] = commands.map((command) => ({
 			deviceId: command.device,
 			channelId: command.channel,
@@ -585,7 +598,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 					deadlineAt,
 					requestId: options.requestId,
 					commandEntry: options.commandEntry,
-					isSuperseded,
+					order,
 				});
 				for (const device of Object.keys(groupedProperties)) results.push({ device, ...dispatch });
 			} else
@@ -596,7 +609,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 						ttlMs,
 						deadlineAt,
 						commandEntry: options.commandEntry,
-						isSuperseded,
+						order,
 						windowHandles: options.apiReceipt === undefined ? undefined : [options.apiReceipt.handle],
 					});
 
@@ -635,7 +648,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 			this.logger.log(`Completed intent ${intent.id} with ${intentResults.length} result(s)`);
 
 			// Determine overall success
-			const overallSuccess = results.every((r) => r.success);
+			const overallSuccess = results.every((r) => r.success && !r.superseded?.length);
 
 			return { success: overallSuccess, results };
 		} catch (error) {

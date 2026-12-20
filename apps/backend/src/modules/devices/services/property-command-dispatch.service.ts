@@ -26,7 +26,7 @@ import {
 	PropertyCommandEffect,
 } from './property-command-admission.registry.service';
 import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot';
-import { PropertyCommandSupersededCheck, SUPERSEDED_COMMAND_REASON } from './property-command-order.registry';
+import { PropertyCommandTicket, SUPERSEDED_COMMAND_REASON } from './property-command-order.registry';
 import {
 	PropertyCommandWindowHandle,
 	PropertyCommandWindowService,
@@ -60,15 +60,15 @@ export interface PropertyCommandDispatchOptions {
 	readonly prepared?: boolean;
 	/** A PATCH generation admitted before its optimistic local persistence. */
 	readonly windowHandles?: readonly PropertyCommandWindowHandle[];
-	/** Tells that the client has sent a newer command for a requested property. */
-	readonly isSuperseded?: PropertyCommandSupersededCheck;
+	/** Place of the command among the numbered commands of its client. */
+	readonly order?: PropertyCommandTicket;
 }
 
 export interface PropertyCommandDispatchResult {
 	readonly success: boolean;
 	readonly reason?: string;
 	readonly composite?: CompositeCommandOutcome;
-	/** Requested properties left out because the client had sent a newer command for them. */
+	/** Requested properties a newer command of the client replaced. */
 	readonly superseded?: readonly string[];
 }
 
@@ -140,12 +140,12 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		updates: readonly IDevicePropertyData[],
 		options: PropertyCommandDispatchOptions = {},
 	): Promise<PropertyCommandDispatchResult> {
-		const isSuperseded = options.isSuperseded;
-		if (!isSuperseded) return (await this.dispatchCurrent(updates, options)) as PropertyCommandDispatchResult;
+		const order = options.order;
+		if (!order) return (await this.dispatchCurrent(updates, options)) as PropertyCommandDispatchResult;
 
 		let remaining = updates;
 		for (;;) {
-			const current = remaining.filter((update) => !isSuperseded(update.property.id));
+			const current = remaining.filter((update) => !order.isSuperseded(update.property.id));
 			const superseded = updates.filter((update) => !current.includes(update)).map((update) => update.property.id);
 
 			if (updates.length > 0 && current.length === 0) {
@@ -153,7 +153,11 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			}
 
 			const result = await this.dispatchCurrent(current, options);
-			if (result !== 'superseded') return superseded.length ? { ...result, superseded } : result;
+			if (result !== 'superseded') {
+				const replaced = [...superseded, ...(result.superseded ?? [])];
+
+				return replaced.length ? { ...result, superseded: replaced } : result;
+			}
 
 			remaining = current;
 		}
@@ -164,7 +168,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		updates: readonly IDevicePropertyData[],
 		options: PropertyCommandDispatchOptions,
 	): Promise<PropertyCommandDispatchResult | 'superseded'> {
-		const hasSuperseded = () => updates.some((update) => options.isSuperseded?.(update.property.id));
+		const hasSuperseded = () => updates.some((update) => options.order?.isSuperseded(update.property.id));
 		const admission = this.admissionGuards?.capture?.();
 		const isCurrent = () =>
 			(options.commandEntry?.isActive() ?? true) &&
@@ -202,6 +206,22 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 
 		if (platform === null) {
 			return { success: false, reason: 'Unsupported device type' };
+		}
+
+		if (options.order) {
+			// Admit the command first: one that is refused here must not replace an older valid command.
+			const targets = await this.canonicalOrdinaryUpdates(updates);
+			const values = new Map(targets?.map((target) => [target.property.id, target.value]));
+			if (!targets || targets.some((target) => values.get(target.property.id) !== target.value)) {
+				return { success: false, reason: 'Canonical property target is invalid or conflicts within the batch' };
+			}
+			for (const update of [...updates, ...targets]) {
+				await options.commandEntry?.assertAllowed(update);
+				await admission?.assertAllowed(update);
+			}
+			if (!isCurrent()) return { success: false, reason: 'Command admission changed or expired' };
+			if (hasSuperseded()) return 'superseded';
+			options.order.admit(updates.map((update) => update.property.id));
 		}
 
 		const handles = options.windowHandles ?? (await this.admitWindows(updates, options))?.map(({ handle }) => handle);
@@ -499,23 +519,40 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			channel.push(leaf);
 			channels.set(key, channel);
 		}
-		// The first reservation follows without another await, so nothing is taken from a newer command.
-		if (updates.some((update) => options.isSuperseded?.(update.property.id))) {
-			plan.dispose?.();
-			throw new CompositeSupersededError();
-		}
 		const requestedIds = new Set(updates.map((update) => update.property.id));
 		const plannedIds = updates
 			.filter((update) => planner?.canHandle(update.property))
 			.map((update) => update.property.id);
-		// A leaf a planner derived can depend on every property the planner was given.
-		const isLeafSuperseded = (leaf: { indexes: readonly number[] }) =>
-			!!options.isSuperseded &&
-			leaf.indexes.some((index) => {
-				const propertyId = plan.children[index].update?.property.id;
+		// A child a planner derived can depend on every property the planner was given.
+		const requestedIdsOf = (index: number) => {
+			const propertyId = plan.children[index].update?.property.id;
 
-				return (propertyId && requestedIds.has(propertyId) ? [propertyId] : plannedIds).some(options.isSuperseded);
-			});
+			return propertyId && requestedIds.has(propertyId) ? [propertyId] : plannedIds;
+		};
+		const isLeafSuperseded = (leaf: { indexes: readonly number[] }) =>
+			leaf.indexes.some((index) => requestedIdsOf(index).some((id) => options.order?.isSuperseded(id)));
+		if (options.order) {
+			// Only properties with a leaf that may be sent count as a newer command.
+			const admittedIds = new Set<string>();
+			for (const leaf of leaves.values()) {
+				try {
+					for (const update of [leaf.update, ...leaf.indexes.map((index) => plan.children[index].update)]) {
+						await options.commandEntry?.assertAllowed(update);
+						await admission?.assertAllowed(update);
+					}
+				} catch {
+					// The same check reports the refused leaf when its channel is dispatched.
+					continue;
+				}
+				for (const index of leaf.indexes) for (const id of requestedIdsOf(index)) admittedIds.add(id);
+			}
+			if (updates.some((update) => options.order.isSuperseded(update.property.id))) {
+				plan.dispose?.();
+				throw new CompositeSupersededError();
+			}
+			// The first reservation follows without another await, so an older command cannot take it.
+			if (options.isRequestCurrent?.() ?? true) options.order.admit(admittedIds);
+		}
 		const effectEpochs = new Map<string, string>();
 		const releaseEffects = () => {
 			for (const [scope, epoch] of effectEpochs) this.commandWindowService.releaseCoverEffect(scope, epoch);
@@ -945,10 +982,21 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				targets: updates.map(toTarget),
 				revision: plan.revision,
 			});
+			const superseded = [...requestedIds].filter(
+				(id) =>
+					options.order?.isSuperseded(id) &&
+					outcomes.some((child, index) => child.status === 'superseded' && requestedIdsOf(index).includes(id)),
+			);
 			return {
 				success: composite.status === 'confirmed',
 				composite,
-				reason: composite.status === 'confirmed' ? undefined : `Composite command ${composite.status}`,
+				reason:
+					composite.status === 'confirmed'
+						? undefined
+						: superseded.length === requestedIds.size
+							? SUPERSEDED_COMMAND_REASON
+							: `Composite command ${composite.status}`,
+				...(superseded.length ? { superseded } : {}),
 			};
 		} finally {
 			stopObserving();
@@ -1084,7 +1132,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					return null;
 				}
 				// Opening a window now would take the property back from the newer command.
-				if (requestedUpdates.some((update) => options.isSuperseded?.(update.property.id))) {
+				if (requestedUpdates.some((update) => options.order?.isSuperseded(update.property.id))) {
 					this.failOwned(admitted.map(({ handle }) => handle));
 					return null;
 				}
