@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService as NestConfigService } from '@nestjs/config';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger';
+import { getEnvValue } from '../../../common/utils/config.utils';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { BaseManagedExtensionService } from '../../../modules/extensions/services/base-managed-extension.service';
 import { ConfigChangeResult } from '../../../modules/extensions/services/managed-extension-service.interface';
 import { StorageService } from '../../../modules/storage/services/storage.service';
-import { INFLUX_V1_PLUGIN_NAME } from '../influx-v1.constants';
+import { INFLUXDB_DEFAULT_HOST, INFLUXDB_HOST_ENV, INFLUX_V1_PLUGIN_NAME } from '../influx-v1.constants';
 import { InfluxV1ConfigModel } from '../models/config.model';
 
 import { InfluxV1Storage } from './influx-v1.storage';
@@ -34,6 +36,7 @@ export class InfluxV1ManagedService extends BaseManagedExtensionService {
 	constructor(
 		private readonly configService: ConfigService,
 		private readonly storageService: StorageService,
+		private readonly nestConfigService: NestConfigService,
 	) {
 		super();
 	}
@@ -65,7 +68,7 @@ export class InfluxV1ManagedService extends BaseManagedExtensionService {
 				const config = this.getPluginConfig();
 
 				this.storage = new InfluxV1Storage({
-					host: config.host,
+					host: this.resolveHost(config.host),
 					database: config.database,
 					username: config.username,
 					password: config.password,
@@ -174,6 +177,28 @@ export class InfluxV1ManagedService extends BaseManagedExtensionService {
 	}
 
 	// ─── Private Helpers ──────────────────────────────────────────────
+
+	/**
+	 * The default host is written to the configuration file at the first start, so it can not be told from one that
+	 * was never set. The environment variable replaces it, and leaves every other host alone.
+	 */
+	private resolveHost(configuredHost: string): string {
+		const envHost = getEnvValue<string | undefined>(this.nestConfigService, INFLUXDB_HOST_ENV, undefined)?.trim();
+
+		if (!envHost || configuredHost !== INFLUXDB_DEFAULT_HOST) {
+			return configuredHost;
+		}
+
+		// Older Compose files set a URL
+		const host = envHost
+			.replace(/^https?:\/\//, '')
+			.replace(/\/.*$/, '')
+			.replace(/^([^:]+):\d+$/, '$1');
+
+		this.logger.log(`Using the InfluxDB host from ${INFLUXDB_HOST_ENV} host=${host}`);
+
+		return host;
+	}
 
 	private getPluginConfig(): InfluxV1ConfigModel {
 		if (!this.pluginConfig) {

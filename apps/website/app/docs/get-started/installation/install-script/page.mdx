@@ -138,20 +138,8 @@ sudo systemctl start influxdb
 	Smart Panel requires InfluxDB **v1.8**. InfluxDB 2.x is **not compatible**.
 </Callout>
 
-Then configure the connection in your Smart Panel environment:
-
-```bash copy
-sudo nano /etc/smart-panel/environment
-```
-
-Add:
-
-```bash
-FB_INFLUXDB_URL=http://localhost:8086
-FB_INFLUXDB_DATABASE=smart_panel
-```
-
-Restart the service to apply:
+Smart Panel connects to an InfluxDB on the same machine by itself and creates its database there. Restart the service
+to connect:
 
 ```bash copy
 sudo smart-panel-service restart

@@ -56,19 +56,20 @@ or use the device's IP address: `http://<device-ip>:3000`.
 
 ## With InfluxDB (Time-Series Data)
 
-To enable time-series data storage for temperature history, energy monitoring, etc.:
-
-```bash copy
-docker compose --profile influxdb up -d
-```
-
-Then download the InfluxDB override file to wire Smart Panel to InfluxDB automatically:
+To enable time-series data storage for temperature history, energy monitoring, etc., download the InfluxDB override
+file. It starts InfluxDB and connects Smart Panel to it. You need Docker Compose 2.24 or newer.
 
 ```bash copy
 curl -sL "https://raw.githubusercontent.com/FastyBird/smart-panel/main/docker/prod/docker-compose.influxdb.yml" \
 	-o docker-compose.influxdb.yml
-docker compose -f docker-compose.yml -f docker-compose.influxdb.yml up -d
+echo "COMPOSE_FILE=docker-compose.yml:docker-compose.influxdb.yml" >> .env
+docker compose up -d
 ```
+
+The `COMPOSE_FILE` line makes every later `docker compose` command use both files.
+
+If you set another **Host** than `127.0.0.1` in **Configuration → Plugins → InfluxDB v1** in the Admin UI, Smart Panel
+uses that one.
 
 <Callout type="warning">
 	Smart Panel requires InfluxDB **v1.8**. InfluxDB 2.x is **not compatible**.
@@ -123,8 +124,9 @@ services:
 
 Smart Panel then listens directly on the host. To use another port than `3000`, change `FB_BACKEND_PORT` in the
 `environment` section of the file and the port in the `healthcheck` address; the value in `.env` is no longer used. If
-you use InfluxDB, open **Configuration → Plugins → InfluxDB v1** in the Admin UI and set **Host** to `127.0.0.1`, because
-the service name `influxdb` cannot be resolved from the host's network. Smart Panel always connects to port `8086`, so
+you use InfluxDB, set `FB_INFLUXDB_HOST` to `127.0.0.1` in `docker-compose.influxdb.yml`, because the service name
+`influxdb` cannot be resolved from the host's network. If you set **Host** in **Configuration → Plugins → InfluxDB v1** in
+the Admin UI before, change it to `127.0.0.1` there too. Smart Panel always connects to port `8086`, so
 keep `INFLUXDB_PORT` at its default. Then check the log: it must not say "Failed to start InfluxDB v1 storage".
 
 ---

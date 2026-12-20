@@ -1,7 +1,7 @@
 #
 # FastyBird Smart Panel - InfluxDB Override
 #
-# Use this file to connect Smart Panel to InfluxDB:
+# Use this file to connect Smart Panel to InfluxDB (Docker Compose 2.24 or newer):
 #   docker compose -f docker/prod/docker-compose.yml -f docker/prod/docker-compose.influxdb.yml up -d
 #
 # This override:
@@ -13,9 +13,17 @@ services:
   smart-panel:
     depends_on:
       influxdb:
-        condition: service_started
+        condition: service_healthy
     environment:
-      FB_INFLUXDB_HOST: "http://influxdb:8086"
+      # Used as long as the host in the InfluxDB v1 plugin settings is the default one
+      FB_INFLUXDB_HOST: influxdb
 
   influxdb:
-    profiles: []
+    # Lists are merged, so an empty one would keep the profile and the service disabled
+    profiles: !reset []
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8086/ping"]
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      retries: 5

@@ -5,7 +5,7 @@
 #   docker compose -f docker/prod/docker-compose.yml up -d
 #
 # With InfluxDB (for time-series data):
-#   docker compose -f docker/prod/docker-compose.yml --profile influxdb up -d
+#   docker compose -f docker/prod/docker-compose.yml -f docker/prod/docker-compose.influxdb.yml up -d
 #
 # Environment variables (set in .env or export):
 #   FB_BACKEND_PORT  - Backend port (default: 3000)
@@ -55,7 +55,6 @@ services:
     volumes:
       - influxdb-data:/var/lib/influxdb
     environment:
-      INFLUXDB_DB: smart_panel
       INFLUXDB_HTTP_AUTH_ENABLED: "false"
 
 volumes:

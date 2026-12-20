@@ -480,8 +480,6 @@ FB_SERVICE_USER=${user}
 FB_DATA_DIR=${dataDir}
 
 # Uncomment and configure as needed:
-# FB_INFLUXDB_URL=http://localhost:8086
-# FB_INFLUXDB_DATABASE=smart_panel
 # FB_MDNS_ENABLED=true
 # FB_MDNS_SERVICE_NAME=FastyBird Smart Panel
 `;

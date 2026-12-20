@@ -21,10 +21,7 @@ services:
       NODE_ENV: development
       FB_CONFIG_PATH: ${FB_CONFIG_PATH:-/app/var/data}
       FB_SEED_DATA_PATH: ${FB_APP_SEED_DATA_PATH:-/app/var/data/seed}
-      FB_INFLUXDB_HOST: http://influxdb:${FB_INFLUXDB_PORT:-8086}
-      FB_INFLUXDB_DB: ${FB_INFLUXDB_DATABASE:-fastybird}
-      FB_INFLUXDB_USER: ${FB_INFLUXDB_USER:-admin}
-      FB_INFLUXDB_PASSWORD: ${FB_INFLUXDB_PASSWORD:-admin}
+      FB_INFLUXDB_HOST: influxdb
     volumes:
       - ../../:/app:delegated
       # Named volumes for node_modules to isolate Linux binaries from host (macOS)
@@ -81,11 +78,6 @@ services:
   influxdb:
     image: influxdb:1.8
     container_name: fastybird-influxdb
-    environment:
-      # Container specific environment variables
-      FB_INFLUXDB_DB: ${FB_INFLUXDB_DATABASE:-fastybird}
-      FB_INFLUXDB_ADMIN_USER: ${FB_INFLUXDB_USER:-admin}
-      FB_INFLUXDB_ADMIN_PASSWORD: ${FB_INFLUXDB_PASSWORD:-admin}
     volumes:
       - influxdb-dev-data:/var/lib/influxdb
     ports:
