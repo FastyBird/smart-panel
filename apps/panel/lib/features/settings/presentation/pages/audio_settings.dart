@@ -270,7 +270,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 			show: () => _hasSpeakerEnabled = state,
 			save: () => _repository.setSpeakerState(state),
 			restore: () => _hasSpeakerEnabled = _repository.hasSpeakerEnabled,
-			onFailed: () => _applySpeaker(_hasSpeakerEnabled),
+			apply: () => _applySpeaker(_hasSpeakerEnabled),
 		);
 	}
 
@@ -278,7 +278,9 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 	/// not taken back while muted, so unmuting sets the current one.
 	void _applySpeaker(bool enabled) {
 		if (enabled) {
-			_deviceControl.setSpeakerVolume(_speakerVolume);
+			_deviceControl.setSpeakerVolume(
+				isSaving(_Setting.speakerVolume) ? _speakerVolume : _repository.speakerVolume,
+			);
 		}
 
 		_deviceControl.setSpeakerMute(!enabled);
@@ -295,9 +297,10 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 			show: () => _speakerVolume = volume,
 			save: () => _repository.setSpeakerVolume(volume),
 			restore: () => _speakerVolume = _repository.speakerVolume,
-			onFailed: () {
-				// Setting the volume can end a mute.
-				if (_hasSpeakerEnabled) {
+			apply: () {
+				// Setting the volume can end a mute, also one from the admin that the
+				// page does not show yet while its own switch is being saved.
+				if (_hasSpeakerEnabled && _repository.hasSpeakerEnabled) {
 					_deviceControl.setSpeakerVolume(_speakerVolume);
 				}
 			},
@@ -315,7 +318,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 			show: () => _hasMicrophoneEnabled = state,
 			save: () => _repository.setMicrophoneState(state),
 			restore: () => _hasMicrophoneEnabled = _repository.hasMicrophoneEnabled,
-			onFailed: () => _applyMicrophone(_hasMicrophoneEnabled),
+			apply: () => _applyMicrophone(_hasMicrophoneEnabled),
 		);
 	}
 
@@ -323,7 +326,9 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 	/// not taken back while muted, so unmuting sets the current one.
 	void _applyMicrophone(bool enabled) {
 		if (enabled) {
-			_deviceControl.setMicrophoneVolume(_microphoneVolume);
+			_deviceControl.setMicrophoneVolume(
+				isSaving(_Setting.microphoneVolume) ? _microphoneVolume : _repository.microphoneVolume,
+			);
 		}
 
 		_deviceControl.setMicrophoneMute(!enabled);
@@ -340,9 +345,10 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 			show: () => _microphoneVolume = volume,
 			save: () => _repository.setMicrophoneVolume(volume),
 			restore: () => _microphoneVolume = _repository.microphoneVolume,
-			onFailed: () {
-				// Setting the volume can end a mute.
-				if (_hasMicrophoneEnabled) {
+			apply: () {
+				// Setting the volume can end a mute, also one from the admin that the
+				// page does not show yet while its own switch is being saved.
+				if (_hasMicrophoneEnabled && _repository.hasMicrophoneEnabled) {
 					_deviceControl.setMicrophoneVolume(_microphoneVolume);
 				}
 			},

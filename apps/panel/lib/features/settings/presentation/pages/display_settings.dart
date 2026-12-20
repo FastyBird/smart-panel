@@ -589,7 +589,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 			show: () => _brightness = brightness,
 			save: () => _repository.setDisplayBrightness(brightness),
 			restore: () => _brightness = _repository.brightness,
-			onFailed: () => _deviceControl.setBrightness(_brightness),
+			apply: () => _deviceControl.setBrightness(_brightness),
 			settle: true,
 		);
 	}

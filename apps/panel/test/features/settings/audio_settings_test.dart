@@ -263,4 +263,28 @@ void main() {
     await tester.pump();
     expect(speaker().value, isFalse);
   });
+
+  testWidgets('a mute from the admin outlasts a switch that is still saved', (
+    tester,
+  ) async {
+    display.set((d) => d.copyWith(microphone: false, microphoneVolume: 0));
+    await pump(tester);
+    SettingsToggle microphone() =>
+        tester.widget<SettingsToggle>(find.byType(SettingsToggle).last);
+    microphone().onChanged!(true);
+    await tester.pump();
+    slider(tester, 1).onChanged!(0.80);
+    await tester.pump(const Duration(milliseconds: 500));
+    // The switch was stored, then the admin switched it off again. The answer
+    // to the switch is still on its way, and saving the volume fails.
+    display
+      ..set((d) => d.copyWith(microphone: true))
+      ..set((d) => d.copyWith(microphone: false, microphoneVolume: 60));
+    clearInteractions(device);
+    display.saved[1].$3.complete(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    verifyNever(() => device.setMicrophoneVolume(any()));
+    await tester.pump(const Duration(seconds: 10));
+  });
 }

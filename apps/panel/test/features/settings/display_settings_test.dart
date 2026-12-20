@@ -309,4 +309,35 @@ void main() {
     verify(() => device.setBrightness(100)).called(1);
     await tester.pump(const Duration(seconds: 10));
   });
+
+  testWidgets('sets the stored brightness when saving is done', (tester) async {
+    await pump(tester);
+    await drag(tester, 40);
+    await tester.pump(const Duration(milliseconds: 500));
+    // An older display sets the screen to another brightness meanwhile.
+    await device.setBrightness(30);
+    display.savedBrightness.single.$2.complete(true);
+    await tester.pump();
+
+    verifyInOrder([
+      () => device.setBrightness(40),
+      () => device.setBrightness(30),
+      () => device.setBrightness(40),
+    ]);
+  });
+
+  testWidgets('saves the brightness when the page is left at once', (
+    tester,
+  ) async {
+    await pump(tester);
+    await drag(tester, 40);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(display.savedBrightness.single.$1, 40);
+
+    // It can not be saved: the screen does not stay at it.
+    display.savedBrightness.single.$2.complete(false);
+    await tester.pump(const Duration(seconds: 1));
+    verify(() => device.setBrightness(100)).called(1);
+  });
 }
