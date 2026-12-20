@@ -2,8 +2,8 @@
 export const SUPERSEDED_COMMAND_REASON = 'Superseded by a newer command';
 
 /**
- * How long an admitted command is remembered for older ones that arrive late. A request can't be on its way
- * that long: a WebSocket connection and an HTTP request are given up within minutes.
+ * How long the newest command is remembered per property. It is also the longest a command may be on its way:
+ * once a command is this old, every earlier one of its session that still arrives is refused.
  */
 export const COMMAND_ORDER_RETENTION_MS = 15 * 60_000;
 
@@ -28,6 +28,7 @@ interface ActiveCommand {
 }
 
 interface AdmittedCommand {
+	readonly session: string;
 	readonly sequence: number;
 	readonly admittedAt: number;
 }
@@ -37,12 +38,16 @@ interface AdmittedCommand {
  *
  * A session is a random id the client picks when it starts, so the sequences of two clients, or of one
  * client before and after a restart, are never compared. A command only counts once it is admitted, so a
- * rejected one never replaces a valid one. Commands in progress keep their own evidence; what is remembered
- * for late commands is dropped by age only, never because of other properties or sessions.
+ * rejected one never replaces a valid one. Commands in progress keep their own evidence.
+ *
+ * What is remembered per property is dropped by age only. Its sequence then becomes the floor of the session:
+ * a command below it was sent even earlier, so it is too old for any property. The floors are kept until the
+ * backend stops, one number per client start.
  */
 export class PropertyCommandOrderRegistry {
 	/** Oldest admission first. */
 	private readonly newest = new Map<string, AdmittedCommand>();
+	private readonly floors = new Map<string, number>();
 	private readonly active = new Map<string, Set<ActiveCommand>>();
 	private timer?: NodeJS.Timeout;
 
@@ -50,13 +55,16 @@ export class PropertyCommandOrderRegistry {
 		const session = order.session.toLowerCase();
 		const command: ActiveCommand = { sequence: order.sequence, superseded: new Set() };
 		const commands = this.active.get(session) ?? new Set();
+		// A command already in progress was in time, so only the floor at its arrival counts.
+		const floor = this.floors.get(session) ?? 0;
 
 		commands.add(command);
 		this.active.set(session, commands);
 
 		return {
 			isSuperseded: (key) =>
-				command.superseded.has(key) || (this.newest.get(`${session}:${key}`)?.sequence ?? 0) > command.sequence,
+				command.superseded.has(key) ||
+				Math.max(floor, this.newest.get(`${session}:${key}`)?.sequence ?? 0) > command.sequence,
 			admit: (keys) => {
 				for (const key of keys) this.admit(session, key, command.sequence);
 			},
@@ -71,6 +79,7 @@ export class PropertyCommandOrderRegistry {
 		clearTimeout(this.timer);
 		this.timer = undefined;
 		this.newest.clear();
+		this.floors.clear();
 	}
 
 	private admit(session: string, key: string, sequence: number): void {
@@ -82,7 +91,7 @@ export class PropertyCommandOrderRegistry {
 		}
 
 		this.newest.delete(id);
-		this.newest.set(id, { sequence: newest, admittedAt: Date.now() });
+		this.newest.set(id, { session, sequence: newest, admittedAt: Date.now() });
 		this.scheduleCleanup();
 	}
 
@@ -93,9 +102,10 @@ export class PropertyCommandOrderRegistry {
 			this.timer = undefined;
 			const expired = Date.now() - COMMAND_ORDER_RETENTION_MS;
 
-			for (const [id, { admittedAt }] of this.newest) {
+			for (const [id, { session, sequence, admittedAt }] of this.newest) {
 				if (admittedAt > expired) break;
 				this.newest.delete(id);
+				this.floors.set(session, Math.max(sequence, this.floors.get(session) ?? 0));
 			}
 			this.scheduleCleanup();
 		}, COMMAND_ORDER_RETENTION_MS);

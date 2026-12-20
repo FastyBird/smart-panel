@@ -47,25 +47,31 @@ describe('PropertyCommandOrderRegistry', () => {
 		registry.dispose();
 	});
 
-	it('forgets an admitted command only after the retention time', () => {
+	it('refuses every command older than one admitted before the retention time', () => {
 		jest.useFakeTimers();
 		try {
 			const registry = new PropertyCommandOrderRegistry();
 			const running = registry.begin({ session, sequence: 1 });
-			registry.begin({ session, sequence: 2 }).admit(['on']);
+			registry.begin({ session, sequence: 3 }).admit(['on']);
 			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS / 2);
-			registry.begin({ session, sequence: 3 }).admit(['brightness']);
+			registry.begin({ session, sequence: 5 }).admit(['brightness']);
+			expect(registry.begin({ session, sequence: 2 }).isSuperseded('other')).toBe(false);
 
 			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS / 2);
-			const late = registry.begin({ session, sequence: 1 });
+			const expired = registry.begin({ session, sequence: 2 });
+			expect(expired.isSuperseded('on')).toBe(true);
+			expect(expired.isSuperseded('other')).toBe(true);
+			const late = registry.begin({ session, sequence: 4 });
 			expect(late.isSuperseded('on')).toBe(false);
 			expect(late.isSuperseded('brightness')).toBe(true);
 			expect(running.isSuperseded('on')).toBe(true);
+			expect(running.isSuperseded('other')).toBe(false);
+			expect(registry.begin({ session: otherSession, sequence: 1 }).isSuperseded('on')).toBe(false);
 
-			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS);
-			expect(registry.begin({ session, sequence: 1 }).isSuperseded('brightness')).toBe(false);
-			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS);
+			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS * 2);
 			expect(jest.getTimerCount()).toBe(0);
+			expect(registry.begin({ session, sequence: 4 }).isSuperseded('brightness')).toBe(true);
+			expect(registry.begin({ session, sequence: 6 }).isSuperseded('brightness')).toBe(false);
 		} finally {
 			jest.useRealTimers();
 		}
