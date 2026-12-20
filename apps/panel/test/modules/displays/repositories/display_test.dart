@@ -4,36 +4,18 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
-import 'package:fastybird_smart_panel/api/displays_module/displays_module_client.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_req_update_display.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_res_display.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
-import 'package:retrofit/retrofit.dart';
 
 import '../display_fixtures.dart';
 
 class _ApiClient extends Mock implements ApiClient {}
 
-class _DisplaysClient extends Mock implements DisplaysModuleClient {}
-
-class _Answer extends Fake implements HttpResponse<DisplaysModuleResDisplay> {
-  _Answer(int status)
-    : response = Response<dynamic>(
-        requestOptions: RequestOptions(),
-        statusCode: status,
-      );
-
-  @override
-  final Response<dynamic> response;
-}
-
-class _Body extends Fake implements DisplaysModuleReqUpdateDisplay {}
-
-/// Answers the requests that are not sent through the generated client.
+/// Answers the saves, which are not sent through the generated client.
 class _Backend implements HttpClientAdapter {
   final List<Object?> sent = [];
   int status = 200;
@@ -47,7 +29,10 @@ class _Backend implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
-    expect('${options.method} ${options.path}', 'PATCH /modules/displays/displays/me');
+    expect(
+      '${options.method} ${options.path}',
+      'PATCH /modules/displays/displays/me',
+    );
     sent.add(options.data);
     if (held case final held?) {
       final answer = Completer<void>();
@@ -69,22 +54,13 @@ Map<String, Object?> _only(bool enabled) => {
 };
 
 void main() {
-  late _DisplaysClient client;
   late _Backend backend;
   late DisplayRepository repository;
 
-  setUpAll(() => registerFallbackValue(_Body()));
-
   setUp(() {
-    client = _DisplaysClient();
-    final api = _ApiClient();
-    when(() => api.displaysModule).thenReturn(client);
-    when(
-      () => client.updateDisplaysModuleDisplayMe(body: any(named: 'body')),
-    ).thenAnswer((_) async => _Answer(200));
     backend = _Backend();
     repository = DisplayRepository(
-      apiClient: api,
+      apiClient: _ApiClient(),
       dio: Dio()..httpClientAdapter = backend,
     );
   });
@@ -192,8 +168,12 @@ void main() {
 
       bool? first;
       bool? second;
-      repository.setDisplayDoorbellOverlay(false).then((saved) => first = saved);
-      repository.setDisplayDoorbellOverlay(false).then((saved) => second = saved);
+      repository
+          .setDisplayDoorbellOverlay(false)
+          .then((saved) => first = saved);
+      repository
+          .setDisplayDoorbellOverlay(false)
+          .then((saved) => second = saved);
       async.elapse(const Duration(seconds: 9));
       expect(backend.sent, hasLength(1));
 
@@ -223,18 +203,187 @@ void main() {
     expect(backend.sent, [_only(false)]);
   });
 
-  test('another setting leaves the doorbell overlay out', () async {
-    // The admin may just have switched it, and this panel not know yet.
+  // Each setting with a value, what is sent for it, and how it reads back.
+  final settings =
+      <
+        String,
+        (
+          Object?,
+          Future<bool> Function(DisplayRepository),
+          Object? Function(DisplayRepository),
+          Object?,
+        )
+      >{
+        'dark_mode': (
+          true,
+          (r) => r.setDisplayDarkMode(true),
+          (r) => r.hasDarkMode,
+          true,
+        ),
+        'brightness': (
+          40,
+          (r) => r.setDisplayBrightness(40),
+          (r) => r.brightness,
+          40,
+        ),
+        'screen_lock_duration': (
+          60,
+          (r) => r.setDisplayScreenLockDuration(60),
+          (r) => r.screenLockDuration,
+          60,
+        ),
+        'screen_saver': (
+          false,
+          (r) => r.setDisplayScreenSaver(false),
+          (r) => r.hasScreenSaver,
+          false,
+        ),
+        'doorbell_overlay': (
+          false,
+          (r) => r.setDisplayDoorbellOverlay(false),
+          (r) => r.hasDoorbellOverlay,
+          false,
+        ),
+        'speaker': (
+          true,
+          (r) => r.setSpeakerState(true),
+          (r) => r.hasSpeakerEnabled,
+          true,
+        ),
+        'speaker_volume': (
+          70,
+          (r) => r.setSpeakerVolume(70),
+          (r) => r.speakerVolume,
+          70,
+        ),
+        'microphone': (
+          true,
+          (r) => r.setMicrophoneState(true),
+          (r) => r.hasMicrophoneEnabled,
+          true,
+        ),
+        'microphone_volume': (
+          70,
+          (r) => r.setMicrophoneVolume(70),
+          (r) => r.microphoneVolume,
+          70,
+        ),
+        'number_format': (
+          'dot_comma',
+          (r) => r.setNumberFormat(NumberFormatSetting.dotComma),
+          (r) => r.numberFormat,
+          NumberFormatSetting.dotComma,
+        ),
+        'temperature_unit': (
+          'fahrenheit',
+          (r) => r.setTemperatureUnit(TemperatureUnit.fahrenheit),
+          (r) => r.temperatureUnit,
+          TemperatureUnit.fahrenheit,
+        ),
+        'wind_speed_unit': (
+          'knots',
+          (r) => r.setWindSpeedUnit(WindSpeedUnit.knots),
+          (r) => r.windSpeedUnit,
+          WindSpeedUnit.knots,
+        ),
+        'pressure_unit': (
+          'inhg',
+          (r) => r.setPressureUnit(PressureUnit.inchesOfMercury),
+          (r) => r.pressureUnit,
+          PressureUnit.inchesOfMercury,
+        ),
+        'precipitation_unit': (
+          'inches',
+          (r) => r.setPrecipitationUnit(PrecipitationUnit.inches),
+          (r) => r.precipitationUnit,
+          PrecipitationUnit.inches,
+        ),
+        'distance_unit': (
+          'miles',
+          (r) => r.setDistanceUnit(DistanceUnit.miles),
+          (r) => r.distanceUnit,
+          DistanceUnit.miles,
+        ),
+        'weather_location_id': (
+          'prague',
+          (r) => r.setWeatherLocationId('prague'),
+          (r) => r.weatherLocationId,
+          'prague',
+        ),
+        'space_id': (
+          'kitchen',
+          (r) => r.setDisplaySpace('kitchen'),
+          (r) => r.display!.spaceId,
+          'kitchen',
+        ),
+      };
+
+  for (final MapEntry(key: name, value: (sent, save, read, stored))
+      in settings.entries) {
+    test('saves $name and names no other setting', () async {
+      // Another one could be older here than what the admin has just chosen.
+      repository.setDisplay(DisplayModel.fromJson(displayJson()));
+      expect(read(repository), isNot(stored));
+
+      expect(await save(repository), isTrue);
+      expect(backend.sent, [
+        {
+          'data': {name: sent},
+        },
+      ]);
+      expect(read(repository), stored);
+    });
+  }
+
+  final clears = <String, Future<bool> Function(DisplayRepository)>{
+    'number_format': (r) => r.setNumberFormat(null),
+    'temperature_unit': (r) => r.setTemperatureUnit(null),
+    'wind_speed_unit': (r) => r.setWindSpeedUnit(null),
+    'pressure_unit': (r) => r.setPressureUnit(null),
+    'precipitation_unit': (r) => r.setPrecipitationUnit(null),
+    'distance_unit': (r) => r.setDistanceUnit(null),
+    'weather_location_id': (r) => r.setWeatherLocationId(null),
+    'space_id': (r) => r.setDisplaySpace(null),
+  };
+
+  for (final MapEntry(key: name, value: clear) in clears.entries) {
+    test('sets $name back to its default', () async {
+      final (sent, _, read, stored) = settings[name]!;
+      repository.setDisplay(DisplayModel.fromJson(displayJson({name: sent})));
+      expect(read(repository), stored);
+
+      expect(await clear(repository), isTrue);
+      expect(backend.sent, [
+        {
+          'data': {name: null},
+        },
+      ]);
+      expect(read(repository), isNull);
+    });
+  }
+
+  test('keeps two settings changed right after each other', () async {
     repository.setDisplay(DisplayModel.fromJson(displayJson()));
-    expect(await repository.setDisplayScreenSaver(false), isTrue);
-    final body =
-        verify(
-              () => client.updateDisplaysModuleDisplayMe(
-                body: captureAny(named: 'body'),
-              ),
-            ).captured.single
-            as DisplaysModuleReqUpdateDisplay;
-    expect(body.data!.screenSaver, isFalse);
-    expect(body.data!.doorbellOverlay, isNull);
+    final answers = backend.held = [];
+
+    final brightness = repository.setDisplayBrightness(40);
+    final darkMode = repository.setDisplayDarkMode(true);
+    await pumpEventQueue();
+    // One setting does not wait for another.
+    expect(backend.sent, [
+      {
+        'data': {'brightness': 40},
+      },
+      {
+        'data': {'dark_mode': true},
+      },
+    ]);
+
+    answers.last.complete();
+    expect(await darkMode, isTrue);
+    answers.first.complete();
+    expect(await brightness, isTrue);
+    expect(repository.brightness, 40);
+    expect(repository.hasDarkMode, isTrue);
   });
 }

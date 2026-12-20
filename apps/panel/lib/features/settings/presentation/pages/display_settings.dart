@@ -37,8 +37,10 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 	late bool _isDarkMode;
 
 	late int _brightness;
-	late int? _brightnessBackup;
-	late bool _savingBrightness = false;
+	// Counts the moves of the slider: while the last one is being saved, the
+	// stored value is that of an earlier one.
+	int _brightnessChanges = 0;
+	bool _savingBrightness = false;
 
 	late int _screenLockDuration;
 
@@ -81,7 +83,9 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 	void _syncStateWithRepository() {
 		setState(() {
 			_isDarkMode = _repository.hasDarkMode;
-			_brightness = _repository.brightness;
+			if (!_savingBrightness) {
+				_brightness = _repository.brightness;
+			}
 			_screenLockDuration = _repository.screenLockDuration;
 			_hasScreenSaver = _repository.hasScreenSaver;
 			// While saving, the stored value may be that of an earlier switch.
@@ -567,7 +571,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 
 				if (!success) {
 					setState(() {
-						_isDarkMode = !_isDarkMode;
+						_isDarkMode = _repository.hasDarkMode;
 					});
 
 					Toast.showError(context, message: AppLocalizations.of(context)!.settings_save_failed);
@@ -580,16 +584,11 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		BuildContext context,
 		double value,
 	) async {
-		if (!_savingBrightness) {
-			setState(() {
-				_brightnessBackup = _brightness;
-				_savingBrightness = true;
-			});
-		}
-
+		final current = ++_brightnessChanges;
 		final rounded = value.round();
 
 		setState(() {
+			_savingBrightness = true;
 			_brightness = rounded;
 		});
 
@@ -601,38 +600,28 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		_debounce = Timer(
 			const Duration(milliseconds: 500),
 			() async {
-				final success = await _repository.setDisplayBrightness(_brightness);
+				final success = await _repository.setDisplayBrightness(rounded);
 
-				Future.microtask(() async {
-					await Future.delayed(
-						const Duration(milliseconds: 500),
-					);
+				await Future.delayed(
+					const Duration(milliseconds: 500),
+				);
 
-					if (!context.mounted) return;
+				if (!context.mounted || current != _brightnessChanges) return;
 
-					if (!success) {
-						final revertValue = _brightnessBackup ?? 0;
-
-						setState(() {
-							_brightness = revertValue;
-							_brightnessBackup = null;
-							_savingBrightness = false;
-						});
-
-						// Revert hardware brightness on failure
-						_deviceControl.setBrightness(revertValue);
-
-						Toast.showError(
-							context,
-							message: AppLocalizations.of(context)!.settings_save_failed,
-						);
-					} else {
-						setState(() {
-							_brightnessBackup = null;
-							_savingBrightness = false;
-						});
-					}
+				setState(() {
+					_savingBrightness = false;
+					_brightness = _repository.brightness;
 				});
+
+				if (!success) {
+					// Revert hardware brightness on failure
+					_deviceControl.setBrightness(_brightness);
+
+					Toast.showError(
+						context,
+						message: AppLocalizations.of(context)!.settings_save_failed,
+					);
+				}
 			},
 		);
 	}
@@ -644,8 +633,6 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		if (value == null) return;
 
 		HapticFeedback.lightImpact();
-
-		final int backup = _screenLockDuration;
 
 		setState(() {
 			_screenLockDuration = value;
@@ -665,7 +652,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 
 				if (!success) {
 					setState(() {
-						_screenLockDuration = backup;
+						_screenLockDuration = _repository.screenLockDuration;
 					});
 
 					Toast.showError(
@@ -731,7 +718,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 
 				if (!success) {
 					setState(() {
-						_hasScreenSaver = !_hasScreenSaver;
+						_hasScreenSaver = _repository.hasScreenSaver;
 					});
 
 					Toast.showError(
@@ -784,8 +771,6 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 
 		HapticFeedback.lightImpact();
 
-		final TemperatureUnit? backup = _temperatureUnit;
-
 		setState(() {
 			_temperatureUnit = unit;
 		});
@@ -795,7 +780,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		if (!context.mounted) return;
 
 		_revertOnFailure(context, success, () {
-			_temperatureUnit = backup;
+			_temperatureUnit = _repository.temperatureUnit;
 		});
 	}
 
@@ -803,8 +788,6 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		final WindSpeedUnit? unit = value != null ? WindSpeedUnit.fromValue(value) : null;
 
 		HapticFeedback.lightImpact();
-
-		final WindSpeedUnit? backup = _windSpeedUnit;
 
 		setState(() {
 			_windSpeedUnit = unit;
@@ -815,7 +798,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		if (!context.mounted) return;
 
 		_revertOnFailure(context, success, () {
-			_windSpeedUnit = backup;
+			_windSpeedUnit = _repository.windSpeedUnit;
 		});
 	}
 
@@ -823,8 +806,6 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		final PressureUnit? unit = value != null ? PressureUnit.fromValue(value) : null;
 
 		HapticFeedback.lightImpact();
-
-		final PressureUnit? backup = _pressureUnit;
 
 		setState(() {
 			_pressureUnit = unit;
@@ -835,7 +816,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		if (!context.mounted) return;
 
 		_revertOnFailure(context, success, () {
-			_pressureUnit = backup;
+			_pressureUnit = _repository.pressureUnit;
 		});
 	}
 
@@ -843,8 +824,6 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		final PrecipitationUnit? unit = value != null ? PrecipitationUnit.fromValue(value) : null;
 
 		HapticFeedback.lightImpact();
-
-		final PrecipitationUnit? backup = _precipitationUnit;
 
 		setState(() {
 			_precipitationUnit = unit;
@@ -855,7 +834,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		if (!context.mounted) return;
 
 		_revertOnFailure(context, success, () {
-			_precipitationUnit = backup;
+			_precipitationUnit = _repository.precipitationUnit;
 		});
 	}
 
@@ -863,8 +842,6 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		final DistanceUnit? unit = value != null ? DistanceUnit.fromValue(value) : null;
 
 		HapticFeedback.lightImpact();
-
-		final DistanceUnit? backup = _distanceUnit;
 
 		setState(() {
 			_distanceUnit = unit;
@@ -875,7 +852,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		if (!context.mounted) return;
 
 		_revertOnFailure(context, success, () {
-			_distanceUnit = backup;
+			_distanceUnit = _repository.distanceUnit;
 		});
 	}
 

@@ -33,13 +33,17 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 
 	late bool _hasSpeakerEnabled;
 	late int _speakerVolume;
-	late int? _speakerVolumeBackup;
-	late bool _savingSpeakerVolume = false;
+	// Counts the moves of the slider: while the last one is being saved, the
+	// stored value is that of an earlier one.
+	int _speakerVolumeChanges = 0;
+	bool _savingSpeakerVolume = false;
 
 	late bool _hasMicrophoneEnabled;
 	late int _microphoneVolume;
-	late int? _microphoneVolumeBackup;
-	late bool _savingMicrophoneVolume = false;
+	// Counts the moves of the slider: while the last one is being saved, the
+	// stored value is that of an earlier one.
+	int _microphoneVolumeChanges = 0;
+	bool _savingMicrophoneVolume = false;
 
 	Timer? _speakerDebounce;
 	Timer? _microphoneDebounce;
@@ -68,9 +72,13 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 			_audioOutputSupported = _repository.audioOutputSupported;
 			_audioInputSupported = _repository.audioInputSupported;
 			_hasSpeakerEnabled = _repository.hasSpeakerEnabled;
-			_speakerVolume = _repository.speakerVolume;
+			if (!_savingSpeakerVolume) {
+				_speakerVolume = _repository.speakerVolume;
+			}
 			_hasMicrophoneEnabled = _repository.hasMicrophoneEnabled;
-			_microphoneVolume = _repository.microphoneVolume;
+			if (!_savingMicrophoneVolume) {
+				_microphoneVolume = _repository.microphoneVolume;
+			}
 		});
 	}
 
@@ -281,7 +289,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 
 				if (!success) {
 					setState(() {
-						_hasSpeakerEnabled = !_hasSpeakerEnabled;
+						_hasSpeakerEnabled = _repository.hasSpeakerEnabled;
 					});
 
 					// Revert hardware mute state on failure
@@ -297,16 +305,11 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 		BuildContext context,
 		double value,
 	) async {
-		if (!_savingSpeakerVolume) {
-			setState(() {
-				_speakerVolumeBackup = _speakerVolume;
-				_savingSpeakerVolume = true;
-			});
-		}
-
+		final current = ++_speakerVolumeChanges;
 		final rounded = value.round();
 
 		setState(() {
+			_savingSpeakerVolume = true;
 			_speakerVolume = rounded;
 		});
 
@@ -318,38 +321,28 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 		_speakerDebounce = Timer(
 			const Duration(milliseconds: 500),
 			() async {
-				final success = await _repository.setSpeakerVolume(_speakerVolume);
+				final success = await _repository.setSpeakerVolume(rounded);
 
-				Future.microtask(() async {
-					await Future.delayed(
-						const Duration(milliseconds: 500),
-					);
+				await Future.delayed(
+					const Duration(milliseconds: 500),
+				);
 
-					if (!context.mounted) return;
+				if (!context.mounted || current != _speakerVolumeChanges) return;
 
-					if (!success) {
-						final revertValue = _speakerVolumeBackup ?? 50;
-
-						setState(() {
-							_speakerVolume = revertValue;
-							_speakerVolumeBackup = null;
-							_savingSpeakerVolume = false;
-						});
-
-						// Revert hardware volume on failure
-						_deviceControl.setSpeakerVolume(revertValue);
-
-						Toast.showError(
-							context,
-							message: AppLocalizations.of(context)!.settings_save_failed,
-						);
-					} else {
-						setState(() {
-							_speakerVolumeBackup = null;
-							_savingSpeakerVolume = false;
-						});
-					}
+				setState(() {
+					_savingSpeakerVolume = false;
+					_speakerVolume = _repository.speakerVolume;
 				});
+
+				if (!success) {
+					// Revert hardware volume on failure
+					_deviceControl.setSpeakerVolume(_speakerVolume);
+
+					Toast.showError(
+						context,
+						message: AppLocalizations.of(context)!.settings_save_failed,
+					);
+				}
 			},
 		);
 	}
@@ -379,7 +372,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 
 				if (!success) {
 					setState(() {
-						_hasMicrophoneEnabled = !_hasMicrophoneEnabled;
+						_hasMicrophoneEnabled = _repository.hasMicrophoneEnabled;
 					});
 
 					// Revert hardware mute state on failure
@@ -395,16 +388,11 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 		BuildContext context,
 		double value,
 	) async {
-		if (!_savingMicrophoneVolume) {
-			setState(() {
-				_microphoneVolumeBackup = _microphoneVolume;
-				_savingMicrophoneVolume = true;
-			});
-		}
-
+		final current = ++_microphoneVolumeChanges;
 		final rounded = value.round();
 
 		setState(() {
+			_savingMicrophoneVolume = true;
 			_microphoneVolume = rounded;
 		});
 
@@ -416,38 +404,28 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 		_microphoneDebounce = Timer(
 			const Duration(milliseconds: 500),
 			() async {
-				final success = await _repository.setMicrophoneVolume(_microphoneVolume);
+				final success = await _repository.setMicrophoneVolume(rounded);
 
-				Future.microtask(() async {
-					await Future.delayed(
-						const Duration(milliseconds: 500),
-					);
+				await Future.delayed(
+					const Duration(milliseconds: 500),
+				);
 
-					if (!context.mounted) return;
+				if (!context.mounted || current != _microphoneVolumeChanges) return;
 
-					if (!success) {
-						final revertValue = _microphoneVolumeBackup ?? 50;
-
-						setState(() {
-							_microphoneVolume = revertValue;
-							_microphoneVolumeBackup = null;
-							_savingMicrophoneVolume = false;
-						});
-
-						// Revert hardware volume on failure
-						_deviceControl.setMicrophoneVolume(revertValue);
-
-						Toast.showError(
-							context,
-							message: AppLocalizations.of(context)!.settings_save_failed,
-						);
-					} else {
-						setState(() {
-							_microphoneVolumeBackup = null;
-							_savingMicrophoneVolume = false;
-						});
-					}
+				setState(() {
+					_savingMicrophoneVolume = false;
+					_microphoneVolume = _repository.microphoneVolume;
 				});
+
+				if (!success) {
+					// Revert hardware volume on failure
+					_deviceControl.setMicrophoneVolume(_microphoneVolume);
+
+					Toast.showError(
+						context,
+						message: AppLocalizations.of(context)!.settings_save_failed,
+					);
+				}
 			},
 		);
 	}

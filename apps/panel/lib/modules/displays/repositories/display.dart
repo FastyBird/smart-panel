@@ -3,15 +3,6 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_data_display_home_mode.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_req_update_display.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_update_display.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_update_display_distance_unit.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_update_display_home_mode.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_update_display_number_format.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_update_display_precipitation_unit.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_update_display_pressure_unit.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_update_display_temperature_unit.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_update_display_wind_speed_unit.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
 import 'package:fastybird_smart_panel/core/utils/jwt.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
@@ -84,11 +75,11 @@ class DisplayRepository extends ChangeNotifier {
   String? _refusedTokenReplacement;
   String? _irreplaceableToken;
 
-  /// How long a doorbell overlay save may take. Nothing else limits it.
-  static const _doorbellOverlayPatience = Duration(seconds: 10);
+  /// How long saving a setting may take. Nothing else limits it.
+  static const _savePatience = Duration(seconds: 10);
 
-  /// The doorbell overlay save that the next one waits for; it never fails.
-  Future<bool> _doorbellOverlaySave = Future.value(true);
+  /// For each setting the save that its next one waits for; it never fails.
+  final Map<String, Future<bool>> _saves = {};
 
   /// Counts the displays received from the backend.
   int _received = 0;
@@ -575,269 +566,33 @@ class DisplayRepository extends ChangeNotifier {
     );
   }
 
-  /// Convert local HomeMode to API DisplaysModuleUpdateDisplayHomeMode
-  DisplaysModuleUpdateDisplayHomeMode _toApiHomeMode(HomeMode mode) {
-    switch (mode) {
-      case HomeMode.autoSpace:
-        return DisplaysModuleUpdateDisplayHomeMode.autoSpace;
-      case HomeMode.explicit:
-        return DisplaysModuleUpdateDisplayHomeMode.explicit;
-    }
-  }
-
-  /// Convert local NumberFormatSetting to API enum
-  DisplaysModuleUpdateDisplayNumberFormat? _toApiNumberFormat(NumberFormatSetting? format) {
-    if (format == null) return null;
-    return DisplaysModuleUpdateDisplayNumberFormat.fromJson(format.value);
-  }
-
-  /// Convert local TemperatureUnit to API enum
-  DisplaysModuleUpdateDisplayTemperatureUnit? _toApiTemperatureUnit(TemperatureUnit? unit) {
-    if (unit == null) return null;
-    return DisplaysModuleUpdateDisplayTemperatureUnit.fromJson(unit.value);
-  }
-
-  /// Convert local WindSpeedUnit to API enum
-  DisplaysModuleUpdateDisplayWindSpeedUnit? _toApiWindSpeedUnit(WindSpeedUnit? unit) {
-    if (unit == null) return null;
-    return DisplaysModuleUpdateDisplayWindSpeedUnit.fromJson(unit.value);
-  }
-
-  /// Convert local PressureUnit to API enum
-  DisplaysModuleUpdateDisplayPressureUnit? _toApiPressureUnit(PressureUnit? unit) {
-    if (unit == null) return null;
-    return DisplaysModuleUpdateDisplayPressureUnit.fromJson(unit.value);
-  }
-
-  /// Convert local PrecipitationUnit to API enum
-  DisplaysModuleUpdateDisplayPrecipitationUnit? _toApiPrecipitationUnit(PrecipitationUnit? unit) {
-    if (unit == null) return null;
-    return DisplaysModuleUpdateDisplayPrecipitationUnit.fromJson(unit.value);
-  }
-
-  /// Convert local DistanceUnit to API enum
-  DisplaysModuleUpdateDisplayDistanceUnit? _toApiDistanceUnit(DistanceUnit? unit) {
-    if (unit == null) return null;
-    return DisplaysModuleUpdateDisplayDistanceUnit.fromJson(unit.value);
-  }
-
-  /// Sentinel to distinguish "not provided" from "set to null" in _buildUpdateData
-  static const _unset = Object();
-
-  /// Build update data with all current values
-  DisplaysModuleUpdateDisplay _buildUpdateData({
-    bool? darkMode,
-    int? brightness,
-    int? screenLockDuration,
-    bool? screenSaver,
-    bool? speaker,
-    int? speakerVolume,
-    bool? microphone,
-    int? microphoneVolume,
-    Object? numberFormat = _unset,
-    Object? temperatureUnit = _unset,
-    Object? windSpeedUnit = _unset,
-    Object? pressureUnit = _unset,
-    Object? precipitationUnit = _unset,
-    Object? distanceUnit = _unset,
-    Object? weatherLocationId = _unset,
-    Object? spaceId = _unset,
-  }) {
-    return DisplaysModuleUpdateDisplay(
-      version: _display!.version,
-      build: _display!.build,
-      // Screen info
-      screenWidth: _display!.screenWidth,
-      screenHeight: _display!.screenHeight,
-      pixelRatio: _display!.pixelRatio,
-      unitSize: _display!.unitSize,
-      rows: _display!.rows,
-      cols: _display!.cols,
-      // Display settings
-      darkMode: darkMode ?? _display!.darkMode,
-      brightness: brightness ?? _display!.brightness,
-      screenLockDuration: screenLockDuration ?? _display!.screenLockDuration,
-      screenSaver: screenSaver ?? _display!.screenSaver,
-      // Left out of every other setting's change, see _saveDoorbellOverlay().
-      doorbellOverlay: null,
-      // Display configuration
-      name: _display!.name,
-      spaceId: identical(spaceId, _unset)
-          ? _display!.spaceId
-          : spaceId as String?,
-      homeMode: _toApiHomeMode(_display!.homeMode),
-      homePageId: _display!.homePageId,
-      // Audio settings
-      speaker: speaker ?? _display!.speaker,
-      speakerVolume: speakerVolume ?? _display!.speakerVolume,
-      microphone: microphone ?? _display!.microphone,
-      microphoneVolume: microphoneVolume ?? _display!.microphoneVolume,
-      // Unit overrides
-      numberFormat: _toApiNumberFormat(
-        identical(numberFormat, _unset)
-            ? _display!.numberFormat
-            : numberFormat as NumberFormatSetting?,
-      ),
-      temperatureUnit: _toApiTemperatureUnit(
-        identical(temperatureUnit, _unset)
-            ? _display!.temperatureUnit
-            : temperatureUnit as TemperatureUnit?,
-      ),
-      windSpeedUnit: _toApiWindSpeedUnit(
-        identical(windSpeedUnit, _unset)
-            ? _display!.windSpeedUnit
-            : windSpeedUnit as WindSpeedUnit?,
-      ),
-      pressureUnit: _toApiPressureUnit(
-        identical(pressureUnit, _unset)
-            ? _display!.pressureUnit
-            : pressureUnit as PressureUnit?,
-      ),
-      precipitationUnit: _toApiPrecipitationUnit(
-        identical(precipitationUnit, _unset)
-            ? _display!.precipitationUnit
-            : precipitationUnit as PrecipitationUnit?,
-      ),
-      distanceUnit: _toApiDistanceUnit(
-        identical(distanceUnit, _unset)
-            ? _display!.distanceUnit
-            : distanceUnit as DistanceUnit?,
-      ),
-      weatherLocationId: identical(weatherLocationId, _unset)
-          ? _display!.weatherLocationId
-          : weatherLocationId as String?,
-    );
-  }
-
-  /// Update display dark mode
-  Future<bool> setDisplayDarkMode(bool darkMode) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(darkMode: darkMode),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(darkMode: darkMode);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update dark mode: $e');
-      }
-      return false;
-    }
-  }
-
-  /// Update display brightness
-  Future<bool> setDisplayBrightness(int brightness) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(brightness: brightness),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(brightness: brightness);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update brightness: $e');
-      }
-      return false;
-    }
-  }
-
-  /// Update screen lock duration
-  Future<bool> setDisplayScreenLockDuration(int duration) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(screenLockDuration: duration),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(screenLockDuration: duration);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update screen lock: $e');
-      }
-      return false;
-    }
-  }
-
-  /// Update screen saver enabled state
-  Future<bool> setDisplayScreenSaver(bool enabled) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(screenSaver: enabled),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(screenSaver: enabled);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } on DioException catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          'API error: ${e.response?.statusCode} - ${e.message}',
-        );
-        debugPrint('Response data: ${e.response?.data}');
-      }
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update screen saver: $e');
-      }
-      return false;
-    }
-  }
-
-  /// Update whether a doorbell ring shows on this display
+  /// Save one setting of this display
   ///
-  /// One save at a time, in the order asked for: requests sent side by side
-  /// could finish the other way round and leave an earlier choice stored.
-  Future<bool> setDisplayDoorbellOverlay(bool enabled) =>
-      _doorbellOverlaySave = _doorbellOverlaySave.then(
-        (_) => _saveDoorbellOverlay(enabled),
-      );
+  /// The saves of a setting go out one at a time, in the order asked for:
+  /// requests sent side by side could finish the other way round and leave an
+  /// earlier choice stored.
+  Future<bool> _save(
+    String setting,
+    Object? value,
+    DisplayModel Function(DisplayModel display) apply,
+  ) {
+    final previous = _saves[setting] ?? Future.value(true);
 
-  Future<bool> _saveDoorbellOverlay(bool enabled) async {
+    return _saves[setting] = previous.then((_) => _send(setting, value, apply));
+  }
+
+  Future<bool> _send(
+    String setting,
+    Object? value,
+    DisplayModel Function(DisplayModel display) apply,
+  ) async {
     if (_display == null) return false;
 
     final received = _received;
 
     // The next save waits for this one, so it must not wait forever.
     final cancelToken = CancelToken();
-    final patience = Timer(_doorbellOverlayPatience, cancelToken.cancel);
+    final patience = Timer(_savePatience, cancelToken.cancel);
 
     try {
       // Not through the generated client: its update always names every setting,
@@ -845,7 +600,7 @@ class DisplayRepository extends ChangeNotifier {
       final response = await _dio.patch<dynamic>(
         '/modules/displays/displays/me',
         data: {
-          'data': {'doorbell_overlay': enabled},
+          'data': {setting: value},
         },
         cancelToken: cancelToken,
         // Sent again later, it could undo what the admin chose in the meantime.
@@ -856,7 +611,7 @@ class DisplayRepository extends ChangeNotifier {
         // A display received meanwhile may hold a later change from the admin.
         // If it was sent before this save, the one with this save follows.
         if (_received == received) {
-          _display = _display!.copyWith(doorbellOverlay: enabled);
+          _display = apply(_display!);
           notifyListeners();
         }
         return true;
@@ -866,14 +621,15 @@ class DisplayRepository extends ChangeNotifier {
     } on DioException catch (e) {
       if (kDebugMode) {
         debugPrint(
-          'API error: ${e.response?.statusCode} - ${e.message}',
+          '[DISPLAYS MODULE] Failed to save $setting: '
+          '${e.response?.statusCode} - ${e.message}',
         );
         debugPrint('Response data: ${e.response?.data}');
       }
       return false;
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update doorbell overlay: $e');
+        debugPrint('[DISPLAYS MODULE] Failed to save $setting: $e');
       }
       return false;
     } finally {
@@ -881,315 +637,122 @@ class DisplayRepository extends ChangeNotifier {
     }
   }
 
+  /// Update display dark mode
+  Future<bool> setDisplayDarkMode(bool darkMode) => _save(
+    'dark_mode',
+    darkMode,
+    (display) => display.copyWith(darkMode: darkMode),
+  );
+
+  /// Update display brightness
+  Future<bool> setDisplayBrightness(int brightness) => _save(
+    'brightness',
+    brightness,
+    (display) => display.copyWith(brightness: brightness),
+  );
+
+  /// Update screen lock duration
+  Future<bool> setDisplayScreenLockDuration(int duration) => _save(
+    'screen_lock_duration',
+    duration,
+    (display) => display.copyWith(screenLockDuration: duration),
+  );
+
+  /// Update screen saver enabled state
+  Future<bool> setDisplayScreenSaver(bool enabled) => _save(
+    'screen_saver',
+    enabled,
+    (display) => display.copyWith(screenSaver: enabled),
+  );
+
+  /// Update whether a doorbell ring shows on this display
+  Future<bool> setDisplayDoorbellOverlay(bool enabled) => _save(
+    'doorbell_overlay',
+    enabled,
+    (display) => display.copyWith(doorbellOverlay: enabled),
+  );
+
   /// Update speaker enabled state
-  Future<bool> setSpeakerState(bool enabled) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(speaker: enabled),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(speaker: enabled);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update speaker state: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setSpeakerState(bool enabled) => _save(
+    'speaker',
+    enabled,
+    (display) => display.copyWith(speaker: enabled),
+  );
 
   /// Update speaker volume
-  Future<bool> setSpeakerVolume(int volume) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(speakerVolume: volume),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(speakerVolume: volume);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update speaker volume: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setSpeakerVolume(int volume) => _save(
+    'speaker_volume',
+    volume,
+    (display) => display.copyWith(speakerVolume: volume),
+  );
 
   /// Update microphone enabled state
-  Future<bool> setMicrophoneState(bool enabled) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(microphone: enabled),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(microphone: enabled);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update microphone state: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setMicrophoneState(bool enabled) => _save(
+    'microphone',
+    enabled,
+    (display) => display.copyWith(microphone: enabled),
+  );
 
   /// Update microphone volume
-  Future<bool> setMicrophoneVolume(int volume) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(microphoneVolume: volume),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(microphoneVolume: volume);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update microphone volume: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setMicrophoneVolume(int volume) => _save(
+    'microphone_volume',
+    volume,
+    (display) => display.copyWith(microphoneVolume: volume),
+  );
 
   /// Update number format override (null = system default)
-  Future<bool> setNumberFormat(NumberFormatSetting? format) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(numberFormat: format),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(numberFormat: format);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update number format: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setNumberFormat(NumberFormatSetting? format) => _save(
+    'number_format',
+    format?.value,
+    (display) => display.copyWith(numberFormat: format),
+  );
 
   /// Update temperature unit override (null = system default)
-  Future<bool> setTemperatureUnit(TemperatureUnit? unit) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(temperatureUnit: unit),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(temperatureUnit: unit);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update temperature unit: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setTemperatureUnit(TemperatureUnit? unit) => _save(
+    'temperature_unit',
+    unit?.value,
+    (display) => display.copyWith(temperatureUnit: unit),
+  );
 
   /// Update wind speed unit override (null = system default)
-  Future<bool> setWindSpeedUnit(WindSpeedUnit? unit) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(windSpeedUnit: unit),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(windSpeedUnit: unit);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update wind speed unit: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setWindSpeedUnit(WindSpeedUnit? unit) => _save(
+    'wind_speed_unit',
+    unit?.value,
+    (display) => display.copyWith(windSpeedUnit: unit),
+  );
 
   /// Update pressure unit override (null = system default)
-  Future<bool> setPressureUnit(PressureUnit? unit) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(pressureUnit: unit),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(pressureUnit: unit);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update pressure unit: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setPressureUnit(PressureUnit? unit) => _save(
+    'pressure_unit',
+    unit?.value,
+    (display) => display.copyWith(pressureUnit: unit),
+  );
 
   /// Update precipitation unit override (null = system default)
-  Future<bool> setPrecipitationUnit(PrecipitationUnit? unit) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(precipitationUnit: unit),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(precipitationUnit: unit);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update precipitation unit: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setPrecipitationUnit(PrecipitationUnit? unit) => _save(
+    'precipitation_unit',
+    unit?.value,
+    (display) => display.copyWith(precipitationUnit: unit),
+  );
 
   /// Update distance unit override (null = system default)
-  Future<bool> setDistanceUnit(DistanceUnit? unit) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(distanceUnit: unit),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(distanceUnit: unit);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update distance unit: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setDistanceUnit(DistanceUnit? unit) => _save(
+    'distance_unit',
+    unit?.value,
+    (display) => display.copyWith(distanceUnit: unit),
+  );
 
   /// Update weather location ID override (null = use primary from weather config)
-  Future<bool> setWeatherLocationId(String? locationId) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(weatherLocationId: locationId),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(weatherLocationId: locationId);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update weather location: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setWeatherLocationId(String? locationId) => _save(
+    'weather_location_id',
+    locationId,
+    (display) => display.copyWith(weatherLocationId: locationId),
+  );
 
   /// Update the space assignment for this display
-  Future<bool> setDisplaySpace(String? spaceId) async {
-    if (_display == null) return false;
-
-    try {
-      final response = await _apiClient.displaysModule.updateDisplaysModuleDisplayMe(
-        body: DisplaysModuleReqUpdateDisplay(
-          data: _buildUpdateData(spaceId: spaceId),
-        ),
-      );
-
-      if (response.response.statusCode == 200) {
-        _display = _display!.copyWith(spaceId: spaceId);
-        notifyListeners();
-        return true;
-      }
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Failed to update space assignment: $e');
-      }
-      return false;
-    }
-  }
+  Future<bool> setDisplaySpace(String? spaceId) => _save(
+    'space_id',
+    spaceId,
+    (display) => display.copyWith(spaceId: spaceId),
+  );
 }

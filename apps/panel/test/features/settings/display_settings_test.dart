@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/pages/display_settings.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_slider.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_toggle.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
@@ -35,6 +36,7 @@ class _Preferences extends ChangeNotifier implements LocalPreferencesService {
 class _Display extends ChangeNotifier implements DisplayRepository {
   DisplayModel _display = DisplayModel.fromJson(displayJson());
   final List<(bool, Completer<bool>)> saved = [];
+  final List<(int, Completer<bool>)> savedBrightness = [];
 
   void set({required bool doorbellOverlay}) {
     _display = _display.copyWith(doorbellOverlay: doorbellOverlay);
@@ -70,6 +72,19 @@ class _Display extends ChangeNotifier implements DisplayRepository {
   }
 
   @override
+  Future<bool> setDisplayBrightness(int brightness) async {
+    final answer = Completer<bool>();
+    savedBrightness.add((brightness, answer));
+    final success = await answer.future;
+    if (success) {
+      _display = _display.copyWith(brightness: brightness);
+      notifyListeners();
+    }
+
+    return success;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) =>
       // The units, which this display leaves to the system.
       invocation.isGetter ? null : super.noSuchMethod(invocation);
@@ -77,6 +92,7 @@ class _Display extends ChangeNotifier implements DisplayRepository {
 
 void main() {
   late _Display display;
+  late _DeviceControl device;
 
   setUp(() {
     registerTestScreenService();
@@ -84,9 +100,11 @@ void main() {
       locator.registerSingleton(VisualDensityService(pixelRatio: 2));
     }
     display = _Display();
+    device = _DeviceControl();
+    when(() => device.setBrightness(any())).thenAnswer((_) async => true);
     locator
       ..registerSingleton<DisplayRepository>(display)
-      ..registerSingleton<DeviceControlService>(_DeviceControl())
+      ..registerSingleton<DeviceControlService>(device)
       ..registerSingleton<LocalPreferencesService>(_Preferences());
   });
 
@@ -227,5 +245,68 @@ void main() {
     display.set(doorbellOverlay: false);
     await tester.pump();
     expect(isOn(tester), isFalse);
+  });
+
+  int shown(WidgetTester tester) =>
+      (tester.widget<SettingsSlider>(find.byType(SettingsSlider)).value * 100)
+          .round();
+  Future<void> drag(WidgetTester tester, int percent) async {
+    tester.widget<SettingsSlider>(find.byType(SettingsSlider)).onChanged!(
+      percent / 100,
+    );
+    await tester.pump();
+  }
+
+  testWidgets('saves the brightness when another setting is saved meanwhile', (
+    tester,
+  ) async {
+    await pump(tester);
+    await drag(tester, 40);
+    // The brightness waits for the finger to rest; the display changes first.
+    display.set(doorbellOverlay: false);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(shown(tester), 40);
+    expect(display.savedBrightness.single.$1, 40);
+
+    display.set(doorbellOverlay: true);
+    await tester.pump();
+    expect(shown(tester), 40);
+
+    display.savedBrightness.single.$2.complete(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(shown(tester), 40);
+
+    // Once saved, the slider follows the admin again.
+    display._display = display._display.copyWith(brightness: 70);
+    display.set(doorbellOverlay: true);
+    await tester.pump();
+    expect(shown(tester), 70);
+  });
+
+  testWidgets('keeps the last brightness while an earlier one is saved', (
+    tester,
+  ) async {
+    await pump(tester);
+    await drag(tester, 40);
+    await tester.pump(const Duration(milliseconds: 500));
+    await drag(tester, 60);
+
+    // The answer to the first one does not touch the slider or the screen.
+    display.savedBrightness.single.$2.complete(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(shown(tester), 60);
+    expect(find.text('Save settings failed.'), findsNothing);
+    verify(() => device.setBrightness(any())).called(2);
+
+    expect(display.savedBrightness.last.$1, 60);
+    display.savedBrightness.last.$2.complete(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(shown(tester), 100);
+    expect(find.text('Save settings failed.'), findsOneWidget);
+    verify(() => device.setBrightness(100)).called(1);
+    await tester.pump(const Duration(seconds: 10));
   });
 }
