@@ -924,6 +924,27 @@ void main() {
       await settleCommands(tester);
     });
 
+    testWidgets('the Auto dial starts at the lower of both ranges', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        _device(
+          coolerOn: true,
+          heatTarget: 20,
+          coolTarget: 24,
+          heatMin: 12,
+          heatMax: 30,
+          coolMin: 8,
+          coolMax: 26,
+        ),
+      );
+      final shown = dial(tester);
+      expect((shown.minValue, shown.maxValue), (8.0, 30.0));
+      expect((shown.thumbMinValue, shown.thumbMaxValue), (12.0, 30.0));
+      expect((shown.secondMinValue, shown.secondMaxValue), (8.0, 26.0));
+    });
+
     testWidgets('in Auto in °F both targets are sent as taken', (tester) async {
       display.unit = fahrenheit;
       await mount(
