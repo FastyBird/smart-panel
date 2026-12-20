@@ -167,6 +167,7 @@ export class PropertyCommandDto {
 	})
 	@Expose()
 	@IsOptional()
+	@IsObject({ message: '[{"field":"order","reason":"Order must be an object."}]' })
 	@ValidateNested()
 	@Type(() => PropertyCommandOrderDto)
 	order?: PropertyCommandOrderDto;

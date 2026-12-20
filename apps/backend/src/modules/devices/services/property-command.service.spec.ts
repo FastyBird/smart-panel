@@ -530,6 +530,42 @@ describe('PropertyCommandService', () => {
 			expect(processBatch).toHaveBeenLastCalledWith([expect.objectContaining({ property: other })]);
 		});
 
+		it('reports a confirmed target of a partly replaced group command as sent', async () => {
+			const on = toInstance(MockChannelProperty, mockChannelProperty);
+			const other = toInstance(MockChannelProperty, { ...mockChannelProperty, id: uuid() });
+			const device = deviceWithProperties([on, other]);
+			on.channel = device.channels[0];
+			other.channel = device.channels[0];
+			jest.spyOn(devicesService, 'findOne').mockResolvedValue(device);
+			jest
+				.spyOn(channelsPropertiesService, 'findOne')
+				.mockImplementation((id) => Promise.resolve(id === other.id ? other : on));
+			jest.spyOn(propertyCommandDispatchService, 'dispatchBatch').mockResolvedValue({
+				success: false,
+				reason: 'Composite command partial',
+				superseded: [on.id],
+				confirmed: [other.id],
+			});
+
+			await expect(
+				service.executePropertyCommands(
+					[on, other].map(({ id }) => ({ propertyId: id, value: false })),
+					{ order: { session, sequence: 1 } },
+				),
+			).resolves.toMatchObject({
+				success: false,
+				results: [
+					{ property: on.id, success: false, reason: 'Superseded by a newer command' },
+					{ property: other.id, success: true, reason: undefined },
+				],
+			});
+			// eslint-disable-next-line @typescript-eslint/unbound-method
+			expect(intentsService.completeIntent).toHaveBeenLastCalledWith('mock-intent-id', [
+				expect.objectContaining({ propertyId: on.id, status: 'skipped' }),
+				expect.objectContaining({ propertyId: other.id, status: 'success', error: undefined }),
+			]);
+		});
+
 		it('keeps sending commands without an order', async () => {
 			await service.handleInternal(mockWsUser, ordered(2, true));
 
@@ -537,16 +573,19 @@ describe('PropertyCommandService', () => {
 			expect(processBatch).toHaveBeenCalledTimes(2);
 		});
 
-		it.each([{ session: 'panel', sequence: 1 }, { session, sequence: 0 }, { session, sequence: 1.5 }, { session }])(
-			'rejects the invalid order %j',
-			async (order) => {
-				await expect(service.handleInternal(mockWsUser, { ...validPayload, order })).resolves.toEqual({
-					success: false,
-					results: 'Invalid payload',
-				});
-				expect(processBatch).not.toHaveBeenCalled();
-			},
-		);
+		it.each([
+			{ session: 'panel', sequence: 1 },
+			{ session, sequence: 0 },
+			{ session, sequence: 1.5 },
+			{ session },
+			[{ session, sequence: 1 }],
+		])('rejects the invalid order %j', async (order) => {
+			await expect(service.handleInternal(mockWsUser, { ...validPayload, order })).resolves.toEqual({
+				success: false,
+				results: 'Invalid payload',
+			});
+			expect(processBatch).not.toHaveBeenCalled();
+		});
 	});
 
 	it('should return an error if validation fails', async () => {

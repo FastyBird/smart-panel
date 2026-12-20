@@ -71,6 +71,8 @@ export interface DevicePropertyCommandResult {
 	composite?: CompositeCommandOutcome;
 	/** Properties a newer command of the client replaced. */
 	superseded?: readonly string[];
+	/** Properties of a group command that were confirmed although the whole command was not. */
+	confirmed?: readonly string[];
 }
 
 export interface SinglePropertyCommandResult extends DevicePropertyCommandResult {
@@ -84,6 +86,11 @@ export interface PropertyBatchCommandResult {
 	success: boolean;
 	results: SinglePropertyCommandResult[];
 }
+
+const isTargetSuccessful = (result: DevicePropertyCommandResult | undefined, propertyId: string): boolean =>
+	!!result &&
+	!result.superseded?.includes(propertyId) &&
+	(result.success || (result.confirmed?.includes(propertyId) ?? false));
 
 @Injectable()
 export class PropertyCommandService implements OnModuleDestroy {
@@ -480,11 +487,13 @@ export class PropertyCommandService implements OnModuleDestroy {
 			channel: r.channel.id,
 			property: r.property.id,
 			value: r.value,
-			success: (deviceResult?.success ?? false) && !deviceResult?.superseded?.includes(r.property.id),
+			success: isTargetSuccessful(deviceResult, r.property.id),
 			composite: deviceResult?.composite,
 			reason: deviceResult?.superseded?.includes(r.property.id)
 				? SUPERSEDED_COMMAND_REASON
-				: (deviceResult?.reason ?? (typeof execution.results === 'string' ? execution.results : undefined)),
+				: isTargetSuccessful(deviceResult, r.property.id)
+					? undefined
+					: (deviceResult?.reason ?? (typeof execution.results === 'string' ? execution.results : undefined)),
 		}));
 
 		return {
@@ -497,12 +506,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 		commands: PropertyCommandValueDto[],
 		options: PropertyCommandExecutionOptions,
 	): Promise<{ success: boolean; results: DevicePropertyCommandResult[] | string }> {
-		const order = options.order
-			? this.commandOrder.begin(
-					options.order,
-					commands.map((command) => command.property),
-				)
-			: undefined;
+		const order = options.order ? this.commandOrder.begin(options.order) : undefined;
 
 		try {
 			return await this.executeCommandsInOrder(commands, options, order);
@@ -629,10 +633,14 @@ export class PropertyCommandService implements OnModuleDestroy {
 					propertyId: prop.property,
 					status: superseded
 						? IntentTargetStatus.SKIPPED
-						: deviceResult?.success
+						: isTargetSuccessful(deviceResult, prop.property)
 							? IntentTargetStatus.SUCCESS
 							: IntentTargetStatus.FAILED,
-					error: superseded ? SUPERSEDED_COMMAND_REASON : deviceResult?.reason,
+					error: superseded
+						? SUPERSEDED_COMMAND_REASON
+						: isTargetSuccessful(deviceResult, prop.property)
+							? undefined
+							: deviceResult?.reason,
 				});
 			}
 
@@ -857,6 +865,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 				reason: dispatch.reason ?? 'Execution failed',
 				composite: dispatch.composite,
 				...(dispatch.superseded ? { superseded: dispatch.superseded } : {}),
+				...(dispatch.confirmed ? { confirmed: dispatch.confirmed } : {}),
 			};
 		}
 
