@@ -285,13 +285,14 @@ class DeviceControlService {
 			final value = raw < 1 ? 1 : raw;
 			final quotedPath = _backlightPath!.replaceAll("'", r"'\''");
 
-			// As root, or directly: some systems allow that. The panel may not stop a
-			// program of root, so `timeout` does it there. Without -n sudo could wait
-			// for a password.
-			for (final sudo in ['sudo -n ', '']) {
+			// As root, or directly: some systems allow that. The panel can stop sudo, but
+			// not what it runs as root, so each has its own limit. Without -n sudo could
+			// wait for a password.
+			final limit = _patience.inSeconds;
+			for (final sudo in ['timeout -s KILL ${limit + 1} sudo -n ', '']) {
 				final result = await _run('bash', [
 					'-c',
-					"echo $value | ${sudo}timeout -s KILL ${_patience.inSeconds} tee '$quotedPath/brightness'",
+					"echo $value | ${sudo}timeout -s KILL $limit tee '$quotedPath/brightness'",
 				]);
 
 				if (result.exitCode == 0) {

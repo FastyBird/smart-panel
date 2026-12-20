@@ -167,11 +167,11 @@ void main() {
     await waitFor(3);
     started[2].end();
     expect(await second, isTrue);
-    // Root ends a write that is stuck; the panel itself may not.
+    // Root ends a write that is stuck, the panel a sudo that is stuck.
     expect(lines, [
-      "echo 100 | sudo -n timeout -s KILL 5 tee '$path/brightness'",
+      "echo 100 | timeout -s KILL 6 sudo -n timeout -s KILL 5 tee '$path/brightness'",
       "echo 100 | timeout -s KILL 5 tee '$path/brightness'",
-      "echo 200 | sudo -n timeout -s KILL 5 tee '$path/brightness'",
+      "echo 200 | timeout -s KILL 6 sudo -n timeout -s KILL 5 tee '$path/brightness'",
     ]);
   });
 }
