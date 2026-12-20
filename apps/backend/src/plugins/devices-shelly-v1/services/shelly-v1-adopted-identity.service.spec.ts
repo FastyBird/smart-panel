@@ -39,6 +39,8 @@ async function open(file = ':memory:', events = new EventEmitter2()) {
 	const db = await new SqliteDataSource({
 		type: 'sqlite',
 		database: file,
+		// The driver waits 1 s for the lock of another connection, too short for a loaded machine
+		busyTimeout: 10_000,
 		synchronize: true,
 		entities: [
 			DeviceEntity,
