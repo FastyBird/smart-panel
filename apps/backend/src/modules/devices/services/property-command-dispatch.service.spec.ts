@@ -482,6 +482,21 @@ describe('PropertyCommandDispatchService', () => {
 			expect(windows.peekGeneration(sourceProperty.id)).toBe(newer.handle.generation);
 		});
 
+		it('keeps the per-channel dispatch of a group request whose group target was replaced', async () => {
+			const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+			composites.register({ canHandle: (property) => property.id === group.id, plan: jest.fn() });
+			replaced.add(group.id);
+			const composite = jest
+				.spyOn(service as unknown as { dispatchComposite: () => Promise<unknown> }, 'dispatchComposite')
+				.mockResolvedValue({ success: true });
+
+			await expect(
+				service.dispatchBatch([{ ...update(), property: group }, update(brightness.id)], { order }),
+			).resolves.toEqual({ success: true, superseded: [group.id] });
+			expect(composite).toHaveBeenCalledWith([update(brightness.id)], expect.anything(), expect.anything());
+			expect(platform.processBatch).not.toHaveBeenCalled();
+		});
+
 		it('does not take the window from a newer command admitted during its own admission', async () => {
 			let generation: string | null = null;
 			let reads = 0;

@@ -116,9 +116,15 @@ export class PropertyCommandOrderRegistry {
 			for (const [id, { session, sequence, admittedAt }] of this.newest) {
 				if (admittedAt > now - COMMAND_ORDER_RETENTION_MS) break;
 				this.newest.delete(id);
-				const floor = Math.max(sequence, this.floors.get(session)?.sequence ?? 0);
-				this.floors.delete(session);
-				this.floors.set(session, { session, sequence: floor, admittedAt: now });
+				// Commands in progress keep what they lose here, for this key only.
+				const key = id.slice(session.length + 1);
+				for (const command of this.active.get(session) ?? []) {
+					if (command.sequence < sequence) command.superseded.add(key);
+				}
+				if (sequence > (this.floors.get(session)?.sequence ?? 0)) {
+					this.floors.delete(session);
+					this.floors.set(session, { session, sequence, admittedAt: now });
+				}
 			}
 			this.scheduleCleanup();
 		}, COMMAND_ORDER_RETENTION_MS);

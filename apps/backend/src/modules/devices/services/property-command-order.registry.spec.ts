@@ -51,6 +51,42 @@ describe('PropertyCommandOrderRegistry', () => {
 		registry.dispose();
 	});
 
+	it('keeps an expired newer command for the commands in progress, for its own property only', () => {
+		jest.useFakeTimers();
+		try {
+			const registry = new PropertyCommandOrderRegistry();
+			registry.begin({ session, sequence: 2 }).admit(['on']);
+			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS - 1);
+			const running = registry.begin({ session, sequence: 1 });
+
+			jest.advanceTimersByTime(1);
+			expect(running.isSuperseded('on')).toBe(true);
+			expect(running.isSuperseded('other')).toBe(false);
+			registry.dispose();
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
+	it('dates the floor from when it last rose', () => {
+		jest.useFakeTimers();
+		try {
+			const registry = new PropertyCommandOrderRegistry();
+			// Cleanups run every retention time: 10 expires in the first one, 5 only in the second.
+			registry.begin({ session, sequence: 10 }).admit(['on']);
+			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS / 2);
+			registry.begin({ session, sequence: 5 }).admit(['brightness']);
+
+			jest.advanceTimersByTime(COMMAND_ORDER_FLOOR_RETENTION_MS);
+			expect(registry.begin({ session, sequence: 9 }).isSuperseded('other')).toBe(true);
+			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS / 2);
+			expect(registry.begin({ session, sequence: 9 }).isSuperseded('other')).toBe(false);
+			registry.dispose();
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
 	it('refuses every command older than one admitted before the retention time', () => {
 		jest.useFakeTimers();
 		try {

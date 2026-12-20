@@ -64,6 +64,8 @@ export interface PropertyCommandDispatchOptions {
 	readonly order?: PropertyCommandTicket;
 	/** Requested updates already replaced by a newer command; a composite reports them with its other targets. */
 	readonly replacedUpdates?: readonly IDevicePropertyData[];
+	/** Keeps the dispatch path of the whole request when some of its updates were replaced. */
+	readonly composite?: boolean;
 }
 
 export interface PropertyCommandDispatchResult {
@@ -154,6 +156,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 
 		let remaining = updates;
 		const replaced: IDevicePropertyData[] = [];
+		// What is left is still sent the way the whole request would be, per physical channel if needed.
+		const composite = this.isComposite(updates);
 		for (;;) {
 			replaced.push(...remaining.filter((update) => this.isSuperseded(update, order)));
 			remaining = remaining.filter((update) => !replaced.includes(update));
@@ -165,7 +169,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					: { success: true, superseded };
 			}
 
-			const result = await this.dispatchCurrent(remaining, { ...options, replacedUpdates: replaced });
+			const result = await this.dispatchCurrent(remaining, { ...options, replacedUpdates: replaced, composite });
 			if (!(result instanceof SupersededDispatch)) {
 				const all = [...superseded, ...(result.superseded ?? [])];
 
@@ -175,6 +179,20 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			const { sent } = result;
 			remaining = remaining.filter((update) => !sent.includes(update));
 		}
+	}
+
+	/**
+	 * Group leaves always require strict proof. Direct legacy providers retain ordinary semantics;
+	 * cover-effect adapters keep the shared motor generation and causal proof path.
+	 */
+	private isComposite(updates: readonly IDevicePropertyData[]): boolean {
+		return updates.some(
+			(update) =>
+				!!this.composites?.get(update.property) ||
+				(isCoverControl(update) &&
+					(this.valueSourceRegistry.resolve(update.property) !== update.property.id ||
+						typeof this.platformRegistryService.get(update.device)?.getCoverEffectScope === 'function')),
+		);
 	}
 
 	private isSuperseded(update: IDevicePropertyData, order: PropertyCommandTicket | undefined): boolean {
@@ -213,18 +231,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			return { success: true };
 		}
 
-		const planner = updates.map((update) => this.composites?.get(update.property)).find(Boolean);
-		// Group leaves always require strict proof. Direct legacy providers retain ordinary semantics;
-		// cover-effect adapters keep the shared motor generation and causal proof path.
-		if (
-			planner ||
-			updates.some(
-				(update) =>
-					isCoverControl(update) &&
-					(this.valueSourceRegistry.resolve(update.property) !== update.property.id ||
-						typeof this.platformRegistryService.get(update.device)?.getCoverEffectScope === 'function'),
-			)
-		) {
+		if (options.composite ?? this.isComposite(updates)) {
 			try {
 				return await this.dispatchComposite(updates, { ...options, isRequestCurrent: isCurrent }, admission);
 			} catch (error) {
