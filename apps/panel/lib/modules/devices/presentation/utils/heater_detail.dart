@@ -55,6 +55,9 @@ class HeaterDetail {
     String text(double value) => whole
         ? DeviceStateRows.number(value, 1)
         : NumberUtils.formatDecimal(value, decimalPlaces: 1);
+    final (min, max) = channel == null
+        ? (0.0, 0.0)
+        : _ends(channel, target, unit, step);
     final asked = channel == null ? null : control.number(channel, target);
     final shown = asked == null
         ? null
@@ -128,11 +131,8 @@ class HeaterDetail {
         slider: isOn && channel != null && target != null && shown != null
             ? DeviceStateSlider(
                 value: shown,
-                min: _start(channel, target, unit, step),
-                max: UnitConverter.convertTemperature(
-                  channel.maxTemperature,
-                  unit,
-                ),
+                min: min,
+                max: max,
                 step: step,
                 label: l.thermostat_target_label,
                 // What is sent, which in °F is seldom a whole degree.
@@ -164,27 +164,35 @@ class HeaterDetail {
     return step <= 0 || _isWhole(wanted / step) ? wanted : step;
   }
 
-  /// Where the slider starts: on a round value the heater takes, else at the
-  /// start of its range, which its own steps count from.
-  static double _start(
+  /// The slider's ends: the round values around the heater's range, so the
+  /// first and the last position are its own ends and those between are
+  /// round. A heater that takes no round values has the slider count from the
+  /// start of its range, as its own steps do.
+  static (double, double) _ends(
     HeaterChannelView channel,
-    ChannelPropertyView target,
+    ChannelPropertyView? target,
     TemperatureUnit unit,
     double step,
   ) {
     final min = UnitConverter.convertTemperature(channel.minTemperature, unit);
-    final round = (min / step - 1e-6).ceil() * step;
-    final own = target.step ?? 0;
-    if (own <= 0) return round;
-    final celsius = UnitConverter.temperatureToCelsius(round, unit);
+    final max = UnitConverter.convertTemperature(channel.maxTemperature, unit);
+    final own = target?.step ?? 0;
+    final round = (min / step + 1e-6).floor() * step;
+    // Whole °F are on no step in °C, and go to the closest one.
+    final start =
+        unit == TemperatureUnit.fahrenheit ||
+            own <= 0 ||
+            _isWhole((min - round) / own)
+        ? round
+        : min;
 
-    return _isWhole((celsius - channel.minTemperature) / own) ? round : min;
+    return (start, start + ((max - start) / step - 1e-6).ceil() * step);
   }
 
   static bool _isWhole(double steps) => (steps - steps.round()).abs() < 1e-6;
 
-  /// [value] in °C, on a step of [target] that [channel] takes, else to a
-  /// tenth.
+  /// [value] in °C, in the range of [channel] and on a step of [target], else
+  /// to a tenth.
   static double _celsius(
     double value,
     TemperatureUnit unit,
@@ -193,9 +201,12 @@ class HeaterDetail {
   ) {
     final celsius = UnitConverter.temperatureToCelsius(value, unit);
     final step = target.step ?? 0;
-    if (step <= 0) return (celsius * 10).round() / 10;
     final min = channel.minTemperature;
-    final last = ((channel.maxTemperature - min) / step + 1e-6).floor();
+    final max = channel.maxTemperature;
+    if (step <= 0) {
+      return math.max(min, math.min(max, (celsius * 10).round() / 10));
+    }
+    final last = ((max - min) / step + 1e-6).floor();
     final steps = ((celsius - min) / step).round();
 
     return double.parse(

@@ -1852,10 +1852,29 @@ void main() {
       await choose(0, '16.2', 16.2);
       await choose(1, '30.2', 30.2);
 
-      // Half degrees are on finer steps, so they stay round.
+      // Half degrees are on finer steps, so they stay round between the ends
+      // of the range.
       await pump(tester, radiator(step: 0.1, range: (16.2, 30.2)));
-      expect(slider(tester).divisions, 27);
+      expect(slider(tester).divisions, 29);
+      await choose(0, '16.2', 16.2);
+      await choose(1 / 29, '16.5', 16.5);
+      await choose(1, '30.2', 30.2);
+
+      // So do whole ones.
+      await pump(
+        tester,
+        device(Kind.waterHeater, [heater(step: 0.5, range: (16.5, 60.5))]),
+      );
+      expect(slider(tester).divisions, 45);
       await choose(0, '16.5', 16.5);
+      await choose(1 / 45, '17', 17);
+      await choose(1, '60.5', 60.5);
+
+      // A range between two half degrees has its ends to choose from.
+      await pump(tester, radiator(target: 16.3, range: (16.2, 16.4)));
+      expect(slider(tester).divisions, 1);
+      await choose(0, '16.2', 16.2);
+      await choose(1, '16.4', 16.4);
 
       // Its own steps start at the start of the range, though 9.3 / 0.3 is
       // a little over a whole number.
@@ -1867,6 +1886,10 @@ void main() {
       display.unit = TemperatureUnit.fahrenheit;
       await pump(tester, radiator(step: 0.5));
       await choose(29 / 45, '69.8', 21);
+      // From 61.16 °F.
+      await pump(tester, radiator(step: 0.5, range: (16.2, 30.2)));
+      await choose(0, '61.2', 16.2);
+      await choose(1, '86.4', 30.2);
       display.unit = TemperatureUnit.celsius;
 
       // Whole degrees are not on steps of 5 either.
