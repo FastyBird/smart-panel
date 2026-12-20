@@ -53,8 +53,9 @@ class SetpointScale {
     final last = ((max - min) / own + 1e-6).floor();
     final steps = ((celsius - min) / own).round();
 
+    // Without the hair that counting in steps leaves, and no coarser.
     return double.parse(
-      (min + math.max(0, math.min(steps, last)) * own).toStringAsFixed(4),
+      (min + math.max(0, math.min(steps, last)) * own).toStringAsFixed(10),
     );
   }
 

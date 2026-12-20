@@ -1029,7 +1029,7 @@ void main() {
         _device(cooler: false, heatTarget: 21.667, heatMin: 16.2),
       );
       expect(numeral('71°F'), findsOneWidget);
-      expect(dial(tester).minValue, 61.2);
+      expect(dial(tester).minValue, closeTo(61.16, 1e-9));
       for (final (icon, shown) in [
         (MdiIcons.minus, '70°F'),
         (MdiIcons.plus, '71°F'),
@@ -1067,24 +1067,32 @@ void main() {
       await settleCommands(tester);
     });
 
-    testWidgets('both ends of a range under a tenth are reached', (
-      tester,
-    ) async {
-      await mount(
-        tester,
-        _device(
-          cooler: false,
-          heatTarget: 20.21,
-          heatMin: 20.21,
-          heatMax: 20.24,
-        ),
-      );
-      await tester.tap(find.byIcon(MdiIcons.plus));
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(writes, [('heater-target', 20.24)]);
-      await settleCommands(tester);
-    });
+    for (final unit in TemperatureUnit.values) {
+      testWidgets('both ends of a range under a tenth are reached in '
+          '${unit.name}', (tester) async {
+        display.unit = unit;
+        await mount(
+          tester,
+          _device(
+            cooler: false,
+            heatTarget: 20.23,
+            heatMin: 20.23,
+            heatMax: 20.24,
+          ),
+        );
+        for (final (icon, end) in [
+          (MdiIcons.plus, 20.24),
+          (MdiIcons.minus, 20.23),
+        ]) {
+          writes.clear();
+          await tester.tap(find.byIcon(icon));
+          await tester.pump(const Duration(milliseconds: 600));
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(writes, [('heater-target', end)]);
+        }
+        await settleCommands(tester);
+      });
+    }
 
     testWidgets('a malformed range falls back to 16 to 30', (tester) async {
       await mount(

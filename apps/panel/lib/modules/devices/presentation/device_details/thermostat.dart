@@ -1202,14 +1202,16 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
     final coolScale = two ? _scaleOf(_Branch.cool) : null;
 
     // In °F the dial counts in the unit's own steps too: 69.8, 70.7 and so
-    // on for half °C. A unit that takes any target has whole °F, shown to
-    // the tenth, so its 21.1 °C is 70 and not 69.98.
+    // on for half °C. A unit that takes any target has whole °F, rounded to
+    // the tenth between its ends, so its 21.1 °C is 70 and not 69.98.
     bool inWholeF(SetpointScale scale) => fahrenheit && scale.step == null;
 
     double shown(SetpointScale scale, double celsius) {
       final value = UnitConverter.convertTemperature(celsius, tempUnit);
 
-      return inWholeF(scale) ? (value * 10).round() / 10 : value;
+      return inWholeF(scale) && celsius > scale.min && celsius < scale.max
+          ? (value * 10).round() / 10
+          : value;
     }
 
     double stepOf(SetpointScale scale) => inWholeF(scale)
@@ -1221,7 +1223,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
         : UnitConverter.convertTemperature(scale.origin, tempUnit);
 
     // The edit in °C: as the unit takes it, a whole °F as it is. The ends of
-    // a range are shown to the tenth, and sent exact.
+    // a range are sent exact.
     double edited(SetpointScale scale, double value) {
       final celsius = UnitConverter.temperatureToCelsius(value, tempUnit);
       if (!inWholeF(scale)) return scale.taken(celsius);
