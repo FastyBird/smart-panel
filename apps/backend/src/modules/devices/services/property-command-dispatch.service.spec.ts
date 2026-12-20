@@ -498,6 +498,48 @@ describe('PropertyCommandDispatchService', () => {
 			expect(platform.processBatch).not.toHaveBeenCalled();
 		});
 
+		it('does not report a command as replaced once it may have been sent', async () => {
+			platform.processBatch.mockImplementation(() => {
+				replaced.add(sourceProperty.id);
+				return Promise.resolve(false);
+			});
+
+			await expect(service.dispatchBatch([update()], { order })).resolves.toEqual({
+				success: false,
+				reason: 'Execution failed',
+			});
+		});
+
+		it('does not report a group leaf as replaced once it may have been sent', async () => {
+			const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+			composites.register({
+				canHandle: (property) => property.id === group.id,
+				plan: () =>
+					Promise.resolve({
+						revision: 1,
+						children: [{ memberId: 'member', requestedPropertyId: group.id, update: update() }],
+						isCurrent: () => Promise.resolve(true),
+					}),
+			});
+			platform.prepareCompositeBatch = jest.fn((updates) =>
+				Promise.resolve({
+					updates,
+					isCurrent: () => true,
+					dispatch: (guard: () => boolean) => {
+						if (!guard()) return Promise.resolve(false);
+						replaced.add(group.id);
+						return Promise.resolve(false);
+					},
+				}),
+			);
+
+			const result = await service.dispatchBatch([{ ...update(), property: group }], { order, ttlMs: 500 });
+
+			expect(result.success).toBe(false);
+			expect(result.superseded).toBeUndefined();
+			expect(result.composite.children[0]).toMatchObject({ status: 'failed' });
+		});
+
 		it('keeps each property locked until the windows of the batch are open', async () => {
 			let readback: Promise<unknown> | undefined;
 			let reads = 0;

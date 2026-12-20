@@ -310,6 +310,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			}
 			// Claimable providers use their prepared transport guard all the way through queued/retried I/O.
 			let success: boolean;
+			// Canonical ids a provider may have sent; they are never reported as replaced.
+			const possiblySent = new Set<string>();
 			if (
 				options.isRequestCurrent ||
 				canonicalUpdates.some((update) => this.admissionGuards?.requiresGuardedDispatch?.(update))
@@ -371,6 +373,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 							prepared?.dispose?.();
 						}
 					}
+					if (mayHaveSent) for (const id of batchIds) possiblySent.add(id);
 					if (!success && !mayHaveSent && isBatchSuperseded()) {
 						this.failOwned(handles.filter((handle) => !sentIds.has(handle.canonicalPropertyId)));
 
@@ -381,11 +384,18 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					if (!success) break;
 					for (const id of batchIds) sentIds.add(id);
 				}
-			} else success = admissionUpdates.every(isLeafCurrent) && (await platform.processBatch([...updates]));
+			} else {
+				const current = admissionUpdates.every(isLeafCurrent);
+				if (current) for (const update of canonicalUpdates) possiblySent.add(update.property.id);
+				success = current && (await platform.processBatch([...updates]));
+			}
 
 			if (!success) {
 				this.failOwned(handles);
-				const superseded = updates.filter((update) => this.isSuperseded(update, options.order));
+				const superseded = updates.filter(
+					(update, index) =>
+						!possiblySent.has(canonicalUpdates[index].property.id) && this.isSuperseded(update, options.order),
+				);
 
 				return {
 					success: false,
@@ -829,7 +839,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				// Retires the replaced leaves; the others are prepared again while nothing was sent.
 				const splitSuperseded = (): boolean => {
 					const direct = channel.filter(isLeafSuperseded);
-					if (!direct.length) return false;
+					// A leaf that may have been sent is not replaced; it ends as failed or timed out.
+					if (!direct.length || mayHaveSent) return false;
 					// The newer command owns the motor, so the other controls of the same cover go with it.
 					const motorTaken = direct.some((leaf) => isCoverControl(leaf.update));
 					const replaced = channel.filter(
@@ -839,7 +850,6 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						if (leaf.indexes.some((index) => outcomes[index].status === 'accepted'))
 							setLeaf(leaf, 'superseded', SUPERSEDED_COMMAND_REASON);
 					publish();
-					if (mayHaveSent) return false;
 					unsent = channel.filter((leaf) => !replaced.includes(leaf));
 					return true;
 				};
@@ -1257,6 +1267,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				}
 
 				return this.propertyStateCoordinator.run(ids[index], async () => {
+					if (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) return null;
 					const admission = await this.createAdmission(ids[index], requestedByCanonical.get(ids[index]), cover);
 
 					if (admission === null) return null;
