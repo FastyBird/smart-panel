@@ -139,6 +139,25 @@ void main() {
     expect(repository.hasDoorbellOverlay, isTrue);
   });
 
+  test('keeps a saved setting when an older display came in between', () async {
+    repository.setDisplay(
+      DisplayModel.fromJson(displayJson({'doorbell_overlay': false})),
+    );
+    final answers = backend.held = [];
+
+    final on = repository.setDisplayDoorbellOverlay(true);
+    await pumpEventQueue();
+    // Sent before the save. It already was on there, so no display follows.
+    repository.insertDisplay(
+      displayJson({'doorbell_overlay': false, 'brightness': 30}),
+    );
+    answers.single.complete();
+
+    expect(await on, isTrue);
+    expect(repository.hasDoorbellOverlay, isTrue);
+    expect(repository.brightness, 30);
+  });
+
   test('a failed save does not hold up the next one', () async {
     repository.setDisplay(DisplayModel.fromJson(displayJson()));
     final answers = backend.held = [];

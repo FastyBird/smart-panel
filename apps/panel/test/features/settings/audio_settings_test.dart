@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/pages/audio_settings.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_slider.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_toggle.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
@@ -75,6 +76,17 @@ class _Display extends ChangeNotifier implements DisplayRepository {
       _save('microphone', volume, (d) => d.copyWith(microphoneVolume: volume));
 
   @override
+  Future<bool> setSpeakerState(bool speaker) =>
+      _save('speaker on', speaker ? 1 : 0, (d) => d.copyWith(speaker: speaker));
+
+  @override
+  Future<bool> setMicrophoneState(bool microphone) => _save(
+    'microphone on',
+    microphone ? 1 : 0,
+    (d) => d.copyWith(microphone: microphone),
+  );
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -91,6 +103,8 @@ void main() {
     device = _DeviceControl();
     when(() => device.setSpeakerVolume(any())).thenAnswer((_) async => true);
     when(() => device.setMicrophoneVolume(any())).thenAnswer((_) async => true);
+    when(() => device.setSpeakerMute(any())).thenAnswer((_) async => true);
+    when(() => device.setMicrophoneMute(any())).thenAnswer((_) async => true);
     locator
       ..registerSingleton<DisplayRepository>(display)
       ..registerSingleton<DeviceControlService>(device);
@@ -189,5 +203,64 @@ void main() {
     // Android ends the mute when a volume is set.
     verifyZeroInteractions(device);
     await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('unmutes at the stored volume after saving one failed', (
+    tester,
+  ) async {
+    await pump(tester);
+    slider(tester, 0).onChanged!(0.30);
+    slider(tester, 1).onChanged!(0.80);
+    await tester.pump(const Duration(milliseconds: 500));
+    display.set((d) => d.copyWith(speaker: false, microphone: false));
+    for (final (_, _, answer) in display.saved) {
+      answer.complete(false);
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    clearInteractions(device);
+
+    for (final index in [0, 1]) {
+      tester
+          .widgetList<SettingsToggle>(find.byType(SettingsToggle))
+          .elementAt(index)
+          .onChanged!(true);
+    }
+    await tester.pump();
+    verifyInOrder([
+      () => device.setSpeakerVolume(50),
+      () => device.setSpeakerMute(false),
+      () => device.setMicrophoneVolume(50),
+      () => device.setMicrophoneMute(false),
+    ]);
+    for (final (_, _, answer) in display.saved.skip(2)) {
+      answer.complete(true);
+    }
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('an earlier switch that fails leaves the last one alone', (
+    tester,
+  ) async {
+    await pump(tester);
+    SettingsToggle speaker() =>
+        tester.widget<SettingsToggle>(find.byType(SettingsToggle).first);
+    for (final state in [false, true, false]) {
+      speaker().onChanged!(state);
+      await tester.pump();
+    }
+    clearInteractions(device);
+
+    display.saved.first.$3.complete(false);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(speaker().value, isFalse);
+    verifyZeroInteractions(device);
+    expect(find.text('Save settings failed.'), findsNothing);
+
+    display.saved[1].$3.complete(true);
+    display.saved[2].$3.complete(true);
+    await tester.pump();
+    expect(speaker().value, isFalse);
   });
 }

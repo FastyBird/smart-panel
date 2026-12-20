@@ -35,6 +35,17 @@ typedef TokenPersistCallback = Future<void> Function(String newToken);
 /// Callback type for getting the current token
 typedef GetCurrentTokenCallback = String? Function();
 
+/// A setting on its way to the backend
+class _Save {
+  _Save(this.apply);
+
+  final DisplayModel Function(DisplayModel display) apply;
+  final CancelToken cancelToken = CancelToken();
+
+  /// Whether a display with this setting was received meanwhile
+  bool isReceived = false;
+}
+
 class DisplayRepository extends ChangeNotifier {
   /// How long before its expiry the token is replaced. An expired one can not
   /// be refreshed any more, the display would have to be paired again.
@@ -82,11 +93,8 @@ class DisplayRepository extends ChangeNotifier {
   final Map<String, Future<bool>> _saves = {};
 
   /// The saves on their way, and the count of pairings they belong to
-  final Set<CancelToken> _saving = {};
+  final Set<_Save> _saving = {};
   int _pairing = 0;
-
-  /// Counts the displays received from the backend.
-  int _received = 0;
 
   DisplayRepository({
     required ApiClient apiClient,
@@ -171,11 +179,10 @@ class DisplayRepository extends ChangeNotifier {
     _pairing++;
     _saves.clear();
     for (final save in _saving.toList()) {
-      save.cancel();
+      save.cancelToken.cancel();
     }
 
     _display = display;
-    _received++;
     notifyListeners();
   }
 
@@ -183,7 +190,8 @@ class DisplayRepository extends ChangeNotifier {
   void insertDisplay(Map<String, dynamic> json) {
     try {
       final newDisplay = DisplayModel.fromJson(json);
-      _received++;
+
+      _markReceived(newDisplay);
 
       if (_display != newDisplay) {
         if (kDebugMode) {
@@ -386,8 +394,9 @@ class DisplayRepository extends ChangeNotifier {
       if (response.response.statusCode == 200) {
         final data = response.data.data;
 
-        _display = _displayModelFromApiData(data);
-        _received++;
+        final display = _displayModelFromApiData(data);
+        _markReceived(display);
+        _display = display;
 
         _isLoading = false;
         notifyListeners();
@@ -435,8 +444,9 @@ class DisplayRepository extends ChangeNotifier {
       if (response.response.statusCode == 200) {
         final data = response.data.data;
 
-        _display = _displayModelFromApiData(data);
-        _received++;
+        final display = _displayModelFromApiData(data);
+        _markReceived(display);
+        _display = display;
 
         _isLoading = false;
         notifyListeners();
@@ -577,6 +587,15 @@ class DisplayRepository extends ChangeNotifier {
     );
   }
 
+  /// Remember which saves on their way a received display already holds
+  void _markReceived(DisplayModel display) {
+    for (final save in _saving) {
+      if (save.apply(display) == display) {
+        save.isReceived = true;
+      }
+    }
+  }
+
   /// Save one setting of this display
   ///
   /// The saves of a setting go out one at a time, in the order asked for:
@@ -602,12 +621,10 @@ class DisplayRepository extends ChangeNotifier {
   ) async {
     if (_display == null) return false;
 
-    final received = _received;
-
     // The next save waits for this one, so it must not wait forever.
-    final cancelToken = CancelToken();
-    final patience = Timer(_savePatience, cancelToken.cancel);
-    _saving.add(cancelToken);
+    final save = _Save(apply);
+    final patience = Timer(_savePatience, save.cancelToken.cancel);
+    _saving.add(save);
 
     try {
       // Not through the generated client: its update always names every setting,
@@ -617,15 +634,15 @@ class DisplayRepository extends ChangeNotifier {
         data: {
           'data': {setting: value},
         },
-        cancelToken: cancelToken,
+        cancelToken: save.cancelToken,
         // Sent again later, it could undo what the admin chose in the meantime.
         options: Options(extra: {RetryInterceptor.noRetryKey: true}),
       );
 
       if (response.statusCode == 200) {
-        // A display received meanwhile may hold a later change from the admin.
-        // If it was sent before this save, the one with this save follows.
-        if (_received == received) {
+        // After a display with this save, the admin may have changed it again.
+        // One without it was sent earlier, and no other may follow.
+        if (!save.isReceived && !save.cancelToken.isCancelled) {
           _display = apply(_display!);
           notifyListeners();
         }
@@ -649,7 +666,7 @@ class DisplayRepository extends ChangeNotifier {
       return false;
     } finally {
       patience.cancel();
-      _saving.remove(cancelToken);
+      _saving.remove(save);
     }
   }
 

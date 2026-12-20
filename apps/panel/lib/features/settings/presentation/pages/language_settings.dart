@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/setting_saver.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_dropdown_value.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_selection_dialog.dart';
@@ -27,7 +28,9 @@ class LanguageSettingsPage extends StatefulWidget {
 	State<LanguageSettingsPage> createState() => _LanguageSettingsPageState();
 }
 
-class _LanguageSettingsPageState extends State<LanguageSettingsPage> {
+class _LanguageSettingsPageState extends State<LanguageSettingsPage> with SettingSaver {
+	static const _numberFormat = 'number_format';
+
 	final ConfigModuleService _configModule = locator<ConfigModuleService>();
 	late final ModuleConfigRepository<SystemConfigModel> _repository =
 			_configModule.getModuleRepository<SystemConfigModel>('system-module');
@@ -79,6 +82,8 @@ class _LanguageSettingsPageState extends State<LanguageSettingsPage> {
 	}
 
 	void _syncDisplayState() {
+		if (isSaving(_numberFormat)) return;
+
 		setState(() {
 			_numberFormatOverride = _displayRepository.numberFormat;
 		});
@@ -281,10 +286,7 @@ class _LanguageSettingsPageState extends State<LanguageSettingsPage> {
 							],
 						);
 						if (result != null && context.mounted) {
-							_handleNumberFormatChange(
-								context,
-								result == defaultValue ? null : result,
-							);
+							_handleNumberFormatChange(result == defaultValue ? null : result);
 						}
 					},
 					child: SettingsDropdownValue(
@@ -471,34 +473,19 @@ class _LanguageSettingsPageState extends State<LanguageSettingsPage> {
 		}
 	}
 
-	Future<void> _handleNumberFormatChange(
-		BuildContext context,
-		String? value,
-	) async {
+	Future<void> _handleNumberFormatChange(String? value) async {
 		// value is null when "Default" is selected (clear display override)
 		final NumberFormatSetting? format =
 				value != null ? NumberFormatSetting.fromValue(value) : null;
 
 		HapticFeedback.lightImpact();
 
-		final NumberFormatSetting? backup = _numberFormatOverride;
-
-		setState(() {
-			_numberFormatOverride = format;
-		});
-
-		final success = await _displayRepository.setNumberFormat(format);
-
-		if (!success && context.mounted) {
-			setState(() {
-				_numberFormatOverride = backup;
-			});
-
-			Toast.showError(
-				context,
-				message: AppLocalizations.of(context)!.settings_save_failed,
-			);
-		}
+		await saveSetting(
+			_numberFormat,
+			show: () => _numberFormatOverride = format,
+			save: () => _displayRepository.setNumberFormat(format),
+			restore: () => _numberFormatOverride = _displayRepository.numberFormat,
+		);
 	}
 
 	Future<bool> _updateLanguage(Language language) async {
