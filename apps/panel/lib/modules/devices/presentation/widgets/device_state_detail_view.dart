@@ -140,6 +140,7 @@ class DeviceStateButton {
     required this.label,
     this.icon,
     this.selected = false,
+    this.primary = false,
     this.onTap,
   });
 
@@ -147,6 +148,10 @@ class DeviceStateButton {
   final String label;
   final IconData? icon;
   final bool selected;
+
+  /// The one thing the page is for, in the accent and never smaller than a
+  /// primary control.
+  final bool primary;
 
   /// Null disables the button.
   final VoidCallback? onTap;
@@ -399,6 +404,10 @@ class DeviceStateDetailData {
 class DeviceStateDetailMetrics {
   DeviceStateDetailMetrics._();
 
+  /// The least height of a primary button
+  /// (docs/display-ui-design-spec.md §4, physical floors).
+  static const double primaryHeight = 48;
+
   /// A column of the values that fill the page is at least this wide.
   static const double gridColumnMinWidth = 200;
 
@@ -482,6 +491,12 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
     super.dispose();
   }
 
+  /// The height of the hero's buttons, in design px.
+  static double _buttonsHeight(DeviceStateHero hero, HeroCardMetrics metrics) =>
+      hero.buttons.any((button) => button.primary)
+      ? math.max(metrics.buttonsHeight, DeviceStateDetailMetrics.primaryHeight)
+      : metrics.buttonsHeight;
+
   /// The height the hero's controls and a [numeral] take, in design px.
   double _heroNeeds(
     DeviceStateHero hero,
@@ -497,7 +512,9 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
             ? 0
             : DeviceStateDetailMetrics.segmentsHeight + metrics.gap) +
         (hero.slider == null ? 0 : metrics.sliderHeight + metrics.gap) +
-        (hero.buttons.isEmpty ? 0 : metrics.buttonsHeight + metrics.gap) +
+        (hero.buttons.isEmpty
+            ? 0
+            : _buttonsHeight(hero, metrics) + metrics.gap) +
         (outcome ? HeroCardMetrics.feedbackTapHeight + metrics.gap : 0);
   }
 
@@ -902,6 +919,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
                   : null,
             ),
       buttons: buttonRow,
+      buttonsHeight: _buttonsHeight(hero, HeroCardMetrics.of(sizeClass)),
     );
   }
 
@@ -956,7 +974,9 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
                       ),
                     if (buttonRow != null)
                       SizedBox(
-                        height: AppSpacings.scale(metrics.buttonsHeight),
+                        height: AppSpacings.scale(
+                          _buttonsHeight(hero, metrics),
+                        ),
                         child: buttonRow,
                       ),
                   ],
@@ -1036,6 +1056,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
           label: button.label,
           icon: button.icon,
           selected: button.selected,
+          primary: button.primary,
           onTap: data.isOnline && button.onTap != null
               ? () {
                   HapticFeedback.lightImpact();

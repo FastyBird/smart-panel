@@ -531,6 +531,7 @@ class HeroButtonData {
     this.icon,
     this.semanticLabel,
     this.selected = false,
+    this.primary = false,
     this.optional = false,
     this.onTap,
   }) : assert(label != null || icon != null);
@@ -543,6 +544,9 @@ class HeroButtonData {
   /// What a screen reader hears; defaults to [label].
   final String? semanticLabel;
   final bool selected;
+
+  /// Filled with the accent: the one thing the hero is for.
+  final bool primary;
 
   /// Dropped first, from the last one back, when the row is too narrow for
   /// every button to be a touch target.
@@ -664,15 +668,23 @@ class _HeroButton extends StatelessWidget {
     final tint = ControlTint.of(theme, color);
     final enabled = data.onTap != null;
     final selected = data.selected && enabled;
+    final primary = data.primary && enabled;
+    final accent = theme.accent.fill;
     final foreground = !enabled
         ? neutrals.textDisabled
+        : primary
+        ? AppColors.white
         : selected
         ? tint.text
         : neutrals.textPrimary;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppBorderRadius.base),
       side: BorderSide(
-        color: selected ? tint.text : neutrals.borderLight,
+        color: primary
+            ? accent
+            : selected
+            ? tint.text
+            : neutrals.borderLight,
         width: AppSpacings.scale(1),
       ),
     );
@@ -687,7 +699,11 @@ class _HeroButton extends StatelessWidget {
       onTap: data.onTap,
       excludeSemantics: true,
       child: Material(
-        color: selected ? tint.soft : neutrals.fillLight,
+        color: primary
+            ? accent
+            : selected
+            ? tint.soft
+            : neutrals.fillLight,
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(

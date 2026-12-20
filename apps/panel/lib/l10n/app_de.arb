@@ -1731,5 +1731,8 @@
   "thermostat_fan_speed": "Ventilatorstufe",
   "thermostat_fan_state": "Ventilator: {speed}",
   "thermostat_rail_fan": "Ventilatorstufe: {speed}",
-  "heating_unit_output": "Leistung"
+  "heating_unit_output": "Leistung",
+  "lock_unlock_action": "Entriegeln",
+  "lock_unlock_confirm_title": "{name} entriegeln?",
+  "lock_unlock_named": "{name} entriegeln"
 }

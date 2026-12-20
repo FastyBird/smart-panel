@@ -6006,4 +6006,17 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get heating_unit_output => 'Moc';
+
+  @override
+  String get lock_unlock_action => 'Odblokuj';
+
+  @override
+  String lock_unlock_confirm_title(String name) {
+    return 'Odblokować $name?';
+  }
+
+  @override
+  String lock_unlock_named(String name) {
+    return 'Odblokuj $name';
+  }
 }

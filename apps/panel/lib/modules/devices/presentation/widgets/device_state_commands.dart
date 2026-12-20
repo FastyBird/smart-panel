@@ -22,6 +22,11 @@ typedef DeviceStateCommand = ({
   Object value,
 });
 
+/// Where a device says that it did what was asked: a [property] other than
+/// the one the command goes to, and the [value] it has then. A lock takes
+/// its command in one property and reports its bolt in another.
+typedef DeviceStateReport = ({ChannelPropertyView property, Object value});
+
 /// Reads a device's values as the detail shows them, and sets them.
 abstract class DeviceStateControl {
   /// Whether [property] is on: the state asked for while the command is on
@@ -39,11 +44,17 @@ abstract class DeviceStateControl {
 
   /// Sets [property] to [value]. A value it already has is sent again only
   /// with [resend], for a property that acts more than it holds a state.
+  ///
+  /// With [report] the feedback is that of the property that reports, and
+  /// not of [property], which may never say anything. [wait] is how long the
+  /// device has for it before the command counts as not confirmed.
   void set(
     ChannelView channel,
     ChannelPropertyView property,
     Object value, {
     bool resend = false,
+    DeviceStateReport? report,
+    Duration? wait,
   });
 
   /// Sets several properties at once, as one command to the gateway. Those
@@ -152,15 +163,23 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
     ChannelPropertyView property,
     Object value, {
     bool resend = false,
+    DeviceStateReport? report,
+    Duration? wait,
   }) {
     if (!isActive || !property.isWritable) return;
-    final command = (channel: channel, property: property, value: value);
+    final command = (
+      channel: channel,
+      property: report?.property ?? property,
+      value: report?.value ?? value,
+    );
     if (!resend && _has(command)) return;
 
     unawaited(
-      _send([
-        command,
-      ], (_) => devicesService.setPropertyValue(property.id, value)),
+      _send(
+        [command],
+        (_) => devicesService.setPropertyValue(property.id, value),
+        wait: wait,
+      ),
     );
   }
 
@@ -209,6 +228,7 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
     List<DeviceStateCommand> commands,
     Future<bool> Function(List<DeviceStateCommand> commands) send, {
     Future<void>? after,
+    Duration? wait,
   }) async {
     final deviceId = commandDeviceId;
     final service = controlStateService;
@@ -254,7 +274,12 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
       if (sent) {
         // This tells the listeners: a report that came before the answer
         // ends the command right here.
-        service?.setSettling(deviceId, channel.id, property.id);
+        service?.setSettling(
+          deviceId,
+          channel.id,
+          property.id,
+          duration: wait ?? DeviceControlStateService.defaultSettlingDuration,
+        );
       } else {
         service?.clear(deviceId, channel.id, property.id);
       }

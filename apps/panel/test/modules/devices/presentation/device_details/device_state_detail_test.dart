@@ -303,7 +303,15 @@ void main() {
 
         expect(find.byType(DeviceOfflineState), findsOneWidget);
         expect(line(tester), startsWith('Offline'));
-        for (final id in ['on', 'off', 'run', 'stop', 'start', 'close']) {
+        for (final id in [
+          'on',
+          'off',
+          'run',
+          'stop',
+          'start',
+          'close',
+          'unlock',
+        ]) {
           if (key(id).evaluate().isEmpty) continue;
           await tester.tap(key(id), warnIfMissed: false);
         }
@@ -324,9 +332,7 @@ void main() {
   // --------------------------------------------------------------------------
 
   group('lock and door', () {
-    testWidgets('a lock shows its state in a ring and nothing to press', (
-      tester,
-    ) async {
+    testWidgets('a lock shows its state in a ring', (tester) async {
       await pump(tester, samples()[Kind.lock]!);
 
       expect(inHero('Locked'), findsOneWidget);
@@ -336,10 +342,6 @@ void main() {
       expect(find.text('Door'), findsOneWidget);
       expect(valueOf(tester, 'battery'), '64 %');
       expect(valueOf(tester, 'lock-tampered'), 'OK');
-      expect(
-        find.descendant(of: key('hero'), matching: find.byType(InkWell)),
-        findsNothing,
-      );
     });
 
     testWidgets('the ring and the word sit in the middle together', (
@@ -379,6 +381,222 @@ void main() {
       );
       expect(inHero('No data'), findsOneWidget);
       expect(ring(tester).style, SecurityRingStyle.dashed);
+    });
+
+    DeviceView lock(
+      String? status, {
+      List<P> command = const [P(Prop.valueOn, null, writable: true)],
+      bool statusWritable = false,
+      bool online = true,
+    }) => device(Kind.lock, name: 'Front door', online: online, [
+      channel('lock', Ch.lock, [
+        ...command,
+        P(Prop.status, status, writable: statusWritable, at: DateTime.now()),
+      ]),
+    ]);
+    final on = 'lock-${Prop.valueOn.json}';
+
+    Future<void> confirm(WidgetTester tester) async {
+      await tap(tester, key('unlock'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(AppDialogButton, 'Unlock'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    }
+
+    bool canUnlock(WidgetTester tester) =>
+        tester
+            .widget<HeroButtonRow>(find.byType(HeroButtonRow))
+            .buttons
+            .single
+            .onTap !=
+        null;
+
+    testWidgets('a lock unlocks only after a yes', (tester) async {
+      await pump(tester, lock('locked'));
+
+      await tap(tester, key('unlock'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock Front door?'), findsOneWidget);
+      expect(sent, isEmpty);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(sent, isEmpty);
+
+      await tap(tester, key('unlock'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock Front door?'), findsNothing);
+      expect(sent, isEmpty);
+
+      await confirm(tester);
+      expect(sent, [(on, false)]);
+      await tester.pump(const Duration(seconds: 11));
+    });
+
+    testWidgets('it stays locked on screen until the lock says otherwise', (
+      tester,
+    ) async {
+      answer = Completer();
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      expect(inHero('Setting'), findsOneWidget);
+      expect(inHero('Locked'), findsOneWidget);
+      expect(canUnlock(tester), isFalse);
+
+      // The gateway has passed it on; the bolt is still turning.
+      answer!.complete(true);
+      await tester.pump(const Duration(seconds: 5));
+      expect(inHero('Setting'), findsOneWidget);
+      expect(inHero('Locked'), findsOneWidget);
+      await report(tester, lock('locked'));
+      expect(inHero('Setting'), findsOneWidget);
+
+      await report(tester, lock('unlocked'));
+      expect(inHero('Unlocked'), findsOneWidget);
+      expect(inHero('Setting'), findsNothing);
+      expect(ring(tester).tone, AppStatus.warning);
+      expect(key('unlock'), findsNothing);
+      expect(controlState.hasActiveState, isFalse);
+    });
+
+    testWidgets('a lock that never says it has unlocked is not confirmed', (
+      tester,
+    ) async {
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      await tester.pump(const Duration(seconds: 11));
+      expect(line(tester), 'Not confirmed');
+      expect(inHero('Locked'), findsOneWidget);
+      // It can be tried again, and asks again.
+      await confirm(tester);
+      expect(sent, [(on, false), (on, false)]);
+      await report(tester, lock('unlocked'));
+      expect(line(tester), 'Unlocked');
+    });
+
+    testWidgets('a refused unlock says so and leaves the lock locked', (
+      tester,
+    ) async {
+      answer = Completer()..complete(false);
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      expect(find.text('Action could not be processed'), findsOneWidget);
+      expect(inHero('Locked'), findsOneWidget);
+      expect(inHero('Setting'), findsNothing);
+      expect(canUnlock(tester), isTrue);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a lock that changed while it asked is left alone', (
+      tester,
+    ) async {
+      for (final changed in [
+        null,
+        lock('unlocked'),
+        lock('locked', online: false),
+        lock('locked', command: const []),
+      ]) {
+        await pump(tester, lock('locked'));
+        await tap(tester, key('unlock'));
+        await tester.pumpAndSettle();
+        await report(tester, changed);
+        await tester.tap(find.widgetWithText(AppDialogButton, 'Unlock'));
+        await tester.pumpAndSettle();
+        expect(sent, isEmpty);
+      }
+    });
+
+    testWidgets('an unlock is sent to the property that takes it', (
+      tester,
+    ) async {
+      for (final (view, expected) in [
+        (
+          lock(
+            'locked',
+            command: const [P(Prop.locked, true, writable: true)],
+            statusWritable: true,
+          ),
+          ('lock-${Prop.locked.json}', false),
+        ),
+        (
+          lock(
+            'locked',
+            command: const [P(Prop.valueOn, true)],
+            statusWritable: true,
+          ),
+          ('lock-${Prop.status.json}', 'unlocked'),
+        ),
+      ]) {
+        sent.clear();
+        await pump(tester, view);
+        await confirm(tester);
+        expect(sent, [expected]);
+        await report(tester, lock('unlocked'));
+        expect(controlState.hasActiveState, isFalse);
+      }
+    });
+
+    testWidgets('Unlock shows only where there is something to unlock', (
+      tester,
+    ) async {
+      for (final (view, shown) in [
+        (lock('locked'), true),
+        // Jammed, or silent so far: it may be unlocked all the same.
+        (lock('jammed'), true),
+        (lock(null), true),
+        (lock('unlocked'), false),
+        (lock('locked', command: const []), false),
+        (lock('locked', command: const [P(Prop.valueOn, true)]), false),
+        (device(Kind.lock, const []), false),
+      ]) {
+        await pump(tester, view);
+        expect(key('unlock'), shown ? findsOneWidget : findsNothing);
+      }
+    });
+
+    testWidgets('an unlock reported while the page was closed is confirmed', (
+      tester,
+    ) async {
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 11));
+      await pump(tester, lock('unlocked'));
+      await tester.pump();
+      expect(line(tester), 'Unlocked');
+      expect(controlState.hasActiveState, isFalse);
+    });
+
+    testWidgets('Unlock is filled with the accent', (tester) async {
+      await pump(tester, lock('locked'));
+      final accent = AppTheme.lightThemeFor(AppAccent.blue).accent.fill;
+      expect(
+        tester
+            .widget<Material>(
+              find.descendant(
+                of: key('unlock'),
+                matching: find.byType(Material),
+              ),
+            )
+            .color,
+        accent,
+      );
+    });
+
+    testWidgets('Unlock is a primary control at every size', (tester) async {
+      for (final MapEntry(key: name, value: size) in _sizes.entries) {
+        await pump(tester, lock('locked'), size: size);
+        final button = tester.getSize(key('unlock'));
+        expect(button.height, greaterThanOrEqualTo(48), reason: name);
+        expect(button.width, greaterThanOrEqualTo(48), reason: name);
+        expect(
+          tester.getRect(key('hero')).contains(tester.getCenter(key('unlock'))),
+          isTrue,
+          reason: name,
+        );
+      }
     });
 
     testWidgets('an open door warns and says how far, an obstruction first', (

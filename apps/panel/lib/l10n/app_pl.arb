@@ -1731,5 +1731,8 @@
   "thermostat_fan_speed": "Prędkość wentylatora",
   "thermostat_fan_state": "wentylator: {speed}",
   "thermostat_rail_fan": "Prędkość wentylatora: {speed}",
-  "heating_unit_output": "Moc"
+  "heating_unit_output": "Moc",
+  "lock_unlock_action": "Odblokuj",
+  "lock_unlock_confirm_title": "Odblokować {name}?",
+  "lock_unlock_named": "Odblokuj {name}"
 }

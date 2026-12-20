@@ -10371,6 +10371,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Output'**
   String get heating_unit_output;
+
+  /// Button that unlocks a door lock, after a question
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock'**
+  String get lock_unlock_action;
+
+  /// Asks before a lock is unlocked
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock {name}?'**
+  String lock_unlock_confirm_title(String name);
+
+  /// What a screen reader says for the Unlock button in a list of locks
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock {name}'**
+  String lock_unlock_named(String name);
 }
 
 class _AppLocalizationsDelegate

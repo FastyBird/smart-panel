@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/bottom_sheet_dialog.dart';
+import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -18,7 +19,8 @@ import 'package:fastybird_smart_panel/modules/deck/export.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail_page.dart';
-import 'package:fastybird_smart_panel/modules/devices/views/channels/lock.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/utils/lock_control.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_commands.dart';
 import 'package:fastybird_smart_panel/modules/energy/presentation/widgets/energy_summary_pill.dart';
 import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
 import 'package:fastybird_smart_panel/modules/scenes/export.dart';
@@ -60,17 +62,11 @@ enum EntryLockStatus {
   static EntryLockStatus of(DeviceView device) {
     if (!device.isOnline) return EntryLockStatus.offline;
 
-    final LockChannelView? lock =
-        device.channels.whereType<LockChannelView>().firstOrNull;
-
-    if (lock == null) return EntryLockStatus.noData;
-
-    try {
-      return lock.locked ? EntryLockStatus.locked : EntryLockStatus.unlocked;
-    } catch (_) {
-      // The lock reports no state yet.
-      return EntryLockStatus.noData;
-    }
+    return switch (LockControl.of(device)?.isLocked) {
+      true => EntryLockStatus.locked,
+      false => EntryLockStatus.unlocked,
+      null => EntryLockStatus.noData,
+    };
   }
 }
 
@@ -94,8 +90,8 @@ const List<ScenesModuleDataSceneCategory> entryHouseModeCategories = [
 ///   the header's home button on Compact ones. They run the house-mode
 ///   scenes; with none set up they show the four defaults as placeholders.
 /// - The locks and cameras: beside the alarm card in landscape, under it in
-///   portrait, behind the header's lock button on the square. Unlocking from
-///   the panel comes with DR-19 (#1729).
+///   portrait, behind the header's lock button on the square. A lock can be
+///   unlocked from its row, after a question.
 /// - Header badges in landscape: how many locks are locked and house modes
 ///   not set up; and the whole-home energy pill.
 class EntryOverviewPage extends StatefulWidget {
@@ -489,7 +485,7 @@ class _EntryBadge extends StatelessWidget {
   }
 }
 
-/// The locks and the cameras of the entry space. Unlock comes with DR-19.
+/// The locks and the cameras of the entry space.
 class _EntryDevices extends StatelessWidget {
   const _EntryDevices({
     required this.locks,
@@ -533,22 +529,11 @@ class _EntryDevices extends StatelessWidget {
 
     final rows = <Widget>[
       for (final lock in sorted)
-        Builder(
-          builder: (context) {
-            final status = EntryLockStatus.of(lock);
-            final label = status.label(localizations);
-
-            return SecurityListRow(
-              key: ValueKey('lock-${lock.id}'),
-              icon: status.icon,
-              iconColor: theme.status(status.tone).text,
-              label: lock.name,
-              detail: label,
-              semanticLabel: '${lock.name}, $label',
-              minHeight: SecurityMetrics.lockRowFor(sizeClass),
-              onTap: () => onOpen(lock.id),
-            );
-          },
+        _EntryLockRow(
+          key: ValueKey('lock-${lock.id}'),
+          device: lock,
+          sizeClass: sizeClass,
+          onOpen: () => onOpen(lock.id),
         ),
       if (camerasCount > 0)
         SecurityListRow(
@@ -577,6 +562,99 @@ class _EntryDevices extends StatelessWidget {
       itemCount: rows.length,
       separatorBuilder: (context, index) => SizedBox(height: gap),
       itemBuilder: (context, index) => rows[index],
+    );
+  }
+}
+
+/// A lock: what it reports, and Unlock while it is locked. The rest of the row
+/// opens the device.
+class _EntryLockRow extends StatefulWidget {
+  const _EntryLockRow({
+    super.key,
+    required this.device,
+    required this.sizeClass,
+    required this.onOpen,
+  });
+
+  final DeviceView device;
+  final ScreenSizeClass sizeClass;
+  final VoidCallback onOpen;
+
+  @override
+  State<_EntryLockRow> createState() => _EntryLockRowState();
+}
+
+class _EntryLockRowState extends State<_EntryLockRow>
+    with DeviceStateCommands<_EntryLockRow> {
+  @override
+  void initState() {
+    super.initState();
+    devicesService.addListener(_onChanged);
+    controlStateService?.addListener(_onChanged);
+    // What the lock reported while the row was not there to see it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onChanged());
+  }
+
+  @override
+  void dispose() {
+    devicesService.removeListener(_onChanged);
+    controlStateService?.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  DeviceView get _device =>
+      devicesService.getDevice(widget.device.id) ?? widget.device;
+
+  @override
+  String get commandDeviceId => widget.device.id;
+
+  @override
+  Iterable<ChannelView> get commandChannels => _device.channels;
+
+  void _onChanged() {
+    if (!mounted || isCheckingCommands) return;
+    checkCommands();
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final localizations = AppLocalizations.of(context)!;
+    final device = _device;
+    final lock = LockControl.of(device);
+    final status = EntryLockStatus.of(device);
+    final state = status == EntryLockStatus.offline
+        ? ControlState.idle
+        : lock?.stateIn(this) ?? ControlState.idle;
+    final label = switch (state) {
+      ControlState.pending => localizations.outcome_setting,
+      ControlState.unconfirmed => localizations.outcome_not_confirmed,
+      _ => status.label(localizations),
+    };
+
+    return SecurityListRow(
+      icon: status.icon,
+      iconColor: theme.status(status.tone).text,
+      label: device.name,
+      detail: label,
+      detailColor: state == ControlState.unconfirmed
+          ? theme.status(AppStatus.warning).text
+          : null,
+      semanticLabel: '${device.name}, $label',
+      minHeight: SecurityMetrics.lockRowFor(widget.sizeClass),
+      onTap: widget.onOpen,
+      trailing: lock == null || !lock.canUnlock
+          ? null
+          : SecurityListButton(
+              key: ValueKey('unlock-${device.id}'),
+              label: localizations.lock_unlock_action,
+              semanticLabel: localizations.lock_unlock_named(device.name),
+              touchSize: SecurityMetrics.primaryTouch,
+              onTap: !device.isOnline || state == ControlState.pending
+                  ? null
+                  : () => LockControl.confirmUnlock(context, device, this),
+            ),
     );
   }
 }
