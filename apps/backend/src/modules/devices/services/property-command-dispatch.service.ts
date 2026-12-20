@@ -1247,59 +1247,70 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				requestedByCanonical.set(canonicalPropertyId, requested);
 			}
 
-			const admissions: WindowAdmission[] = [];
-
-			for (const [canonicalPropertyId, requestedUpdates] of requestedByCanonical) {
-				const admission = await this.propertyStateCoordinator.run(canonicalPropertyId, () =>
-					this.createAdmission(canonicalPropertyId, requestedUpdates, cover),
-				);
-
-				if (admission === null) return null;
-
-				admissions.push(admission);
-			}
-
-			if (
-				this.disposed ||
-				!(options.commandEntry?.isActive() ?? true) ||
-				!(options.isRequestCurrent?.() ?? true) ||
-				(options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) ||
-				// Opening a window now would take the property back from the newer command.
-				updates.some((update) => this.isSuperseded(update, options.order))
-			) {
-				return null;
-			}
-
-			const eligible = admissions.filter((admission) => admission.eligible);
-
-			for (const { canonicalPropertyId } of eligible) {
-				if (checks?.get(canonicalPropertyId)?.some((check) => !check())) {
-					throw new CompositeAdmissionSnapshotChangedError('Preserved power snapshot changed before admission');
+			const admitted = new Map<string, WindowAdmission>();
+			// Every property stays locked until its window is open, so no readback changes a baseline that was
+			// already read. Locks are taken in one order; other holders only nest an alias over its source.
+			const ids = [...requestedByCanonical.keys()].sort();
+			const admitUnderLocks = (index: number): Promise<readonly AdmittedWindow[] | null> => {
+				if (index === ids.length) {
+					return Promise.resolve(open([...requestedByCanonical.keys()].map((id) => admitted.get(id))));
 				}
-			}
 
-			if (admit && !admit(eligible.length)) return null;
+				return this.propertyStateCoordinator.run(ids[index], async () => {
+					const admission = await this.createAdmission(ids[index], requestedByCanonical.get(ids[index]), cover);
 
-			return eligible.map((admission) => {
-				const handle = this.commandWindowService.open({
-					canonicalTarget: admission.canonicalTarget,
-					requestedTargets: admission.requestedTargets,
-					intentId: options.intentId,
-					commandedValue: admission.commandedValue,
-					requiresLiveEvidence: options.requiresLiveEvidence,
-					proofKind: cover ? 'cover_action' : undefined,
-					effectScope: admission.effectScope,
-					previousValue: admission.previousValue,
-					ttlMs: options.ttlMs ?? 3_000,
+					if (admission === null) return null;
+
+					admitted.set(ids[index], admission);
+
+					return admitUnderLocks(index + 1);
 				});
-				this.commandLatencyTraceCollector.bindWindow(
-					options.intentId,
-					admission.canonicalPropertyId,
-					handle.generation,
-				);
+			};
+			const open = (admissions: WindowAdmission[]): readonly AdmittedWindow[] | null => {
+				if (
+					this.disposed ||
+					!(options.commandEntry?.isActive() ?? true) ||
+					!(options.isRequestCurrent?.() ?? true) ||
+					(options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) ||
+					// Opening a window now would take the property back from the newer command.
+					updates.some((update) => this.isSuperseded(update, options.order))
+				) {
+					return null;
+				}
 
-				return { handle, admission };
-			});
+				const eligible = admissions.filter((admission) => admission.eligible);
+
+				for (const { canonicalPropertyId } of eligible) {
+					if (checks?.get(canonicalPropertyId)?.some((check) => !check())) {
+						throw new CompositeAdmissionSnapshotChangedError('Preserved power snapshot changed before admission');
+					}
+				}
+
+				if (admit && !admit(eligible.length)) return null;
+
+				return eligible.map((admission) => {
+					const handle = this.commandWindowService.open({
+						canonicalTarget: admission.canonicalTarget,
+						requestedTargets: admission.requestedTargets,
+						intentId: options.intentId,
+						commandedValue: admission.commandedValue,
+						requiresLiveEvidence: options.requiresLiveEvidence,
+						proofKind: cover ? 'cover_action' : undefined,
+						effectScope: admission.effectScope,
+						previousValue: admission.previousValue,
+						ttlMs: options.ttlMs ?? 3_000,
+					});
+					this.commandLatencyTraceCollector.bindWindow(
+						options.intentId,
+						admission.canonicalPropertyId,
+						handle.generation,
+					);
+
+					return { handle, admission };
+				});
+			};
+
+			return admitUnderLocks(0);
 		});
 	}
 

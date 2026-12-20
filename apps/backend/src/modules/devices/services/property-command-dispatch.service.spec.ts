@@ -34,6 +34,7 @@ import { PropertyValueSourceRegistryService } from './property-value-source.regi
 import { PropertyValueService } from './property-value.service';
 
 describe('PropertyCommandDispatchService', () => {
+	let coordinator: PropertyStateCoordinatorService;
 	let service: PropertyCommandDispatchService;
 	let composites: CompositePropertyCommandRegistryService;
 	let admission: PropertyCommandAdmissionRegistryService;
@@ -97,7 +98,7 @@ describe('PropertyCommandDispatchService', () => {
 			platformRegistry as unknown as PlatformRegistryService,
 			valueSourceRegistry as unknown as PropertyValueSourceRegistryService,
 			structureLock,
-			new PropertyStateCoordinatorService(),
+			(coordinator = new PropertyStateCoordinatorService()),
 			windows,
 			undefined,
 			composites,
@@ -495,6 +496,22 @@ describe('PropertyCommandDispatchService', () => {
 			).resolves.toEqual({ success: true, superseded: [group.id] });
 			expect(composite).toHaveBeenCalledWith([update(brightness.id)], expect.anything(), expect.anything());
 			expect(platform.processBatch).not.toHaveBeenCalled();
+		});
+
+		it('keeps each property locked until the windows of the batch are open', async () => {
+			let readback: Promise<unknown> | undefined;
+			let reads = 0;
+			properties.findOne.mockImplementation((id) => {
+				// The first two reads are the check before the admission; brightness is admitted first.
+				reads += 1;
+				if (reads > 2 && id === sourceProperty.id && readback === undefined) {
+					readback = coordinator.run(brightness.id, () => Promise.resolve(windows.get(brightness.id)));
+				}
+				return Promise.resolve(id === brightness.id ? brightness : sourceProperty);
+			});
+
+			await service.dispatchBatch([update(), update(brightness.id)], { order });
+			await expect(readback).resolves.not.toBeNull();
 		});
 
 		it('does not take the window from a newer command admitted during its own admission', async () => {
