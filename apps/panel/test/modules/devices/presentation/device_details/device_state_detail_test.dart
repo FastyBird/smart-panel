@@ -1882,6 +1882,11 @@ void main() {
       expect(slider(tester).divisions, 30);
       await choose(0, '9.3', 9.3);
 
+      // Nor is a little under one a step more.
+      await pump(tester, radiator(step: 0.2, range: (2.4, 8.4)));
+      expect(slider(tester).divisions, 30);
+      await choose(1 / 30, '2.6', 2.6);
+
       // 70 °F is sent as 21.0 °C, which is 69.8 °F.
       display.unit = TemperatureUnit.fahrenheit;
       await pump(tester, radiator(step: 0.5));
@@ -1890,6 +1895,9 @@ void main() {
       await pump(tester, radiator(step: 0.5, range: (16.2, 30.2)));
       await choose(0, '61.2', 16.2);
       await choose(1, '86.4', 30.2);
+      // The next one is 62 °F, not a degree on from there.
+      await pump(tester, radiator(step: 0.1, range: (16.2, 30.2)));
+      await choose(1 / 26, '62.1', 16.7);
       display.unit = TemperatureUnit.celsius;
 
       // Whole degrees are not on steps of 5 either.
