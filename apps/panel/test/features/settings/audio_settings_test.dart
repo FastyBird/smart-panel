@@ -171,4 +171,23 @@ void main() {
     expect(find.text('Save settings failed.'), findsWidgets);
     await tester.pump(const Duration(seconds: 10));
   });
+
+  testWidgets('stays muted when saving a volume fails', (tester) async {
+    await pump(tester);
+    slider(tester, 0).onChanged!(0.30);
+    slider(tester, 1).onChanged!(0.80);
+    await tester.pump(const Duration(milliseconds: 500));
+    // The admin switches both off while the volumes are saved.
+    display.set((d) => d.copyWith(speaker: false, microphone: false));
+    clearInteractions(device);
+    for (final (_, _, answer) in display.saved) {
+      answer.complete(false);
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(shown(tester), [50, 50]);
+    // Android ends the mute when a volume is set.
+    verifyZeroInteractions(device);
+    await tester.pump(const Duration(seconds: 10));
+  });
 }

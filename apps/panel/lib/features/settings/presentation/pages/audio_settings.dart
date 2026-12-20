@@ -335,8 +335,10 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 				});
 
 				if (!success) {
-					// Revert hardware volume on failure
-					_deviceControl.setSpeakerVolume(_speakerVolume);
+					// Revert hardware volume on failure. Setting it can end a mute.
+					if (_hasSpeakerEnabled) {
+						_deviceControl.setSpeakerVolume(_speakerVolume);
+					}
 
 					Toast.showError(
 						context,
@@ -418,8 +420,10 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 				});
 
 				if (!success) {
-					// Revert hardware volume on failure
-					_deviceControl.setMicrophoneVolume(_microphoneVolume);
+					// Revert hardware volume on failure. Setting it can end a mute.
+					if (_hasMicrophoneEnabled) {
+						_deviceControl.setMicrophoneVolume(_microphoneVolume);
+					}
 
 					Toast.showError(
 						context,

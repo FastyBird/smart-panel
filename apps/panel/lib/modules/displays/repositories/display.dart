@@ -81,6 +81,10 @@ class DisplayRepository extends ChangeNotifier {
   /// For each setting the save that its next one waits for; it never fails.
   final Map<String, Future<bool>> _saves = {};
 
+  /// The saves on their way, and the count of pairings they belong to
+  final Set<CancelToken> _saving = {};
+  int _pairing = 0;
+
   /// Counts the displays received from the backend.
   int _received = 0;
 
@@ -163,6 +167,13 @@ class DisplayRepository extends ChangeNotifier {
   /// Set display data from registration response
   /// Pass null to clear the display model
   void setDisplay(DisplayModel? display) {
+    // A setting chosen before a reset must not reach the next pairing.
+    _pairing++;
+    _saves.clear();
+    for (final save in _saving.toList()) {
+      save.cancel();
+    }
+
     _display = display;
     _received++;
     notifyListeners();
@@ -577,8 +588,11 @@ class DisplayRepository extends ChangeNotifier {
     DisplayModel Function(DisplayModel display) apply,
   ) {
     final previous = _saves[setting] ?? Future.value(true);
+    final pairing = _pairing;
 
-    return _saves[setting] = previous.then((_) => _send(setting, value, apply));
+    return _saves[setting] = previous.then(
+      (_) async => pairing == _pairing && await _send(setting, value, apply),
+    );
   }
 
   Future<bool> _send(
@@ -593,6 +607,7 @@ class DisplayRepository extends ChangeNotifier {
     // The next save waits for this one, so it must not wait forever.
     final cancelToken = CancelToken();
     final patience = Timer(_savePatience, cancelToken.cancel);
+    _saving.add(cancelToken);
 
     try {
       // Not through the generated client: its update always names every setting,
@@ -634,6 +649,7 @@ class DisplayRepository extends ChangeNotifier {
       return false;
     } finally {
       patience.cancel();
+      _saving.remove(cancelToken);
     }
   }
 

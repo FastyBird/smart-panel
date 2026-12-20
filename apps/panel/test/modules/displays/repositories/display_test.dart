@@ -386,4 +386,33 @@ void main() {
     expect(repository.brightness, 40);
     expect(repository.hasDarkMode, isTrue);
   });
+
+  test(
+    'a setting chosen before a reset does not reach the next pairing',
+    () async {
+      repository.setDisplay(DisplayModel.fromJson(displayJson()));
+      final answers = backend.held = [];
+
+      final sent = repository.setDisplayBrightness(40);
+      final waiting = repository.setDisplayBrightness(60);
+      await pumpEventQueue();
+      expect(backend.sent, hasLength(1));
+
+      repository
+        ..setDisplay(null)
+        ..setDisplay(DisplayModel.fromJson(displayJson()));
+      expect(await sent, isFalse);
+      expect(await waiting, isFalse);
+      expect(backend.sent, hasLength(1));
+      expect(repository.brightness, 100);
+
+      // The new pairing does not wait for the old one.
+      final next = repository.setDisplayBrightness(80);
+      await pumpEventQueue();
+      answers.last.complete();
+      expect(await next, isTrue);
+      expect(backend.sent, hasLength(2));
+      expect(repository.brightness, 80);
+    },
+  );
 }
