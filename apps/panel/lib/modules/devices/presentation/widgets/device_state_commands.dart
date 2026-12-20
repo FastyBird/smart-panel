@@ -46,8 +46,10 @@ abstract class DeviceStateControl {
   /// with [resend], for a property that acts more than it holds a state.
   ///
   /// With [report] the feedback is that of the property that reports, and
-  /// not of [property], which may never say anything. [wait] is how long the
-  /// device has for it before the command counts as not confirmed.
+  /// not of [property], which may never say anything. Both keep the value the
+  /// device reported: what was asked for is never shown as the state. [wait]
+  /// is how long the device has for its report before the command counts as
+  /// not confirmed.
   void set(
     ChannelView channel,
     ChannelPropertyView property,
@@ -84,9 +86,6 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
       locator.isRegistered<DeviceControlStateService>()
       ? locator<DeviceControlStateService>()
       : null;
-
-  /// By property: what it had reported before the command on its way.
-  final Map<String, _Report> _before = {};
 
   /// The last command for several properties; done once it was answered.
   Future<void> _lastBatch = Future.value();
@@ -177,7 +176,11 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
     unawaited(
       _send(
         [command],
-        (_) => devicesService.setPropertyValue(property.id, value),
+        // A single write changes the local value at once, as if the device
+        // had reported it. A batch leaves it alone.
+        (_) => report == null
+            ? devicesService.setPropertyValue(property.id, value)
+            : _write([(channel: channel, property: property, value: value)]),
         wait: wait,
       ),
     );
@@ -198,31 +201,41 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
 
     // One left over goes this way too: a single write waits for a moment, and
     // the next command for both would overtake it.
-    _lastBatch = _send(
-      due,
-      (current) => devicesService
-          .setMultiplePropertyValues(
-            properties: [
-              for (final command in current)
-                PropertyCommandItem(
-                  deviceId: commandDeviceId,
-                  channelId: command.channel.id,
-                  propertyId: command.property.id,
-                  value: command.value,
-                ),
-            ],
-          )
-          // An answer lost with the connection must not hold up the next.
-          .timeout(ChannelPropertiesRepository.writeTimeout),
-      after: _lastBatch,
-    );
+    _lastBatch = _send(due, _write, after: _lastBatch);
+  }
+
+  /// Sends [commands] as one, and leaves the values as they were reported.
+  Future<bool> _write(List<DeviceStateCommand> commands) => devicesService
+      .setMultiplePropertyValues(
+        properties: [
+          for (final command in commands)
+            PropertyCommandItem(
+              deviceId: commandDeviceId,
+              channelId: command.channel.id,
+              propertyId: command.property.id,
+              value: command.value,
+            ),
+        ],
+      )
+      // An answer lost with the connection must not hold up the next.
+      .timeout(ChannelPropertiesRepository.writeTimeout);
+
+  @override
+  void dispose() {
+    final service = controlStateService;
+    if (service != null) {
+      _ReportWatch(devicesService, service, commandDeviceId, {
+        for (final channel in commandChannels) channel.id,
+      }).start();
+    }
+    super.dispose();
   }
 
   /// Whether the property reports the value already, with no command to it on
   /// its way.
   bool _has(DeviceStateCommand command) =>
       stateOf(command.channel, command.property) == ControlState.idle &&
-      _isValue(_reported(command.property), command.value);
+      _Reports.isValue(_Reports.valueOf(command.property), command.value);
 
   Future<void> _send(
     List<DeviceStateCommand> commands,
@@ -237,13 +250,20 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
         ?.generation;
 
     for (final (:channel, :property, :value) in commands) {
-      _before[property.id] = (
-        value: _reported(property),
-        at: property.lastUpdated,
+      service?.setPending(
+        deviceId,
+        channel.id,
+        property.id,
+        value,
+        settlingDuration: wait,
       );
-      service?.setPending(deviceId, channel.id, property.id, value);
     }
     final generations = [for (final command in commands) generationOf(command)];
+    for (final (index, command) in commands.indexed) {
+      if (generations[index] case final generation?) {
+        _Reports.before[generation] = _Reports.of(command.property);
+      }
+    }
 
     // What a newer command to the same property has not taken over.
     List<DeviceStateCommand> untaken() => [
@@ -274,12 +294,7 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
       if (sent) {
         // This tells the listeners: a report that came before the answer
         // ends the command right here.
-        service?.setSettling(
-          deviceId,
-          channel.id,
-          property.id,
-          duration: wait ?? DeviceControlStateService.defaultSettlingDuration,
-        );
+        service?.setSettling(deviceId, channel.id, property.id);
       } else {
         service?.clear(deviceId, channel.id, property.id);
       }
@@ -302,52 +317,104 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
 
     _checking = true;
     try {
-      final deviceId = commandDeviceId;
-      for (final channel in commandChannels) {
-        for (final property in channel.properties) {
-          final state = service.getState(deviceId, channel.id, property.id);
-          if (state == null || !(state.isSettling || state.isMixed)) continue;
-
-          final reported = _reported(property);
-          if (reported == null) continue;
-          final before = _before.putIfAbsent(
-            property.id,
-            () => (value: reported, at: property.lastUpdated),
-          );
-          final confirmed = _isValue(
-            reported,
-            service.getDesiredValue(deviceId, channel.id, property.id),
-          );
-          final changed = !_isValue(reported, before.value);
-          final reportedAgain =
-              state.isMixed && property.lastUpdated != before.at;
-          if (!confirmed && !changed && !reportedAgain) {
-            // The old value, told again in the meantime, is not the report
-            // that comes after the wait.
-            if (state.isSettling) {
-              _before[property.id] = (
-                value: before.value,
-                at: property.lastUpdated,
-              );
-            }
-            continue;
-          }
-
-          service.checkPropertyConvergence(
-            deviceId,
-            channel.id,
-            property.id,
-            reported,
-          );
-          _before.remove(property.id);
-        }
-      }
+      _Reports.check(service, commandDeviceId, commandChannels);
     } finally {
       _checking = false;
     }
   }
+}
 
-  static Object? _reported(ChannelPropertyView property) =>
+/// Goes on with the commands of a page that closed, until the device has
+/// reported or the wait is over: a door that opened and locked itself again
+/// before anyone looked did open.
+class _ReportWatch {
+  _ReportWatch(this._devices, this._states, this._deviceId, this._channelIds);
+
+  final DevicesService _devices;
+  final DeviceControlStateService _states;
+  final String _deviceId;
+  final Set<String> _channelIds;
+
+  bool _checking = false;
+
+  Iterable<ChannelView> get _channels =>
+      _devices
+          .getDevice(_deviceId)
+          ?.channels
+          .where((channel) => _channelIds.contains(channel.id)) ??
+      const [];
+
+  bool get _isWaiting => _channels.any(
+    (channel) => channel.properties.any((property) {
+      final state = _states.getState(_deviceId, channel.id, property.id);
+
+      return state != null && (state.isPending || state.isSettling);
+    }),
+  );
+
+  void start() {
+    if (!_isWaiting) return;
+    _devices.addListener(_onChanged);
+    _states.addListener(_onChanged);
+  }
+
+  void _onChanged() {
+    // Letting a command go tells the listeners, this one too.
+    if (_checking) return;
+    _checking = true;
+    _Reports.check(_states, _deviceId, _channels);
+    _checking = false;
+    if (_isWaiting) return;
+    _devices.removeListener(_onChanged);
+    _states.removeListener(_onChanged);
+  }
+}
+
+/// What devices report, held against the commands on their way.
+abstract final class _Reports {
+  /// By a command's generation: what its property had reported before. Every
+  /// page that shows the device shares it, and it goes with the command.
+  static final Expando<_Report> before = Expando();
+
+  static _Report of(ChannelPropertyView property) =>
+      (value: valueOf(property), at: property.lastUpdated);
+
+  static void check(
+    DeviceControlStateService service,
+    String deviceId,
+    Iterable<ChannelView> channels,
+  ) {
+    for (final channel in channels) {
+      for (final property in channel.properties) {
+        final state = service.getState(deviceId, channel.id, property.id);
+        if (state == null || !(state.isSettling || state.isMixed)) continue;
+
+        final report = of(property);
+        if (report.value == null) continue;
+        final had = before[state.generation] ??= report;
+        final confirmed = isValue(report.value, state.desiredValue);
+        final changed = !isValue(report.value, had.value);
+        final reportedAgain = state.isMixed && report.at != had.at;
+        if (!confirmed && !changed && !reportedAgain) {
+          // The old value, told again in the meantime, is not the report
+          // that comes after the wait.
+          if (state.isSettling) {
+            before[state.generation] = (value: had.value, at: report.at);
+          }
+          continue;
+        }
+
+        service.checkPropertyConvergence(
+          deviceId,
+          channel.id,
+          property.id,
+          report.value,
+        );
+      }
+    }
+  }
+
+  static Object? valueOf(ChannelPropertyView property) =>
       switch (property.dataType) {
         // A name that looks like a number or a yes or no is still a name.
         DevicesModuleDataType.valueEnum ||
@@ -355,6 +422,6 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
         _ => boolValueOf(property) ?? numberValueOf(property),
       };
 
-  static bool _isValue(Object? a, Object? b) =>
+  static bool isValue(Object? a, Object? b) =>
       a is num && b is num ? (a - b).abs() < 0.05 : a == b;
 }

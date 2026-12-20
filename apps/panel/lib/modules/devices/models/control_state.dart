@@ -47,6 +47,9 @@ class DeviceControlState {
   /// Settling timer (active during SETTLING state).
   final Timer? settlingTimer;
 
+  /// How long this command may settle; null for the default.
+  final Duration? settlingDuration;
+
   /// Timestamp when settling started.
   final DateTime? settlingStartedAt;
 
@@ -61,6 +64,7 @@ class DeviceControlState {
     this.state = DeviceControlUIState.idle,
     this.properties = const [],
     this.settlingTimer,
+    this.settlingDuration,
     this.settlingStartedAt,
     required this.createdAt,
     Object? generation,
@@ -81,6 +85,7 @@ class DeviceControlState {
       properties: clearProperties ? const [] : (properties ?? this.properties),
       settlingTimer:
           clearSettlingTimer ? null : (settlingTimer ?? this.settlingTimer),
+      settlingDuration: settlingDuration,
       settlingStartedAt: clearSettlingStartedAt
           ? null
           : (settlingStartedAt ?? this.settlingStartedAt),

@@ -62,12 +62,6 @@ class LockControl {
     return null;
   }
 
-  /// Where it says that it has unlocked.
-  DeviceStateReport? get _report => switch (_status) {
-    final status? => (property: status, value: LockStatusValue.unlocked.value),
-    null => null,
-  };
-
   /// Whether the panel has something to unlock: not a lock that only
   /// reports, nor one that is unlocked.
   bool get canUnlock => _command != null && isLocked != false;
@@ -83,7 +77,14 @@ class LockControl {
       channel,
       command.property,
       command.value,
-      report: _report,
+      // Where it says that it has unlocked.
+      report: switch (_status) {
+        final status? => (
+          property: status,
+          value: LockStatusValue.unlocked.value,
+        ),
+        null => (property: command.property, value: command.value),
+      },
       wait: boltTime,
     );
   }

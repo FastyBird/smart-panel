@@ -627,11 +627,15 @@ class _EntryLockRowState extends State<_EntryLockRow>
     final state = status == EntryLockStatus.offline
         ? ControlState.idle
         : lock?.stateIn(this) ?? ControlState.idle;
-    final label = switch (state) {
-      ControlState.pending => localizations.outcome_setting,
-      ControlState.unconfirmed => localizations.outcome_not_confirmed,
-      _ => status.label(localizations),
-    };
+    // What the lock reports stays beside what became of the command.
+    final label = [
+      status.label(localizations),
+      ...switch (state) {
+        ControlState.pending => [localizations.outcome_setting],
+        ControlState.unconfirmed => [localizations.outcome_not_confirmed],
+        _ => const <String>[],
+      },
+    ].join(' · ');
 
     return SecurityListRow(
       icon: status.icon,

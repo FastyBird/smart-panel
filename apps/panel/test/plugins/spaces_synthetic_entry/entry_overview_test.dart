@@ -19,6 +19,7 @@ import 'package:fastybird_smart_panel/modules/deck/services/bottom_nav_mode_noti
 import 'package:fastybird_smart_panel/modules/deck/services/intents_service.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/intent_type.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/system_view_type.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail_page.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
@@ -141,6 +142,7 @@ void main() {
   setUpAll(() {
     registerFallbackValue(DevicesModuleDeviceCategory.lock);
     registerFallbackValue(_l10n);
+    registerFallbackValue(<PropertyCommandItem>[]);
   });
 
   setUp(() {
@@ -169,11 +171,15 @@ void main() {
       listeners.remove(i.positionalArguments.first);
     });
     when(() => devices.getDevice(any())).thenReturn(null);
-    when(() => devices.setPropertyValue(any(), any())).thenAnswer((i) async {
-      sent.add((
-        i.positionalArguments[0] as String,
-        i.positionalArguments[1] as Object?,
-      ));
+    when(
+      () => devices.setMultiplePropertyValues(
+        properties: any(named: 'properties'),
+      ),
+    ).thenAnswer((i) async {
+      for (final item
+          in i.namedArguments[#properties] as List<PropertyCommandItem>) {
+        sent.add((item.propertyId, item.value));
+      }
 
       return accepted;
     });
@@ -378,6 +384,9 @@ void main() {
     final front = _lock('l1', 'Front door', locked: true);
     final garage = _lock('l2', 'Garage', locked: true);
     final l1 = 'l1-${Prop.valueOn.json}';
+    final setting = '${_l10n.security_point_locked} · ${_l10n.outcome_setting}';
+    final notConfirmed =
+        '${_l10n.security_point_locked} · ${_l10n.outcome_not_confirmed}';
 
     Future<void> confirmOpen(WidgetTester tester) async {
       await tester.tap(
@@ -411,7 +420,8 @@ void main() {
 
       await confirm(tester, 'l1');
       expect(sent, [(l1, false)]);
-      expect(inRow('l1', _l10n.outcome_setting), findsOneWidget);
+      expect(inRow('l1', setting), findsOneWidget);
+      expect(find.bySemanticsLabel('Front door, $setting'), findsOneWidget);
       expect(inRow('l2', _l10n.security_point_locked), findsOneWidget);
       // The count and the row say what the locks report.
       expect(find.text(_l10n.entry_locks_count(2, 2)), findsOneWidget);
@@ -423,7 +433,7 @@ void main() {
       expect(find.byType(EntryOverviewPage), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 5));
-      expect(inRow('l1', _l10n.outcome_setting), findsOneWidget);
+      expect(inRow('l1', setting), findsOneWidget);
       await report(tester, [
         _lock('l1', 'Front door', locked: false),
         garage,
@@ -452,7 +462,7 @@ void main() {
       accepted = true;
       await confirm(tester, 'l1');
       await tester.pump(const Duration(seconds: 11));
-      final detail = inRow('l1', _l10n.outcome_not_confirmed);
+      final detail = inRow('l1', notConfirmed);
       expect(
         tester.widget<Text>(detail).style!.color,
         AppTheme.lightTheme.status(AppStatus.warning).text,
@@ -466,7 +476,7 @@ void main() {
       await mount(tester, const Size(800, 480));
       await confirm(tester, 'l1');
       await tester.pump(const Duration(seconds: 11));
-      expect(inRow('l1', _l10n.outcome_not_confirmed), findsOneWidget);
+      expect(inRow('l1', notConfirmed), findsOneWidget);
 
       await tester.tap(unlock('l1'));
       await tester.pumpAndSettle();
@@ -474,6 +484,33 @@ void main() {
       await confirmOpen(tester);
       expect(sent, [(l1, false)]);
       expect(inRow('l1', _l10n.security_point_unlocked), findsOneWidget);
+    });
+
+    testWidgets('leaves a command from the page of the lock alone', (
+      tester,
+    ) async {
+      await report(tester, [_lock('l1', 'Front door')]);
+      await mount(tester, const Size(800, 480));
+      accepted = false;
+      await confirm(tester, 'l1');
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      await report(tester, [front]);
+
+      // What the row knew before its own command says nothing about this one.
+      controlState
+        ..setPending(
+          'l1',
+          'l1',
+          'l1-${Prop.status.json}',
+          'unlocked',
+          settlingDuration: const Duration(seconds: 10),
+        )
+        ..setSettling('l1', 'l1', 'l1-${Prop.status.json}');
+      await tester.pump();
+      expect(inRow('l1', setting), findsOneWidget);
+      await tester.pump(const Duration(seconds: 11));
+      expect(inRow('l1', notConfirmed), findsOneWidget);
     });
 
     testWidgets('done while the page was closed is not left unconfirmed', (

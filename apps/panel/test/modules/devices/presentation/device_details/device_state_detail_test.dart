@@ -417,20 +417,22 @@ void main() {
       await tap(tester, key('unlock'));
       await tester.pumpAndSettle();
       expect(find.text('Unlock Front door?'), findsOneWidget);
-      expect(sent, isEmpty);
+      expect(batches, isEmpty);
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(sent, isEmpty);
+      expect(batches, isEmpty);
 
       await tap(tester, key('unlock'));
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(4, 4));
       await tester.pumpAndSettle();
       expect(find.text('Unlock Front door?'), findsNothing);
-      expect(sent, isEmpty);
+      expect(batches, isEmpty);
 
       await confirm(tester);
-      expect(sent, [(on, false)]);
+      expect(batches, [
+        [(on, false)],
+      ]);
       await tester.pump(const Duration(seconds: 11));
     });
 
@@ -470,7 +472,10 @@ void main() {
       expect(inHero('Locked'), findsOneWidget);
       // It can be tried again, and asks again.
       await confirm(tester);
-      expect(sent, [(on, false), (on, false)]);
+      expect(batches, [
+        [(on, false)],
+        [(on, false)],
+      ]);
       await report(tester, lock('unlocked'));
       expect(line(tester), 'Unlocked');
     });
@@ -504,7 +509,7 @@ void main() {
         await report(tester, changed);
         await tester.tap(find.widgetWithText(AppDialogButton, 'Unlock'));
         await tester.pumpAndSettle();
-        expect(sent, isEmpty);
+        expect(batches, isEmpty);
       }
     });
 
@@ -520,7 +525,9 @@ void main() {
       await report(tester, lock('unlocked'));
       await tester.tap(find.widgetWithText(AppDialogButton, 'Unlock'));
       await tester.pumpAndSettle();
-      expect(sent, [(on, false)]);
+      expect(batches, [
+        [(on, false)],
+      ]);
       expect(line(tester), 'Unlocked');
     });
 
@@ -545,13 +552,42 @@ void main() {
           ('lock-${Prop.status.json}', 'unlocked'),
         ),
       ]) {
-        sent.clear();
+        batches.clear();
         await pump(tester, view);
         await confirm(tester);
-        expect(sent, [expected]);
+        expect(batches, [
+          [expected],
+        ]);
+        // A single write would show the value asked for as the reported one.
+        expect(sent, isEmpty);
+        expect(inHero('Locked'), findsOneWidget);
+        expect(inHero('Setting'), findsOneWidget);
         await report(tester, lock('unlocked'));
         expect(controlState.hasActiveState, isFalse);
       }
+    });
+
+    testWidgets('a lock without a status is not said to have unlocked', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.lock, name: 'Front door', [
+          channel('lock', Ch.lock, const [
+            P(Prop.valueOn, null, writable: true),
+          ]),
+        ]),
+      );
+      await confirm(tester);
+      expect(batches, [
+        [(on, false)],
+      ]);
+      expect(sent, isEmpty);
+      await tester.pump(const Duration(seconds: 9));
+      expect(inHero('Setting'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(line(tester), 'Not confirmed');
+      expect(inHero('No data'), findsOneWidget);
     });
 
     testWidgets('Unlock shows only where there is something to unlock', (
@@ -583,6 +619,43 @@ void main() {
       await tester.pump();
       expect(line(tester), 'Unlocked');
       expect(controlState.hasActiveState, isFalse);
+    });
+
+    testWidgets('a lock that opened and locked again while the page was closed '
+        'is not left unconfirmed', (tester) async {
+      for (final late in [false, true]) {
+        await pump(tester, lock('locked'));
+        await confirm(tester);
+        await tester.pumpWidget(const SizedBox.shrink());
+        if (late) await tester.pump(const Duration(seconds: 11));
+        await report(tester, lock('unlocked'));
+        await tester.pump(const Duration(seconds: 11));
+        final again = lock('locked');
+        await report(tester, again);
+
+        await pump(tester, again);
+        await tester.pump();
+        expect(line(tester), 'Locked', reason: 'late: $late');
+        expect(controlState.hasActiveState, isFalse);
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(listeners, isEmpty);
+      }
+    });
+
+    testWidgets('a lock that stayed locked while the page was closed is not '
+        'confirmed', (tester) async {
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      final still = lock('locked');
+      await report(tester, still);
+      await tester.pump(const Duration(seconds: 11));
+      // Nobody waits for it any longer.
+      expect(listeners, isEmpty);
+
+      await pump(tester, still);
+      await tester.pump();
+      expect(line(tester), 'Not confirmed');
     });
 
     testWidgets('Unlock is filled with the accent', (tester) async {

@@ -139,12 +139,17 @@ class DeviceControlStateService extends ChangeNotifier {
   /// Use this during continuous slider drag to avoid cascading rebuilds of
   /// unrelated widgets (dashboard tiles, etc.). The desired value will be
   /// picked up on the next scheduled rebuild from the caller.
+  ///
+  /// [settlingDuration] is how long the device may take to report, for one
+  /// that needs longer than the default. It holds however settling starts: by
+  /// the gateway's answer or by the end of an intent.
   void setPending(
     String deviceId,
     String? channelId,
     String? propertyId,
     dynamic desiredValue, {
     bool silent = false,
+    Duration? settlingDuration,
   }) {
     final key = generateKey(deviceId, channelId, propertyId);
 
@@ -160,6 +165,7 @@ class DeviceControlStateService extends ChangeNotifier {
           desiredValue: desiredValue,
         ),
       ],
+      settlingDuration: settlingDuration,
       createdAt: DateTime.now(),
     );
 
@@ -177,12 +183,13 @@ class DeviceControlStateService extends ChangeNotifier {
   /// Transition state to SETTLING for a property.
   ///
   /// Called after command completes. Starts a timer that will clear
-  /// the state after [duration] (default 800ms).
+  /// the state after [duration], else after the one the command was given,
+  /// else after the default (800ms).
   void setSettling(
     String deviceId,
     String? channelId,
     String? propertyId, {
-    Duration duration = defaultSettlingDuration,
+    Duration? duration,
   }) {
     final key = generateKey(deviceId, channelId, propertyId);
     final currentState = _states[key];
@@ -199,11 +206,15 @@ class DeviceControlStateService extends ChangeNotifier {
     // Cancel any existing timer
     currentState.cancelTimer();
 
+    final settling =
+        duration ?? currentState.settlingDuration ?? defaultSettlingDuration;
+
     _states[key] = DeviceControlState(
       state: DeviceControlUIState.settling,
       properties: currentState.properties,
+      settlingDuration: currentState.settlingDuration,
       settlingStartedAt: DateTime.now(),
-      settlingTimer: Timer(duration, () {
+      settlingTimer: Timer(settling, () {
         _onSettlingTimeout(key);
       }),
       createdAt: currentState.createdAt,
@@ -212,7 +223,7 @@ class DeviceControlStateService extends ChangeNotifier {
 
     if (kDebugMode) {
       debugPrint(
-        '[DEVICE_CONTROL_STATE] Set SETTLING: $key (${duration.inMilliseconds}ms)',
+        '[DEVICE_CONTROL_STATE] Set SETTLING: $key (${settling.inMilliseconds}ms)',
       );
     }
 
