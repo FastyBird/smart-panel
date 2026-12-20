@@ -1,12 +1,10 @@
-import 'dart:async';
-
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/device_control.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/setting_saver.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_slider.dart';
@@ -17,6 +15,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
+enum _Setting {
+	speaker,
+	speakerVolume,
+	microphone,
+	microphoneVolume,
+}
+
 class AudioSettingsPage extends StatefulWidget {
 	const AudioSettingsPage({super.key});
 
@@ -24,55 +29,35 @@ class AudioSettingsPage extends StatefulWidget {
 	State<AudioSettingsPage> createState() => _AudioSettingsPageState();
 }
 
-class _AudioSettingsPageState extends State<AudioSettingsPage> {
+class _AudioSettingsPageState extends State<AudioSettingsPage>
+		with SettingSaver {
 	final DisplayRepository _repository = locator<DisplayRepository>();
 	final DeviceControlService _deviceControl = locator<DeviceControlService>();
 
-	late bool _audioOutputSupported;
-	late bool _audioInputSupported;
+	bool get _audioOutputSupported => _repository.audioOutputSupported;
+	bool get _audioInputSupported => _repository.audioInputSupported;
 
-	late bool _hasSpeakerEnabled;
-	late int _speakerVolume;
-	late int? _speakerVolumeBackup;
-	late bool _savingSpeakerVolume = false;
+	bool get _hasSpeakerEnabled => shown(_Setting.speaker, _repository.hasSpeakerEnabled);
+	int get _speakerVolume => shown(_Setting.speakerVolume, _repository.speakerVolume);
 
-	late bool _hasMicrophoneEnabled;
-	late int _microphoneVolume;
-	late int? _microphoneVolumeBackup;
-	late bool _savingMicrophoneVolume = false;
-
-	Timer? _speakerDebounce;
-	Timer? _microphoneDebounce;
+	bool get _hasMicrophoneEnabled => shown(_Setting.microphone, _repository.hasMicrophoneEnabled);
+	int get _microphoneVolume => shown(_Setting.microphoneVolume, _repository.microphoneVolume);
 
 	@override
 	void initState() {
 		super.initState();
 
-		_syncStateWithRepository();
-
-		_repository.addListener(_syncStateWithRepository);
+		_repository.addListener(_showRepository);
 	}
 
 	@override
 	void dispose() {
+		_repository.removeListener(_showRepository);
+
 		super.dispose();
-
-		_speakerDebounce?.cancel();
-		_microphoneDebounce?.cancel();
-
-		_repository.removeListener(_syncStateWithRepository);
 	}
 
-	void _syncStateWithRepository() {
-		setState(() {
-			_audioOutputSupported = _repository.audioOutputSupported;
-			_audioInputSupported = _repository.audioInputSupported;
-			_hasSpeakerEnabled = _repository.hasSpeakerEnabled;
-			_speakerVolume = _repository.speakerVolume;
-			_hasMicrophoneEnabled = _repository.hasMicrophoneEnabled;
-			_microphoneVolume = _repository.microphoneVolume;
-		});
-	}
+	void _showRepository() => setState(() {});
 
 	@override
 	Widget build(BuildContext context) {
@@ -194,7 +179,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 				description: localizations.settings_audio_settings_speaker_description,
 				trailing: SettingsToggle(
 					value: _hasSpeakerEnabled,
-					onChanged: (v) => _handleSpeakerStateChange(context, v),
+					onChanged: (v) => _handleSpeakerStateChange(v),
 				),
 			),
 			SizedBox(height: AppSpacings.pMd),
@@ -210,7 +195,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 					iconSmall: MdiIcons.volumeMute,
 					iconLarge: MdiIcons.volumeHigh,
 					onChanged: _hasSpeakerEnabled
-							? (v) => _handleSpeakerVolumeChange(context, v * 100)
+							? (v) => _handleSpeakerVolumeChange(v * 100)
 							: null,
 				),
 			),
@@ -233,7 +218,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 				description: localizations.settings_audio_settings_microphone_description,
 				trailing: SettingsToggle(
 					value: _hasMicrophoneEnabled,
-					onChanged: (v) => _handleMicrophoneStateChange(context, v),
+					onChanged: (v) => _handleMicrophoneStateChange(v),
 				),
 			),
 			SizedBox(height: AppSpacings.pMd),
@@ -249,206 +234,87 @@ class _AudioSettingsPageState extends State<AudioSettingsPage> {
 					iconSmall: MdiIcons.microphoneOutline,
 					iconLarge: MdiIcons.microphone,
 					onChanged: _hasMicrophoneEnabled
-							? (v) => _handleMicrophoneVolumeChange(context, v * 100)
+							? (v) => _handleMicrophoneVolumeChange(v * 100)
 							: null,
 				),
 			),
 		];
 	}
 
-	Future<void> _handleSpeakerStateChange(
-		BuildContext context,
-		bool state,
-	) async {
+	Future<void> _handleSpeakerStateChange(bool state) async {
 		HapticFeedback.lightImpact();
 
-		setState(() {
-			_hasSpeakerEnabled = !_hasSpeakerEnabled;
-		});
+		await saveSetting(
+			_Setting.speaker,
+			state,
+			save: _repository.setSpeakerState,
+			apply: _applySpeaker,
+		);
+	}
 
-		// Apply mute/unmute to hardware immediately
+	/// Mute or unmute the hardware. A volume is not set while muted, so unmuting
+	/// sets the current one.
+	void _applySpeaker() {
+		if (_hasSpeakerEnabled) {
+			_deviceControl.setSpeakerVolume(_speakerVolume);
+		}
+
 		_deviceControl.setSpeakerMute(!_hasSpeakerEnabled);
+	}
 
-		final success = await _repository.setSpeakerState(_hasSpeakerEnabled);
-
-		Future.microtask(
-			() async {
-				await Future.delayed(
-					const Duration(milliseconds: 500),
-				);
-
-				if (!context.mounted) return;
-
-				if (!success) {
-					setState(() {
-						_hasSpeakerEnabled = !_hasSpeakerEnabled;
-					});
-
-					// Revert hardware mute state on failure
-					_deviceControl.setSpeakerMute(!_hasSpeakerEnabled);
-
-					Toast.showError(context, message: AppLocalizations.of(context)!.settings_save_failed);
-				}
-			},
+	Future<void> _handleSpeakerVolumeChange(double value) async {
+		await saveSetting(
+			_Setting.speakerVolume,
+			value.round(),
+			save: _repository.setSpeakerVolume,
+			apply: _applySpeakerVolume,
+			settle: true,
 		);
 	}
 
-	Future<void> _handleSpeakerVolumeChange(
-		BuildContext context,
-		double value,
-	) async {
-		if (!_savingSpeakerVolume) {
-			setState(() {
-				_speakerVolumeBackup = _speakerVolume;
-				_savingSpeakerVolume = true;
-			});
+	/// Setting the volume can end a mute, also one from the admin that the page
+	/// does not show while its own switch is being saved. That switch sets the
+	/// volume once it is saved.
+	void _applySpeakerVolume() {
+		if (_hasSpeakerEnabled && _repository.hasSpeakerEnabled) {
+			_deviceControl.setSpeakerVolume(_speakerVolume);
 		}
-
-		final rounded = value.round();
-
-		setState(() {
-			_speakerVolume = rounded;
-		});
-
-		// Apply volume to hardware immediately for responsive feedback
-		_deviceControl.setSpeakerVolume(rounded);
-
-		_speakerDebounce?.cancel();
-
-		_speakerDebounce = Timer(
-			const Duration(milliseconds: 500),
-			() async {
-				final success = await _repository.setSpeakerVolume(_speakerVolume);
-
-				Future.microtask(() async {
-					await Future.delayed(
-						const Duration(milliseconds: 500),
-					);
-
-					if (!context.mounted) return;
-
-					if (!success) {
-						final revertValue = _speakerVolumeBackup ?? 50;
-
-						setState(() {
-							_speakerVolume = revertValue;
-							_speakerVolumeBackup = null;
-							_savingSpeakerVolume = false;
-						});
-
-						// Revert hardware volume on failure
-						_deviceControl.setSpeakerVolume(revertValue);
-
-						Toast.showError(
-							context,
-							message: AppLocalizations.of(context)!.settings_save_failed,
-						);
-					} else {
-						setState(() {
-							_speakerVolumeBackup = null;
-							_savingSpeakerVolume = false;
-						});
-					}
-				});
-			},
-		);
 	}
 
-	Future<void> _handleMicrophoneStateChange(
-		BuildContext context,
-		bool state,
-	) async {
+	Future<void> _handleMicrophoneStateChange(bool state) async {
 		HapticFeedback.lightImpact();
 
-		setState(() {
-			_hasMicrophoneEnabled = !_hasMicrophoneEnabled;
-		});
-
-		// Apply mute/unmute to hardware immediately
-		_deviceControl.setMicrophoneMute(!_hasMicrophoneEnabled);
-
-		final success = await _repository.setMicrophoneState(_hasMicrophoneEnabled);
-
-		Future.microtask(
-			() async {
-				await Future.delayed(
-					const Duration(milliseconds: 500),
-				);
-
-				if (!context.mounted) return;
-
-				if (!success) {
-					setState(() {
-						_hasMicrophoneEnabled = !_hasMicrophoneEnabled;
-					});
-
-					// Revert hardware mute state on failure
-					_deviceControl.setMicrophoneMute(!_hasMicrophoneEnabled);
-
-					Toast.showError(context, message: AppLocalizations.of(context)!.settings_save_failed);
-				}
-			},
+		await saveSetting(
+			_Setting.microphone,
+			state,
+			save: _repository.setMicrophoneState,
+			apply: _applyMicrophone,
 		);
 	}
 
-	Future<void> _handleMicrophoneVolumeChange(
-		BuildContext context,
-		double value,
-	) async {
-		if (!_savingMicrophoneVolume) {
-			setState(() {
-				_microphoneVolumeBackup = _microphoneVolume;
-				_savingMicrophoneVolume = true;
-			});
+	/// As for the speaker.
+	void _applyMicrophone() {
+		if (_hasMicrophoneEnabled) {
+			_deviceControl.setMicrophoneVolume(_microphoneVolume);
 		}
 
-		final rounded = value.round();
+		_deviceControl.setMicrophoneMute(!_hasMicrophoneEnabled);
+	}
 
-		setState(() {
-			_microphoneVolume = rounded;
-		});
-
-		// Apply volume to hardware immediately for responsive feedback
-		_deviceControl.setMicrophoneVolume(rounded);
-
-		_microphoneDebounce?.cancel();
-
-		_microphoneDebounce = Timer(
-			const Duration(milliseconds: 500),
-			() async {
-				final success = await _repository.setMicrophoneVolume(_microphoneVolume);
-
-				Future.microtask(() async {
-					await Future.delayed(
-						const Duration(milliseconds: 500),
-					);
-
-					if (!context.mounted) return;
-
-					if (!success) {
-						final revertValue = _microphoneVolumeBackup ?? 50;
-
-						setState(() {
-							_microphoneVolume = revertValue;
-							_microphoneVolumeBackup = null;
-							_savingMicrophoneVolume = false;
-						});
-
-						// Revert hardware volume on failure
-						_deviceControl.setMicrophoneVolume(revertValue);
-
-						Toast.showError(
-							context,
-							message: AppLocalizations.of(context)!.settings_save_failed,
-						);
-					} else {
-						setState(() {
-							_microphoneVolumeBackup = null;
-							_savingMicrophoneVolume = false;
-						});
-					}
-				});
-			},
+	Future<void> _handleMicrophoneVolumeChange(double value) async {
+		await saveSetting(
+			_Setting.microphoneVolume,
+			value.round(),
+			save: _repository.setMicrophoneVolume,
+			apply: _applyMicrophoneVolume,
+			settle: true,
 		);
+	}
+
+	/// As for the speaker.
+	void _applyMicrophoneVolume() {
+		if (_hasMicrophoneEnabled && _repository.hasMicrophoneEnabled) {
+			_deviceControl.setMicrophoneVolume(_microphoneVolume);
+		}
 	}
 }

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/device_control.dart';
 import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
@@ -10,6 +8,7 @@ import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
 import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/setting_saver.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_dropdown_value.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_selection_dialog.dart';
@@ -22,6 +21,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
+enum _Setting {
+	darkMode,
+	brightness,
+	screenLockDuration,
+	screenSaver,
+	doorbellOverlay,
+	temperatureUnit,
+	windSpeedUnit,
+	pressureUnit,
+	precipitationUnit,
+	distanceUnit,
+}
+
 class DisplaySettingsPage extends StatefulWidget {
 	const DisplaySettingsPage({super.key});
 
@@ -29,38 +41,32 @@ class DisplaySettingsPage extends StatefulWidget {
 	State<DisplaySettingsPage> createState() => _DisplaySettingsPageState();
 }
 
-class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
+class _DisplaySettingsPageState extends State<DisplaySettingsPage>
+		with SettingSaver {
 	final DisplayRepository _repository = locator<DisplayRepository>();
 	final DeviceControlService _deviceControl = locator<DeviceControlService>();
 	final LocalPreferencesService _localPrefs = locator<LocalPreferencesService>();
 
-	late bool _isDarkMode;
+	bool get _isDarkMode => shown(_Setting.darkMode, _repository.hasDarkMode);
 
-	late int _brightness;
-	late int? _brightnessBackup;
-	late bool _savingBrightness = false;
+	int get _brightness => shown(_Setting.brightness, _repository.brightness);
 
-	late int _screenLockDuration;
+	int get _screenLockDuration => shown(_Setting.screenLockDuration, _repository.screenLockDuration);
 
-	late bool _hasScreenSaver;
+	bool get _hasScreenSaver => shown(_Setting.screenSaver, _repository.hasScreenSaver);
 
-	late bool _hasDoorbellOverlay;
-	// Counts the switches: only the last one decides what is shown and said.
-	int _doorbellOverlaySwitches = 0;
-	bool _savingDoorbellOverlay = false;
+	bool get _hasDoorbellOverlay => shown(_Setting.doorbellOverlay, _repository.hasDoorbellOverlay);
 
 	late bool _screenPowerOff;
 
 	late AppAccent _accent;
 
-	// Unit override state (null = system default)
-	TemperatureUnit? _temperatureUnit;
-	WindSpeedUnit? _windSpeedUnit;
-	PressureUnit? _pressureUnit;
-	PrecipitationUnit? _precipitationUnit;
-	DistanceUnit? _distanceUnit;
-
-	Timer? _debounce;
+	// Unit overrides (null = system default)
+	TemperatureUnit? get _temperatureUnit => shown(_Setting.temperatureUnit, _repository.temperatureUnit);
+	WindSpeedUnit? get _windSpeedUnit => shown(_Setting.windSpeedUnit, _repository.windSpeedUnit);
+	PressureUnit? get _pressureUnit => shown(_Setting.pressureUnit, _repository.pressureUnit);
+	PrecipitationUnit? get _precipitationUnit => shown(_Setting.precipitationUnit, _repository.precipitationUnit);
+	DistanceUnit? get _distanceUnit => shown(_Setting.distanceUnit, _repository.distanceUnit);
 
 	@override
 	void initState() {
@@ -73,28 +79,14 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 
 	@override
 	void dispose() {
-		_debounce?.cancel();
 		_repository.removeListener(_syncStateWithRepository);
 		super.dispose();
 	}
 
 	void _syncStateWithRepository() {
 		setState(() {
-			_isDarkMode = _repository.hasDarkMode;
-			_brightness = _repository.brightness;
-			_screenLockDuration = _repository.screenLockDuration;
-			_hasScreenSaver = _repository.hasScreenSaver;
-			// While saving, the stored value may be that of an earlier switch.
-			if (!_savingDoorbellOverlay) {
-				_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
-			}
 			_screenPowerOff = _localPrefs.screenPowerOff;
 			_accent = _localPrefs.accent;
-			_temperatureUnit = _repository.temperatureUnit;
-			_windSpeedUnit = _repository.windSpeedUnit;
-			_pressureUnit = _repository.pressureUnit;
-			_precipitationUnit = _repository.precipitationUnit;
-			_distanceUnit = _repository.distanceUnit;
 		});
 	}
 
@@ -187,7 +179,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 				description: localizations.settings_display_settings_theme_mode_description,
 				trailing: SettingsToggle(
 					value: _isDarkMode,
-					onChanged: (v) => _handleDarkModeChange(context, v),
+					onChanged: (v) => _handleDarkModeChange(v),
 				),
 			),
 			// Screen Saver
@@ -199,7 +191,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 				description: localizations.settings_display_settings_screen_saver_description,
 				trailing: SettingsToggle(
 					value: _hasScreenSaver,
-					onChanged: (v) => _handleScreenSaverChange(context, v),
+					onChanged: (v) => _handleScreenSaverChange(v),
 				),
 			),
 			// Doorbell rings
@@ -211,7 +203,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 				description: localizations.settings_display_settings_doorbell_overlay_description,
 				trailing: SettingsToggle(
 					value: _hasDoorbellOverlay,
-					onChanged: (v) => _handleDoorbellOverlayChange(context, v),
+					onChanged: (v) => _handleDoorbellOverlayChange(v),
 				),
 			),
 			// Screen Power Off
@@ -249,7 +241,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 								.toList(),
 					);
 					if (result != null && context.mounted) {
-						_handleScreenLockDurationChange(context, result);
+						_handleScreenLockDurationChange(result);
 					}
 				},
 				child: SettingsDropdownValue(
@@ -269,7 +261,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 				value: _brightness / 100.0,
 				iconSmall: MdiIcons.weatherSunny,
 				iconLarge: MdiIcons.weatherSunny,
-				onChanged: (v) => _handleBrightnessChange(context, v * 100),
+				onChanged: (v) => _handleBrightnessChange(v * 100),
 			),
 		);
 
@@ -298,7 +290,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 							],
 						);
 						if (result != null && context.mounted) {
-							_handleTemperatureUnitChange(context, result.isEmpty ? null : result);
+							_handleTemperatureUnitChange(result.isEmpty ? null : result);
 						}
 					},
 					child: SettingsDropdownValue(
@@ -327,7 +319,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 							],
 						);
 						if (result != null && context.mounted) {
-							_handleWindSpeedUnitChange(context, result.isEmpty ? null : result);
+							_handleWindSpeedUnitChange(result.isEmpty ? null : result);
 						}
 					},
 					child: SettingsDropdownValue(
@@ -356,7 +348,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 							],
 						);
 						if (result != null && context.mounted) {
-							_handlePressureUnitChange(context, result.isEmpty ? null : result);
+							_handlePressureUnitChange(result.isEmpty ? null : result);
 						}
 					},
 					child: SettingsDropdownValue(
@@ -385,7 +377,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 							],
 						);
 						if (result != null && context.mounted) {
-							_handlePrecipitationUnitChange(context, result.isEmpty ? null : result);
+							_handlePrecipitationUnitChange(result.isEmpty ? null : result);
 						}
 					},
 					child: SettingsDropdownValue(
@@ -414,7 +406,7 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 							],
 						);
 						if (result != null && context.mounted) {
-							_handleDistanceUnitChange(context, result.isEmpty ? null : result);
+							_handleDistanceUnitChange(result.isEmpty ? null : result);
 						}
 					},
 					child: SettingsDropdownValue(
@@ -545,135 +537,35 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		return _screenLockDurationLabels[duration] ?? '${duration}s';
 	}
 
-	Future<void> _handleDarkModeChange(
-		BuildContext context,
-		bool state,
-	) async {
+	Future<void> _handleDarkModeChange(bool state) async {
 		HapticFeedback.lightImpact();
 
-		setState(() {
-			_isDarkMode = !_isDarkMode;
-		});
-
-		final success = await _repository.setDisplayDarkMode(_isDarkMode);
-
-		Future.microtask(
-			() async {
-				await Future.delayed(
-					const Duration(milliseconds: 500),
-				);
-
-				if (!context.mounted) return;
-
-				if (!success) {
-					setState(() {
-						_isDarkMode = !_isDarkMode;
-					});
-
-					Toast.showError(context, message: AppLocalizations.of(context)!.settings_save_failed);
-				}
-			},
+		await saveSetting(
+			_Setting.darkMode,
+			state,
+			save: _repository.setDisplayDarkMode,
 		);
 	}
 
-	Future<void> _handleBrightnessChange(
-		BuildContext context,
-		double value,
-	) async {
-		if (!_savingBrightness) {
-			setState(() {
-				_brightnessBackup = _brightness;
-				_savingBrightness = true;
-			});
-		}
-
-		final rounded = value.round();
-
-		setState(() {
-			_brightness = rounded;
-		});
-
-		// Apply brightness to hardware immediately for responsive feedback
-		_deviceControl.setBrightness(rounded);
-
-		_debounce?.cancel();
-
-		_debounce = Timer(
-			const Duration(milliseconds: 500),
-			() async {
-				final success = await _repository.setDisplayBrightness(_brightness);
-
-				Future.microtask(() async {
-					await Future.delayed(
-						const Duration(milliseconds: 500),
-					);
-
-					if (!context.mounted) return;
-
-					if (!success) {
-						final revertValue = _brightnessBackup ?? 0;
-
-						setState(() {
-							_brightness = revertValue;
-							_brightnessBackup = null;
-							_savingBrightness = false;
-						});
-
-						// Revert hardware brightness on failure
-						_deviceControl.setBrightness(revertValue);
-
-						Toast.showError(
-							context,
-							message: AppLocalizations.of(context)!.settings_save_failed,
-						);
-					} else {
-						setState(() {
-							_brightnessBackup = null;
-							_savingBrightness = false;
-						});
-					}
-				});
-			},
+	Future<void> _handleBrightnessChange(double value) async {
+		await saveSetting(
+			_Setting.brightness,
+			value.round(),
+			save: _repository.setDisplayBrightness,
+			apply: () => _deviceControl.setBrightness(_brightness),
+			settle: true,
 		);
 	}
 
-	Future<void> _handleScreenLockDurationChange(
-		BuildContext context,
-		int? value,
-	) async {
+	Future<void> _handleScreenLockDurationChange(int? value) async {
 		if (value == null) return;
 
 		HapticFeedback.lightImpact();
 
-		final int backup = _screenLockDuration;
-
-		setState(() {
-			_screenLockDuration = value;
-		});
-
-		final success = await _repository.setDisplayScreenLockDuration(
-			_screenLockDuration,
-		);
-
-		Future.microtask(
-			() async {
-				await Future.delayed(
-					const Duration(milliseconds: 500),
-				);
-
-				if (!context.mounted) return;
-
-				if (!success) {
-					setState(() {
-						_screenLockDuration = backup;
-					});
-
-					Toast.showError(
-						context,
-						message: AppLocalizations.of(context)!.settings_save_failed,
-					);
-				}
-			},
+		await saveSetting(
+			_Setting.screenLockDuration,
+			value,
+			save: _repository.setDisplayScreenLockDuration,
 		);
 	}
 
@@ -709,189 +601,83 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
 		_localPrefs.setScreenPowerOff(state);
 	}
 
-	Future<void> _handleScreenSaverChange(
-		BuildContext context,
-		bool state,
-	) async {
+	Future<void> _handleScreenSaverChange(bool state) async {
 		HapticFeedback.lightImpact();
 
-		setState(() {
-			_hasScreenSaver = !_hasScreenSaver;
-		});
-
-		final success = await _repository.setDisplayScreenSaver(_hasScreenSaver);
-
-		Future.microtask(
-			() async {
-				await Future.delayed(
-					const Duration(milliseconds: 500),
-				);
-
-				if (!context.mounted) return;
-
-				if (!success) {
-					setState(() {
-						_hasScreenSaver = !_hasScreenSaver;
-					});
-
-					Toast.showError(
-						context,
-						message: AppLocalizations.of(context)!.settings_save_failed,
-					);
-				}
-			},
+		await saveSetting(
+			_Setting.screenSaver,
+			state,
+			save: _repository.setDisplayScreenSaver,
 		);
 	}
 
-	Future<void> _handleDoorbellOverlayChange(
-		BuildContext context,
-		bool state,
-	) async {
+	Future<void> _handleDoorbellOverlayChange(bool state) async {
 		HapticFeedback.lightImpact();
 
-		final current = ++_doorbellOverlaySwitches;
-
-		setState(() {
-			_savingDoorbellOverlay = true;
-			_hasDoorbellOverlay = state;
-		});
-
-		final success = await _repository.setDisplayDoorbellOverlay(state);
-
-		if (!success) {
-			await Future.delayed(
-				const Duration(milliseconds: 500),
-			);
-		}
-
-		if (!context.mounted || current != _doorbellOverlaySwitches) return;
-
-		setState(() {
-			_savingDoorbellOverlay = false;
-			_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
-		});
-
-		if (!success) {
-			Toast.showError(
-				context,
-				message: AppLocalizations.of(context)!.settings_save_failed,
-			);
-		}
+		await saveSetting(
+			_Setting.doorbellOverlay,
+			state,
+			save: _repository.setDisplayDoorbellOverlay,
+		);
 	}
 
-	Future<void> _handleTemperatureUnitChange(BuildContext context, String? value) async {
+	Future<void> _handleTemperatureUnitChange(String? value) async {
 		final TemperatureUnit? unit = value != null ? TemperatureUnit.fromValue(value) : null;
 
 		HapticFeedback.lightImpact();
 
-		final TemperatureUnit? backup = _temperatureUnit;
-
-		setState(() {
-			_temperatureUnit = unit;
-		});
-
-		final success = await _repository.setTemperatureUnit(unit);
-
-		if (!context.mounted) return;
-
-		_revertOnFailure(context, success, () {
-			_temperatureUnit = backup;
-		});
+		await saveSetting(
+			_Setting.temperatureUnit,
+			unit,
+			save: _repository.setTemperatureUnit,
+		);
 	}
 
-	Future<void> _handleWindSpeedUnitChange(BuildContext context, String? value) async {
+	Future<void> _handleWindSpeedUnitChange(String? value) async {
 		final WindSpeedUnit? unit = value != null ? WindSpeedUnit.fromValue(value) : null;
 
 		HapticFeedback.lightImpact();
 
-		final WindSpeedUnit? backup = _windSpeedUnit;
-
-		setState(() {
-			_windSpeedUnit = unit;
-		});
-
-		final success = await _repository.setWindSpeedUnit(unit);
-
-		if (!context.mounted) return;
-
-		_revertOnFailure(context, success, () {
-			_windSpeedUnit = backup;
-		});
+		await saveSetting(
+			_Setting.windSpeedUnit,
+			unit,
+			save: _repository.setWindSpeedUnit,
+		);
 	}
 
-	Future<void> _handlePressureUnitChange(BuildContext context, String? value) async {
+	Future<void> _handlePressureUnitChange(String? value) async {
 		final PressureUnit? unit = value != null ? PressureUnit.fromValue(value) : null;
 
 		HapticFeedback.lightImpact();
 
-		final PressureUnit? backup = _pressureUnit;
-
-		setState(() {
-			_pressureUnit = unit;
-		});
-
-		final success = await _repository.setPressureUnit(unit);
-
-		if (!context.mounted) return;
-
-		_revertOnFailure(context, success, () {
-			_pressureUnit = backup;
-		});
+		await saveSetting(
+			_Setting.pressureUnit,
+			unit,
+			save: _repository.setPressureUnit,
+		);
 	}
 
-	Future<void> _handlePrecipitationUnitChange(BuildContext context, String? value) async {
+	Future<void> _handlePrecipitationUnitChange(String? value) async {
 		final PrecipitationUnit? unit = value != null ? PrecipitationUnit.fromValue(value) : null;
 
 		HapticFeedback.lightImpact();
 
-		final PrecipitationUnit? backup = _precipitationUnit;
-
-		setState(() {
-			_precipitationUnit = unit;
-		});
-
-		final success = await _repository.setPrecipitationUnit(unit);
-
-		if (!context.mounted) return;
-
-		_revertOnFailure(context, success, () {
-			_precipitationUnit = backup;
-		});
+		await saveSetting(
+			_Setting.precipitationUnit,
+			unit,
+			save: _repository.setPrecipitationUnit,
+		);
 	}
 
-	Future<void> _handleDistanceUnitChange(BuildContext context, String? value) async {
+	Future<void> _handleDistanceUnitChange(String? value) async {
 		final DistanceUnit? unit = value != null ? DistanceUnit.fromValue(value) : null;
 
 		HapticFeedback.lightImpact();
 
-		final DistanceUnit? backup = _distanceUnit;
-
-		setState(() {
-			_distanceUnit = unit;
-		});
-
-		final success = await _repository.setDistanceUnit(unit);
-
-		if (!context.mounted) return;
-
-		_revertOnFailure(context, success, () {
-			_distanceUnit = backup;
-		});
-	}
-
-	void _revertOnFailure(BuildContext context, bool success, VoidCallback revert) {
-		Future.microtask(
-			() async {
-				await Future.delayed(const Duration(milliseconds: 500));
-
-				if (!context.mounted) return;
-
-				if (!success) {
-					setState(revert);
-
-					Toast.showError(context, message: AppLocalizations.of(context)!.settings_save_failed);
-				}
-			},
+		await saveSetting(
+			_Setting.distanceUnit,
+			unit,
+			save: _repository.setDistanceUnit,
 		);
 	}
 }

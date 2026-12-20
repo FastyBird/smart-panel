@@ -109,4 +109,60 @@ describe('Display settings (e2e)', () => {
 		expect((await patch(registered.id, { doorbell_overlay: true })).doorbell_overlay).toBe(true);
 		expect((await readOwn()).doorbell_overlay).toBe(true);
 	});
+
+	const patchOwn = async (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+		(
+			(await request(server).patch(ME).set('Authorization', `Bearer ${displayToken}`).send({ data }).expect(200))
+				.body as { data: Record<string, unknown> }
+		).data;
+
+	const overrides = {
+		number_format: 'comma_dot',
+		temperature_unit: 'fahrenheit',
+		wind_speed_unit: 'knots',
+		pressure_unit: 'mbar',
+		precipitation_unit: 'inches',
+		distance_unit: 'miles',
+		weather_location_id: 'a3f1c1de-5d0f-4a35-9d8f-0d6d6f2f2b11',
+	};
+
+	it('changes only the settings a request names', async () => {
+		const settings = { ...overrides, name: 'Hall', brightness: 80 };
+
+		expect(await patchOwn(settings)).toMatchObject(settings);
+
+		expect(await patchOwn({ doorbell_overlay: false })).toMatchObject({ ...settings, doorbell_overlay: false });
+		expect(await readOwn()).toMatchObject({ ...settings, doorbell_overlay: false });
+	});
+
+	it.each([...Object.keys(overrides), 'name'])('sets %s back to its default', async (field) => {
+		const settings = { ...overrides, name: 'Hall' };
+
+		await patchOwn(settings);
+
+		expect(await patchOwn({ [field]: null })).toMatchObject({ ...settings, [field]: null });
+		expect(await readOwn()).toMatchObject({ ...settings, [field]: null });
+	});
+
+	it('keeps every setting of requests that arrive together', async () => {
+		await patchOwn({ dark_mode: false, brightness: 100, screen_lock_duration: 30, speaker: false, name: 'Hall' });
+
+		const { id } = await readOwn();
+
+		await Promise.all([
+			patchOwn({ dark_mode: true }),
+			patchOwn({ brightness: 40 }),
+			patchOwn({ screen_lock_duration: 60 }),
+			patchOwn({ speaker: true }),
+			patch(id, { name: 'Kitchen' }),
+		]);
+
+		expect(await readOwn()).toMatchObject({
+			dark_mode: true,
+			brightness: 40,
+			screen_lock_duration: 60,
+			speaker: true,
+			name: 'Kitchen',
+		});
+	});
 });

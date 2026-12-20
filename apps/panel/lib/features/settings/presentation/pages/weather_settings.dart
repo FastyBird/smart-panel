@@ -1,9 +1,9 @@
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/setting_saver.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_dropdown_value.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_selection_dialog.dart';
@@ -23,13 +23,15 @@ class WeatherSettingsPage extends StatefulWidget {
 	State<WeatherSettingsPage> createState() => _WeatherSettingsPageState();
 }
 
-class _WeatherSettingsPageState extends State<WeatherSettingsPage> {
+class _WeatherSettingsPageState extends State<WeatherSettingsPage> with SettingSaver {
 	final WeatherService _weatherService = locator<WeatherService>();
 	final DisplayRepository _displayRepository = locator<DisplayRepository>();
 
-	String? _weatherLocationId;
+	static const _weatherLocation = 'weather_location';
+
+	String? get _weatherLocationId =>
+			shown(_weatherLocation, _displayRepository.weatherLocationId);
 	List<WeatherLocationModel> _locations = [];
-	bool _isSaving = false;
 
 	@override
 	void initState() {
@@ -50,11 +52,8 @@ class _WeatherSettingsPageState extends State<WeatherSettingsPage> {
 	}
 
 	void _syncState() {
-		if (_isSaving) return;
-
 		setState(() {
 			_locations = _weatherService.locations;
-			_weatherLocationId = _displayRepository.weatherLocationId;
 		});
 	}
 
@@ -99,7 +98,7 @@ class _WeatherSettingsPageState extends State<WeatherSettingsPage> {
 										],
 									);
 									if (result != null && context.mounted) {
-										_handleLocationChange(context, result.isEmpty ? null : result);
+										_handleLocationChange(result.isEmpty ? null : result);
 									}
 								},
 								child: SettingsDropdownValue(
@@ -144,38 +143,14 @@ class _WeatherSettingsPageState extends State<WeatherSettingsPage> {
 		);
 	}
 
-	Future<void> _handleLocationChange(BuildContext context, String? locationId) async {
+	Future<void> _handleLocationChange(String? locationId) async {
 		HapticFeedback.lightImpact();
 
-		final String? backup = _weatherLocationId;
-
-		_isSaving = true;
-
-		setState(() {
-			_weatherLocationId = locationId;
-		});
-
-		final success = await _displayRepository.setWeatherLocationId(locationId);
-
-		if (!context.mounted) {
-			_isSaving = false;
-
-			return;
-		}
-
-		if (!success) {
-			setState(() {
-				_weatherLocationId = backup;
-			});
-
-			_isSaving = false;
-
-			Toast.showError(context, message: AppLocalizations.of(context)!.action_failed);
-
-			return;
-		}
-
-		_isSaving = false;
-		_syncState();
+		await saveSetting(
+			_weatherLocation,
+			locationId,
+			save: _displayRepository.setWeatherLocationId,
+			failureMessage: (localizations) => localizations.action_failed,
+		);
 	}
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
@@ -20,10 +22,6 @@ class DisplaysModuleService {
   late DisplayRepository _displayRepository;
 
   bool _isLoading = true;
-
-  /// Guards against concurrent hardware change operations from rapid
-  /// socket events. Each new call waits for the previous to finish.
-  Future<void> _pendingHardwareChange = Future.value();
 
   DisplaysModuleService({
     required ApiClient apiClient,
@@ -123,11 +121,8 @@ class DisplaysModuleService {
         profileUnitSize: _displayRepository.unitSize,
       );
 
-      // Apply stored hardware settings to the device, serialized through
-      // the pending chain so socket events wait for it to finish
-      _pendingHardwareChange = _pendingHardwareChange.then((_) =>
-        _applyInitialHardwareState(),
-      );
+      // Apply stored hardware settings to the device
+      _applyInitialHardwareState();
 
       // Register socket event handlers
       _registerSocketEventHandlers();
@@ -158,11 +153,8 @@ class DisplaysModuleService {
         profileUnitSize: _displayRepository.unitSize,
       );
 
-      // Apply stored hardware settings to the device, serialized through
-      // the pending chain so socket events wait for it to finish
-      _pendingHardwareChange = _pendingHardwareChange.then((_) =>
-        _applyInitialHardwareState(),
-      );
+      // Apply stored hardware settings to the device
+      _applyInitialHardwareState();
     }
 
     _isLoading = false;
@@ -188,11 +180,8 @@ class DisplaysModuleService {
       profileUnitSize: display.unitSize,
     );
 
-    // Apply stored hardware settings to the device, serialized through
-    // the pending chain so socket events wait for it to finish
-    _pendingHardwareChange = _pendingHardwareChange.then((_) =>
-      _applyInitialHardwareState(),
-    );
+    // Apply stored hardware settings to the device
+    _applyInitialHardwareState();
 
     _isLoading = false;
 
@@ -309,16 +298,13 @@ class DisplaysModuleService {
         }
       }
 
-      // Serialize hardware changes so rapid socket events don't interleave
-      _pendingHardwareChange = _pendingHardwareChange.then((_) =>
-        _applyHardwareChanges(
-          previousBrightness: previousBrightness,
-          previousSpeaker: previousSpeaker,
-          previousSpeakerVolume: previousSpeakerVolume,
-          previousMicrophone: previousMicrophone,
-          previousMicrophoneVolume: previousMicrophoneVolume,
-          updatedDisplay: updatedDisplay,
-        ),
+      _applyHardwareChanges(
+        previousBrightness: previousBrightness,
+        previousSpeaker: previousSpeaker,
+        previousSpeakerVolume: previousSpeakerVolume,
+        previousMicrophone: previousMicrophone,
+        previousMicrophoneVolume: previousMicrophoneVolume,
+        updatedDisplay: updatedDisplay,
       );
 
       // Log other setting changes for debugging
@@ -342,7 +328,11 @@ class DisplaysModuleService {
     }
   }
 
-  Future<void> _applyInitialHardwareState() async {
+  // The changes are handed over at once and not awaited: the device control runs
+  // them in the order given, also with those made on the settings pages. One
+  // held back here could put an older value over a newer one.
+
+  void _applyInitialHardwareState() {
     final display = _displayRepository.display;
 
     if (display == null) return;
@@ -350,15 +340,15 @@ class DisplaysModuleService {
     try {
       final deviceControl = locator<DeviceControlService>();
 
-      await deviceControl.setBrightness(display.brightness);
+      unawaited(deviceControl.setBrightness(display.brightness));
 
       if (display.audioOutputSupported) {
         // Only set volume when speaker is active to avoid implicit unmute
         // from amixer/setStreamVolume overriding the mute state
         if (display.speaker) {
-          await deviceControl.setSpeakerVolume(display.speakerVolume);
+          unawaited(deviceControl.setSpeakerVolume(display.speakerVolume));
         }
-        await deviceControl.setSpeakerMute(!display.speaker);
+        unawaited(deviceControl.setSpeakerMute(!display.speaker));
       }
 
       if (display.audioInputSupported) {
@@ -366,9 +356,9 @@ class DisplaysModuleService {
         // setMicrophoneMute, so skip the volume call when muted to avoid a
         // transient unmute window
         if (display.microphone) {
-          await deviceControl.setMicrophoneVolume(display.microphoneVolume);
+          unawaited(deviceControl.setMicrophoneVolume(display.microphoneVolume));
         }
-        await deviceControl.setMicrophoneMute(!display.microphone);
+        unawaited(deviceControl.setMicrophoneMute(!display.microphone));
       }
 
       if (kDebugMode) {
@@ -387,19 +377,19 @@ class DisplaysModuleService {
     }
   }
 
-  Future<void> _applyHardwareChanges({
+  void _applyHardwareChanges({
     required int previousBrightness,
     required bool previousSpeaker,
     required int previousSpeakerVolume,
     required bool previousMicrophone,
     required int previousMicrophoneVolume,
     required DisplayModel updatedDisplay,
-  }) async {
+  }) {
     try {
       final deviceControl = locator<DeviceControlService>();
 
       if (previousBrightness != updatedDisplay.brightness) {
-        await deviceControl.setBrightness(updatedDisplay.brightness);
+        unawaited(deviceControl.setBrightness(updatedDisplay.brightness));
       }
 
       if (updatedDisplay.audioOutputSupported) {
@@ -411,11 +401,11 @@ class DisplaysModuleService {
         // always apply volume to sync hardware with the stored value.
         if (updatedDisplay.speaker &&
             (previousSpeakerVolume != updatedDisplay.speakerVolume || speakerUnmuting)) {
-          await deviceControl.setSpeakerVolume(updatedDisplay.speakerVolume);
+          unawaited(deviceControl.setSpeakerVolume(updatedDisplay.speakerVolume));
         }
 
         if (previousSpeaker != updatedDisplay.speaker) {
-          await deviceControl.setSpeakerMute(!updatedDisplay.speaker);
+          unawaited(deviceControl.setSpeakerMute(!updatedDisplay.speaker));
         }
       }
 
@@ -428,11 +418,11 @@ class DisplaysModuleService {
         // always apply volume to sync hardware with the stored value.
         if (updatedDisplay.microphone &&
             (previousMicrophoneVolume != updatedDisplay.microphoneVolume || micUnmuting)) {
-          await deviceControl.setMicrophoneVolume(updatedDisplay.microphoneVolume);
+          unawaited(deviceControl.setMicrophoneVolume(updatedDisplay.microphoneVolume));
         }
 
         if (previousMicrophone != updatedDisplay.microphone) {
-          await deviceControl.setMicrophoneMute(!updatedDisplay.microphone);
+          unawaited(deviceControl.setMicrophoneMute(!updatedDisplay.microphone));
         }
       }
     } catch (e) {

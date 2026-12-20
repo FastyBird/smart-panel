@@ -1,7 +1,24 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+/// Starts a program of the system, as [Process.start] does.
+typedef ProcessStarter = Future<Process> Function(
+	String executable,
+	List<String> arguments, {
+	Map<String, String>? environment,
+});
+
+/// A change of the hardware waiting for its turn
+class _Command {
+	_Command(this.kind, this.run);
+
+	final String kind;
+	final Future<bool> Function() run;
+	final Completer<bool> result = Completer<bool>();
+}
 
 /// Service for controlling the physical device hardware:
 /// screen brightness, speaker volume, and microphone volume.
@@ -15,18 +32,100 @@ class DeviceControlService {
 	static const _channel = MethodChannel('com.fastybird.smartpanel/device_control');
 	static const _tag = '[DEVICE CONTROL]';
 
+	/// How long a program may take before it is stopped
+	static const _patience = Duration(seconds: 5);
+
+	DeviceControlService({
+		@visibleForTesting bool? isLinux,
+		@visibleForTesting ProcessStarter startProcess = Process.start,
+		@visibleForTesting String backlights = '/sys/class/backlight',
+	})  : _isLinux = isLinux ?? Platform.isLinux,
+				_startProcess = startProcess,
+				_backlights = backlights;
+
+	final bool _isLinux;
+	final ProcessStarter _startProcess;
+	final String _backlights;
+
+	/// The commands waiting for the running one, for each part of the hardware
+	final Map<String, List<_Command>> _waiting = {};
+
 	// Cached backlight info for Linux
 	String? _backlightPath;
 	int? _maxBrightness;
 
+	/// Run the commands of one part of the hardware one after another.
+	///
+	/// On Linux each one is a program of its own. Started side by side, they can
+	/// finish in another order: an unmute before the volume to unmute at.
+	///
+	/// A command followed by another of its [kind] before its turn is skipped, so
+	/// the hardware keeps up with a slider that is being moved.
+	Future<bool> _inOrder(String part, String kind, Future<bool> Function() run) {
+		final command = _Command(kind, run);
+		final waiting = _waiting[part];
+
+		if (waiting == null) {
+			_waiting[part] = [command];
+			unawaited(_runWaiting(part));
+		} else {
+			if (waiting.isNotEmpty && waiting.last.kind == kind) {
+				waiting.removeLast().result.complete(command.result.future);
+			}
+
+			waiting.add(command);
+		}
+
+		return command.result.future;
+	}
+
+	Future<void> _runWaiting(String part) async {
+		final waiting = _waiting[part]!;
+
+		while (waiting.isNotEmpty) {
+			final command = waiting.removeAt(0);
+
+			command.result.complete(await command.run());
+		}
+
+		_waiting.remove(part);
+	}
+
+	/// Run a program, and stop it when it takes too long.
+	///
+	/// It has ended when this returns, with the programs it started that share its
+	/// output: one that is still running could undo the commands after it.
+	Future<ProcessResult> _run(
+		String executable,
+		List<String> arguments, {
+		Map<String, String>? environment,
+	}) async {
+		final process = await _startProcess(executable, arguments, environment: environment);
+		final patience = Timer(_patience, () => process.kill(ProcessSignal.sigkill));
+
+		try {
+			final (output, errors, exitCode) = await (
+				process.stdout.transform(systemEncoding.decoder).join(),
+				process.stderr.transform(systemEncoding.decoder).join(),
+				process.exitCode,
+			).wait;
+
+			return ProcessResult(process.pid, exitCode, output, errors);
+		} finally {
+			patience.cancel();
+		}
+	}
+
 	// ---- Brightness ----
 
 	/// Set screen brightness as a percentage (0-100).
-	Future<bool> setBrightness(int percent) async {
+	Future<bool> setBrightness(int percent) => _inOrder('screen', 'brightness', () => _applyBrightness(percent));
+
+	Future<bool> _applyBrightness(int percent) async {
 		final clamped = percent.clamp(0, 100);
 
 		try {
-			if (Platform.isLinux) {
+			if (_isLinux) {
 				return await _linuxSetBrightness(clamped);
 			} else if (Platform.isAndroid) {
 				return await _androidSetBrightness(clamped);
@@ -44,11 +143,13 @@ class DeviceControlService {
 	// ---- Speaker ----
 
 	/// Set speaker volume as a percentage (0-100).
-	Future<bool> setSpeakerVolume(int percent) async {
+	Future<bool> setSpeakerVolume(int percent) => _inOrder('speaker', 'volume', () => _applySpeakerVolume(percent));
+
+	Future<bool> _applySpeakerVolume(int percent) async {
 		final clamped = percent.clamp(0, 100);
 
 		try {
-			if (Platform.isLinux) {
+			if (_isLinux) {
 				return await _linuxSetSpeakerVolume(clamped);
 			} else if (Platform.isAndroid) {
 				return await _androidSetSpeakerVolume(clamped);
@@ -64,9 +165,11 @@ class DeviceControlService {
 	}
 
 	/// Mute or unmute the speaker.
-	Future<bool> setSpeakerMute(bool mute) async {
+	Future<bool> setSpeakerMute(bool mute) => _inOrder('speaker', 'mute', () => _applySpeakerMute(mute));
+
+	Future<bool> _applySpeakerMute(bool mute) async {
 		try {
-			if (Platform.isLinux) {
+			if (_isLinux) {
 				return await _linuxSetSpeakerMute(mute);
 			} else if (Platform.isAndroid) {
 				return await _androidSetSpeakerMute(mute);
@@ -84,11 +187,13 @@ class DeviceControlService {
 	// ---- Microphone ----
 
 	/// Set microphone volume as a percentage (0-100).
-	Future<bool> setMicrophoneVolume(int percent) async {
+	Future<bool> setMicrophoneVolume(int percent) => _inOrder('microphone', 'volume', () => _applyMicrophoneVolume(percent));
+
+	Future<bool> _applyMicrophoneVolume(int percent) async {
 		final clamped = percent.clamp(0, 100);
 
 		try {
-			if (Platform.isLinux) {
+			if (_isLinux) {
 				return await _linuxSetMicrophoneVolume(clamped);
 			} else if (Platform.isAndroid) {
 				return await _androidSetMicrophoneVolume(clamped);
@@ -104,9 +209,11 @@ class DeviceControlService {
 	}
 
 	/// Mute or unmute the microphone.
-	Future<bool> setMicrophoneMute(bool mute) async {
+	Future<bool> setMicrophoneMute(bool mute) => _inOrder('microphone', 'mute', () => _applyMicrophoneMute(mute));
+
+	Future<bool> _applyMicrophoneMute(bool mute) async {
 		try {
-			if (Platform.isLinux) {
+			if (_isLinux) {
 				return await _linuxSetMicrophoneMute(mute);
 			} else if (Platform.isAndroid) {
 				return await _androidSetMicrophoneMute(mute);
@@ -145,7 +252,7 @@ class DeviceControlService {
 		try {
 			// Discover backlight path if not cached
 			if (_backlightPath == null) {
-				final backlightDir = Directory('/sys/class/backlight');
+				final backlightDir = Directory(_backlights);
 
 				if (!await backlightDir.exists()) return false;
 
@@ -178,29 +285,25 @@ class DeviceControlService {
 			final value = raw < 1 ? 1 : raw;
 			final quotedPath = _backlightPath!.replaceAll("'", r"'\''");
 
-			final result = await Process.run(
-				'bash',
-				['-c', "echo $value | sudo tee '$quotedPath/brightness'"],
-			);
+			// As root, or directly: some systems allow that. The panel can stop sudo, but
+			// not what it runs as root, so each has its own limit. Without -n sudo could
+			// wait for a password.
+			final limit = _patience.inSeconds;
+			for (final sudo in ['timeout -s KILL ${limit + 1} sudo -n ', '']) {
+				final result = await _run('bash', [
+					'-c',
+					"echo $value | ${sudo}timeout -s KILL $limit tee '$quotedPath/brightness'",
+				]);
 
-			if (result.exitCode == 0) {
-				if (kDebugMode) {
-					debugPrint('$_tag Backlight set to $value ($percent%) at $_backlightPath');
+				if (result.exitCode == 0) {
+					if (kDebugMode) {
+						debugPrint('$_tag Backlight set to $value ($percent%) at $_backlightPath');
+					}
+					return true;
 				}
-				return true;
 			}
 
-			// Fallback: direct write (some systems allow it without sudo)
-			try {
-				await File('$_backlightPath/brightness').writeAsString('$value');
-
-				if (kDebugMode) {
-					debugPrint('$_tag Backlight set to $value (direct write)');
-				}
-				return true;
-			} catch (_) {
-				return false;
-			}
+			return false;
 		} catch (e) {
 			if (kDebugMode) {
 				debugPrint('$_tag Backlight brightness failed: $e');
@@ -216,7 +319,7 @@ class DeviceControlService {
 			if (display == null || display.isEmpty) return false;
 
 			// Get connected output name
-			final queryResult = await Process.run(
+			final queryResult = await _run(
 				'xrandr',
 				['--query'],
 				environment: {'DISPLAY': display},
@@ -232,7 +335,7 @@ class DeviceControlService {
 			final outputName = outputMatch.group(1)!;
 			final brightnessValue = (percent / 100.0).clamp(0.1, 1.0);
 
-			final result = await Process.run(
+			final result = await _run(
 				'xrandr',
 				['--output', outputName, '--brightness', brightnessValue.toStringAsFixed(2)],
 				environment: {'DISPLAY': display},
@@ -277,7 +380,7 @@ class DeviceControlService {
 	/// Run an amixer command and return true on success.
 	Future<bool> _linuxRunAmixer(List<String> args) async {
 		try {
-			final result = await Process.run('amixer', args);
+			final result = await _run('amixer', args);
 
 			if (result.exitCode == 0) {
 				if (kDebugMode) {
