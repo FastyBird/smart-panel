@@ -77,6 +77,9 @@ class LockControl {
       channel,
       command.property,
       command.value,
+      // Someone said yes to it: it goes also to a lock without a status whose
+      // switch is off already.
+      resend: true,
       // Where it says that it has unlocked.
       report: switch (_status) {
         final status? => (
@@ -91,13 +94,15 @@ class LockControl {
 
   /// Asks whether to unlock [device], and does so only on a yes. What the
   /// lock is by then decides: it may have been removed, gone offline or been
-  /// unlocked while the question was open.
+  /// unlocked while the question was open. The yes is for that lock alone, not
+  /// for another one the device has by then.
   static Future<void> confirmUnlock(
     BuildContext context,
     DeviceView device,
     DeviceStateControl control,
   ) async {
     final l = AppLocalizations.of(context)!;
+    final asked = LockControl.of(device)?.channel.id;
     final confirmed = await showAppConfirmDialog(
       context: context,
       title: l.lock_unlock_confirm_title(device.name),
@@ -108,7 +113,7 @@ class LockControl {
     final current = locator<DevicesService>().getDevice(device.id);
     final lock = LockControl.of(current);
     if (current == null || !current.isOnline) return;
-    if (lock == null || !lock.canUnlock) return;
+    if (lock == null || lock.channel.id != asked || !lock.canUnlock) return;
     lock._unlock(control);
   }
 }

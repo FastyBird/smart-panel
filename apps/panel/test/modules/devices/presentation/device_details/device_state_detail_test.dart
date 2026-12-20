@@ -517,6 +517,13 @@ void main() {
         lock('unlocked'),
         lock('locked', online: false),
         lock('locked', command: const []),
+        // Another lock in place of the one that was asked about.
+        device(Kind.lock, name: 'Front door', [
+          channel('other', Ch.lock, const [
+            P(Prop.valueOn, null, writable: true),
+            P(Prop.status, 'locked'),
+          ]),
+        ]),
       ]) {
         await pump(tester, lock('locked'));
         await tap(tester, key('unlock'));
@@ -605,6 +612,23 @@ void main() {
       expect(inHero('No data'), findsOneWidget);
     });
 
+    testWidgets('a lock without a status is sent what was confirmed, also when '
+        'its switch is off already', (tester) async {
+      for (final property in [Prop.valueOn, Prop.locked]) {
+        batches.clear();
+        await pump(
+          tester,
+          device(Kind.lock, name: 'Front door', [
+            channel('lock', Ch.lock, [P(property, false, writable: true)]),
+          ]),
+        );
+        await confirm(tester);
+        expect(batches, [
+          [('lock-${property.json}', false)],
+        ]);
+      }
+    });
+
     testWidgets('Unlock shows only where there is something to unlock', (
       tester,
     ) async {
@@ -644,6 +668,8 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         if (late) await tester.pump(const Duration(seconds: 11));
         await report(tester, lock('unlocked'));
+        // The closed page has seen it, and not only the next one.
+        if (!late) expect(controlState.hasActiveState, isFalse);
         await tester.pump(const Duration(seconds: 11));
         final again = lock('locked');
         await report(tester, again);
