@@ -845,8 +845,9 @@ class _CircularControlDialState extends State<CircularControlDial> {
   String _formatNumber(double value) {
     switch (widget.displayFormat) {
       case DialDisplayFormat.temperature:
-        return value == value.roundToDouble()
-            ? NumberUtils.formatInteger(value.toInt())
+        // Counting in steps leaves a hair on whole values.
+        return (value - value.roundToDouble()).abs() < 1e-6
+            ? NumberUtils.formatInteger(value.round())
             : NumberUtils.formatDecimal(value, decimalPlaces: 1);
       case DialDisplayFormat.percentage:
         return NumberUtils.formatInteger((value * 100).toInt());

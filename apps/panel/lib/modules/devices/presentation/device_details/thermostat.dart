@@ -1200,36 +1200,51 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
     // offers one the unit refuses. In Auto the arc spans both units.
     final scale = _scaleOf(first);
     final coolScale = two ? _scaleOf(_Branch.cool) : null;
-    final low = math.min(scale.min, coolScale?.min ?? scale.min);
-    final high = math.max(scale.last, coolScale?.last ?? scale.last);
-    final held = _setpoint(first).clamp(low, high).toDouble();
-    final heldCool = coolScale == null
-        ? null
-        : _setpoint(_Branch.cool).clamp(low, high).toDouble();
 
-    // In °F to the tenth shown, so 21.1 °C is 70 and not 69.98.
-    double shown(double celsius) => fahrenheit
-        ? (UnitConverter.convertTemperature(celsius, tempUnit) * 10).round() /
-              10
-        : celsius;
+    // In °F the dial counts in the unit's own steps too: 69.8, 70.7 and so
+    // on for half °C. A unit that takes any target has whole °F, shown to
+    // the tenth, so its 21.1 °C is 70 and not 69.98.
+    bool inWholeF(SetpointScale scale) => fahrenheit && scale.step == null;
 
-    // The edit in °C, as the unit takes it. A °F that is closest to the
-    // target it left moves a step its way, so no edit is lost.
-    double edited(SetpointScale scale, double value, double was) {
-      final celsius = scale.taken(
-        UnitConverter.temperatureToCelsius(value, tempUnit),
-      );
-      final step = scale.step;
-      if (step == null || value == shown(was) || (celsius - was).abs() > 1e-9) {
-        return celsius;
-      }
+    double shown(SetpointScale scale, double celsius) {
+      final value = UnitConverter.convertTemperature(celsius, tempUnit);
 
-      return scale.taken(value > shown(was) ? was + step : was - step);
+      return inWholeF(scale) ? (value * 10).round() / 10 : value;
     }
 
-    final minValue = shown(low);
-    final maxValue = shown(high);
-    final value = shown(held);
+    double stepOf(SetpointScale scale) => inWholeF(scale)
+        ? 1
+        : UnitConverter.convertTemperatureDifference(scale.offered, tempUnit);
+
+    double originOf(SetpointScale scale) => inWholeF(scale)
+        ? 0
+        : UnitConverter.convertTemperature(scale.origin, tempUnit);
+
+    // The edit in °C: as the unit takes it, a whole °F as it is.
+    double edited(SetpointScale scale, double value) {
+      final celsius = UnitConverter.temperatureToCelsius(value, tempUnit);
+
+      return inWholeF(scale)
+          ? celsius.clamp(scale.min, scale.max).toDouble()
+          : scale.taken(celsius);
+    }
+
+    final heatMin = shown(scale, scale.min);
+    final heatMax = shown(scale, scale.last);
+    final coolMin = coolScale == null ? null : shown(coolScale, coolScale.min);
+    final coolMax = coolScale == null ? null : shown(coolScale, coolScale.last);
+    final minValue = math.min(heatMin, coolMin ?? heatMin);
+    final maxValue = math.max(heatMax, coolMax ?? heatMax);
+    final value = shown(
+      scale,
+      _setpoint(first),
+    ).clamp(minValue, maxValue).toDouble();
+    final second = coolScale == null
+        ? null
+        : shown(
+            coolScale,
+            _setpoint(_Branch.cool),
+          ).clamp(value, maxValue).toDouble();
 
     // A new dial when the screen shows another unit, the thumbs change
     // branch or an edit was dropped: an edit still waiting is dropped, never
@@ -1245,7 +1260,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
       child: CircularControlDial(
         key: const ValueKey('thermostat-dial'),
         value: value,
-        secondValue: heldCool == null ? null : math.max(value, shown(heldCool)),
+        secondValue: second,
         currentValue: UnitConverter.convertTemperature(
           _currentTemperature,
           tempUnit,
@@ -1253,16 +1268,15 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
         minValue: minValue,
         // The dial needs an arc: a unit that takes one target rests on one.
         maxValue: maxValue > minValue ? maxValue : minValue + 1,
-        // Whole °F, or the steps the unit takes, counted from where its own
-        // do. Both ends of its range are reached, round or not.
-        step: fahrenheit ? 1 : scale.offered,
-        stepOrigin: fahrenheit ? 0 : scale.origin,
-        secondStep: fahrenheit ? 1 : coolScale?.offered,
-        secondStepOrigin: fahrenheit ? 0 : coolScale?.origin,
-        thumbMinValue: shown(scale.min),
-        thumbMaxValue: shown(scale.last),
-        secondMinValue: coolScale == null ? null : shown(coolScale.min),
-        secondMaxValue: coolScale == null ? null : shown(coolScale.last),
+        // Both ends of a range are reached, on a step of the dial or not.
+        step: stepOf(scale),
+        stepOrigin: originOf(scale),
+        secondStep: coolScale == null ? null : stepOf(coolScale),
+        secondStepOrigin: coolScale == null ? null : originOf(coolScale),
+        thumbMinValue: heatMin,
+        thumbMaxValue: heatMax,
+        secondMinValue: coolMin,
+        secondMaxValue: coolMax,
         size: size,
         accentType: _dialAccent,
         isActive: !off,
@@ -1272,13 +1286,10 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
         temperatureUnitSymbol: UnitConverter.temperatureSymbol(tempUnit),
         state: controlState,
         sizeClass: sizeClass,
-        onChanged: (v) => _onSetpointChanged(first, edited(scale, v, held)),
-        onSecondChanged: coolScale == null || heldCool == null
+        onChanged: (v) => _onSetpointChanged(first, edited(scale, v)),
+        onSecondChanged: coolScale == null
             ? null
-            : (v) => _onSetpointChanged(
-                _Branch.cool,
-                edited(coolScale, v, heldCool),
-              ),
+            : (v) => _onSetpointChanged(_Branch.cool, edited(coolScale, v)),
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
@@ -774,6 +776,10 @@ void main() {
     await settleCommands(tester);
   });
 
+  Finder numeral(String text) => find.byWidgetPredicate(
+    (w) => w is Text && w.textSpan?.toPlainText() == text,
+  );
+
   group('the dial keeps to the targets the unit takes', () {
     const fahrenheit = TemperatureUnit.fahrenheit;
 
@@ -829,7 +835,6 @@ void main() {
         MdiIcons.plus,
         30.0,
       ),
-      // 69 °F is 20.56 °C.
       (
         'half degrees in °F',
         (16.0, 30.0),
@@ -840,20 +845,18 @@ void main() {
         MdiIcons.minus,
         20.5,
       ),
-      // 70 °F is closest to the 21 °C it left.
       (
-        'half degrees in °F, past the one it left',
-        (16.0, 30.0),
+        'half degrees in °F from an uneven start',
+        (16.2, 30.2),
         0.5,
-        21.0,
+        21.2,
         fahrenheit,
-        69.8,
+        70.16,
         MdiIcons.plus,
-        21.5,
+        21.7,
       ),
-      // 71 °F is closest to the 22 °C it left.
       (
-        'whole degrees in °F, past the one it left',
+        'whole degrees in °F',
         (16.0, 30.0),
         1.0,
         22.0,
@@ -861,16 +864,6 @@ void main() {
         71.6,
         MdiIcons.minus,
         21.0,
-      ),
-      (
-        'any in °F',
-        (16.0, 30.0),
-        null,
-        21.1,
-        fahrenheit,
-        70.0,
-        MdiIcons.plus,
-        21.7,
       ),
     ]) {
       testWidgets(name, (tester) async {
@@ -885,10 +878,14 @@ void main() {
             heatStep: step,
           ),
         );
-        expect(dial(tester).value, shown);
+        expect(dial(tester).value, closeTo(shown, 1e-9));
+        // The steps count from zero °C, or from an uneven start.
         expect(
           dial(tester).stepOrigin,
-          unit == fahrenheit || step != 0.5 || range.$1 == 16 ? 0 : range.$1,
+          UnitConverter.convertTemperature(
+            range.$1 == 16.2 && step == 0.5 ? 16.2 : 0,
+            unit,
+          ),
         );
         await tester.tap(find.byIcon(icon));
         await tester.pump(const Duration(milliseconds: 600));
@@ -942,10 +939,10 @@ void main() {
       final shown = dial(tester);
       expect((shown.minValue, shown.maxValue), (50.0, 86.0));
       expect((shown.value, shown.secondValue), (68.0, 77.0));
-      expect((shown.step, shown.secondStep), (1.0, 1.0));
-      // 21.67 and 26.11 °C.
-      shown.onChanged!(71);
-      shown.onSecondChanged!(79);
+      expect((shown.step, shown.secondStep), (0.9, 1.8));
+      expect((shown.stepOrigin, shown.secondStepOrigin), (32.0, 32.0));
+      shown.onChanged!(70.7);
+      shown.onSecondChanged!(78.8);
       await tester.pump(const Duration(milliseconds: 400));
       expect(writes, [('heater-target', 21.5), ('cooler-target', 26.0)]);
       await settleCommands(tester);
@@ -957,9 +954,74 @@ void main() {
         tester,
         _device(cooler: false, heatTarget: 21, heatStep: 0.5),
       );
-      dial(tester).onChanged!(dial(tester).value);
+      // 21 °C is 69.8 °F, between two whole degrees.
+      final shown = dial(tester);
+      final angle =
+          DialGeometry.startAngle +
+          (shown.value - shown.minValue) /
+              (shown.maxValue - shown.minValue) *
+              DialGeometry.sweepAngle;
+      await tester.tapAt(
+        tester.getTopLeft(find.byType(CircularControlDial)) +
+            Offset(
+                  DialGeometry.centerX + DialGeometry.radius * math.cos(angle),
+                  DialGeometry.centerY + DialGeometry.radius * math.sin(angle),
+                ) *
+                shown.size,
+      );
+      await tester.pump();
+      expect(numeral('69.8°F'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 400));
       expect(writes, [('heater-target', 21.0)]);
+      await settleCommands(tester);
+    });
+
+    testWidgets('taps in °F go through every target the unit takes', (
+      tester,
+    ) async {
+      display.unit = fahrenheit;
+      await mount(
+        tester,
+        _device(cooler: false, heatTarget: 21, heatStep: 0.5),
+      );
+      for (final shown in ['70.7°F', '71.6°F', '72.5°F', '73.4°F']) {
+        await tester.tap(find.byIcon(MdiIcons.plus));
+        await tester.pump();
+        expect(numeral(shown), findsOneWidget);
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(writes, [('heater-target', 23.0)]);
+      await settleCommands(tester);
+    });
+
+    testWidgets('a unit that takes any target has whole °F', (tester) async {
+      display.unit = fahrenheit;
+      // 71.0006 °F, as 71 was sent and reported back.
+      await mount(
+        tester,
+        _device(cooler: false, heatTarget: 21.667, heatMin: 16.2),
+      );
+      expect(numeral('71°F'), findsOneWidget);
+      expect(dial(tester).minValue, 61.2);
+      for (final (icon, shown) in [
+        (MdiIcons.minus, '70°F'),
+        (MdiIcons.plus, '71°F'),
+        (MdiIcons.plus, '72°F'),
+      ]) {
+        await tester.tap(find.byIcon(icon));
+        await tester.pump();
+        expect(numeral(shown), findsOneWidget);
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(writes.single.$2, closeTo((72 - 32) * 5 / 9, 1e-9));
+
+      // Its lowest, 61.16 °F, is not left for 61 °F.
+      writes.clear();
+      dial(tester).onChanged!(61);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(writes, [('heater-target', 16.2)]);
       await settleCommands(tester);
     });
 
