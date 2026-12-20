@@ -480,6 +480,21 @@ void main() {
       expect(line(tester), 'Unlocked');
     });
 
+    testWidgets('a bolt that jams before the gateway answers ends the unlock', (
+      tester,
+    ) async {
+      answer = Completer();
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      await report(tester, lock('jammed'));
+      expect(inHero('Setting'), findsOneWidget);
+      answer!.complete(true);
+      await tester.pumpAndSettle();
+      expect(inHero('Setting'), findsNothing);
+      expect(line(tester), 'No data');
+      expect(controlState.hasActiveState, isFalse);
+    });
+
     testWidgets('a refused unlock says so and leaves the lock locked', (
       tester,
     ) async {
