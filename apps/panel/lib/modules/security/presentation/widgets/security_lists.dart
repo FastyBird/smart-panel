@@ -387,6 +387,7 @@ class SecurityListRow extends StatelessWidget {
 		required this.minHeight,
 		this.detail,
 		this.detailColor,
+		this.detailLines = 1,
 		this.time,
 		this.trailing,
 		this.onTap,
@@ -401,6 +402,9 @@ class SecurityListRow extends StatelessWidget {
 
 	/// The colour of [detail], when it is more than a remark.
 	final Color? detailColor;
+
+	/// How many lines [detail] may take before it is cut off.
+	final int detailLines;
 
 	/// A time before the icon (events).
 	final String? time;
@@ -476,7 +480,7 @@ class SecurityListRow extends StatelessWidget {
 													if (detail != null)
 														Text(
 															detail,
-															maxLines: 1,
+															maxLines: detailLines,
 															overflow: TextOverflow.ellipsis,
 															style: TextStyle(
 																fontSize: _s(SecurityMetrics.itemDetail),

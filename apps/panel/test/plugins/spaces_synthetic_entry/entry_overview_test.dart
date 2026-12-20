@@ -37,6 +37,8 @@ import 'package:fastybird_smart_panel/modules/security/services/security_overlay
 import 'package:fastybird_smart_panel/modules/security/types/security.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-synthetic-entry/presentation/system_pages/entry_overview.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
@@ -623,6 +625,48 @@ void main() {
         },
       );
     }
+
+    testWidgets('what became of the command is readable on narrow screens in '
+        'every language', (tester) async {
+      // The test font is far wider than the panel's, so it would never fit.
+      // It stays loaded: this test is the last of the group.
+      await tester.runAsync(() async {
+        final font = FontLoader('Roboto');
+        for (final weight in ['Regular', 'Medium', 'Bold']) {
+          font.addFont(rootBundle.load('assets/fonts/Roboto-$weight.ttf'));
+        }
+        await font.load();
+      });
+      await report(tester, [front]);
+      controlState.setPending('l1', 'l1', 'l1-${Prop.status.json}', 'unlocked');
+      for (final unconfirmed in [false, true]) {
+        if (unconfirmed) {
+          controlState.setSettling('l1', 'l1', 'l1-${Prop.status.json}');
+          await tester.pump(const Duration(seconds: 1));
+        }
+        for (final size in const [Size(208, 400), Size(400, 240)]) {
+          for (final language in ['en', 'cs', 'de', 'es', 'pl', 'sk']) {
+            for (final scale in [1.0, 1.5]) {
+              await mount(tester, size, language: language, textScale: scale);
+              final reason = '$size $language $scale $unconfirmed';
+              expect(tester.takeException(), isNull, reason: reason);
+              if (scale > 1) continue;
+              final l = lookupAppLocalizations(Locale(language));
+              final outcome = unconfirmed
+                  ? l.outcome_not_confirmed
+                  : l.outcome_setting;
+              final text = tester.renderObject<RenderParagraph>(
+                find.descendant(
+                  of: inRow('l1', '${l.security_point_locked} · $outcome'),
+                  matching: find.byType(RichText),
+                ),
+              );
+              expect(text.didExceedMaxLines, isFalse, reason: reason);
+            }
+          }
+        }
+      }
+    });
   });
 
   testWidgets('on Compact the house modes open from the header', (tester) async {

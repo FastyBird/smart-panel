@@ -642,6 +642,8 @@ class _EntryLockRowState extends State<_EntryLockRow>
       iconColor: theme.status(status.tone).text,
       label: device.name,
       detail: label,
+      // What became of the command is never cut off beside a long button.
+      detailLines: 3,
       detailColor: state == ControlState.unconfirmed
           ? theme.status(AppStatus.warning).text
           : null,
