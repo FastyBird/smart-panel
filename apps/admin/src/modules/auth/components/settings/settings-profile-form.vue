@@ -215,6 +215,8 @@ let unmounted = false;
 
 // A save can settle after the user has left the form; nothing is left to reset then
 const clearResultLater = (): void => {
+	window.clearTimeout(timer);
+
 	if (!unmounted) {
 		timer = window.setTimeout(clearResult, 2000);
 	}
@@ -238,6 +240,9 @@ watch(
 				if (!valid) {
 					return;
 				}
+
+				// The reset planned by an earlier save would end this one's progress
+				window.clearTimeout(timer);
 
 				emit('update:remoteFormResult', FormResult.WORKING);
 

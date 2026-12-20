@@ -258,6 +258,44 @@ describe('SettingsPasswordForm', (): void => {
 			expect(waitingResets()).toBe(0);
 		});
 
+		it('of an earlier save does not end the progress of the next one', async (): Promise<void> => {
+			(mockSessionStore.edit as Mock).mockResolvedValueOnce({}).mockReturnValueOnce(new Promise(() => {}));
+
+			await submit();
+
+			await wrapper.setProps({ remoteFormSubmit: false });
+			await submit();
+
+			vi.advanceTimersByTime(2000);
+
+			expect(wrapper.emitted('update:remoteFormResult')?.at(-1)).toEqual([FormResult.WORKING]);
+		});
+
+		it('is planned once when two saves overlap', async (): Promise<void> => {
+			const waitingResets = watchResets();
+
+			const settle: ((value: unknown) => void)[] = [];
+
+			(mockSessionStore.edit as Mock)
+				.mockReturnValueOnce(new Promise((resolve) => settle.push(resolve)))
+				.mockReturnValueOnce(new Promise((resolve) => settle.push(resolve)));
+
+			await submit();
+
+			await wrapper.setProps({ remoteFormSubmit: false });
+			await submit();
+
+			settle.forEach((resolve): void => resolve({}));
+			await flushPromises();
+
+			expect(mockFlash.success).toHaveBeenCalledTimes(2);
+			expect(waitingResets()).toBe(1);
+
+			wrapper.unmount();
+
+			expect(waitingResets()).toBe(0);
+		});
+
 		it('is not planned when the save settles after the form is gone', async (): Promise<void> => {
 			const waitingResets = watchResets();
 
