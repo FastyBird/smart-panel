@@ -1,7 +1,20 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+/// Runs a program of the system, as [Process.run] does.
+typedef ProcessRunner = Future<ProcessResult> Function(String executable, List<String> arguments);
+
+/// A change of the hardware waiting for its turn
+class _Command {
+	_Command(this.kind, this.run);
+
+	final String kind;
+	final Future<bool> Function() run;
+	final Completer<bool> result = Completer<bool>();
+}
 
 /// Service for controlling the physical device hardware:
 /// screen brightness, speaker volume, and microphone volume.
@@ -15,18 +28,74 @@ class DeviceControlService {
 	static const _channel = MethodChannel('com.fastybird.smartpanel/device_control');
 	static const _tag = '[DEVICE CONTROL]';
 
+	/// How long the next command waits for one that does not finish
+	static const _patience = Duration(seconds: 5);
+
+	DeviceControlService({
+		@visibleForTesting bool? isLinux,
+		@visibleForTesting ProcessRunner runProcess = Process.run,
+	})  : _isLinux = isLinux ?? Platform.isLinux,
+				_runProcess = runProcess;
+
+	final bool _isLinux;
+	final ProcessRunner _runProcess;
+
+	/// The commands waiting for the running one, for each part of the hardware
+	final Map<String, List<_Command>> _waiting = {};
+
 	// Cached backlight info for Linux
 	String? _backlightPath;
 	int? _maxBrightness;
 
+	/// Run the commands of one part of the hardware one after another.
+	///
+	/// On Linux each one is a program of its own. Started side by side, they can
+	/// finish in another order: an unmute before the volume to unmute at.
+	///
+	/// A command followed by another of its [kind] before its turn is skipped, so
+	/// the hardware keeps up with a slider that is being moved.
+	Future<bool> _inOrder(String part, String kind, Future<bool> Function() run) {
+		final command = _Command(kind, run);
+		final waiting = _waiting[part];
+
+		if (waiting == null) {
+			_waiting[part] = [command];
+			unawaited(_runWaiting(part));
+		} else {
+			if (waiting.isNotEmpty && waiting.last.kind == kind) {
+				waiting.removeLast().result.complete(command.result.future);
+			}
+
+			waiting.add(command);
+		}
+
+		return command.result.future;
+	}
+
+	Future<void> _runWaiting(String part) async {
+		final waiting = _waiting[part]!;
+
+		while (waiting.isNotEmpty) {
+			final command = waiting.removeAt(0);
+
+			command.result.complete(
+				await command.run().timeout(_patience, onTimeout: () => false),
+			);
+		}
+
+		_waiting.remove(part);
+	}
+
 	// ---- Brightness ----
 
 	/// Set screen brightness as a percentage (0-100).
-	Future<bool> setBrightness(int percent) async {
+	Future<bool> setBrightness(int percent) => _inOrder('screen', 'brightness', () => _applyBrightness(percent));
+
+	Future<bool> _applyBrightness(int percent) async {
 		final clamped = percent.clamp(0, 100);
 
 		try {
-			if (Platform.isLinux) {
+			if (_isLinux) {
 				return await _linuxSetBrightness(clamped);
 			} else if (Platform.isAndroid) {
 				return await _androidSetBrightness(clamped);
@@ -44,11 +113,13 @@ class DeviceControlService {
 	// ---- Speaker ----
 
 	/// Set speaker volume as a percentage (0-100).
-	Future<bool> setSpeakerVolume(int percent) async {
+	Future<bool> setSpeakerVolume(int percent) => _inOrder('speaker', 'volume', () => _applySpeakerVolume(percent));
+
+	Future<bool> _applySpeakerVolume(int percent) async {
 		final clamped = percent.clamp(0, 100);
 
 		try {
-			if (Platform.isLinux) {
+			if (_isLinux) {
 				return await _linuxSetSpeakerVolume(clamped);
 			} else if (Platform.isAndroid) {
 				return await _androidSetSpeakerVolume(clamped);
@@ -64,9 +135,11 @@ class DeviceControlService {
 	}
 
 	/// Mute or unmute the speaker.
-	Future<bool> setSpeakerMute(bool mute) async {
+	Future<bool> setSpeakerMute(bool mute) => _inOrder('speaker', 'mute', () => _applySpeakerMute(mute));
+
+	Future<bool> _applySpeakerMute(bool mute) async {
 		try {
-			if (Platform.isLinux) {
+			if (_isLinux) {
 				return await _linuxSetSpeakerMute(mute);
 			} else if (Platform.isAndroid) {
 				return await _androidSetSpeakerMute(mute);
@@ -84,11 +157,13 @@ class DeviceControlService {
 	// ---- Microphone ----
 
 	/// Set microphone volume as a percentage (0-100).
-	Future<bool> setMicrophoneVolume(int percent) async {
+	Future<bool> setMicrophoneVolume(int percent) => _inOrder('microphone', 'volume', () => _applyMicrophoneVolume(percent));
+
+	Future<bool> _applyMicrophoneVolume(int percent) async {
 		final clamped = percent.clamp(0, 100);
 
 		try {
-			if (Platform.isLinux) {
+			if (_isLinux) {
 				return await _linuxSetMicrophoneVolume(clamped);
 			} else if (Platform.isAndroid) {
 				return await _androidSetMicrophoneVolume(clamped);
@@ -104,9 +179,11 @@ class DeviceControlService {
 	}
 
 	/// Mute or unmute the microphone.
-	Future<bool> setMicrophoneMute(bool mute) async {
+	Future<bool> setMicrophoneMute(bool mute) => _inOrder('microphone', 'mute', () => _applyMicrophoneMute(mute));
+
+	Future<bool> _applyMicrophoneMute(bool mute) async {
 		try {
-			if (Platform.isLinux) {
+			if (_isLinux) {
 				return await _linuxSetMicrophoneMute(mute);
 			} else if (Platform.isAndroid) {
 				return await _androidSetMicrophoneMute(mute);
@@ -277,7 +354,7 @@ class DeviceControlService {
 	/// Run an amixer command and return true on success.
 	Future<bool> _linuxRunAmixer(List<String> args) async {
 		try {
-			final result = await Process.run('amixer', args);
+			final result = await _runProcess('amixer', args);
 
 			if (result.exitCode == 0) {
 				if (kDebugMode) {
