@@ -76,7 +76,6 @@ class LockControl {
   ControlState stateIn(DeviceStateControl control) =>
       control.stateOf(channel, _status ?? _command?.property);
 
-  /// Does nothing on a lock that says it is unlocked already.
   void _unlock(DeviceStateControl control) {
     final command = _command;
     if (command == null) return;
@@ -107,7 +106,8 @@ class LockControl {
 
     final current = locator<DevicesService>().getDevice(device.id);
     final lock = LockControl.of(current);
-    if (current == null || !current.isOnline || lock == null) return;
+    if (current == null || !current.isOnline) return;
+    if (lock == null || !lock.canUnlock) return;
     lock._unlock(control);
   }
 }

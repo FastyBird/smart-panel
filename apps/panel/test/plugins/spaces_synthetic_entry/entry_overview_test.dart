@@ -460,6 +460,22 @@ void main() {
       expect(unlock('l1'), findsOneWidget);
     });
 
+    testWidgets('sends nothing more to a lock that unlocked late, while it '
+        'asked again', (tester) async {
+      await report(tester, [front]);
+      await mount(tester, const Size(800, 480));
+      await confirm(tester, 'l1');
+      await tester.pump(const Duration(seconds: 11));
+      expect(inRow('l1', _l10n.outcome_not_confirmed), findsOneWidget);
+
+      await tester.tap(unlock('l1'));
+      await tester.pumpAndSettle();
+      await report(tester, [_lock('l1', 'Front door', locked: false)]);
+      await confirmOpen(tester);
+      expect(sent, [(l1, false)]);
+      expect(inRow('l1', _l10n.security_point_unlocked), findsOneWidget);
+    });
+
     testWidgets('done while the page was closed is not left unconfirmed', (
       tester,
     ) async {

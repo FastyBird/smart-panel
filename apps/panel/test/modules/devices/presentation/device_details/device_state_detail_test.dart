@@ -508,6 +508,22 @@ void main() {
       }
     });
 
+    testWidgets('a lock that unlocked late, while it asked again, is left '
+        'alone', (tester) async {
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      await tester.pump(const Duration(seconds: 11));
+      expect(line(tester), 'Not confirmed');
+
+      await tap(tester, key('unlock'));
+      await tester.pumpAndSettle();
+      await report(tester, lock('unlocked'));
+      await tester.tap(find.widgetWithText(AppDialogButton, 'Unlock'));
+      await tester.pumpAndSettle();
+      expect(sent, [(on, false)]);
+      expect(line(tester), 'Unlocked');
+    });
+
     testWidgets('an unlock is sent to the property that takes it', (
       tester,
     ) async {
