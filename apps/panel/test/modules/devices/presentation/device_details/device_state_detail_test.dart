@@ -1906,6 +1906,30 @@ void main() {
       await choose(0.6, '60', 60);
     });
 
+    testWidgets('a target not reported yet can still be set', (tester) async {
+      // One that is only reported has nothing to show.
+      await pump(
+        tester,
+        device(Kind.heatingUnit, [heater(target: null, writable: false)]),
+      );
+      expect(key('slider'), findsNothing);
+
+      await pump(tester, radiator(target: null));
+      expect(inHero('–'), findsOneWidget);
+      expect(inHero('Target'), findsNothing);
+      expect(slider(tester).value, 0);
+
+      slider(tester).onChanged!(0.6);
+      await tester.pump();
+      expect(inHero('20.0°'), findsOneWidget);
+      expect(inHero('Target'), findsOneWidget);
+      slider(tester).onChangeEnd!(0.6);
+      await tester.pump();
+      expect(sent, [('heater-${Prop.temperature.json}', 20.0)]);
+      expect(line(tester), 'Heating to 20.0°');
+      await tester.pump(_settled);
+    });
+
     testWidgets('off it has no slider, and its power button turns it on', (
       tester,
     ) async {

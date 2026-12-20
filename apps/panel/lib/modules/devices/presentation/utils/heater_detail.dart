@@ -128,13 +128,20 @@ class HeaterDetail {
                 onTap: () => control.set(channel, power, on),
               ),
         ],
-        slider: isOn && channel != null && target != null && shown != null
+        // A target not reported yet can still be set, from the lowest one.
+        slider:
+            isOn &&
+                channel != null &&
+                target != null &&
+                (shown != null || target.isWritable)
             ? DeviceStateSlider(
-                value: shown,
+                value: shown ?? min,
                 min: min,
                 max: max,
                 step: step,
                 label: l.thermostat_target_label,
+                caption: l.thermostat_target_label,
+                unit: degrees,
                 // What is sent, which in °F is seldom a whole degree.
                 format: (value) => text(
                   UnitConverter.convertTemperature(
