@@ -316,6 +316,54 @@ void main() {
       expect(backend.refreshes, 1);
     });
 
+    test('waits for an answer that takes longer than the timeout', () {
+      fakeAsync((async) {
+        connect(expiring);
+        backend.refreshGate = Completer<void>();
+
+        bool? paired;
+        repository.replaceRefusedToken().then((value) => paired = value);
+        async.elapse(const Duration(seconds: 50));
+        expect(paired, isNull);
+
+        backend.refreshGate!.complete();
+        async.elapse(const Duration(minutes: 2));
+        expect(paired, isTrue);
+        expect(stored, fresh);
+      });
+    });
+
+    test('gives up on a late refusal, not on a missing answer', () {
+      fakeAsync((async) {
+        connect(expiring);
+        backend.lostAnswers = 100;
+
+        bool? paired;
+        repository.replaceRefusedToken().then((value) => paired = value);
+        async.elapse(const Duration(minutes: 5));
+        expect(paired, isNull);
+
+        backend.refuseRefresh = true;
+        async.elapse(const Duration(minutes: 2));
+        expect(paired, isFalse);
+      });
+    });
+
+    test('stops when the display is reset', () {
+      fakeAsync((async) {
+        connect(expiring);
+        backend.lostAnswers = 100;
+
+        bool? paired;
+        repository.replaceRefusedToken().then((value) => paired = value);
+        async.elapse(const Duration(seconds: 1));
+        stored = null;
+        async.elapse(const Duration(minutes: 2));
+
+        expect(paired, isTrue);
+      });
+    });
+
     test('gives up when the refresh is refused', () async {
       connect(expiring);
       backend.refuseRefresh = true;

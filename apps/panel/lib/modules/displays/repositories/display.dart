@@ -34,8 +34,11 @@ enum FetchDisplayResult {
 enum TokenRefreshResult {
   /// Token refreshed successfully
   success,
-  /// Token refresh failed
+  /// Token refresh failed, or its answer did not arrive in time
   failed,
+
+  /// The backend does not replace this token
+  refused,
 }
 
 /// Callback type for persisting the refreshed token
@@ -54,6 +57,9 @@ class DisplayRepository extends ChangeNotifier {
   static const int _tokenRefreshAttempts = 3;
   static const Duration _tokenRefreshTimeout = Duration(seconds: 10);
   static const Duration _tokenRefreshRetryDelay = Duration(seconds: 5);
+
+  /// The pause between further attempts for a token that was refused
+  static const Duration _refusedTokenRetryDelay = Duration(minutes: 1);
 
   /// The least time between two refreshes ahead of the expiry. When the clock
   /// of the display is wrong, a new token can look like an expiring one too.
@@ -228,8 +234,9 @@ class DisplayRepository extends ChangeNotifier {
 
   /// Looks for a replacement after the backend refused the current token.
   ///
-  /// Returns false when the pairing is lost. A replacement that is refused as
-  /// well is not replaced again.
+  /// Returns false when the pairing is lost. Only an answer of the backend tells
+  /// that, so this goes on asking while there is none: a replacement may still
+  /// be on its way. A replacement that is refused as well is not replaced again.
   Future<bool> replaceRefusedToken() async {
     final refused = getCurrentToken();
 
@@ -237,14 +244,25 @@ class DisplayRepository extends ChangeNotifier {
       return false;
     }
 
-    await refreshToken();
+    for (var attempt = 1; getCurrentToken() == refused; attempt++) {
+      final result = await refreshToken();
 
-    final current = getCurrentToken();
-    if (current == refused) {
-      return false;
+      if (getCurrentToken() != refused) {
+        break;
+      }
+
+      if (result == TokenRefreshResult.refused) {
+        return false;
+      }
+
+      await Future<void>.delayed(
+        attempt < _tokenRefreshAttempts
+            ? _tokenRefreshRetryDelay
+            : _refusedTokenRetryDelay,
+      );
     }
 
-    _replacedRefusedToken = current;
+    _replacedRefusedToken = getCurrentToken();
 
     return true;
   }
@@ -331,7 +349,9 @@ class DisplayRepository extends ChangeNotifier {
         );
       }
 
-      return TokenRefreshResult.failed;
+      return const {401, 403, 404}.contains(e.response?.statusCode)
+          ? TokenRefreshResult.refused
+          : TokenRefreshResult.failed;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[DISPLAYS MODULE] Token refresh error: $e');
