@@ -1,4 +1,8 @@
-import { COMMAND_ORDER_RETENTION_MS, PropertyCommandOrderRegistry } from './property-command-order.registry';
+import {
+	COMMAND_ORDER_FLOOR_RETENTION_MS,
+	COMMAND_ORDER_RETENTION_MS,
+	PropertyCommandOrderRegistry,
+} from './property-command-order.registry';
 
 describe('PropertyCommandOrderRegistry', () => {
 	const session = '0b5ad3a4-6c3b-4a55-9d3c-5f1f0a6f2f11';
@@ -69,9 +73,15 @@ describe('PropertyCommandOrderRegistry', () => {
 			expect(registry.begin({ session: otherSession, sequence: 1 }).isSuperseded('on')).toBe(false);
 
 			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS * 2);
-			expect(jest.getTimerCount()).toBe(0);
 			expect(registry.begin({ session, sequence: 4 }).isSuperseded('brightness')).toBe(true);
 			expect(registry.begin({ session, sequence: 6 }).isSuperseded('brightness')).toBe(false);
+
+			// The floor is kept a day after it last rose, then nothing of the session is left.
+			jest.advanceTimersByTime(COMMAND_ORDER_FLOOR_RETENTION_MS - COMMAND_ORDER_RETENTION_MS * 2);
+			expect(registry.begin({ session, sequence: 4 }).isSuperseded('other')).toBe(true);
+			jest.advanceTimersByTime(COMMAND_ORDER_RETENTION_MS * 2);
+			expect(registry.begin({ session, sequence: 4 }).isSuperseded('other')).toBe(false);
+			expect(jest.getTimerCount()).toBe(0);
 		} finally {
 			jest.useRealTimers();
 		}

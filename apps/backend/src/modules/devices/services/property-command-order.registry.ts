@@ -7,6 +7,12 @@ export const SUPERSEDED_COMMAND_REASON = 'Superseded by a newer command';
  */
 export const COMMAND_ORDER_RETENTION_MS = 15 * 60_000;
 
+/**
+ * How long the floor of a session is kept after its last expiry. Only a client that holds a request back on
+ * purpose for a day could get past it, and it would only overwrite its own commands.
+ */
+export const COMMAND_ORDER_FLOOR_RETENTION_MS = 24 * 60 * 60_000;
+
 export interface PropertyCommandOrder {
 	readonly session: string;
 	readonly sequence: number;
@@ -41,13 +47,14 @@ interface AdmittedCommand {
  * rejected one never replaces a valid one. Commands in progress keep their own evidence.
  *
  * What is remembered per property is dropped by age only. Its sequence then becomes the floor of the session:
- * a command below it was sent even earlier, so it is too old for any property. The floors are kept until the
- * backend stops, one number per client start.
+ * a command below it was sent before a command that was admitted that long ago, so it is too old for any
+ * property. A floor is dropped a day after it last rose.
  */
 export class PropertyCommandOrderRegistry {
 	/** Oldest admission first. */
 	private readonly newest = new Map<string, AdmittedCommand>();
-	private readonly floors = new Map<string, number>();
+	/** Oldest change first. */
+	private readonly floors = new Map<string, AdmittedCommand>();
 	private readonly active = new Map<string, Set<ActiveCommand>>();
 	private timer?: NodeJS.Timeout;
 
@@ -56,7 +63,7 @@ export class PropertyCommandOrderRegistry {
 		const command: ActiveCommand = { sequence: order.sequence, superseded: new Set() };
 		const commands = this.active.get(session) ?? new Set();
 		// A command already in progress was in time, so only the floor at its arrival counts.
-		const floor = this.floors.get(session) ?? 0;
+		const floor = this.floors.get(session)?.sequence ?? 0;
 
 		commands.add(command);
 		this.active.set(session, commands);
@@ -96,16 +103,22 @@ export class PropertyCommandOrderRegistry {
 	}
 
 	private scheduleCleanup(): void {
-		if (this.timer || this.newest.size === 0) return;
+		if (this.timer || (this.newest.size === 0 && this.floors.size === 0)) return;
 
 		this.timer = setTimeout(() => {
 			this.timer = undefined;
-			const expired = Date.now() - COMMAND_ORDER_RETENTION_MS;
+			const now = Date.now();
 
+			for (const [session, { admittedAt }] of this.floors) {
+				if (admittedAt > now - COMMAND_ORDER_FLOOR_RETENTION_MS) break;
+				this.floors.delete(session);
+			}
 			for (const [id, { session, sequence, admittedAt }] of this.newest) {
-				if (admittedAt > expired) break;
+				if (admittedAt > now - COMMAND_ORDER_RETENTION_MS) break;
 				this.newest.delete(id);
-				this.floors.set(session, Math.max(sequence, this.floors.get(session) ?? 0));
+				const floor = Math.max(sequence, this.floors.get(session)?.sequence ?? 0);
+				this.floors.delete(session);
+				this.floors.set(session, { session, sequence: floor, admittedAt: now });
 			}
 			this.scheduleCleanup();
 		}, COMMAND_ORDER_RETENTION_MS);
