@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -39,8 +40,11 @@ import 'package:mocktail/mocktail.dart';
 class _MockDevicesService extends Mock implements DevicesService {}
 
 class _Display extends ChangeNotifier implements DisplayRepository {
+  TemperatureUnit unit = TemperatureUnit.celsius;
+
   @override
-  dynamic noSuchMethod(Invocation invocation) => null;
+  dynamic noSuchMethod(Invocation invocation) =>
+      invocation.memberName == #temperatureUnit ? unit : null;
 }
 
 class _Config implements ConfigModuleService {
@@ -59,6 +63,7 @@ TemperatureChannelPropertyView _temperature(
   double value, {
   double minimum = 10.0,
   double maximum = 30.0,
+  double? step,
 }) => TemperatureChannelPropertyView(
   id: id,
   type: 'temperature',
@@ -66,6 +71,7 @@ TemperatureChannelPropertyView _temperature(
   category: DevicesModulePropertyCategory.temperature,
   valueState: PropertyValueState(value: NumberValueType(value)),
   format: NumberListFormatType([minimum, maximum]),
+  step: step,
 );
 
 ThermostatDeviceView _device({
@@ -82,6 +88,8 @@ ThermostatDeviceView _device({
   double heatMax = 30.0,
   double coolMin = 10.0,
   double coolMax = 30.0,
+  double? heatStep,
+  double? coolStep,
   bool online = true,
   String heaterTargetId = 'heater-target',
 }) => ThermostatDeviceView(
@@ -146,6 +154,7 @@ ThermostatDeviceView _device({
             heatTarget,
             minimum: heatMin,
             maximum: heatMax,
+            step: heatStep,
           ),
           StatusChannelPropertyView(
             id: 'heater-status',
@@ -176,6 +185,7 @@ ThermostatDeviceView _device({
             coolTarget,
             minimum: coolMin,
             maximum: coolMax,
+            step: coolStep,
           ),
           StatusChannelPropertyView(
             id: 'cooler-status',
@@ -198,6 +208,7 @@ ThermostatDeviceView _device({
 
 void main() {
   late _MockDevicesService devices;
+  late _Display display;
   late ThermostatDeviceView current;
   final batches = <List<PropertyCommandItem>>[];
   final writes = <(String, Object?)>[];
@@ -244,7 +255,8 @@ void main() {
       DeviceControlStateService(),
     );
     locator.registerSingleton<EventBus>(EventBus());
-    locator.registerSingleton<DisplayRepository>(_Display());
+    display = _Display();
+    locator.registerSingleton<DisplayRepository>(display);
     locator.registerSingleton<ConfigModuleService>(_Config());
     locator.registerSingleton<VisualDensityService>(
       VisualDensityService(pixelRatio: 2),
@@ -760,6 +772,202 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(writes, [('heater-target', 20.2)]);
     await settleCommands(tester);
+  });
+
+  group('the dial keeps to the targets the unit takes', () {
+    const fahrenheit = TemperatureUnit.fahrenheit;
+
+    for (final (name, range, step, held, unit, shown, icon, sent) in [
+      (
+        'whole degrees',
+        (16.0, 30.0),
+        1.0,
+        21.0,
+        TemperatureUnit.celsius,
+        21.0,
+        MdiIcons.plus,
+        22.0,
+      ),
+      (
+        'half degrees from an uneven start',
+        (16.2, 30.2),
+        0.5,
+        21.2,
+        TemperatureUnit.celsius,
+        21.2,
+        MdiIcons.plus,
+        21.7,
+      ),
+      // Finer steps would take many taps.
+      (
+        'tenths, offered in half degrees',
+        (16.2, 30.2),
+        0.1,
+        21.3,
+        TemperatureUnit.celsius,
+        21.3,
+        MdiIcons.plus,
+        21.5,
+      ),
+      (
+        'an uneven lowest one',
+        (16.2, 30.2),
+        0.1,
+        16.5,
+        TemperatureUnit.celsius,
+        16.5,
+        MdiIcons.minus,
+        16.2,
+      ),
+      (
+        'the last step under an uneven highest one',
+        (16.0, 30.3),
+        0.5,
+        29.5,
+        TemperatureUnit.celsius,
+        29.5,
+        MdiIcons.plus,
+        30.0,
+      ),
+      // 69 °F is 20.56 °C.
+      (
+        'half degrees in °F',
+        (16.0, 30.0),
+        0.5,
+        21.0,
+        fahrenheit,
+        69.8,
+        MdiIcons.minus,
+        20.5,
+      ),
+      // 70 °F is closest to the 21 °C it left.
+      (
+        'half degrees in °F, past the one it left',
+        (16.0, 30.0),
+        0.5,
+        21.0,
+        fahrenheit,
+        69.8,
+        MdiIcons.plus,
+        21.5,
+      ),
+      // 71 °F is closest to the 22 °C it left.
+      (
+        'whole degrees in °F, past the one it left',
+        (16.0, 30.0),
+        1.0,
+        22.0,
+        fahrenheit,
+        71.6,
+        MdiIcons.minus,
+        21.0,
+      ),
+      (
+        'any in °F',
+        (16.0, 30.0),
+        null,
+        21.1,
+        fahrenheit,
+        70.0,
+        MdiIcons.plus,
+        21.7,
+      ),
+    ]) {
+      testWidgets(name, (tester) async {
+        display.unit = unit;
+        await mount(
+          tester,
+          _device(
+            cooler: false,
+            heatTarget: held,
+            heatMin: range.$1,
+            heatMax: range.$2,
+            heatStep: step,
+          ),
+        );
+        expect(dial(tester).value, shown);
+        await tester.tap(find.byIcon(icon));
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(writes, [('heater-target', sent)]);
+        await settleCommands(tester);
+      });
+    }
+
+    testWidgets('each Auto target has the steps of its own unit', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        _device(
+          coolerOn: true,
+          heatTarget: 20,
+          coolTarget: 24.2,
+          heatStep: 1,
+          coolMin: 16.2,
+          coolMax: 32.5,
+          coolStep: 0.5,
+        ),
+      );
+      final shown = dial(tester);
+      // The cooler's last step is 32.2.
+      expect((shown.minValue, shown.maxValue), (10.0, 32.2));
+      expect((shown.step, shown.stepOrigin), (1.0, 0.0));
+      expect((shown.secondStep, shown.secondStepOrigin), (0.5, 16.2));
+      expect((shown.secondMinValue, shown.secondMaxValue), (16.2, 32.2));
+
+      shown.onChanged!(21);
+      shown.onSecondChanged!(25.2);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(writes, [('heater-target', 21.0), ('cooler-target', 25.2)]);
+      await settleCommands(tester);
+    });
+
+    testWidgets('in Auto in °F both targets are sent as taken', (tester) async {
+      display.unit = fahrenheit;
+      await mount(
+        tester,
+        _device(
+          coolerOn: true,
+          heatTarget: 20,
+          coolTarget: 25,
+          heatStep: 0.5,
+          coolStep: 1,
+        ),
+      );
+      final shown = dial(tester);
+      expect((shown.minValue, shown.maxValue), (50.0, 86.0));
+      expect((shown.value, shown.secondValue), (68.0, 77.0));
+      expect((shown.step, shown.secondStep), (1.0, 1.0));
+      // 21.67 and 26.11 °C.
+      shown.onChanged!(71);
+      shown.onSecondChanged!(79);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(writes, [('heater-target', 21.5), ('cooler-target', 26.0)]);
+      await settleCommands(tester);
+    });
+
+    testWidgets('a unit that takes one target has a dial at rest', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        _device(
+          cooler: false,
+          heatTarget: 20,
+          heatMin: 20,
+          heatMax: 20.4,
+          heatStep: 1,
+        ),
+      );
+      expect(dial(tester).value, 20.0);
+      for (final icon in [MdiIcons.plus, MdiIcons.minus]) {
+        await tester.tap(find.byIcon(icon), warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      expect(writes, isEmpty);
+    });
   });
 
   testWidgets('crossed Auto targets are put right one step at a time', (
