@@ -42,9 +42,6 @@ class AirPurifierDeviceDetail extends StatelessWidget {
     this.config,
   });
 
-  /// Below this a filter is to be replaced soon, in percent.
-  static const num _lowFilter = 30;
-
   /// The concentration a gas needs attention above, for devices that do not
   /// judge it themselves: the EPA's hour limit for CO (ppm), the common
   /// indoor limit for CO₂ (ppm) and the WHO's limits for the rest (µg/m³).
@@ -98,7 +95,7 @@ class AirPurifierDeviceDetail extends StatelessWidget {
             : mode,
       ),
       warnings: [
-        if (_isSpent(filter)) l.device_filter_warning,
+        if (DeviceStateRows.isFilterSpent(filter)) l.device_filter_warning,
         ...DeviceStateRows.warnings(l, device),
       ],
       isActive: controls.isOn,
@@ -120,7 +117,7 @@ class AirPurifierDeviceDetail extends StatelessWidget {
         DeviceStateSection(
           title: l.thermostat_details,
           rows: [
-            ...?_filterRow(l, filter),
+            ...DeviceStateRows.filter(l, filter),
             ...DeviceStateRows.readings(
               l,
               device,
@@ -233,58 +230,5 @@ class AirPurifierDeviceDetail extends StatelessWidget {
     final level = numberValueOf(channel.propertyOf(_Property.concentration));
 
     return limit != null && level != null && level > limit;
-  }
-
-  // --------------------------------------------------------------------------
-  // FILTER
-  // --------------------------------------------------------------------------
-
-  static FilterStatusValue? _filterStatus(ChannelView? filter) =>
-      FilterStatusValue.fromValue(
-        textValueOf(filter?.propertyOf(_Property.status)) ?? '',
-      );
-
-  /// Whether the filter has to be replaced now.
-  static bool _isSpent(ChannelView? filter) =>
-      _filterStatus(filter) == FilterStatusValue.replaceNow ||
-      (boolValueOf(filter?.propertyOf(_Property.changeNeeded)) ?? false);
-
-  static List<DeviceStateRow>? _filterRow(
-    AppLocalizations l,
-    ChannelView? filter,
-  ) {
-    if (filter == null) return null;
-    final life = numberValueOf(filter.propertyOf(_Property.lifeRemaining));
-    final spent = _isSpent(filter);
-    final status = _filterStatus(filter);
-
-    return [
-      DeviceStateRow(
-        id: filter.id,
-        label: l.sensor_label_filter,
-        value: life != null
-            ? '${DeviceStateRows.number(life, 0)} %'
-            : spent
-            ? l.filter_status_replace_now
-            : switch (status) {
-                FilterStatusValue.replaceSoon => l.filter_status_replace_soon,
-                FilterStatusValue.good => l.filter_status_good,
-                _ =>
-                  boolValueOf(filter.propertyOf(_Property.changeNeeded)) == null
-                      ? DeviceStateRows.unknown
-                      : l.filter_status_good,
-              },
-        tone:
-            spent ||
-                status == FilterStatusValue.replaceSoon ||
-                life != null && life < _lowFilter
-            ? DeviceStateTone.warning
-            : life == null &&
-                  status == null &&
-                  boolValueOf(filter.propertyOf(_Property.changeNeeded)) == null
-            ? DeviceStateTone.dim
-            : DeviceStateTone.ok,
-      ),
-    ];
   }
 }

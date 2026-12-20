@@ -631,9 +631,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contact_sensor_closed => 'Closed';
 
   @override
-  String get leak_sensor_water => 'Water Leak';
-
-  @override
   String get leak_sensor_detected => 'Detected';
 
   @override
@@ -2269,15 +2266,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get device_natural_breeze => 'Natural Breeze';
 
   @override
-  String get device_auto_off_timer => 'Auto-Off Timer';
-
-  @override
-  String get device_filter_life => 'Filter Life';
-
-  @override
-  String get device_filter_status => 'Filter';
-
-  @override
   String get air_quality_healthy => 'Healthy';
 
   @override
@@ -2312,9 +2300,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get device_controls => 'Controls';
-
-  @override
-  String get device_settings => 'Settings';
 
   @override
   String duration_format_hours_minutes(int hours, int minutes) {
@@ -5881,4 +5866,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get device_filter_warning => 'Replace the filter';
+
+  @override
+  String get thermostat_fan_speed => 'Fan speed';
+
+  @override
+  String thermostat_fan_state(String speed) {
+    return 'fan $speed';
+  }
+
+  @override
+  String thermostat_rail_fan(String speed) {
+    return 'Fan speed: $speed';
+  }
+
+  @override
+  String get heating_unit_output => 'Output';
 }

@@ -1745,6 +1745,228 @@ void main() {
     });
   });
 
+  group('heating unit', () {
+    DeviceView radiator({
+      bool? on = true,
+      num? target = 23,
+      bool heating = true,
+      double? step,
+      (num, num) range = (5, 30),
+      P? output,
+    }) => device(Kind.heatingUnit, [
+      heater(
+        on: on,
+        target: target,
+        heating: heating,
+        step: step,
+        range: range,
+        output: output,
+      ),
+      channel('room', Ch.temperature, const [
+        P(Prop.temperature, 21.2, unit: '°C'),
+      ]),
+    ]);
+
+    AppSlider slider(WidgetTester tester) =>
+        tester.widget<AppSlider>(key('slider'));
+
+    P steps(String? value) => P(
+      Prop.position,
+      value,
+      writable: true,
+      format: StringListFormatType(['closed', 'half', 'open']),
+    );
+
+    testWidgets('it shows and sets the target in half degrees', (tester) async {
+      await pump(tester, radiator());
+      expect(line(tester), 'Heating to 23.0°');
+      expect(inHero('Now 21.2° · Heating'), findsOneWidget);
+      // 5 to 30 in halves.
+      expect(slider(tester).divisions, 50);
+
+      slider(tester).onChangeEnd!(37 / 50);
+      await tester.pump();
+      expect(sent, [('heater-${Prop.temperature.json}', 23.5)]);
+      expect(line(tester), 'Heating to 23.5°');
+      await tester.pump(_settled);
+
+      await report(tester, radiator(target: 23.5, heating: false));
+      expect(line(tester), 'On · 23.5°');
+    });
+
+    testWidgets('its target stays on the steps it takes', (tester) async {
+      // In °F the slider has whole degrees: 70 °F is 21.1 °C.
+      display.unit = TemperatureUnit.fahrenheit;
+      await pump(tester, radiator(step: 0.5));
+      expect(line(tester), 'Heating to 73.4°');
+      expect(slider(tester).divisions, 45);
+      // From 41 to 86 °F.
+      slider(tester).onChangeEnd!(29 / 45);
+      await tester.pump();
+      expect(sent, [('heater-${Prop.temperature.json}', 21.0)]);
+      await tester.pump(_settled);
+
+      // Whole degrees only, counted from the start of its range.
+      display.unit = TemperatureUnit.celsius;
+      sent.clear();
+      await pump(tester, radiator(step: 1));
+      expect(slider(tester).divisions, 25);
+      // Steps that halves are none of are kept.
+      await pump(tester, radiator(step: 0.2));
+      expect(slider(tester).divisions, 125);
+      // Finer ones are not: a finger would not hit them.
+      await pump(tester, radiator(step: 0.1));
+      expect(slider(tester).divisions, 50);
+    });
+
+    testWidgets('what the slider shows is what it sends', (tester) async {
+      final id = 'heater-${Prop.temperature.json}';
+
+      /// Drags to [share]: the hero shows [shown], and letting go sends
+      /// [celsius].
+      Future<void> choose(double share, String shown, double celsius) async {
+        sent.clear();
+        slider(tester).onChanged!(share);
+        await tester.pump();
+        expect(
+          tester
+              .widgetList<RichText>(
+                find.descendant(
+                  of: key('hero'),
+                  matching: find.byType(RichText),
+                ),
+              )
+              .map((text) => text.text.toPlainText()),
+          contains(startsWith(shown)),
+        );
+        slider(tester).onChangeEnd!(share);
+        await tester.pump();
+        expect(sent, [(id, celsius)]);
+        await tester.pump(_settled);
+      }
+
+      // 16.2, 16.7 … 30.2: no half degree is on its steps.
+      await pump(tester, radiator(step: 0.5, range: (16.2, 30.2)));
+      expect(slider(tester).divisions, 28);
+      await choose(1 / 28, '16.7', 16.7);
+      await choose(0, '16.2', 16.2);
+      await choose(1, '30.2', 30.2);
+
+      // Half degrees are on finer steps, so they stay round between the ends
+      // of the range.
+      await pump(tester, radiator(step: 0.1, range: (16.2, 30.2)));
+      expect(slider(tester).divisions, 29);
+      await choose(0, '16.2', 16.2);
+      await choose(1 / 29, '16.5', 16.5);
+      await choose(1, '30.2', 30.2);
+
+      // So do whole ones.
+      await pump(
+        tester,
+        device(Kind.waterHeater, [heater(step: 0.5, range: (16.5, 60.5))]),
+      );
+      expect(slider(tester).divisions, 45);
+      await choose(0, '16.5', 16.5);
+      await choose(1 / 45, '17', 17);
+      await choose(1, '60.5', 60.5);
+
+      // A range between two half degrees has its ends to choose from.
+      await pump(tester, radiator(target: 16.3, range: (16.2, 16.4)));
+      expect(slider(tester).divisions, 1);
+      await choose(0, '16.2', 16.2);
+      await choose(1, '16.4', 16.4);
+
+      // Its own steps start at the start of the range, though 9.3 / 0.3 is
+      // a little over a whole number.
+      await pump(tester, radiator(step: 0.3, range: (9.3, 18.3)));
+      expect(slider(tester).divisions, 30);
+      await choose(0, '9.3', 9.3);
+
+      // Nor is a little under one a step more.
+      await pump(tester, radiator(step: 0.2, range: (2.4, 8.4)));
+      expect(slider(tester).divisions, 30);
+      await choose(1 / 30, '2.6', 2.6);
+
+      // 70 °F is sent as 21.0 °C, which is 69.8 °F.
+      display.unit = TemperatureUnit.fahrenheit;
+      await pump(tester, radiator(step: 0.5));
+      await choose(29 / 45, '69.8', 21);
+      // From 61.16 °F.
+      await pump(tester, radiator(step: 0.5, range: (16.2, 30.2)));
+      await choose(0, '61.2', 16.2);
+      await choose(1, '86.4', 30.2);
+      // The next one is 62 °F, not a degree on from there.
+      await pump(tester, radiator(step: 0.1, range: (16.2, 30.2)));
+      await choose(1 / 26, '62.1', 16.7);
+      display.unit = TemperatureUnit.celsius;
+
+      // Whole degrees are not on steps of 5 either.
+      await pump(tester, device(Kind.waterHeater, [heater(step: 5)]));
+      expect(slider(tester).divisions, 10);
+      await choose(0.6, '60', 60);
+    });
+
+    testWidgets('a target not reported yet can still be set', (tester) async {
+      // One that is only reported has nothing to show.
+      await pump(
+        tester,
+        device(Kind.heatingUnit, [heater(target: null, writable: false)]),
+      );
+      expect(key('slider'), findsNothing);
+
+      await pump(tester, radiator(target: null));
+      expect(inHero('–'), findsOneWidget);
+      expect(inHero('Target'), findsNothing);
+      expect(slider(tester).value, 0);
+
+      slider(tester).onChanged!(0.6);
+      await tester.pump();
+      expect(inHero('20.0°'), findsOneWidget);
+      expect(inHero('Target'), findsOneWidget);
+      slider(tester).onChangeEnd!(0.6);
+      await tester.pump();
+      expect(sent, [('heater-${Prop.temperature.json}', 20.0)]);
+      expect(line(tester), 'Heating to 20.0°');
+      await tester.pump(_settled);
+    });
+
+    testWidgets('off it has no slider, and its power button turns it on', (
+      tester,
+    ) async {
+      await pump(tester, radiator(on: false, output: steps('closed')));
+      expect(inHero('Off'), findsOneWidget);
+      expect(key('slider'), findsNothing);
+      // There is nothing to let through.
+      await tap(tester, key('row-heater-${Prop.position.json}'));
+      expect(find.byType(AppDialog), findsNothing);
+      await tap(tester, key('power'));
+      expect(sent, [('heater-${Prop.valueOn.json}', true)]);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('its output is chosen in percent', (tester) async {
+      await pump(tester, radiator(output: steps('half')));
+      final row = 'heater-${Prop.position.json}';
+      expect(valueOf(tester, row), '50 %');
+      await tap(tester, key('row-$row'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('100 %'));
+      await tester.pumpAndSettle();
+      expect(sent, [(row, 'open')]);
+      await tester.pump(_settled);
+    });
+
+    testWidgets('the window beside it needs attention while it is open', (
+      tester,
+    ) async {
+      await pump(tester, samples()[Kind.heatingUnit]!);
+      expect(find.text('Window'), findsOneWidget);
+      expect(find.text('Room temperature'), findsOneWidget);
+      expect(tester.widget<AppListRow>(key('row-window')).warning, isTrue);
+      expect(tester.widget<AppListRow>(key('row-room')).warning, isFalse);
+    });
+  });
+
   group('humidifier and dehumidifier', () {
     testWidgets('it shows and sets the target, and what the room is at', (
       tester,

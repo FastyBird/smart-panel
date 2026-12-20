@@ -768,10 +768,6 @@
   "@contact_sensor_closed": {
     "description": "Contact sensor state when window/door is closed"
   },
-  "leak_sensor_water": "Water Leak",
-  "@leak_sensor_water": {
-    "description": "Label for water leak sensor"
-  },
   "leak_sensor_detected": "Detected",
   "@leak_sensor_detected": {
     "description": "Leak sensor state when water is detected"
@@ -2856,18 +2852,6 @@
   "@device_natural_breeze": {
     "description": "Natural breeze mode label"
   },
-  "device_auto_off_timer": "Auto-Off Timer",
-  "@device_auto_off_timer": {
-    "description": "Auto-off timer sheet title"
-  },
-  "device_filter_life": "Filter Life",
-  "@device_filter_life": {
-    "description": "Filter life remaining label"
-  },
-  "device_filter_status": "Filter",
-  "@device_filter_status": {
-    "description": "Filter status label"
-  },
   "air_quality_healthy": "Healthy",
   "@air_quality_healthy": {
     "description": "Air quality status when healthy"
@@ -2915,10 +2899,6 @@
   "device_controls": "Controls",
   "@device_controls": {
     "description": "Controls section label"
-  },
-  "device_settings": "Settings",
-  "@device_settings": {
-    "description": "Settings section label for device configuration options"
   },
   "duration_format_hours_minutes": "{hours}h {minutes}m",
   "@duration_format_hours_minutes": {
@@ -6909,5 +6889,31 @@
   "device_filter_warning": "Replace the filter",
   "@device_filter_warning": {
     "description": "Air purifier details: the warning under the device's name"
+  },
+  "thermostat_fan_speed": "Fan speed",
+  "@thermostat_fan_speed": {
+    "description": "Thermostat screen of an air conditioner: name of the fan speed row"
+  },
+  "thermostat_fan_state": "fan {speed}",
+  "@thermostat_fan_state": {
+    "description": "Follows \"Cooling to 24.0°\" on the status line of an air conditioner; the speed is in lower case (\"auto\", \"low\", \"40 %\")",
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "thermostat_rail_fan": "Fan speed: {speed}",
+  "@thermostat_rail_fan": {
+    "description": "Thermostat square rail: screen reader label of the fan button",
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "heating_unit_output": "Output",
+  "@heating_unit_output": {
+    "description": "How far a heating unit is opened or how hard it heats, in percent"
   }
 }

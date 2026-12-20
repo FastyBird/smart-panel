@@ -167,7 +167,6 @@
   "contact_sensor_window": "Fenster",
   "contact_sensor_open": "Offen",
   "contact_sensor_closed": "Geschlossen",
-  "leak_sensor_water": "Wasserleck",
   "leak_sensor_detected": "Erkannt",
   "leak_sensor_dry": "Trocken",
   "thermostat_lock_locked": "Gesperrt",
@@ -666,9 +665,6 @@
   "device_oscillation": "Oszillation",
   "device_direction": "Richtung",
   "device_natural_breeze": "Natürliche Brise",
-  "device_auto_off_timer": "Automatische Abschaltung",
-  "device_filter_life": "Filterlebensdauer",
-  "device_filter_status": "Filter",
   "air_quality_healthy": "Gesund",
   "air_quality_unhealthy": "Ungesund",
   "gas_detected": "Erkannt",
@@ -681,7 +677,6 @@
   "device_temperature": "Temp",
   "device_sensors": "Sensoren",
   "device_controls": "Steuerung",
-  "device_settings": "Einstellungen",
   "duration_format_hours_minutes": "{hours}h {minutes}m",
   "duration_format_hours": "{hours}h",
   "duration_format_minutes": "{minutes}m",
@@ -1732,5 +1727,9 @@
   "device_water_tank_full": "Voll",
   "device_water_tank_empty_warning": "Wassertank leer",
   "device_water_tank_full_warning": "Wassertank voll",
-  "device_filter_warning": "Filter wechseln"
+  "device_filter_warning": "Filter wechseln",
+  "thermostat_fan_speed": "Ventilatorstufe",
+  "thermostat_fan_state": "Ventilator: {speed}",
+  "thermostat_rail_fan": "Ventilatorstufe: {speed}",
+  "heating_unit_output": "Leistung"
 }

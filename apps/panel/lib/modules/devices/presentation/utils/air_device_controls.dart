@@ -172,7 +172,8 @@ class AirDeviceControls {
         null => null,
       };
 
-  static IconData _speedIcon(String level) => switch (level) {
+  /// The icon of a speed [level].
+  static IconData speedIcon(String level) => switch (level) {
     'low' => MdiIcons.fanSpeed1,
     'medium' => MdiIcons.fanSpeed2,
     'high' => MdiIcons.fanSpeed3,
@@ -200,7 +201,7 @@ class AirDeviceControls {
           DeviceStateButton(
             id: 'speed-$id',
             label: label,
-            icon: _speedIcon(id),
+            icon: speedIcon(id),
             selected: id == current,
             onTap: speed.isWritable
                 ? () => control.set(channel, speed, id)
@@ -243,6 +244,96 @@ class AirDeviceControls {
     );
   }
 
+  /// The mode that leaves the speed to a fan whose speed has no name for it.
+  /// It counts only with the manual one, which a speed set by hand needs.
+  ChannelPropertyView? get _autoMode {
+    final mode = channel?.propertyOf(DevicesModulePropertyCategory.mode);
+    if (mode == null || !mode.isWritable || _speed == null) return null;
+    bool offers(ChannelPropertyView? property, String name) =>
+        _namesOf(property, (name) => name).any((value) => value.id == name);
+
+    return offers(mode, FanModeValue.auto.value) &&
+            offers(mode, FanModeValue.manual.value) &&
+            !offers(_speed, FanSpeedLevelValue.auto.value)
+        ? mode
+        : null;
+  }
+
+  bool get _isAuto => switch (_autoMode) {
+    final mode? => control.text(channel!, mode) == FanModeValue.auto.value,
+    null => false,
+  };
+
+  /// What the fan of a unit runs at: "Auto", "Low", "40 %", else its mode.
+  String? get fanText => _isAuto
+      ? FanUtils.getModeLabel(l, FanModeValue.auto)
+      : speedText ?? fanMode;
+
+  /// The speed of a unit's fan as one row: Auto and its names, or a slider.
+  /// Null for a fan without a speed. Without [canSet] it only tells it.
+  DeviceStateRow? fanSpeed(String label, {required bool canSet}) {
+    final channel = this.channel;
+    final speed = _speed;
+    if (channel == null || speed == null) return null;
+    final auto = _autoMode;
+    final names = _namesOf(speed, _speedLevel);
+    // Off is the unit's. Auto comes first, in front of the levels.
+    final levels = [
+      for (final level in names)
+        if (level.id == FanSpeedLevelValue.auto.value) level,
+      for (final level in names)
+        if (level.id != FanSpeedLevelValue.auto.value &&
+            level.id != FanSpeedLevelValue.off.value)
+          level,
+    ];
+    final name = control.text(channel, speed);
+    final number = control.number(channel, speed);
+    final text = fanText;
+
+    // Both go each time, so that a pick never waits for the one before it on
+    // another way to the gateway.
+    void send(Object? value, FanModeValue mode) => control.setAll([
+      if (value != null) (channel: channel, property: speed, value: value),
+      if (auto != null) (channel: channel, property: auto, value: mode.value),
+    ]);
+
+    return DeviceStateRow(
+      id: speed.id,
+      label: label,
+      value: text ?? DeviceStateRows.unknown,
+      tone: text == null ? DeviceStateTone.dim : DeviceStateTone.plain,
+      state: worstControlState([
+        control.stateOf(channel, speed),
+        if (auto != null) control.stateOf(channel, auto),
+      ]),
+      choice: levels.isNotEmpty
+          ? DeviceStateChoice(
+              options: [
+                if (auto != null)
+                  (
+                    id: FanModeValue.auto.value,
+                    label: FanUtils.getModeLabel(l, FanModeValue.auto),
+                  ),
+                ...levels,
+              ],
+              selected: _isAuto ? FanModeValue.auto.value : name,
+              onChosen: !canSet || !speed.isWritable
+                  ? null
+                  : (id) => auto != null && id == FanModeValue.auto.value
+                        ? send(name ?? number, FanModeValue.auto)
+                        : send(id, FanModeValue.manual),
+            )
+          : null,
+      slider: slider(
+        channel,
+        speed,
+        label,
+        canSet: canSet,
+        onSet: (value) => send(value, FanModeValue.manual),
+      ),
+    );
+  }
+
   // --------------------------------------------------------------------------
   // VALUES
   // --------------------------------------------------------------------------
@@ -273,11 +364,13 @@ class AirDeviceControls {
 
   /// The slider that sets the number [property], or without [canSet] only
   /// shows it; null for a property without one, or one that takes names.
+  /// [onSet] sends the number in its own way.
   DeviceStateSlider? slider(
     ChannelView channel,
     ChannelPropertyView? property,
     String label, {
     bool canSet = true,
+    ValueChanged<num>? onSet,
   }) {
     if (property == null || property.format is StringListFormatType) {
       return null;
@@ -298,7 +391,9 @@ class AirDeviceControls {
       unit: _unitOf(property),
       format: (value) => DeviceStateRows.number(value, 1),
       onChanged: canSet && property.isWritable
-          ? (value) => control.set(channel, property, _whole(value))
+          ? (value) => onSet == null
+                ? control.set(channel, property, _whole(value))
+                : onSet(_whole(value))
           : null,
     );
   }
@@ -496,21 +591,28 @@ class AirDeviceControls {
   ];
 
   /// Everything the [fan] beside the device's own channel does. Its timer
-  /// and lock name the fan where the device has its own as well.
-  List<DeviceStateRow> fanOptions(ChannelView fan) => [
-    ...value(
-      fan,
-      DevicesModulePropertyCategory.speed,
-      l.device_fan_speed,
-      _speedLevel,
-      canSet: isOn,
-    ),
+  /// and lock name the fan where the device has its own as well. [canSet]
+  /// tells whether its speed and mode can be set now: while it is on, unless
+  /// told otherwise. The speed is left out with [withSpeed] off.
+  List<DeviceStateRow> fanOptions(
+    ChannelView fan, {
+    bool? canSet,
+    bool withSpeed = true,
+  }) => [
+    if (withSpeed)
+      ...value(
+        fan,
+        DevicesModulePropertyCategory.speed,
+        l.device_fan_speed,
+        _speedLevel,
+        canSet: canSet ?? isOn,
+      ),
     ...value(
       fan,
       DevicesModulePropertyCategory.mode,
       l.device_fan_mode,
       _fanMode,
-      canSet: isOn,
+      canSet: canSet ?? isOn,
     ),
     ...fanMotion(fan),
     ...timer(

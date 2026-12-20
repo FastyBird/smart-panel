@@ -147,6 +147,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
+    expect(find.byType(HeaderBackButton), findsOneWidget);
     await expectDetail(tester, 'Mode', 'Heat');
     await expectDetail(tester, 'Controller', 'Paused');
     await closeDetails(tester);

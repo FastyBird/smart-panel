@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
+import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/device_state_detail_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/widgets/thermostat/thermostat_layout.dart';
 import 'package:fastybird_smart_panel/modules/system/models/system.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
@@ -45,7 +49,8 @@ String thermostatClock(
 
 /// The modes row (spec §6): the thermostat's modes as a segmented control in
 /// the Climate colour, a control row high. Labels drop when a segment is
-/// narrower than 64 px.
+/// narrower than 64 px. An air conditioner's fan speeds take the same row
+/// under their own [label].
 class ThermostatModeRow<T> extends StatelessWidget {
   const ThermostatModeRow({
     super.key,
@@ -53,6 +58,7 @@ class ThermostatModeRow<T> extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     required this.sizeClass,
+    this.label,
     this.state = ControlState.idle,
   });
 
@@ -61,6 +67,9 @@ class ThermostatModeRow<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final ScreenSizeClass sizeClass;
   final ControlState state;
+
+  /// What the row sets, for screen readers; the mode when null.
+  final String? label;
 
   /// A segment narrower than this shows its icon alone.
   static const double labelMinWidth = 64;
@@ -71,7 +80,7 @@ class ThermostatModeRow<T> extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: localizations.thermostat_mode_label,
+      label: label ?? localizations.thermostat_mode_label,
       child: ModeSelector<T>(
         modes: modes,
         selectedValue: selected,
@@ -80,6 +89,111 @@ class ThermostatModeRow<T> extends StatelessWidget {
         minButtonWidth: _s(labelMinWidth),
         segmentMinHeight: ThermostatMetrics.rowFor(sizeClass),
         state: state,
+      ),
+    );
+  }
+}
+
+/// A number as a control row: what it sets as an [icon], its slider and its
+/// value, such as the fan of an air conditioner in percent. It sends the
+/// value once the finger is lifted.
+class ThermostatSliderRow extends StatefulWidget {
+  const ThermostatSliderRow({
+    super.key,
+    required this.icon,
+    required this.row,
+    required this.sizeClass,
+  });
+
+  final IconData icon;
+
+  /// The value and the slider that sets it.
+  final DeviceStateRow row;
+  final ScreenSizeClass sizeClass;
+
+  @override
+  State<ThermostatSliderRow> createState() => _ThermostatSliderRowState();
+}
+
+class _ThermostatSliderRowState extends State<ThermostatSliderRow> {
+  /// The slider's place while the finger is on it, from 0 to 1.
+  double? _drag;
+
+  @override
+  void didUpdateWidget(covariant ThermostatSliderRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A slider that stops taking input drops its gesture without an end.
+    if (widget.row.slider?.onChanged == null) _drag = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final neutrals = Theme.of(context).neutrals;
+    final row = widget.row;
+    final slider = row.slider;
+    if (slider == null) return const SizedBox.shrink();
+    final onChanged = slider.onChanged;
+    final drag = _drag;
+    String textAt(double share) =>
+        '${slider.format(slider.valueAt(share))}${slider.unit ?? ''}';
+
+    return Container(
+      constraints: BoxConstraints(
+        minHeight: _s(ThermostatMetrics.rowFor(widget.sizeClass)),
+      ),
+      padding: EdgeInsets.symmetric(horizontal: _s(8)),
+      decoration: BoxDecoration(
+        color: neutrals.surfaceCard,
+        border: Border.all(color: neutrals.borderLight, width: _s(1)),
+        borderRadius: BorderRadius.circular(AppBorderRadius.base),
+      ),
+      child: Row(
+        spacing: _s(6),
+        children: [
+          Icon(
+            widget.icon,
+            size: _s(ThermostatMetrics.railIcon),
+            color: onChanged == null
+                ? neutrals.textDisabled
+                : neutrals.textSecondary,
+          ),
+          Expanded(
+            child: AppSlider(
+              value: drag ?? slider.share,
+              color: ThemeColors.climate,
+              divisions: slider.divisions,
+              state: row.state,
+              semanticLabel: slider.label,
+              semanticFormatter: textAt,
+              onChanged: onChanged == null
+                  ? null
+                  : (share) => setState(() => _drag = share),
+              onChangeEnd: onChanged == null
+                  ? null
+                  : (share) {
+                      setState(() => _drag = null);
+                      onChanged(slider.valueAt(share));
+                    },
+            ),
+          ),
+          SizedBox(
+            width: _s(ThermostatMetrics.sliderValue),
+            child: Text(
+              drag == null ? row.value : textAt(drag),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: _s(ThermostatMetrics.labelFor(widget.sizeClass)),
+                fontWeight: FontWeight.w500,
+                color: onChanged == null
+                    ? neutrals.textDisabled
+                    : neutrals.textPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -620,39 +734,45 @@ class _DetailRowView extends StatelessWidget {
           bottom: BorderSide(color: neutrals.borderLight, width: _s(1)),
         ),
       ),
-      child: Row(
-        spacing: _s(8),
-        children: [
-          SizedBox(
-            width: _s(ThermostatMetrics.detailLabelFor(sizeClass)),
-            child: Text(
-              row.label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: fontSize, color: neutrals.textSecondary),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              row.value,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: fontSize,
-                fontWeight: FontWeight.w500,
-                color: row.warning
-                    ? theme.status(AppStatus.warning).text
-                    : neutrals.textPrimary,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          spacing: _s(8),
+          children: [
+            SizedBox(
+              // A narrow panel beside a dial leaves the value its half.
+              width: math.min(
+                _s(ThermostatMetrics.detailLabelFor(sizeClass)),
+                constraints.maxWidth / 2,
+              ),
+              child: Text(
+                row.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: fontSize, color: neutrals.textSecondary),
               ),
             ),
-          ),
-          if (onTap != null)
-            Icon(
-              MdiIcons.chevronRight,
-              size: _s(ThermostatMetrics.statusIcon + 4),
-              color: neutrals.textSecondary,
+            Expanded(
+              child: Text(
+                row.value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w500,
+                  color: row.warning
+                      ? theme.status(AppStatus.warning).text
+                      : neutrals.textPrimary,
+                ),
+              ),
             ),
-        ],
+            if (onTap != null)
+              Icon(
+                MdiIcons.chevronRight,
+                size: _s(ThermostatMetrics.statusIcon + 4),
+                color: neutrals.textSecondary,
+              ),
+          ],
+        ),
       ),
     );
 

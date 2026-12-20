@@ -1108,12 +1108,6 @@ abstract class AppLocalizations {
   /// **'Closed'**
   String get contact_sensor_closed;
 
-  /// Label for water leak sensor
-  ///
-  /// In en, this message translates to:
-  /// **'Water Leak'**
-  String get leak_sensor_water;
-
   /// Leak sensor state when water is detected
   ///
   /// In en, this message translates to:
@@ -4102,24 +4096,6 @@ abstract class AppLocalizations {
   /// **'Natural Breeze'**
   String get device_natural_breeze;
 
-  /// Auto-off timer sheet title
-  ///
-  /// In en, this message translates to:
-  /// **'Auto-Off Timer'**
-  String get device_auto_off_timer;
-
-  /// Filter life remaining label
-  ///
-  /// In en, this message translates to:
-  /// **'Filter Life'**
-  String get device_filter_life;
-
-  /// Filter status label
-  ///
-  /// In en, this message translates to:
-  /// **'Filter'**
-  String get device_filter_status;
-
   /// Air quality status when healthy
   ///
   /// In en, this message translates to:
@@ -4191,12 +4167,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Controls'**
   String get device_controls;
-
-  /// Settings section label for device configuration options
-  ///
-  /// In en, this message translates to:
-  /// **'Settings'**
-  String get device_settings;
 
   /// Duration format with hours and minutes
   ///
@@ -10377,6 +10347,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Replace the filter'**
   String get device_filter_warning;
+
+  /// Thermostat screen of an air conditioner: name of the fan speed row
+  ///
+  /// In en, this message translates to:
+  /// **'Fan speed'**
+  String get thermostat_fan_speed;
+
+  /// Follows "Cooling to 24.0°" on the status line of an air conditioner; the speed is in lower case ("auto", "low", "40 %")
+  ///
+  /// In en, this message translates to:
+  /// **'fan {speed}'**
+  String thermostat_fan_state(String speed);
+
+  /// Thermostat square rail: screen reader label of the fan button
+  ///
+  /// In en, this message translates to:
+  /// **'Fan speed: {speed}'**
+  String thermostat_rail_fan(String speed);
+
+  /// How far a heating unit is opened or how hard it heats, in percent
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get heating_unit_output;
 }
 
 class _AppLocalizationsDelegate

@@ -31,6 +31,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/devices/door.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/doorbell.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/fan.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/generic.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/devices/heating_unit.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/input_controller.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/lock.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/outlet.dart';
@@ -101,6 +102,7 @@ class P {
             dataType: type,
             unit: unit,
             format: format,
+            step: step,
             valueState: state,
           )
         : ChannelPropertyView(
@@ -395,6 +397,14 @@ DeviceView device(
     channels: channels,
     isOnline: online,
   ),
+  Kind.heatingUnit => HeatingUnitDeviceView(
+    id: deviceId,
+    type: 'test',
+    category: kind,
+    name: name,
+    channels: channels,
+    isOnline: online,
+  ),
   Kind.waterHeater => WaterHeaterDeviceView(
     id: deviceId,
     type: 'test',
@@ -527,6 +537,29 @@ Map<Kind, DeviceView> samples() => {
     ]),
     energy(),
   ]),
+  Kind.heatingUnit: device(Kind.heatingUnit, name: 'Bedroom radiator', [
+    heater(
+      target: 23,
+      range: (5, 30),
+      output: P(
+        Prop.position,
+        'half',
+        writable: true,
+        format: StringListFormatType(const [
+          'closed',
+          'quarter',
+          'half',
+          'three_quarter',
+          'open',
+        ]),
+      ),
+    ),
+    channel('room', Ch.temperature, const [
+      P(Prop.temperature, 21.2, unit: '°C'),
+    ]),
+    channel('window', Ch.contact, const [P(Prop.detected, true)]),
+    energy(),
+  ]),
   Kind.fan: device(Kind.fan, name: 'Standing fan', [
     fan(),
     channel('room', Ch.temperature, const [
@@ -622,6 +655,9 @@ ChannelView heater({
   bool? heating = true,
   bool writable = true,
   DateTime? at,
+  (num, num) range = (30, 80),
+  double? step,
+  P? output,
 }) => channel('heater', Ch.heater, [
   P(Prop.valueOn, on, writable: writable),
   P(
@@ -630,9 +666,11 @@ ChannelView heater({
     unit: '°C',
     writable: writable,
     at: at,
-    format: NumberListFormatType([30, 80]),
+    format: NumberListFormatType([range.$1, range.$2]),
+    step: step,
   ),
   P(Prop.status, heating),
+  ?output,
 ]);
 
 /// A fan with a [speed] in percent, its modes, and a timer in seconds.

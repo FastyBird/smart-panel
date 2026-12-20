@@ -644,9 +644,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String get contact_sensor_closed => 'Zatvorené';
 
   @override
-  String get leak_sensor_water => 'Únik vody';
-
-  @override
   String get leak_sensor_detected => 'Detekovaný';
 
   @override
@@ -2291,15 +2288,6 @@ class AppLocalizationsSk extends AppLocalizations {
   String get device_natural_breeze => 'Prírodný vánok';
 
   @override
-  String get device_auto_off_timer => 'Automatické vypnutie';
-
-  @override
-  String get device_filter_life => 'Životnosť filtra';
-
-  @override
-  String get device_filter_status => 'Filter';
-
-  @override
   String get air_quality_healthy => 'Zdravý';
 
   @override
@@ -2334,9 +2322,6 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get device_controls => 'Ovládanie';
-
-  @override
-  String get device_settings => 'Nastavenia';
 
   @override
   String duration_format_hours_minutes(int hours, int minutes) {
@@ -5958,4 +5943,20 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get device_filter_warning => 'Vymeňte filter';
+
+  @override
+  String get thermostat_fan_speed => 'Rýchlosť ventilátora';
+
+  @override
+  String thermostat_fan_state(String speed) {
+    return 'ventilátor: $speed';
+  }
+
+  @override
+  String thermostat_rail_fan(String speed) {
+    return 'Rýchlosť ventilátora: $speed';
+  }
+
+  @override
+  String get heating_unit_output => 'Výkon';
 }

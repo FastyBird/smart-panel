@@ -1,7 +1,7 @@
 import 'dart:ui';
 
 import 'package:fastybird_smart_panel/core/utils/color.dart';
-import 'package:fastybird_smart_panel/modules/devices/controllers/channels/fan.dart';
+import 'package:fastybird_smart_panel/modules/devices/controllers/channels/error_callback.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/control_state.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';

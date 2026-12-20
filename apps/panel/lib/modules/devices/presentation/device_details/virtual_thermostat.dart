@@ -841,10 +841,8 @@ class _VirtualThermostatDeviceDetailState
                       ? (_readFailed ? l.outcome_no_data : l.state_loading)
                       : view.doing(l),
                   onBack: () => Navigator.maybePop(context),
-                  leading: HeaderMainIcon(
-                    icon: MdiIcons.thermostat,
-                    color: ThemeColors.climate,
-                  ),
+                  icon: MdiIcons.thermostat,
+                  iconColor: ThemeColors.climate,
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: AppSpacings.pMd,
