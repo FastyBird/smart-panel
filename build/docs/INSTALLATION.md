@@ -337,8 +337,7 @@ sudo smart-panel-service restart
 | `FB_CONFIG_PATH` | `/var/lib/smart-panel/config` | Config directory |
 | `FB_MDNS_ENABLED` | `true` | Enable mDNS discovery |
 | `FB_MDNS_SERVICE_NAME` | `FastyBird Smart Panel` | mDNS service name |
-| `FB_INFLUXDB_URL` | - | InfluxDB connection URL |
-| `FB_INFLUXDB_DATABASE` | - | InfluxDB database name |
+| `FB_INFLUXDB_HOST` | - | InfluxDB v1.8 host, used as long as **Host** in the InfluxDB v1 plugin settings is the default `127.0.0.1` |
 | `FB_OPENWEATHERMAP_API_KEY` | - | OpenWeatherMap API key |
 | `FB_CORS_ORIGIN` | Same origin only | Comma-separated browser origins allowed to call the API and websocket cross-origin, e.g. `https://ha.example.com:8123` |
 | `FB_ADMIN_FRAME_ANCESTORS` | Admin only | Origins allowed to show the admin in a frame, e.g. `http://homeassistant.local:8123` |
@@ -459,7 +458,8 @@ To include InfluxDB for time-series data (temperature history, energy monitoring
 ```bash
 curl -sL "https://raw.githubusercontent.com/FastyBird/smart-panel/main/docker/prod/docker-compose.influxdb.yml" \
     -o docker-compose.influxdb.yml
-docker compose -f docker-compose.yml -f docker-compose.influxdb.yml up -d
+echo "COMPOSE_FILE=docker-compose.yml:docker-compose.influxdb.yml" >> .env
+docker compose up -d
 ```
 
 ## Configuration

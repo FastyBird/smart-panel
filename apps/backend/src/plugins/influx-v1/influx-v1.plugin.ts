@@ -1,4 +1,5 @@
 import { Module, OnModuleInit } from '@nestjs/common';
+import { ConfigModule as NestConfigModule } from '@nestjs/config';
 
 import { PluginsTypeMapperService } from '../../modules/config/services/plugins-type-mapper.service';
 import { ExtensionsService } from '../../modules/extensions/services/extensions.service';
@@ -13,7 +14,7 @@ import { InfluxV1ConfigModel } from './models/config.model';
 import { InfluxV1ManagedService } from './services/influx-v1-managed.service';
 
 @Module({
-	imports: [StorageModule],
+	imports: [StorageModule, NestConfigModule],
 	providers: [InfluxV1ManagedService],
 })
 export class InfluxV1Plugin implements OnModuleInit {
@@ -90,7 +91,9 @@ Time-series storage backend that connects Smart Panel to an InfluxDB 1.x server.
 | \`host\` | InfluxDB server host or IP | \`127.0.0.1\` |
 | \`database\` | InfluxDB database name | \`fastybird\` |
 | \`username\` | Optional username for authentication | — |
-| \`password\` | Optional password for authentication | — |`,
+| \`password\` | Optional password for authentication | — |
+
+The environment variable \`FB_INFLUXDB_HOST\` replaces the host as long as it has its default value. The Docker Compose override for InfluxDB uses it.`,
 			links: {
 				documentation: 'https://smart-panel.fastybird.com/docs',
 				repository: 'https://github.com/FastyBird/smart-panel',

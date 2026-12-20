@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/unbound-method */
+import { ConfigService as NestConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { ConfigService } from '../../../modules/config/services/config.service';
@@ -24,6 +25,7 @@ describe('InfluxV1ManagedService', () => {
 	let svc: InfluxV1ManagedService;
 	let cfgRef: Cfg;
 	let configService: { getPluginConfig: jest.Mock };
+	let env: Record<string, string>;
 	let storageService: { registerPlugin: jest.Mock; unregisterPlugin: jest.Mock };
 
 	const MockInfluxV1Storage = InfluxV1Storage as jest.MockedClass<typeof InfluxV1Storage>;
@@ -37,6 +39,8 @@ describe('InfluxV1ManagedService', () => {
 			username: undefined,
 			password: undefined,
 		};
+
+		env = {};
 
 		configService = {
 			getPluginConfig: jest.fn().mockImplementation(() => cfgRef),
@@ -57,6 +61,7 @@ describe('InfluxV1ManagedService', () => {
 				InfluxV1ManagedService,
 				{ provide: ConfigService, useValue: configService },
 				{ provide: StorageService, useValue: storageService },
+				{ provide: NestConfigService, useValue: { get: (key: string) => env[key] } },
 			],
 		}).compile();
 
@@ -78,6 +83,23 @@ describe('InfluxV1ManagedService', () => {
 
 		it('has priority 10 (before default device plugins)', () => {
 			expect(svc.getPriority()).toBe(10);
+		});
+	});
+
+	describe('host', () => {
+		it.each([
+			['replaces the default host', 'influxdb', '127.0.0.1', 'influxdb'],
+			['may be a URL', 'http://influxdb:8086/', '127.0.0.1', 'influxdb'],
+			['may be an IPv6 address', '::1', '127.0.0.1', '::1'],
+			['leaves a configured host alone', 'influxdb', '192.168.1.20', '192.168.1.20'],
+			['is ignored when it is empty', ' ', '127.0.0.1', '127.0.0.1'],
+		])('from the environment %s', async (_, envHost, configuredHost, expected) => {
+			env.FB_INFLUXDB_HOST = envHost;
+			cfgRef.host = configuredHost;
+
+			await svc.start();
+
+			expect(MockInfluxV1Storage).toHaveBeenCalledWith(expect.objectContaining({ host: expected }));
 		});
 	});
 
