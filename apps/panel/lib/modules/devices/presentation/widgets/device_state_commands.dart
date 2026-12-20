@@ -410,9 +410,15 @@ abstract final class _Reports {
         final report = of(property);
         if (report.value == null) continue;
         final had = before[state.generation] ??= report;
+        // A command that only a report confirms is not confirmed by the value
+        // the device had before it, even when that is the one asked for.
+        final unanswered =
+            seen[state.generation] != null &&
+            isValue(had.value, state.desiredValue) &&
+            report.at == had.at;
         final confirmed =
             seen[state.generation] == true ||
-            isValue(report.value, state.desiredValue);
+            (isValue(report.value, state.desiredValue) && !unanswered);
         final changed = !isValue(report.value, had.value);
         final reportedAgain = state.isMixed && report.at != had.at;
         if (!confirmed && !changed && !reportedAgain) {

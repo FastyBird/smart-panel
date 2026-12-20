@@ -626,6 +626,24 @@ void main() {
         expect(batches, [
           [('lock-${property.json}', false)],
         ]);
+        // What it said before the command does not answer it.
+        await tester.pump(const Duration(seconds: 1));
+        expect(inHero('Setting'), findsOneWidget);
+        if (property == Prop.locked) {
+          await report(
+            tester,
+            device(Kind.lock, name: 'Front door', [
+              channel('lock', Ch.lock, [
+                P(property, false, writable: true, at: DateTime.now()),
+              ]),
+            ]),
+          );
+          expect(inHero('Setting'), findsNothing);
+          expect(line(tester), 'No data');
+        } else {
+          await tester.pump(const Duration(seconds: 10));
+          expect(line(tester), 'Not confirmed');
+        }
       }
     });
 
