@@ -17,6 +17,7 @@ import { TokenOwnerType } from '../../auth/auth.constants';
 import { TokensService } from '../../auth/services/tokens.service';
 import { PageEntity } from '../../dashboard/entities/dashboard.entity';
 import { SpaceEntity } from '../../spaces/entities/space.entity';
+import { TemperatureUnitType } from '../../system/system.constants';
 import { ConnectionState, EventType, HomeMode } from '../displays.constants';
 import { DisplaysNotFoundException } from '../displays.exceptions';
 import { DisplayEntity } from '../entities/displays.entity';
@@ -127,6 +128,7 @@ describe('DisplaysService', () => {
 			findOne: jest.fn(),
 			create: jest.fn(),
 			save: jest.fn(),
+			update: jest.fn(),
 			remove: jest.fn(),
 		});
 
@@ -279,22 +281,70 @@ describe('DisplaysService', () => {
 	});
 
 	describe('update', () => {
+		const stored = (changes: Partial<DisplayEntity> = {}): DisplayEntity =>
+			Object.assign(new DisplayEntity(), mockDisplay, changes);
+
+		beforeEach(() => {
+			jest.spyOn(spaceRepository, 'findOne').mockResolvedValue({ id: mockSpaceId } as SpaceEntity);
+		});
+
 		it('should update and return the display', async () => {
-			const updateDto = { brightness: 80 };
-			const updatedDisplay = { ...mockDisplay, brightness: 80 };
+			jest
+				.spyOn(repository, 'findOne')
+				.mockResolvedValueOnce(stored())
+				.mockResolvedValueOnce(stored({ brightness: 80, darkMode: true }));
 
-			// Mock the space to exist for validation
-			const mockSpace = { id: mockSpaceId } as SpaceEntity;
+			const result = await service.update(mockDisplay.id, { brightness: 80 });
 
-			jest.spyOn(repository, 'findOne').mockResolvedValue(toInstance(DisplayEntity, mockDisplay));
-			jest.spyOn(spaceRepository, 'findOne').mockResolvedValue(mockSpace);
-			jest.spyOn(repository, 'save').mockResolvedValue(toInstance(DisplayEntity, updatedDisplay));
+			// Dark mode was changed by someone else meanwhile
+			expect(result).toMatchObject({ brightness: 80, darkMode: true });
+			expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.DISPLAY_UPDATED, result);
+		});
 
-			const result = await service.update(mockDisplay.id, updateDto);
+		it('writes only the submitted fields, also on a display with other settings', async () => {
+			const display = {
+				temperatureUnit: TemperatureUnitType.FAHRENHEIT,
+				weatherLocationId: uuid().toString(),
+				online: true,
+				status: ConnectionState.CONNECTED,
+			};
 
-			expect(result.brightness).toBe(80);
-			expect(repository.save).toHaveBeenCalled();
-			expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.DISPLAY_UPDATED, expect.any(Object));
+			jest.spyOn(repository, 'findOne').mockImplementation(() => Promise.resolve(stored(display)));
+
+			const result = await service.update(mockDisplay.id, { doorbell_overlay: false });
+
+			expect(repository.update).toHaveBeenCalledTimes(1);
+			expect(repository.update).toHaveBeenCalledWith(mockDisplay.id, { doorbellOverlay: false });
+			expect(repository.save).not.toHaveBeenCalled();
+			expect(result).toMatchObject(display);
+		});
+
+		it.each([
+			[{ space_id: null }, { spaceId: null }],
+			[{ name: null }, { name: null }],
+			[{ temperature_unit: null }, { temperatureUnit: null }],
+		])('clears a setting: %j', async (submitted, written) => {
+			jest
+				.spyOn(repository, 'findOne')
+				.mockImplementation(() => Promise.resolve(stored({ temperatureUnit: TemperatureUnitType.FAHRENHEIT })));
+
+			await service.update(mockDisplay.id, submitted);
+
+			expect(repository.update).toHaveBeenCalledWith(mockDisplay.id, written);
+		});
+
+		it('writes and reports nothing when nothing changes', async () => {
+			jest.spyOn(repository, 'findOne').mockImplementation(() => Promise.resolve(stored({ online: true })));
+
+			const result = await service.update(mockDisplay.id, {
+				brightness: 100,
+				name: 'Test Display',
+				number_format: null,
+			});
+
+			expect(result.online).toBe(true);
+			expect(repository.update).not.toHaveBeenCalled();
+			expect(eventEmitter.emit).not.toHaveBeenCalled();
 		});
 
 		it('should throw DisplaysNotFoundException if display not found', async () => {

@@ -8,7 +8,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
-import { toInstance } from '../../../common/utils/transform.utils';
+import { toInstance, toSnakeCase } from '../../../common/utils/transform.utils';
 import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
 import { TokenOwnerType } from '../../auth/auth.constants';
 import { TokensService } from '../../auth/services/tokens.service';
@@ -113,65 +113,22 @@ export class DisplaysService {
 		// Validate homeMode/homePageId combination
 		await this.validateHomeModePageCombination(effectiveHomeMode, effectiveHomePageId);
 
-		// Get the fields to update from DTO (excluding undefined values)
-		const updateFields = omitBy(toInstance(DisplayEntity, dtoInstance), isUndefined);
+		const changes = this.changedFields(display, dtoInstance);
 
-		// Check if any entity fields are actually being changed by comparing with existing values
-		const entityFieldsChanged =
-			Object.keys(updateFields).some((key) => {
-				const newValue = (updateFields as Record<string, unknown>)[key];
-				const existingValue = (display as unknown as Record<string, unknown>)[key];
-
-				// Deep comparison for arrays
-				if (Array.isArray(newValue) && Array.isArray(existingValue)) {
-					return JSON.stringify(newValue) !== JSON.stringify(existingValue);
-				}
-
-				// Deep comparison for plain objects
-				if (
-					typeof newValue === 'object' &&
-					typeof existingValue === 'object' &&
-					newValue !== null &&
-					existingValue !== null
-				) {
-					return JSON.stringify(newValue) !== JSON.stringify(existingValue);
-				}
-
-				// Handle null/undefined comparison
-				if (newValue === null && existingValue === null) {
-					return false;
-				}
-				if (newValue === null || existingValue === null) {
-					return true;
-				}
-
-				// Simple value comparison
-				return newValue !== existingValue;
-			}) ||
-			(dtoInstance.space_id !== undefined && display.spaceId !== (dtoInstance.space_id ?? null)) ||
-			(dtoInstance.home_page_id !== undefined && display.homePageId !== (dtoInstance.home_page_id ?? null));
-
-		Object.assign(display, updateFields);
-
-		// Explicitly handle space_id being set to null (toInstance with exposeUnsetFields:false drops null values)
-		if (dtoInstance.space_id === null) {
-			display.spaceId = null;
+		if (Object.keys(changes).length === 0) {
+			return display;
 		}
 
-		// Explicitly handle home_page_id being set to null
-		if (dtoInstance.home_page_id === null) {
-			display.homePageId = null;
-		}
+		// Only the changed columns: saving the loaded display would put back what another request stored meanwhile
+		await this.repository.update(id, changes);
 
-		await this.repository.save(display);
+		const updatedDisplay = await this.getOneOrThrow(id);
 
-		this.logger.debug(`Successfully updated display with id=${display.id}`);
+		this.logger.debug(`Successfully updated display with id=${id}`);
 
-		if (entityFieldsChanged) {
-			this.eventEmitter.emit(EventType.DISPLAY_UPDATED, display);
-		}
+		this.eventEmitter.emit(EventType.DISPLAY_UPDATED, updatedDisplay);
 
-		return display;
+		return updatedDisplay;
 	}
 
 	/** Removes the display and revokes all its tokens, so a deleted display cannot authenticate any more. */
@@ -251,6 +208,35 @@ export class DisplaysService {
 				);
 			}
 		}
+	}
+
+	/**
+	 * The submitted fields whose value differs from the stored one, under their entity names.
+	 *
+	 * A converted entity also holds fields nobody submitted: the unit overrides and the weather location come out as
+	 * `null`, the connection state as its default. They must not be taken for changes.
+	 */
+	private changedFields(display: DisplayEntity, dto: UpdateDisplayDto): Partial<DisplayEntity> {
+		const submitted = omitBy(dto, isUndefined);
+
+		const fields: Partial<DisplayEntity> = omitBy(
+			toInstance(DisplayEntity, dto),
+			(value: unknown, key: string) => value === undefined || !(toSnakeCase(key) in submitted),
+		);
+
+		// The conversion drops these two when they are null
+		if (dto.space_id === null) {
+			fields.spaceId = null;
+		}
+
+		if (dto.home_page_id === null) {
+			fields.homePageId = null;
+		}
+
+		return omitBy(
+			fields,
+			(value: unknown, key: string) => value === ((display[key as keyof DisplayEntity] as unknown) ?? null),
+		);
 	}
 
 	private async findByField(field: keyof DisplayEntity, value: string): Promise<DisplayEntity | null> {
