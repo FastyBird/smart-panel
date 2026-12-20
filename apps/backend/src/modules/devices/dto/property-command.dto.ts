@@ -4,12 +4,15 @@ import {
 	IsArray,
 	IsBoolean,
 	IsIn,
+	IsInt,
 	IsNotEmpty,
 	IsNumber,
 	IsObject,
 	IsOptional,
 	IsString,
 	IsUUID,
+	Max,
+	Min,
 	ValidateIf,
 	ValidateNested,
 } from 'class-validator';
@@ -108,6 +111,33 @@ export class PropertyCommandValueDto {
 	value: string | boolean | number;
 }
 
+@ApiSchema({ name: 'DevicesModulePropertyCommandOrder' })
+export class PropertyCommandOrderDto {
+	@ApiProperty({
+		description:
+			'Random ID the client picks when it starts and uses for all its commands. Only commands of one session are compared.',
+		type: 'string',
+		format: 'uuid',
+		example: '0b5ad3a4-6c3b-4a55-9d3c-5f1f0a6f2f11',
+	})
+	@Expose()
+	@IsUUID('4', { message: '[{"field":"session","reason":"Session must be a valid UUID (version 4)."}]' })
+	session: string;
+
+	@ApiProperty({
+		description: 'Number of the command within the session. A newer command has a higher number.',
+		type: 'integer',
+		minimum: 1,
+		maximum: Number.MAX_SAFE_INTEGER,
+		example: 12,
+	})
+	@Expose()
+	@IsInt({ message: '[{"field":"sequence","reason":"Sequence must be a whole number."}]' })
+	@Min(1, { message: '[{"field":"sequence","reason":"Sequence must be at least 1."}]' })
+	@Max(Number.MAX_SAFE_INTEGER, { message: '[{"field":"sequence","reason":"Sequence is too high."}]' })
+	sequence: number;
+}
+
 @ApiSchema({ name: 'DevicesModulePropertyCommand' })
 export class PropertyCommandDto {
 	@ApiProperty({
@@ -129,6 +159,17 @@ export class PropertyCommandDto {
 	@ValidateNested()
 	@Type(() => PropertyCommandContextDto)
 	context?: PropertyCommandContextDto;
+
+	@ApiPropertyOptional({
+		description:
+			'Order of the command among the commands of one client. A property that got a newer command of the same session before this one was sent to its device is left out and reported as superseded.',
+		type: PropertyCommandOrderDto,
+	})
+	@Expose()
+	@IsOptional()
+	@ValidateNested()
+	@Type(() => PropertyCommandOrderDto)
+	order?: PropertyCommandOrderDto;
 
 	@ApiProperty({ type: [PropertyCommandValueDto], maxItems: 256 })
 	@Expose()

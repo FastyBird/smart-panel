@@ -26,6 +26,7 @@ import {
 	PropertyCommandEffect,
 } from './property-command-admission.registry.service';
 import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot';
+import { PropertyCommandSupersededCheck, SUPERSEDED_COMMAND_REASON } from './property-command-order.registry';
 import {
 	PropertyCommandWindowHandle,
 	PropertyCommandWindowService,
@@ -40,6 +41,8 @@ export const COMPOSITE_INTENT_FINISH_MARGIN_MS = 100;
 
 class CompositeAdmissionSnapshotChangedError extends Error {}
 class CompositeDeadlineExceededError extends Error {}
+/** Part of a composite command was replaced before any of its physical leaves was reserved. */
+class CompositeSupersededError extends Error {}
 
 export interface PropertyCommandDispatchOptions {
 	readonly intentId?: string;
@@ -57,12 +60,16 @@ export interface PropertyCommandDispatchOptions {
 	readonly prepared?: boolean;
 	/** A PATCH generation admitted before its optimistic local persistence. */
 	readonly windowHandles?: readonly PropertyCommandWindowHandle[];
+	/** Tells that the client has sent a newer command for a requested property. */
+	readonly isSuperseded?: PropertyCommandSupersededCheck;
 }
 
 export interface PropertyCommandDispatchResult {
 	readonly success: boolean;
 	readonly reason?: string;
 	readonly composite?: CompositeCommandOutcome;
+	/** Requested properties left out because the client had sent a newer command for them. */
+	readonly superseded?: readonly string[];
 }
 
 /** A pre-admitted API PATCH generation, kept internal to the devices module. */
@@ -124,11 +131,40 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		@Optional() private readonly admissionGuards?: PropertyCommandAdmissionRegistryService,
 	) {}
 
-	/** Dispatches ordinary batches or composite leaves under captured request and ownership fences. */
+	/**
+	 * Dispatches ordinary batches or composite leaves under captured request and ownership fences.
+	 * Properties the client has sent a newer command for are left out, also when that newer command
+	 * arrives while this one is still being prepared.
+	 */
 	async dispatchBatch(
 		updates: readonly IDevicePropertyData[],
 		options: PropertyCommandDispatchOptions = {},
 	): Promise<PropertyCommandDispatchResult> {
+		const isSuperseded = options.isSuperseded;
+		if (!isSuperseded) return (await this.dispatchCurrent(updates, options)) as PropertyCommandDispatchResult;
+
+		let remaining = updates;
+		for (;;) {
+			const current = remaining.filter((update) => !isSuperseded(update.property.id));
+			const superseded = updates.filter((update) => !current.includes(update)).map((update) => update.property.id);
+
+			if (updates.length > 0 && current.length === 0) {
+				return { success: false, reason: SUPERSEDED_COMMAND_REASON, superseded };
+			}
+
+			const result = await this.dispatchCurrent(current, options);
+			if (result !== 'superseded') return superseded.length ? { ...result, superseded } : result;
+
+			remaining = current;
+		}
+	}
+
+	/** Resolves to `superseded` only while nothing has been sent yet, so the rest can be dispatched again. */
+	private async dispatchCurrent(
+		updates: readonly IDevicePropertyData[],
+		options: PropertyCommandDispatchOptions,
+	): Promise<PropertyCommandDispatchResult | 'superseded'> {
+		const hasSuperseded = () => updates.some((update) => options.isSuperseded?.(update.property.id));
 		const admission = this.admissionGuards?.capture?.();
 		const isCurrent = () =>
 			(options.commandEntry?.isActive() ?? true) &&
@@ -153,8 +189,14 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					(this.valueSourceRegistry.resolve(update.property) !== update.property.id ||
 						typeof this.platformRegistryService.get(update.device)?.getCoverEffectScope === 'function'),
 			)
-		)
-			return this.dispatchComposite(updates, { ...options, isRequestCurrent: isCurrent }, admission);
+		) {
+			try {
+				return await this.dispatchComposite(updates, { ...options, isRequestCurrent: isCurrent }, admission);
+			} catch (error) {
+				if (error instanceof CompositeSupersededError) return 'superseded';
+				throw error;
+			}
+		}
 
 		const platform = this.platformRegistryService.get(updates[0].device);
 
@@ -164,6 +206,11 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 
 		const handles = options.windowHandles ?? (await this.admitWindows(updates, options))?.map(({ handle }) => handle);
 
+		if (hasSuperseded()) {
+			this.failOwned(handles ?? []);
+
+			return 'superseded';
+		}
 		if (handles === undefined) {
 			return { success: false, reason: 'Canonical property target is invalid or conflicts within the batch' };
 		}
@@ -191,6 +238,11 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				await options.commandEntry?.assertAllowed(update);
 				await admission?.assertAllowed(update);
 			}
+			if (hasSuperseded()) {
+				this.failOwned(handles);
+
+				return 'superseded';
+			}
 			// Claimable providers use their prepared transport guard all the way through queued/retried I/O.
 			let success: boolean;
 			if (
@@ -209,6 +261,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					const owner = this.platformRegistryService.get(batch[0].device);
 					const guard = () =>
 						isCurrent() &&
+						!hasSuperseded() &&
 						admissionUpdates.every(isLeafCurrent) &&
 						Date.now() < deadline &&
 						handles.every(
@@ -446,6 +499,23 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			channel.push(leaf);
 			channels.set(key, channel);
 		}
+		// The first reservation follows without another await, so nothing is taken from a newer command.
+		if (updates.some((update) => options.isSuperseded?.(update.property.id))) {
+			plan.dispose?.();
+			throw new CompositeSupersededError();
+		}
+		const requestedIds = new Set(updates.map((update) => update.property.id));
+		const plannedIds = updates
+			.filter((update) => planner?.canHandle(update.property))
+			.map((update) => update.property.id);
+		// A leaf a planner derived can depend on every property the planner was given.
+		const isLeafSuperseded = (leaf: { indexes: readonly number[] }) =>
+			!!options.isSuperseded &&
+			leaf.indexes.some((index) => {
+				const propertyId = plan.children[index].update?.property.id;
+
+				return (propertyId && requestedIds.has(propertyId) ? [propertyId] : plannedIds).some(options.isSuperseded);
+			});
 		const effectEpochs = new Map<string, string>();
 		const releaseEffects = () => {
 			for (const [scope, epoch] of effectEpochs) this.commandWindowService.releaseCoverEffect(scope, epoch);
@@ -670,6 +740,10 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						await options.commandEntry?.assertAllowed(update);
 						await admission?.assertAllowed(update);
 					}
+					if (channel.some(isLeafSuperseded)) {
+						setPending('superseded', SUPERSEDED_COMMAND_REASON);
+						continue;
+					}
 					// Keep compound RGB/HS requests in the same prepared physical channel batch.
 					const admitted = await this.withCompositeDeadline(
 						this.admitWindows(
@@ -683,9 +757,12 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 							new Map(
 								channel.map((leaf) => [
 									this.valueSourceRegistry.resolve(leaf.update.property),
-									leaf.indexes.flatMap((index) =>
-										plan.children[index].admissionCheck ? [plan.children[index].admissionCheck] : [],
-									),
+									[
+										() => !isLeafSuperseded(leaf),
+										...leaf.indexes.flatMap((index) =>
+											plan.children[index].admissionCheck ? [plan.children[index].admissionCheck] : [],
+										),
+									],
 								]),
 							),
 							prepared.coverAction,
@@ -737,6 +814,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								prepared,
 								() =>
 									dispatchActive &&
+									!channel.some(isLeafSuperseded) &&
 									effectsCurrent() &&
 									!this.disposed &&
 									effects.every(
@@ -769,6 +847,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								if (window?.generation === handle.generation && window.state === 'confirmed_grace')
 									setLeaf(leaf, 'confirmed', undefined, handle.generation);
 							}
+						if (channel.some(isLeafSuperseded)) setPending('superseded', SUPERSEDED_COMMAND_REASON);
 						setPending(
 							!prepared.isCurrent() ? 'superseded' : Date.now() >= deadline ? 'timed_out' : 'failed',
 							dispatched.reason,
@@ -800,6 +879,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					}
 					setPending('timed_out');
 				} catch (error) {
+					if (channel.some(isLeafSuperseded)) setPending('superseded', SUPERSEDED_COMMAND_REASON);
 					setPending(
 						error instanceof CompositeAdmissionSnapshotChangedError
 							? 'superseded'
@@ -1000,6 +1080,11 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					!(options.isRequestCurrent?.() ?? true) ||
 					(options.deadlineAt !== undefined && Date.now() >= options.deadlineAt)
 				) {
+					this.failOwned(admitted.map(({ handle }) => handle));
+					return null;
+				}
+				// Opening a window now would take the property back from the newer command.
+				if (requestedUpdates.some((update) => options.isSuperseded?.(update.property.id))) {
 					this.failOwned(admitted.map(({ handle }) => handle));
 					return null;
 				}

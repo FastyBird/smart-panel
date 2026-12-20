@@ -451,6 +451,151 @@ describe('PropertyCommandDispatchService', () => {
 		await expect(command).resolves.toMatchObject({ success: false });
 		expect(actualSend).not.toHaveBeenCalled();
 	});
+
+	describe('superseded commands', () => {
+		const reason = 'Superseded by a newer command';
+		const brightness = { ...sourceProperty, id: 'brightness' } as ChannelPropertyEntity;
+		let replaced: Set<string>;
+		const isSuperseded = (id: string) => replaced.has(id);
+
+		beforeEach(() => {
+			replaced = new Set();
+			properties.findOne.mockImplementation((id) =>
+				Promise.resolve(id === brightness.id ? brightness : id === 'group' ? null : sourceProperty),
+			);
+		});
+
+		it('drops a command that was replaced before its dispatch without touching the newer window', async () => {
+			const newer = await service.prepareApiCommand(update(sourceProperty.id, false), 1000);
+			replaced.add(sourceProperty.id);
+
+			await expect(service.dispatchBatch([update()], { isSuperseded })).resolves.toEqual({
+				success: false,
+				reason,
+				superseded: [sourceProperty.id],
+			});
+			expect(platform.processBatch).not.toHaveBeenCalled();
+			expect(windows.peekGeneration(sourceProperty.id)).toBe(newer.handle.generation);
+		});
+
+		it('does not take the window from a newer command admitted during its own admission', async () => {
+			let generation: string | null = null;
+			properties.findOne.mockImplementationOnce(() => {
+				replaced.add(sourceProperty.id);
+				generation = windows.open({
+					canonicalTarget: { deviceId: device.id, channelId: channel.id, propertyId: sourceProperty.id },
+					requestedTargets: [],
+					commandedValue: false,
+					previousValue: null,
+					ttlMs: 1000,
+				}).generation;
+
+				return Promise.resolve(sourceProperty);
+			});
+
+			await expect(service.dispatchBatch([update()], { isSuperseded })).resolves.toMatchObject({
+				success: false,
+				reason,
+			});
+			expect(platform.processBatch).not.toHaveBeenCalled();
+			expect(windows.peekGeneration(sourceProperty.id)).toBe(generation);
+		});
+
+		it('drops a command replaced during the last ownership check and closes its window', async () => {
+			admission.register({
+				assertAllowed: () => {
+					if (windows.peekGeneration(sourceProperty.id)) replaced.add(sourceProperty.id);
+					return Promise.resolve();
+				},
+				allowsStructureLockedDispatch: true,
+			});
+
+			await expect(service.dispatchBatch([update()], { isSuperseded })).resolves.toMatchObject({
+				success: false,
+				reason,
+			});
+			expect(platform.processBatch).not.toHaveBeenCalled();
+			expect(windows.get(sourceProperty.id)).toBeNull();
+		});
+
+		it('sends the properties of a batch that were not replaced', async () => {
+			properties.findOne.mockImplementationOnce(() => {
+				replaced.add(sourceProperty.id);
+
+				return Promise.resolve(sourceProperty);
+			});
+
+			await expect(service.dispatchBatch([update(), update(brightness.id)], { isSuperseded })).resolves.toEqual({
+				success: true,
+				superseded: [sourceProperty.id],
+			});
+			expect(platform.processBatch).toHaveBeenCalledTimes(1);
+			expect(platform.processBatch).toHaveBeenCalledWith([
+				expect.objectContaining({ property: expect.objectContaining({ id: brightness.id }) }),
+			]);
+		});
+
+		it('leaves a command that nothing replaced on the ordinary path', async () => {
+			await expect(service.dispatchBatch([update()], { isSuperseded })).resolves.toEqual({ success: true });
+			expect(platform.processBatch).toHaveBeenCalledTimes(1);
+		});
+
+		it.each(['planning', 'preparation', 'admission', 'queue'])(
+			'stops a composite command replaced during its %s',
+			async (phase) => {
+				const actualSend = jest.fn();
+				const replace = () => replaced.add('group');
+				const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+				composites.register({
+					canHandle: (property) => property.id === group.id,
+					plan: () => {
+						if (phase === 'planning') replace();
+						return Promise.resolve({
+							revision: 1,
+							children: [
+								{
+									memberId: 'member',
+									update: update(),
+									admissionCheck: () => {
+										if (phase === 'admission') throw new Error('The replaced leaf must be refused first');
+										return true;
+									},
+								},
+							],
+							isCurrent: () => Promise.resolve(true),
+						});
+					},
+				});
+				platform.prepareCompositeBatch = jest.fn((updates) => {
+					if (phase === 'preparation') replace();
+					if (phase === 'admission')
+						properties.findOne.mockImplementation(() => {
+							replace();
+							return Promise.resolve(sourceProperty);
+						});
+					return Promise.resolve({
+						updates,
+						isCurrent: () => true,
+						dispatch: (guard: () => boolean) => {
+							if (phase === 'queue') replace();
+							if (!guard()) return Promise.resolve(false);
+							actualSend();
+							return Promise.resolve(true);
+						},
+					});
+				});
+
+				const result = await service.dispatchBatch([{ ...update(), property: group }], { isSuperseded, ttlMs: 500 });
+
+				expect(result.success).toBe(false);
+				expect(actualSend).not.toHaveBeenCalled();
+				expect(windows.get(sourceProperty.id)).toBeNull();
+				if (phase === 'planning') expect(result).toEqual({ success: false, reason, superseded: ['group'] });
+				else expect(result.composite.children).toEqual([expect.objectContaining({ status: 'superseded', reason })]);
+			},
+		);
+	});
+
 	describe('thermostat admission scope at physical dispatch', () => {
 		let claims: VirtualThermostatClaimsService;
 		let events: EventEmitter2;

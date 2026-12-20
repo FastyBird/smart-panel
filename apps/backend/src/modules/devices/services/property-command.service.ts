@@ -35,6 +35,11 @@ import {
 	PropertyCommandDispatchService,
 } from './property-command-dispatch.service';
 import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot';
+import {
+	PropertyCommandOrder,
+	PropertyCommandOrderRegistry,
+	SUPERSEDED_COMMAND_REASON,
+} from './property-command-order.registry';
 import { PropertyCommandWindowHandle, PropertyCommandWindowService } from './property-command-window.service';
 import { PropertyMetadataService } from './property-metadata.service';
 import { PropertyValueService } from './property-value.service';
@@ -44,6 +49,8 @@ export interface PropertyCommandExecutionOptions {
 	/** Server-minted entry evidence, never selected from public context or DTO fields. */
 	commandEntry?: PropertyCommandEntrySnapshot;
 	context?: IntentContext;
+	/** Position of the command among the commands of its client; left out, the command is never superseded. */
+	order?: PropertyCommandOrder;
 	/** Internal only: the controller already admitted this PATCH generation before local persistence. */
 	apiReceipt?: ApiPropertyCommandReceipt;
 }
@@ -61,6 +68,8 @@ export interface DevicePropertyCommandResult {
 	success: boolean;
 	reason?: string;
 	composite?: CompositeCommandOutcome;
+	/** Properties left out because the client had sent a newer command for them. */
+	superseded?: readonly string[];
 }
 
 export interface SinglePropertyCommandResult extends DevicePropertyCommandResult {
@@ -78,6 +87,7 @@ export interface PropertyBatchCommandResult {
 @Injectable()
 export class PropertyCommandService implements OnModuleDestroy {
 	private readonly requestEntries = new Set<PropertyCommandEntrySnapshot>();
+	private readonly commandOrder = new PropertyCommandOrderRegistry();
 	private stopped = false;
 	onModuleDestroy(): void {
 		this.stopped = true;
@@ -194,6 +204,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 		return this.executeCommands(dtoInstance.properties, {
 			...options,
 			requestId: dtoInstance.request_id,
+			order: dtoInstance.order,
 			context: intentContext,
 		});
 	}
@@ -468,9 +479,11 @@ export class PropertyCommandService implements OnModuleDestroy {
 			channel: r.channel.id,
 			property: r.property.id,
 			value: r.value,
-			success: executionSuccess,
+			success: executionSuccess && !deviceResult?.superseded?.includes(r.property.id),
 			composite: deviceResult?.composite,
-			reason: deviceResult?.reason ?? (typeof execution.results === 'string' ? execution.results : undefined),
+			reason: deviceResult?.superseded?.includes(r.property.id)
+				? SUPERSEDED_COMMAND_REASON
+				: (deviceResult?.reason ?? (typeof execution.results === 'string' ? execution.results : undefined)),
 		}));
 
 		return {
@@ -483,6 +496,13 @@ export class PropertyCommandService implements OnModuleDestroy {
 		commands: PropertyCommandValueDto[],
 		options: PropertyCommandExecutionOptions,
 	): Promise<{ success: boolean; results: DevicePropertyCommandResult[] | string }> {
+		// Recorded before any work on this command, so one that is still in progress learns about it at once.
+		const isSuperseded = options.order
+			? this.commandOrder.register(
+					options.order,
+					commands.map((command) => command.property),
+				)
+			: undefined;
 		const targets: IntentTarget[] = commands.map((command) => ({
 			deviceId: command.device,
 			channelId: command.channel,
@@ -565,6 +585,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 					deadlineAt,
 					requestId: options.requestId,
 					commandEntry: options.commandEntry,
+					isSuperseded,
 				});
 				for (const device of Object.keys(groupedProperties)) results.push({ device, ...dispatch });
 			} else
@@ -575,6 +596,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 						ttlMs,
 						deadlineAt,
 						commandEntry: options.commandEntry,
+						isSuperseded,
 						windowHandles: options.apiReceipt === undefined ? undefined : [options.apiReceipt.handle],
 					});
 
@@ -586,13 +608,18 @@ export class PropertyCommandService implements OnModuleDestroy {
 
 			for (const prop of commands) {
 				const deviceResult = results.find((r) => r.device === prop.device);
+				const superseded = deviceResult?.superseded?.includes(prop.property) ?? false;
 
 				intentResults.push({
 					deviceId: prop.device,
 					channelId: prop.channel,
 					propertyId: prop.property,
-					status: deviceResult?.success ? IntentTargetStatus.SUCCESS : IntentTargetStatus.FAILED,
-					error: deviceResult?.reason,
+					status: superseded
+						? IntentTargetStatus.SKIPPED
+						: deviceResult?.success
+							? IntentTargetStatus.SUCCESS
+							: IntentTargetStatus.FAILED,
+					error: superseded ? SUPERSEDED_COMMAND_REASON : deviceResult?.reason,
 				});
 			}
 
@@ -800,6 +827,14 @@ export class PropertyCommandService implements OnModuleDestroy {
 
 		const dispatch = await this.propertyCommandDispatchService.dispatchBatch(propertyUpdates, dispatchOptions);
 
+		if (dispatch.superseded?.length) {
+			this.logger.log(`Left out ${dispatch.superseded.length} superseded command(s) for deviceId=${device.id}`);
+		}
+
+		if (!dispatch.success && dispatch.superseded?.length === propertyUpdates.length) {
+			return { device: deviceId, ...dispatch };
+		}
+
 		if (!dispatch.success) {
 			this.logger.error(`Batch command execution failed for deviceId=${device.id}`);
 
@@ -808,12 +843,18 @@ export class PropertyCommandService implements OnModuleDestroy {
 				success: false,
 				reason: dispatch.reason ?? 'Execution failed',
 				composite: dispatch.composite,
+				...(dispatch.superseded ? { superseded: dispatch.superseded } : {}),
 			};
 		}
 
 		this.logger.log(`Successfully executed batch command for deviceId=${device.id}`);
 
-		return { device: deviceId, success: true, composite: dispatch.composite };
+		return {
+			device: deviceId,
+			success: true,
+			composite: dispatch.composite,
+			...(dispatch.superseded ? { superseded: dispatch.superseded } : {}),
+		};
 	}
 
 	/**

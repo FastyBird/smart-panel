@@ -47,6 +47,7 @@ export class PropertyCommandController {
 			})),
 			{
 				requestId: dto.request_id,
+				order: dto.order,
 				commandEntry: readPropertyCommandEntry(req),
 				context: {
 					origin: dto.context?.origin ?? (display ? 'panel.device' : 'admin'),

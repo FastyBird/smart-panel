@@ -422,6 +422,98 @@ describe('PropertyCommandService', () => {
 		expect(mockPlatform.processBatch).not.toHaveBeenCalled();
 	});
 
+	describe('command order', () => {
+		const session = '0b5ad3a4-6c3b-4a55-9d3c-5f1f0a6f2f11';
+		const ordered = (sequence: number, value: boolean) => ({
+			...validPayload,
+			properties: [{ ...validPayload.properties[0], value }],
+			order: { session, sequence },
+		});
+		const replacedResult = {
+			success: false,
+			results: [
+				{
+					device: mockDevice.id,
+					success: false,
+					reason: 'Superseded by a newer command',
+					superseded: [mockChannelProperty.id],
+				},
+			],
+		};
+		let processBatch: jest.SpiedFunction<IDevicePlatform['processBatch']>;
+
+		beforeEach(() => {
+			const device = deviceWithProperties();
+			const property = toInstance(MockChannelProperty, mockChannelProperty);
+			property.channel = device.channels[0];
+			jest.spyOn(devicesService, 'findOne').mockResolvedValue(device);
+			jest.spyOn(channelsService, 'findOne').mockResolvedValue(device.channels[0]);
+			jest.spyOn(channelsPropertiesService, 'findOne').mockResolvedValue(property);
+			jest.spyOn(platformRegistryService, 'get').mockReturnValue(mockPlatform);
+			processBatch = jest.spyOn(mockPlatform, 'processBatch').mockResolvedValue(true);
+		});
+
+		it('drops an older command that is still being prepared when a newer one arrives', async () => {
+			const device = deviceWithProperties();
+			let release: () => void;
+			let waiting: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			const started = new Promise<void>((resolve) => (waiting = resolve));
+			jest.spyOn(devicesService, 'findOne').mockImplementationOnce(async () => {
+				waiting();
+				await held;
+
+				return device;
+			});
+
+			const older = service.handleInternal(mockWsUser, ordered(1, false));
+			await started;
+			await expect(service.handleInternal(mockWsUser, ordered(2, true))).resolves.toMatchObject({ success: true });
+			release();
+
+			await expect(older).resolves.toEqual(replacedResult);
+			expect(processBatch).toHaveBeenCalledTimes(1);
+			expect(processBatch).toHaveBeenCalledWith([expect.objectContaining({ value: true })]);
+			// eslint-disable-next-line @typescript-eslint/unbound-method
+			expect(intentsService.completeIntent).toHaveBeenLastCalledWith('mock-intent-id', [
+				expect.objectContaining({ status: 'skipped', error: 'Superseded by a newer command' }),
+			]);
+		});
+
+		it('drops an older command that arrives after the newer one, also over REST', async () => {
+			await service.handleInternal(mockWsUser, ordered(2, true));
+
+			await expect(service.handleInternal(mockWsUser, ordered(1, false))).resolves.toEqual(replacedResult);
+			await expect(
+				service.executePropertyCommands([{ propertyId: mockChannelProperty.id, value: false }], {
+					order: { session, sequence: 1 },
+				}),
+			).resolves.toMatchObject({
+				success: false,
+				results: [{ success: false, reason: 'Superseded by a newer command' }],
+			});
+			expect(processBatch).toHaveBeenCalledTimes(1);
+		});
+
+		it('keeps sending commands without an order', async () => {
+			await service.handleInternal(mockWsUser, ordered(2, true));
+
+			await expect(service.handleInternal(mockWsUser, validPayload)).resolves.toMatchObject({ success: true });
+			expect(processBatch).toHaveBeenCalledTimes(2);
+		});
+
+		it.each([{ session: 'panel', sequence: 1 }, { session, sequence: 0 }, { session, sequence: 1.5 }, { session }])(
+			'rejects the invalid order %j',
+			async (order) => {
+				await expect(service.handleInternal(mockWsUser, { ...validPayload, order })).resolves.toEqual({
+					success: false,
+					results: 'Invalid payload',
+				});
+				expect(processBatch).not.toHaveBeenCalled();
+			},
+		);
+	});
+
 	it('should return an error if validation fails', async () => {
 		const invalidPayload = { properties: [{ device: 'invalid-id' }] };
 
