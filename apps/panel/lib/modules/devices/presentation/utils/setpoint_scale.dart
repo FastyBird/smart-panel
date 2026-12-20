@@ -40,11 +40,14 @@ class SetpointScale {
   /// The highest target the device takes: [max], or its last step before.
   double get last => taken(max);
 
-  /// The target closest to [celsius] that the device takes; a tenth for one
-  /// that takes any.
+  /// The target closest to [celsius] that the device takes; for one that
+  /// takes any a tenth, or the exact end of its range.
   double taken(double celsius) {
     final own = step;
     if (own == null) {
+      if (celsius <= min) return min;
+      if (celsius >= max) return max;
+
       return math.max(min, math.min(max, (celsius * 10).round() / 10));
     }
     final last = ((max - min) / own + 1e-6).floor();

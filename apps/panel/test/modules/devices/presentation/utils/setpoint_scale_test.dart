@@ -44,6 +44,9 @@ void main() {
       (scale(16, 30, 0.5), 21.111, 21.0),
       (scale(16, 30), 21.111, 21.1),
       (scale(16.25, 30), 10.0, 16.25),
+      (scale(20.21, 20.24), 20.21, 20.21),
+      (scale(20.26, 30), 20.26, 20.26),
+      (scale(20.21, 20.24), 20.24, 20.24),
       (scale(16, 30, 0.5), 10.0, 16.0),
       (scale(16, 30, 0.5), 40.0, 30.0),
       (scale(16, 30), 40.0, 30.0),
@@ -55,6 +58,7 @@ void main() {
   test('its last target is on a step', () {
     expect(scale(16, 30.2, 0.5).last, 30.0);
     expect(scale(16, 30.2).last, 30.2);
+    expect(scale(20.21, 20.24).last, 20.24);
     // Counting leaves this one a hair under its last step.
     expect(scale(5.2, 8.2, 0.1).last, 8.2);
     expect(scale(20, 20.4, 1).last, 20.0);

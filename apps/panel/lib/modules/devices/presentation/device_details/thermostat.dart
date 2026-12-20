@@ -1220,13 +1220,15 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
         ? 0
         : UnitConverter.convertTemperature(scale.origin, tempUnit);
 
-    // The edit in °C: as the unit takes it, a whole °F as it is.
+    // The edit in °C: as the unit takes it, a whole °F as it is. The ends of
+    // a range are shown to the tenth, and sent exact.
     double edited(SetpointScale scale, double value) {
       final celsius = UnitConverter.temperatureToCelsius(value, tempUnit);
+      if (!inWholeF(scale)) return scale.taken(celsius);
+      if (value <= shown(scale, scale.min)) return scale.min;
+      if (value >= shown(scale, scale.max)) return scale.max;
 
-      return inWholeF(scale)
-          ? celsius.clamp(scale.min, scale.max).toDouble()
-          : scale.taken(celsius);
+      return celsius;
     }
 
     final heatMin = shown(scale, scale.min);

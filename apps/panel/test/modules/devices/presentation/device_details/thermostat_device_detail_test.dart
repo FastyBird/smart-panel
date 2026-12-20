@@ -780,6 +780,25 @@ void main() {
     (w) => w is Text && w.textSpan?.toPlainText() == text,
   );
 
+  /// Touches the arc of the dial at [value] and lets go.
+  Future<void> touchArc(WidgetTester tester, double value) async {
+    final shown = dial(tester);
+    final angle =
+        DialGeometry.startAngle +
+        (value - shown.minValue) /
+            (shown.maxValue - shown.minValue) *
+            DialGeometry.sweepAngle;
+    await tester.tapAt(
+      tester.getTopLeft(find.byType(CircularControlDial)) +
+          Offset(
+                DialGeometry.centerX + DialGeometry.radius * math.cos(angle),
+                DialGeometry.centerY + DialGeometry.radius * math.sin(angle),
+              ) *
+              shown.size,
+    );
+    await tester.pump();
+  }
+
   group('the dial keeps to the targets the unit takes', () {
     const fahrenheit = TemperatureUnit.fahrenheit;
 
@@ -976,21 +995,7 @@ void main() {
         _device(cooler: false, heatTarget: 21, heatStep: 0.5),
       );
       // 21 °C is 69.8 °F, between two whole degrees.
-      final shown = dial(tester);
-      final angle =
-          DialGeometry.startAngle +
-          (shown.value - shown.minValue) /
-              (shown.maxValue - shown.minValue) *
-              DialGeometry.sweepAngle;
-      await tester.tapAt(
-        tester.getTopLeft(find.byType(CircularControlDial)) +
-            Offset(
-                  DialGeometry.centerX + DialGeometry.radius * math.cos(angle),
-                  DialGeometry.centerY + DialGeometry.radius * math.sin(angle),
-                ) *
-                shown.size,
-      );
-      await tester.pump();
+      await touchArc(tester, dial(tester).value);
       expect(numeral('69.8°F'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 400));
       expect(writes, [('heater-target', 21.0)]);
@@ -1037,12 +1042,47 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 400));
       expect(writes.single.$2, closeTo((72 - 32) * 5 / 9, 1e-9));
+      await settleCommands(tester);
+    });
 
-      // Its lowest, 61.16 °F, is not left for 61 °F.
-      writes.clear();
-      dial(tester).onChanged!(61);
+    testWidgets('its ends are sent exact, not as the °F they show', (
+      tester,
+    ) async {
+      display.unit = fahrenheit;
+      await mount(
+        tester,
+        _device(cooler: false, heatTarget: 21, heatMin: 16.2, heatMax: 30.3),
+      );
+      // 61.16 and 86.54 °F, which would come back as 16.22 and 30.28 °C.
+      for (final (end, shown, sent) in [
+        (dial(tester).minValue, '61.2°F', 16.2),
+        (dial(tester).maxValue, '86.5°F', 30.3),
+      ]) {
+        writes.clear();
+        await touchArc(tester, end);
+        expect(numeral(shown), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(writes, [('heater-target', sent)]);
+      }
+      await settleCommands(tester);
+    });
+
+    testWidgets('both ends of a range under a tenth are reached', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        _device(
+          cooler: false,
+          heatTarget: 20.21,
+          heatMin: 20.21,
+          heatMax: 20.24,
+        ),
+      );
+      await tester.tap(find.byIcon(MdiIcons.plus));
+      await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(writes, [('heater-target', 16.2)]);
+      expect(writes, [('heater-target', 20.24)]);
       await settleCommands(tester);
     });
 
