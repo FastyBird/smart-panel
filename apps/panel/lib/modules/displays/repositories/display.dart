@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/api/models/displays_module_data_display_ho
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
 import 'package:fastybird_smart_panel/core/utils/jwt.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 import 'package:flutter/foundation.dart';
 
@@ -96,6 +97,9 @@ class DisplayRepository extends ChangeNotifier {
   final Set<_Save> _saving = {};
   int _pairing = 0;
 
+  /// The choices on the settings pages that are not stored yet
+  final SettingChoices choices = SettingChoices();
+
   DisplayRepository({
     required ApiClient apiClient,
     required Dio dio,
@@ -177,6 +181,7 @@ class DisplayRepository extends ChangeNotifier {
   void setDisplay(DisplayModel? display) {
     // A setting chosen before a reset must not reach the next pairing.
     _pairing++;
+    choices.clear();
     _saves.clear();
     for (final save in _saving.toList()) {
       save.cancelToken.cancel();

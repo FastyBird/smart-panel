@@ -29,7 +29,8 @@ class _WeatherSettingsPageState extends State<WeatherSettingsPage> with SettingS
 
 	static const _weatherLocation = 'weather_location';
 
-	String? _weatherLocationId;
+	String? get _weatherLocationId =>
+			shown(_weatherLocation, _displayRepository.weatherLocationId);
 	List<WeatherLocationModel> _locations = [];
 
 	@override
@@ -53,9 +54,6 @@ class _WeatherSettingsPageState extends State<WeatherSettingsPage> with SettingS
 	void _syncState() {
 		setState(() {
 			_locations = _weatherService.locations;
-			if (!isSaving(_weatherLocation)) {
-				_weatherLocationId = _displayRepository.weatherLocationId;
-			}
 		});
 	}
 
@@ -150,9 +148,8 @@ class _WeatherSettingsPageState extends State<WeatherSettingsPage> with SettingS
 
 		await saveSetting(
 			_weatherLocation,
-			show: () => _weatherLocationId = locationId,
-			save: () => _displayRepository.setWeatherLocationId(locationId),
-			restore: () => _weatherLocationId = _displayRepository.weatherLocationId,
+			locationId,
+			save: _displayRepository.setWeatherLocationId,
 			failureMessage: (localizations) => localizations.action_failed,
 		);
 	}

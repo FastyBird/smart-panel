@@ -47,26 +47,26 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 	final DeviceControlService _deviceControl = locator<DeviceControlService>();
 	final LocalPreferencesService _localPrefs = locator<LocalPreferencesService>();
 
-	late bool _isDarkMode;
+	bool get _isDarkMode => shown(_Setting.darkMode, _repository.hasDarkMode);
 
-	late int _brightness;
+	int get _brightness => shown(_Setting.brightness, _repository.brightness);
 
-	late int _screenLockDuration;
+	int get _screenLockDuration => shown(_Setting.screenLockDuration, _repository.screenLockDuration);
 
-	late bool _hasScreenSaver;
+	bool get _hasScreenSaver => shown(_Setting.screenSaver, _repository.hasScreenSaver);
 
-	late bool _hasDoorbellOverlay;
+	bool get _hasDoorbellOverlay => shown(_Setting.doorbellOverlay, _repository.hasDoorbellOverlay);
 
 	late bool _screenPowerOff;
 
 	late AppAccent _accent;
 
-	// Unit override state (null = system default)
-	TemperatureUnit? _temperatureUnit;
-	WindSpeedUnit? _windSpeedUnit;
-	PressureUnit? _pressureUnit;
-	PrecipitationUnit? _precipitationUnit;
-	DistanceUnit? _distanceUnit;
+	// Unit overrides (null = system default)
+	TemperatureUnit? get _temperatureUnit => shown(_Setting.temperatureUnit, _repository.temperatureUnit);
+	WindSpeedUnit? get _windSpeedUnit => shown(_Setting.windSpeedUnit, _repository.windSpeedUnit);
+	PressureUnit? get _pressureUnit => shown(_Setting.pressureUnit, _repository.pressureUnit);
+	PrecipitationUnit? get _precipitationUnit => shown(_Setting.precipitationUnit, _repository.precipitationUnit);
+	DistanceUnit? get _distanceUnit => shown(_Setting.distanceUnit, _repository.distanceUnit);
 
 	@override
 	void initState() {
@@ -85,38 +85,8 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 
 	void _syncStateWithRepository() {
 		setState(() {
-			if (!isSaving(_Setting.darkMode)) {
-				_isDarkMode = _repository.hasDarkMode;
-			}
-			if (!isSaving(_Setting.brightness)) {
-				_brightness = _repository.brightness;
-			}
-			if (!isSaving(_Setting.screenLockDuration)) {
-				_screenLockDuration = _repository.screenLockDuration;
-			}
-			if (!isSaving(_Setting.screenSaver)) {
-				_hasScreenSaver = _repository.hasScreenSaver;
-			}
-			if (!isSaving(_Setting.doorbellOverlay)) {
-				_hasDoorbellOverlay = _repository.hasDoorbellOverlay;
-			}
 			_screenPowerOff = _localPrefs.screenPowerOff;
 			_accent = _localPrefs.accent;
-			if (!isSaving(_Setting.temperatureUnit)) {
-				_temperatureUnit = _repository.temperatureUnit;
-			}
-			if (!isSaving(_Setting.windSpeedUnit)) {
-				_windSpeedUnit = _repository.windSpeedUnit;
-			}
-			if (!isSaving(_Setting.pressureUnit)) {
-				_pressureUnit = _repository.pressureUnit;
-			}
-			if (!isSaving(_Setting.precipitationUnit)) {
-				_precipitationUnit = _repository.precipitationUnit;
-			}
-			if (!isSaving(_Setting.distanceUnit)) {
-				_distanceUnit = _repository.distanceUnit;
-			}
 		});
 	}
 
@@ -572,23 +542,16 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 
 		await saveSetting(
 			_Setting.darkMode,
-			show: () => _isDarkMode = state,
-			save: () => _repository.setDisplayDarkMode(state),
-			restore: () => _isDarkMode = _repository.hasDarkMode,
+			state,
+			save: _repository.setDisplayDarkMode,
 		);
 	}
 
 	Future<void> _handleBrightnessChange(double value) async {
-		final brightness = value.round();
-
-		// Apply brightness to hardware immediately for responsive feedback
-		_deviceControl.setBrightness(brightness);
-
 		await saveSetting(
 			_Setting.brightness,
-			show: () => _brightness = brightness,
-			save: () => _repository.setDisplayBrightness(brightness),
-			restore: () => _brightness = _repository.brightness,
+			value.round(),
+			save: _repository.setDisplayBrightness,
 			apply: () => _deviceControl.setBrightness(_brightness),
 			settle: true,
 		);
@@ -601,9 +564,8 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 
 		await saveSetting(
 			_Setting.screenLockDuration,
-			show: () => _screenLockDuration = value,
-			save: () => _repository.setDisplayScreenLockDuration(value),
-			restore: () => _screenLockDuration = _repository.screenLockDuration,
+			value,
+			save: _repository.setDisplayScreenLockDuration,
 		);
 	}
 
@@ -644,9 +606,8 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 
 		await saveSetting(
 			_Setting.screenSaver,
-			show: () => _hasScreenSaver = state,
-			save: () => _repository.setDisplayScreenSaver(state),
-			restore: () => _hasScreenSaver = _repository.hasScreenSaver,
+			state,
+			save: _repository.setDisplayScreenSaver,
 		);
 	}
 
@@ -655,9 +616,8 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 
 		await saveSetting(
 			_Setting.doorbellOverlay,
-			show: () => _hasDoorbellOverlay = state,
-			save: () => _repository.setDisplayDoorbellOverlay(state),
-			restore: () => _hasDoorbellOverlay = _repository.hasDoorbellOverlay,
+			state,
+			save: _repository.setDisplayDoorbellOverlay,
 		);
 	}
 
@@ -668,9 +628,8 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 
 		await saveSetting(
 			_Setting.temperatureUnit,
-			show: () => _temperatureUnit = unit,
-			save: () => _repository.setTemperatureUnit(unit),
-			restore: () => _temperatureUnit = _repository.temperatureUnit,
+			unit,
+			save: _repository.setTemperatureUnit,
 		);
 	}
 
@@ -681,9 +640,8 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 
 		await saveSetting(
 			_Setting.windSpeedUnit,
-			show: () => _windSpeedUnit = unit,
-			save: () => _repository.setWindSpeedUnit(unit),
-			restore: () => _windSpeedUnit = _repository.windSpeedUnit,
+			unit,
+			save: _repository.setWindSpeedUnit,
 		);
 	}
 
@@ -694,9 +652,8 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 
 		await saveSetting(
 			_Setting.pressureUnit,
-			show: () => _pressureUnit = unit,
-			save: () => _repository.setPressureUnit(unit),
-			restore: () => _pressureUnit = _repository.pressureUnit,
+			unit,
+			save: _repository.setPressureUnit,
 		);
 	}
 
@@ -707,9 +664,8 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 
 		await saveSetting(
 			_Setting.precipitationUnit,
-			show: () => _precipitationUnit = unit,
-			save: () => _repository.setPrecipitationUnit(unit),
-			restore: () => _precipitationUnit = _repository.precipitationUnit,
+			unit,
+			save: _repository.setPrecipitationUnit,
 		);
 	}
 
@@ -720,9 +676,8 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage>
 
 		await saveSetting(
 			_Setting.distanceUnit,
-			show: () => _distanceUnit = unit,
-			save: () => _repository.setDistanceUnit(unit),
-			restore: () => _distanceUnit = _repository.distanceUnit,
+			unit,
+			save: _repository.setDistanceUnit,
 		);
 	}
 }

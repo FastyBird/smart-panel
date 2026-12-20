@@ -12,6 +12,7 @@ import 'package:fastybird_smart_panel/features/settings/presentation/widgets/set
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -34,6 +35,9 @@ class _Preferences extends ChangeNotifier implements LocalPreferencesService {
 
 /// The settings of a display; the test answers what is saved.
 class _Display extends ChangeNotifier implements DisplayRepository {
+  @override
+  final SettingChoices choices = SettingChoices();
+
   DisplayModel _display = DisplayModel.fromJson(displayJson());
   final List<(bool, Completer<bool>)> saved = [];
   final List<(int, Completer<bool>)> savedBrightness = [];
@@ -339,5 +343,56 @@ void main() {
     display.savedBrightness.single.$2.complete(false);
     await tester.pump(const Duration(seconds: 1));
     verify(() => device.setBrightness(100)).called(1);
+  });
+
+  testWidgets('a page opened again shows the choice that is still saved', (
+    tester,
+  ) async {
+    await pump(tester);
+    await drag(tester, 40);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester);
+    expect(shown(tester), 40);
+
+    display.savedBrightness.single.$2.complete(false);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(shown(tester), 100);
+  });
+
+  testWidgets('a page that was left does not undo a newer choice', (
+    tester,
+  ) async {
+    await pump(tester);
+    await drag(tester, 40);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpWidget(const SizedBox());
+    await pump(tester);
+    await drag(tester, 60);
+    clearInteractions(device);
+
+    // The answer to the page that was left.
+    display.savedBrightness.single.$2.complete(true);
+    await tester.pump();
+    expect(shown(tester), 60);
+    verifyZeroInteractions(device);
+
+    await tester.pump(const Duration(milliseconds: 500));
+    display.savedBrightness.last.$2.complete(true);
+    await tester.pump();
+    expect(shown(tester), 60);
+    verify(() => device.setBrightness(60)).called(1);
+  });
+
+  testWidgets('does not save a choice made before a reset', (tester) async {
+    await pump(tester);
+    await drag(tester, 40);
+    clearInteractions(device);
+    display.choices.clear();
+    await tester.pump(const Duration(seconds: 1));
+    expect(display.savedBrightness, isEmpty);
+    expect(shown(tester), 100);
+    verifyZeroInteractions(device);
   });
 }

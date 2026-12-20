@@ -40,14 +40,14 @@ class _LanguageSettingsPageState extends State<LanguageSettingsPage> with Settin
 	Language _language = Language.english;
 	TimeFormat _timeFormat = TimeFormat.twentyFourHour;
 	/// Display-level number format override. null = use system default.
-	NumberFormatSetting? _numberFormatOverride;
+	NumberFormatSetting? get _numberFormatOverride =>
+			shown(_numberFormat, _displayRepository.numberFormat);
 
 	@override
 	void initState() {
 		super.initState();
 
 		_syncStateWithRepository();
-		_numberFormatOverride = _displayRepository.numberFormat;
 
 		// If repository data is null, fetch it
 		if (_repository.data == null) {
@@ -81,13 +81,7 @@ class _LanguageSettingsPageState extends State<LanguageSettingsPage> with Settin
 		}
 	}
 
-	void _syncDisplayState() {
-		if (isSaving(_numberFormat)) return;
-
-		setState(() {
-			_numberFormatOverride = _displayRepository.numberFormat;
-		});
-	}
+	void _syncDisplayState() => setState(() {});
 
 	@override
 	Widget build(BuildContext context) {
@@ -482,9 +476,8 @@ class _LanguageSettingsPageState extends State<LanguageSettingsPage> with Settin
 
 		await saveSetting(
 			_numberFormat,
-			show: () => _numberFormatOverride = format,
-			save: () => _displayRepository.setNumberFormat(format),
-			restore: () => _numberFormatOverride = _displayRepository.numberFormat,
+			format,
+			save: _displayRepository.setNumberFormat,
 		);
 	}
 

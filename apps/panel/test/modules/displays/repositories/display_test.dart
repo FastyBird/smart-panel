@@ -414,6 +414,7 @@ void main() {
 
       final sent = repository.setDisplayBrightness(40);
       final waiting = repository.setDisplayBrightness(60);
+      final choice = repository.choices.choose('brightness', 80);
       await pumpEventQueue();
       expect(backend.sent, hasLength(1));
 
@@ -424,6 +425,7 @@ void main() {
       expect(await waiting, isFalse);
       expect(backend.sent, hasLength(1));
       expect(repository.brightness, 100);
+      expect(repository.choices.isLast('brightness', choice), isFalse);
 
       // The new pairing does not wait for the old one.
       final next = repository.setDisplayBrightness(80);

@@ -15,6 +15,7 @@ import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:fastybird_smart_panel/modules/system/models/system.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/location.dart';
@@ -62,6 +63,9 @@ class _Weather extends ChangeNotifier implements WeatherService {
 
 /// The choices of a display; the test answers what is saved.
 class _Display extends ChangeNotifier implements DisplayRepository {
+  @override
+  final SettingChoices choices = SettingChoices();
+
   DisplayModel _display = DisplayModel.fromJson(displayJson());
   final List<Completer<bool>> answers = [];
 

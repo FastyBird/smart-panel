@@ -1,5 +1,8 @@
+import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:flutter/material.dart';
 
 /// Saves the settings a page shows.
@@ -9,48 +12,58 @@ import 'package:flutter/material.dart';
 mixin SettingSaver<T extends StatefulWidget> on State<T> {
 	static const Duration _delay = Duration(milliseconds: 500);
 
-	final Map<Object, int> _choices = {};
-	final Set<Object> _saving = {};
+	final SettingChoices _choices = locator<DisplayRepository>().choices;
 
-	/// Whether the page shows a choice that is not stored yet.
-	bool isSaving(Object setting) => _saving.contains(setting);
+	@override
+	void initState() {
+		super.initState();
 
-	/// Show a choice with [show], then save it. At the end [restore] puts the
-	/// stored value on the page, whether it was saved or not.
+		_choices.addListener(_showChoices);
+	}
+
+	@override
+	void dispose() {
+		_choices.removeListener(_showChoices);
+
+		super.dispose();
+	}
+
+	void _showChoices() => setState(() {});
+
+	/// The value to show: a choice that is not saved yet, or else what is [stored].
+	V shown<V>(Object setting, V stored) => _choices.shown(setting, stored);
+
+	/// Show a choice, then [save] it. At the end the page shows the stored value
+	/// again, whether the choice was saved or not.
 	///
-	/// [apply] then brings the hardware to the stored value. Not only after a
-	/// failure: meanwhile the display may have set it to another one.
+	/// [apply] brings the hardware to the value shown: at once, and at the end. Not
+	/// only after a failure: meanwhile the display may have set it to another one.
 	///
 	/// With [settle] the choice is saved once no other one follows, for a slider
 	/// that is still being moved. Leaving the page does not drop a choice.
-	Future<void> saveSetting(
-		Object setting, {
-		required VoidCallback show,
-		required Future<bool> Function() save,
-		required VoidCallback restore,
+	Future<void> saveSetting<V>(
+		Object setting,
+		V value, {
+		required Future<bool> Function(V value) save,
 		VoidCallback? apply,
 		String Function(AppLocalizations localizations)? failureMessage,
 		bool settle = false,
 	}) async {
-		final choice = _choices[setting] = (_choices[setting] ?? 0) + 1;
-		bool isLast() => choice == _choices[setting];
-
-		_saving.add(setting);
-		setState(show);
+		final choice = _choices.choose(setting, value);
+		apply?.call();
 
 		if (settle) {
 			await Future.delayed(_delay);
-			if (!isLast()) return;
+			if (!_choices.isLast(setting, choice)) return;
 		}
 
-		final success = await save();
+		final success = await save(value);
 
 		// The choice stays visible for a moment before it goes back.
 		if (!success) await Future.delayed(_delay);
-		if (!isLast()) return;
+		if (!_choices.isLast(setting, choice)) return;
 
-		_saving.remove(setting);
-		mounted ? setState(restore) : restore();
+		_choices.remove(setting);
 		apply?.call();
 
 		if (!success && mounted) {

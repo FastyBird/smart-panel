@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/features/settings/presentation/widgets/set
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -21,6 +22,9 @@ class _DeviceControl extends Mock implements DeviceControlService {}
 
 /// The audio settings of a display; the test answers what is saved.
 class _Display extends ChangeNotifier implements DisplayRepository {
+  @override
+  final SettingChoices choices = SettingChoices();
+
   DisplayModel _display = DisplayModel.fromJson(
     displayJson({
       'audio_output_supported': true,
@@ -286,5 +290,45 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     verifyNever(() => device.setMicrophoneVolume(any()));
     await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('a moved slider does not end a mute from the admin', (
+    tester,
+  ) async {
+    display.set((d) => d.copyWith(speaker: false, microphone: false));
+    await pump(tester);
+    for (final index in [0, 1]) {
+      tester
+          .widgetList<SettingsToggle>(find.byType(SettingsToggle))
+          .elementAt(index)
+          .onChanged!(true);
+    }
+    await tester.pump();
+    // The switches were stored, then the admin switched them off again. The
+    // page still shows its own choice, so the sliders can be moved.
+    display
+      ..set((d) => d.copyWith(speaker: true, microphone: true))
+      ..set((d) => d.copyWith(speaker: false, microphone: false));
+    await tester.pump();
+    clearInteractions(device);
+    slider(tester, 0).onChanged!(0.30);
+    slider(tester, 1).onChanged!(0.80);
+    await tester.pump();
+    verifyZeroInteractions(device);
+    expect(shown(tester), [30, 80]);
+
+    // A switch that stays on sets the volume chosen meanwhile.
+    display.set((d) => d.copyWith(speaker: true, microphone: true));
+    for (final (_, _, answer) in display.saved.take(2).toList()) {
+      answer.complete(true);
+    }
+    await tester.pump();
+    verifyInOrder([
+      () => device.setSpeakerVolume(30),
+      () => device.setSpeakerMute(false),
+      () => device.setMicrophoneVolume(80),
+      () => device.setMicrophoneMute(false),
+    ]);
+    await tester.pump(const Duration(seconds: 1));
   });
 }

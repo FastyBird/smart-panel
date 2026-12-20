@@ -34,49 +34,30 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 	final DisplayRepository _repository = locator<DisplayRepository>();
 	final DeviceControlService _deviceControl = locator<DeviceControlService>();
 
-	late bool _audioOutputSupported;
-	late bool _audioInputSupported;
+	bool get _audioOutputSupported => _repository.audioOutputSupported;
+	bool get _audioInputSupported => _repository.audioInputSupported;
 
-	late bool _hasSpeakerEnabled;
-	late int _speakerVolume;
+	bool get _hasSpeakerEnabled => shown(_Setting.speaker, _repository.hasSpeakerEnabled);
+	int get _speakerVolume => shown(_Setting.speakerVolume, _repository.speakerVolume);
 
-	late bool _hasMicrophoneEnabled;
-	late int _microphoneVolume;
+	bool get _hasMicrophoneEnabled => shown(_Setting.microphone, _repository.hasMicrophoneEnabled);
+	int get _microphoneVolume => shown(_Setting.microphoneVolume, _repository.microphoneVolume);
 
 	@override
 	void initState() {
 		super.initState();
 
-		_syncStateWithRepository();
-
-		_repository.addListener(_syncStateWithRepository);
+		_repository.addListener(_showRepository);
 	}
 
 	@override
 	void dispose() {
+		_repository.removeListener(_showRepository);
+
 		super.dispose();
-
-		_repository.removeListener(_syncStateWithRepository);
 	}
 
-	void _syncStateWithRepository() {
-		setState(() {
-			_audioOutputSupported = _repository.audioOutputSupported;
-			_audioInputSupported = _repository.audioInputSupported;
-			if (!isSaving(_Setting.speaker)) {
-				_hasSpeakerEnabled = _repository.hasSpeakerEnabled;
-			}
-			if (!isSaving(_Setting.speakerVolume)) {
-				_speakerVolume = _repository.speakerVolume;
-			}
-			if (!isSaving(_Setting.microphone)) {
-				_hasMicrophoneEnabled = _repository.hasMicrophoneEnabled;
-			}
-			if (!isSaving(_Setting.microphoneVolume)) {
-				_microphoneVolume = _repository.microphoneVolume;
-			}
-		});
-	}
+	void _showRepository() => setState(() {});
 
 	@override
 	Widget build(BuildContext context) {
@@ -263,96 +244,77 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 	Future<void> _handleSpeakerStateChange(bool state) async {
 		HapticFeedback.lightImpact();
 
-		_applySpeaker(state);
-
 		await saveSetting(
 			_Setting.speaker,
-			show: () => _hasSpeakerEnabled = state,
-			save: () => _repository.setSpeakerState(state),
-			restore: () => _hasSpeakerEnabled = _repository.hasSpeakerEnabled,
-			apply: () => _applySpeaker(_hasSpeakerEnabled),
+			state,
+			save: _repository.setSpeakerState,
+			apply: _applySpeaker,
 		);
 	}
 
-	/// Mute or unmute the hardware at once. A volume that could not be saved is
-	/// not taken back while muted, so unmuting sets the current one.
-	void _applySpeaker(bool enabled) {
-		if (enabled) {
-			_deviceControl.setSpeakerVolume(
-				isSaving(_Setting.speakerVolume) ? _speakerVolume : _repository.speakerVolume,
-			);
+	/// Mute or unmute the hardware. A volume is not set while muted, so unmuting
+	/// sets the current one.
+	void _applySpeaker() {
+		if (_hasSpeakerEnabled) {
+			_deviceControl.setSpeakerVolume(_speakerVolume);
 		}
 
-		_deviceControl.setSpeakerMute(!enabled);
+		_deviceControl.setSpeakerMute(!_hasSpeakerEnabled);
 	}
 
 	Future<void> _handleSpeakerVolumeChange(double value) async {
-		final volume = value.round();
-
-		// Apply volume to hardware immediately for responsive feedback
-		_deviceControl.setSpeakerVolume(volume);
-
 		await saveSetting(
 			_Setting.speakerVolume,
-			show: () => _speakerVolume = volume,
-			save: () => _repository.setSpeakerVolume(volume),
-			restore: () => _speakerVolume = _repository.speakerVolume,
-			apply: () {
-				// Setting the volume can end a mute, also one from the admin that the
-				// page does not show yet while its own switch is being saved.
-				if (_hasSpeakerEnabled && _repository.hasSpeakerEnabled) {
-					_deviceControl.setSpeakerVolume(_speakerVolume);
-				}
-			},
+			value.round(),
+			save: _repository.setSpeakerVolume,
+			apply: _applySpeakerVolume,
 			settle: true,
 		);
+	}
+
+	/// Setting the volume can end a mute, also one from the admin that the page
+	/// does not show while its own switch is being saved. That switch sets the
+	/// volume once it is saved.
+	void _applySpeakerVolume() {
+		if (_hasSpeakerEnabled && _repository.hasSpeakerEnabled) {
+			_deviceControl.setSpeakerVolume(_speakerVolume);
+		}
 	}
 
 	Future<void> _handleMicrophoneStateChange(bool state) async {
 		HapticFeedback.lightImpact();
 
-		_applyMicrophone(state);
-
 		await saveSetting(
 			_Setting.microphone,
-			show: () => _hasMicrophoneEnabled = state,
-			save: () => _repository.setMicrophoneState(state),
-			restore: () => _hasMicrophoneEnabled = _repository.hasMicrophoneEnabled,
-			apply: () => _applyMicrophone(_hasMicrophoneEnabled),
+			state,
+			save: _repository.setMicrophoneState,
+			apply: _applyMicrophone,
 		);
 	}
 
-	/// Mute or unmute the hardware at once. A volume that could not be saved is
-	/// not taken back while muted, so unmuting sets the current one.
-	void _applyMicrophone(bool enabled) {
-		if (enabled) {
-			_deviceControl.setMicrophoneVolume(
-				isSaving(_Setting.microphoneVolume) ? _microphoneVolume : _repository.microphoneVolume,
-			);
+	/// As for the speaker.
+	void _applyMicrophone() {
+		if (_hasMicrophoneEnabled) {
+			_deviceControl.setMicrophoneVolume(_microphoneVolume);
 		}
 
-		_deviceControl.setMicrophoneMute(!enabled);
+		_deviceControl.setMicrophoneMute(!_hasMicrophoneEnabled);
 	}
 
 	Future<void> _handleMicrophoneVolumeChange(double value) async {
-		final volume = value.round();
-
-		// Apply volume to hardware immediately for responsive feedback
-		_deviceControl.setMicrophoneVolume(volume);
-
 		await saveSetting(
 			_Setting.microphoneVolume,
-			show: () => _microphoneVolume = volume,
-			save: () => _repository.setMicrophoneVolume(volume),
-			restore: () => _microphoneVolume = _repository.microphoneVolume,
-			apply: () {
-				// Setting the volume can end a mute, also one from the admin that the
-				// page does not show yet while its own switch is being saved.
-				if (_hasMicrophoneEnabled && _repository.hasMicrophoneEnabled) {
-					_deviceControl.setMicrophoneVolume(_microphoneVolume);
-				}
-			},
+			value.round(),
+			save: _repository.setMicrophoneVolume,
+			apply: _applyMicrophoneVolume,
 			settle: true,
 		);
+	}
+
+	/// As for the speaker.
+	void _applyMicrophoneVolume() {
+		if (_hasMicrophoneEnabled && _repository.hasMicrophoneEnabled) {
+			_deviceControl.setMicrophoneVolume(_microphoneVolume);
+		}
 	}
 }

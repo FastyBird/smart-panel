@@ -38,11 +38,14 @@ class DeviceControlService {
 	DeviceControlService({
 		@visibleForTesting bool? isLinux,
 		@visibleForTesting ProcessStarter startProcess = Process.start,
+		@visibleForTesting String backlights = '/sys/class/backlight',
 	})  : _isLinux = isLinux ?? Platform.isLinux,
-				_startProcess = startProcess;
+				_startProcess = startProcess,
+				_backlights = backlights;
 
 	final bool _isLinux;
 	final ProcessStarter _startProcess;
+	final String _backlights;
 
 	/// The commands waiting for the running one, for each part of the hardware
 	final Map<String, List<_Command>> _waiting = {};
@@ -90,8 +93,8 @@ class DeviceControlService {
 
 	/// Run a program, and stop it when it takes too long.
 	///
-	/// It has ended when this returns: one that is still running could undo the
-	/// commands after it.
+	/// It has ended when this returns, with the programs it started that share its
+	/// output: one that is still running could undo the commands after it.
 	Future<ProcessResult> _run(
 		String executable,
 		List<String> arguments, {
@@ -249,7 +252,7 @@ class DeviceControlService {
 		try {
 			// Discover backlight path if not cached
 			if (_backlightPath == null) {
-				final backlightDir = Directory('/sys/class/backlight');
+				final backlightDir = Directory(_backlights);
 
 				if (!await backlightDir.exists()) return false;
 
@@ -282,29 +285,24 @@ class DeviceControlService {
 			final value = raw < 1 ? 1 : raw;
 			final quotedPath = _backlightPath!.replaceAll("'", r"'\''");
 
-			final result = await Process.run(
-				'bash',
-				['-c', "echo $value | sudo tee '$quotedPath/brightness'"],
-			);
+			// As root, or directly: some systems allow that. The panel may not stop a
+			// program of root, so `timeout` does it there. Without -n sudo could wait
+			// for a password.
+			for (final sudo in ['sudo -n ', '']) {
+				final result = await _run('bash', [
+					'-c',
+					"echo $value | ${sudo}timeout -s KILL ${_patience.inSeconds} tee '$quotedPath/brightness'",
+				]);
 
-			if (result.exitCode == 0) {
-				if (kDebugMode) {
-					debugPrint('$_tag Backlight set to $value ($percent%) at $_backlightPath');
+				if (result.exitCode == 0) {
+					if (kDebugMode) {
+						debugPrint('$_tag Backlight set to $value ($percent%) at $_backlightPath');
+					}
+					return true;
 				}
-				return true;
 			}
 
-			// Fallback: direct write (some systems allow it without sudo)
-			try {
-				await File('$_backlightPath/brightness').writeAsString('$value');
-
-				if (kDebugMode) {
-					debugPrint('$_tag Backlight set to $value (direct write)');
-				}
-				return true;
-			} catch (_) {
-				return false;
-			}
+			return false;
 		} catch (e) {
 			if (kDebugMode) {
 				debugPrint('$_tag Backlight brightness failed: $e');

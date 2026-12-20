@@ -131,4 +131,47 @@ void main() {
       expect(started.single.killedBy, isNull);
     });
   });
+
+  test('sets the backlight in order, as root or directly', () async {
+    final backlights = await Directory.systemTemp.createTemp('backlights');
+    addTearDown(() => backlights.delete(recursive: true));
+    final path = '${backlights.path}/panel';
+    await File('$path/max_brightness').create(recursive: true);
+    await File('$path/max_brightness').writeAsString('200');
+    final lines = <String>[];
+    device = DeviceControlService(
+      isLinux: true,
+      backlights: backlights.path,
+      startProcess: (executable, arguments, {environment}) async {
+        lines.add(arguments.last);
+        started.add(_Process(arguments.last));
+
+        return started.last;
+      },
+    );
+    Future<void> waitFor(int count) async {
+      while (started.length < count) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      await pumpEventQueue();
+      expect(started, hasLength(count));
+    }
+
+    final first = device.setBrightness(50);
+    final second = device.setBrightness(100);
+    await waitFor(1);
+    started[0].end(137);
+    await waitFor(2);
+    started[1].end();
+    expect(await first, isTrue);
+    await waitFor(3);
+    started[2].end();
+    expect(await second, isTrue);
+    // Root ends a write that is stuck; the panel itself may not.
+    expect(lines, [
+      "echo 100 | sudo -n timeout -s KILL 5 tee '$path/brightness'",
+      "echo 100 | timeout -s KILL 5 tee '$path/brightness'",
+      "echo 200 | sudo -n timeout -s KILL 5 tee '$path/brightness'",
+    ]);
+  });
 }
