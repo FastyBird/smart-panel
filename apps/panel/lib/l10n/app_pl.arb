@@ -1732,7 +1732,7 @@
   "lock_unlock_confirm_title": "Odblokować {name}?",
   "lock_unlock_named": "Odblokuj {name}",
   "master_rooms_count": "{count, plural, =1{1 pokój} few{{count} pokoje} many{{count} pokoi} other{{count} pokoju}}",
-  "master_devices_online_of": "Online: {online} z {total} urządzeń",
+  "master_devices_online_of": "Online: {online} z {total, plural, =1{1 urządzenia} other{{total} urządzeń}}",
   "master_devices_online": "Urządzenia online",
   "master_room_online": "{online}/{total} online",
   "master_error_title": "Dom się nie wczytał",

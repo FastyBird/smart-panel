@@ -256,6 +256,35 @@ void main() {
     );
   });
 
+  test('one device is not "1 of 1 devices"', () {
+    for (final (language, one, two) in const [
+      ('en', '1 of 1 device online', '1 of 2 devices online'),
+      ('cs', 'Online 1 z 1 zařízení', 'Online 1 z 2 zařízení'),
+      ('de', '1 von 1 Gerät online', '1 von 2 Geräten online'),
+      ('es', '1 de 1 dispositivo en línea', '1 de 2 dispositivos en línea'),
+      ('pl', 'Online: 1 z 1 urządzenia', 'Online: 1 z 2 urządzeń'),
+      ('sk', 'Online 1 z 1 zariadenia', 'Online 1 z 2 zariadení'),
+    ]) {
+      final l10n = lookupAppLocalizations(Locale(language));
+      expect(l10n.master_devices_online_of(1, 1), one);
+      expect(l10n.master_devices_online_of(1, 2), two);
+    }
+  });
+
+  testWidgets('rooms stand side by side only where each has its width', (
+    tester,
+  ) async {
+    // 12 of the width is the page's padding; two rows and a gap need 380.
+    for (final (width, beside) in const [(391.0, false), (392.0, true)]) {
+      await mount(tester, Size(width, 240));
+
+      final living = tester.getRect(_room('living'));
+      final kitchen = tester.getRect(_room('kitchen'));
+      expect(kitchen.top == living.top, beside, reason: '$width');
+      expect(living.width, greaterThanOrEqualTo(188), reason: '$width');
+    }
+  });
+
   testWidgets('temperatures follow the display\'s unit, else the system\'s', (
     tester,
   ) async {

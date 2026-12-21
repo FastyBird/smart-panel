@@ -1732,7 +1732,7 @@
   "lock_unlock_confirm_title": "¿Desbloquear {name}?",
   "lock_unlock_named": "Desbloquear {name}",
   "master_rooms_count": "{count, plural, =1{1 habitación} other{{count} habitaciones}}",
-  "master_devices_online_of": "{online} de {total} dispositivos en línea",
+  "master_devices_online_of": "{online} de {total, plural, =1{1 dispositivo} other{{total} dispositivos}} en línea",
   "master_devices_online": "Dispositivos en línea",
   "master_room_online": "{online}/{total} en línea",
   "master_error_title": "La casa no se cargó",

@@ -6020,7 +6020,13 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String master_devices_online_of(int online, int total) {
-    return 'Online: $online z $total urządzeń';
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total urządzeń',
+      one: '1 urządzenia',
+    );
+    return 'Online: $online z $_temp0';
   }
 
   @override

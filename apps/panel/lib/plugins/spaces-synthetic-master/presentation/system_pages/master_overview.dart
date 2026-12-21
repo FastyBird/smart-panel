@@ -684,8 +684,8 @@ class _MasterRooms extends StatelessWidget {
       builder: (context, constraints) {
         final columns = math.max(
           1,
-          constraints.maxWidth ~/
-              _s(MasterOverviewMetrics.roomMinWidthFor(sizeClass)),
+          (constraints.maxWidth + gap) ~/
+              (_s(MasterOverviewMetrics.roomMinWidthFor(sizeClass)) + gap),
         );
 
         return ListView.separated(

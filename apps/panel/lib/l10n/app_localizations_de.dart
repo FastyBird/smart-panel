@@ -5956,7 +5956,13 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String master_devices_online_of(int online, int total) {
-    return '$online von $total Geräten online';
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total Geräten',
+      one: '1 Gerät',
+    );
+    return '$online von $_temp0 online';
   }
 
   @override

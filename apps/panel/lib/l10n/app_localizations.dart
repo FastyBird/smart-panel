@@ -10375,7 +10375,7 @@ abstract class AppLocalizations {
   /// Master overview header: devices that report, of all
   ///
   /// In en, this message translates to:
-  /// **'{online} of {total} devices online'**
+  /// **'{online} of {total, plural, =1{1 device} other{{total} devices}} online'**
   String master_devices_online_of(int online, int total);
 
   /// Master overview: label of the card with the devices online

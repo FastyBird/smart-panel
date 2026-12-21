@@ -1162,7 +1162,7 @@ Everything in this table can be absent. **A design that assumes any of it is pre
 | Weather card + weather-driven sky | Weather data available for the display's location |
 | Scene pills (room) | The space has ≥ 1 enabled + triggerable scene |
 | Energy pill (room status strip) | The space has an `energy` status widget configured |
-| Energy pill (Master and Entry headers) | Energy is supported. Whole-home figures; tapping navigates to the standalone Energy view |
+| Energy pill (Master and Entry headers) | Energy is supported; never on the square Master. Whole-home figures; tapping navigates to the standalone Energy view |
 | Entry **locks** badge | The space has ≥ 1 lock |
 | Entry **alarm** badge | The space has ≥ 1 alarm |
 | Sensor pills (room status strip) | Corresponding averages exist (temp / humidity / illuminance — each independently) |

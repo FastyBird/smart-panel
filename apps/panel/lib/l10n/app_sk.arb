@@ -1732,7 +1732,7 @@
   "lock_unlock_confirm_title": "Odomknúť {name}?",
   "lock_unlock_named": "Odomknúť {name}",
   "master_rooms_count": "{count, plural, =1{1 miestnosť} few{{count} miestnosti} other{{count} miestností}}",
-  "master_devices_online_of": "Online {online} z {total} zariadení",
+  "master_devices_online_of": "Online {online} z {total, plural, =1{1 zariadenia} other{{total} zariadení}}",
   "master_devices_online": "Zariadenia online",
   "master_room_online": "{online}/{total} online",
   "master_error_title": "Domácnosť sa nenačítala",

@@ -1732,7 +1732,7 @@
   "lock_unlock_confirm_title": "{name} entriegeln?",
   "lock_unlock_named": "{name} entriegeln",
   "master_rooms_count": "{count, plural, =1{1 Raum} other{{count} Räume}}",
-  "master_devices_online_of": "{online} von {total} Geräten online",
+  "master_devices_online_of": "{online} von {total, plural, =1{1 Gerät} other{{total} Geräten}} online",
   "master_devices_online": "Geräte online",
   "master_room_online": "{online}/{total} online",
   "master_error_title": "Das Zuhause wurde nicht geladen",

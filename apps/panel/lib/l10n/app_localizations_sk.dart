@@ -5973,7 +5973,13 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String master_devices_online_of(int online, int total) {
-    return 'Online $online z $total zariadení';
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total zariadení',
+      one: '1 zariadenia',
+    );
+    return 'Online $online z $_temp0';
   }
 
   @override
