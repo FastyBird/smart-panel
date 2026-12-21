@@ -418,7 +418,7 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 	}
 
 	private async runCommand(command: ProtectDeviceCommand, context: SessionContext): Promise<CommandResult> {
-		const turn = await this.acquire(command.key);
+		const turn = await this.acquire(command.key, context.deadlineAt);
 
 		if (turn === 'busy') {
 			return { outcome: 'busy' };
@@ -460,6 +460,11 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 		context: SessionContext,
 		waiter: ProtectConfirmationWaiter,
 	): Promise<CommandResult> {
+		// A spent budget sends nothing: the caller already treats the command as timed out.
+		if (Date.now() >= context.deadlineAt) {
+			return { outcome: 'busy' };
+		}
+
 		// The core's admission is checked last, with nothing awaited between it and the request.
 		if (!context.isAdmitted()) {
 			return { outcome: 'unavailable' };
@@ -614,7 +619,8 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 		return result !== null && this.generation === context.generation ? result : null;
 	}
 
-	private acquire(key: string): Promise<'granted' | 'busy' | 'cancelled'> {
+	/** The device's turn, waited for at most the queue wait and never past the batch's deadline. */
+	private acquire(key: string, deadlineAt: number): Promise<'granted' | 'busy' | 'cancelled'> {
 		const queue = this.queues.get(key);
 
 		if (queue === undefined) {
@@ -630,15 +636,18 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 		return new Promise((resolve) => {
 			const entry: QueueEntry = {
 				resolve,
-				timer: setTimeout(() => {
-					const index = queue.waiting.indexOf(entry);
+				timer: setTimeout(
+					() => {
+						const index = queue.waiting.indexOf(entry);
 
-					if (index !== -1) {
-						queue.waiting.splice(index, 1);
-					}
+						if (index !== -1) {
+							queue.waiting.splice(index, 1);
+						}
 
-					resolve('busy');
-				}, PROTECT_COMMAND_QUEUE_WAIT_MS),
+						resolve('busy');
+					},
+					Math.max(0, Math.min(PROTECT_COMMAND_QUEUE_WAIT_MS, deadlineAt - Date.now())),
+				),
 			};
 
 			entry.timer.unref();

@@ -1365,6 +1365,20 @@ describe('ProtectSynchronizerService', () => {
 			]);
 		});
 
+		it('still warns once the stalled queue is full and refuses frames', async () => {
+			await prime();
+			properties.update.mockReturnValue(new Promise(() => undefined));
+
+			while (service.enqueueFrame(IDENTITY, lineWith('"isOpened":true'))) {
+				// Fills the queue behind the stalled step.
+			}
+
+			await jest.advanceTimersByTimeAsync(30_000);
+
+			expect(service.enqueueFrame(IDENTITY, lineWith('"isOpened":false'))).toBe(false);
+			expect(stallWarnings()).toHaveLength(1);
+		});
+
 		it('stays silent for steps that finish in time', async () => {
 			await prime();
 

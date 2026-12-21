@@ -196,6 +196,9 @@ export class ProtectSynchronizerService {
 
 	/** Enqueued on the serial queue; never throws. Returns false when the queue was full (caller re-primes). */
 	enqueueFrame(identity: ProtectConsoleIdentity, frame: ProtectFrame): boolean {
+		// Before the full-queue refusal: a stalled queue fills up and must still be reported.
+		this.reportStall();
+
 		if (this.pending >= PROTECT_MAX_PENDING_FRAMES) {
 			return false;
 		}

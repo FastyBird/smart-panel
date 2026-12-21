@@ -594,6 +594,42 @@ describe('UnifiProtectDevicePlatform', () => {
 		await first;
 	});
 
+	it('sends nothing for a turn that comes after the batch spent its budget', async () => {
+		let finishCamera: () => void = () => undefined;
+
+		client.getCamera.mockResolvedValue(protectCamera({ ...cameras[0], micVolume: 40 }));
+		synchronizer.applyDeviceReadback.mockImplementation((_identity, entry) => {
+			// The light's readback never applies, so the first batch holds the light's turn for its whole budget.
+			if (entry.modelKey === 'light') return new Promise(() => undefined);
+
+			return new Promise((resolve) => {
+				finishCamera = () => {
+					emit(entry.modelKey, entry.id, entry.raw as Raw);
+					resolve(true);
+				};
+			});
+		});
+
+		const holder = platform.executeBatch([brightnessUpdate(50)]);
+		const batch = platform.executeBatch([volumeUpdate(40), brightnessUpdate(100)]);
+
+		// The camera command is confirmed by its readback 20 s in; the light's turn is still held.
+		await jest.advanceTimersByTimeAsync(20_000);
+		finishCamera();
+		await flush();
+		expect(client.patchDevice).toHaveBeenCalledTimes(2);
+
+		await jest.advanceTimersByTimeAsync(4_000);
+
+		await expect(batch).resolves.toEqual([
+			expect.objectContaining({ mappingName: 'microphone_volume', outcome: 'confirmed' }),
+			expect.objectContaining({ mappingName: 'light_brightness', outcome: 'busy' }),
+		]);
+		await expect(holder).resolves.toEqual([expect.objectContaining({ outcome: 'not_confirmed' })]);
+		// Only the holder's light PATCH and the camera PATCH: the late turn sent nothing.
+		expect(client.patchDevice).toHaveBeenCalledTimes(2);
+	});
+
 	it('ends a command whose readback is never applied once its 24 s budget is spent', async () => {
 		// A synchronization queue that never reaches the readback.
 		synchronizer.applyDeviceReadback.mockReturnValue(new Promise(() => undefined));
