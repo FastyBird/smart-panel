@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method */
 import { DataSource } from 'typeorm';
 
+import { Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
@@ -20,7 +21,7 @@ import { IDevicePlatform, IDevicePropertyData } from '../platforms/device.platfo
 
 import { ChannelsService } from './channels.service';
 import { CompositePropertyCommandRegistryService } from './composite-property-command.registry.service';
-import { DeviceStructureLockService } from './device-structure-lock.service';
+import { DeviceStructureLockService, DeviceStructureLockWaitTimeoutError } from './device-structure-lock.service';
 import { DevicesService } from './devices.service';
 import { PlatformRegistryService } from './platform.registry.service';
 import { PropertyCommandAdmissionRegistryService } from './property-command-admission.registry.service';
@@ -118,6 +119,114 @@ describe('PropertyCommandDispatchService', () => {
 		expect(windows.get(sourceProperty.id)).toEqual(
 			expect.objectContaining({ intentId: 'intent', commandedValue: true, previousValue: false }),
 		);
+	});
+
+	describe('behind a structure holder', () => {
+		const holdStructure = (): (() => void) => {
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+
+			void structureLock.runExclusive(() => held);
+
+			return release;
+		};
+
+		beforeEach(() => {
+			jest.useFakeTimers();
+		});
+
+		afterEach(() => {
+			jest.useRealTimers();
+		});
+
+		it('fails the command at its deadline instead of waiting for a holder that never finishes', async () => {
+			const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+			const release = holdStructure();
+			const result = service.dispatchBatch([update()], {
+				intentId: 'intent',
+				ttlMs: 2_000,
+				deadlineAt: Date.now() + 2_000,
+			});
+
+			await jest.advanceTimersByTimeAsync(2_000);
+
+			await expect(result).resolves.toEqual({
+				success: false,
+				reason: 'Device structure is busy, the command was not sent',
+			});
+			expect(platform.processBatch).not.toHaveBeenCalled();
+			expect(windows.get(sourceProperty.id)).toBeNull();
+			expect(warn.mock.calls.map(([message]) => String(message)).join('\n')).toMatch(
+				/Command not sent: device structure lock wait timed out after 2s; held exclusive for 2s, taken at holdStructure/,
+			);
+
+			release();
+			warn.mockRestore();
+		});
+
+		it('sends the command once a holder finishes before the deadline', async () => {
+			const release = holdStructure();
+			const result = service.dispatchBatch([update()], {
+				intentId: 'intent',
+				ttlMs: 2_000,
+				deadlineAt: Date.now() + 2_000,
+			});
+
+			await jest.advanceTimersByTimeAsync(500);
+			release();
+
+			await expect(result).resolves.toEqual({ success: true });
+			expect(platform.processBatch).toHaveBeenCalledTimes(1);
+		});
+
+		it('fails a guarded command whose platform lease waits past the deadline, without sending it', async () => {
+			const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+			let release: (() => void) | null = null;
+
+			admission.register({
+				requiresGuardedDispatch: () => true,
+				allowsStructureLockedDispatch: true,
+				assertAllowed: () => {
+					// A structure change that arrives after admission, before the platform's lease.
+					if (!structureLock.hasCurrentStructuralLease()) release ??= holdStructure();
+
+					return Promise.resolve();
+				},
+			});
+
+			const result = service.dispatchBatch([update()], {
+				intentId: 'intent',
+				ttlMs: 2_000,
+				deadlineAt: Date.now() + 2_000,
+			});
+
+			await jest.advanceTimersByTimeAsync(2_000);
+
+			await expect(result).resolves.toMatchObject({ success: false });
+			expect(platform.processBatch).not.toHaveBeenCalled();
+			expect(windows.get(sourceProperty.id)).toBeNull();
+			expect(warn.mock.calls.map(([message]) => String(message)).join('\n')).toMatch(
+				/Command not sent: device structure lock wait timed out/,
+			);
+
+			(release as (() => void) | null)?.();
+			warn.mockRestore();
+		});
+
+		it('bounds the structure wait of an API command preparation', async () => {
+			const release = holdStructure();
+			const prepared = service.prepareApiCommand(update(), 2_000);
+			const settled = prepared.catch((error: unknown) => error);
+
+			await jest.advanceTimersByTimeAsync(2_000);
+
+			await expect(settled).resolves.toBeInstanceOf(DeviceStructureLockWaitTimeoutError);
+			expect(windows.get(sourceProperty.id)).toBeNull();
+
+			release();
+		});
 	});
 
 	it('keeps a direct nonprepared legacy cover on ordinary dispatch with the captured entry and absolute deadline', async () => {
