@@ -7,6 +7,7 @@ import { IDevicePropertyData } from '../../../modules/devices/platforms/device.p
 import { DevicesService } from '../../../modules/devices/services/devices.service';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
 import { PropertyCommandDispatchService } from '../../../modules/devices/services/property-command-dispatch.service';
+import { IntentTimeseriesService } from '../../../modules/intents/services/intent-timeseries.service';
 import { SpacesService } from '../../../modules/spaces/services/spaces.service';
 import { SPACES_MODULE_NAME } from '../../../modules/spaces/spaces.constants';
 import { alignSetpoint, getSetpointRange } from '../utils/setpoint.utils';
@@ -96,6 +97,7 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 		private readonly devicesService: DevicesService,
 		private readonly platformRegistryService: PlatformRegistryService,
 		private readonly propertyCommandDispatchService: PropertyCommandDispatchService,
+		private readonly intentTimeseriesService: IntentTimeseriesService,
 	) {
 		// Start periodic cleanup every minute
 		this.cleanupTimer = setInterval(() => this.cleanupExpiredEntries(), 60 * 1000);
@@ -247,22 +249,38 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 		intentCategory: UndoEntry['intentCategory'],
 	): Promise<UndoResult> {
 		const results: boolean[] = [];
+		// A device moved to another room since is no longer this room's to change
+		const roomDeviceIds = new Set(
+			(await this.spacesService.findDevicesBySpace(snapshot.spaceId)).map((device) => device.id),
+		);
+		const inRoom = (deviceId: string): boolean => {
+			if (!roomDeviceIds.has(deviceId)) {
+				this.logger.warn(`Device is no longer in the room deviceId=${deviceId} spaceId=${snapshot.spaceId}`);
+			}
+
+			return roomDeviceIds.has(deviceId);
+		};
 
 		if (intentCategory === 'lighting') {
 			for (const lightState of snapshot.lighting.lights) {
-				results.push(await this.restoreLightState(lightState));
+				results.push(inRoom(lightState.deviceId) && (await this.restoreLightState(lightState)));
 			}
 		}
 
 		if (intentCategory === 'climate') {
+			const climateResults: boolean[] = [];
+
 			for (const deviceState of snapshot.climate.devices ?? []) {
-				results.push(await this.restoreClimateDeviceState(deviceState));
+				climateResults.push(inRoom(deviceState.deviceId) && (await this.restoreClimateDeviceState(deviceState)));
 			}
+
+			this.recordRestoredClimate(snapshot, climateResults);
+			results.push(...climateResults);
 		}
 
 		if (intentCategory === 'covers') {
 			for (const coverState of snapshot.covers.covers) {
-				results.push(await this.restoreCoverState(coverState));
+				results.push(inRoom(coverState.deviceId) && (await this.restoreCoverState(coverState)));
 			}
 		}
 
@@ -275,6 +293,34 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 			failedDevices,
 			message: `Restored ${restoredDevices} device(s)`,
 		};
+	}
+
+	/**
+	 * Record the restored climate as the room's last applied one, as a climate action does:
+	 * the room's mode and targets are read from that record before the devices' own values.
+	 */
+	private recordRestoredClimate(snapshot: SpaceContextSnapshot, results: readonly boolean[]): void {
+		const restored = results.filter((success) => success).length;
+
+		if (restored === 0) {
+			return;
+		}
+
+		const { climate } = snapshot;
+
+		void this.intentTimeseriesService
+			.storeClimateModeChange(
+				snapshot.spaceId,
+				climate.lastAppliedMode ?? climate.mode,
+				climate.heatingSetpoint,
+				climate.coolingSetpoint,
+				results.length,
+				restored,
+				results.length - restored,
+			)
+			.catch((error: Error) => {
+				this.logger.error(`Error recording restored climate spaceId=${snapshot.spaceId}: ${error.message}`);
+			});
 	}
 
 	/**
@@ -341,9 +387,10 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 				return false;
 			}
 
-			const commands: IDevicePropertyData[] = [];
+			const onCommands: IDevicePropertyData[] = [];
+			const targetCommands: IDevicePropertyData[] = [];
 
-			for (const { channelId, propertyId, value } of deviceState.properties) {
+			for (const { kind, channelId, propertyId, value } of deviceState.properties) {
 				const channel = device.channels?.find((ch) => ch.id === channelId);
 				const property = channel?.properties?.find((p) => p.id === propertyId);
 
@@ -353,7 +400,7 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 					return false;
 				}
 
-				commands.push({
+				(kind === 'on' ? onCommands : targetCommands).push({
 					device,
 					channel,
 					property,
@@ -361,16 +408,20 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 				});
 			}
 
-			if (commands.length === 0) {
-				return true;
-			}
+			// The mode first, then the targets: as separate climate actions send them, and a platform may
+			// turn one mixed batch into a single command for the device
+			for (const commands of [onCommands, targetCommands]) {
+				if (commands.length === 0) {
+					continue;
+				}
 
-			const { success } = await this.propertyCommandDispatchService.dispatchBatch(commands);
+				const { success } = await this.propertyCommandDispatchService.dispatchBatch(commands);
 
-			if (!success) {
-				this.logger.error(`Failed to restore climate state deviceId=${device.id}`);
+				if (!success) {
+					this.logger.error(`Failed to restore climate state deviceId=${device.id}`);
 
-				return false;
+					return false;
+				}
 			}
 
 			return true;

@@ -62,6 +62,8 @@ export interface ClimateStateSnapshot extends ClimateState {
 
 /** A value a climate action can change: heater, cooler or fan on, or a heating or cooling target. */
 export interface ClimatePropertySnapshot {
+	/** A mode change turns heater, cooler and fan on or off; a temperature change sets targets. */
+	kind: 'on' | 'target';
 	channelId: string;
 	propertyId: string;
 	value: boolean | number;
@@ -134,8 +136,13 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 	/**
 	 * Capture a complete context snapshot for a space.
 	 * Includes lighting state, climate state, and covers state.
+	 *
+	 * @param climateDevices - The online climate devices an action is about to change; read from the room otherwise
 	 */
-	async captureSnapshot(spaceId: string): Promise<SpaceContextSnapshot | null> {
+	async captureSnapshot(
+		spaceId: string,
+		climateDevices?: readonly PrimaryClimateDevice[],
+	): Promise<SpaceContextSnapshot | null> {
 		// Verify space exists
 		const space = await this.spacesService.findOne(spaceId);
 
@@ -155,8 +162,7 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 		const primaryDevices = await this.climateStateService.getPrimaryClimateDevicesInSpace(spaceId);
 		const primaryThermostat = primaryDevices.find((d) => d.heaterSetpointProperty || d.coolerSetpointProperty);
 		const primaryThermostatId = primaryThermostat?.device.id ?? null;
-		const devices = primaryDevices
-			.filter((device) => device.device.status?.online)
+		const devices = (climateDevices ?? primaryDevices.filter((device) => device.device.status?.online))
 			.map((device) => this.extractClimateDeviceState(device))
 			.filter((device) => device.properties.length > 0);
 
@@ -303,24 +309,37 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 	private extractClimateDeviceState(device: PrimaryClimateDevice): ClimateDeviceSnapshot {
 		const properties: ClimatePropertySnapshot[] = [];
 		const add = (
+			kind: ClimatePropertySnapshot['kind'],
 			channel: ChannelEntity | null,
 			property: ChannelPropertyEntity | null,
 			value: boolean | number | null,
 		): void => {
 			if (channel && property && value !== null) {
-				properties.push({ channelId: channel.id, propertyId: property.id, value });
+				properties.push({ kind, channelId: channel.id, propertyId: property.id, value });
 			}
 		};
 
-		add(device.heaterChannel, device.heaterOnProperty, this.getPropertyKnownBooleanValue(device.heaterOnProperty));
-		add(device.coolerChannel, device.coolerOnProperty, this.getPropertyKnownBooleanValue(device.coolerOnProperty));
-		add(device.fanChannel, device.fanOnProperty, this.getPropertyKnownBooleanValue(device.fanOnProperty));
 		add(
+			'on',
+			device.heaterChannel,
+			device.heaterOnProperty,
+			this.getPropertyKnownBooleanValue(device.heaterOnProperty),
+		);
+		add(
+			'on',
+			device.coolerChannel,
+			device.coolerOnProperty,
+			this.getPropertyKnownBooleanValue(device.coolerOnProperty),
+		);
+		add('on', device.fanChannel, device.fanOnProperty, this.getPropertyKnownBooleanValue(device.fanOnProperty));
+		add(
+			'target',
 			device.heaterChannel,
 			device.heaterSetpointProperty,
 			this.getPropertyNumericValue(device.heaterSetpointProperty),
 		);
 		add(
+			'target',
 			device.coolerChannel,
 			device.coolerSetpointProperty,
 			this.getPropertyNumericValue(device.coolerSetpointProperty),

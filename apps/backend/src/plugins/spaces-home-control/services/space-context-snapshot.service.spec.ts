@@ -418,10 +418,10 @@ describe('SpaceContextSnapshotService', () => {
 				{
 					deviceId: 'thermostat',
 					properties: [
-						{ channelId: 'thermostat-heater', propertyId: 'heater-on', value: true },
-						{ channelId: 'thermostat-cooler', propertyId: 'cooler-on', value: false },
-						{ channelId: 'thermostat-heater', propertyId: 'heating', value: 22 },
-						{ channelId: 'thermostat-cooler', propertyId: 'cooling', value: 25.5 },
+						{ kind: 'on', channelId: 'thermostat-heater', propertyId: 'heater-on', value: true },
+						{ kind: 'on', channelId: 'thermostat-cooler', propertyId: 'cooler-on', value: false },
+						{ kind: 'target', channelId: 'thermostat-heater', propertyId: 'heating', value: 22 },
+						{ kind: 'target', channelId: 'thermostat-cooler', propertyId: 'cooling', value: 25.5 },
 					],
 				},
 			]);

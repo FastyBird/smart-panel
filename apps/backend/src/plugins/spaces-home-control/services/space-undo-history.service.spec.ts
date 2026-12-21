@@ -16,6 +16,7 @@ import { IDevicePlatform, IDevicePropertyData } from '../../../modules/devices/p
 import { DevicesService } from '../../../modules/devices/services/devices.service';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
 import { PropertyCommandDispatchService } from '../../../modules/devices/services/property-command-dispatch.service';
+import { IntentTimeseriesService } from '../../../modules/intents/services/intent-timeseries.service';
 import { SpacesService } from '../../../modules/spaces/services/spaces.service';
 import { ClimateMode } from '../spaces-home-control.constants';
 
@@ -33,49 +34,61 @@ describe('SpaceUndoHistoryService', () => {
 	let devicesService: jest.Mocked<DevicesService>;
 	let platformRegistryService: jest.Mocked<PlatformRegistryService>;
 
+	/** The devices each room has now: every device a snapshot captured, unless a test moves one away. */
+	const roomDevices = new Map<string, Set<string>>();
+	const placeInRoom = (spaceId: string, deviceIds: string[]): void => {
+		roomDevices.set(spaceId, new Set([...(roomDevices.get(spaceId) ?? []), ...deviceIds]));
+	};
+
 	const createSnapshot = (
 		spaceId: string,
 		lights: LightStateSnapshot[] = [],
 		covers: CoverStateSnapshot[] = [],
-	): SpaceContextSnapshot => ({
-		spaceId,
-		spaceName: 'Test Space',
-		capturedAt: new Date(),
-		lighting: {
-			summary: {
-				totalLights: lights.length,
-				lightsOn: lights.filter((l) => l.isOn).length,
-				averageBrightness: null,
+	): SpaceContextSnapshot => (
+		placeInRoom(
+			spaceId,
+			[...lights, ...covers].map((device) => device.deviceId),
+		),
+		{
+			spaceId,
+			spaceName: 'Test Space',
+			capturedAt: new Date(),
+			lighting: {
+				summary: {
+					totalLights: lights.length,
+					lightsOn: lights.filter((l) => l.isOn).length,
+					averageBrightness: null,
+				},
+				lights,
 			},
-			lights,
-		},
-		climate: {
-			hasClimate: false,
-			mode: ClimateMode.OFF,
-			currentTemperature: null,
-			currentHumidity: null,
-			heatingSetpoint: null,
-			coolingSetpoint: null,
-			minSetpoint: 5,
-			maxSetpoint: 35,
-			supportsHeating: false,
-			supportsCooling: false,
-			isHeating: false,
-			isCooling: false,
-			isMixed: false,
-			devicesCount: 0,
-			primaryThermostatId: null,
-			lastAppliedMode: null,
-			lastAppliedAt: null,
-		},
-		covers: {
-			summary: {
-				totalCovers: covers.length,
-				averagePosition: null,
+			climate: {
+				hasClimate: false,
+				mode: ClimateMode.OFF,
+				currentTemperature: null,
+				currentHumidity: null,
+				heatingSetpoint: null,
+				coolingSetpoint: null,
+				minSetpoint: 5,
+				maxSetpoint: 35,
+				supportsHeating: false,
+				supportsCooling: false,
+				isHeating: false,
+				isCooling: false,
+				isMixed: false,
+				devicesCount: 0,
+				primaryThermostatId: null,
+				lastAppliedMode: null,
+				lastAppliedAt: null,
 			},
-			covers,
-		},
-	});
+			covers: {
+				summary: {
+					totalCovers: covers.length,
+					averagePosition: null,
+				},
+				covers,
+			},
+		}
+	);
 
 	const createLightSnapshot = (
 		deviceId: string,
@@ -157,6 +170,7 @@ describe('SpaceUndoHistoryService', () => {
 		]
 			.filter(([, , value]) => value !== undefined)
 			.map(([kind, property, value]) => ({
+				kind: property === 'on' ? ('on' as const) : ('target' as const),
 				channelId: `${deviceId}-${kind}`,
 				propertyId: `${deviceId}-${kind}-${property}`,
 				value: value as boolean | number,
@@ -169,6 +183,11 @@ describe('SpaceUndoHistoryService', () => {
 		lights: LightStateSnapshot[] = [],
 	): SpaceContextSnapshot => {
 		const snapshot = createSnapshot(spaceId, lights);
+
+		placeInRoom(
+			spaceId,
+			devices.map((device) => device.deviceId),
+		);
 
 		snapshot.climate = {
 			...snapshot.climate,
@@ -194,7 +213,17 @@ describe('SpaceUndoHistoryService', () => {
 				SpaceUndoHistoryService,
 				{
 					provide: SpacesService,
-					useValue: {},
+					useValue: {
+						findDevicesBySpace: jest.fn((spaceId: string) =>
+							Promise.resolve([...(roomDevices.get(spaceId) ?? [])].map((id) => ({ id }))),
+						),
+					},
+				},
+				{
+					provide: IntentTimeseriesService,
+					useValue: {
+						storeClimateModeChange: jest.fn().mockResolvedValue(undefined),
+					},
 				},
 				{
 					provide: DevicesService,
@@ -618,13 +647,10 @@ describe('SpaceUndoHistoryService', () => {
 
 			expect(result).toEqual(expect.objectContaining({ success: true, restoredDevices: 2, failedDevices: 0 }));
 			expect(sentValues(processBatch)).toEqual([
-				{
-					'first-heater-on': true,
-					'first-cooler-on': false,
-					'first-heater-target': 21,
-					'first-cooler-target': 25,
-				},
-				{ 'second-heater-on': false, 'second-heater-target': 19 },
+				{ 'first-heater-on': true, 'first-cooler-on': false },
+				{ 'first-heater-target': 21, 'first-cooler-target': 25 },
+				{ 'second-heater-on': false },
+				{ 'second-heater-target': 19 },
 			]);
 		});
 
@@ -717,6 +743,98 @@ describe('SpaceUndoHistoryService', () => {
 
 			expect(result.restoredDevices).toBe(1);
 			expect(devicesService.getOneOrThrow.mock.calls).toEqual([[restoredId]]);
+		});
+
+		it('sends the mode before the targets, each as its own batch', async () => {
+			const spaceId = uuid();
+
+			service.pushSnapshot(
+				createClimateSnapshot(spaceId, [climateDeviceState('first', { heaterOn: true, heating: 21 })]),
+				'Turn the climate off',
+				'climate',
+			);
+
+			const result = await service.executeUndo(spaceId);
+
+			expect(result.restoredDevices).toBe(1);
+			expect(sentValues(processBatch)).toEqual([{ 'first-heater-on': true }, { 'first-heater-target': 21 }]);
+		});
+
+		it('does not send the targets when the mode is refused', async () => {
+			const spaceId = uuid();
+
+			processBatch.mockResolvedValueOnce(false);
+			service.pushSnapshot(
+				createClimateSnapshot(spaceId, [climateDeviceState('first', { heaterOn: true, heating: 21 })]),
+				'Turn the climate off',
+				'climate',
+			);
+
+			const result = await service.executeUndo(spaceId);
+
+			expect(result).toEqual(expect.objectContaining({ restoredDevices: 0, failedDevices: 1 }));
+			expect(processBatch).toHaveBeenCalledTimes(1);
+		});
+
+		it('leaves a device moved to another room alone and reports it', async () => {
+			const spaceId = uuid();
+
+			service.pushSnapshot(
+				createClimateSnapshot(spaceId, [
+					climateDeviceState('moved', { heating: 20 }),
+					climateDeviceState('first', { heating: 22 }),
+				]),
+				'Set temperature',
+				'climate',
+			);
+			roomDevices.get(spaceId).delete('moved');
+
+			const result = await service.executeUndo(spaceId);
+
+			expect(result).toEqual(expect.objectContaining({ restoredDevices: 1, failedDevices: 1 }));
+			expect(devicesService.getOneOrThrow.mock.calls).toEqual([['first']]);
+		});
+
+		it("records the restored room climate as the room's last applied one", async () => {
+			const spaceId = uuid();
+			const snapshot = createClimateSnapshot(spaceId, [
+				climateDeviceState('first', { heaterOn: true }),
+				climateDeviceState('offline', { heaterOn: true }),
+			]);
+
+			Object.assign(snapshot.climate, {
+				mode: ClimateMode.AUTO,
+				lastAppliedMode: ClimateMode.HEAT,
+				heatingSetpoint: 21,
+				coolingSetpoint: null,
+			});
+			service.pushSnapshot(snapshot, 'Turn the climate off', 'climate');
+
+			await service.executeUndo(spaceId);
+
+			expect(module.get(IntentTimeseriesService).storeClimateModeChange).toHaveBeenCalledWith(
+				spaceId,
+				ClimateMode.HEAT,
+				21,
+				null,
+				2,
+				1,
+				1,
+			);
+		});
+
+		it('records nothing when no climate device was restored', async () => {
+			const spaceId = uuid();
+
+			service.pushSnapshot(
+				createClimateSnapshot(spaceId, [climateDeviceState('offline', { heaterOn: true })]),
+				'Turn the climate off',
+				'climate',
+			);
+
+			await service.executeUndo(spaceId);
+
+			expect(module.get(IntentTimeseriesService).storeClimateModeChange).not.toHaveBeenCalled();
 		});
 
 		it('leaves lights and climate alone when covers are undone', async () => {
