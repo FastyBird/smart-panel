@@ -279,6 +279,38 @@ void main() {
         });
       });
 
+      test('a command that settles on the answer is not started by intents', () {
+        fakeAsync((async) {
+          final intents = _Intents();
+          final service = DeviceControlStateService(intentsRepository: intents);
+          service.setPending(
+            'd',
+            'c',
+            'status',
+            'unlocked',
+            settlingDuration: const Duration(seconds: 10),
+            settlesOnAnswer: true,
+          );
+
+          // An intent of another property changes, while the gateway has
+          // not answered yet: the command waits on.
+          intents.change();
+          async.elapse(const Duration(seconds: 30));
+          expect(service.getState('d', 'c', 'status')?.isPending, isTrue);
+
+          // The answer starts it.
+          service.setSettling('d', 'c', 'status');
+          async.elapse(const Duration(seconds: 9));
+          expect(service.isSettling('d', 'c', 'status'), isTrue);
+          intents.change();
+          async.elapse(const Duration(seconds: 1));
+          expect(service.isMixed('d', 'c', 'status'), isTrue);
+
+          service.dispose();
+          intents.dispose();
+        });
+      });
+
       test('timer expiration notifies listeners', () {
         fakeAsync((async) {
           service.setPending('device-1', 'channel-1', 'property-1', true);

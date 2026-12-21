@@ -258,6 +258,8 @@ mixin DeviceStateCommands<W extends StatefulWidget> on State<W>
         property.id,
         value,
         settlingDuration: wait,
+        // What reports it is not what an intent holds.
+        settlesOnAnswer: isReported,
       );
     }
     final generations = [for (final command in commands) generationOf(command)];

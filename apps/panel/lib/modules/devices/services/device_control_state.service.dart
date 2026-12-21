@@ -143,6 +143,10 @@ class DeviceControlStateService extends ChangeNotifier {
   /// [settlingDuration] is how long the device may take to report, for one
   /// that needs longer than the default. It holds however settling starts: by
   /// the gateway's answer or by the end of an intent.
+  ///
+  /// With [settlesOnAnswer] only the gateway's answer starts settling. For a
+  /// command whose answer comes on another property than the one written: no
+  /// intent holds that one, so any intent's change would start it early.
   void setPending(
     String deviceId,
     String? channelId,
@@ -150,6 +154,7 @@ class DeviceControlStateService extends ChangeNotifier {
     dynamic desiredValue, {
     bool silent = false,
     Duration? settlingDuration,
+    bool settlesOnAnswer = false,
   }) {
     final key = generateKey(deviceId, channelId, propertyId);
 
@@ -166,6 +171,7 @@ class DeviceControlStateService extends ChangeNotifier {
         ),
       ],
       settlingDuration: settlingDuration,
+      settlesOnAnswer: settlesOnAnswer,
       createdAt: DateTime.now(),
     );
 
@@ -213,6 +219,7 @@ class DeviceControlStateService extends ChangeNotifier {
       state: DeviceControlUIState.settling,
       properties: currentState.properties,
       settlingDuration: currentState.settlingDuration,
+      settlesOnAnswer: currentState.settlesOnAnswer,
       settlingStartedAt: DateTime.now(),
       settlingTimer: Timer(settling, () {
         _onSettlingTimeout(key);
@@ -732,6 +739,7 @@ class DeviceControlStateService extends ChangeNotifier {
       final state = entry.value;
 
       if (state.state != DeviceControlUIState.pending) continue;
+      if (state.settlesOnAnswer) continue;
 
       final parts = key.split(':');
       if (parts.length < 3) continue;

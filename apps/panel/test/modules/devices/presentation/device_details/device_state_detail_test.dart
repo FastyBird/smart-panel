@@ -35,6 +35,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/devices/outlet.dart'
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/water_heater.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/domain_view.dart'
     show HeroButtonRow;
@@ -57,6 +58,28 @@ class _Display extends ChangeNotifier implements DisplayRepository {
 }
 
 class _Config implements ConfigModuleService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Intents of the gateway, none of them on the property a lock reports.
+class _Intents extends ChangeNotifier implements IntentsRepository {
+  void change() => notifyListeners();
+
+  @override
+  bool isPropertyLocked(
+    String deviceId,
+    String? channelId,
+    String? propertyId,
+  ) => false;
+
+  @override
+  String? getIntentIdForProperty(
+    String deviceId,
+    String? channelId,
+    String? propertyId,
+  ) => null;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -675,6 +698,35 @@ void main() {
         await tester.pump(const Duration(seconds: 11));
         expect(line(tester), isNot('Not confirmed'), reason: property.json);
       }
+    });
+
+    testWidgets('an unlock waits for the gateway however intents change', (
+      tester,
+    ) async {
+      final intents = _Intents();
+      addTearDown(intents.dispose);
+      controlState.dispose();
+      controlState = DeviceControlStateService(intentsRepository: intents);
+      locator
+        ..unregister<DeviceControlStateService>()
+        ..registerSingleton<DeviceControlStateService>(controlState);
+      final answered = answer = Completer<bool>();
+
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      // The gateway's intent holds the switch it writes, not the status.
+      intents.change();
+      await tester.pump(const Duration(seconds: 20));
+      expect(inHero('Setting'), findsOneWidget);
+      expect(line(tester), isNot('Not confirmed'));
+      expect(canUnlock(tester), isFalse);
+
+      answered.complete(true);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 9));
+      expect(inHero('Setting'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(line(tester), 'Not confirmed');
     });
 
     testWidgets('Unlock shows only where there is something to unlock', (

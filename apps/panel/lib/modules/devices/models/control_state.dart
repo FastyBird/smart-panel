@@ -50,6 +50,11 @@ class DeviceControlState {
   /// How long this command may settle; null for the default.
   final Duration? settlingDuration;
 
+  /// Whether only the gateway's answer starts settling, and not the end of an
+  /// intent: for a command whose answer comes on another property than the
+  /// one written, which no intent of its own ever holds.
+  final bool settlesOnAnswer;
+
   /// Timestamp when settling started.
   final DateTime? settlingStartedAt;
 
@@ -65,6 +70,7 @@ class DeviceControlState {
     this.properties = const [],
     this.settlingTimer,
     this.settlingDuration,
+    this.settlesOnAnswer = false,
     this.settlingStartedAt,
     required this.createdAt,
     Object? generation,
@@ -86,6 +92,7 @@ class DeviceControlState {
       settlingTimer:
           clearSettlingTimer ? null : (settlingTimer ?? this.settlingTimer),
       settlingDuration: settlingDuration,
+      settlesOnAnswer: settlesOnAnswer,
       settlingStartedAt: clearSettlingStartedAt
           ? null
           : (settlingStartedAt ?? this.settlingStartedAt),
