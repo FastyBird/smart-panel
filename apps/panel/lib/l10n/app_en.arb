@@ -206,22 +206,6 @@
   "@day_sunday_short": {
     "description": "Short abbreviation for Sunday in English."
   },
-  "message_error_tiles_not_configured_title": "No tiles configured!",
-  "@message_error_tiles_not_configured_title": {
-    "description": "Title for error when no tiles are configured"
-  },
-  "message_error_tiles_not_configured_description": "Please configure at least one tile on the screen.",
-  "@message_error_tiles_not_configured_description": {
-    "description": "Indicates that no tiles have been configured for the screen"
-  },
-  "message_error_cards_not_configured_title": "No cards configured!",
-  "@message_error_cards_not_configured_title": {
-    "description": "Title for error when no cards are configured"
-  },
-  "message_error_cards_not_configured_description": "Please configure at least one card on the screen.",
-  "@message_error_cards_not_configured_description": {
-    "description": "Indicates that no cards have been configured for the screen"
-  },
   "message_error_device_not_found_title": "Device Not Found!",
   "@message_error_device_not_found_title": {
     "description": "Title for error when a requested device cannot be found"
@@ -507,14 +491,6 @@
   "device_details": "Device Details",
   "@device_details": {
     "description": "Button label to open device details"
-  },
-  "message_error_page_not_found_title": "Page Not Found!",
-  "@message_error_page_not_found_title": {
-    "description": "Title for error when a requested page cannot be found"
-  },
-  "message_error_page_not_found_description": "Requested page could not be found in the application.",
-  "@message_error_page_not_found_description": {
-    "description": "Indicates that the requested page is unavailable in the system"
   },
   "electrical_energy_consumption_title": "Energy Consumption",
   "@electrical_energy_consumption_title": {
@@ -6966,5 +6942,97 @@
   "master_no_rooms_message": "Add rooms in the admin app, and they will show up here.",
   "@master_no_rooms_message": {
     "description": "Master overview without rooms, the line under the title"
+  },
+  "dashboard_empty_title": "No tiles on this page yet",
+  "@dashboard_empty_title": {
+    "description": "Dashboard page without tiles"
+  },
+  "dashboard_empty_message": "Add tiles to this page in the admin app.",
+  "@dashboard_empty_message": {
+    "description": "Dashboard page without tiles, the line under the title"
+  },
+  "dashboard_cards_empty_title": "No cards on this page yet",
+  "@dashboard_cards_empty_title": {
+    "description": "Cards page without cards"
+  },
+  "dashboard_cards_empty_message": "Add cards to this page in the admin app.",
+  "@dashboard_cards_empty_message": {
+    "description": "Cards page without cards, the line under the title"
+  },
+  "dashboard_missing_title": "This page no longer exists",
+  "@dashboard_missing_title": {
+    "description": "Dashboard page that was removed while it was open"
+  },
+  "dashboard_missing_message": "It was removed in the admin app. Swipe to another page.",
+  "@dashboard_missing_message": {
+    "description": "Dashboard page that was removed, the line under the title"
+  },
+  "tile_device_missing": "Device not found",
+  "@tile_device_missing": {
+    "description": "Dashboard tile whose device was removed"
+  },
+  "tile_scene_missing": "Scene not found",
+  "@tile_scene_missing": {
+    "description": "Dashboard tile whose scene was removed"
+  },
+  "tile_unsupported": "Unknown tile",
+  "@tile_unsupported": {
+    "description": "Dashboard tile of a type this panel does not know"
+  },
+  "tile_check_admin": "Check it in the admin app",
+  "@tile_check_admin": {
+    "description": "Dashboard tile that has nothing to show, the line under the title"
+  },
+  "tile_scene_run": "Run",
+  "@tile_scene_run": {
+    "description": "Scene tile: a tap runs the scene"
+  },
+  "tile_scene_running": "Running…",
+  "@tile_scene_running": {
+    "description": "Scene tile while its scene is being run"
+  },
+  "tile_scene_active": "Active",
+  "@tile_scene_active": {
+    "description": "Scene tile: everything the scene sets holds its value"
+  },
+  "tile_scene_off": "Turned off",
+  "@tile_scene_off": {
+    "description": "Scene tile whose scene is turned off in the admin app"
+  },
+  "tile_open_details": "open the details",
+  "@tile_open_details": {
+    "description": "Screen reader: what press and hold does on a small device tile"
+  },
+  "tile_weather_open": "Weather, {condition}, {temperature}. Open forecast",
+  "@tile_weather_open": {
+    "description": "Screen reader: the weather tile",
+    "placeholders": {
+      "condition": {
+        "type": "String"
+      },
+      "temperature": {
+        "type": "String"
+      }
+    }
+  },
+  "tile_weather_no_data": "No weather data",
+  "@tile_weather_no_data": {
+    "description": "Weather tile: a location is configured, but no weather has come for it"
+  },
+  "tile_weather_range": "High {high} · low {low}",
+  "@tile_weather_range": {
+    "description": "Weather tile: the highest and lowest temperature of the day",
+    "placeholders": {
+      "high": {
+        "type": "String"
+      },
+      "low": {
+        "type": "String"
+      }
+    }
+  },
+  "tile_forecast_open": "Forecast. Open forecast",
+  "@tile_forecast_open": {
+    "description": "Screen reader: the forecast tile, before its days"
   }
 }

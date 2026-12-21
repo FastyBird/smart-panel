@@ -162,20 +162,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get day_sunday_short => 'Sun';
 
   @override
-  String get message_error_tiles_not_configured_title => 'No tiles configured!';
-
-  @override
-  String get message_error_tiles_not_configured_description =>
-      'Please configure at least one tile on the screen.';
-
-  @override
-  String get message_error_cards_not_configured_title => 'No cards configured!';
-
-  @override
-  String get message_error_cards_not_configured_description =>
-      'Please configure at least one card on the screen.';
-
-  @override
   String get message_error_device_not_found_title => 'Device Not Found!';
 
   @override
@@ -419,13 +405,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get device_details => 'Device Details';
-
-  @override
-  String get message_error_page_not_found_title => 'Page Not Found!';
-
-  @override
-  String get message_error_page_not_found_description =>
-      'Requested page could not be found in the application.';
 
   @override
   String get electrical_energy_consumption_title => 'Energy Consumption';
@@ -5925,4 +5904,68 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get master_no_rooms_message =>
       'Add rooms in the admin app, and they will show up here.';
+
+  @override
+  String get dashboard_empty_title => 'No tiles on this page yet';
+
+  @override
+  String get dashboard_empty_message =>
+      'Add tiles to this page in the admin app.';
+
+  @override
+  String get dashboard_cards_empty_title => 'No cards on this page yet';
+
+  @override
+  String get dashboard_cards_empty_message =>
+      'Add cards to this page in the admin app.';
+
+  @override
+  String get dashboard_missing_title => 'This page no longer exists';
+
+  @override
+  String get dashboard_missing_message =>
+      'It was removed in the admin app. Swipe to another page.';
+
+  @override
+  String get tile_device_missing => 'Device not found';
+
+  @override
+  String get tile_scene_missing => 'Scene not found';
+
+  @override
+  String get tile_unsupported => 'Unknown tile';
+
+  @override
+  String get tile_check_admin => 'Check it in the admin app';
+
+  @override
+  String get tile_scene_run => 'Run';
+
+  @override
+  String get tile_scene_running => 'Running…';
+
+  @override
+  String get tile_scene_active => 'Active';
+
+  @override
+  String get tile_scene_off => 'Turned off';
+
+  @override
+  String get tile_open_details => 'open the details';
+
+  @override
+  String tile_weather_open(String condition, String temperature) {
+    return 'Weather, $condition, $temperature. Open forecast';
+  }
+
+  @override
+  String get tile_weather_no_data => 'No weather data';
+
+  @override
+  String tile_weather_range(String high, String low) {
+    return 'High $high · low $low';
+  }
+
+  @override
+  String get tile_forecast_open => 'Forecast. Open forecast';
 }

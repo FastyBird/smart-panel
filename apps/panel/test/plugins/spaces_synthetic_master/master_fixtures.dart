@@ -244,12 +244,13 @@ class _Deck extends ChangeNotifier implements DeckService {
 class FakeSystemConfig extends ChangeNotifier
     implements ModuleConfigRepository<SystemConfigModel> {
   TemperatureUnit unit = TemperatureUnit.celsius;
+  TimeFormat format = TimeFormat.twentyFourHour;
 
   @override
   SystemConfigModel? get data => SystemConfigModel(
     language: Language.english,
     timezone: 'Europe/Prague',
-    timeFormat: TimeFormat.twentyFourHour,
+    timeFormat: format,
     numberFormat: NumberFormatSetting.commaDot,
     temperatureUnit: unit,
     windSpeedUnit: WindSpeedUnit.metersPerSecond,

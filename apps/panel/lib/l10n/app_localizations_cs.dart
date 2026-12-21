@@ -162,22 +162,6 @@ class AppLocalizationsCs extends AppLocalizations {
   String get day_sunday_short => 'Ne';
 
   @override
-  String get message_error_tiles_not_configured_title =>
-      'Žádné dlaždice nejsou nakonfigurovány!';
-
-  @override
-  String get message_error_tiles_not_configured_description =>
-      'Nakonfigurujte alespoň jednu dlaždici na obrazovce.';
-
-  @override
-  String get message_error_cards_not_configured_title =>
-      'Žádné karty nejsou nakonfigurovány!';
-
-  @override
-  String get message_error_cards_not_configured_description =>
-      'Nakonfigurujte alespoň jednu kartu na obrazovce.';
-
-  @override
   String get message_error_device_not_found_title => 'Zařízení nenalezeno!';
 
   @override
@@ -432,13 +416,6 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get device_details => 'Podrobnosti zařízení';
-
-  @override
-  String get message_error_page_not_found_title => 'Stránka nenalezena!';
-
-  @override
-  String get message_error_page_not_found_description =>
-      'Požadovaná stránka nebyla nalezena v aplikaci.';
 
   @override
   String get electrical_energy_consumption_title => 'Spotřeba energie';
@@ -5960,4 +5937,68 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get master_no_rooms_message =>
       'Přidejte místnosti v administraci a zobrazí se zde.';
+
+  @override
+  String get dashboard_empty_title => 'Zatím žádné dlaždice';
+
+  @override
+  String get dashboard_empty_message =>
+      'Přidejte je na tuto stránku v administraci.';
+
+  @override
+  String get dashboard_cards_empty_title => 'Zatím žádné karty';
+
+  @override
+  String get dashboard_cards_empty_message =>
+      'Přidejte je na tuto stránku v administraci.';
+
+  @override
+  String get dashboard_missing_title => 'Tato stránka už neexistuje';
+
+  @override
+  String get dashboard_missing_message =>
+      'Byla odebrána v administraci. Přejeďte na jinou stránku.';
+
+  @override
+  String get tile_device_missing => 'Zařízení nenalezeno';
+
+  @override
+  String get tile_scene_missing => 'Scéna nenalezena';
+
+  @override
+  String get tile_unsupported => 'Neznámá dlaždice';
+
+  @override
+  String get tile_check_admin => 'Zkontrolujte v administraci';
+
+  @override
+  String get tile_scene_run => 'Spustit';
+
+  @override
+  String get tile_scene_running => 'Spouští se…';
+
+  @override
+  String get tile_scene_active => 'Aktivní';
+
+  @override
+  String get tile_scene_off => 'Vypnutá';
+
+  @override
+  String get tile_open_details => 'otevřít detail';
+
+  @override
+  String tile_weather_open(String condition, String temperature) {
+    return 'Počasí, $condition, $temperature. Otevřít předpověď';
+  }
+
+  @override
+  String get tile_weather_no_data => 'Bez údajů o počasí';
+
+  @override
+  String tile_weather_range(String high, String low) {
+    return 'Max. $high · min. $low';
+  }
+
+  @override
+  String get tile_forecast_open => 'Předpověď. Otevřít předpověď';
 }

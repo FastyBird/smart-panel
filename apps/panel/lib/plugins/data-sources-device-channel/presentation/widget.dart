@@ -1,7 +1,8 @@
 import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/presentation/widgets/data_sources/data_source.dart';
+import 'package:fastybird_smart_panel/modules/dashboard/presentation/widgets/data_sources/value.dart';
+import 'package:fastybird_smart_panel/modules/devices/mappers/channel.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/property.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
@@ -28,13 +29,16 @@ class DeviceChannelDataSourceWidget
       final DeviceView? device = devicesService.getDevice(dataSource.device);
 
       if (device == null) {
-        return _renderLoader(context);
+        // Once the devices are read, one that is not there was removed.
+        return devicesService.devicesLoaded
+            ? const DataSourceValue.missing()
+            : const DataSourceValue.loading();
       }
 
       final ChannelView? channel = device.getChannel(dataSource.channel);
 
       if (channel == null) {
-        return _renderError(context);
+        return const DataSourceValue.missing();
       }
 
       final ChannelPropertyView? property = channel.getProperty(
@@ -42,52 +46,34 @@ class DeviceChannelDataSourceWidget
       );
 
       if (property == null) {
-        return _renderError(context);
+        return const DataSourceValue.missing();
       }
 
-      final List<Widget> parts = [
-        Icon(
-          _getIcon(property),
-          size: AppFontSize.small,
-        ),
-        Text(
-          _getValue(property, channel, context),
-          style: TextStyle(
-            fontSize: AppFontSize.small,
-          ),
-        ),
-      ];
-
-      final String? unit = property.unit;
-
-      if (unit != null && property.value != null) {
-        parts.add(
-          Text(
-            unit,
-            style: TextStyle(
-              fontSize: AppFontSize.small,
-            ),
-          ),
-        );
-      }
-
-      return Row(
-        spacing: AppSpacings.pSm,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: parts,
+      return DataSourceValue(
+        icon: _getIcon(property, channel),
+        hasOwnIcon: dataSource.icon != null,
+        value: _getValue(property, channel, context),
+        unit: property.value == null || property.value is BooleanValueType
+            ? null
+            : property.unit,
       );
     });
   }
 
-  IconData _getIcon(ChannelPropertyView property) {
+  IconData _getIcon(ChannelPropertyView property, ChannelView channel) {
     IconData? dataSourceIcon = dataSource.icon;
 
     if (dataSourceIcon != null) {
       return dataSourceIcon;
     }
 
-    return buildChannelPropertyIcon(property.category);
+    final icon = buildChannelPropertyIcon(property.category);
+
+    // Most properties have only the generic icon; the channel's says what
+    // is measured.
+    return icon == MdiIcons.databaseCog
+        ? buildChannelIcon(channel.category)
+        : icon;
   }
 
   String _getValue(ChannelPropertyView property, ChannelView channel, BuildContext context) {
@@ -97,9 +83,14 @@ class DeviceChannelDataSourceWidget
 
     switch (property.category) {
       case DevicesModulePropertyCategory.valueOn:
-        final isOn = value is BooleanValueType ? value.value : false;
+        // Not reported is not "Off".
+        if (value is! BooleanValueType) {
+          return localizations.value_not_available;
+        }
 
-        return isOn ? localizations.on_state_on : localizations.on_state_off;
+        return value.value
+            ? localizations.on_state_on
+            : localizations.on_state_off;
       default:
         if (value is BooleanValueType) {
           return value.value
@@ -110,60 +101,5 @@ class DeviceChannelDataSourceWidget
         return SensorUtils.valueFormatterForCategory(channel.category)(property) ??
             localizations.value_not_available;
     }
-  }
-
-  Widget _renderLoader(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
-
-    return Row(
-      spacing: AppSpacings.pSm,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      mainAxisAlignment: MainAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: AppFontSize.extraSmall,
-          height: AppFontSize.extraSmall,
-          child: Theme(
-            data: ThemeData(
-              progressIndicatorTheme: ProgressIndicatorThemeData(
-                color: Theme.of(context).brightness == Brightness.light
-                    ? AppColorsLight.info
-                    : AppColorsDark.info,
-                linearTrackColor: AppColors.blank,
-              ),
-            ),
-            child: const CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
-        Text(
-          localizations.value_loading,
-          style: TextStyle(
-            fontSize: AppFontSize.small,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _renderError(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
-
-    return Row(
-      spacing: AppSpacings.pSm,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      mainAxisAlignment: MainAxisAlignment.start,
-      children: [
-        Icon(
-          MdiIcons.alertCircle,
-          size: AppFontSize.small,
-        ),
-        Text(
-          localizations.value_not_available,
-          style: TextStyle(
-            fontSize: AppFontSize.small,
-          ),
-        ),
-      ],
-    );
   }
 }

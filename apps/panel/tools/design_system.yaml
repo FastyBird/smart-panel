@@ -164,6 +164,18 @@ strict:
   - lib/modules/devices/services/channel_input_occurrences.dart
   # DR-20: the Master overview.
   - lib/plugins/spaces-synthetic-master/
+  # DR-20: the dashboard pages, their tiles and data sources.
+  - lib/modules/dashboard/
+  - lib/core/widgets/fixed_grid_size_grid.dart
+  - lib/core/widgets/fixed_tile_size_grid.dart
+  - lib/plugins/pages-tiles/
+  - lib/plugins/pages-cards/
+  - lib/plugins/tiles-device-preview/
+  - lib/plugins/tiles-scene/
+  - lib/plugins/tiles-time/
+  - lib/plugins/tiles-weather/
+  - lib/plugins/data-sources-device-channel/
+  - lib/plugins/data-sources-weather/
 
 # Generated code is never checked.
 exclude:

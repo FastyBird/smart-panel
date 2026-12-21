@@ -1,5 +1,6 @@
+import 'dart:math' as math;
+
 import 'package:fastybird_smart_panel/core/services/screen.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -21,13 +22,7 @@ class FixedGridSizeGridItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      alignment: Alignment.center,
-      child: Padding(
-        padding: AppSpacings.paddingXs,
-        child: child,
-      ),
-    );
+    return child;
   }
 }
 
@@ -37,6 +32,9 @@ class FixedGridSizeGrid extends StatelessWidget {
   final int? mainAxisSize;
   final int? crossAxisSize;
 
+  /// Space between the cells, in logical px.
+  final double spacing;
+
   final Alignment alignment;
 
   const FixedGridSizeGrid({
@@ -44,6 +42,7 @@ class FixedGridSizeGrid extends StatelessWidget {
     required this.children,
     this.mainAxisSize,
     this.crossAxisSize,
+    this.spacing = 0,
     this.alignment = Alignment.topLeft,
   });
 
@@ -65,8 +64,11 @@ class FixedGridSizeGrid extends StatelessWidget {
           // Calculate the number of rows
           final int mainAxisCount = mainAxisSize ?? screenService.rows;
 
-          final tileWidth = containerWidth / crossAxisCount;
-          final tileHeight = containerHeight / mainAxisCount;
+          final tileWidth =
+              (containerWidth - (crossAxisCount - 1) * spacing) /
+                  crossAxisCount;
+          final tileHeight =
+              (containerHeight - (mainAxisCount - 1) * spacing) / mainAxisCount;
 
           return Stack(
             children: children
@@ -76,11 +78,21 @@ class FixedGridSizeGrid extends StatelessWidget {
                     return null;
                   }
 
+                  // A tile that reaches past the grid ends at its edge.
+                  final columns = math.min(
+                    item.crossAxisCellCount,
+                    crossAxisCount - item.crossAxisIndex + 1,
+                  );
+                  final rows = math.min(
+                    item.mainAxisCellCount,
+                    mainAxisCount - item.mainAxisIndex + 1,
+                  );
+
                   return Positioned(
-                    top: (item.mainAxisIndex - 1) * tileHeight,
-                    left: (item.crossAxisIndex - 1) * tileWidth,
-                    width: item.crossAxisCellCount * tileWidth,
-                    height: item.mainAxisCellCount * tileHeight,
+                    top: (item.mainAxisIndex - 1) * (tileHeight + spacing),
+                    left: (item.crossAxisIndex - 1) * (tileWidth + spacing),
+                    width: columns * tileWidth + (columns - 1) * spacing,
+                    height: rows * tileHeight + (rows - 1) * spacing,
                     child: item,
                   );
                 })

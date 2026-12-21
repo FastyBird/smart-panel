@@ -1,3 +1,4 @@
+import 'package:fastybird_smart_panel/modules/dashboard/presentation/widgets/data_sources/value.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/models/data_sources/data_source.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/models/data_sources/generic_data_source.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/views/data_sources/generic_data_source.dart';
@@ -67,11 +68,8 @@ void registerDataSourceWidgetMapper(
 Widget buildDataSourceWidget(DataSourceView dataSource) {
   final builder = dataSourceWidgetMappers[dataSource.type];
 
-  if (builder != null) {
-    return builder(dataSource);
-  } else {
-    throw ArgumentError(
-      'Data source widget can not be created. Unsupported data source type: ${dataSource.type}',
-    );
-  }
+  if (builder != null) return builder(dataSource);
+
+  // Of an extension this panel does not know: its place says "N/A".
+  return const DataSourceValue.missing();
 }

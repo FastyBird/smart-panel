@@ -79,15 +79,9 @@ The panel talks to a local backend over REST (Dio) + WebSocket (Socket.io). It i
 | Lights / Climate / Shading domain hero values | 3 domain views | 1 each |
 | **Lighting device-detail value** | `device_details/lighting.dart` | 1 |
 | **Energy consumption card giant value** | `energy_consumption_card.dart` | 1 |
-| Time tile | `tiles-time` | 2 (clock 90 + date 25) |
-| Weather tile — forecast | `tiles-weather/forecast.dart` | 5 |
-| Weather tile — current | `tiles-weather/weather.dart` | 3 |
-| Weather data source — current | `data-sources-weather/weather_current.dart` | 3 |
-| Weather data source — forecast day | `data-sources-weather/weather_forecast_day.dart` | 3 |
-| **Device-channel data-source widget** | `data-sources-device-channel` | 4 — 12 px values, units, **and the loading / unavailable placeholder text** |
-| **`ButtonTile` title + subtitle** | `core/widgets/button_tile.dart` | 2 — small dashboard-tile labels |
-
-The last two rows are small-text uses that sit oddly next to Roboto body copy — treat them as an inventory item to decide on deliberately (unify on Roboto, or embrace DIN as the numeric/data face at all sizes) rather than as a rule to preserve blindly.
+| Time tile | `tiles-time` | 1 (the clock) |
+| Weather tile — current | `tiles-weather/weather.dart` | 1 (the temperature) |
+| Values at the bottom of a large dashboard tile | `core/widgets/button_tile.dart` | 1 |
 
 **Implication for design:** the app must render smoothly on a Raspberry Pi 4-class GPU at 30–60 fps. Prefer flat fills, gradients and simple shadows. Avoid stacked translucency, large blurs, per-frame shader work, and heavy shadow layering.
 
@@ -774,18 +768,18 @@ User-designed pages authored in the Admin. Three page types.
 
 ### 11.1 Tiles page
 
-- Optional top bar (`showTopBar`): page title, the page's icon (default `view-dashboard-variant`), and, on the right, one small widget per page-level **data source**.
-- Body: a grid with 8 padding. Two modes:
+- Optional top bar (`showTopBar`): the page header with the page's title, its icon (default `view-dashboard-variant`) and, on the right, one **pill** per page-level **data source** (28 high, icon and value). Pills that do not fit in half of the width are left out whole, from the last one.
+- Body: a grid with the page padding (6 / 8 / 12) around it and 4 / 8 / 12 between the tiles. Two modes:
   - **fixed tile size** — when the page defines `tileSize`, that value is a **target, not an absolute**: the grid derives `floor(containerWidth / tileSize)` columns and `floor(containerHeight / tileSize)` rows (minimum 1 each), then divides the *full* container by those counts. Rendered cells therefore rarely equal `tileSize`, and if the target exceeds the container a single cell fills it entirely. Treat it as "approximately this big", never as a fixed pixel contract;
   - **fixed grid size** — otherwise the page's `rows × cols` define the grid and tiles scale to fit.
-- Every tile declares `row`, `col`, `rowSpan`, `colSpan`.
-- States: *page not found* (alert icon 64 in warning + copy) and *no tiles configured* (dashboard icon + copy).
+- Every tile declares `row`, `col`, `rowSpan`, `colSpan`. One that starts past the grid is not drawn; one that reaches past it ends at its edge.
+- States, with the shared state template: *no tiles yet* ("Add tiles to this page in the admin app.") and *this page no longer exists* (removed while it was open).
 
 ### 11.2 Cards page
 
-- Optional top bar (default icon `card-text`).
-- Body: a vertical scroll of **cards**. Each card = optional `SectionTitle` (icon + title) plus an `AspectRatio(cols/rows)` grid of tiles. Cards can override rows/cols; otherwise they inherit the screen's grid.
-- States: *page not found* and *no cards configured*.
+- Optional top bar (default icon `card-text`), the same as on a tiles page.
+- Body: a vertical scroll of **cards**. Each card is a panel with an optional title and a grid of tiles whose rows are 44 / 64 / 84 high. A card has its own `cols`, else the screen's, and its own `rows`, else as many as its tiles need. Tiles in a card rest on `fill.light`.
+- States: *no cards yet* and *this page no longer exists*.
 
 ### 11.3 Device detail page type
 
@@ -793,13 +787,17 @@ A page whose entire body is one device's detail screen (§12).
 
 ### 11.4 Tile widgets
 
+A tile's layout comes from its cells. **1 × 1**: the icon over a small name. **One row**: the icon beside the name and the state. **Two rows and higher**: icon, name and state at the top, large values at the bottom. Padding, icons and numerals follow the measured cell, so the same tile works in every grid.
+
 | Tile | Content | Interaction |
 |---|---|---|
-| **Device preview** | Button tile: device icon (tile icon → device icon → category icon), device name as title, and a centred row of the tile's data-source values as subtitle | Body tap → device detail route. Icon tap → toggle on/off (only when the device exposes an on-state); failure raises an error toast. Renders an info-tinted spinner card while the device is unknown. |
-| **Scene** | Card with a 32 icon (default `movie-open`), label, and status line. When on: elevation 4, primary `light8` fill, 2 px primary border, bold label | ⚠️ **None — the tile is read-only today.** It has no tap handler and cannot trigger its scene. It reflects state only. |
-| **Time** | DIN1451 clock at 90 (bold, `height 0.95`) over a 25 date, left-aligned, auto-shrinking to fit | — |
-| **Weather (current)** | ⚠️ Just three things: **condition icon, temperature (with unit symbol), and the condition description.** Nothing else — no feels-like, humidity, wind, precipitation, UV or cloud cover. Those exist in the weather *data* but no tile renders them; putting them on the tile is new functionality. | Tap → **weather detail page** (only when weather data is present) |
-| **Weather (forecast)** | ⚠️ Per day: **short weekday name, condition icon, and two temperatures.** The two values are **fallbacks, not averages** — day = `temperatureDay ?? temperatureMorn`, night = `temperatureNight ?? temperatureEve` — and a **single** unit symbol is rendered for the pair, not one per value. No precipitation probability and no wind. | Tap → **weather detail page** |
+| **Device preview** | Device icon (tile icon → device icon → category icon), device name, and a state line: "On" / "Off" when the device exposes an on-state, then the values of the tile's data sources ("On · 60 %", "21.4 °C · 46 %"). A data source that reads the device's only on-state is not repeated; one light of several is. Without either: "Reporting" (sensors) or "Online". On, the tile takes the tint of the device's domain, or the accent for a device of no domain. Offline: the warning badge and "Offline", without the last values. "Loading" until the devices are read, then "Device not found". | Icon tap → toggle on/off; the zone reaches the tile's edge and is never under 36 × 36. Failure raises an error toast. Body tap → device detail route. **1 × 1**: tap toggles, press and hold opens. Without an on-state, and offline, the whole tile opens the device. |
+| **Scene** | The scene's name and icon (tile icon → scene icon → category icon) and "Run" / "Running…" / "Active". **Active** means everything the scene sets holds the value it sets, read from the devices: the gateway keeps no such flag. The tile then takes the accent tint and outline. A scene with no actions, or with actions of a kind the panel does not know, is never active. A scene turned off in the admin app is a disabled tile, a removed one says "Scene not found". | Tap → **runs the scene**, with a toast for how it went. Further taps wait until it has. |
+| **Time** | The clock as large as the tile allows, in the system's 12 or 24 hour format; from two rows up the date under it. | — |
+| **Weather (current)** | Condition icon, temperature, and the condition where it fits; from two rows up also the day's high and low, when the provider sends them. "Not configured" without a weather location, "No weather data" while a location has none. | Tap → **weather detail page** (only when weather data is present) |
+| **Weather (forecast)** | One equal column a day: short weekday name, condition icon, and two whole-degree temperatures. The two values are **fallbacks, not averages** — day = `temperatureDay ?? temperatureMorn`, night = `temperatureNight ?? temperatureEve`. Four days, or one a column on a wider tile, fewer where they do not fit. No precipitation probability and no wind. | Tap → **weather detail page** |
+
+A tile of a type the panel does not know (an extension's) says "Unknown tile" in its place. A data source that cannot be read says "N/A".
 
 ---
 
@@ -1308,7 +1306,6 @@ Deck stays on screen; after 2 s a warning banner appears; after 10 s a modal ove
 - **MIXED has no visual identity.** When a control times out without the device confirming, it stays locked showing an unconfirmed value, looking exactly like it is still settling (§17). Users get no signal that the command may not have landed — and for **grouped** device controls that state can persist indefinitely.
 - **The Security screen has no arm/disarm control** — its selector is a tab switcher and the only write action is acknowledging alerts.
 - **The room overview and the deck disagree about which domains exist.** The deck hides a domain once its target/binding count loads as `0`, but the overview rebuilds counts from raw device categories without those numbers, so it keeps rendering a card for the hidden domain. The card then navigates nowhere. Any redesign of the room overview should assume this gets fixed — do not design around the dead card.
-- The **scene tile** (dashboard) uses a raw Material `Card` and does not match `UniversalTile`.
 - **Visual density is build-time only** (§3.1) — there is no runtime density control despite the token system supporting three levels.
 
 ---

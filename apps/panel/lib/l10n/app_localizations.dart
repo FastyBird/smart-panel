@@ -406,30 +406,6 @@ abstract class AppLocalizations {
   /// **'Sun'**
   String get day_sunday_short;
 
-  /// Title for error when no tiles are configured
-  ///
-  /// In en, this message translates to:
-  /// **'No tiles configured!'**
-  String get message_error_tiles_not_configured_title;
-
-  /// Indicates that no tiles have been configured for the screen
-  ///
-  /// In en, this message translates to:
-  /// **'Please configure at least one tile on the screen.'**
-  String get message_error_tiles_not_configured_description;
-
-  /// Title for error when no cards are configured
-  ///
-  /// In en, this message translates to:
-  /// **'No cards configured!'**
-  String get message_error_cards_not_configured_title;
-
-  /// Indicates that no cards have been configured for the screen
-  ///
-  /// In en, this message translates to:
-  /// **'Please configure at least one card on the screen.'**
-  String get message_error_cards_not_configured_description;
-
   /// Title for error when a requested device cannot be found
   ///
   /// In en, this message translates to:
@@ -717,18 +693,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Device Details'**
   String get device_details;
-
-  /// Title for error when a requested page cannot be found
-  ///
-  /// In en, this message translates to:
-  /// **'Page Not Found!'**
-  String get message_error_page_not_found_title;
-
-  /// Indicates that the requested page is unavailable in the system
-  ///
-  /// In en, this message translates to:
-  /// **'Requested page could not be found in the application.'**
-  String get message_error_page_not_found_description;
 
   /// Title for total energy consumption
   ///
@@ -10413,6 +10377,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add rooms in the admin app, and they will show up here.'**
   String get master_no_rooms_message;
+
+  /// Dashboard page without tiles
+  ///
+  /// In en, this message translates to:
+  /// **'No tiles on this page yet'**
+  String get dashboard_empty_title;
+
+  /// Dashboard page without tiles, the line under the title
+  ///
+  /// In en, this message translates to:
+  /// **'Add tiles to this page in the admin app.'**
+  String get dashboard_empty_message;
+
+  /// Cards page without cards
+  ///
+  /// In en, this message translates to:
+  /// **'No cards on this page yet'**
+  String get dashboard_cards_empty_title;
+
+  /// Cards page without cards, the line under the title
+  ///
+  /// In en, this message translates to:
+  /// **'Add cards to this page in the admin app.'**
+  String get dashboard_cards_empty_message;
+
+  /// Dashboard page that was removed while it was open
+  ///
+  /// In en, this message translates to:
+  /// **'This page no longer exists'**
+  String get dashboard_missing_title;
+
+  /// Dashboard page that was removed, the line under the title
+  ///
+  /// In en, this message translates to:
+  /// **'It was removed in the admin app. Swipe to another page.'**
+  String get dashboard_missing_message;
+
+  /// Dashboard tile whose device was removed
+  ///
+  /// In en, this message translates to:
+  /// **'Device not found'**
+  String get tile_device_missing;
+
+  /// Dashboard tile whose scene was removed
+  ///
+  /// In en, this message translates to:
+  /// **'Scene not found'**
+  String get tile_scene_missing;
+
+  /// Dashboard tile of a type this panel does not know
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown tile'**
+  String get tile_unsupported;
+
+  /// Dashboard tile that has nothing to show, the line under the title
+  ///
+  /// In en, this message translates to:
+  /// **'Check it in the admin app'**
+  String get tile_check_admin;
+
+  /// Scene tile: a tap runs the scene
+  ///
+  /// In en, this message translates to:
+  /// **'Run'**
+  String get tile_scene_run;
+
+  /// Scene tile while its scene is being run
+  ///
+  /// In en, this message translates to:
+  /// **'Running…'**
+  String get tile_scene_running;
+
+  /// Scene tile: everything the scene sets holds its value
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get tile_scene_active;
+
+  /// Scene tile whose scene is turned off in the admin app
+  ///
+  /// In en, this message translates to:
+  /// **'Turned off'**
+  String get tile_scene_off;
+
+  /// Screen reader: what press and hold does on a small device tile
+  ///
+  /// In en, this message translates to:
+  /// **'open the details'**
+  String get tile_open_details;
+
+  /// Screen reader: the weather tile
+  ///
+  /// In en, this message translates to:
+  /// **'Weather, {condition}, {temperature}. Open forecast'**
+  String tile_weather_open(String condition, String temperature);
+
+  /// Weather tile: a location is configured, but no weather has come for it
+  ///
+  /// In en, this message translates to:
+  /// **'No weather data'**
+  String get tile_weather_no_data;
+
+  /// Weather tile: the highest and lowest temperature of the day
+  ///
+  /// In en, this message translates to:
+  /// **'High {high} · low {low}'**
+  String tile_weather_range(String high, String low);
+
+  /// Screen reader: the forecast tile, before its days
+  ///
+  /// In en, this message translates to:
+  /// **'Forecast. Open forecast'**
+  String get tile_forecast_open;
 }
 
 class _AppLocalizationsDelegate
