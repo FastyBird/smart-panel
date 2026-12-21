@@ -81,7 +81,7 @@ class _EnergySummaryPillState extends State<EnergySummaryPill> {
 					return const SizedBox.shrink();
 				}
 
-				final summary = repository.headerSummary;
+				final summary = repository.headerSummaryFor(widget.spaceId, widget.range);
 				final pillColor = _resolveColor(summary);
 				final colorFamily = ThemeColorFamily.get(brightness, pillColor);
 

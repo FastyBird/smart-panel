@@ -23,6 +23,59 @@ void main() {
 	});
 
 	group('EnergyRepository', () {
+		group('refreshHeaderSummary', () {
+			EnergySummary used(double consumption) =>
+				EnergySummary(consumption: consumption, range: 'today');
+
+			setUp(() async {
+				when(() => mockService.fetchSummary('home', EnergyRange.today))
+					.thenAnswer((_) async => used(10));
+				await repository.checkSupport('home');
+			});
+
+			test('a room\'s late answer leaves the home\'s alone', () async {
+				final room = Completer<EnergySummary?>();
+				when(() => mockService.fetchSummary('room', EnergyRange.today))
+					.thenAnswer((_) => room.future);
+
+				final pending = repository.refreshHeaderSummary('room', EnergyRange.today);
+				await repository.refreshHeaderSummary('home', EnergyRange.today);
+				expect(repository.headerSummaryFor('room', EnergyRange.today), isNull);
+
+				room.complete(used(2));
+				await pending;
+
+				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 10);
+				expect(repository.headerSummaryFor('room', EnergyRange.today)!.consumption, 2);
+			});
+
+			test('the latest call for a space wins', () async {
+				final first = Completer<EnergySummary?>();
+				var calls = 0;
+				when(() => mockService.fetchSummary('home', EnergyRange.today)).thenAnswer((_) {
+					calls++;
+					return calls == 1 ? first.future : Future.value(used(12));
+				});
+
+				final older = repository.refreshHeaderSummary('home', EnergyRange.today);
+				await repository.refreshHeaderSummary('home', EnergyRange.today);
+				first.complete(used(11));
+				await older;
+
+				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 12);
+			});
+
+			test('a range has its own summary', () async {
+				when(() => mockService.fetchSummary('home', EnergyRange.week))
+					.thenAnswer((_) async => used(70));
+
+				await repository.refreshHeaderSummary('home', EnergyRange.week);
+
+				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 10);
+				expect(repository.headerSummaryFor('home', EnergyRange.week)!.consumption, 70);
+			});
+		});
+
 		group('checkSupport', () {
 			test('returns true when backend returns valid summary', () async {
 				final summary = EnergySummary.fromJson({
@@ -38,8 +91,7 @@ void main() {
 				expect(result, isTrue);
 				expect(repository.isSupported, isTrue);
 				expect(repository.supportChecked, isTrue);
-				expect(repository.headerSummary, isNotNull);
-				expect(repository.headerSummary!.consumption, 10.5);
+				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 10.5);
 			});
 
 			test('returns false when backend returns null summary', () async {

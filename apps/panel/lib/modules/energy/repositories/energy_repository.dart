@@ -53,9 +53,13 @@ class EnergyRepository extends ChangeNotifier {
 	/// numbers and labels them correctly.
 	EnergyRange? get dataRange => _dataRange;
 
-	/// Summary for the header widget (fetched separately for "today" range).
-	EnergySummary? _headerSummary;
-	EnergySummary? get headerSummary => _headerSummary;
+	/// Summaries for the header widgets, one per space and range: the home's
+	/// and a room's can be asked for at the same time.
+	final Map<(String, EnergyRange), EnergySummary?> _headerSummaries = {};
+	final Map<(String, EnergyRange), int> _headerGenerations = {};
+
+	/// The header summary of [spaceId] over [range]; null until it has loaded.
+	EnergySummary? headerSummaryFor(String spaceId, EnergyRange range) => _headerSummaries[(spaceId, range)];
 
 	// ---------------------------------------------------------------------------
 	// SUPPORT DETECTION
@@ -72,7 +76,7 @@ class EnergyRepository extends ChangeNotifier {
 		try {
 			final summary = await _service.fetchSummary(spaceId, range);
 			_isSupported = summary != null;
-			_headerSummary = summary;
+			_headerSummaries[(spaceId, range)] = summary;
 		} on DioException {
 			_isSupported = false;
 		} catch (e) {
@@ -90,12 +94,20 @@ class EnergyRepository extends ChangeNotifier {
 	/// Re-fetches the header summary for a specific range.
 	///
 	/// Unlike [checkSupport], this always fetches fresh data regardless of
-	/// whether support has already been checked.
+	/// whether support has already been checked. The latest call for a space
+	/// and range wins.
 	Future<void> refreshHeaderSummary(String spaceId, EnergyRange range) async {
 		if (!_isSupported) return;
 
+		final key = (spaceId, range);
+		final generation = _headerGenerations[key] = (_headerGenerations[key] ?? 0) + 1;
+
 		try {
-			_headerSummary = await _service.fetchSummary(spaceId, range);
+			final summary = await _service.fetchSummary(spaceId, range);
+
+			if (generation != _headerGenerations[key]) return;
+
+			_headerSummaries[key] = summary;
 			notifyListeners();
 		} catch (e) {
 			if (kDebugMode) {

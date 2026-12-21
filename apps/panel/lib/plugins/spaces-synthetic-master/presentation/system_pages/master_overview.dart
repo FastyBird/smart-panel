@@ -17,14 +17,16 @@ import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/deck/export.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
-import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
 import 'package:fastybird_smart_panel/modules/scenes/export.dart';
 import 'package:fastybird_smart_panel/modules/security/services/security_overlay_controller.dart';
 import 'package:fastybird_smart_panel/modules/spaces/repositories/spaces.dart';
+import 'package:fastybird_smart_panel/modules/system/models/system.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/export.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/room_overview_pills.dart';
 
@@ -179,10 +181,24 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
   final SecurityOverlayController? _securityController = _find();
   final EnergyRepository? _energyRepository = _find();
 
+  /// The temperatures' unit: the display's own, else the system's.
+  final DisplayRepository? _displayRepository = _find();
+  final Listenable? _systemConfig = _findSystemConfig();
+
   String? _triggeringSceneId;
 
   static T? _find<T extends Object>() =>
       locator.isRegistered<T>() ? locator<T>() : null;
+
+  static Listenable? _findSystemConfig() {
+    try {
+      return locator<ConfigModuleService>()
+          .getModuleRepository<SystemConfigModel>('system-module');
+    } catch (_) {
+      // The system configuration is not loaded yet.
+      return null;
+    }
+  }
 
   /// The page's own space is one of the spaces, so with none at all they are
   /// not there yet, or did not load.
@@ -258,19 +274,13 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
     }
   }
 
-  Future<void> _openRoom(RoomSummary room) async {
+  void _openRoom(RoomSummary room) {
     _intentsService.setRoomContextIntent(room.id);
 
-    await Navigator.push(
+    Navigator.push(
       context,
       MaterialPageRoute<void>(builder: (_) => _MasterRoomPage(room: room)),
     );
-
-    // The room's page asked for the room's energy in the same place.
-    final energy = _energyRepository;
-    if (mounted && energy != null && energy.isSupported) {
-      unawaited(energy.refreshHeaderSummary('home', EnergyRange.today));
-    }
   }
 
   void _openEnergy() => locator<EventBus>().fire(
@@ -312,6 +322,8 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
         _scenesService,
         _securityController,
         _energyRepository,
+        _displayRepository,
+        _systemConfig,
       ]),
       builder: (context, _) => _build(context, screenService),
     );

@@ -6,7 +6,9 @@ import 'package:fastybird_smart_panel/api/models/spaces_module_data_space_type.d
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/config/models/model.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
+import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/intent_result.dart';
 import 'package:fastybird_smart_panel/modules/deck/services/deck_service.dart';
 import 'package:fastybird_smart_panel/modules/deck/services/intents_service.dart';
@@ -26,7 +28,8 @@ import 'package:fastybird_smart_panel/modules/scenes/views/scenes/view.dart';
 import 'package:fastybird_smart_panel/modules/security/models/security_status.dart';
 import 'package:fastybird_smart_panel/modules/security/services/security_overlay_controller.dart';
 import 'package:fastybird_smart_panel/modules/security/types/security.dart';
-import 'package:fastybird_smart_panel/modules/spaces/export.dart';
+import 'package:fastybird_smart_panel/modules/spaces/export.dart' hide Model;
+import 'package:fastybird_smart_panel/modules/system/models/system.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/export.dart';
 import 'package:flutter/material.dart';
@@ -159,19 +162,17 @@ class FakeIntents extends ChangeNotifier implements IntentsService {
 
 class FakeEnergyRepository extends ChangeNotifier implements EnergyRepository {
   bool supported = true;
-  final refreshed = <String>[];
-
   @override
   bool get isSupported => supported;
   @override
   bool get supportChecked => true;
   @override
-  EnergySummary? get headerSummary =>
-      const EnergySummary(consumption: 12.4, production: 6.3, range: 'today');
+  EnergySummary? headerSummaryFor(String spaceId, EnergyRange range) =>
+      spaceId == 'home'
+      ? const EnergySummary(consumption: 12.4, production: 6.3, range: 'today')
+      : const EnergySummary(consumption: 1.5, range: 'today');
   @override
-  Future<void> refreshHeaderSummary(String spaceId, EnergyRange range) async {
-    refreshed.add(spaceId);
-  }
+  Future<void> refreshHeaderSummary(String spaceId, EnergyRange range) async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -180,6 +181,8 @@ class FakeEnergyRepository extends ChangeNotifier implements EnergyRepository {
 class FakeDisplayRepository extends ChangeNotifier
     implements DisplayRepository {
   TemperatureUnit? unit;
+
+  void changed() => notifyListeners();
 
   @override
   DisplayModel? get display => DisplayModel(
@@ -238,7 +241,37 @@ class _Deck extends ChangeNotifier implements DeckService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class FakeSystemConfig extends ChangeNotifier
+    implements ModuleConfigRepository<SystemConfigModel> {
+  TemperatureUnit unit = TemperatureUnit.celsius;
+
+  @override
+  SystemConfigModel? get data => SystemConfigModel(
+    language: Language.english,
+    timezone: 'Europe/Prague',
+    timeFormat: TimeFormat.twentyFourHour,
+    numberFormat: NumberFormatSetting.commaDot,
+    temperatureUnit: unit,
+    windSpeedUnit: WindSpeedUnit.metersPerSecond,
+    pressureUnit: PressureUnit.hectopascal,
+    precipitationUnit: PrecipitationUnit.millimeters,
+    distanceUnit: DistanceUnit.kilometers,
+    houseMode: HouseMode.home,
+  );
+
+  void changed() => notifyListeners();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _Config implements ConfigModuleService {
+  _Config(this.system);
+
+  final FakeSystemConfig system;
+
+  @override
+  ModuleConfigRepository<T> getModuleRepository<T extends Model>(String name) =>
+      system as ModuleConfigRepository<T>;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -334,6 +367,7 @@ class MasterHome {
   final intents = FakeIntents();
   final energy = FakeEnergyRepository();
   final display = FakeDisplayRepository();
+  final system = FakeSystemConfig();
   final security = SecurityOverlayController();
   final events = EventBus();
 
@@ -344,7 +378,7 @@ class MasterHome {
       )
       ..registerSingleton<EventBus>(events)
       ..registerSingleton<DeckService>(_Deck())
-      ..registerSingleton<ConfigModuleService>(_Config())
+      ..registerSingleton<ConfigModuleService>(_Config(system))
       ..registerSingleton<SpacesRepository>(repository)
       ..registerSingleton<SpacesService>(spaces)
       ..registerSingleton<DevicesService>(devices)
@@ -415,6 +449,7 @@ class MasterHome {
       intents,
       energy,
       display,
+      system,
       security,
     ]) {
       notifier.dispose();

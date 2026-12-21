@@ -282,7 +282,10 @@ class _RoomEnergyPillState extends State<RoomEnergyPill> {
           return const SizedBox.shrink();
         }
 
-        final summary = repository.headerSummary;
+        final summary = repository.headerSummaryFor(
+          widget.spaceId,
+          widget.range,
+        );
         final String text;
         if (summary == null) {
           text = '—';

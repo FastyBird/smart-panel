@@ -256,11 +256,23 @@ void main() {
     );
   });
 
-  testWidgets('temperatures follow the display\'s unit', (tester) async {
-    home.display.unit = TemperatureUnit.fahrenheit;
+  testWidgets('temperatures follow the display\'s unit, else the system\'s', (
+    tester,
+  ) async {
     await mount(tester, _mPlus);
+    expect(_inRoom('living', '21.5°'), findsOneWidget);
 
+    home.system
+      ..unit = TemperatureUnit.fahrenheit
+      ..changed();
+    await tester.pump();
     expect(_inRoom('living', '70.7°'), findsOneWidget);
+
+    home.display
+      ..unit = TemperatureUnit.celsius
+      ..changed();
+    await tester.pump();
+    expect(_inRoom('living', '21.5°'), findsOneWidget);
   });
 
   testWidgets('a room says what it shows and opens with a way back', (
@@ -277,7 +289,6 @@ void main() {
       ),
     );
 
-    home.energy.refreshed.clear();
     await tester.tap(_room('kitchen'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -291,8 +302,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.byType(RoomOverviewPage), findsNothing);
-    // The room shares the header's number; the home's is asked for again.
-    expect(home.energy.refreshed, ['home']);
+    expect(find.textContaining('12.4 kWh'), findsOneWidget);
 
     await unmount(tester);
   });
