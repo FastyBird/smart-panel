@@ -257,6 +257,11 @@ export class ProtectSynchronizerService {
 			return Promise.resolve('discarded');
 		}
 
+		// Something newer than the GET is already stored: never report it as `refused`, which trusts the GET.
+		if (this.getDeviceSequence(entry.modelKey, entry.id) !== sinceSequence) {
+			return Promise.resolve('discarded');
+		}
+
 		// A full queue is a stalled one: a readback queued behind it would only apply once nobody awaits it anymore.
 		if (this.pending >= PROTECT_MAX_PENDING_FRAMES) {
 			return Promise.resolve('refused');

@@ -1577,6 +1577,18 @@ describe('ProtectSynchronizerService', () => {
 			expect((service.getCachedDevice('light', LIGHT_ID) as any).lightDeviceSettings.ledLevel).toBe(4);
 		});
 
+		it('discards rather than refuses a readback behind a full queue once the device moved on', async () => {
+			await primeLight();
+
+			const since = service.getDeviceSequence('light', LIGHT_ID);
+
+			service.enqueueFrame(IDENTITY, ledFrame());
+			await service.idle();
+			(service as any).pending = PROTECT_MAX_PENDING_FRAMES;
+
+			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe('discarded');
+		});
+
 		it('refuses a readback behind a full queue, queueing nothing', async () => {
 			await primeLight();
 			(service as any).pending = PROTECT_MAX_PENDING_FRAMES;
