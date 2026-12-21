@@ -26,21 +26,13 @@ interface SetpointGrid {
 	readonly takesRangeEnds: boolean;
 }
 
-/** The whole numbers on a grid: 0, 3, 6 … for a step of 1.5. Null when there are none within a reasonable distance. */
+/** The whole numbers on a grid: 0, 3, 6 … for a step of 1.5. Null when there are none within a thousand degrees. */
 const wholeNumbersOf = (step: number, base: number): Pick<SetpointGrid, 'step' | 'base'> | null => {
-	// The usual fractions of a degree, however fine: every whole number is on the grid or none is
-	if (matchesStep(1, step, 0)) {
-		return matchesStep(Math.ceil(base), step, base) ? { step: 1, base: Math.ceil(base) } : null;
-	}
+	const degrees = Array.from({ length: 1000 }, (_, index) => index);
+	const first = degrees.find((degree) => matchesStep(Math.ceil(base) + degree, step, base));
+	const period = degrees.find((degree) => degree > 0 && matchesStep(degree, step, 0));
 
-	const isWhole = (value: number): boolean => matchesStep(value, 1, 0);
-	const indexes = Array.from({ length: 1000 }, (_, index) => index);
-	const first = indexes.find((index) => isWhole(base + index * step));
-	const period = indexes.find((index) => index > 0 && isWhole(index * step));
-
-	return first === undefined || period === undefined
-		? null
-		: { step: Math.round(period * step), base: Math.round(base + first * step) };
+	return first === undefined || period === undefined ? null : { step: period, base: Math.ceil(base) + first };
 };
 
 /** Counted the way `validatePropertyCommandValue` counts: from a numeric lower limit, otherwise from zero. */
