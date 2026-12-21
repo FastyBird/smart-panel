@@ -1159,6 +1159,34 @@ void main() {
       }
     });
 
+    testWidgets('larger text never overflows a tile', (tester) async {
+      for (final scale in [1.0, 1.5, 2.0]) {
+        for (final (width, height, cols, rows) in [
+          (44.0, 44.0, 1, 1),
+          (60.0, 60.0, 1, 1),
+          (88.0, 88.0, 1, 1),
+          (52.0, 40.0, 2, 1),
+          (110.0, 44.0, 2, 1),
+          (200.0, 60.0, 2, 1),
+          (84.0, 84.0, 2, 2),
+          (160.0, 120.0, 2, 2),
+        ]) {
+          await _pump(
+            tester,
+            tile(width: width, height: height, cols: cols, rows: rows, values: const [Text('60 %')]),
+            textScale: scale,
+          );
+          expect(tester.takeException(), isNull, reason: '$width × $height at $scale');
+        }
+      }
+
+      // A 1 × 1 tile of 44 px has room for its name only at the usual size.
+      for (final (scale, names) in [(1.0, 1), (2.0, 0)]) {
+        await _pump(tester, tile(width: 44, height: 44), textScale: scale);
+        expect(find.text('Floor lamp'), findsNWidgets(names));
+      }
+    });
+
     testWidgets('the icon tap zone ends before the title', (tester) async {
       for (final (width, height, cols, rows) in [
         (52.0, 40.0, 2, 1),

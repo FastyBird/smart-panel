@@ -629,6 +629,19 @@ void main() {
 
       await show(on: true, lights: [true]);
       expect(find.text('On'), findsOneWidget);
+
+      // Not reported yet: the light says so, whatever the device shows.
+      home.devices.put(
+        SwitchDevice(
+          'Lamp',
+          category: DevicesModuleDeviceCategory.lighting,
+          on: false,
+          channels: [reading('light 0', Ch.light, Prop.valueOn, null)],
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Off'), findsOneWidget);
+      expect(find.text('N/A'), findsOneWidget);
     });
 
     testWidgets('offline: no old readings, no switch, a tap opens it', (

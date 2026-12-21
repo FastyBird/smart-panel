@@ -278,6 +278,7 @@ class ButtonTileWidget extends StatelessWidget {
           colSpan: colSpan,
         );
         final mini = geometry.kind == TileKind.mini;
+        final scaler = MediaQuery.textScalerOf(context);
 
         return TileSurface(
           background: resting ? null : colors.background,
@@ -293,9 +294,9 @@ class ButtonTileWidget extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.all(_s(geometry.padding)),
                   child: switch (geometry.kind) {
-                    TileKind.mini => _mini(theme, colors, geometry),
-                    TileKind.row => _row(theme, colors, geometry),
-                    TileKind.big => _big(theme, colors, geometry),
+                    TileKind.mini => _mini(theme, colors, geometry, scaler),
+                    TileKind.row => _row(theme, colors, geometry, scaler),
+                    TileKind.big => _big(theme, colors, geometry, scaler),
                   },
                 ),
               ),
@@ -395,13 +396,26 @@ class ButtonTileWidget extends StatelessWidget {
         color: isMuted ? theme.neutrals.textSecondary : colors.text,
         fontSize: _s(size),
         fontWeight: FontWeight.w500,
+        height: 1.2,
       ),
     ),
   );
 
+  /// The size of the status line, in design px.
+  static const double _stateSize = 10;
+
+  /// The height of one line of text of [size], at the panel's text size.
+  static double _line(TextScaler scaler, double size) =>
+      scaler.scale(size) * 1.2;
+
   /// The status and, where they stand beside it, the readings. Readings that
   /// do not fit are left out whole.
-  Widget _state(UniversalTileColors colors, List<Widget> readings) {
+  Widget _state(
+    UniversalTileColors colors,
+    List<Widget> readings,
+    TextScaler scaler, {
+    required double width,
+  }) {
     final style = TextStyle(
       color: colors.status,
       fontSize: AppFontSize.extraSmall,
@@ -412,15 +426,20 @@ class ButtonTileWidget extends StatelessWidget {
         ExcludeSemantics(
           child: Text(status!, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
-      ...readings,
+      // Under three letters wide there is no room for " · " and a reading.
+      if (width >= scaler.scale(_stateSize) * 3) ...readings,
     ];
 
     return DefaultTextStyle.merge(
       style: style,
+      // One line: a reading that does not fit is left out, not wrapped.
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
       child: IconTheme.merge(
         data: IconThemeData(size: AppFontSize.extraSmall, color: colors.status),
         child: SizedBox(
-          height: _s(12),
+          height: _s(_line(scaler, _stateSize)),
           child: Wrap(
             clipBehavior: Clip.hardEdge,
             children: [
@@ -442,52 +461,77 @@ class ButtonTileWidget extends StatelessWidget {
   double _titleSize(TileGeometry geometry) =>
       math.min(geometry.shortSide < 60 ? 10 : 12, geometry.contentHeight * 0.8);
 
+  // Text lines are shown only where they fit, also with larger text.
+
   Widget _mini(
     ThemeData theme,
     UniversalTileColors colors,
     TileGeometry geometry,
-  ) => Column(
-    mainAxisAlignment: MainAxisAlignment.center,
-    spacing: _s(3),
-    children: [
-      _glyph(theme, colors, geometry),
-      if (geometry.height >= 44)
-        _title(
-          theme,
-          colors,
-          size: geometry.shortSide < 90 ? 10 : 12,
-          align: TextAlign.center,
-        ),
-    ],
-  );
+    TextScaler scaler,
+  ) {
+    final size = geometry.shortSide < 90 ? 10.0 : 12.0;
+    final title =
+        geometry.height >= 44 &&
+        _iconSize(geometry) + 3 + _line(scaler, size) <= geometry.contentHeight;
+
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      spacing: _s(3),
+      children: [
+        _glyph(theme, colors, geometry),
+        if (title) _title(theme, colors, size: size, align: TextAlign.center),
+      ],
+    );
+  }
 
   Widget _row(
     ThemeData theme,
     UniversalTileColors colors,
     TileGeometry geometry,
-  ) => Row(
-    spacing: _s(_gap(geometry)),
-    children: [
-      _glyph(theme, colors, geometry),
-      Expanded(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: _s(1),
-          children: [
-            _title(theme, colors, size: _titleSize(geometry)),
-            if (geometry.height >= 40 && (status != null || values.isNotEmpty))
-              _state(colors, values),
-          ],
+    TextScaler scaler,
+  ) {
+    final titleLine = _line(scaler, _titleSize(geometry));
+    final title = titleLine <= geometry.contentHeight;
+    final state =
+        title &&
+        geometry.height >= 40 &&
+        (status != null || values.isNotEmpty) &&
+        titleLine + 1 + _line(scaler, _stateSize) <= geometry.contentHeight;
+
+    return Row(
+      spacing: _s(_gap(geometry)),
+      children: [
+        _glyph(theme, colors, geometry),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: _s(1),
+            children: [
+              if (title) _title(theme, colors, size: _titleSize(geometry)),
+              if (state)
+                _state(
+                  colors,
+                  values,
+                  scaler,
+                  width:
+                      geometry.width -
+                      2 * geometry.padding -
+                      _iconSize(geometry) -
+                      _gap(geometry),
+                ),
+            ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget _big(
     ThemeData theme,
     UniversalTileColors colors,
     TileGeometry geometry,
+    TextScaler scaler,
   ) {
     // As large as the tile allows, smaller where several stand side by side.
     final valueSize = math
@@ -500,20 +544,34 @@ class ButtonTileWidget extends StatelessWidget {
         .toDouble();
     // What stands above the values: icon, title and status with their gaps.
     final gap = _gap(geometry);
-    final head = _iconSize(geometry) + gap + 16 + 1 + 12 + _bigGap;
+    final top = _iconSize(geometry) + gap;
+    final titleLine = math.max(16, _line(scaler, _titleSize(geometry)));
+    final stateLine = math.max(12, _line(scaler, _stateSize));
+    final title = top + titleLine <= geometry.contentHeight;
+    final state =
+        title &&
+        (status != null || values.isNotEmpty) &&
+        top + titleLine + 1 + stateLine <= geometry.contentHeight;
+    final head = top + titleLine + 1 + stateLine + _bigGap;
     final below =
-        values.isNotEmpty &&
-        geometry.height - 2 * geometry.padding - 2 >= head + valueSize * 1.2;
+        values.isNotEmpty && geometry.contentHeight >= head + valueSize * 1.2;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _glyph(theme, colors, geometry),
-        SizedBox(height: _s(gap)),
-        _title(theme, colors, size: _titleSize(geometry)),
-        SizedBox(height: _s(1)),
-        if (status != null || (values.isNotEmpty && !below))
-          _state(colors, below ? const [] : values),
+        if (title) ...[
+          SizedBox(height: _s(gap)),
+          _title(theme, colors, size: _titleSize(geometry)),
+          SizedBox(height: _s(1)),
+        ],
+        if (state && (status != null || !below))
+          _state(
+            colors,
+            below ? const [] : values,
+            scaler,
+            width: geometry.width - 2 * geometry.padding,
+          ),
         if (below) ...[
           const Spacer(),
           TileValues(size: valueSize, color: colors.text, children: values),

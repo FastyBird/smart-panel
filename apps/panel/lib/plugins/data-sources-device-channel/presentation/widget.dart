@@ -83,9 +83,14 @@ class DeviceChannelDataSourceWidget
 
     switch (property.category) {
       case DevicesModulePropertyCategory.valueOn:
-        final isOn = value is BooleanValueType ? value.value : false;
+        // Not reported is not "Off".
+        if (value is! BooleanValueType) {
+          return localizations.value_not_available;
+        }
 
-        return isOn ? localizations.on_state_on : localizations.on_state_off;
+        return value.value
+            ? localizations.on_state_on
+            : localizations.on_state_off;
       default:
         if (value is BooleanValueType) {
           return value.value

@@ -95,7 +95,8 @@ class DevicePreviewTileWidget extends TileWidget<DevicePreviewTileView> {
 
   /// The tile's own "On" or "Off" already says what this data source reads: it
   /// is the device's only on-state, and it says the same. One light of several
-  /// says more than the device as a whole.
+  /// says more than the device as a whole, and one that has not reported says
+  /// "N/A" where the device may still show "Off".
   bool _repeatsState(DataSourceView source, DeviceView device) {
     if (device.isOn == null ||
         source is! DeviceChannelDataSourceView ||
@@ -115,7 +116,7 @@ class DevicePreviewTileWidget extends TileWidget<DevicePreviewTileView> {
 
     final value = states.single.value;
 
-    return value is! BooleanValueType || value.value == device.isOn;
+    return value is BooleanValueType && value.value == device.isOn;
   }
 
   Future<void> _toggle(
