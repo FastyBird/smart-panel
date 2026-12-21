@@ -16,4 +16,4 @@ jobs:
 
     steps:
       - name: "Draft new release"
-        uses: "release-drafter/release-drafter@v7"
+        uses: "release-drafter/release-drafter@v8"
