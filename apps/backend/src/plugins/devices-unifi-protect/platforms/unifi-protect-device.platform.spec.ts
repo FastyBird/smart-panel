@@ -6,7 +6,7 @@ import { Logger } from '@nestjs/common';
 
 import { FAKE_PROTECT_API_KEY } from '../../../../test/support/fake-protect-server';
 import { DataTypeType, PermissionType } from '../../../modules/devices/devices.constants';
-import { ChannelPropertyEntity } from '../../../modules/devices/entities/devices.entity';
+import { ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { IDevicePropertyData } from '../../../modules/devices/platforms/device.platform';
 import { ProtectApiClient } from '../client/protect-api.client';
 import { ProtectCamera, ProtectLight } from '../client/protect-api.types';
@@ -592,6 +592,83 @@ describe('UnifiProtectDevicePlatform', () => {
 
 		sessionListener?.(null, 'lost');
 		await first;
+	});
+
+	it('ends a command whose readback is never applied once its 24 s budget is spent', async () => {
+		// A synchronization queue that never reaches the readback.
+		synchronizer.applyDeviceReadback.mockReturnValue(new Promise(() => undefined));
+
+		const result = platform.executeBatch([brightnessUpdate(50)]);
+
+		await jest.advanceTimersByTimeAsync(3000);
+		expect(client.getLight).toHaveBeenCalledTimes(1);
+
+		await jest.advanceTimersByTimeAsync(20_999);
+		let settled = false;
+		void result.then(() => (settled = true));
+		await flush();
+		expect(settled).toBe(false);
+
+		await jest.advanceTimersByTimeAsync(1);
+
+		await expect(result).resolves.toEqual([expect.objectContaining({ outcome: 'not_confirmed' })]);
+		expect(loggedLines().some((line) => line.includes('error=ProtectCommandBudgetExceededError'))).toBe(true);
+
+		// The device's turn was released: the next command is sent at once.
+		const next = platform.processBatch([brightnessUpdate(100)]);
+
+		await flush();
+		expect(client.patchDevice).toHaveBeenCalledTimes(2);
+		emit('light', LIGHT_ID, light({}, 6));
+		await expect(next).resolves.toBe(true);
+	});
+
+	describe('prepared dispatch', () => {
+		it('asks the core for admission right before the PATCH and sends nothing when refused', async () => {
+			const prepared = await platform.prepareCompositeBatch([brightnessUpdate(50)]);
+
+			expect(prepared?.updates).toHaveLength(1);
+			expect(prepared?.isCurrent()).toBe(true);
+
+			const isAdmitted = jest.fn(() => false);
+
+			await expect(prepared?.dispatch(isAdmitted)).resolves.toBe(false);
+			expect(isAdmitted).toHaveBeenCalledTimes(1);
+			expect(client.patchDevice).not.toHaveBeenCalled();
+		});
+
+		it('sends and confirms an admitted batch', async () => {
+			const prepared = await platform.prepareCompositeBatch([onUpdate(true), brightnessUpdate(50)]);
+			const isAdmitted = jest.fn(() => true);
+			const result = prepared?.dispatch(isAdmitted);
+
+			await flush();
+			expect(isAdmitted).toHaveBeenCalledTimes(1);
+			expect(client.patchDevice).toHaveBeenCalledTimes(1);
+
+			emit('light', LIGHT_ID, lightOn50());
+			await expect(result).resolves.toBe(true);
+		});
+
+		it('stops being current and sends nothing once the session it was prepared in ended', async () => {
+			const prepared = await platform.prepareCompositeBatch([brightnessUpdate(50)]);
+
+			sessionListener?.(null, 'lost');
+
+			expect(prepared?.isCurrent()).toBe(false);
+			await expect(prepared?.dispatch(() => true)).resolves.toBe(false);
+			expect(client.patchDevice).not.toHaveBeenCalled();
+		});
+
+		it('prepares nothing for an empty batch, another plugin or two devices', async () => {
+			await expect(platform.prepareCompositeBatch([])).resolves.toBeNull();
+			await expect(
+				platform.prepareCompositeBatch([
+					{ device: new DeviceEntity(), channel: lightChannel, property: brightnessProperty, value: 50 },
+				]),
+			).resolves.toBeNull();
+			await expect(platform.prepareCompositeBatch([brightnessUpdate(50), volumeUpdate(40)])).resolves.toBeNull();
+		});
 	});
 
 	it('ends pending confirmations when the session ends', async () => {

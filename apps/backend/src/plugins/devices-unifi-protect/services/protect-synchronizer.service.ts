@@ -14,6 +14,7 @@ import {
 	DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
 	DEVICES_UNIFI_PROTECT_TYPE,
 	PROTECT_MAX_PENDING_FRAMES,
+	PROTECT_SYNC_STEP_SLOW_MS,
 } from '../devices-unifi-protect.constants';
 import { ProtectChannelPropertyEntity, ProtectDeviceEntity } from '../entities/devices-unifi-protect.entity';
 import { ProtectMappedDevice, evaluateProtectMapping, toProtectDeviceName } from '../mappings/mapping-evaluator';
@@ -80,6 +81,9 @@ type RetryEntry =
 	  };
 
 type SyncMode = 'snapshot' | 'frame';
+
+/** What a queued synchronization step does; named in the stall warning. */
+type ProtectSyncStep = 'snapshot' | 'frame' | 'readback' | 'refresh' | 'retry' | 'event expiry';
 
 /** `ignored`: the object was not stored (an update for an unknown device, a full cache); `aborted`: a reset intervened. */
 type DeviceApplyOutcome = 'applied' | 'ignored' | 'aborted' | 'unwritten';
@@ -158,6 +162,8 @@ export class ProtectSynchronizerService {
 	private generation = 0;
 	/** Generation of the task now running (tasks are serial); a mismatch with `generation` means a reset happened. */
 	private taskGeneration = 0;
+	/** The step now running (steps are serial), for the stall warning. */
+	private running: { step: ProtectSyncStep; since: number; reported: boolean } | null = null;
 
 	private syncable: { mappings: ProtectResolvedMappings; names: ReadonlySet<string> } | null = null;
 	private withStatus: { mappings: ProtectResolvedMappings; names: ReadonlySet<string> } | null = null;
@@ -185,7 +191,7 @@ export class ProtectSynchronizerService {
 		// Bumped when the snapshot is enqueued: a poll that read the console before this call is older than it.
 		this.snapshotSequence++;
 
-		return this.run(() => this.applySnapshotNow(identity, snapshot));
+		return this.run('snapshot', () => this.applySnapshotNow(identity, snapshot));
 	}
 
 	/** Enqueued on the serial queue; never throws. Returns false when the queue was full (caller re-primes). */
@@ -194,7 +200,7 @@ export class ProtectSynchronizerService {
 			return false;
 		}
 
-		void this.run(() => this.applyFrameNow(identity, frame));
+		void this.run('frame', () => this.applyFrameNow(identity, frame));
 
 		return true;
 	}
@@ -249,7 +255,7 @@ export class ProtectSynchronizerService {
 		// snapshot behind the readback, however long the readback waits for the queue.
 		this.snapshotSequence++;
 
-		return this.run(async () => {
+		return this.run('readback', async () => {
 			if (this.getDeviceSequence(entry.modelKey, entry.id) !== sinceSequence) {
 				return;
 			}
@@ -285,7 +291,7 @@ export class ProtectSynchronizerService {
 			refreshed = whenNotHeld !== undefined && (await whenNotHeld()) && !this.aborted();
 		};
 
-		return this.run(async () => {
+		return this.run('refresh', async () => {
 			if (!this.cache.has(cacheKey(modelKey, id))) {
 				return notHeld();
 			}
@@ -421,24 +427,44 @@ export class ProtectSynchronizerService {
 		}
 	}
 
+	/**
+	 * Every step waits for the one before it, so one that never finishes stops all of them (and every command
+	 * confirmation) without an error. Checked as each step is queued, which happens with every realtime frame.
+	 */
+	private reportStall(): void {
+		const running = this.running;
+
+		if (running === null || running.reported || Date.now() - running.since < PROTECT_SYNC_STEP_SLOW_MS) {
+			return;
+		}
+
+		running.reported = true;
+		this.logger.warn(
+			`UniFi Protect synchronization step (${running.step}) has run for ${Math.round((Date.now() - running.since) / 1000)}s; ${Math.max(0, this.pending - 1)} step(s) waiting`,
+		);
+	}
+
 	private aborted(): boolean {
 		return this.generation !== this.taskGeneration;
 	}
 
-	private run(task: () => Promise<void>): Promise<void> {
+	private run(step: ProtectSyncStep, task: () => Promise<void>): Promise<void> {
 		const generation = this.generation;
 
+		this.reportStall();
 		this.pending++;
 
 		const next = this.chain.then(async () => {
 			try {
 				if (generation === this.generation) {
 					this.taskGeneration = generation;
+					this.running = { step, since: Date.now(), reported: false };
 					await task();
 				}
 			} catch {
 				this.logger.warn('UniFi Protect synchronization step failed');
 			} finally {
+				this.running = null;
 				if (generation === this.generation) {
 					this.pending = Math.max(0, this.pending - 1);
 				}
@@ -1025,7 +1051,7 @@ export class ProtectSynchronizerService {
 		this.retryTimer = setTimeout(
 			() => {
 				this.retryTimer = null;
-				void this.run(async () => {
+				void this.run('retry', async () => {
 					try {
 						if (this.eventIdentity !== null) {
 							try {
@@ -1063,7 +1089,7 @@ export class ProtectSynchronizerService {
 		this.eventTimer = setTimeout(
 			() => {
 				this.eventTimer = null;
-				void this.run(async () => {
+				void this.run('event expiry', async () => {
 					try {
 						await this.expireEvents();
 					} catch (error) {

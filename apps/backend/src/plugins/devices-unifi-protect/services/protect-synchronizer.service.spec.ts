@@ -1329,6 +1329,55 @@ describe('ProtectSynchronizerService', () => {
 		});
 	});
 
+	describe('stalled steps', () => {
+		const stallWarnings = (): string[] =>
+			logged
+				.map((args) => args[0])
+				.filter((line): line is string => typeof line === 'string' && line.includes('has run for'));
+
+		beforeEach(() => {
+			jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+		});
+
+		afterEach(() => {
+			service.reset();
+			jest.useRealTimers();
+		});
+
+		it('warns once when a step runs for 30 s, naming the step and how many wait behind it', async () => {
+			await prime();
+			// A property write that never finishes holds the frame step, and the whole queue behind it.
+			properties.update.mockReturnValue(new Promise(() => undefined));
+
+			service.enqueueFrame(IDENTITY, lineWith('"isOpened":true'));
+			await jest.advanceTimersByTimeAsync(29_999);
+			service.enqueueFrame(IDENTITY, lineWith('"isOpened":false'));
+
+			expect(stallWarnings()).toEqual([]);
+
+			await jest.advanceTimersByTimeAsync(1);
+			service.enqueueFrame(IDENTITY, lineWith('"isOpened":true'));
+			service.enqueueFrame(IDENTITY, lineWith('"isOpened":false'));
+
+			// The waiting count is taken before the new step joins the queue.
+			expect(stallWarnings()).toEqual([
+				'[ProtectSynchronizerService] UniFi Protect synchronization step (frame) has run for 30s; 1 step(s) waiting',
+			]);
+		});
+
+		it('stays silent for steps that finish in time', async () => {
+			await prime();
+
+			service.enqueueFrame(IDENTITY, lineWith('"isOpened":true'));
+			await service.idle();
+			await jest.advanceTimersByTimeAsync(60_000);
+			service.enqueueFrame(IDENTITY, lineWith('"isOpened":false'));
+			await service.idle();
+
+			expect(stallWarnings()).toEqual([]);
+		});
+	});
+
 	describe('command hooks', () => {
 		const OBSERVER_FAILURE_TEXT = 'UniFi Protect device observer failed';
 		const brightness = (): string => prop(LIGHT_PANEL, 'light', 'light_brightness');
