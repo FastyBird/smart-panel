@@ -28,28 +28,38 @@ class _SceneTileWidgetState extends State<SceneTileWidget> {
   final _scenes = locator<ScenesService>();
   final _devices = locator<DevicesService>();
 
-  bool _running = false;
+  /// The scene this tile is running, and which run it is: the tile can be
+  /// given another scene while one still runs.
+  String? _runningScene;
+  int _runs = 0;
+
+  bool get _running => _runningScene == widget.tile.scene;
 
   Future<void> _run() async {
     if (_running) return;
 
     final localizations = AppLocalizations.of(context)!;
+    final scene = widget.tile.scene;
+    final run = ++_runs;
 
-    setState(() => _running = true);
+    setState(() => _runningScene = scene);
 
     IntentResult? result;
     try {
       result = await locator<IntentsService>().activateScene(
-        widget.tile.scene,
+        scene,
         localizations: localizations,
       );
     } catch (_) {
       // Said below, like any other failure.
     }
 
-    if (!mounted) return;
+    // A later run, or another scene, owns the tile now.
+    if (!mounted || run != _runs) return;
 
-    setState(() => _running = false);
+    setState(() => _runningScene = null);
+
+    if (widget.tile.scene != scene) return;
 
     if (result?.isSuccess == true) {
       Toast.showSuccess(context, message: localizations.space_scene_triggered);

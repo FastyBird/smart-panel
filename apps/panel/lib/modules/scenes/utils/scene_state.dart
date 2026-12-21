@@ -1,3 +1,4 @@
+import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
 import 'package:fastybird_smart_panel/modules/scenes/views/scenes/view.dart';
@@ -7,9 +8,13 @@ import 'package:fastybird_smart_panel/plugins/scenes-local/views/local_action.da
 ///
 /// The gateway keeps no "active" flag, only when a scene last ran, and that
 /// says nothing once a light was changed by hand. So it is read from the
-/// devices, the same on every panel. A scene with nothing to compare (no
-/// actions, or actions of a kind this panel does not know) is never active.
+/// devices, the same on every panel. Only full evidence counts: a scene with
+/// nothing to compare (no actions, or actions of a kind this panel does not
+/// know), with actions this panel has not read, or with a device offline is
+/// never active.
 bool isSceneActive(SceneView scene, DevicesService devicesService) {
+  if (scene.actions.length < scene.model.actions.length) return false;
+
   // A later action wins over an earlier one for the same property.
   final targets = <String, LocalActionView>{};
 
@@ -22,9 +27,12 @@ bool isSceneActive(SceneView scene, DevicesService devicesService) {
   if (targets.isEmpty) return false;
 
   return targets.values.every((action) {
-    final property = devicesService
-        .getDevice(action.deviceId)
-        ?.channels
+    final device = devicesService.getDevice(action.deviceId);
+
+    // What an offline device last reported is no longer its state.
+    if (device == null || !device.isOnline) return false;
+
+    final property = device.channels
         .expand((channel) => channel.properties)
         .where((property) => property.id == action.propertyId)
         .firstOrNull;
@@ -33,14 +41,27 @@ bool isSceneActive(SceneView scene, DevicesService devicesService) {
 
     if (reported == null || target == null) return false;
 
+    // Text is compared as text: "01" and "1" are two values of an enum.
+    if (property!.dataType == DevicesModuleDataType.string ||
+        property.dataType == DevicesModuleDataType.valueEnum) {
+      return _text(property.value!) == target.toString();
+    }
+
     final wanted = ValueType.fromJson(target).value;
 
     if (reported is num && wanted is num) {
       // Within half a step a device means the value it was given.
       return (reported - wanted).abs() <=
-          (property?.step ?? 0).abs() / 2 + 0.001;
+          (property.step ?? 0).abs() / 2 + 0.001;
     }
 
     return reported == wanted;
   });
 }
+
+/// A reported value as the device sent it: numbers in text keep their text.
+String _text(ValueType value) => switch (value) {
+  NumberValueType(:final source?) => source,
+  BooleanValueType(:final source?) => source,
+  _ => value.value.toString(),
+};

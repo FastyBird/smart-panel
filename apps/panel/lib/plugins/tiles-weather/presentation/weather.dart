@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fastybird_smart_panel/core/utils/number.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
@@ -115,6 +117,14 @@ class WeatherTileWidget extends TileWidget<DayWeatherTileView> {
           final short = geometry.shortSide;
           final height = geometry.height;
           final labelSize = short < 60 ? 10.0 : 12.0;
+          final withLabel = geometry.width > 150;
+          // The temperature first; the condition gets what is left after it
+          // and the gap before it.
+          final readingWidth =
+              geometry.width -
+              2 * geometry.padding -
+              2 -
+              (withLabel ? AppSpacings.unscale(AppSpacings.pMd) : 0);
 
           return Padding(
             padding: EdgeInsets.all(_s(geometry.padding)),
@@ -137,7 +147,7 @@ class WeatherTileWidget extends TileWidget<DayWeatherTileView> {
                     flex: 0,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxWidth: _s(geometry.width - 2 * geometry.padding - 2),
+                        maxWidth: _s(math.max(0, readingWidth)),
                       ),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
@@ -151,7 +161,7 @@ class WeatherTileWidget extends TileWidget<DayWeatherTileView> {
                       ),
                     ),
                   ),
-                  if (geometry.width > 150) Flexible(child: label(labelSize)),
+                  if (withLabel) Flexible(child: label(labelSize)),
                 ],
               ),
               TileKind.big => Center(

@@ -27,6 +27,14 @@ import 'package:fastybird_smart_panel/plugins/tiles-time/mapper.dart';
 import 'package:fastybird_smart_panel/plugins/tiles-weather/mapper.dart';
 import 'package:fastybird_smart_panel/plugins/tiles-weather/presentation/forecast.dart';
 import 'package:fastybird_smart_panel/plugins/tiles-weather/presentation/weather.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_permission_type.dart';
+import 'package:fastybird_smart_panel/api/models/scenes_module_data_scene_category.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/channels/generic.dart';
+import 'package:fastybird_smart_panel/modules/devices/views/properties/view.dart';
+import 'package:fastybird_smart_panel/modules/scenes/models/scenes/scene.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -512,6 +520,17 @@ void main() {
       await leave(tester);
     });
 
+    testWidgets('1 × 1 without a switch: a tap opens it', (tester) async {
+      // Some devices report "on" without anything to switch.
+      home.devices.switchless.add(idOf('Fan'));
+      await pumpTile(tester, deviceTile('Fan'), size: const Size(60, 60));
+
+      await tester.tap(find.byType(ButtonTileWidget));
+      expect(home.devices.toggled, isEmpty);
+      expect(routes.pushed.last.settings.name, '/device/${idOf('Fan')}');
+      await leave(tester);
+    });
+
     testWidgets('says so when the switch did not work', (tester) async {
       home.devices.answer = () async => false;
       await pumpTile(tester, deviceTile('Fan', cols: 2));
@@ -724,6 +743,42 @@ void main() {
       await leave(tester);
     });
 
+    testWidgets('given another scene while one runs, it starts afresh', (
+      tester,
+    ) async {
+      home
+        ..scene('Movie')
+        ..scene('Night');
+      final movie = Completer<IntentResult>();
+      home.intents.answer = () => movie.future;
+      await pumpTile(tester, sceneTile('Movie', cols: 2));
+      await tester.tap(find.byType(ButtonTileWidget));
+      await tester.pump();
+      expect(find.text('Running…'), findsOneWidget);
+
+      // The admin app put another scene on the tile.
+      await pumpTile(tester, sceneTile('Night', cols: 2));
+      expect(find.text('Run'), findsOneWidget);
+      final night = Completer<IntentResult>();
+      home.intents.answer = () => night.future;
+      await tester.tap(find.byType(ButtonTileWidget));
+      await tester.pump();
+      expect(home.intents.ran, [idOf('Movie'), idOf('Night')]);
+
+      // The first scene's answer says nothing about the second one.
+      movie.complete(IntentResult.success(IntentType.activateScene));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Scene activated'), findsNothing);
+      expect(find.text('Running…'), findsOneWidget);
+
+      night.complete(IntentResult.success(IntentType.activateScene));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Scene activated'), findsOneWidget);
+      await leave(tester);
+    });
+
     for (final (name, answer, message) in [
       (
         'partly',
@@ -847,6 +902,85 @@ void main() {
       expect(active([('one', 60), ('one', 10)]), isFalse);
       // The gateway sends some numbers as text.
       expect(active([('one', '60')]), isTrue);
+
+      // What an offline device last said is no proof.
+      home.devices.put(
+        SwitchDevice(
+          'one switch',
+          category: DevicesModuleDeviceCategory.lighting,
+          isOnline: false,
+          channels: [reading('one on', Ch.light, Prop.brightness, 60)],
+        ),
+      );
+      expect(active([('one', 60)]), isFalse);
+    });
+
+    test('is not active on part of the evidence', () {
+      home.switchFor('Movie', on: true);
+      final action = home.switchOn('Movie');
+      SceneView withIds(List<String> ids) => SceneView(
+        model: SceneModel(
+          id: idOf('Movie'),
+          category: ScenesModuleDataSceneCategory.generic,
+          name: 'Movie',
+          order: 0,
+          enabled: true,
+          triggerable: true,
+          editable: true,
+          actions: ids,
+        ),
+        actions: [action],
+      );
+
+      expect(isSceneActive(withIds([action.id]), home.devices), isTrue);
+      // An action the panel has not read may not hold.
+      expect(
+        isSceneActive(withIds([action.id, idOf('unread')]), home.devices),
+        isFalse,
+      );
+    });
+
+    test('compares text as text', () {
+      void mode(Object value) => home.devices.put(
+        SwitchDevice(
+          'mode switch',
+          category: DevicesModuleDeviceCategory.airConditioner,
+          channels: [
+            GenericChannelView(
+              id: idOf('mode on channel'),
+              type: 'test',
+              category: Ch.cooler,
+              device: idOf('mode switch'),
+              properties: [
+                ChannelPropertyView(
+                  id: idOf('mode on property'),
+                  type: 'test',
+                  channel: idOf('mode on channel'),
+                  category: Prop.mode,
+                  permission: const [DevicesModulePermissionType.rw],
+                  dataType: DevicesModuleDataType.valueEnum,
+                  valueState: PropertyValueState(
+                    value: ValueType.fromJson(value),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      bool active(Object target) => isSceneActive(
+        SceneView(
+          model: home.scene('Movie').model,
+          actions: [home.switchOn('mode', value: target)],
+        ),
+        home.devices,
+      );
+
+      mode('01');
+      expect(active('1'), isFalse);
+      expect(active('01'), isTrue);
+      mode('auto');
+      expect(active('auto'), isTrue);
     });
   });
 

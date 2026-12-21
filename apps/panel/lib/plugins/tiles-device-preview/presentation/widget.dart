@@ -85,7 +85,9 @@ class DevicePreviewTileWidget extends TileWidget<DevicePreviewTileView> {
           iconAccentColor: sensor ? ThemeColors.sensors : null,
           longPressHint: localizations.tile_open_details,
           onTap: () => Navigator.pushNamed(context, '/device/${device.id}'),
-          onIconTap: isOn == null
+          // Only what has an on/off switch: some report "on" without one.
+          onIconTap:
+              isOn == null || !devicesService.deviceSupportsPowerOn(device.id)
               ? null
               : () => _toggle(context, devicesService, device),
         );

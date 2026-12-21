@@ -86,6 +86,9 @@ class FakeDevices extends ChangeNotifier implements DevicesService {
   final byId = <String, DeviceView>{};
   bool loaded = true;
   final toggled = <String>[];
+
+  /// Devices that report "on" without a switch.
+  final switchless = <String>{};
   Future<bool> Function() answer = () async => true;
 
   void put(DeviceView device) {
@@ -106,6 +109,9 @@ class FakeDevices extends ChangeNotifier implements DevicesService {
         for (final property in channel.properties)
           if (property.id == id) property,
   ].firstOrNull;
+  @override
+  bool deviceSupportsPowerOn(String id) =>
+      byId.containsKey(id) && !switchless.contains(id);
   @override
   Future<bool> toggleDeviceOnState(String id) {
     toggled.add(id);

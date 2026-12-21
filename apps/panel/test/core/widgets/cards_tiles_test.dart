@@ -994,6 +994,7 @@ void main() {
       bool offline = false,
       bool disabled = false,
       List<Widget> values = const [],
+      String? status = 'On',
       VoidCallback? onTap,
       VoidCallback? onIconTap,
       bool toggles = true,
@@ -1005,7 +1006,7 @@ void main() {
             onTap: onTap ?? () {},
             onIconTap: toggles ? onIconTap ?? () {} : null,
             title: 'Floor lamp',
-            status: 'On',
+            status: status,
             values: values,
             icon: MdiIcons.lightbulbOutline,
             isOn: on,
@@ -1141,9 +1142,50 @@ void main() {
       final line = tester.getRect(find.text('On'));
       expect(tester.getRect(find.text('21°')).top, closeTo(line.top, 1));
       expect(tester.getRect(find.text('21°')).right, lessThan(box.right));
-      // On the next line, which is clipped.
-      expect(tester.getRect(find.text('1013 hPa')).top, greaterThanOrEqualTo(line.bottom));
+      // Not drawn at all.
+      expect(find.text('21°').hitTestable(), findsOneWidget);
+      expect(find.text('1013 hPa').hitTestable(), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('never cuts a reading short, first or at the bottom', (tester) async {
+      const long = 'Light rain with thunder';
+      for (final (height, rows) in [(60.0, 1), (160.0, 2)]) {
+        await _pump(
+          tester,
+          tile(
+            width: 140,
+            height: height,
+            cols: 2,
+            rows: rows,
+            status: null,
+            values: const [Text(long), Text('21°')],
+          ),
+        );
+
+        expect(find.text(long).hitTestable(), findsNothing, reason: '$rows rows');
+        expect(find.text('21°').hitTestable(), findsOneWidget, reason: '$rows rows');
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('large values make room for larger text, or are left out', (tester) async {
+      for (final scale in [1.0, 2.0]) {
+        await _pump(
+          tester,
+          tile(width: 200, height: 180, cols: 2, rows: 2, values: const [Text('21.4')]),
+          textScale: scale,
+        );
+        final value = find.text('21.4');
+        final box = tester.getRect(find.byType(ButtonTileWidget));
+        if (value.hitTestable().evaluate().isNotEmpty) {
+          expect(tester.getRect(value).bottom, lessThanOrEqualTo(box.bottom), reason: '$scale');
+          // The line it stands on is as high as the text.
+          final line = tester.getRect(find.ancestor(of: value, matching: find.byType(Wrap)));
+          expect(line.height, greaterThanOrEqualTo(tester.getRect(value).height - 0.5), reason: '$scale');
+        }
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('the icon tap zone reaches the edge and is at least 36 px', (tester) async {

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/universal_tile.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 /// How a dashboard tile lays its content out (design canvas, "Tiles at every
@@ -426,8 +427,7 @@ class ButtonTileWidget extends StatelessWidget {
         ExcludeSemantics(
           child: Text(status!, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
-      // Under three letters wide there is no room for " · " and a reading.
-      if (width >= scaler.scale(_stateSize) * 3) ...readings,
+      ...readings,
     ];
 
     return DefaultTextStyle.merge(
@@ -444,13 +444,23 @@ class ButtonTileWidget extends StatelessWidget {
             clipBehavior: Clip.hardEdge,
             children: [
               for (final (index, part) in parts.indexed)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (index > 0) const ExcludeSemantics(child: Text(' · ')),
-                    Flexible(child: part),
-                  ],
-                ),
+                if (index == 0 && status != null)
+                  // The status may be cut short; a reading may not.
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [Flexible(child: part)],
+                  )
+                else
+                  WholeOrNothing(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (index > 0)
+                          const ExcludeSemantics(child: Text(' · ')),
+                        part,
+                      ],
+                    ),
+                  ),
             ],
           ),
         ),
@@ -554,7 +564,8 @@ class ButtonTileWidget extends StatelessWidget {
         top + titleLine + 1 + stateLine <= geometry.contentHeight;
     final head = top + titleLine + 1 + stateLine + _bigGap;
     final below =
-        values.isNotEmpty && geometry.contentHeight >= head + valueSize * 1.2;
+        values.isNotEmpty &&
+        geometry.contentHeight >= head + _line(scaler, valueSize);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -609,15 +620,67 @@ class TileValues extends StatelessWidget {
     child: IconTheme.merge(
       data: IconThemeData(size: AppSpacings.scale(size), color: color),
       child: SizedBox(
-        height: AppSpacings.scale(size) * 1.2,
+        height: MediaQuery.textScalerOf(
+          context,
+        ).scale(AppSpacings.scale(size) * 1.2),
         child: Wrap(
           clipBehavior: Clip.hardEdge,
           spacing: AppSpacings.scale(size * 0.45),
-          children: children,
+          children: [
+            for (final child in children) WholeOrNothing(child: child),
+          ],
         ),
       ),
     ),
   );
+}
+
+/// Its child at the child's own width, or nothing where that does not fit:
+/// a reading on a tile is left out whole, never cut short. Takes no room
+/// when left out, so the readings after it still get their turn.
+class WholeOrNothing extends SingleChildRenderObjectWidget {
+  const WholeOrNothing({super.key, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWhole();
+}
+
+class _RenderWhole extends RenderProxyBox {
+  /// Wide enough for any reading, and finite, for rows with flexible parts.
+  static const double _natural = 100000;
+
+  bool _fits = true;
+
+  @override
+  void performLayout() {
+    final child = this.child;
+
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+
+    child.layout(
+      BoxConstraints(maxWidth: _natural, maxHeight: constraints.maxHeight),
+      parentUsesSize: true,
+    );
+    _fits = child.size.width <= constraints.maxWidth;
+    size = _fits ? constraints.constrain(child.size) : constraints.smallest;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_fits) super.paint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      _fits && super.hitTestChildren(result, position: position);
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (_fits) super.visitChildrenForSemantics(visitor);
+  }
 }
 
 /// What a tile shows instead of its content: still loading, or gone.
