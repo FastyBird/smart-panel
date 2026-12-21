@@ -1,6 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { DeviceStructureLockService } from './device-structure-lock.service';
+import { Logger } from '@nestjs/common';
+
+import {
+	DEVICE_STRUCTURE_LOCK_SLOW_MS,
+	DeviceStructureLockService,
+	DeviceStructureLockWaitTimeoutError,
+} from './device-structure-lock.service';
 
 describe('DeviceStructureLockService', () => {
 	let lock: DeviceStructureLockService;
@@ -731,6 +737,133 @@ describe('DeviceStructureLockService', () => {
 				'ordinary:writer',
 				'reader:last',
 			]);
+		});
+	});
+
+	describe('when a holder does not finish', () => {
+		let warn: jest.SpyInstance;
+
+		beforeEach(() => {
+			jest.useFakeTimers();
+			warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+		});
+
+		afterEach(() => {
+			warn.mockRestore();
+			jest.useRealTimers();
+		});
+
+		const holdExclusive = (): { release: () => void; done: Promise<void> } => {
+			const gate = deferred();
+
+			return { release: gate.resolve, done: lock.runExclusive(() => gate.promise) };
+		};
+
+		it('warns once, naming where the holder took the lock and how many requests wait', async () => {
+			const holder = holdExclusive();
+			const waiting = lock.runShared(() => Promise.resolve());
+
+			// Nothing is scheduled: the report comes from the requests that keep arriving.
+			expect(jest.getTimerCount()).toBe(0);
+
+			jest.advanceTimersByTime(DEVICE_STRUCTURE_LOCK_SLOW_MS + 10_000);
+			const later = [lock.runShared(() => Promise.resolve()), lock.runShared(() => Promise.resolve())];
+
+			const messages = warn.mock.calls.map(([message]) => String(message));
+			const held = messages.filter((message) => message.includes('Device structure lock held'));
+			const waited = messages.filter((message) => message.includes('has waited'));
+
+			expect(held).toHaveLength(1);
+			expect(held[0]).toMatch(
+				/held exclusive for \d+s, 1 request\(s\) waiting, taken at holdExclusive \(.*device-structure-lock\.service\.spec\.ts:\d+/,
+			);
+			// The queued request is reported once too, with the holder that keeps it out.
+			expect(waited).toHaveLength(1);
+			expect(waited[0]).toMatch(/A shared request has waited \d+s .*; held exclusive for \d+s, taken at holdExclusive/);
+
+			holder.release();
+			await Promise.all([holder.done, waiting, ...later]);
+		});
+
+		it('reports every request that waited too long, not only the first one', async () => {
+			const holder = holdExclusive();
+			const first = lock.runShared(() => Promise.resolve());
+			const second = lock.runExclusive(() => Promise.resolve());
+
+			jest.advanceTimersByTime(DEVICE_STRUCTURE_LOCK_SLOW_MS);
+			const later = lock.runShared(() => Promise.resolve());
+
+			const waited = warn.mock.calls
+				.map(([message]) => String(message))
+				.filter((message) => message.includes('has waited'));
+
+			expect(waited).toHaveLength(2);
+			expect(waited[0]).toMatch(/\] A shared request has waited/);
+			expect(waited[1]).toMatch(/\] An exclusive request has waited/);
+
+			holder.release();
+			await Promise.all([holder.done, first, second, later]);
+		});
+
+		it('stays silent for a holder that finishes in time', async () => {
+			const holder = holdExclusive();
+
+			jest.advanceTimersByTime(DEVICE_STRUCTURE_LOCK_SLOW_MS - 1_000);
+			// Arrives while the holder is still within the limit.
+			const queued = lock.runShared(() => Promise.resolve());
+
+			holder.release();
+			await Promise.all([holder.done, queued]);
+			jest.advanceTimersByTime(DEVICE_STRUCTURE_LOCK_SLOW_MS * 2);
+			await lock.runShared(() => Promise.resolve());
+
+			expect(warn).not.toHaveBeenCalled();
+		});
+
+		it('gives up a bounded shared wait and never runs it later', async () => {
+			const holder = holdExclusive();
+			const fn = jest.fn(() => Promise.resolve('ran'));
+			const bounded = lock.runShared(fn, { waitMs: 2_000 });
+			const outcome = bounded.then(
+				() => 'resolved',
+				(error: unknown) => error,
+			);
+
+			await jest.advanceTimersByTimeAsync(2_000);
+
+			const error = await outcome;
+
+			expect(error).toBeInstanceOf(DeviceStructureLockWaitTimeoutError);
+			expect((error as Error).message).toMatch(/held exclusive .* taken at /);
+
+			holder.release();
+			await holder.done;
+			await lock.runShared(() => Promise.resolve());
+
+			expect(fn).not.toHaveBeenCalled();
+		});
+
+		it('leaves no timer behind for a bounded request the free lock admits at once', async () => {
+			await expect(lock.runShared(() => Promise.resolve('ran'), { waitMs: 2_000 })).resolves.toBe('ran');
+
+			expect(jest.getTimerCount()).toBe(0);
+		});
+
+		it('runs a bounded shared request that is admitted in time', async () => {
+			const holder = holdExclusive();
+			const bounded = lock.runShared(() => Promise.resolve('ran'), { waitMs: 2_000 });
+
+			await jest.advanceTimersByTimeAsync(1_000);
+			holder.release();
+
+			await expect(bounded).resolves.toBe('ran');
+			await holder.done;
+		});
+
+		it('lets a nested shared request through its own holder whatever its bound', async () => {
+			await expect(
+				lock.runExclusive(() => lock.runShared(() => Promise.resolve('nested'), { waitMs: 1 })),
+			).resolves.toBe('nested');
 		});
 	});
 });

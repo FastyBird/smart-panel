@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, OnModuleDestroy, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { PermissionType, PropertyCategory } from '../devices.constants';
+import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
+import { DEVICES_MODULE_NAME, PermissionType, PropertyCategory } from '../devices.constants';
 import { ChannelPropertyEntity } from '../entities/devices.entity';
 import { PropertyValueState } from '../models/property-value-state.model';
 import { IDevicePropertyData, PreparedCompositeDeviceBatch, PreparedCoverAction } from '../platforms/device.platform';
@@ -17,7 +18,7 @@ import {
 	CompositePropertyCommandRegistryService,
 } from './composite-property-command.registry.service';
 import { coverActionContext, coverConfirmationReason, isCoverControl, validCoverAction } from './cover-action-proof';
-import { DeviceStructureLockService } from './device-structure-lock.service';
+import { DeviceStructureLockService, DeviceStructureLockWaitTimeoutError } from './device-structure-lock.service';
 import { DevicesService } from './devices.service';
 import { PlatformRegistryService } from './platform.registry.service';
 import {
@@ -36,6 +37,11 @@ import { PropertyMetadataService } from './property-metadata.service';
 import { PropertyStateCoordinatorService } from './property-state-coordinator.service';
 import { PropertyValueSourceRegistryService } from './property-value-source.registry.service';
 import { PropertyValueService } from './property-value.service';
+
+/** How long a command without its own deadline waits for the device structure lock before it is not sent. */
+export const COMMAND_STRUCTURE_WAIT_MS = 30_000;
+
+const STRUCTURE_BUSY_REASON = 'Device structure is busy, the command was not sent';
 
 export const COMPOSITE_INTENT_FINISH_MARGIN_MS = 100;
 
@@ -114,6 +120,7 @@ interface AdmittedWindow {
  */
 @Injectable()
 export class PropertyCommandDispatchService implements OnModuleDestroy {
+	private readonly logger = createExtensionLogger(DEVICES_MODULE_NAME, 'PropertyCommandDispatch');
 	private readonly eventEpoch = randomUUID();
 	private eventSequence = 0;
 	private disposed = false;
@@ -261,15 +268,35 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			if (hasSuperseded()) return new SupersededDispatch();
 		}
 
-		const handles =
-			options.windowHandles ??
-			(
-				await this.admitWindows(updates, options, undefined, undefined, () => {
-					options.order?.admit(updates.flatMap((update) => this.orderKeys(update)));
+		// A stuck structure holder must not keep this command waiting past its own deadline.
+		const structureDeadlineAt = options.deadlineAt ?? Date.now() + COMMAND_STRUCTURE_WAIT_MS;
+		const structureWaitMs = Math.max(0, structureDeadlineAt - Date.now());
+		let handles: readonly PropertyCommandWindowHandle[] | undefined;
 
-					return true;
-				})
-			)?.map(({ handle }) => handle);
+		try {
+			handles =
+				options.windowHandles ??
+				(
+					await this.admitWindows(
+						updates,
+						options,
+						undefined,
+						undefined,
+						() => {
+							options.order?.admit(updates.flatMap((update) => this.orderKeys(update)));
+
+							return true;
+						},
+						structureWaitMs,
+					)
+				)?.map(({ handle }) => handle);
+		} catch (error) {
+			if (error instanceof DeviceStructureLockWaitTimeoutError) {
+				return this.structureBusy(error);
+			}
+
+			throw error;
+		}
 
 		if (hasSuperseded()) {
 			this.failOwned(handles ?? []);
@@ -279,10 +306,26 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		if (handles === undefined) {
 			return { success: false, reason: 'Canonical property target is invalid or conflicts within the batch' };
 		}
-		if (options.windowHandles !== undefined && !(await this.verifyPreopenedWindows(updates, handles))) {
-			this.failOwned(handles);
+		if (options.windowHandles !== undefined) {
+			let verified: boolean;
 
-			return { success: false, reason: 'Canonical property target changed before dispatch' };
+			try {
+				verified = await this.verifyPreopenedWindows(updates, handles, undefined, structureWaitMs);
+			} catch (error) {
+				if (!(error instanceof DeviceStructureLockWaitTimeoutError)) {
+					throw error;
+				}
+
+				this.failOwned(handles);
+
+				return this.structureBusy(error);
+			}
+
+			if (!verified) {
+				this.failOwned(handles);
+
+				return { success: false, reason: 'Canonical property target changed before dispatch' };
+			}
 		}
 
 		try {
@@ -352,12 +395,19 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					) {
 						// Hold the structural read lease through an ordinary platform's write. A new
 						// thermostat cannot acquire the switch while a pre-claim command is queued.
-						success = await this.structureLock.runShared(async () => {
-							for (const update of batch) await admission?.assertAllowed(update);
-							if (!guard() || this.platformRegistryService.get(batch[0].device) !== owner) return false;
-							mayHaveSent = true;
-							return owner.processBatch(batch);
-						});
+						try {
+							success = await this.sharedStructure(Math.max(0, structureDeadlineAt - Date.now()), async () => {
+								for (const update of batch) await admission?.assertAllowed(update);
+								if (!guard() || this.platformRegistryService.get(batch[0].device) !== owner) return false;
+								mayHaveSent = true;
+								return owner.processBatch(batch);
+							});
+						} catch (error) {
+							if (!(error instanceof DeviceStructureLockWaitTimeoutError)) throw error;
+							// Not sent: the loop fails the command like any other unsent batch.
+							this.warnStructureBusy(error);
+							success = false;
+						}
 					} else {
 						try {
 							success =
@@ -1219,7 +1269,15 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 	 */
 	async prepareApiCommand(update: IDevicePropertyData, ttlMs: number): Promise<PreparedApiPropertyCommand | null> {
 		if (isCoverControl(update)) return null;
-		const admitted = await this.admitWindows([update], { ttlMs });
+		// Bounded like a dispatch: a stuck structure holder fails the preparation instead of the request.
+		const admitted = await this.admitWindows(
+			[update],
+			{ ttlMs },
+			undefined,
+			undefined,
+			undefined,
+			Math.min(ttlMs, COMMAND_STRUCTURE_WAIT_MS),
+		);
 		const first = admitted?.[0];
 
 		if (first === undefined) {
@@ -1235,6 +1293,22 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		};
 	}
 
+	/** The structure lock as a reader, waiting at most `waitMs` when given. */
+	private sharedStructure<T>(waitMs: number | undefined, fn: () => Promise<T>): Promise<T> {
+		return this.structureLock.runShared(fn, { waitMs });
+	}
+
+	/** A command that never got the structure lock was not sent; the warning names who held it. */
+	private structureBusy(error: DeviceStructureLockWaitTimeoutError): PropertyCommandDispatchResult {
+		this.warnStructureBusy(error);
+
+		return { success: false, reason: STRUCTURE_BUSY_REASON };
+	}
+
+	private warnStructureBusy(error: DeviceStructureLockWaitTimeoutError): void {
+		this.logger.warn(`Command not sent: ${error.message.charAt(0).toLowerCase()}${error.message.slice(1)}`);
+	}
+
 	/**
 	 * Opens the command windows of a batch. Every admission is checked first; `admit` and all windows then
 	 * follow without an await, so a refused batch opens nothing and no other command gets in between.
@@ -1245,8 +1319,9 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		checks?: ReadonlyMap<string, readonly (() => boolean)[]>,
 		cover?: PreparedCoverAction,
 		admit?: (eligible: number) => boolean,
+		structureWaitMs?: number,
 	): Promise<readonly AdmittedWindow[] | null> {
-		return this.structureLock.runShared(async () => {
+		return this.sharedStructure(structureWaitMs, async () => {
 			const requestedByCanonical = new Map<string, IDevicePropertyData[]>();
 
 			for (const update of updates) {
@@ -1424,8 +1499,9 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		updates: readonly IDevicePropertyData[],
 		handles: readonly PropertyCommandWindowHandle[],
 		cover?: PreparedCoverAction,
+		structureWaitMs?: number,
 	): Promise<boolean> {
-		return this.structureLock.runShared(async () => {
+		return this.sharedStructure(structureWaitMs, async () => {
 			const requestedByCanonical = new Map<string, IDevicePropertyData[]>();
 
 			for (const update of updates) {

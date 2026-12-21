@@ -2,6 +2,46 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { Injectable } from '@nestjs/common';
 
+import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
+import { DEVICES_MODULE_NAME } from '../devices.constants';
+
+/**
+ * A holder (or a queued request) older than this is reported once, by the next request that arrives. The lock
+ * keeps no timer of its own, so an idle lock leaves nothing scheduled.
+ */
+export const DEVICE_STRUCTURE_LOCK_SLOW_MS = 30_000;
+
+/** A bounded `runShared` was not admitted in time; its function never runs. */
+export class DeviceStructureLockWaitTimeoutError extends Error {}
+
+/** The first frames outside this file, with paths cut to the source root, so a report names the caller. */
+const callSite = (): string => {
+	const limit = Error.stackTraceLimit;
+
+	Error.stackTraceLimit = 12;
+
+	const stack = new Error().stack ?? '';
+
+	Error.stackTraceLimit = limit;
+
+	const frames = stack
+		.split('\n')
+		.slice(1)
+		.map((line) => line.trim().replace(/^at /, ''))
+		.filter(
+			(frame) =>
+				!/device-structure-lock\.service\.[jt]s:/.test(frame) &&
+				!frame.includes('node:internal') &&
+				!frame.includes('<anonymous>'),
+		)
+		.slice(0, 2)
+		.map((frame) => frame.replace(/(\(|^)[^()]*\/(src|dist)\//, '$1'));
+
+	return frames.length > 0 ? frames.join(' < ') : 'unknown';
+};
+
+const seconds = (ms: number): number => Math.round(ms / 1000);
+
 /**
  * Serializes the writes that decide a device's structure against each other.
  *
@@ -27,8 +67,11 @@ import { Injectable } from '@nestjs/common';
  */
 @Injectable()
 export class DeviceStructureLockService {
+	private readonly logger = createExtensionLogger(DEVICES_MODULE_NAME, 'DeviceStructureLock');
 	private readonly context = new AsyncLocalStorage<LockContext>();
 	private readonly queue: LockRequest<unknown>[] = [];
+	/** Top-level holders, for the slow-holder report and timeout messages; nested work counts as its holder's. */
+	private readonly holders = new Set<Holder>();
 	private activeReaders = 0;
 	private writerActive = false;
 
@@ -51,7 +94,11 @@ export class DeviceStructureLockService {
 			owner.mode === 'exclusive';
 	}
 
-	async runShared<T>(fn: () => Promise<T>): Promise<T> {
+	/**
+	 * With `waitMs`, a request not admitted in time is dropped from the queue and rejects with
+	 * {@link DeviceStructureLockWaitTimeoutError}; its function never runs. A nested call is never bounded.
+	 */
+	async runShared<T>(fn: () => Promise<T>, options: { waitMs?: number } = {}): Promise<T> {
 		const context = this.context.getStore();
 
 		// An exclusive operation already excludes structural writers. A nested shared operation must not
@@ -60,7 +107,7 @@ export class DeviceStructureLockService {
 			return this.runNested(context, fn);
 		}
 
-		return this.enqueue('shared', fn);
+		return this.enqueue('shared', fn, options.waitMs);
 	}
 
 	async runExclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -91,16 +138,98 @@ export class DeviceStructureLockService {
 				resolve,
 				reject,
 				releaseBeforeSettlement: true,
+				site: callSite(),
+				queuedAt: Date.now(),
+				reported: false,
 			});
+			this.inspect();
 			this.drain();
 		});
 	}
 
-	private enqueue<T>(mode: LockMode, fn: () => Promise<T>): Promise<T> {
+	private enqueue<T>(mode: LockMode, fn: () => Promise<T>, waitMs?: number): Promise<T> {
 		return new Promise<T>((resolve, reject) => {
-			this.queue.push({ mode, fn: this.captureQueued(fn), resolve, reject });
+			const request: LockRequest<T> = {
+				mode,
+				fn: this.captureQueued(fn),
+				resolve,
+				reject,
+				site: callSite(),
+				queuedAt: Date.now(),
+				reported: false,
+			};
+			const queued = request as LockRequest<unknown>;
+
+			this.inspect();
+			this.queue.push(queued);
 			this.drain();
+
+			// Only a request that has to queue gets a bound; one admitted at once leaves no timer behind.
+			if (waitMs === undefined || !this.queue.includes(queued)) {
+				return;
+			}
+
+			request.timer = setTimeout(
+				() => {
+					const index = this.queue.indexOf(queued);
+
+					if (index === -1) {
+						return;
+					}
+
+					this.inspect();
+					this.queue.splice(index, 1);
+					reject(
+						new DeviceStructureLockWaitTimeoutError(
+							`Device structure lock wait timed out after ${seconds(waitMs)}s; ${this.describeHolders()}`,
+						),
+					);
+					this.drain();
+				},
+				Math.max(0, waitMs),
+			);
+			request.timer.unref?.();
 		});
+	}
+
+	private describeHolders(): string {
+		if (this.holders.size === 0) {
+			return 'no holder';
+		}
+
+		const now = Date.now();
+
+		return [...this.holders]
+			.map((holder) => `held ${holder.mode} for ${seconds(now - holder.since)}s, taken at ${holder.site}`)
+			.join('; ');
+	}
+
+	/** Reports each holder and the queue head once when it passed the slow limit. Never changes the lock. */
+	private inspect(): void {
+		if (this.holders.size === 0 && this.queue.length === 0) {
+			return;
+		}
+
+		const now = Date.now();
+
+		for (const holder of this.holders) {
+			if (!holder.reported && now - holder.since >= DEVICE_STRUCTURE_LOCK_SLOW_MS) {
+				holder.reported = true;
+				this.logger.warn(
+					`Device structure lock held ${holder.mode} for ${seconds(now - holder.since)}s, ${this.queue.length} request(s) waiting, taken at ${holder.site}`,
+				);
+			}
+		}
+
+		// Every waiting request is named once: the ones behind the head are as stuck as the head.
+		for (const request of this.queue) {
+			if (!request.reported && now - request.queuedAt >= DEVICE_STRUCTURE_LOCK_SLOW_MS) {
+				request.reported = true;
+				this.logger.warn(
+					`${request.mode === 'exclusive' ? 'An' : 'A'} ${request.mode} request has waited ${seconds(now - request.queuedAt)}s for the device structure lock, requested at ${request.site}; ${this.describeHolders()}`,
+				);
+			}
+		}
 	}
 
 	private captureQueued<T>(fn: () => Promise<T>): (context: LockContext) => Promise<T> {
@@ -143,9 +272,23 @@ export class DeviceStructureLockService {
 		}
 	}
 
+	private admit<T>(request: LockRequest<T>): Holder {
+		if (request.timer !== undefined) {
+			clearTimeout(request.timer);
+		}
+
+		const holder: Holder = { mode: request.mode, since: Date.now(), site: request.site, reported: false };
+
+		this.holders.add(holder);
+
+		return holder;
+	}
+
 	private execute<T>(request: LockRequest<T>): void {
+		const holder = this.admit(request);
+
 		if (request.releaseBeforeSettlement) {
-			this.executeReleased(request);
+			this.executeReleased(request, holder);
 			return;
 		}
 
@@ -167,6 +310,7 @@ export class DeviceStructureLockService {
 				// AsyncLocalStorage context can survive into a detached callback. Marking its lease inactive
 				// prevents that callback from bypassing a later writer after the original operation returns.
 				context.active = false;
+				this.holders.delete(holder);
 
 				if (request.mode === 'exclusive') {
 					this.writerActive = false;
@@ -178,10 +322,11 @@ export class DeviceStructureLockService {
 			});
 	}
 
-	private executeReleased<T>(request: LockRequest<T>): void {
+	private executeReleased<T>(request: LockRequest<T>, holder: Holder): void {
 		const context: LockContext = { mode: 'exclusive', active: true, accepting: true, nestedOperations: new Set() };
 		const release = (): void => {
 			context.active = false;
+			this.holders.delete(holder);
 			this.writerActive = false;
 			this.drain();
 		};
@@ -233,9 +378,22 @@ interface LockContext {
 	nestedOperations: Set<Promise<unknown>>;
 }
 
+interface Holder {
+	mode: LockMode;
+	since: number;
+	/** Where the holder asked for the lock. */
+	site: string;
+	reported: boolean;
+}
+
 interface LockRequest<T> {
 	mode: LockMode;
 	releaseBeforeSettlement?: true;
+	site: string;
+	queuedAt: number;
+	reported: boolean;
+	/** The bound of a bounded shared wait; cleared on admission. */
+	timer?: NodeJS.Timeout;
 	fn: (context: LockContext) => Promise<T>;
 	resolve: (value: T | PromiseLike<T>) => void;
 	reject: (reason?: unknown) => void;
