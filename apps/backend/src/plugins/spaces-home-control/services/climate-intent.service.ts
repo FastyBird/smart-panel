@@ -225,7 +225,7 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 		});
 
 		// Capture snapshot for undo BEFORE executing the climate intent
-		await this.captureUndoSnapshot(spaceId, intent);
+		await this.captureUndoSnapshot(spaceId, intent, primaryDevices);
 
 		// Handle different intent types
 		let result: ClimateIntentResult;
@@ -1172,15 +1172,36 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 	/**
 	 * Capture a snapshot for undo before executing a climate intent.
 	 */
-	private async captureUndoSnapshot(spaceId: string, intent: ClimateIntentDto): Promise<void> {
+	private async captureUndoSnapshot(
+		spaceId: string,
+		intent: ClimateIntentDto,
+		devices: readonly PrimaryClimateDevice[],
+	): Promise<void> {
 		try {
-			const snapshot = await this.contextSnapshotService.captureSnapshot(spaceId);
+			const snapshot = await this.contextSnapshotService.captureSnapshot(spaceId, devices);
 
 			if (!snapshot) {
 				this.logger.debug(`Could not capture snapshot for undo spaceId=${spaceId}`);
 
 				return;
 			}
+
+			// Undo puts back only what this action changes, so a later independent change is kept
+			const changesMode =
+				intent.type === ClimateIntentType.SET_MODE ||
+				(intent.type === ClimateIntentType.CLIMATE_SET && intent.mode !== undefined);
+			const changesTargets =
+				intent.type === ClimateIntentType.SETPOINT_SET ||
+				intent.type === ClimateIntentType.SETPOINT_DELTA ||
+				(intent.type === ClimateIntentType.CLIMATE_SET &&
+					(intent.heatingSetpoint !== undefined || intent.coolingSetpoint !== undefined));
+
+			snapshot.climate.devices = snapshot.climate.devices
+				?.map((device) => ({
+					...device,
+					properties: device.properties.filter((property) => (property.kind === 'on' ? changesMode : changesTargets)),
+				}))
+				.filter((device) => device.properties.length > 0);
 
 			const actionDescription = this.buildIntentDescription(intent);
 

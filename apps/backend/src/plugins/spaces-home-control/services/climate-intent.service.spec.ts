@@ -779,6 +779,66 @@ describe('ClimateIntentService', () => {
 		});
 	});
 
+	describe('undo snapshot', () => {
+		const climateSnapshot = () => ({
+			spaceId: mockSpaceId,
+			climate: {
+				devices: [
+					{
+						deviceId: 'device',
+						properties: [
+							{ kind: 'on', channelId: 'heater', propertyId: 'heater-on', value: true },
+							{ kind: 'target', channelId: 'heater', propertyId: 'heating', value: 21 },
+						],
+					},
+				],
+			},
+		});
+
+		it.each([
+			[
+				'a mode change keeps only on states',
+				{ type: ClimateIntentType.SET_MODE, mode: ClimateMode.OFF },
+				['heater-on'],
+			],
+			[
+				'a temperature change keeps only targets',
+				{ type: ClimateIntentType.SETPOINT_SET, heatingSetpoint: 23 },
+				['heating'],
+			],
+			[
+				'a delta keeps only targets',
+				{ type: ClimateIntentType.SETPOINT_DELTA, delta: SetpointDelta.SMALL, increase: true },
+				['heating'],
+			],
+			[
+				'a combined change keeps both',
+				{ type: ClimateIntentType.CLIMATE_SET, mode: ClimateMode.HEAT, heatingSetpoint: 23 },
+				['heater-on', 'heating'],
+			],
+			[
+				'a combined mode-only change keeps on states',
+				{ type: ClimateIntentType.CLIMATE_SET, mode: ClimateMode.HEAT },
+				['heater-on'],
+			],
+		])('%s, from the devices the action changes', async (_label, intent, kept) => {
+			const devices = [createMockPrimaryClimateDevice()];
+			const snapshots = module.get(SpaceContextSnapshotService);
+			const undo = module.get(SpaceUndoHistoryService);
+
+			climateStateService.getPrimaryClimateDevicesInSpace.mockResolvedValue(devices);
+			(snapshots.captureSnapshot as jest.Mock).mockResolvedValue(climateSnapshot());
+
+			await service.executeClimateIntent(mockSpaceId, intent as ClimateIntentDto);
+
+			expect(snapshots.captureSnapshot).toHaveBeenCalledWith(mockSpaceId, devices);
+			const pushed = jest.mocked(undo.pushSnapshot).mock.calls[0][0];
+			expect(
+				pushed.climate.devices.flatMap((device) => device.properties.map((property) => property.propertyId)),
+			).toEqual(kept);
+		});
+	});
+
 	describe('offline device handling', () => {
 		it('skips offline devices and reports them in result', async () => {
 			const onlineDevice = createMockPrimaryClimateDevice({

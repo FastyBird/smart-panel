@@ -395,8 +395,9 @@ const ABSOLUTE_MAX_SETPOINT = 40;
 
 Climate intents support undo via the space context snapshot system. When an intent is executed:
 
-1. Current state is captured before execution
-2. State includes target temperatures and device states
-3. Undo restores the captured setpoint values
+1. Current state is captured before execution, for the online devices the action is about to change
+2. For each of them it keeps what the action changes, as the device reported it: the heater, cooler and fan on states for a mode change, the heating and cooling targets for a temperature change, both for a combined one
+3. Undo sends each device its own values back: the on states first, then the targets on the device's own steps, as two batches
+4. The room's mode and targets from before the action are recorded again as its last applied climate
 
-Note: Undo currently restores only the primary thermostat (first device with setpoint capability) for backward compatibility.
+Undo restores only the part of the room the undone action changed: undoing a climate action leaves lights and covers alone, and undoing a lighting or covers action leaves the climate alone. A device that is offline, gone, moved to another room or refuses the values is counted as failed; the others are still restored.

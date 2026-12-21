@@ -1,18 +1,19 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 
 import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
-import { ChannelCategory, PropertyCategory } from '../../../modules/devices/devices.constants';
+import { PropertyCategory } from '../../../modules/devices/devices.constants';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { IDevicePropertyData } from '../../../modules/devices/platforms/device.platform';
 import { DevicesService } from '../../../modules/devices/services/devices.service';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
 import { PropertyCommandDispatchService } from '../../../modules/devices/services/property-command-dispatch.service';
+import { IntentTimeseriesService } from '../../../modules/intents/services/intent-timeseries.service';
 import { SpacesService } from '../../../modules/spaces/services/spaces.service';
 import { SPACES_MODULE_NAME } from '../../../modules/spaces/spaces.constants';
 import { alignSetpoint, getSetpointRange } from '../utils/setpoint.utils';
 
 import {
-	ClimateStateSnapshot,
+	ClimateDeviceSnapshot,
 	CoverStateSnapshot,
 	LightStateSnapshot,
 	SpaceContextSnapshot,
@@ -96,6 +97,7 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 		private readonly devicesService: DevicesService,
 		private readonly platformRegistryService: PlatformRegistryService,
 		private readonly propertyCommandDispatchService: PropertyCommandDispatchService,
+		private readonly intentTimeseriesService: IntentTimeseriesService,
 	) {
 		// Start periodic cleanup every minute
 		this.cleanupTimer = setInterval(() => this.cleanupExpiredEntries(), 60 * 1000);
@@ -220,7 +222,7 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 		}
 
 		// Restore the state based on the snapshot
-		const result = await this.restoreSnapshot(entry.snapshot);
+		const result = await this.restoreSnapshot(entry.snapshot, entry.intentCategory);
 
 		this.logger.log(
 			`Undo executed spaceId=${spaceId} restored=${result.restoredDevices} failed=${result.failedDevices}`,
@@ -240,43 +242,50 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 
 	/**
 	 * Restore device states from a snapshot.
-	 * Restores lighting, climate, and covers state.
+	 * Only the part the undone action changed is restored: anything else may have been changed since.
 	 */
-	private async restoreSnapshot(snapshot: SpaceContextSnapshot): Promise<UndoResult> {
-		let restoredDevices = 0;
-		let failedDevices = 0;
+	private async restoreSnapshot(
+		snapshot: SpaceContextSnapshot,
+		intentCategory: UndoEntry['intentCategory'],
+	): Promise<UndoResult> {
+		const results: boolean[] = [];
+		// A device moved to another room since is no longer this room's to change
+		const roomDeviceIds = new Set(
+			(await this.spacesService.findDevicesBySpace(snapshot.spaceId)).map((device) => device.id),
+		);
+		const inRoom = (deviceId: string): boolean => {
+			if (!roomDeviceIds.has(deviceId)) {
+				this.logger.warn(`Device is no longer in the room deviceId=${deviceId} spaceId=${snapshot.spaceId}`);
+			}
 
-		// Restore lighting state
-		for (const lightState of snapshot.lighting.lights) {
-			const success = await this.restoreLightState(lightState);
+			return roomDeviceIds.has(deviceId);
+		};
 
-			if (success) {
-				restoredDevices++;
-			} else {
-				failedDevices++;
+		if (intentCategory === 'lighting') {
+			for (const lightState of snapshot.lighting.lights) {
+				results.push(inRoom(lightState.deviceId) && (await this.restoreLightState(lightState)));
 			}
 		}
 
-		// Restore climate state
-		const climateResult = await this.restoreClimateState(snapshot.climate);
+		if (intentCategory === 'climate') {
+			const climateResults: boolean[] = [];
 
-		if (climateResult.restored) {
-			restoredDevices++;
-		} else if (climateResult.failed) {
-			failedDevices++;
+			for (const deviceState of snapshot.climate.devices ?? []) {
+				climateResults.push(inRoom(deviceState.deviceId) && (await this.restoreClimateDeviceState(deviceState)));
+			}
+
+			this.recordRestoredClimate(snapshot, climateResults);
+			results.push(...climateResults);
 		}
-		// If neither restored nor failed, climate was not applicable (no thermostat/no setpoint change)
 
-		// Restore covers state
-		for (const coverState of snapshot.covers.covers) {
-			const success = await this.restoreCoverState(coverState);
-
-			if (success) {
-				restoredDevices++;
-			} else {
-				failedDevices++;
+		if (intentCategory === 'covers') {
+			for (const coverState of snapshot.covers.covers) {
+				results.push(inRoom(coverState.deviceId) && (await this.restoreCoverState(coverState)));
 			}
 		}
+
+		const restoredDevices = results.filter((success) => success).length;
+		const failedDevices = results.length - restoredDevices;
 
 		return {
 			success: failedDevices === 0 || restoredDevices > 0,
@@ -284,6 +293,34 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 			failedDevices,
 			message: `Restored ${restoredDevices} device(s)`,
 		};
+	}
+
+	/**
+	 * Record the restored climate as the room's last applied one, as a climate action does:
+	 * the room's mode and targets are read from that record before the devices' own values.
+	 */
+	private recordRestoredClimate(snapshot: SpaceContextSnapshot, results: readonly boolean[]): void {
+		const restored = results.filter((success) => success).length;
+
+		if (restored === 0) {
+			return;
+		}
+
+		const { climate } = snapshot;
+
+		void this.intentTimeseriesService
+			.storeClimateModeChange(
+				snapshot.spaceId,
+				climate.lastAppliedMode ?? climate.mode,
+				climate.heatingSetpoint,
+				climate.coolingSetpoint,
+				results.length,
+				restored,
+				results.length - restored,
+			)
+			.catch((error: Error) => {
+				this.logger.error(`Error recording restored climate spaceId=${snapshot.spaceId}: ${error.message}`);
+			});
 	}
 
 	/**
@@ -332,81 +369,66 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 	}
 
 	/**
-	 * Restore climate state from a snapshot.
-	 * Returns { restored: true } if setpoint was restored,
-	 * { failed: true } if restoration failed,
-	 * { restored: false, failed: false } if no restoration was needed.
+	 * Restore a climate device's own on states and targets from a snapshot, targets on the device's steps.
 	 */
-	private async restoreClimateState(climate: ClimateStateSnapshot): Promise<{ restored: boolean; failed: boolean }> {
-		// Skip if no climate devices or no setpoint capability
-		if (!climate.hasClimate || !(climate.supportsHeating || climate.supportsCooling) || !climate.primaryThermostatId) {
-			return { restored: false, failed: false };
-		}
-
-		// Determine the setpoint to restore based on mode
-		const setpointToRestore = climate.heatingSetpoint ?? climate.coolingSetpoint;
-
-		// Skip if no setpoint was captured
-		if (setpointToRestore === null) {
-			return { restored: false, failed: false };
-		}
-
+	private async restoreClimateDeviceState(deviceState: ClimateDeviceSnapshot): Promise<boolean> {
 		try {
-			// Get the thermostat device with full relations
-			const device = await this.devicesService.getOneOrThrow(climate.primaryThermostatId);
+			const device = await this.devicesService.getOneOrThrow(deviceState.deviceId);
 
-			// Find the setpoint channel and property
-			const setpointChannel = device.channels?.find(
-				(ch) =>
-					ch.category === ChannelCategory.THERMOSTAT ||
-					ch.category === ChannelCategory.HEATER ||
-					ch.category === ChannelCategory.COOLER,
-			);
+			if (!device.status?.online) {
+				this.logger.warn(`Climate device is offline deviceId=${device.id}`);
 
-			if (!setpointChannel) {
-				this.logger.warn(`No setpoint channel found for thermostat deviceId=${device.id}`);
-
-				return { restored: false, failed: true };
+				return false;
 			}
 
-			const setpointProperty = setpointChannel.properties?.find((p) => p.category === PropertyCategory.TEMPERATURE);
+			if (!this.platformRegistryService.get(device)) {
+				this.logger.warn(`No platform for climate device id=${device.id}`);
 
-			if (!setpointProperty) {
-				this.logger.warn(`No setpoint property found for thermostat deviceId=${device.id}`);
-
-				return { restored: false, failed: true };
+				return false;
 			}
 
-			const target = climate.primaryThermostatSetpoints?.[setpointProperty.id] ?? setpointToRestore;
+			const onCommands: IDevicePropertyData[] = [];
+			const targetCommands: IDevicePropertyData[] = [];
 
-			const platform = this.platformRegistryService.get(device);
+			for (const { kind, channelId, propertyId, value } of deviceState.properties) {
+				const channel = device.channels?.find((ch) => ch.id === channelId);
+				const property = channel?.properties?.find((p) => p.id === propertyId);
 
-			if (!platform) {
-				this.logger.warn(`No platform for thermostat device id=${device.id}`);
+				if (!channel || !property) {
+					this.logger.warn(`Climate property not found deviceId=${device.id} propertyId=${propertyId}`);
 
-				return { restored: false, failed: true };
+					return false;
+				}
+
+				(kind === 'on' ? onCommands : targetCommands).push({
+					device,
+					channel,
+					property,
+					value: typeof value === 'number' ? alignSetpoint(value, property, getSetpointRange(property)) : value,
+				});
 			}
 
-			const command: IDevicePropertyData = {
-				device,
-				channel: setpointChannel,
-				property: setpointProperty,
-				value: alignSetpoint(target, setpointProperty, getSetpointRange(setpointProperty)),
-			};
+			// The mode first, then the targets: as separate climate actions send them, and a platform may
+			// turn one mixed batch into a single command for the device
+			for (const commands of [onCommands, targetCommands]) {
+				if (commands.length === 0) {
+					continue;
+				}
 
-			const { success } = await this.propertyCommandDispatchService.dispatchBatch([command]);
+				const { success } = await this.propertyCommandDispatchService.dispatchBatch(commands);
 
-			if (!success) {
-				this.logger.error(`Failed to restore climate state deviceId=${device.id}`);
+				if (!success) {
+					this.logger.error(`Failed to restore climate state deviceId=${device.id}`);
 
-				return { restored: false, failed: true };
+					return false;
+				}
 			}
 
-			return { restored: true, failed: false };
+			return true;
 		} catch (error) {
-			this.logger.error(`Error restoring climate state thermostatId=${climate.primaryThermostatId}: ${error}`);
+			this.logger.error(`Error restoring climate state deviceId=${deviceState.deviceId}: ${error}`);
 
-			return { restored: false, failed: true };
+			return false;
 		}
 	}
 

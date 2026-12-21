@@ -15,7 +15,7 @@ import {
 	LightingRole,
 } from '../spaces-home-control.constants';
 
-import { ClimateState, SpaceClimateStateService } from './space-climate-state.service';
+import { ClimateState, PrimaryClimateDevice, SpaceClimateStateService } from './space-climate-state.service';
 import { SpaceCoversRoleService } from './space-covers-role.service';
 import { SpaceLightingRoleService } from './space-lighting-role.service';
 
@@ -56,8 +56,22 @@ export interface LightingContextSnapshot {
  */
 export interface ClimateStateSnapshot extends ClimateState {
 	primaryThermostatId: string | null;
-	/** The thermostat's own targets by property: the room's target can come from another device. */
-	primaryThermostatSetpoints?: Readonly<Record<string, number>>;
+	/** Each online climate device's own values, so undo can put back exactly what a climate action changed. */
+	devices?: ClimateDeviceSnapshot[];
+}
+
+/** A value a climate action can change: heater, cooler or fan on, or a heating or cooling target. */
+export interface ClimatePropertySnapshot {
+	/** A mode change turns heater, cooler and fan on or off; a temperature change sets targets. */
+	kind: 'on' | 'target';
+	channelId: string;
+	propertyId: string;
+	value: boolean | number;
+}
+
+export interface ClimateDeviceSnapshot {
+	deviceId: string;
+	properties: ClimatePropertySnapshot[];
 }
 
 /**
@@ -122,8 +136,13 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 	/**
 	 * Capture a complete context snapshot for a space.
 	 * Includes lighting state, climate state, and covers state.
+	 *
+	 * @param climateDevices - The online climate devices an action is about to change; read from the room otherwise
 	 */
-	async captureSnapshot(spaceId: string): Promise<SpaceContextSnapshot | null> {
+	async captureSnapshot(
+		spaceId: string,
+		climateDevices?: readonly PrimaryClimateDevice[],
+	): Promise<SpaceContextSnapshot | null> {
 		// Verify space exists
 		const space = await this.spacesService.findOne(spaceId);
 
@@ -143,15 +162,9 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 		const primaryDevices = await this.climateStateService.getPrimaryClimateDevicesInSpace(spaceId);
 		const primaryThermostat = primaryDevices.find((d) => d.heaterSetpointProperty || d.coolerSetpointProperty);
 		const primaryThermostatId = primaryThermostat?.device.id ?? null;
-		const primaryThermostatSetpoints: Record<string, number> = {};
-
-		for (const property of [primaryThermostat?.heaterSetpointProperty, primaryThermostat?.coolerSetpointProperty]) {
-			const value = this.getPropertyNumericValue(property);
-
-			if (value !== null) {
-				primaryThermostatSetpoints[property.id] = value;
-			}
-		}
+		const devices = (climateDevices ?? primaryDevices.filter((device) => device.device.status?.online))
+			.map((device) => this.extractClimateDeviceState(device))
+			.filter((device) => device.properties.length > 0);
 
 		// Default climate state when null (space exists but no climate devices)
 		const defaultClimateState: ClimateState = {
@@ -176,7 +189,7 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 		const climate: ClimateStateSnapshot = {
 			...(climateState ?? defaultClimateState),
 			primaryThermostatId,
-			primaryThermostatSetpoints,
+			devices,
 		};
 
 		// Capture covers state
@@ -288,6 +301,51 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 			},
 			covers,
 		};
+	}
+
+	/**
+	 * Extract the values of a climate device that a climate action can change
+	 */
+	private extractClimateDeviceState(device: PrimaryClimateDevice): ClimateDeviceSnapshot {
+		const properties: ClimatePropertySnapshot[] = [];
+		const add = (
+			kind: ClimatePropertySnapshot['kind'],
+			channel: ChannelEntity | null,
+			property: ChannelPropertyEntity | null,
+			value: boolean | number | null,
+		): void => {
+			if (channel && property && value !== null) {
+				properties.push({ kind, channelId: channel.id, propertyId: property.id, value });
+			}
+		};
+
+		add(
+			'on',
+			device.heaterChannel,
+			device.heaterOnProperty,
+			this.getPropertyKnownBooleanValue(device.heaterOnProperty),
+		);
+		add(
+			'on',
+			device.coolerChannel,
+			device.coolerOnProperty,
+			this.getPropertyKnownBooleanValue(device.coolerOnProperty),
+		);
+		add('on', device.fanChannel, device.fanOnProperty, this.getPropertyKnownBooleanValue(device.fanOnProperty));
+		add(
+			'target',
+			device.heaterChannel,
+			device.heaterSetpointProperty,
+			this.getPropertyNumericValue(device.heaterSetpointProperty),
+		);
+		add(
+			'target',
+			device.coolerChannel,
+			device.coolerSetpointProperty,
+			this.getPropertyNumericValue(device.coolerSetpointProperty),
+		);
+
+		return { deviceId: device.device.id, properties };
 	}
 
 	/**
@@ -434,6 +492,27 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Get boolean value from a property, or null when the device has not reported one
+	 */
+	private getPropertyKnownBooleanValue(property: ChannelPropertyEntity | null | undefined): boolean | null {
+		const value = property?.value?.value;
+
+		if (typeof value === 'boolean') {
+			return value;
+		}
+
+		if (value === 'true' || value === 1 || value === '1') {
+			return true;
+		}
+
+		if (value === 'false' || value === 0 || value === '0') {
+			return false;
+		}
+
+		return null;
 	}
 
 	/**
