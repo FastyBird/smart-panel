@@ -65,6 +65,22 @@ void main() {
 				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 12);
 			});
 
+			test('a failed call does not cost the answer of the one before it', () async {
+				final first = Completer<EnergySummary?>();
+				var calls = 0;
+				when(() => mockService.fetchSummary('home', EnergyRange.today)).thenAnswer((_) {
+					calls++;
+					return calls == 1 ? first.future : Future.error(Exception('gateway'));
+				});
+
+				final older = repository.refreshHeaderSummary('home', EnergyRange.today);
+				await repository.refreshHeaderSummary('home', EnergyRange.today);
+				first.complete(used(11));
+				await older;
+
+				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 11);
+			});
+
 			test('a range has its own summary', () async {
 				when(() => mockService.fetchSummary('home', EnergyRange.week))
 					.thenAnswer((_) async => used(70));

@@ -56,7 +56,9 @@ class EnergyRepository extends ChangeNotifier {
 	/// Summaries for the header widgets, one per space and range: the home's
 	/// and a room's can be asked for at the same time.
 	final Map<(String, EnergyRange), EnergySummary?> _headerSummaries = {};
+	/// The request each header summary came from.
 	final Map<(String, EnergyRange), int> _headerGenerations = {};
+	int _headerGeneration = 0;
 
 	/// The header summary of [spaceId] over [range]; null until it has loaded.
 	EnergySummary? headerSummaryFor(String spaceId, EnergyRange range) => _headerSummaries[(spaceId, range)];
@@ -94,19 +96,21 @@ class EnergyRepository extends ChangeNotifier {
 	/// Re-fetches the header summary for a specific range.
 	///
 	/// Unlike [checkSupport], this always fetches fresh data regardless of
-	/// whether support has already been checked. The latest call for a space
-	/// and range wins.
+	/// whether support has already been checked. An answer is dropped only when
+	/// a later call for the same space and range has already been answered, so
+	/// a failed one does not cost the answer of the one before it.
 	Future<void> refreshHeaderSummary(String spaceId, EnergyRange range) async {
 		if (!_isSupported) return;
 
 		final key = (spaceId, range);
-		final generation = _headerGenerations[key] = (_headerGenerations[key] ?? 0) + 1;
+		final generation = ++_headerGeneration;
 
 		try {
 			final summary = await _service.fetchSummary(spaceId, range);
 
-			if (generation != _headerGenerations[key]) return;
+			if (generation < (_headerGenerations[key] ?? 0)) return;
 
+			_headerGenerations[key] = generation;
 			_headerSummaries[key] = summary;
 			notifyListeners();
 		} catch (e) {
