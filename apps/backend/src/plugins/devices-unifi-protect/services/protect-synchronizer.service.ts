@@ -42,6 +42,9 @@ export interface ProtectSnapshot {
 	entries: ProtectInventoryEntry[];
 }
 
+/** `refused`: the queue was full, so nothing was queued and nothing is known to be newer than the GET. */
+export type ProtectReadbackResult = 'applied' | 'discarded' | 'refused';
+
 export type ProtectDeviceObserver = (modelKey: string, id: string, raw: Readonly<Record<string, unknown>>) => void;
 
 export interface ProtectSyncCounters {
@@ -157,6 +160,9 @@ export class ProtectSynchronizerService {
 	private eventIdentity: ProtectConsoleIdentity | null = null;
 
 	private chain: Promise<void> = Promise.resolve();
+	/** The latest readback queued per device; an earlier one still waiting in the queue is discarded. */
+	private readbacks = new Map<string, number>();
+	private readbackTicket = 0;
 	private pending = 0;
 	private snapshotSequence = 0;
 	private generation = 0;
@@ -236,38 +242,53 @@ export class ProtectSynchronizerService {
 
 	/**
 	 * Serial; applies a by-id GET as an authoritative object for one device, exactly like an `add` frame (retries the
-	 * object contradicts are dropped, event ownership and stale detections of that device are reset). Resolves false,
-	 * writing nothing, when the device's sequence is no longer `sinceSequence` (a newer frame, snapshot or removal),
-	 * `superseded` says a newer readback of the device was started, the queue is full or a reset intervened. A device
-	 * that is not adopted only gets its cache refreshed.
+	 * object contradicts are dropped, event ownership and stale detections of that device are reset). Resolves
+	 * `applied` when written; `discarded`, writing nothing, when a newer observation won: the device's sequence is no
+	 * longer `sinceSequence` (a newer frame, snapshot or removal), a later readback of the device was queued behind
+	 * this one, or a reset intervened. Resolves `refused`, queueing nothing, when the queue is full. A device that is
+	 * not adopted only gets its cache refreshed.
 	 */
 	applyDeviceReadback(
 		identity: ProtectConsoleIdentity,
 		entry: ProtectInventoryEntry,
 		sinceSequence: number,
-		superseded: () => boolean = () => false,
-	): Promise<boolean> {
-		let applied = false;
+	): Promise<ProtectReadbackResult> {
+		if (!(PROTECT_MODEL_KEYS as readonly string[]).includes(entry.modelKey)) {
+			return Promise.resolve('discarded');
+		}
 
 		// A full queue is a stalled one: a readback queued behind it would only apply once nobody awaits it anymore.
-		if (
-			!(PROTECT_MODEL_KEYS as readonly string[]).includes(entry.modelKey) ||
-			this.pending >= PROTECT_MAX_PENDING_FRAMES
-		) {
-			return Promise.resolve(false);
+		if (this.pending >= PROTECT_MAX_PENDING_FRAMES) {
+			return Promise.resolve('refused');
 		}
 
 		// Marked when queued, as a snapshot is: a poll that read the console before this call must not queue its older
 		// snapshot behind the readback, however long the readback waits for the queue.
 		this.snapshotSequence++;
 
+		// Readbacks are queued right after their GET answered, so a later one read the console later. One still waiting
+		// (an earlier command's that outlived its budget behind a stall) must not apply after it and discard it.
+		const key = cacheKey(entry.modelKey, entry.id);
+		const ticket = ++this.readbackTicket;
+		let result: ProtectReadbackResult = 'discarded';
+
+		this.readbacks.set(key, ticket);
+
 		return this.run('readback', async () => {
-			if (superseded() || this.getDeviceSequence(entry.modelKey, entry.id) !== sinceSequence) {
+			if (this.readbacks.get(key) !== ticket || this.getDeviceSequence(entry.modelKey, entry.id) !== sinceSequence) {
 				return;
 			}
 
-			applied = (await this.applyDeviceObject(identity, entry.modelKey, entry.id, entry.raw, 'add')) === 'applied';
-		}).then(() => applied);
+			if ((await this.applyDeviceObject(identity, entry.modelKey, entry.id, entry.raw, 'add')) === 'applied') {
+				result = 'applied';
+			}
+		}).then(() => {
+			if (this.readbacks.get(key) === ticket) {
+				this.readbacks.delete(key);
+			}
+
+			return result;
+		});
 	}
 
 	/** True when the device is adopted (indexed under that model key); false until the index was first built. */
@@ -356,6 +377,7 @@ export class ProtectSynchronizerService {
 	reset(): void {
 		this.generation++;
 		this.pending = 0;
+		this.readbacks = new Map();
 		this.cache = new Map();
 		// The base keeps rising: a sequence captured before the reset never equals one of the next session.
 		this.sequenceBase = Math.max(this.sequenceBase, ...this.sequences.values());

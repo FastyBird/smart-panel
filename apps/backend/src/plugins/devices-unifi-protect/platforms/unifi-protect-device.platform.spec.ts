@@ -19,7 +19,7 @@ import {
 import { ProtectApiError, ProtectErrorCategory } from '../errors/protect-api.error';
 import { ProtectConnectorService, ProtectSessionListener } from '../services/protect-connector.service';
 import { ProtectRealtimeService } from '../services/protect-realtime.service';
-import { ProtectSynchronizerService } from '../services/protect-synchronizer.service';
+import { ProtectReadbackResult, ProtectSynchronizerService } from '../services/protect-synchronizer.service';
 
 import { UnifiProtectDevicePlatform } from './unifi-protect-device.platform';
 
@@ -251,12 +251,12 @@ describe('UnifiProtectDevicePlatform', () => {
 			applyDeviceReadback: jest.fn((_identity, entry, sinceSequence) => {
 				// Like the real one: nothing is written when a newer write moved the device's sequence on.
 				if ((sequences.get(keyOf(entry.modelKey, entry.id)) ?? 0) !== sinceSequence) {
-					return Promise.resolve(false);
+					return Promise.resolve<ProtectReadbackResult>('discarded');
 				}
 
 				emit(entry.modelKey, entry.id, entry.raw as Raw);
 
-				return Promise.resolve(true);
+				return Promise.resolve<ProtectReadbackResult>('applied');
 			}),
 		};
 
@@ -328,7 +328,6 @@ describe('UnifiProtectDevicePlatform', () => {
 			IDENTITY,
 			{ modelKey: 'light', id: LIGHT_ID, raw: lightOn50() },
 			7,
-			expect.any(Function),
 		);
 		await expect(result).resolves.toBe(true);
 	});
@@ -614,7 +613,7 @@ describe('UnifiProtectDevicePlatform', () => {
 			return new Promise((resolve) => {
 				finishCamera = () => {
 					emit(entry.modelKey, entry.id, entry.raw as Raw);
-					resolve(true);
+					resolve('applied');
 				};
 			});
 		});
@@ -637,37 +636,6 @@ describe('UnifiProtectDevicePlatform', () => {
 		await expect(holder).resolves.toEqual([expect.objectContaining({ outcome: 'not_confirmed' })]);
 		// Only the holder's light PATCH and the camera PATCH: the late turn sent nothing.
 		expect(client.patchDevice).toHaveBeenCalledTimes(2);
-	});
-
-	it('skips a readback that outlived its budget once a newer readback of the device started', async () => {
-		const superseded: Array<() => boolean> = [];
-
-		// A stalled synchronization queue: no readback is ever applied.
-		synchronizer.applyDeviceReadback.mockImplementation((_identity, _entry, _since, isSuperseded) => {
-			superseded.push(isSuperseded as () => boolean);
-
-			return new Promise(() => undefined);
-		});
-
-		const first = platform.executeBatch([brightnessUpdate(50)]);
-
-		await jest.advanceTimersByTimeAsync(PROTECT_COMMAND_TIMEOUT_MS);
-		await expect(first).resolves.toEqual([expect.objectContaining({ outcome: 'not_confirmed' })]);
-		expect(superseded).toHaveLength(1);
-		expect(superseded[0]()).toBe(false);
-
-		// Still not 50 in the cache: the first readback never applied.
-		const second = platform.executeBatch([brightnessUpdate(50)]);
-
-		await jest.advanceTimersByTimeAsync(3000);
-		expect(superseded).toHaveLength(2);
-		// The first command's readback read the console earlier; the second one's wins.
-		expect(superseded[0]()).toBe(true);
-		expect(superseded[1]()).toBe(false);
-
-		await jest.advanceTimersByTimeAsync(PROTECT_COMMAND_TIMEOUT_MS);
-		await second;
-		expect(superseded[0]()).toBe(true);
 	});
 
 	it('ends a command whose readback is never applied once its 24 s budget is spent', async () => {
@@ -837,7 +805,7 @@ describe('UnifiProtectDevicePlatform', () => {
 	});
 
 	it('evaluates the stored state, not the readback, when the readback was discarded', async () => {
-		synchronizer.applyDeviceReadback.mockResolvedValue(false);
+		synchronizer.applyDeviceReadback.mockResolvedValue('discarded');
 		client.getLight.mockResolvedValue(protectLight(light({}, 3)));
 		seed('light', LIGHT_ID, light({}, 5));
 
@@ -852,7 +820,7 @@ describe('UnifiProtectDevicePlatform', () => {
 		synchronizer.applyDeviceReadback.mockImplementation(() => {
 			stored.set(LIGHT_KEY, light({}, 3));
 
-			return Promise.resolve(false);
+			return Promise.resolve<ProtectReadbackResult>('discarded');
 		});
 		client.getLight.mockResolvedValue(protectLight(light({}, 6)));
 
@@ -861,6 +829,21 @@ describe('UnifiProtectDevicePlatform', () => {
 		await jest.advanceTimersByTimeAsync(3000);
 
 		await expect(outcomes).resolves.toEqual([expect.objectContaining({ outcome: 'confirmed' })]);
+	});
+
+	it('judges by the readback itself when the full synchronization queue refused it', async () => {
+		// Nothing newer than the GET is known: the stored state is older and still shows other values.
+		synchronizer.applyDeviceReadback.mockResolvedValue('refused');
+		client.getLight.mockResolvedValue(protectLight(light({}, 3)));
+		seed('light', LIGHT_ID, light({}, 5));
+
+		const outcomes = platform.executeBatch([brightnessUpdate(50)]);
+
+		await jest.advanceTimersByTimeAsync(3000);
+
+		await expect(outcomes).resolves.toEqual([
+			expect.objectContaining({ outcome: 'confirmed', mappingName: 'light_brightness' }),
+		]);
 	});
 
 	it('treats a failed readback as a non-match', async () => {

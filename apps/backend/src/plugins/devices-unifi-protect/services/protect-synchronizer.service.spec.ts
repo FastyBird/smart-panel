@@ -1542,37 +1542,48 @@ describe('ProtectSynchronizerService', () => {
 
 			expect(service.getCachedDevice('light', LIGHT_ID)).toBeNull();
 			expect(service.getDeviceSequence('light', LIGHT_ID)).not.toBe(since);
-			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe(false);
+			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe('discarded');
 			expect(service.getCachedDevice('light', LIGHT_ID)).toBeNull();
 		});
 
-		it('discards a readback that a newer readback of the device superseded while it waited', async () => {
+		it('discards a readback that a later readback of the device was queued behind', async () => {
 			await primeLight();
 
-			const before = service.getCachedDevice('light', LIGHT_ID);
-			let superseded = false;
-			const older = service.applyDeviceReadback(
-				IDENTITY,
-				withLevel(2),
-				service.getDeviceSequence('light', LIGHT_ID),
-				() => superseded,
+			const since = service.getDeviceSequence('light', LIGHT_ID);
+
+			// A stalled queue: both readbacks wait behind a frame whose property write only ends when released.
+			let release: () => void = () => undefined;
+
+			properties.update.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						release = () => resolve({});
+					}),
 			);
+			service.enqueueFrame(IDENTITY, ledFrame());
+			await jest.advanceTimersByTimeAsync(0);
 
-			superseded = true;
-			properties.update.mockClear();
+			// The frame moved the sequence on; both readbacks read the console after it.
+			const sinceFrame = (): number => service.getDeviceSequence('light', LIGHT_ID);
 
-			await expect(older).resolves.toBe(false);
-			expect(service.getCachedDevice('light', LIGHT_ID)).toBe(before);
-			expect(properties.update).not.toHaveBeenCalled();
+			const older = service.applyDeviceReadback(IDENTITY, withLevel(2), sinceFrame());
+			const newer = service.applyDeviceReadback(IDENTITY, withLevel(4), sinceFrame());
+
+			expect(since).not.toBe(sinceFrame());
+			release();
+
+			await expect(older).resolves.toBe('discarded');
+			await expect(newer).resolves.toBe('applied');
+			expect((service.getCachedDevice('light', LIGHT_ID) as any).lightDeviceSettings.ledLevel).toBe(4);
 		});
 
-		it('queues no readback behind a full queue', async () => {
+		it('refuses a readback behind a full queue, queueing nothing', async () => {
 			await primeLight();
 			(service as any).pending = PROTECT_MAX_PENDING_FRAMES;
 
 			await expect(
 				service.applyDeviceReadback(IDENTITY, withLevel(2), service.getDeviceSequence('light', LIGHT_ID)),
-			).resolves.toBe(false);
+			).resolves.toBe('refused');
 			expect((service as any).pending).toBe(PROTECT_MAX_PENDING_FRAMES);
 		});
 
@@ -1591,7 +1602,7 @@ describe('ProtectSynchronizerService', () => {
 			expect(service.getDeviceSequence('light', LIGHT_ID)).not.toBe(since);
 			properties.update.mockClear();
 
-			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe(false);
+			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe('discarded');
 
 			expect(service.getCachedDevice('light', LIGHT_ID)).toBe(readded);
 			expect(properties.update).not.toHaveBeenCalled();
@@ -1656,7 +1667,7 @@ describe('ProtectSynchronizerService', () => {
 
 				properties.update.mockRejectedValueOnce(new Error('down'));
 
-				await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe(false);
+				await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe('discarded');
 				expect(service.getStoredDevice('light', LIGHT_ID)).toEqual(previousLight());
 			});
 
@@ -1687,7 +1698,7 @@ describe('ProtectSynchronizerService', () => {
 
 			const since = service.getDeviceSequence('light', LIGHT_ID);
 
-			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe(true);
+			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe('applied');
 
 			expect(properties.update).toHaveBeenCalledWith(brightness(), { type: DEVICES_UNIFI_PROTECT_TYPE, value: 33 });
 			expect(observer).toHaveBeenCalledTimes(1);
@@ -1705,7 +1716,7 @@ describe('ProtectSynchronizerService', () => {
 			service.enqueueFrame(IDENTITY, ledFrame());
 			service.observeDevices(observer);
 
-			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe(false);
+			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe('discarded');
 
 			expect(brightnessValues()).toEqual([50]);
 			expect(service.getCachedDevice('light', LIGHT_ID)?.lightDeviceSettings).toMatchObject({ ledLevel: 3 });
@@ -1718,7 +1729,7 @@ describe('ProtectSynchronizerService', () => {
 			devices = [adopt(goldenCamera, CAMERA_PANEL)];
 			service.observeDevices(observer);
 
-			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), 0)).resolves.toBe(true);
+			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), 0)).resolves.toBe('applied');
 
 			expect(properties.update).not.toHaveBeenCalled();
 			expect(service.getDeviceSequence('light', LIGHT_ID)).toBe(1);
@@ -1738,7 +1749,7 @@ describe('ProtectSynchronizerService', () => {
 
 			const since = service.getDeviceSequence('camera', CAMERA_ID);
 
-			await expect(service.applyDeviceReadback(IDENTITY, entry('camera', cameras[0]), since)).resolves.toBe(true);
+			await expect(service.applyDeviceReadback(IDENTITY, entry('camera', cameras[0]), since)).resolves.toBe('applied');
 
 			expect(properties.update.mock.calls.filter((call) => call[0] === smoke())).toEqual([]);
 		});
@@ -1798,7 +1809,7 @@ describe('ProtectSynchronizerService', () => {
 
 			await expect(
 				service.applyDeviceReadback(IDENTITY, { modelKey: 'event' as never, id: LIGHT_ID, raw: lights[0] }, 0),
-			).resolves.toBe(false);
+			).resolves.toBe('discarded');
 
 			expect(service.getCachedDevice('event', LIGHT_ID)).toBeNull();
 			expect(service.getDeviceSequence('event', LIGHT_ID)).toBe(0);
@@ -1905,7 +1916,7 @@ describe('ProtectSynchronizerService', () => {
 
 			service.reset();
 
-			await expect(pending).resolves.toBe(false);
+			await expect(pending).resolves.toBe('discarded');
 			expect(properties.update).not.toHaveBeenCalled();
 			expect(observer).not.toHaveBeenCalled();
 		});
@@ -1929,7 +1940,7 @@ describe('ProtectSynchronizerService', () => {
 			service.reset();
 			release();
 
-			await expect(pending).resolves.toBe(false);
+			await expect(pending).resolves.toBe('discarded');
 			expect(properties.update).toHaveBeenCalledTimes(1);
 			expect(observer).not.toHaveBeenCalled();
 			expect(service.getCachedDevice('light', LIGHT_ID)).toBeNull();

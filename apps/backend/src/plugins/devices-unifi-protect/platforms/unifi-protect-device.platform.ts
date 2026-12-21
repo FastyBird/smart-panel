@@ -157,9 +157,6 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 	private readonly waiters = new ProtectConfirmationWaiters();
 	/** A key is present while a command of that device holds its turn; its waiting entries are the FIFO. */
 	private readonly queues = new Map<string, DeviceQueue>();
-	/** The latest readback started per device; an older one still queued in the synchronizer is skipped. */
-	private readonly readbacks = new Map<string, number>();
-	private readbackTicket = 0;
 	private generation = 0;
 	private session = new AbortController();
 	private unsubscribeObserver: (() => void) | null = null;
@@ -541,23 +538,6 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 		context: SessionContext,
 	): Promise<{ matched: boolean | null; errorClass?: string }> {
 		const sequence = this.synchronizer.getDeviceSequence(command.modelKey, command.protectDeviceId);
-		const key = `${command.modelKey}:${command.protectDeviceId}`;
-		const ticket = ++this.readbackTicket;
-
-		// Claimed before the GET: a readback of an earlier command that outlived its budget, still waiting in a stalled
-		// synchronization queue, read the console before this one did and must not apply over it.
-		// Kept after it settles (one entry per device): a readback whose command gave up still applies unless superseded.
-		this.readbacks.set(key, ticket);
-
-		return this.readbackAs(command, context, sequence, () => this.readbacks.get(key) !== ticket);
-	}
-
-	private async readbackAs(
-		command: ProtectDeviceCommand,
-		context: SessionContext,
-		sequence: number,
-		superseded: () => boolean,
-	): Promise<{ matched: boolean | null; errorClass?: string }> {
 		const options = { deadlineMs: PROTECT_COMMAND_READBACK_DEADLINE_MS };
 		const request: Promise<ProtectCamera | ProtectLight> =
 			command.modelKey === 'light'
@@ -581,7 +561,6 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 				context.identity,
 				{ modelKey: command.modelKey, id: command.protectDeviceId, raw },
 				sequence,
-				superseded,
 			),
 		);
 
@@ -593,10 +572,13 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 			return { matched: false, errorClass: failureClassOf(applied.error) };
 		}
 
-		// A discarded readback means a newer frame won: judge by what is stored now, never by the discarded object.
+		// A discarded readback means a newer observation won: judge by what is stored now, never by the discarded object.
+		// A refused one (full queue) was not stored, yet nothing newer is known: the GET itself is the latest answer.
 		return {
 			matched: protectFieldsMatch(
-				applied.value ? raw : this.synchronizer.getStoredDevice(command.modelKey, command.protectDeviceId),
+				applied.value === 'discarded'
+					? this.synchronizer.getStoredDevice(command.modelKey, command.protectDeviceId)
+					: raw,
 				command.fields,
 			),
 		};
