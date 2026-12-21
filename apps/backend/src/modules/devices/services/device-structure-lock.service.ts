@@ -1,14 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 
 import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
 import { DEVICES_MODULE_NAME } from '../devices.constants';
 
-/** A holder (or a queued request) older than this is reported once. */
+/**
+ * A holder (or a queued request) older than this is reported once, by the next request that arrives. The lock
+ * keeps no timer of its own, so an idle lock leaves nothing scheduled.
+ */
 export const DEVICE_STRUCTURE_LOCK_SLOW_MS = 30_000;
-
-const WATCHDOG_INTERVAL_MS = 10_000;
 
 /** A bounded `runShared` was not admitted in time; its function never runs. */
 export class DeviceStructureLockWaitTimeoutError extends Error {}
@@ -65,7 +66,7 @@ const seconds = (ms: number): number => Math.round(ms / 1000);
  * *concurrent* request is still queued while a nested one passes straight through.
  */
 @Injectable()
-export class DeviceStructureLockService implements OnModuleDestroy {
+export class DeviceStructureLockService {
 	private readonly logger = createExtensionLogger(DEVICES_MODULE_NAME, 'DeviceStructureLock');
 	private readonly context = new AsyncLocalStorage<LockContext>();
 	private readonly queue: LockRequest<unknown>[] = [];
@@ -73,14 +74,6 @@ export class DeviceStructureLockService implements OnModuleDestroy {
 	private readonly holders = new Set<Holder>();
 	private activeReaders = 0;
 	private writerActive = false;
-	private watchdog: NodeJS.Timeout | null = null;
-
-	onModuleDestroy(): void {
-		if (this.watchdog !== null) {
-			clearInterval(this.watchdog);
-			this.watchdog = null;
-		}
-	}
 
 	/** Reports only whether this caller still holds its original structural context. */
 	hasCurrentStructuralLease(): boolean {
@@ -149,7 +142,7 @@ export class DeviceStructureLockService implements OnModuleDestroy {
 				queuedAt: Date.now(),
 				reported: false,
 			});
-			this.ensureWatchdog();
+			this.inspect();
 			this.drain();
 		});
 	}
@@ -165,32 +158,37 @@ export class DeviceStructureLockService implements OnModuleDestroy {
 				queuedAt: Date.now(),
 				reported: false,
 			};
+			const queued = request as LockRequest<unknown>;
 
-			if (waitMs !== undefined) {
-				request.timer = setTimeout(
-					() => {
-						const index = this.queue.indexOf(request as LockRequest<unknown>);
+			this.inspect();
+			this.queue.push(queued);
+			this.drain();
 
-						if (index === -1) {
-							return;
-						}
-
-						this.queue.splice(index, 1);
-						reject(
-							new DeviceStructureLockWaitTimeoutError(
-								`Device structure lock wait timed out after ${seconds(waitMs)}s; ${this.describeHolders()}`,
-							),
-						);
-						this.drain();
-					},
-					Math.max(0, waitMs),
-				);
-				request.timer.unref?.();
+			// Only a request that has to queue gets a bound; one admitted at once leaves no timer behind.
+			if (waitMs === undefined || !this.queue.includes(queued)) {
+				return;
 			}
 
-			this.queue.push(request as LockRequest<unknown>);
-			this.ensureWatchdog();
-			this.drain();
+			request.timer = setTimeout(
+				() => {
+					const index = this.queue.indexOf(queued);
+
+					if (index === -1) {
+						return;
+					}
+
+					this.inspect();
+					this.queue.splice(index, 1);
+					reject(
+						new DeviceStructureLockWaitTimeoutError(
+							`Device structure lock wait timed out after ${seconds(waitMs)}s; ${this.describeHolders()}`,
+						),
+					);
+					this.drain();
+				},
+				Math.max(0, waitMs),
+			);
+			request.timer.unref?.();
 		});
 	}
 
@@ -206,20 +204,9 @@ export class DeviceStructureLockService implements OnModuleDestroy {
 			.join('; ');
 	}
 
-	private ensureWatchdog(): void {
-		if (this.watchdog !== null) {
-			return;
-		}
-
-		this.watchdog = setInterval(() => this.inspect(), WATCHDOG_INTERVAL_MS);
-		this.watchdog.unref?.();
-	}
-
-	/** Reports each holder and each queued request once when it passes the slow limit. Never changes the lock. */
+	/** Reports each holder and the queue head once when it passed the slow limit. Never changes the lock. */
 	private inspect(): void {
 		if (this.holders.size === 0 && this.queue.length === 0) {
-			this.onModuleDestroy();
-
 			return;
 		}
 

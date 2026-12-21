@@ -749,7 +749,6 @@ describe('DeviceStructureLockService', () => {
 		});
 
 		afterEach(() => {
-			lock.onModuleDestroy();
 			warn.mockRestore();
 			jest.useRealTimers();
 		});
@@ -764,8 +763,11 @@ describe('DeviceStructureLockService', () => {
 			const holder = holdExclusive();
 			const waiting = lock.runShared(() => Promise.resolve());
 
-			await jest.advanceTimersByTimeAsync(DEVICE_STRUCTURE_LOCK_SLOW_MS + 10_000);
-			await jest.advanceTimersByTimeAsync(DEVICE_STRUCTURE_LOCK_SLOW_MS * 3);
+			// Nothing is scheduled: the report comes from the requests that keep arriving.
+			expect(jest.getTimerCount()).toBe(0);
+
+			jest.advanceTimersByTime(DEVICE_STRUCTURE_LOCK_SLOW_MS + 10_000);
+			const later = [lock.runShared(() => Promise.resolve()), lock.runShared(() => Promise.resolve())];
 
 			const messages = warn.mock.calls.map(([message]) => String(message));
 			const held = messages.filter((message) => message.includes('Device structure lock held'));
@@ -780,16 +782,20 @@ describe('DeviceStructureLockService', () => {
 			expect(waited[0]).toMatch(/A shared request has waited \d+s .*; held exclusive for \d+s, taken at holdExclusive/);
 
 			holder.release();
-			await Promise.all([holder.done, waiting]);
+			await Promise.all([holder.done, waiting, ...later]);
 		});
 
 		it('stays silent for a holder that finishes in time', async () => {
 			const holder = holdExclusive();
 
-			await jest.advanceTimersByTimeAsync(DEVICE_STRUCTURE_LOCK_SLOW_MS - 1_000);
+			jest.advanceTimersByTime(DEVICE_STRUCTURE_LOCK_SLOW_MS - 1_000);
+			// Arrives while the holder is still within the limit.
+			const queued = lock.runShared(() => Promise.resolve());
+
 			holder.release();
-			await holder.done;
-			await jest.advanceTimersByTimeAsync(DEVICE_STRUCTURE_LOCK_SLOW_MS * 2);
+			await Promise.all([holder.done, queued]);
+			jest.advanceTimersByTime(DEVICE_STRUCTURE_LOCK_SLOW_MS * 2);
+			await lock.runShared(() => Promise.resolve());
 
 			expect(warn).not.toHaveBeenCalled();
 		});
@@ -815,6 +821,12 @@ describe('DeviceStructureLockService', () => {
 			await lock.runShared(() => Promise.resolve());
 
 			expect(fn).not.toHaveBeenCalled();
+		});
+
+		it('leaves no timer behind for a bounded request the free lock admits at once', async () => {
+			await expect(lock.runShared(() => Promise.resolve('ran'), { waitMs: 2_000 })).resolves.toBe('ran');
+
+			expect(jest.getTimerCount()).toBe(0);
 		});
 
 		it('runs a bounded shared request that is admitted in time', async () => {

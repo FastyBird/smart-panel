@@ -138,7 +138,6 @@ describe('PropertyCommandDispatchService', () => {
 		});
 
 		afterEach(() => {
-			structureLock.onModuleDestroy();
 			jest.useRealTimers();
 		});
 
