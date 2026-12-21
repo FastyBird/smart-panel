@@ -576,16 +576,18 @@ A horizontal scroll strip 22 high — **top** in landscape, **bottom** in portra
 
 ### 8.2 Master overview (synthetic "whole home" space)
 
-A different, denser composition — this panel is a hallway/overview device.
+A different, denser composition — this panel is a hallway/overview device. Everything on it follows changes while it is
+open.
 
-- **Top bar** (`AppTopBar`, not `PageHeader`): title + home icon, with status badges on the right:
-  - **Devices badge** — `n/m` online with a check-circle (success tint) or alert (warning tint) on a `light9` pill.
-  - **Alerts badge** — only when > 0; danger `light9` pill with count.
-  - **Energy pill** — only when energy is supported. Whole-home figures, and **tapping it navigates to the standalone Energy deck view**.
-- **Summary row** — three equal stat cards (rooms · devices · scenes): 28 icon in primary, 16 bold value, 10 label; translucent page-overlay fill.
-- **Quick actions** — a `Wrap` of `ActionChip`s, one per triggerable scene, with a spinner in the avatar slot while triggering. Hidden when there are no global scenes.
-- **Rooms list** — a scrolling list of room cards: 32 primary icon, name (14/w600), "n/m devices" (10, success when all online else warning), optional current temperature (14/w500), chevron. Tapping **pushes** the Room overview as a normal route (not a deck page) and sets the room context intent.
-- Loading / error (retry) states as elsewhere.
+- **Header** (`PageHeader`): title + home icon. The line under the title counts the rooms and the devices that are online
+  ("8 rooms · 31 of 32 devices online"; only the rooms on Compact). On the right:
+  - **Alerts badge** — only when > 0. Compact has no room for it, so there the alerts take the line under the title.
+  - **Energy pill** — only when energy is supported. Whole-home use today, with the production beside it in landscape from Regular up, and **tapping it navigates to the standalone Energy deck view**. Not on the square, where Energy is a swipe away.
+  - **Scenes button** — only on the square, and only when there are scenes; it opens them in a sheet.
+- **Summary** — three equal stat cards (rooms · devices online · scenes), from Regular up. Beside the rooms in landscape, above them in portrait.
+- **Scenes** — a pill per triggerable scene, with a spinner in place of the icon while it runs; the others wait until it has. Wrapped beside the rooms, else one row that scrolls sideways. A toast says how it went.
+- **Rooms** — a row per room, one or two (or more) beside each other as the width allows: icon, name, "n/m online" (amber with an alert icon when a device is offline), temperature in the display's unit, chevron. The temperature is the room's climate reading, else the first temperature channel of a device that is online; what a heater is *set* to is never shown as the room's temperature. Tapping **pushes** the Room overview as a normal route (not a deck page) under a header with the room's name and a back button, and sets the room context intent.
+- **States** — loading: a skeleton; "The home did not load" with **Retry**; "No rooms yet" in place of the rooms.
 
 ### 8.3 Entry overview (synthetic "entry" space)
 
@@ -1002,7 +1004,6 @@ A redesign should re-skin these rather than replace them, because ~40 screens co
 |---|---|
 | **`PageHeader`** | The standard header: leading (back button / icon / custom), title + optional subtitle, trailing actions, landscape-only slot. Compact variant on small portrait. |
 | **`HeaderMainIcon` / `HeaderIconButton`** | The circular tinted icon and the circular action buttons used in headers. |
-| **`AppTopBar`** | An alternative, denser top bar used by Master/Entry overviews and generic device details (title + icon + arbitrary action widgets). |
 | **`HeroCard` / `BaseCard`** | The big primary card. Height-capped in portrait, fills in landscape. |
 | **`UniversalTile`** | The single tile primitive: vertical (icon over text, for grids) or horizontal (icon beside text, for lists). Supports active / offline / selected states, accent colour, icon-tap vs tile-tap, optional glow, warning badge, double border, accessories slot. **Used for roles, scenes, sensors, devices, channels, media modes — everything.** |
 | **`ModeSelector`** | The segmented mode/role control. Horizontal or vertical, icon on top or left, optional labels, per-option colour, per-option status icons, and a custom label builder (used to render a two-line "name over value" cell). |
@@ -1161,7 +1162,7 @@ Everything in this table can be absent. **A design that assumes any of it is pre
 | Weather card + weather-driven sky | Weather data available for the display's location |
 | Scene pills (room) | The space has ≥ 1 enabled + triggerable scene |
 | Energy pill (room status strip) | The space has an `energy` status widget configured |
-| Energy pill (Master and Entry top bars) | Energy is supported. Whole-home figures; tapping navigates to the standalone Energy view |
+| Energy pill (Master and Entry headers) | Energy is supported; never on the square Master. Whole-home figures; tapping navigates to the standalone Energy view |
 | Entry **locks** badge | The space has ≥ 1 lock |
 | Entry **alarm** badge | The space has ≥ 1 alarm |
 | Sensor pills (room status strip) | Corresponding averages exist (temp / humidity / illuminance — each independently) |
@@ -1301,7 +1302,6 @@ Deck stays on screen; after 2 s a warning banner appears; after 10 s a modal ove
 - The **lock screen** is a plain black rectangle; there is no PIN keypad implemented in the display app today despite the concept appearing in older docs.
 - **All nine time surfaces are 24-hour, and the timezone setting is unwired**; both settings are surfaced in Settings › Language but consumed by nothing (§20).
 - **The sky panel ignores the temperature-unit override**, rendering a bare `°` while the weather tiles and detail page convert correctly (§8.1).
-- **Master** and **Entry** overviews still use the older `AppTopBar` + ad-hoc cards idiom rather than the newer `PageHeader` + `HeroCard` design language used by the room and domain views. They look visibly older.
 - **Climate Auto mode is disabled in the Climate *domain view* only**, pending a dual-setpoint control. The **room-overview** climate mode dialog still offers Auto and applies it (§8.1) — so the two surfaces disagree about whether Auto exists.
 - **Auxiliary-only Climate rooms are a dead end** (§17): the deck keeps the page because `isActuator` accepts the `auxiliary` role, but the page has no actuators to show, so it renders not-configured forever while the fan/humidifier it *does* have sits unreachable behind the auxiliary sheet.
 - **Climate never rolls back a failed command** — unlike lights and shading it never calls `setIdle`, so a failed mode or setpoint change leaves the control locked on a value the system did not apply, with only a transient offline alert to signal it (§17).

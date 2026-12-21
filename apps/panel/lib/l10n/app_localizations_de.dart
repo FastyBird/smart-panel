@@ -2009,13 +2009,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get master_rooms => 'Räume';
 
   @override
-  String get master_devices => 'Geräte';
-
-  @override
   String get master_scenes => 'Szenen';
-
-  @override
-  String get master_quick_actions => 'Schnellaktionen';
 
   @override
   String get entry_mode_activated => 'Modus aktiviert';
@@ -3580,15 +3574,6 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String entry_cameras_status_active(int count) {
     return '$count aktiv';
-  }
-
-  @override
-  String get master_error_load_house_data =>
-      'Hausdaten konnten nicht geladen werden';
-
-  @override
-  String master_room_device_count(int online, int total) {
-    return '$online/$total Geräte';
   }
 
   @override
@@ -5957,4 +5942,48 @@ class AppLocalizationsDe extends AppLocalizations {
   String lock_unlock_named(String name) {
     return '$name entriegeln';
   }
+
+  @override
+  String master_rooms_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Räume',
+      one: '1 Raum',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String master_devices_online_of(int online, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total Geräten',
+      one: '1 Gerät',
+    );
+    return '$online von $_temp0 online';
+  }
+
+  @override
+  String get master_devices_online => 'Geräte online';
+
+  @override
+  String master_room_online(int online, int total) {
+    return '$online/$total online';
+  }
+
+  @override
+  String get master_error_title => 'Das Zuhause wurde nicht geladen';
+
+  @override
+  String get master_error_message =>
+      'Das Gateway hat mit einem Fehler geantwortet. Versuchen Sie es erneut oder wischen Sie zu Sicherheit.';
+
+  @override
+  String get master_no_rooms_title => 'Noch keine Räume';
+
+  @override
+  String get master_no_rooms_message =>
+      'Fügen Sie Räume in der Admin-App hinzu, dann erscheinen sie hier.';
 }

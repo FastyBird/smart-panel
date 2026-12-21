@@ -573,9 +573,7 @@
   "device_category_sensors": "Senzory",
   "device_category_media": "Médiá",
   "master_rooms": "Miestnosti",
-  "master_devices": "Zariadenia",
   "master_scenes": "Scény",
-  "master_quick_actions": "Rýchle akcie",
   "entry_mode_activated": "Režim aktivovaný",
   "entry_house_modes": "Režimy domu",
   "entry_mode_home": "Doma",
@@ -1068,8 +1066,6 @@
   "room_name_fallback": "Miestnosť",
   "weather_tile_not_configured": "Nie je nakonfigurované",
   "entry_cameras_status_active": "{count} aktívnych",
-  "master_error_load_house_data": "Nepodarilo sa načítať dáta domu",
-  "master_room_device_count": "{online}/{total} zariadení",
   "buddy_dismiss": "Zavrieť",
   "buddy_apply": "Použiť",
   "buddy_got_it": "Rozumiem",
@@ -1734,5 +1730,13 @@
   "heating_unit_output": "Výkon",
   "lock_unlock_action": "Odomknúť",
   "lock_unlock_confirm_title": "Odomknúť {name}?",
-  "lock_unlock_named": "Odomknúť {name}"
+  "lock_unlock_named": "Odomknúť {name}",
+  "master_rooms_count": "{count, plural, =1{1 miestnosť} few{{count} miestnosti} other{{count} miestností}}",
+  "master_devices_online_of": "Online {online} z {total, plural, =1{1 zariadenia} other{{total} zariadení}}",
+  "master_devices_online": "Zariadenia online",
+  "master_room_online": "{online}/{total} online",
+  "master_error_title": "Domácnosť sa nenačítala",
+  "master_error_message": "Brána odpovedala chybou. Skúste to znova alebo prejdite na Zabezpečenie.",
+  "master_no_rooms_title": "Zatiaľ žiadne miestnosti",
+  "master_no_rooms_message": "Pridajte miestnosti v administrácii a zobrazia sa tu."
 }

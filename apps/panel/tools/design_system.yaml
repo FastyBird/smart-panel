@@ -162,6 +162,8 @@ strict:
   # UP-14: the doorbell ring; its view is under the Security view above.
   - lib/modules/security/services/doorbell_overlay_provider.dart
   - lib/modules/devices/services/channel_input_occurrences.dart
+  # DR-20: the Master overview.
+  - lib/plugins/spaces-synthetic-master/
 
 # Generated code is never checked.
 exclude:

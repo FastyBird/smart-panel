@@ -573,9 +573,7 @@
   "device_category_sensors": "Sensoren",
   "device_category_media": "Medien",
   "master_rooms": "Räume",
-  "master_devices": "Geräte",
   "master_scenes": "Szenen",
-  "master_quick_actions": "Schnellaktionen",
   "entry_mode_activated": "Modus aktiviert",
   "entry_house_modes": "Hausmodi",
   "entry_mode_home": "Zuhause",
@@ -1068,8 +1066,6 @@
   "room_name_fallback": "Raum",
   "weather_tile_not_configured": "Nicht konfiguriert",
   "entry_cameras_status_active": "{count} aktiv",
-  "master_error_load_house_data": "Hausdaten konnten nicht geladen werden",
-  "master_room_device_count": "{online}/{total} Geräte",
   "buddy_dismiss": "Schließen",
   "buddy_apply": "Anwenden",
   "buddy_got_it": "Verstanden",
@@ -1734,5 +1730,13 @@
   "heating_unit_output": "Leistung",
   "lock_unlock_action": "Entriegeln",
   "lock_unlock_confirm_title": "{name} entriegeln?",
-  "lock_unlock_named": "{name} entriegeln"
+  "lock_unlock_named": "{name} entriegeln",
+  "master_rooms_count": "{count, plural, =1{1 Raum} other{{count} Räume}}",
+  "master_devices_online_of": "{online} von {total, plural, =1{1 Gerät} other{{total} Geräten}} online",
+  "master_devices_online": "Geräte online",
+  "master_room_online": "{online}/{total} online",
+  "master_error_title": "Das Zuhause wurde nicht geladen",
+  "master_error_message": "Das Gateway hat mit einem Fehler geantwortet. Versuchen Sie es erneut oder wischen Sie zu Sicherheit.",
+  "master_no_rooms_title": "Noch keine Räume",
+  "master_no_rooms_message": "Fügen Sie Räume in der Admin-App hinzu, dann erscheinen sie hier."
 }

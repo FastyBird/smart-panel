@@ -2484,17 +2484,9 @@
   "@master_rooms": {
     "description": "Label for rooms in master overview"
   },
-  "master_devices": "Devices",
-  "@master_devices": {
-    "description": "Label for devices in master overview"
-  },
   "master_scenes": "Scenes",
   "@master_scenes": {
     "description": "Label for scenes in master overview"
-  },
-  "master_quick_actions": "Quick Actions",
-  "@master_quick_actions": {
-    "description": "Title for quick actions section in master overview"
   },
   "entry_mode_activated": "Mode activated",
   "@entry_mode_activated": {
@@ -4077,22 +4069,6 @@
     "description": "Status showing active camera count",
     "placeholders": {
       "count": {
-        "type": "int"
-      }
-    }
-  },
-  "master_error_load_house_data": "Failed to load house data",
-  "@master_error_load_house_data": {
-    "description": "Error when house data fails to load"
-  },
-  "master_room_device_count": "{online}/{total} devices",
-  "@master_room_device_count": {
-    "description": "Device count summary for a room",
-    "placeholders": {
-      "online": {
-        "type": "int"
-      },
-      "total": {
         "type": "int"
       }
     }
@@ -6937,5 +6913,58 @@
         "type": "String"
       }
     }
+  },
+  "master_rooms_count": "{count, plural, =1{1 room} other{{count} rooms}}",
+  "@master_rooms_count": {
+    "description": "Master overview header: how many rooms",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "master_devices_online_of": "{online} of {total, plural, =1{1 device} other{{total} devices}} online",
+  "@master_devices_online_of": {
+    "description": "Master overview header: devices that report, of all",
+    "placeholders": {
+      "online": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "master_devices_online": "Devices online",
+  "@master_devices_online": {
+    "description": "Master overview: label of the card with the devices online"
+  },
+  "master_room_online": "{online}/{total} online",
+  "@master_room_online": {
+    "description": "Master overview, a room's row: devices online, of all in the room",
+    "placeholders": {
+      "online": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "master_error_title": "The home did not load",
+  "@master_error_title": {
+    "description": "Master overview error title (design canvas)"
+  },
+  "master_error_message": "The gateway answered with an error. Try again, or swipe to Security.",
+  "@master_error_message": {
+    "description": "Master overview error line"
+  },
+  "master_no_rooms_title": "No rooms yet",
+  "@master_no_rooms_title": {
+    "description": "Master overview without rooms"
+  },
+  "master_no_rooms_message": "Add rooms in the admin app, and they will show up here.",
+  "@master_no_rooms_message": {
+    "description": "Master overview without rooms, the line under the title"
   }
 }

@@ -2034,13 +2034,7 @@ class AppLocalizationsPl extends AppLocalizations {
   String get master_rooms => 'Pokoje';
 
   @override
-  String get master_devices => 'Urządzenia';
-
-  @override
   String get master_scenes => 'Sceny';
-
-  @override
-  String get master_quick_actions => 'Szybkie akcje';
 
   @override
   String get entry_mode_activated => 'Tryb aktywowany';
@@ -3607,15 +3601,6 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String entry_cameras_status_active(int count) {
     return '$count aktywnych';
-  }
-
-  @override
-  String get master_error_load_house_data =>
-      'Nie udało się załadować danych domu';
-
-  @override
-  String master_room_device_count(int online, int total) {
-    return '$online/$total urządzeń';
   }
 
   @override
@@ -6019,4 +6004,50 @@ class AppLocalizationsPl extends AppLocalizations {
   String lock_unlock_named(String name) {
     return 'Odblokuj $name';
   }
+
+  @override
+  String master_rooms_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pokoju',
+      many: '$count pokoi',
+      few: '$count pokoje',
+      one: '1 pokój',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String master_devices_online_of(int online, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total urządzeń',
+      one: '1 urządzenia',
+    );
+    return 'Online: $online z $_temp0';
+  }
+
+  @override
+  String get master_devices_online => 'Urządzenia online';
+
+  @override
+  String master_room_online(int online, int total) {
+    return '$online/$total online';
+  }
+
+  @override
+  String get master_error_title => 'Dom się nie wczytał';
+
+  @override
+  String get master_error_message =>
+      'Bramka odpowiedziała błędem. Spróbuj ponownie lub przesuń do Bezpieczeństwa.';
+
+  @override
+  String get master_no_rooms_title => 'Brak pokoi';
+
+  @override
+  String get master_no_rooms_message =>
+      'Dodaj pokoje w aplikacji administratora, a pojawią się tutaj.';
 }

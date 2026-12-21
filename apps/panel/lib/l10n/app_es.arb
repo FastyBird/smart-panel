@@ -573,9 +573,7 @@
   "device_category_sensors": "Sensores",
   "device_category_media": "Multimedia",
   "master_rooms": "Habitaciones",
-  "master_devices": "Dispositivos",
   "master_scenes": "Escenas",
-  "master_quick_actions": "Acciones rápidas",
   "entry_mode_activated": "Modo activado",
   "entry_house_modes": "Modos de la casa",
   "entry_mode_home": "En casa",
@@ -1068,8 +1066,6 @@
   "room_name_fallback": "Habitación",
   "weather_tile_not_configured": "No configurado",
   "entry_cameras_status_active": "{count} activas",
-  "master_error_load_house_data": "Error al cargar datos de la casa",
-  "master_room_device_count": "{online}/{total} dispositivos",
   "buddy_dismiss": "Cerrar",
   "buddy_apply": "Aplicar",
   "buddy_got_it": "Entendido",
@@ -1734,5 +1730,13 @@
   "heating_unit_output": "Potencia",
   "lock_unlock_action": "Desbloquear",
   "lock_unlock_confirm_title": "¿Desbloquear {name}?",
-  "lock_unlock_named": "Desbloquear {name}"
+  "lock_unlock_named": "Desbloquear {name}",
+  "master_rooms_count": "{count, plural, =1{1 habitación} other{{count} habitaciones}}",
+  "master_devices_online_of": "{online} de {total, plural, =1{1 dispositivo} other{{total} dispositivos}} en línea",
+  "master_devices_online": "Dispositivos en línea",
+  "master_room_online": "{online}/{total} en línea",
+  "master_error_title": "La casa no se cargó",
+  "master_error_message": "La pasarela respondió con un error. Inténtalo de nuevo o desliza hasta Seguridad.",
+  "master_no_rooms_title": "Aún no hay habitaciones",
+  "master_no_rooms_message": "Añade habitaciones en la app de administración y aparecerán aquí."
 }

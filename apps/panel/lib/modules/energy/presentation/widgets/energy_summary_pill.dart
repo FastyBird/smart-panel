@@ -35,10 +35,19 @@ class EnergySummaryPill extends StatefulWidget {
 }
 
 class _EnergySummaryPillState extends State<EnergySummaryPill> {
+	bool _supported = false;
+
+	/// Asks for the summary once energy is known to be supported, which can be
+	/// after the pill was built.
 	@override
-	void initState() {
-		super.initState();
-		_fetchData();
+	void didChangeDependencies() {
+		super.didChangeDependencies();
+
+		final supported = Provider.of<EnergyRepository>(context).isSupported;
+
+		if (supported && !_supported) _fetchData();
+
+		_supported = supported;
 	}
 
 	@override
@@ -81,7 +90,7 @@ class _EnergySummaryPillState extends State<EnergySummaryPill> {
 					return const SizedBox.shrink();
 				}
 
-				final summary = repository.headerSummary;
+				final summary = repository.headerSummaryFor(widget.spaceId, widget.range);
 				final pillColor = _resolveColor(summary);
 				final colorFamily = ThemeColorFamily.get(brightness, pillColor);
 

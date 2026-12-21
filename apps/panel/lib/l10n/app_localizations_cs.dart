@@ -2008,13 +2008,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get master_rooms => 'Místnosti';
 
   @override
-  String get master_devices => 'Zařízení';
-
-  @override
   String get master_scenes => 'Scény';
-
-  @override
-  String get master_quick_actions => 'Rychlé akce';
 
   @override
   String get entry_mode_activated => 'Režim aktivován';
@@ -3577,14 +3571,6 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String entry_cameras_status_active(int count) {
     return '$count aktivních';
-  }
-
-  @override
-  String get master_error_load_house_data => 'Nepodařilo se načíst data domu';
-
-  @override
-  String master_room_device_count(int online, int total) {
-    return '$online/$total zařízení';
   }
 
   @override
@@ -5935,4 +5921,43 @@ class AppLocalizationsCs extends AppLocalizations {
   String lock_unlock_named(String name) {
     return 'Odemknout $name';
   }
+
+  @override
+  String master_rooms_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count místností',
+      few: '$count místnosti',
+      one: '1 místnost',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String master_devices_online_of(int online, int total) {
+    return 'Online $online z $total zařízení';
+  }
+
+  @override
+  String get master_devices_online => 'Zařízení online';
+
+  @override
+  String master_room_online(int online, int total) {
+    return '$online/$total online';
+  }
+
+  @override
+  String get master_error_title => 'Domácnost se nenačetla';
+
+  @override
+  String get master_error_message =>
+      'Brána odpověděla chybou. Zkuste to znovu, nebo přejeďte na Zabezpečení.';
+
+  @override
+  String get master_no_rooms_title => 'Zatím žádné místnosti';
+
+  @override
+  String get master_no_rooms_message =>
+      'Přidejte místnosti v administraci a zobrazí se zde.';
 }

@@ -2013,13 +2013,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get master_rooms => 'Habitaciones';
 
   @override
-  String get master_devices => 'Dispositivos';
-
-  @override
   String get master_scenes => 'Escenas';
-
-  @override
-  String get master_quick_actions => 'Acciones rápidas';
 
   @override
   String get entry_mode_activated => 'Modo activado';
@@ -3579,14 +3573,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String entry_cameras_status_active(int count) {
     return '$count activas';
-  }
-
-  @override
-  String get master_error_load_house_data => 'Error al cargar datos de la casa';
-
-  @override
-  String master_room_device_count(int online, int total) {
-    return '$online/$total dispositivos';
   }
 
   @override
@@ -5943,4 +5929,48 @@ class AppLocalizationsEs extends AppLocalizations {
   String lock_unlock_named(String name) {
     return 'Desbloquear $name';
   }
+
+  @override
+  String master_rooms_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count habitaciones',
+      one: '1 habitación',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String master_devices_online_of(int online, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total dispositivos',
+      one: '1 dispositivo',
+    );
+    return '$online de $_temp0 en línea';
+  }
+
+  @override
+  String get master_devices_online => 'Dispositivos en línea';
+
+  @override
+  String master_room_online(int online, int total) {
+    return '$online/$total en línea';
+  }
+
+  @override
+  String get master_error_title => 'La casa no se cargó';
+
+  @override
+  String get master_error_message =>
+      'La pasarela respondió con un error. Inténtalo de nuevo o desliza hasta Seguridad.';
+
+  @override
+  String get master_no_rooms_title => 'Aún no hay habitaciones';
+
+  @override
+  String get master_no_rooms_message =>
+      'Añade habitaciones en la app de administración y aparecerán aquí.';
 }

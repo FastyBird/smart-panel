@@ -25,6 +25,7 @@ class EnergyRepository extends ChangeNotifier {
 	EnergyDataState _state = EnergyDataState.initial;
 	bool _isSupported = false;
 	bool _supportChecked = false;
+	Future<bool>? _supportProbe;
 
 	EnergySummary? _summary;
 	EnergyTimeseries? _timeseries;
@@ -53,9 +54,15 @@ class EnergyRepository extends ChangeNotifier {
 	/// numbers and labels them correctly.
 	EnergyRange? get dataRange => _dataRange;
 
-	/// Summary for the header widget (fetched separately for "today" range).
-	EnergySummary? _headerSummary;
-	EnergySummary? get headerSummary => _headerSummary;
+	/// Summaries for the header widgets, one per space and range: the home's
+	/// and a room's can be asked for at the same time.
+	final Map<(String, EnergyRange), EnergySummary?> _headerSummaries = {};
+	/// The request each header summary came from.
+	final Map<(String, EnergyRange), int> _headerGenerations = {};
+	int _headerGeneration = 0;
+
+	/// The header summary of [spaceId] over [range]; null until it has loaded.
+	EnergySummary? headerSummaryFor(String spaceId, EnergyRange range) => _headerSummaries[(spaceId, range)];
 
 	// ---------------------------------------------------------------------------
 	// SUPPORT DETECTION
@@ -65,14 +72,19 @@ class EnergyRepository extends ChangeNotifier {
 	///
 	/// Returns true if the backend returns a valid response (even with zeros).
 	/// Returns false on 404, 501, or clear "not available" errors.
-	/// Caches the result to avoid repeated probing.
+	/// Caches the result to avoid repeated probing. Calls made while a probe is
+	/// running share it, so a late answer can not undo a newer one.
 	Future<bool> checkSupport(String spaceId, {EnergyRange range = EnergyRange.today}) async {
 		if (_supportChecked) return _isSupported;
 
+		return _supportProbe ??= _probeSupport(spaceId, range).whenComplete(() => _supportProbe = null);
+	}
+
+	Future<bool> _probeSupport(String spaceId, EnergyRange range) async {
 		try {
 			final summary = await _service.fetchSummary(spaceId, range);
 			_isSupported = summary != null;
-			_headerSummary = summary;
+			_headerSummaries[(spaceId, range)] = summary;
 		} on DioException {
 			_isSupported = false;
 		} catch (e) {
@@ -90,12 +102,23 @@ class EnergyRepository extends ChangeNotifier {
 	/// Re-fetches the header summary for a specific range.
 	///
 	/// Unlike [checkSupport], this always fetches fresh data regardless of
-	/// whether support has already been checked.
+	/// whether support has already been checked. An answer is dropped only when
+	/// a later call for the same space and range has already been answered, so
+	/// one that failed or brought no data does not cost the answer of the one
+	/// before it, nor the summary that is there.
 	Future<void> refreshHeaderSummary(String spaceId, EnergyRange range) async {
 		if (!_isSupported) return;
 
+		final key = (spaceId, range);
+		final generation = ++_headerGeneration;
+
 		try {
-			_headerSummary = await _service.fetchSummary(spaceId, range);
+			final summary = await _service.fetchSummary(spaceId, range);
+
+			if (summary == null || generation < (_headerGenerations[key] ?? 0)) return;
+
+			_headerGenerations[key] = generation;
+			_headerSummaries[key] = summary;
 			notifyListeners();
 		} catch (e) {
 			if (kDebugMode) {

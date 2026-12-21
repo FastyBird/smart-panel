@@ -3544,23 +3544,11 @@ abstract class AppLocalizations {
   /// **'Rooms'**
   String get master_rooms;
 
-  /// Label for devices in master overview
-  ///
-  /// In en, this message translates to:
-  /// **'Devices'**
-  String get master_devices;
-
   /// Label for scenes in master overview
   ///
   /// In en, this message translates to:
   /// **'Scenes'**
   String get master_scenes;
-
-  /// Title for quick actions section in master overview
-  ///
-  /// In en, this message translates to:
-  /// **'Quick Actions'**
-  String get master_quick_actions;
 
   /// Success message when house mode is activated
   ///
@@ -6513,18 +6501,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} active'**
   String entry_cameras_status_active(int count);
-
-  /// Error when house data fails to load
-  ///
-  /// In en, this message translates to:
-  /// **'Failed to load house data'**
-  String get master_error_load_house_data;
-
-  /// Device count summary for a room
-  ///
-  /// In en, this message translates to:
-  /// **'{online}/{total} devices'**
-  String master_room_device_count(int online, int total);
 
   /// Buddy suggestion dismiss button
   ///
@@ -10389,6 +10365,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unlock {name}'**
   String lock_unlock_named(String name);
+
+  /// Master overview header: how many rooms
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 room} other{{count} rooms}}'**
+  String master_rooms_count(int count);
+
+  /// Master overview header: devices that report, of all
+  ///
+  /// In en, this message translates to:
+  /// **'{online} of {total, plural, =1{1 device} other{{total} devices}} online'**
+  String master_devices_online_of(int online, int total);
+
+  /// Master overview: label of the card with the devices online
+  ///
+  /// In en, this message translates to:
+  /// **'Devices online'**
+  String get master_devices_online;
+
+  /// Master overview, a room's row: devices online, of all in the room
+  ///
+  /// In en, this message translates to:
+  /// **'{online}/{total} online'**
+  String master_room_online(int online, int total);
+
+  /// Master overview error title (design canvas)
+  ///
+  /// In en, this message translates to:
+  /// **'The home did not load'**
+  String get master_error_title;
+
+  /// Master overview error line
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway answered with an error. Try again, or swipe to Security.'**
+  String get master_error_message;
+
+  /// Master overview without rooms
+  ///
+  /// In en, this message translates to:
+  /// **'No rooms yet'**
+  String get master_no_rooms_title;
+
+  /// Master overview without rooms, the line under the title
+  ///
+  /// In en, this message translates to:
+  /// **'Add rooms in the admin app, and they will show up here.'**
+  String get master_no_rooms_message;
 }
 
 class _AppLocalizationsDelegate
