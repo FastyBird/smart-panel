@@ -123,6 +123,47 @@ describe('thermostat claim reconciliation recovery', () => {
 		expect(jest.getTimerCount()).toBe(0);
 	});
 
+	it('keeps unreserved outputs available while a comfort or automation write is still pending', async () => {
+		find.mockResolvedValue([claim]);
+		service.invalidate();
+		await service.refresh();
+		const light: IDevicePropertyData = {
+			...output,
+			channel: Object.assign(new ChannelEntity(), { id: 'other-switch', identifier: 'switch:1' }),
+			property: Object.assign(new ChannelPropertyEntity(), { ...output.property, id: 'light' }),
+		};
+		expect(service.requiresGuardedDispatch(light)).toBe(true);
+		const captured = service.capture();
+		const write = { pending: true };
+
+		service.invalidate('actuation', write);
+		await service.refresh();
+
+		expect(find).toHaveBeenCalledTimes(2);
+		expect(service.capture().isCurrent()).toBe(false);
+		expect(captured.isCurrent(light)).toBe(true);
+		expect(service.capture().isCurrent(light)).toBe(true);
+		await expect(service.assertAllowed(light)).resolves.toBeUndefined();
+		expect(() => service.assertAllowed(output)).toThrow('reserved');
+
+		// The same transaction goes on to change ownership: every claimable output closes until it is reloaded.
+		service.invalidate('ownership', write);
+		await service.refresh();
+		expect(captured.isCurrent(light)).toBe(false);
+		expect(() => service.assertAllowed(light)).toThrow('reconciling');
+
+		// A later comfort statement in that transaction does not reopen them.
+		service.invalidate('actuation', write);
+		await service.refresh();
+		expect(service.capture().isCurrent(light)).toBe(false);
+		expect(() => service.assertAllowed(light)).toThrow('reconciling');
+
+		write.pending = false;
+		await service.refresh();
+		expect(captured.isCurrent(light)).toBe(false);
+		await expect(service.assertAllowed(light)).resolves.toBeUndefined();
+	});
+
 	it('coalesces failures into one exponentially delayed retry, capped without abandoning recovery', async () => {
 		find.mockRejectedValue(new Error('offline'));
 		service.invalidate();

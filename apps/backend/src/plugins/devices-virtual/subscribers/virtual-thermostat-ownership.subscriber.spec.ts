@@ -12,8 +12,13 @@ import {
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { DeviceStructureLockService } from '../../../modules/devices/services/device-structure-lock.service';
 import { PropertyCommandAdmissionRegistryService } from '../../../modules/devices/services/property-command-admission.registry.service';
+import { THERMOSTAT_OVERRIDE_CLOCK_TRIGGERS } from '../services/thermostat-override-clock.sql';
 import { VirtualDependencyGraphService } from '../services/virtual-dependency-graph.service';
 import { VirtualThermostatClaimsService } from '../services/virtual-thermostat-claims.service';
+import {
+	THERMOSTAT_BRANCH_MEMBER_TRIGGERS,
+	THERMOSTAT_OWNERSHIP_TRIGGERS,
+} from '../services/virtual-thermostat-ownership.sql';
 
 import { VirtualThermostatOwnershipSubscriber } from './virtual-thermostat-ownership.subscriber';
 
@@ -146,14 +151,21 @@ describe('thermostat ownership persistence boundaries (real SQLite)', () => {
 							'UPDATE "devices_virtual_thermostat_configs" SET "revision" = 2, "comfort" = ? WHERE id = 1',
 							['eco'],
 						);
-					expect(captured.isCurrent(light)).toBe(false);
+					// Comfort and automation SQL cannot reserve an output by itself, so an unreserved light stays available.
+					expect(captured.isCurrent()).toBe(false);
+					expect(captured.isCurrent(light)).toBe(true);
 					await claims.refresh();
-					expect(captured.isCurrent(light)).toBe(false);
+					expect(captured.isCurrent()).toBe(false);
+					expect(captured.isCurrent(light)).toBe(true);
 					if (change === 'catalog') await manager.query('INSERT INTO devices_module_devices VALUES (1)');
 					if (change === 'release')
 						await manager.query('UPDATE devices_virtual_thermostat_configs SET releaseRequestedAt = ? WHERE id = 1', [
 							'now',
 						]);
+					if (change === 'catalog' || change === 'release') {
+						expect(captured.isCurrent(light)).toBe(false);
+						expect(() => claims.assertAllowed(light)).toThrow('reconciling');
+					}
 					if (change === 'rollback') throw new Error('rollback');
 				});
 				if (change === 'rollback') await expect(write).rejects.toThrow('rollback');
@@ -167,4 +179,19 @@ describe('thermostat ownership persistence boundaries (real SQLite)', () => {
 			}
 		},
 	);
+
+	it('ships no trigger that changes reservations from a comfort or automation write', () => {
+		const triggers = Object.entries({
+			...THERMOSTAT_OWNERSHIP_TRIGGERS,
+			...THERMOSTAT_BRANCH_MEMBER_TRIGGERS,
+			...THERMOSTAT_OVERRIDE_CLOCK_TRIGGERS,
+		});
+		const writers = triggers
+			.filter(([, sql]) =>
+				/(?:INSERT INTO|UPDATE|DELETE FROM)\s+"devices_virtual_thermostat_actuator_claims"/.test(sql),
+			)
+			.map(([name, sql]) => [name, /\sON "(\w+)"/.exec(sql)?.[1]]);
+		// Such a trigger would have to close admission itself: comfort writes leave unreserved outputs available.
+		expect(writers).toEqual([['virtual_thermostat_device_disable', 'devices_module_devices']]);
+	});
 });

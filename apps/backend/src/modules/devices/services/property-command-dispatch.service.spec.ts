@@ -1066,10 +1066,12 @@ describe('PropertyCommandDispatchService', () => {
 				const pending = service.dispatchBatch([light]);
 				await queued.waiting;
 				try {
-					claims.invalidate('actuation');
+					const write = { pending: true };
+					claims.invalidate('actuation', write);
 					expect(captured.isCurrent()).toBe(false);
 					expect(captured.isCurrent(light)).toBe(true);
 					await expect(claims.assertAllowed(light)).resolves.toBeUndefined();
+					write.pending = false;
 					if (change === 'metadata') events.emit(EventType.CHANNEL_PROPERTY_UPDATED, lightProperty);
 					if (change === 'reservation') claim(lightProperty.id, lightIdentity);
 					await claims.refresh();
