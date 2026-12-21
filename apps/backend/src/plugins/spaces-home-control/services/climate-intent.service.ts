@@ -24,9 +24,9 @@ import {
 	ClimateRole,
 	EventType,
 	SETPOINT_DELTA_STEPS,
-	SETPOINT_PRECISION,
 } from '../spaces-home-control.constants';
 import { IntentSpecLoaderService } from '../spec';
+import { SetpointReading, alignSetpoint, clampSetpoint, getAgreedSetpoint } from '../utils/setpoint.utils';
 
 import { ClimateState, PrimaryClimateDevice, SpaceClimateStateService } from './space-climate-state.service';
 import { SpaceContextSnapshotService } from './space-context-snapshot.service';
@@ -53,6 +53,12 @@ export interface ClimateIntentResult extends IntentExecutionResult {
 	mode: ClimateMode;
 	heatingSetpoint: number | null;
 	coolingSetpoint: number | null;
+}
+
+/** Current room targets a delta moves away from. */
+interface SetpointOrigin {
+	readonly heating: number | null;
+	readonly cooling: number | null;
 }
 
 interface DeviceSetpointCommandResult {
@@ -592,7 +598,7 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 			device.heaterChannel &&
 			device.heaterSetpointProperty
 		) {
-			appliedHeatingSetpoint = this.clampSetpoint(heatingSetpoint, device.heaterMinSetpoint, device.heaterMaxSetpoint);
+			appliedHeatingSetpoint = this.alignDeviceSetpoint(device, 'heater', heatingSetpoint);
 			commands.push({
 				device: device.device,
 				channel: device.heaterChannel,
@@ -607,7 +613,7 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 			device.coolerChannel &&
 			device.coolerSetpointProperty
 		) {
-			appliedCoolingSetpoint = this.clampSetpoint(coolingSetpoint, device.coolerMinSetpoint, device.coolerMaxSetpoint);
+			appliedCoolingSetpoint = this.alignDeviceSetpoint(device, 'cooler', coolingSetpoint);
 			commands.push({
 				device: device.device,
 				channel: device.coolerChannel,
@@ -641,6 +647,7 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 		intent: ClimateIntentDto,
 		climateState: ClimateState,
 		targetResults: IntentTargetResult[],
+		from?: SetpointOrigin,
 	): Promise<ClimateIntentResult> {
 		const mode = climateState.lastAppliedMode ?? climateState.mode;
 		let affectedDevices = 0;
@@ -648,16 +655,16 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 
 		let heatingSetpoint: number | null = null;
 		let coolingSetpoint: number | null = null;
-		const appliedHeatingSetpoints: number[] = [];
-		const appliedCoolingSetpoints: number[] = [];
+		const appliedHeatingSetpoints: SetpointReading[] = [];
+		const appliedCoolingSetpoints: SetpointReading[] = [];
 
 		if (intent.heatingSetpoint !== undefined && intent.coolingSetpoint !== undefined) {
-			heatingSetpoint = this.clampSetpoint(intent.heatingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
-			coolingSetpoint = this.clampSetpoint(intent.coolingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
+			heatingSetpoint = clampSetpoint(intent.heatingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
+			coolingSetpoint = clampSetpoint(intent.coolingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
 		} else if (intent.heatingSetpoint !== undefined) {
-			heatingSetpoint = this.clampSetpoint(intent.heatingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
+			heatingSetpoint = clampSetpoint(intent.heatingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
 		} else if (intent.coolingSetpoint !== undefined) {
-			coolingSetpoint = this.clampSetpoint(intent.coolingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
+			coolingSetpoint = clampSetpoint(intent.coolingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
 		}
 
 		for (const device of devices) {
@@ -686,6 +693,7 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 				device,
 				shouldSetHeating ? heatingSetpoint : null,
 				shouldSetCooling ? coolingSetpoint : null,
+				from,
 			);
 			const success = commandResult.success;
 
@@ -697,10 +705,16 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 			if (success) {
 				affectedDevices++;
 				if (commandResult.heatingSetpoint !== null) {
-					appliedHeatingSetpoints.push(commandResult.heatingSetpoint);
+					appliedHeatingSetpoints.push({
+						value: commandResult.heatingSetpoint,
+						property: device.heaterSetpointProperty,
+					});
 				}
 				if (commandResult.coolingSetpoint !== null) {
-					appliedCoolingSetpoints.push(commandResult.coolingSetpoint);
+					appliedCoolingSetpoints.push({
+						value: commandResult.coolingSetpoint,
+						property: device.coolerSetpointProperty,
+					});
 				}
 			} else {
 				failedDevices++;
@@ -793,7 +807,7 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 			const newValue = intent.increase
 				? climateState.heatingSetpoint + deltaValue
 				: climateState.heatingSetpoint - deltaValue;
-			heatingSetpoint = this.clampSetpoint(newValue, climateState.minSetpoint, climateState.maxSetpoint);
+			heatingSetpoint = clampSetpoint(newValue, climateState.minSetpoint, climateState.maxSetpoint);
 		}
 
 		if (
@@ -803,7 +817,7 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 			const newValue = intent.increase
 				? climateState.coolingSetpoint + deltaValue
 				: climateState.coolingSetpoint - deltaValue;
-			coolingSetpoint = this.clampSetpoint(newValue, climateState.minSetpoint, climateState.maxSetpoint);
+			coolingSetpoint = clampSetpoint(newValue, climateState.minSetpoint, climateState.maxSetpoint);
 		}
 
 		// A branch-specific activity cannot succeed without a current setpoint for that branch.
@@ -827,7 +841,10 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 			coolingSetpoint: coolingSetpoint ?? undefined,
 		};
 
-		return this.executeSetpointSetIntent(spaceId, devices, setIntent, climateState, targetResults);
+		return this.executeSetpointSetIntent(spaceId, devices, setIntent, climateState, targetResults, {
+			heating: climateState.heatingSetpoint,
+			cooling: climateState.coolingSetpoint,
+		});
 	}
 
 	/**
@@ -837,6 +854,7 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 		device: PrimaryClimateDevice,
 		heatingSetpoint: number | null,
 		coolingSetpoint: number | null,
+		from?: SetpointOrigin,
 	): Promise<DeviceSetpointCommandResult> {
 		const platform = this.platformRegistryService.get(device.device);
 
@@ -853,7 +871,7 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 				`setDeviceSetpoints: device=${device.device.id}, heatingSetpoint=${heatingSetpoint}, ` +
 					`heaterMin=${device.heaterMinSetpoint}, heaterMax=${device.heaterMaxSetpoint}`,
 			);
-			const clampedValue = this.clampSetpoint(heatingSetpoint, device.heaterMinSetpoint, device.heaterMaxSetpoint);
+			const clampedValue = this.alignDeviceSetpoint(device, 'heater', heatingSetpoint, from?.heating);
 			this.logger.debug(`setDeviceSetpoints: clampedValue=${clampedValue}`);
 			commands.push({
 				device: device.device,
@@ -875,7 +893,7 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 				`setDeviceSetpoints: device=${device.device.id}, coolingSetpoint=${coolingSetpoint}, ` +
 					`coolerMin=${device.coolerMinSetpoint}, coolerMax=${device.coolerMaxSetpoint}`,
 			);
-			const clampedValue = this.clampSetpoint(coolingSetpoint, device.coolerMinSetpoint, device.coolerMaxSetpoint);
+			const clampedValue = this.alignDeviceSetpoint(device, 'cooler', coolingSetpoint, from?.cooling);
 			this.logger.debug(`setDeviceSetpoints: cooler clampedValue=${clampedValue}`);
 			commands.push({
 				device: device.device,
@@ -946,27 +964,30 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 		return typeof value === 'number' ? value : null;
 	}
 
-	private getAppliedSetpointConsensus(values: readonly number[], fallback: number | null): number | null {
-		if (values.length === 0) {
-			return fallback;
-		}
-
-		const minimum = Math.min(...values);
-		const maximum = Math.max(...values);
-
-		return maximum - minimum <= SETPOINT_PRECISION ? values[0] : null;
+	private getAppliedSetpointConsensus(applied: readonly SetpointReading[], fallback: number | null): number | null {
+		return applied.length === 0 ? fallback : getAgreedSetpoint(applied);
 	}
 
-	/**
-	 * Clamp and round setpoint value.
-	 */
-	private clampSetpoint(value: number, min: number, max: number): number {
-		// Clamp to min/max
-		let clamped = Math.max(min, Math.min(max, value));
-		// Round to configured precision (e.g., 0.5 degrees)
-		clamped = Math.round(clamped / SETPOINT_PRECISION) * SETPOINT_PRECISION;
-		// Re-clamp after rounding
-		return Math.max(min, Math.min(max, clamped));
+	/** The closest target the device takes; `from` is the room's current target when it is being moved by a delta. */
+	private alignDeviceSetpoint(
+		device: PrimaryClimateDevice,
+		branch: 'heater' | 'cooler',
+		value: number,
+		from?: number | null,
+	): number {
+		return branch === 'heater'
+			? alignSetpoint(
+					value,
+					device.heaterSetpointProperty,
+					{ min: device.heaterMinSetpoint, max: device.heaterMaxSetpoint },
+					from,
+				)
+			: alignSetpoint(
+					value,
+					device.coolerSetpointProperty,
+					{ min: device.coolerMinSetpoint, max: device.coolerMaxSetpoint },
+					from,
+				);
 	}
 
 	/**
@@ -984,8 +1005,8 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 		const mode = intent.mode ?? climateState.lastAppliedMode ?? climateState.mode;
 		let heatingSetpoint: number | null = null;
 		let coolingSetpoint: number | null = null;
-		const appliedHeatingSetpoints: number[] = [];
-		const appliedCoolingSetpoints: number[] = [];
+		const appliedHeatingSetpoints: SetpointReading[] = [];
+		const appliedCoolingSetpoints: SetpointReading[] = [];
 		const combinedControllers = new Set<string>();
 
 		// Track per-device results: true = all operations succeeded, false = at least one failed, null = skipped
@@ -1004,15 +1025,17 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 						intent.mode,
 						intent.heatingSetpoint === undefined
 							? null
-							: this.clampSetpoint(intent.heatingSetpoint, climateState.minSetpoint, climateState.maxSetpoint),
+							: clampSetpoint(intent.heatingSetpoint, climateState.minSetpoint, climateState.maxSetpoint),
 						intent.coolingSetpoint === undefined
 							? null
-							: this.clampSetpoint(intent.coolingSetpoint, climateState.minSetpoint, climateState.maxSetpoint),
+							: clampSetpoint(intent.coolingSetpoint, climateState.minSetpoint, climateState.maxSetpoint),
 					);
 					combinedControllers.add(device.device.id);
 					deviceResults.set(device.device.id, command.success);
-					if (command.heatingSetpoint !== null) appliedHeatingSetpoints.push(command.heatingSetpoint);
-					if (command.coolingSetpoint !== null) appliedCoolingSetpoints.push(command.coolingSetpoint);
+					if (command.heatingSetpoint !== null)
+						appliedHeatingSetpoints.push({ value: command.heatingSetpoint, property: device.heaterSetpointProperty });
+					if (command.coolingSetpoint !== null)
+						appliedCoolingSetpoints.push({ value: command.coolingSetpoint, property: device.coolerSetpointProperty });
 					continue;
 				}
 				const success = await this.setDeviceMode(device, intent.mode, true);
@@ -1027,30 +1050,14 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 
 		if (hasSetpoints) {
 			if (intent.heatingSetpoint !== undefined && intent.coolingSetpoint !== undefined) {
-				heatingSetpoint = this.clampSetpoint(
-					intent.heatingSetpoint,
-					climateState.minSetpoint,
-					climateState.maxSetpoint,
-				);
-				coolingSetpoint = this.clampSetpoint(
-					intent.coolingSetpoint,
-					climateState.minSetpoint,
-					climateState.maxSetpoint,
-				);
+				heatingSetpoint = clampSetpoint(intent.heatingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
+				coolingSetpoint = clampSetpoint(intent.coolingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
 			} else {
 				if (intent.heatingSetpoint !== undefined) {
-					heatingSetpoint = this.clampSetpoint(
-						intent.heatingSetpoint,
-						climateState.minSetpoint,
-						climateState.maxSetpoint,
-					);
+					heatingSetpoint = clampSetpoint(intent.heatingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
 				}
 				if (intent.coolingSetpoint !== undefined) {
-					coolingSetpoint = this.clampSetpoint(
-						intent.coolingSetpoint,
-						climateState.minSetpoint,
-						climateState.maxSetpoint,
-					);
+					coolingSetpoint = clampSetpoint(intent.coolingSetpoint, climateState.minSetpoint, climateState.maxSetpoint);
 				}
 			}
 
@@ -1086,10 +1093,16 @@ export class ClimateIntentService extends SpaceIntentBaseService {
 
 				if (success) {
 					if (commandResult.heatingSetpoint !== null) {
-						appliedHeatingSetpoints.push(commandResult.heatingSetpoint);
+						appliedHeatingSetpoints.push({
+							value: commandResult.heatingSetpoint,
+							property: device.heaterSetpointProperty,
+						});
 					}
 					if (commandResult.coolingSetpoint !== null) {
-						appliedCoolingSetpoints.push(commandResult.coolingSetpoint);
+						appliedCoolingSetpoints.push({
+							value: commandResult.coolingSetpoint,
+							property: device.coolerSetpointProperty,
+						});
 					}
 				}
 

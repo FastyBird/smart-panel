@@ -14,11 +14,10 @@ import {
 	ClimateRole,
 	DEFAULT_MAX_SETPOINT,
 	DEFAULT_MIN_SETPOINT,
-	SETPOINT_CONSENSUS_TOLERANCE,
-	SETPOINT_PRECISION,
 	TEMPERATURE_AVERAGING_STRATEGY,
 	TemperatureAveragingStrategy,
 } from '../spaces-home-control.constants';
+import { SetpointReading, getAgreedSetpoint, getSetpointRange, isSetpointMixed } from '../utils/setpoint.utils';
 
 import { ClimateContributionPlannerService } from './climate-contribution-planner.service';
 import { SpaceIntentBaseService } from './space-intent-base.service';
@@ -195,8 +194,8 @@ export class SpaceClimateStateService extends SpaceIntentBaseService {
 		// Determine capabilities and collect setpoints
 		let supportsHeating = false;
 		let supportsCooling = false;
-		const heatingSetpoints: number[] = [];
-		const coolingSetpoints: number[] = [];
+		const heatingSetpoints: SetpointReading[] = [];
+		const coolingSetpoints: SetpointReading[] = [];
 
 		// Track both intersection (most restrictive) and union (widest) bounds
 		let intersectionMin = DEFAULT_MIN_SETPOINT;
@@ -210,7 +209,7 @@ export class SpaceClimateStateService extends SpaceIntentBaseService {
 				supportsHeating = true;
 				const setpoint = this.getPropertyNumericValue(device.heaterSetpointProperty);
 				if (setpoint !== null) {
-					heatingSetpoints.push(setpoint);
+					heatingSetpoints.push({ value: setpoint, property: device.heaterSetpointProperty });
 				}
 				// Calculate intersection of min/max (most restrictive)
 				if (!hasSetBounds) {
@@ -229,7 +228,7 @@ export class SpaceClimateStateService extends SpaceIntentBaseService {
 				supportsCooling = true;
 				const setpoint = this.getPropertyNumericValue(device.coolerSetpointProperty);
 				if (setpoint !== null) {
-					coolingSetpoints.push(setpoint);
+					coolingSetpoints.push({ value: setpoint, property: device.coolerSetpointProperty });
 				}
 				// Calculate intersection of min/max (most restrictive)
 				if (!hasSetBounds) {
@@ -287,19 +286,20 @@ export class SpaceClimateStateService extends SpaceIntentBaseService {
 		if (lastApplied?.heatingSetpoint !== null && lastApplied?.heatingSetpoint !== undefined) {
 			heatingSetpoint = lastApplied.heatingSetpoint;
 		} else if (heatingSetpoints.length > 0) {
-			// Check if all devices have same value (consensus)
-			heatingSetpoint = this.getConsensusValue(heatingSetpoints);
+			// Check if all devices have same value, apart from rounding to their own steps (consensus)
+			heatingSetpoint = getAgreedSetpoint(heatingSetpoints);
 		}
 
 		if (lastApplied?.coolingSetpoint !== null && lastApplied?.coolingSetpoint !== undefined) {
 			coolingSetpoint = lastApplied.coolingSetpoint;
 		} else if (coolingSetpoints.length > 0) {
-			// Check if all devices have same value (consensus)
-			coolingSetpoint = this.getConsensusValue(coolingSetpoints);
+			// Check if all devices have same value, apart from rounding to their own steps (consensus)
+			coolingSetpoint = getAgreedSetpoint(coolingSetpoints);
 		}
 
 		// Detect mixed state (setpoints or modes out of sync)
-		const isMixed = this.detectMixedState(heatingSetpoint, heatingSetpoints, coolingSetpoint, coolingSetpoints);
+		const isMixed =
+			isSetpointMixed(heatingSetpoint, heatingSetpoints) || isSetpointMixed(coolingSetpoint, coolingSetpoints);
 
 		const { temperature: currentTemperature, diagnostics: temperatureContribution } = contributionPlan.read();
 
@@ -309,10 +309,9 @@ export class SpaceClimateStateService extends SpaceIntentBaseService {
 			mode: detectedMode,
 			currentTemperature: currentTemperature !== null ? Math.round(currentTemperature * 10) / 10 : null,
 			currentHumidity: currentHumidity !== null ? Math.round(currentHumidity) : null,
-			heatingSetpoint:
-				heatingSetpoint !== null ? Math.round(heatingSetpoint / SETPOINT_PRECISION) * SETPOINT_PRECISION : null,
-			coolingSetpoint:
-				coolingSetpoint !== null ? Math.round(coolingSetpoint / SETPOINT_PRECISION) * SETPOINT_PRECISION : null,
+			// Exactly as the devices have it: a rounded target may be one that none of them takes
+			heatingSetpoint,
+			coolingSetpoint,
 			minSetpoint,
 			maxSetpoint,
 			supportsHeating,
@@ -467,89 +466,6 @@ export class SpaceClimateStateService extends SpaceIntentBaseService {
 	}
 
 	/**
-	 * Get consensus value from an array of numbers.
-	 * Returns the value if all values are within configured tolerance, otherwise null.
-	 */
-	private getConsensusValue(values: number[]): number | null {
-		if (values.length === 0) {
-			return null;
-		}
-		if (values.length === 1) {
-			return values[0];
-		}
-
-		const min = Math.min(...values);
-		const max = Math.max(...values);
-
-		// All values must be within configured tolerance
-		if (max - min <= SETPOINT_CONSENSUS_TOLERANCE) {
-			// Return the first value (or could use average, but first is simpler)
-			return values[0];
-		}
-
-		// No consensus - devices have different values
-		return null;
-	}
-
-	/**
-	 * Detect if devices are out of sync (mixed state).
-	 *
-	 * isMixed = true when:
-	 * 1. setpoint has value AND any device differs by more than tolerance
-	 * 2. setpoint is null because devices have different values (no consensus)
-	 */
-	private detectMixedState(
-		heatingSetpoint: number | null,
-		heatingDeviceValues: number[],
-		coolingSetpoint: number | null,
-		coolingDeviceValues: number[],
-	): boolean {
-		// Check heating setpoints
-		if (heatingDeviceValues.length > 0) {
-			if (heatingSetpoint !== null) {
-				// Check if any device differs from the setpoint
-				for (const value of heatingDeviceValues) {
-					if (Math.abs(value - heatingSetpoint) > SETPOINT_CONSENSUS_TOLERANCE) {
-						return true;
-					}
-				}
-			} else {
-				// No setpoint means no consensus (devices have different values)
-				if (heatingDeviceValues.length > 1) {
-					const min = Math.min(...heatingDeviceValues);
-					const max = Math.max(...heatingDeviceValues);
-					if (max - min > SETPOINT_CONSENSUS_TOLERANCE) {
-						return true;
-					}
-				}
-			}
-		}
-
-		// Check cooling setpoints
-		if (coolingDeviceValues.length > 0) {
-			if (coolingSetpoint !== null) {
-				// Check if any device differs from the setpoint
-				for (const value of coolingDeviceValues) {
-					if (Math.abs(value - coolingSetpoint) > SETPOINT_CONSENSUS_TOLERANCE) {
-						return true;
-					}
-				}
-			} else {
-				// No setpoint means no consensus (devices have different values)
-				if (coolingDeviceValues.length > 1) {
-					const min = Math.min(...coolingDeviceValues);
-					const max = Math.max(...coolingDeviceValues);
-					if (max - min > SETPOINT_CONSENSUS_TOLERANCE) {
-						return true;
-					}
-				}
-			}
-		}
-
-		return false;
-	}
-
-	/**
 	 * Extract temperature readings from SENSOR role devices using already-fetched data.
 	 * This avoids redundant database queries when devices and roleMap are already available.
 	 *
@@ -611,7 +527,7 @@ export class SpaceClimateStateService extends SpaceIntentBaseService {
 		const heaterStatusProperty = heaterChannel?.properties?.find((p) => p.category === PropertyCategory.STATUS) ?? null;
 		const heaterSetpointProperty =
 			heaterChannel?.properties?.find((p) => p.category === PropertyCategory.TEMPERATURE) ?? null;
-		const heaterMinMax = this.getClimatePropertyMinMax(heaterSetpointProperty);
+		const heaterMinMax = getSetpointRange(heaterSetpointProperty);
 
 		// Find cooler channel
 		const coolerChannel = channels.find((ch) => ch.category === ChannelCategory.COOLER) ?? null;
@@ -619,7 +535,7 @@ export class SpaceClimateStateService extends SpaceIntentBaseService {
 		const coolerStatusProperty = coolerChannel?.properties?.find((p) => p.category === PropertyCategory.STATUS) ?? null;
 		const coolerSetpointProperty =
 			coolerChannel?.properties?.find((p) => p.category === PropertyCategory.TEMPERATURE) ?? null;
-		const coolerMinMax = this.getClimatePropertyMinMax(coolerSetpointProperty);
+		const coolerMinMax = getSetpointRange(coolerSetpointProperty);
 
 		// Find thermostat channel (for child lock only)
 		const thermostatChannel = channels.find((ch) => ch.category === ChannelCategory.THERMOSTAT) ?? null;
@@ -678,44 +594,5 @@ export class SpaceClimateStateService extends SpaceIntentBaseService {
 			supportsHeating,
 			supportsCooling,
 		};
-	}
-
-	/**
-	 * Get min/max range from a property's format field for climate setpoints.
-	 * Handles both array format [min, max] and string formats "min:max" or "min|max".
-	 */
-	private getClimatePropertyMinMax(property: ChannelPropertyEntity | null | undefined): { min: number; max: number } {
-		if (!property?.format) {
-			return { min: DEFAULT_MIN_SETPOINT, max: DEFAULT_MAX_SETPOINT };
-		}
-
-		// Cast to unknown for runtime type checking (format may be string at runtime despite entity typing)
-		const format: unknown = property.format;
-
-		// Handle array format [min, max]
-		if (Array.isArray(format) && format.length >= 2) {
-			const propMin = typeof format[0] === 'number' ? format[0] : parseFloat(String(format[0]));
-			const propMax = typeof format[1] === 'number' ? format[1] : parseFloat(String(format[1]));
-
-			if (!isNaN(propMin) && !isNaN(propMax)) {
-				return { min: propMin, max: propMax };
-			}
-		}
-
-		// Handle string format "min:max" or "min|max" (may occur at runtime despite entity typing)
-		if (typeof format === 'string') {
-			const parts = format.split(/[:|]/);
-
-			if (parts.length >= 2) {
-				const propMin = parseFloat(parts[0]);
-				const propMax = parseFloat(parts[1]);
-
-				if (!isNaN(propMin) && !isNaN(propMax)) {
-					return { min: propMin, max: propMax };
-				}
-			}
-		}
-
-		return { min: DEFAULT_MIN_SETPOINT, max: DEFAULT_MAX_SETPOINT };
 	}
 }

@@ -9,6 +9,7 @@ import { PlatformRegistryService } from '../../../modules/devices/services/platf
 import { PropertyCommandDispatchService } from '../../../modules/devices/services/property-command-dispatch.service';
 import { SpacesService } from '../../../modules/spaces/services/spaces.service';
 import { SPACES_MODULE_NAME } from '../../../modules/spaces/spaces.constants';
+import { alignSetpoint, getSetpointRange } from '../utils/setpoint.utils';
 
 import {
 	ClimateStateSnapshot,
@@ -376,6 +377,8 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 				return { restored: false, failed: true };
 			}
 
+			const target = climate.primaryThermostatSetpoints?.[setpointProperty.id] ?? setpointToRestore;
+
 			const platform = this.platformRegistryService.get(device);
 
 			if (!platform) {
@@ -388,7 +391,7 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 				device,
 				channel: setpointChannel,
 				property: setpointProperty,
-				value: setpointToRestore,
+				value: alignSetpoint(target, setpointProperty, getSetpointRange(setpointProperty)),
 			};
 
 			const { success } = await this.propertyCommandDispatchService.dispatchBatch([command]);
