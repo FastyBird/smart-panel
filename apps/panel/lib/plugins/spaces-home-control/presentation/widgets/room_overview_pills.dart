@@ -245,10 +245,16 @@ class RoomEnergyPill extends StatefulWidget {
 }
 
 class _RoomEnergyPillState extends State<RoomEnergyPill> {
+  bool _supported = false;
+
+  /// Asks for the summary once energy is known to be supported, which can be
+  /// after the pill was built.
   @override
-  void initState() {
-    super.initState();
-    _fetch();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final supported = Provider.of<EnergyRepository>(context).isSupported;
+    if (supported && !_supported) _fetch();
+    _supported = supported;
   }
 
   @override
