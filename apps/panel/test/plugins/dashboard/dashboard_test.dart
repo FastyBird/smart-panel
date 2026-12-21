@@ -1039,6 +1039,19 @@ void main() {
       expect(find.text('High 47° · low 34°'), findsOneWidget);
     });
 
+    testWidgets('a tall row keeps room for the gap before the condition', (
+      tester,
+    ) async {
+      // The temperature grows with the height and fills the row.
+      await pumpTile(
+        tester,
+        tile(tilesWeatherDayType, cols: 2),
+        size: const Size(160, 500),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('6.4°'), findsOneWidget);
+    });
+
     testWidgets('open the weather page', (tester) async {
       for (final (type, widget) in [
         (tilesWeatherDayType, WeatherTileWidget),
