@@ -7,16 +7,10 @@ import 'package:fastybird_smart_panel/core/utils/icon.dart';
 class SceneTileModel extends TileModel {
   final String _scene;
   final IconData? _icon;
-  final String _label;
-  final String _status;
-  final bool _isOn;
 
   SceneTileModel({
     required String scene,
     IconData? icon,
-    required String label,
-    required String status,
-    required bool isOn,
     required super.id,
     required super.parentType,
     required super.parentId,
@@ -29,9 +23,6 @@ class SceneTileModel extends TileModel {
     super.updatedAt,
   })  : _scene = UuidUtils.validateUuid(scene),
         _icon = icon,
-        _label = label,
-        _status = status,
-        _isOn = isOn,
         super(
           type: tilesSceneType,
         );
@@ -39,12 +30,6 @@ class SceneTileModel extends TileModel {
   String get scene => _scene;
 
   IconData? get icon => _icon;
-
-  String get label => _label;
-
-  String get status => _status;
-
-  bool get isOn => _isOn;
 
   factory SceneTileModel.fromJson(Map<String, dynamic> json) {
     List<String> dataSources = [];
@@ -69,10 +54,7 @@ class SceneTileModel extends TileModel {
       col: json['col'],
       rowSpan: json['row_span'],
       scene: UuidUtils.validateUuid(json['scene']),
-      label: json['label'],
       icon: resolveIconNullable(json['icon'] is String ? json['icon'] : null),
-      status: json['status'],
-      isOn: json['is_on'],
       colSpan: json['col_span'],
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'])

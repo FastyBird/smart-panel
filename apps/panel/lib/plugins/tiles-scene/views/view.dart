@@ -13,10 +13,4 @@ class SceneTileView extends TileView {
   String get scene => _typedModel.scene;
 
   IconData? get icon => _typedModel.icon;
-
-  String get label => _typedModel.label;
-
-  String get status => _typedModel.status;
-
-  bool get isOn => _typedModel.isOn;
 }

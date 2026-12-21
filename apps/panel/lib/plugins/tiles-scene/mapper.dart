@@ -5,7 +5,7 @@ import 'package:fastybird_smart_panel/plugins/tiles-scene/models/model.dart';
 import 'package:fastybird_smart_panel/plugins/tiles-scene/presentation/widget.dart';
 import 'package:fastybird_smart_panel/plugins/tiles-scene/views/view.dart';
 
-const String tilesSceneType = 'scene';
+const String tilesSceneType = 'tiles-scene';
 
 void registerTilesScenePlugin() {
   // Register model mapper

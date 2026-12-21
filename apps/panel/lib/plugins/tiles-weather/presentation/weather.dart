@@ -1,149 +1,203 @@
 import 'package:fastybird_smart_panel/core/utils/number.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
+import 'package:fastybird_smart_panel/core/widgets/button_tile.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/presentation/widgets/tiles/tile.dart';
 import 'package:fastybird_smart_panel/modules/weather/presentation/weather_detail.dart';
-import 'package:fastybird_smart_panel/modules/weather/utils/openweather.dart';
-import 'package:fastybird_smart_panel/plugins/tiles-weather/views/weather.dart';
 import 'package:fastybird_smart_panel/modules/weather/service.dart';
-import 'package:flutter/foundation.dart';
+import 'package:fastybird_smart_panel/modules/weather/utils/openweather.dart';
+import 'package:fastybird_smart_panel/modules/weather/views/current_day.dart';
+import 'package:fastybird_smart_panel/plugins/tiles-weather/presentation/glyph.dart';
+import 'package:fastybird_smart_panel/plugins/tiles-weather/views/weather.dart';
 import 'package:flutter/material.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:weather_icons/weather_icons.dart';
 
+/// The weather now on a dashboard (design canvas, "Dashboard tiles"): the
+/// condition's icon and the temperature, with the condition where it fits.
+/// A tap opens the weather page.
 class WeatherTileWidget extends TileWidget<DayWeatherTileView> {
   const WeatherTileWidget(super.tile, {super.key});
 
+  static double _s(double value) => AppSpacings.scale(value);
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Consumer<WeatherService>(
+    builder: (context, weatherService, _) {
+      final weather = weatherService.getCurrentDayByLocation(tile.locationId);
+
+      if (weather == null) {
+        final localizations = AppLocalizations.of(context)!;
+
+        return TileNotice(
+          icon: MdiIcons.weatherCloudyAlert,
+          title: localizations.weather_tile_not_configured,
+          message: localizations.tile_check_admin,
+          rowSpan: tile.rowSpan,
+          colSpan: tile.colSpan,
+        );
+      }
+
+      return _tile(context, weather);
+    },
+  );
+
+  Widget _tile(BuildContext context, CurrentDayView weather) {
+    final localizations = AppLocalizations.of(context)!;
+    final neutrals = Theme.of(context).neutrals;
     final units = DisplayUnits.fromLocator();
-
-    return Consumer<WeatherService>(builder: (
+    final condition = WeatherConditionMapper.getDescription(
+      weather.weatherCode,
       context,
-      weatherService,
-      _,
-    ) {
-      // Use tile's locationId to get location-specific weather
-      final currentWeather =
-          weatherService.getCurrentDayByLocation(tile.locationId);
+    );
+    final now = DateTime.now();
+    final icon = WeatherConditionMapper.getIcon(
+      weather.weatherCode,
+      now.isBefore(weather.sunrise) || now.isAfter(weather.sunset),
+    );
 
-      String currentTemperature = currentWeather != null
-          ? NumberUtils.formatNumber(
-              UnitConverter.convertTemperature(
-                currentWeather.toCelsius(currentWeather.temperature),
-                units.temperature,
-              ),
-              1,
-            )
-          : NumberUtils.formatUnavailableNumber(1);
+    String degrees(double value, int decimals) => NumberUtils.formatNumber(
+      UnitConverter.convertTemperature(
+        weather.toCelsius(value),
+        units.temperature,
+      ),
+      decimals,
+    );
 
-      IconData weatherIcon = currentWeather != null
-          ? WeatherConditionMapper.getIcon(
-              currentWeather.weatherCode,
-              _isNightTime(currentWeather.sunrise, currentWeather.sunset),
-            )
-          : WeatherIcons.na;
+    final reading = degrees(weather.temperature, 1);
+    final low = weather.temperatureMin;
+    final high = weather.temperatureMax;
 
-      String description = currentWeather != null
-          ? WeatherConditionMapper.getDescription(
-              currentWeather.weatherCode, context)
-          : AppLocalizations.of(context)!.weather_tile_not_configured;
+    Widget glyph(double size) => WeatherGlyph(icon, size: size);
 
-      return GestureDetector(
-        onTap: currentWeather != null
-            ? () {
-                if (kDebugMode) {
-                  debugPrint('Open detail for weather via weather tile');
-                }
+    Widget temperature(double size) => ExcludeSemantics(
+      child: Text(
+        '$reading°',
+        maxLines: 1,
+        style: TextStyle(
+          color: neutrals.textPrimary,
+          fontFamily: AppNumeralFont.family,
+          fontSize: _s(size),
+          fontWeight: AppNumeralFont.value,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          height: 0.95,
+        ),
+      ),
+    );
 
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => WeatherDetailPage(locationId: tile.locationId),
+    Widget label(double size) => ExcludeSemantics(
+      child: Text(
+        condition,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: neutrals.textPrimary,
+          fontSize: _s(size),
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+
+    return TileSurface(
+      semanticLabel: localizations.tile_weather_open(
+        condition,
+        '$reading ${UnitConverter.temperatureSymbol(units.temperature)}',
+      ),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => WeatherDetailPage(locationId: tile.locationId),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final geometry = TileGeometry.of(
+            constraints,
+            rowSpan: tile.rowSpan,
+            colSpan: tile.colSpan,
+          );
+          final short = geometry.shortSide;
+          final height = geometry.height;
+          final labelSize = short < 60 ? 10.0 : 12.0;
+
+          return Padding(
+            padding: EdgeInsets.all(_s(geometry.padding)),
+            child: switch (geometry.kind) {
+              TileKind.mini => Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: AppSpacings.pXs,
+                    children: [glyph(short * 0.34), temperature(short * 0.3)],
                   ),
-                );
-              }
-            : null,
-        child: Container(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: AppSpacings.paddingSm,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
+                ),
+              ),
+              TileKind.row => Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 spacing: AppSpacings.pMd,
                 children: [
-                  BoxedIcon(
-                    weatherIcon,
-                    size: AppSpacings.scale(50),
-                    color: Theme.of(context).brightness == Brightness.light
-                        ? AppTextColorLight.primary
-                        : AppTextColorDark.primary,
-                  ),
-                  Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        spacing: AppSpacings.pSm,
-                        mainAxisAlignment: MainAxisAlignment.start,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            currentTemperature,
-                            style: TextStyle(
-                              fontFamily: AppNumeralFont.family,
-                              fontSize: AppSpacings.scale(40),
-                              color:
-                                  Theme.of(context).brightness == Brightness.light
-                                      ? AppTextColorLight.primary
-                                      : AppTextColorDark.primary,
-                              height: 0.95,
-                            ),
-                          ),
-                          Text(
-                            _getUnit(units),
-                            style: TextStyle(
-                              fontSize: AppSpacings.scale(20),
-                              fontWeight: FontWeight.w600,
-                              color:
-                                  Theme.of(context).brightness == Brightness.light
-                                      ? AppTextColorLight.primary
-                                      : AppTextColorDark.primary,
-                            ),
-                          ),
-                        ],
+                  Flexible(
+                    flex: 0,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: _s(geometry.width - 2 * geometry.padding - 2),
                       ),
-                      Text(
-                        description,
-                        style: TextStyle(
-                          fontSize: AppFontSize.small,
-                          color: Theme.of(context).brightness == Brightness.light
-                              ? AppTextColorLight.secondary
-                              : AppTextColorDark.secondary,
-                          height: 0.95,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          spacing: AppSpacings.pXs,
+                          children: [
+                            glyph(height * 0.36),
+                            temperature(height * 0.46),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
+                  if (geometry.width > 150) Flexible(child: label(labelSize)),
                 ],
               ),
-            ),
-          ),
-        ),
-      );
-    });
-  }
-
-  String _getUnit(DisplayUnits units) {
-    return UnitConverter.temperatureSymbol(units.temperature);
-  }
-
-  bool _isNightTime(DateTime sunrise, DateTime sunset) {
-    final now = DateTime.now();
-
-    return now.isBefore(sunrise) || now.isAfter(sunset);
+              TileKind.big => Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: _s(geometry.width - 2 * geometry.padding - 2),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: AppSpacings.pSm,
+                      children: [
+                        glyph(short * 0.28),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: temperature(short * 0.3),
+                        ),
+                        label(labelSize),
+                        if (height > 130 && high != null && low != null)
+                          Text(
+                            localizations.tile_weather_range(
+                              '${degrees(high, 0)}°',
+                              '${degrees(low, 0)}°',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: neutrals.textSecondary,
+                              fontSize: AppFontSize.extraSmall,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            },
+          );
+        },
+      ),
+    );
   }
 }

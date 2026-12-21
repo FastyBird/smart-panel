@@ -71,7 +71,7 @@ BoxDecoration _decoration(WidgetTester tester, Finder of) => tester
     .widget<Container>(find.descendant(of: of, matching: find.byType(Container)).first)
     .decoration! as BoxDecoration;
 
-/// The decoration a [UniversalTile] or [ButtonTileBox] draws its surface with.
+/// The decoration a [UniversalTile] draws its surface with.
 BoxDecoration _tileDecoration(WidgetTester tester, Finder tile) => tester
     .widgetList<Container>(find.descendant(of: tile, matching: find.byType(Container)))
     .map((c) => c.decoration)
@@ -988,58 +988,82 @@ void main() {
       double width = 88,
       double height = 88,
       int cols = 1,
+      int rows = 1,
       bool on = false,
+      bool selected = false,
       bool offline = false,
       bool disabled = false,
+      List<Widget> values = const [],
       VoidCallback? onTap,
       VoidCallback? onIconTap,
+      bool toggles = true,
     }) =>
         SizedBox(
           width: width,
           height: height,
           child: ButtonTileWidget(
             onTap: onTap ?? () {},
-            onIconTap: onIconTap ?? () {},
+            onIconTap: toggles ? onIconTap ?? () {} : null,
             title: 'Floor lamp',
-            subTitle: const Text('On · 60 %'),
+            status: 'On',
+            values: values,
             icon: MdiIcons.lightbulbOutline,
             isOn: on,
+            isSelected: selected,
             isOffline: offline,
             isDisabled: disabled,
             activeColor: ThemeColors.lights,
+            longPressHint: 'open the details',
             colSpan: cols,
+            rowSpan: rows,
           ),
         );
 
+    Material surfaceOf(WidgetTester tester) => tester.widget<Material>(
+          find.descendant(of: find.byType(TileSurface), matching: find.byType(Material)).first,
+        );
+    Color borderOf(WidgetTester tester) => (surfaceOf(tester).shape! as RoundedRectangleBorder).side.color;
+    Icon iconOf(WidgetTester tester) => tester.widget<Icon>(find.byIcon(MdiIcons.lightbulbOutline));
+
     for (final brightness in _brightnesses) {
-      testWidgets('draws off, on, offline and disabled in ${brightness.name}', (tester) async {
+      testWidgets('draws off, on, active, offline and disabled in ${brightness.name}', (tester) async {
         final neutrals = AppNeutralPalette.of(brightness);
         final lights = ThemeColorFamily.get(brightness, ThemeColors.lights);
         final warning = AppStatusPalette.of(brightness, AppStatus.warning);
 
         await _pump(tester, tile(width: 200, cols: 2), brightness: brightness);
-        var surface = _tileDecoration(tester, find.byType(ButtonTileBox));
-        expect(surface.color, neutrals.surfaceCard);
-        expect((surface.border! as Border).top.color, neutrals.borderLight);
-        expect(surface.boxShadow, isNull);
-        expect(tester.widget<Icon>(find.byIcon(MdiIcons.lightbulbOutline)).color, neutrals.textSecondary);
+        expect(surfaceOf(tester).color, neutrals.surfaceCard);
+        expect(borderOf(tester), neutrals.borderLight);
+        expect(surfaceOf(tester).elevation, 0);
+        expect(iconOf(tester).color, neutrals.textSecondary);
 
         await _pump(tester, tile(width: 200, cols: 2, on: true), brightness: brightness);
-        surface = _tileDecoration(tester, find.byType(ButtonTileBox));
-        expect(surface.color, lights.soft);
-        expect(tester.widget<Icon>(find.byIcon(MdiIcons.lightbulbOutline)).color, lights.base);
+        expect(surfaceOf(tester).color, lights.soft);
+        expect(borderOf(tester), lights.soft);
+        expect(iconOf(tester).color, lights.base);
         expect(tester.widget<Text>(find.text('Floor lamp')).style!.color, neutrals.textPrimary);
 
+        await _pump(tester, tile(width: 200, cols: 2, on: true, selected: true), brightness: brightness);
+        expect(surfaceOf(tester).color, lights.soft);
+        expect(borderOf(tester), lights.base);
+
         await _pump(tester, tile(width: 200, cols: 2, on: true, offline: true), brightness: brightness);
-        surface = _tileDecoration(tester, find.byType(ButtonTileBox));
-        expect(surface.color, neutrals.surfaceCard);
-        expect(tester.widget<Icon>(find.byIcon(MdiIcons.lightbulbOutline)).color, neutrals.textDisabled);
+        expect(surfaceOf(tester).color, neutrals.surfaceCard);
+        expect(iconOf(tester).color, neutrals.textDisabled);
         expect(tester.widget<Icon>(find.byIcon(MdiIcons.alert)).color, warning.text);
+        expect(DefaultTextStyle.of(tester.element(find.text('On'))).style.color, warning.text);
 
         await _pump(tester, tile(width: 200, cols: 2, disabled: true), brightness: brightness);
-        surface = _tileDecoration(tester, find.byType(ButtonTileBox));
-        expect(surface.color, neutrals.fillLight);
-        expect(tester.widget<Icon>(find.byIcon(MdiIcons.lightbulbOutline)).color, neutrals.textDisabled);
+        expect(surfaceOf(tester).color, neutrals.fillLight);
+        expect(iconOf(tester).color, neutrals.textDisabled);
+
+        // Inside a card a tile rests on `fill.light`; its states stay.
+        await _pump(tester, TilesInCard(child: tile(width: 200, cols: 2)), brightness: brightness);
+        expect(surfaceOf(tester).color, neutrals.fillLight);
+        await _pump(tester, TilesInCard(child: tile(width: 200, cols: 2, offline: true)), brightness: brightness);
+        expect(surfaceOf(tester).color, neutrals.fillLight);
+        await _pump(tester, TilesInCard(child: tile(width: 200, cols: 2, on: true)), brightness: brightness);
+        expect(surfaceOf(tester).color, lights.soft);
       });
     }
 
@@ -1048,37 +1072,91 @@ void main() {
 
       final family = _theme(Brightness.light).textTheme.bodyMedium!.fontFamily;
       expect(family, isNotNull);
-      final style = DefaultTextStyle.of(tester.element(find.text('On · 60 %'))).style;
+      final style = DefaultTextStyle.of(tester.element(find.text('On'))).style;
       expect(style.fontFamily, family);
       expect(style.fontSize, 10);
       expect(style.color, AppNeutralPalette.light.textSecondary);
     });
 
-    testWidgets('pads by the cell: 4 under 60, 8 under 90, else 12', (tester) async {
-      expect(ButtonTileBox.paddingFor(56), 4);
-      expect(ButtonTileBox.paddingFor(88), 8);
-      expect(ButtonTileBox.paddingFor(112), 12);
+    testWidgets('lays out by its spans and its cell', (tester) async {
+      expect(TileGeometry.paddingFor(24), 1);
+      expect(TileGeometry.paddingFor(56), 4);
+      expect(TileGeometry.paddingFor(88), 8);
+      expect(TileGeometry.paddingFor(112), 12);
 
+      Offset icon() => tester.getCenter(find.byIcon(MdiIcons.lightbulbOutline));
+      Offset title() => tester.getCenter(find.text('Floor lamp'));
+
+      // 1 × 1: the icon over the name, no state.
       await _pump(tester, tile(width: 56, height: 56));
-      expect(
-        find.descendant(
-          of: find.byType(ButtonTileBox),
-          matching: find.byWidgetPredicate(
-            (w) => w is Padding && w.padding == const EdgeInsets.all(4),
-          ),
-        ),
-        findsOneWidget,
-      );
+      expect(iconOf(tester).size, closeTo(56 * 0.34, 0.01));
+      expect(icon().dx, closeTo(28, 0.5));
+      expect(title().dy, greaterThan(icon().dy));
+      expect(find.text('On'), findsNothing);
+
+      // Too low for the name.
+      await _pump(tester, tile(width: 56, height: 40));
+      expect(find.text('Floor lamp'), findsNothing);
+
+      // A grid of very many rows: what is left of a row still fits.
+      await _pump(tester, tile(width: 100, height: 20, cols: 2));
+      expect(find.text('Floor lamp'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Too narrow for anything beside the icon.
+      await _pump(tester, tile(width: 48, height: 60, cols: 2));
+      expect(title().dy, greaterThan(icon().dy));
+      expect(tester.takeException(), isNull);
+
+      // One row: the icon beside the name and the state, with the readings.
+      await _pump(tester, tile(width: 200, height: 60, cols: 2, values: const [Text('60 %')]));
+      expect(iconOf(tester).size, closeTo(60 * 0.42, 0.01));
+      expect(title().dx, greaterThan(icon().dx));
+      expect(tester.getCenter(find.text('60 %')).dy, closeTo(tester.getCenter(find.text('On')).dy, 1));
+
+      // Two rows: the reading at the bottom, large.
+      await _pump(tester, tile(width: 200, height: 180, cols: 2, rows: 2, values: const [Text('60 %')]));
+      expect(title().dy, greaterThan(icon().dy));
+      expect(DefaultTextStyle.of(tester.element(find.text('60 %'))).style.fontSize, 34);
+      expect(tester.getBottomLeft(find.text('60 %')).dy, greaterThan(150));
+
+      // Two rows of a dense grid are no higher than one: a row again.
+      await _pump(tester, tile(width: 200, height: 70, cols: 2, rows: 2, values: const [Text('60 %')]));
+      expect(title().dx, greaterThan(icon().dx));
+      expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the icon tap zone is at least 36 px', (tester) async {
-      await _pump(tester, tile(width: 56, height: 56));
+    testWidgets('leaves out whole readings that do not fit', (tester) async {
+      await _pump(
+        tester,
+        tile(
+          width: 140,
+          height: 60,
+          cols: 2,
+          values: const [Text('21°'), Text('1013 hPa')],
+        ),
+      );
 
-      final zone = find.ancestor(
-        of: find.byIcon(MdiIcons.lightbulbOutline),
-        matching: find.byType(SizedBox),
-      ).first;
-      expect(tester.getSize(zone).shortestSide, greaterThanOrEqualTo(36));
+      final box = tester.getRect(find.byType(ButtonTileWidget));
+      final line = tester.getRect(find.text('On'));
+      expect(tester.getRect(find.text('21°')).top, closeTo(line.top, 1));
+      expect(tester.getRect(find.text('21°')).right, lessThan(box.right));
+      // On the next line, which is clipped.
+      expect(tester.getRect(find.text('1013 hPa')).top, greaterThanOrEqualTo(line.bottom));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the icon tap zone reaches the edge and is at least 36 px', (tester) async {
+      for (final (width, height, cols, rows) in [(110.0, 44.0, 2, 1), (200.0, 90.0, 2, 1), (90.0, 90.0, 2, 2)]) {
+        await _pump(tester, tile(width: width, height: height, cols: cols, rows: rows));
+
+        final zone = tester.getRect(find.byKey(ButtonTileWidget.toggleKey));
+        final box = tester.getRect(find.byType(ButtonTileWidget));
+        final icon = tester.getRect(find.byIcon(MdiIcons.lightbulbOutline));
+        expect(zone.shortestSide, greaterThanOrEqualTo(36));
+        expect(zone.topLeft, box.topLeft);
+        expect(zone.contains(icon.topLeft) && zone.contains(icon.bottomRight), isTrue);
+      }
     });
 
     testWidgets('the icon toggle takes focus and Enter and Space', (tester) async {
@@ -1090,58 +1168,120 @@ void main() {
         tile(width: 200, cols: 2, onTap: () => opens++, onIconTap: () => toggles++),
       );
 
-      // The icon toggle is the tile's first focusable control.
+      // The tile first, then its icon toggle.
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      final focused = FocusManager.instance.primaryFocus?.context;
-      expect(focused, isNotNull);
-      expect(
-        find.descendant(
-          of: find.byWidget(focused!.widget),
-          matching: find.byIcon(MdiIcons.lightbulbOutline),
-        ),
-        findsOneWidget,
-      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect((toggles, opens), (0, 1));
 
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
-      expect((toggles, opens), (2, 0));
-
-      // Offline, the icon is not a control.
-      await _pump(
-        tester,
-        tile(width: 200, cols: 2, offline: true, onTap: () => opens++, onIconTap: () => toggles++),
-      );
-      expect(
-        tester
-            .widget<InkWell>(
-              find.ancestor(of: find.byIcon(MdiIcons.lightbulbOutline), matching: find.byType(InkWell)),
-            )
-            .onTap,
-        isNull,
-      );
+      expect((toggles, opens), (2, 1));
     });
 
-    testWidgets('icon toggles and body opens; offline the whole tile opens', (tester) async {
+    testWidgets('icon toggles and body opens; offline, disabled and without a toggle it is one zone', (tester) async {
       var toggles = 0;
       var opens = 0;
+      Widget wide({bool offline = false, bool disabled = false, bool canToggle = true}) => tile(
+            width: 200,
+            cols: 2,
+            offline: offline,
+            disabled: disabled,
+            toggles: canToggle,
+            onTap: () => opens++,
+            onIconTap: () => toggles++,
+          );
 
-      await _pump(
-        tester,
-        tile(width: 200, cols: 2, onTap: () => opens++, onIconTap: () => toggles++),
-      );
-      await tester.tap(find.byIcon(MdiIcons.lightbulbOutline));
-      await tester.tap(find.text('Floor lamp'));
+      await _pump(tester, wide());
+      await tester.tapAt(tester.getCenter(find.byIcon(MdiIcons.lightbulbOutline)));
+      await tester.tapAt(tester.getCenter(find.text('Floor lamp')));
       expect((toggles, opens), (1, 1));
 
-      await _pump(
-        tester,
-        tile(width: 200, cols: 2, offline: true, onTap: () => opens++, onIconTap: () => toggles++),
-      );
-      await tester.tap(find.byIcon(MdiIcons.lightbulbOutline));
+      await _pump(tester, wide(offline: true));
+      expect(find.byKey(ButtonTileWidget.toggleKey), findsNothing);
+      await tester.tapAt(tester.getCenter(find.byIcon(MdiIcons.lightbulbOutline)));
       expect((toggles, opens), (1, 2));
+
+      await _pump(tester, wide(canToggle: false));
+      await tester.tapAt(tester.getCenter(find.byIcon(MdiIcons.lightbulbOutline)));
+      expect((toggles, opens), (1, 3));
+
+      await _pump(tester, wide(disabled: true));
+      await tester.tapAt(tester.getCenter(find.byIcon(MdiIcons.lightbulbOutline)));
+      await tester.tapAt(tester.getCenter(find.text('Floor lamp')));
+      expect((toggles, opens), (1, 3));
+    });
+
+    testWidgets('a 1 × 1 tile toggles on tap and opens on press and hold', (tester) async {
+      var toggles = 0;
+      var opens = 0;
+      Widget mini({bool offline = false}) => tile(
+            width: 56,
+            height: 56,
+            offline: offline,
+            onTap: () => opens++,
+            onIconTap: () => toggles++,
+          );
+
+      await _pump(tester, mini());
+      await tester.tap(find.byType(ButtonTileWidget));
+      expect((toggles, opens), (1, 0));
+      await tester.longPress(find.byType(ButtonTileWidget));
+      expect((toggles, opens), (1, 1));
+
+      // Offline there is nothing to toggle: a tap opens it.
+      await _pump(tester, mini(offline: true));
+      await tester.tap(find.byType(ButtonTileWidget));
+      expect((toggles, opens), (1, 2));
+    });
+
+    testWidgets('reads as a tile and a toggle', (tester) async {
+      final handle = tester.ensureSemantics();
+
+      await _pump(tester, tile(width: 200, cols: 2, on: true, values: const [Text('60 %')]));
+      expect(
+        tester.getSemantics(find.byType(TileSurface)),
+        matchesSemantics(
+          label: 'Floor lamp, On\n60 %',
+          isButton: true,
+          hasTapAction: true,
+          hasFocusAction: true,
+          isFocusable: true,
+          children: [
+            matchesSemantics(
+              label: 'Floor lamp',
+              isButton: true,
+              hasToggledState: true,
+              isToggled: true,
+              hasTapAction: true,
+              hasFocusAction: true,
+              isFocusable: true,
+            ),
+          ],
+        ),
+      );
+
+      await _pump(tester, tile(on: true));
+      expect(
+        tester.getSemantics(find.byType(TileSurface)),
+        matchesSemantics(
+          label: 'Floor lamp, On',
+          isButton: true,
+          hasToggledState: true,
+          isToggled: true,
+          hasTapAction: true,
+          hasLongPressAction: true,
+          onLongPressHint: 'open the details',
+          hasFocusAction: true,
+          isFocusable: true,
+        ),
+      );
+      handle.dispose();
     });
   });
 

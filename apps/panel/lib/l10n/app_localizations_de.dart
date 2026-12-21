@@ -162,22 +162,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get day_sunday_short => 'So';
 
   @override
-  String get message_error_tiles_not_configured_title =>
-      'Keine Kacheln konfiguriert!';
-
-  @override
-  String get message_error_tiles_not_configured_description =>
-      'Bitte konfigurieren Sie mindestens eine Kachel auf dem Bildschirm.';
-
-  @override
-  String get message_error_cards_not_configured_title =>
-      'Keine Karten konfiguriert!';
-
-  @override
-  String get message_error_cards_not_configured_description =>
-      'Bitte konfigurieren Sie mindestens eine Karte auf dem Bildschirm.';
-
-  @override
   String get message_error_device_not_found_title => 'Gerät nicht gefunden!';
 
   @override
@@ -422,13 +406,6 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get device_details => 'Gerätedetails';
-
-  @override
-  String get message_error_page_not_found_title => 'Seite nicht gefunden!';
-
-  @override
-  String get message_error_page_not_found_description =>
-      'Die angeforderte Seite konnte in der Anwendung nicht gefunden werden.';
 
   @override
   String get electrical_energy_consumption_title => 'Energieverbrauch';
@@ -5986,4 +5963,66 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get master_no_rooms_message =>
       'Fügen Sie Räume in der Admin-App hinzu, dann erscheinen sie hier.';
+
+  @override
+  String get dashboard_empty_title => 'Noch keine Kacheln auf dieser Seite';
+
+  @override
+  String get dashboard_empty_message =>
+      'Fügen Sie sie dieser Seite in der Admin-App hinzu.';
+
+  @override
+  String get dashboard_cards_empty_title =>
+      'Noch keine Karten auf dieser Seite';
+
+  @override
+  String get dashboard_cards_empty_message =>
+      'Fügen Sie sie dieser Seite in der Admin-App hinzu.';
+
+  @override
+  String get dashboard_missing_title => 'Diese Seite gibt es nicht mehr';
+
+  @override
+  String get dashboard_missing_message =>
+      'Sie wurde in der Admin-App entfernt. Wischen Sie zu einer anderen Seite.';
+
+  @override
+  String get tile_device_missing => 'Gerät nicht gefunden';
+
+  @override
+  String get tile_scene_missing => 'Szene nicht gefunden';
+
+  @override
+  String get tile_unsupported => 'Unbekannte Kachel';
+
+  @override
+  String get tile_check_admin => 'In der Admin-App prüfen';
+
+  @override
+  String get tile_scene_run => 'Starten';
+
+  @override
+  String get tile_scene_running => 'Startet…';
+
+  @override
+  String get tile_scene_active => 'Aktiv';
+
+  @override
+  String get tile_scene_off => 'Deaktiviert';
+
+  @override
+  String get tile_open_details => 'Details öffnen';
+
+  @override
+  String tile_weather_open(String condition, String temperature) {
+    return 'Wetter, $condition, $temperature. Vorhersage öffnen';
+  }
+
+  @override
+  String tile_weather_range(String high, String low) {
+    return 'Max. $high · min. $low';
+  }
+
+  @override
+  String get tile_forecast_open => 'Vorhersage. Vorhersage öffnen';
 }

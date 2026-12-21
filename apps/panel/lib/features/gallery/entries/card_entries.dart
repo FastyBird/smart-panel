@@ -368,7 +368,7 @@ Widget _dashboardTiles(BuildContext context) {
       onTap: _noop,
       onIconTap: _noop,
       title: title,
-      subTitle: Text(sub),
+      status: sub,
       icon: icon,
       isOn: on,
       isOffline: offline,

@@ -1,9 +1,12 @@
+import 'package:fastybird_smart_panel/core/widgets/button_tile.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/models/tiles/generic_tile.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/models/tiles/tile.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/views/data_sources/view.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/views/tiles/generic_tile.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/views/tiles/view.dart';
 import 'package:flutter/material.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 Map<String, TileModel Function(Map<String, dynamic>)> tileModelMappers = {};
 
@@ -68,11 +71,17 @@ void registerTileWidgetMapper(
 Widget buildTileWidget(TileView tile) {
   final builder = tileWidgetMappers[tile.type];
 
-  if (builder != null) {
-    return builder(tile);
-  } else {
-    throw ArgumentError(
-      'Tile widget can not be created. Unsupported tile type: ${tile.type}',
-    );
-  }
+  if (builder != null) return builder(tile);
+
+  // A tile type of an extension this panel does not know: say so in its
+  // place, the rest of the page still works.
+  return Builder(
+    builder: (context) => TileNotice(
+      icon: MdiIcons.helpCircleOutline,
+      title: AppLocalizations.of(context)!.tile_unsupported,
+      message: tile.type,
+      rowSpan: tile.rowSpan,
+      colSpan: tile.colSpan,
+    ),
+  );
 }

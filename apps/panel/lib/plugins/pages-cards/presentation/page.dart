@@ -1,189 +1,149 @@
+import 'dart:math' as math;
+
+import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/button_tile.dart';
 import 'package:fastybird_smart_panel/core/widgets/fixed_grid_size_grid.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
 import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
-import 'package:fastybird_smart_panel/modules/dashboard/mappers/data_source.dart';
-import 'package:fastybird_smart_panel/modules/dashboard/mappers/tile.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/dashboard/mappers/tile.dart';
+import 'package:fastybird_smart_panel/modules/dashboard/presentation/widgets/page_frame.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/service.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/views/cards/view.dart';
-import 'package:fastybird_smart_panel/modules/dashboard/views/tiles/view.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/plugins/pages-cards/views/view.dart';
-import 'package:fastybird_smart_panel/modules/dashboard/views/pages/view.dart';
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:provider/provider.dart';
 
+/// A dashboard page of titled cards with tiles, one under another (design
+/// canvas, "Cards page").
 class CardsPage extends StatelessWidget {
   final CardsPageView page;
 
   const CardsPage({super.key, required this.page});
 
   @override
-  Widget build(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
+  Widget build(BuildContext context) => Consumer<DashboardService>(
+    builder: (context, dashboardService, _) {
+      final freshPage = dashboardService.getPage(page.id);
 
-    return Consumer<DashboardService>(builder: (
-      context,
-      dashboardService,
-      _,
-    ) {
-      final DashboardPageView? freshPage = dashboardService.getPage(
-        page.id,
-      );
-
-      final isDark = Theme.of(context).brightness == Brightness.dark;
-
-      if (freshPage == null || freshPage is! CardsPageView) {
-        return Scaffold(
-          backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-          body: Center(
-            child: Padding(
-              padding: AppSpacings.paddingMd,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: AppSpacings.pMd,
-                children: [
-                  Icon(
-                    MdiIcons.alert,
-                    color: Theme.of(context).warning,
-                    size: AppSpacings.scale(64),
-                  ),
-                  Text(
-                    localizations.message_error_page_not_found_title,
-                    textAlign: TextAlign.center,
-                  ),
-                  Text(
-                    localizations.message_error_page_not_found_description,
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
+      if (freshPage is! CardsPageView) {
+        return DashboardPageFrame(
+          page: page,
+          icon: MdiIcons.cardText,
+          body: DashboardPageState.missing(context),
         );
       }
 
       if (freshPage.cards.isEmpty) {
-        return Scaffold(
-          backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-          body: Center(
-            child: Padding(
-              padding: AppSpacings.paddingMd,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: AppSpacings.pMd,
-                children: [
-                  Icon(
-                    MdiIcons.cardText,
-                    color: Theme.of(context).warning,
-                    size: AppSpacings.scale(64),
-                  ),
-                  Text(
-                    localizations.message_error_cards_not_configured_title,
-                    textAlign: TextAlign.center,
-                  ),
-                  Text(
-                    localizations
-                        .message_error_cards_not_configured_description,
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
+        final localizations = AppLocalizations.of(context)!;
+
+        return DashboardPageFrame(
+          page: freshPage,
+          icon: MdiIcons.cardText,
+          body: DashboardPageState(
+            state: AppScreenState.notConfigured,
+            icon: MdiIcons.cardText,
+            title: localizations.dashboard_cards_empty_title,
+            message: localizations.dashboard_cards_empty_message,
           ),
         );
       }
 
-      return Scaffold(
-        backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-        body: SafeArea(
-          child: Column(
-            children: [
-              if (freshPage.showTopBar)
-                PageHeader(
-                  title: freshPage.title,
-                  leading: HeaderMainIcon(
-                    icon: freshPage.icon ?? MdiIcons.cardText,
-                  ),
-                  trailing: freshPage.dataSources.isNotEmpty
-                      ? Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          spacing: AppSpacings.pSm,
-                          children: freshPage.dataSources
-                              .map(
-                                (dataSource) =>
-                                    buildDataSourceWidget(dataSource),
-                              )
-                              .toList(),
-                        )
-                      : null,
-                ),
-              Expanded(
-                child: VerticalScrollWithGradient(
-                  padding: AppSpacings.paddingSm,
-                  itemCount: freshPage.cards.length,
-                  itemBuilder: (context, index) {
-                    return _buildCard(context, freshPage.cards[index]);
-                  },
-                ),
-              ),
-            ],
+      final sizeClass = locator<ScreenService>().sizeClass;
+      final pad = AppSpacings.scale(DashboardPageMetrics.padFor(sizeClass));
+
+      return DashboardPageFrame(
+        page: freshPage,
+        icon: MdiIcons.cardText,
+        padded: false,
+        body: VerticalScrollWithGradient(
+          padding: EdgeInsets.fromLTRB(
+            pad,
+            freshPage.showTopBar ? 0 : pad,
+            pad,
+            pad,
           ),
+          separatorHeight: AppSpacings.scale(
+            DashboardPageMetrics.gapFor(sizeClass),
+          ),
+          itemCount: freshPage.cards.length,
+          itemBuilder: (context, index) =>
+              _DashboardCard(card: freshPage.cards[index]),
         ),
       );
-    });
-  }
+    },
+  );
+}
 
-  Widget _buildCard(
-    BuildContext context,
-    CardView card,
-  ) {
-    final screenService = context.read<ScreenService>();
+class _DashboardCard extends StatelessWidget {
+  const _DashboardCard({required this.card});
 
-    final rows = card.rows ?? screenService.rows;
-    final cols = card.cols ?? screenService.columns;
+  final CardView card;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: AppSpacings.pSm),
+  @override
+  Widget build(BuildContext context) {
+    final neutrals = Theme.of(context).neutrals;
+    final sizeClass = locator<ScreenService>().sizeClass;
+    final pad = AppSpacings.scale(DashboardPageMetrics.padFor(sizeClass));
+    final gap = AppSpacings.scale(DashboardPageMetrics.gapFor(sizeClass));
+    final rowHeight = AppSpacings.scale(
+      DashboardPageMetrics.cardRowFor(sizeClass),
+    );
+    // Without its own row count a card is as high as its tiles need.
+    final rows =
+        card.rows ??
+        card.tiles.fold<int>(
+          0,
+          (rows, tile) => math.max(rows, tile.row + tile.rowSpan - 1),
+        );
+
+    return Container(
+      padding: EdgeInsets.all(pad),
+      decoration: BoxDecoration(
+        color: neutrals.surfaceCard,
+        borderRadius: BorderRadius.circular(AppBorderRadius.medium),
+        border: Border.all(
+          color: neutrals.borderLight,
+          width: AppSpacings.scale(1),
+        ),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
+        spacing: AppSpacings.pSm,
         children: [
           if (card.title.isNotEmpty)
             SectionTitle(
               title: card.title,
               icon: card.icon ?? MdiIcons.cardText,
             ),
-          AspectRatio(
-            aspectRatio: cols / rows,
-            child: FixedGridSizeGrid(
-              mainAxisSize: rows,
-              crossAxisSize: cols,
-              children: card.tiles
-                  .map(
-                    (tile) => _buildGridTile(context, tile),
-                  )
-                  .toList(),
+          if (rows > 0)
+            SizedBox(
+              height: rows * rowHeight + (rows - 1) * gap,
+              child: TilesInCard(
+                child: FixedGridSizeGrid(
+                  mainAxisSize: rows,
+                  crossAxisSize: card.cols,
+                  spacing: gap,
+                  children: [
+                    for (final tile in card.tiles)
+                      FixedGridSizeGridItem(
+                        mainAxisIndex: tile.row,
+                        crossAxisIndex: tile.col,
+                        mainAxisCellCount: tile.rowSpan,
+                        crossAxisCellCount: tile.colSpan,
+                        child: buildTileWidget(tile),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
         ],
       ),
-    );
-  }
-
-  FixedGridSizeGridItem _buildGridTile(
-    BuildContext context,
-    TileView tile,
-  ) {
-    return FixedGridSizeGridItem(
-      mainAxisIndex: tile.row,
-      crossAxisIndex: tile.col,
-      mainAxisCellCount: tile.rowSpan,
-      crossAxisCellCount: tile.colSpan,
-      child: buildTileWidget(tile),
     );
   }
 }

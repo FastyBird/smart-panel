@@ -1,7 +1,7 @@
 import 'package:fastybird_smart_panel/core/utils/number.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/presentation/widgets/data_sources/data_source.dart';
+import 'package:fastybird_smart_panel/modules/dashboard/presentation/widgets/data_sources/value.dart';
 import 'package:fastybird_smart_panel/modules/weather/utils/openweather.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/plugins/data-sources-weather/types/weather_data_field.dart';
@@ -30,45 +30,22 @@ class WeatherForecastDayDataSourceWidget
           weatherService.getForecastByLocation(dataSource.locationId);
 
       if (forecast.isEmpty || dataSource.dayOffset >= forecast.length) {
-        return _renderLoader(context);
+        // The weather is read before the first page shows: it is not set up,
+        // or this day is past what the provider forecasts.
+        return const DataSourceValue.missing();
       }
 
       final ForecastDayView forecastDay = forecast[dataSource.dayOffset];
       final value = _getValue(forecastDay, context, units);
-      final icon = _getIcon(forecastDay);
+      final available = value != AppLocalizations.of(context)!.value_not_available;
 
-      final List<Widget> parts = [
-        Icon(
-          icon,
-          size: AppFontSize.small,
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: AppFontSize.small,
-          ),
-        ),
-      ];
-
-      final String? unit =
-          dataSource.unit ?? _getDefaultUnit(dataSource.field, units);
-
-      if (unit != null && value.isNotEmpty) {
-        parts.add(
-          Text(
-            unit,
-            style: TextStyle(
-              fontSize: AppFontSize.small,
-            ),
-          ),
-        );
-      }
-
-      return Row(
-        spacing: AppSpacings.pSm,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: parts,
+      return DataSourceValue(
+        icon: _getIcon(forecastDay),
+        hasOwnIcon: dataSource.icon != null,
+        value: value,
+        unit: available
+            ? dataSource.unit ?? _getDefaultUnit(dataSource.field, units)
+            : null,
       );
     });
   }
@@ -178,38 +155,5 @@ class WeatherForecastDayDataSourceWidget
       default:
         return null;
     }
-  }
-
-  Widget _renderLoader(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
-
-    return Row(
-      spacing: AppSpacings.pSm,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      mainAxisAlignment: MainAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: AppFontSize.extraSmall,
-          height: AppFontSize.extraSmall,
-          child: Theme(
-            data: ThemeData(
-              progressIndicatorTheme: ProgressIndicatorThemeData(
-                color: Theme.of(context).brightness == Brightness.light
-                    ? AppColorsLight.info
-                    : AppColorsDark.info,
-                linearTrackColor: AppColors.blank,
-              ),
-            ),
-            child: const CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
-        Text(
-          localizations.value_loading,
-          style: TextStyle(
-            fontSize: AppFontSize.small,
-          ),
-        ),
-      ],
-    );
   }
 }

@@ -162,22 +162,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String get day_sunday_short => 'Nd';
 
   @override
-  String get message_error_tiles_not_configured_title =>
-      'Brak skonfigurowanych kafelków!';
-
-  @override
-  String get message_error_tiles_not_configured_description =>
-      'Skonfiguruj co najmniej jeden kafelek na ekranie.';
-
-  @override
-  String get message_error_cards_not_configured_title =>
-      'Brak skonfigurowanych kart!';
-
-  @override
-  String get message_error_cards_not_configured_description =>
-      'Skonfiguruj co najmniej jedną kartę na ekranie.';
-
-  @override
   String get message_error_device_not_found_title =>
       'Nie znaleziono urządzenia!';
 
@@ -444,13 +428,6 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get device_details => 'Szczegóły urządzenia';
-
-  @override
-  String get message_error_page_not_found_title => 'Nie znaleziono strony!';
-
-  @override
-  String get message_error_page_not_found_description =>
-      'Żądana strona nie została znaleziona w aplikacji.';
 
   @override
   String get electrical_energy_consumption_title => 'Zużycie energii';
@@ -6050,4 +6027,66 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get master_no_rooms_message =>
       'Dodaj pokoje w aplikacji administratora, a pojawią się tutaj.';
+
+  @override
+  String get dashboard_empty_title => 'Na tej stronie nie ma jeszcze kafelków';
+
+  @override
+  String get dashboard_empty_message =>
+      'Dodaj je do tej strony w panelu administracyjnym.';
+
+  @override
+  String get dashboard_cards_empty_title =>
+      'Na tej stronie nie ma jeszcze kart';
+
+  @override
+  String get dashboard_cards_empty_message =>
+      'Dodaj je do tej strony w panelu administracyjnym.';
+
+  @override
+  String get dashboard_missing_title => 'Ta strona już nie istnieje';
+
+  @override
+  String get dashboard_missing_message =>
+      'Usunięto ją w panelu administracyjnym. Przesuń na inną stronę.';
+
+  @override
+  String get tile_device_missing => 'Nie znaleziono urządzenia';
+
+  @override
+  String get tile_scene_missing => 'Nie znaleziono sceny';
+
+  @override
+  String get tile_unsupported => 'Nieznany kafelek';
+
+  @override
+  String get tile_check_admin => 'Sprawdź w panelu administracyjnym';
+
+  @override
+  String get tile_scene_run => 'Uruchom';
+
+  @override
+  String get tile_scene_running => 'Uruchamianie…';
+
+  @override
+  String get tile_scene_active => 'Aktywna';
+
+  @override
+  String get tile_scene_off => 'Wyłączona';
+
+  @override
+  String get tile_open_details => 'otworzyć szczegóły';
+
+  @override
+  String tile_weather_open(String condition, String temperature) {
+    return 'Pogoda, $condition, $temperature. Otwórz prognozę';
+  }
+
+  @override
+  String tile_weather_range(String high, String low) {
+    return 'Maks. $high · min. $low';
+  }
+
+  @override
+  String get tile_forecast_open => 'Prognoza. Otwórz prognozę';
 }

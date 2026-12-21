@@ -162,22 +162,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get day_sunday_short => 'Dom';
 
   @override
-  String get message_error_tiles_not_configured_title =>
-      '¡No hay mosaicos configurados!';
-
-  @override
-  String get message_error_tiles_not_configured_description =>
-      'Configure al menos un mosaico en la pantalla.';
-
-  @override
-  String get message_error_cards_not_configured_title =>
-      '¡No hay tarjetas configuradas!';
-
-  @override
-  String get message_error_cards_not_configured_description =>
-      'Configure al menos una tarjeta en la pantalla.';
-
-  @override
   String get message_error_device_not_found_title =>
       '¡Dispositivo no encontrado!';
 
@@ -422,13 +406,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get device_details => 'Detalles del dispositivo';
-
-  @override
-  String get message_error_page_not_found_title => '¡Página no encontrada!';
-
-  @override
-  String get message_error_page_not_found_description =>
-      'No se pudo encontrar la página solicitada en la aplicación.';
 
   @override
   String get electrical_energy_consumption_title => 'Consumo de energía';
@@ -5973,4 +5950,66 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get master_no_rooms_message =>
       'Añade habitaciones en la app de administración y aparecerán aquí.';
+
+  @override
+  String get dashboard_empty_title => 'Aún no hay mosaicos en esta página';
+
+  @override
+  String get dashboard_empty_message =>
+      'Añádelos a esta página en la aplicación de administración.';
+
+  @override
+  String get dashboard_cards_empty_title =>
+      'Aún no hay tarjetas en esta página';
+
+  @override
+  String get dashboard_cards_empty_message =>
+      'Añádelas a esta página en la aplicación de administración.';
+
+  @override
+  String get dashboard_missing_title => 'Esta página ya no existe';
+
+  @override
+  String get dashboard_missing_message =>
+      'Se eliminó en la aplicación de administración. Desliza a otra página.';
+
+  @override
+  String get tile_device_missing => 'Dispositivo no encontrado';
+
+  @override
+  String get tile_scene_missing => 'Escena no encontrada';
+
+  @override
+  String get tile_unsupported => 'Mosaico desconocido';
+
+  @override
+  String get tile_check_admin => 'Revísalo en la administración';
+
+  @override
+  String get tile_scene_run => 'Ejecutar';
+
+  @override
+  String get tile_scene_running => 'Ejecutando…';
+
+  @override
+  String get tile_scene_active => 'Activa';
+
+  @override
+  String get tile_scene_off => 'Desactivada';
+
+  @override
+  String get tile_open_details => 'abrir los detalles';
+
+  @override
+  String tile_weather_open(String condition, String temperature) {
+    return 'Tiempo, $condition, $temperature. Abrir el pronóstico';
+  }
+
+  @override
+  String tile_weather_range(String high, String low) {
+    return 'Máx. $high · mín. $low';
+  }
+
+  @override
+  String get tile_forecast_open => 'Pronóstico. Abrir el pronóstico';
 }
