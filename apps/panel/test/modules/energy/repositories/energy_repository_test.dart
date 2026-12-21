@@ -128,6 +128,27 @@ void main() {
 				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 10.5);
 			});
 
+			test('overlapping checks share one request', () async {
+				final first = Completer<EnergySummary?>();
+				var calls = 0;
+				when(() => mockService.fetchSummary('home', EnergyRange.today)).thenAnswer((_) {
+					calls++;
+					return calls == 1
+						? first.future
+						: Future.value(const EnergySummary(consumption: 12, range: 'today'));
+				});
+
+				final older = repository.checkSupport('home');
+				final newer = repository.checkSupport('home');
+				first.complete(const EnergySummary(consumption: 10, range: 'today'));
+
+				expect(await older, isTrue);
+				expect(await newer, isTrue);
+				expect(calls, 1);
+				expect(repository.isSupported, isTrue);
+				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 10);
+			});
+
 			test('returns false when backend returns null summary', () async {
 				when(() => mockService.fetchSummary('home', EnergyRange.today))
 					.thenAnswer((_) async => null);

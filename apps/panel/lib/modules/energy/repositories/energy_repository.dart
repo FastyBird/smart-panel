@@ -25,6 +25,7 @@ class EnergyRepository extends ChangeNotifier {
 	EnergyDataState _state = EnergyDataState.initial;
 	bool _isSupported = false;
 	bool _supportChecked = false;
+	Future<bool>? _supportProbe;
 
 	EnergySummary? _summary;
 	EnergyTimeseries? _timeseries;
@@ -71,10 +72,15 @@ class EnergyRepository extends ChangeNotifier {
 	///
 	/// Returns true if the backend returns a valid response (even with zeros).
 	/// Returns false on 404, 501, or clear "not available" errors.
-	/// Caches the result to avoid repeated probing.
+	/// Caches the result to avoid repeated probing. Calls made while a probe is
+	/// running share it, so a late answer can not undo a newer one.
 	Future<bool> checkSupport(String spaceId, {EnergyRange range = EnergyRange.today}) async {
 		if (_supportChecked) return _isSupported;
 
+		return _supportProbe ??= _probeSupport(spaceId, range).whenComplete(() => _supportProbe = null);
+	}
+
+	Future<bool> _probeSupport(String spaceId, EnergyRange range) async {
 		try {
 			final summary = await _service.fetchSummary(spaceId, range);
 			_isSupported = summary != null;
