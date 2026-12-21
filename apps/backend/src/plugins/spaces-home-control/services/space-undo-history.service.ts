@@ -389,7 +389,11 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 				device,
 				channel: setpointChannel,
 				property: setpointProperty,
-				value: alignSetpoint(setpointToRestore, setpointProperty, getSetpointRange(setpointProperty)),
+				value: alignSetpoint(
+					climate.primaryThermostatSetpoints?.[setpointProperty.id] ?? setpointToRestore,
+					setpointProperty,
+					getSetpointRange(setpointProperty),
+				),
 			};
 
 			const { success } = await this.propertyCommandDispatchService.dispatchBatch([command]);

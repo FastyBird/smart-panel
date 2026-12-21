@@ -19,8 +19,6 @@ export interface SetpointReading {
 /** Hides binary rounding noise (30.1 - 30 is not exactly 0.1) without touching a device's own fine steps. */
 const EPSILON = 1e-9;
 
-const withoutNoise = (value: number): number => Number(value.toPrecision(12));
-
 interface SetpointGrid {
 	readonly step: number;
 	readonly base: number;
@@ -34,11 +32,11 @@ const setpointGrid = (property: SetpointConstraints | null | undefined): Setpoin
 	const integer = !!property?.dataType && property.dataType !== DataTypeType.FLOAT;
 
 	if (property?.step > 0) {
-		return {
-			step: integer && matchesStep(1, property.step, 0) ? 1 : property.step,
-			base: typeof property.format?.[0] === 'number' ? property.format[0] : 0,
-			takesRangeEnds: false,
-		};
+		const base = typeof property.format?.[0] === 'number' ? property.format[0] : 0;
+
+		return integer && matchesStep(1, property.step, 0)
+			? { step: 1, base: Math.ceil(base), takesRangeEnds: false }
+			: { step: property.step, base, takesRangeEnds: false };
 	}
 
 	return { step: integer ? 1 : SETPOINT_PRECISION, base: 0, takesRangeEnds: !integer };
@@ -68,6 +66,14 @@ export const getSetpointRange = (
 
 export const clampSetpoint = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
 
+/** The value at a grid position, written without rounding noise unless that would take it off the grid. */
+const atPosition = ({ step, base }: SetpointGrid, index: number): number => {
+	const exact = base + index * step;
+	const short = Number(exact.toPrecision(12));
+
+	return matchesStep(short, step, base) ? short : exact;
+};
+
 /**
  * The closest target the device takes, inside its limits.
  *
@@ -80,7 +86,8 @@ export const alignSetpoint = (
 	range: { min: number; max: number },
 	from?: number | null,
 ): number => {
-	const { step, base, takesRangeEnds } = setpointGrid(property);
+	const grid = setpointGrid(property);
+	const { step, base } = grid;
 	const lowest = Math.ceil((range.min - base) / step - EPSILON);
 	const highest = Math.floor((range.max - base) / step + EPSILON);
 	const direction = from === null || from === undefined ? 0 : Math.sign(value - from);
@@ -93,15 +100,15 @@ export const alignSetpoint = (
 		index += direction;
 	}
 
-	if (takesRangeEnds && (index < lowest || index > highest)) {
-		return clampSetpoint(withoutNoise(base + index * step), range.min, range.max);
-	}
-
 	if (lowest > highest) {
 		return clampSetpoint(value, range.min, range.max);
 	}
 
-	return withoutNoise(base + Math.max(lowest, Math.min(highest, index)) * step);
+	if (!grid.takesRangeEnds) {
+		index = Math.max(lowest, Math.min(highest, index));
+	}
+
+	return clampSetpoint(atPosition(grid, index), range.min, range.max);
 };
 
 /** How far apart two devices can be after one request, only because each of them was rounded to its own steps. */
@@ -138,14 +145,18 @@ export const getAgreedSetpoint = (readings: readonly SetpointReading[]): number 
 	return agreed ? getFinest(readings).value : null;
 };
 
-/** Whether any device is further from the room's target than rounding explains. */
+/** Whether the devices differ from each other, or any of them from the room's target, more than rounding explains. */
 export const isSetpointMixed = (target: number | null, readings: readonly SetpointReading[]): boolean => {
 	if (readings.length === 0) {
 		return false;
 	}
 
+	if (getAgreedSetpoint(readings) === null) {
+		return true;
+	}
+
 	if (target === null) {
-		return getAgreedSetpoint(readings) === null;
+		return false;
 	}
 
 	const finest = getFinest(readings);

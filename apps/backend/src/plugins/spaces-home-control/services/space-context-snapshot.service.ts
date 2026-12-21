@@ -56,6 +56,8 @@ export interface LightingContextSnapshot {
  */
 export interface ClimateStateSnapshot extends ClimateState {
 	primaryThermostatId: string | null;
+	/** The thermostat's own targets by property: the room's target can come from another device. */
+	primaryThermostatSetpoints?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -139,8 +141,17 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 
 		// Get primary thermostat ID from climate state service
 		const primaryDevices = await this.climateStateService.getPrimaryClimateDevicesInSpace(spaceId);
-		const primaryThermostatId =
-			primaryDevices.find((d) => d.heaterSetpointProperty || d.coolerSetpointProperty)?.device.id ?? null;
+		const primaryThermostat = primaryDevices.find((d) => d.heaterSetpointProperty || d.coolerSetpointProperty);
+		const primaryThermostatId = primaryThermostat?.device.id ?? null;
+		const primaryThermostatSetpoints: Record<string, number> = {};
+
+		for (const property of [primaryThermostat?.heaterSetpointProperty, primaryThermostat?.coolerSetpointProperty]) {
+			const value = property?.value?.value;
+
+			if (typeof value === 'number') {
+				primaryThermostatSetpoints[property.id] = value;
+			}
+		}
 
 		// Default climate state when null (space exists but no climate devices)
 		const defaultClimateState: ClimateState = {
@@ -165,6 +176,7 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 		const climate: ClimateStateSnapshot = {
 			...(climateState ?? defaultClimateState),
 			primaryThermostatId,
+			primaryThermostatSetpoints,
 		};
 
 		// Capture covers state

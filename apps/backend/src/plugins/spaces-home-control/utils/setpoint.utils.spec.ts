@@ -31,6 +31,8 @@ describe('setpoint utils', () => {
 		['an integer property without a step', 22.4, setpoint(null, [16, 30], DataTypeType.UCHAR), 22],
 		['a whole number at a fractional end', 10, setpoint(null, [16.2, 30], DataTypeType.UCHAR), 17],
 		['an integer property with a half step', 22.4, setpoint(0.5, [16, 30], DataTypeType.UCHAR), 22],
+		['an integer property that starts at a half', 22, setpoint(0.5, [16.5, 30], DataTypeType.UCHAR), 22],
+		['the exact end of a 32-bit range', 10, setpoint(0.5, [Math.fround(16.2), 30]), Math.fround(16.2)],
 		['no property', 21.3, null, 21.5],
 	])('rounds to %s', (_label, value, property, expected) => {
 		expect(alignSetpoint(value, property, getSetpointRange(property))).toBe(expected);
@@ -42,6 +44,9 @@ describe('setpoint utils', () => {
 		setpoint(0.5, [16.2, 30]),
 		setpoint(0.3, [15.1, 29.9]),
 		setpoint(0.2, null),
+		setpoint(0.5, [Math.fround(16.2), Math.fround(29.7)]),
+		setpoint(0.1, [Math.fround(16.2), Math.fround(29.7)]),
+		setpoint(0.5, [16.5, 30], DataTypeType.UCHAR),
 		setpoint(null),
 		setpoint(null, [16.2, 29.8]),
 		setpoint(null, [16, 30], DataTypeType.UCHAR),
@@ -101,6 +106,8 @@ describe('setpoint utils', () => {
 		expect(isSetpointMixed(null, [at(21), at(22)])).toBe(true);
 		expect(isSetpointMixed(21, [at(21), at(22)])).toBe(true);
 		expect(isSetpointMixed(21, [at(21, null), at(22)])).toBe(true);
+		// Both are close to the room's target, but not to each other
+		expect(isSetpointMixed(22, [at(22, 0.5), at(21, 2), at(23, 2)])).toBe(true);
 		expect(isSetpointMixed(21, [])).toBe(false);
 		expect(isSetpointMixed(null, [at(21)])).toBe(false);
 	});

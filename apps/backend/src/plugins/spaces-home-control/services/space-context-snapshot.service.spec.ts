@@ -12,7 +12,7 @@ import { RoomSpaceEntity } from '../entities/room-space.entity';
 import { SpaceLightingRoleEntity } from '../entities/space-lighting-role.entity';
 import { ClimateMode, LightingRole } from '../spaces-home-control.constants';
 
-import { ClimateState, SpaceClimateStateService } from './space-climate-state.service';
+import { ClimateState, PrimaryClimateDevice, SpaceClimateStateService } from './space-climate-state.service';
 import { SpaceContextSnapshotService } from './space-context-snapshot.service';
 import { SpaceCoversRoleService } from './space-covers-role.service';
 import { SpaceIntentService } from './space-intent.service';
@@ -373,6 +373,26 @@ describe('SpaceContextSnapshotService', () => {
 			expect(result.climate.minSetpoint).toBe(5); // DEFAULT_MIN_SETPOINT
 			expect(result.climate.maxSetpoint).toBe(35); // DEFAULT_MAX_SETPOINT
 			expect(result.climate.primaryThermostatId).toBeNull();
+		});
+
+		it("keeps the primary thermostat's own targets, not only the room's", async () => {
+			const spaceId = uuid();
+			spacesService.findOne.mockResolvedValue(createSpace(spaceId, 'Bedroom'));
+			spacesService.findDevicesBySpace.mockResolvedValue([]);
+			climateStateService.getPrimaryClimateDevicesInSpace.mockResolvedValue([
+				{
+					device: { id: 'thermostat' },
+					heaterSetpointProperty: { id: 'heating', value: new PropertyValueState(22) },
+					coolerSetpointProperty: { id: 'cooling', value: new PropertyValueState(null) },
+				} as PrimaryClimateDevice,
+			]);
+
+			const result = await service.captureSnapshot(spaceId);
+
+			expect(result.climate).toMatchObject({
+				primaryThermostatId: 'thermostat',
+				primaryThermostatSetpoints: { heating: 22 },
+			});
 		});
 
 		it('should calculate average brightness correctly for multiple lights', async () => {
