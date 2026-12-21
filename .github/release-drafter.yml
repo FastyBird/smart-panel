@@ -43,7 +43,7 @@ autolabeler:
     branch:
       - '/chore\//'
 
-change-template: '- $TITLE @$AUTHOR [#$NUMBER]'
+change-template: '- $CHANGE_TITLE $CHANGE_AUTHORS [$CHANGE_REFERENCE]'
 
 template: |
   ## What's Changed
