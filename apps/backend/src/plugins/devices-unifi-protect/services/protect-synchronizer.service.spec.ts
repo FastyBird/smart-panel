@@ -1350,22 +1350,21 @@ describe('ProtectSynchronizerService', () => {
 			properties.update.mockReturnValue(new Promise(() => undefined));
 
 			service.enqueueFrame(IDENTITY, lineWith('"isOpened":true'));
-			await jest.advanceTimersByTimeAsync(29_999);
 			service.enqueueFrame(IDENTITY, lineWith('"isOpened":false'));
+			await jest.advanceTimersByTimeAsync(29_999);
 
 			expect(stallWarnings()).toEqual([]);
 
+			// No new work arrives: the step's own timer reports it.
 			await jest.advanceTimersByTimeAsync(1);
-			service.enqueueFrame(IDENTITY, lineWith('"isOpened":true'));
-			service.enqueueFrame(IDENTITY, lineWith('"isOpened":false'));
+			await jest.advanceTimersByTimeAsync(120_000);
 
-			// The waiting count is taken before the new step joins the queue.
 			expect(stallWarnings()).toEqual([
 				'[ProtectSynchronizerService] UniFi Protect synchronization step (frame) has run for 30s; 1 step(s) waiting',
 			]);
 		});
 
-		it('still warns once the stalled queue is full and refuses frames', async () => {
+		it('warns once the stalled queue is full and refuses frames', async () => {
 			await prime();
 			properties.update.mockReturnValue(new Promise(() => undefined));
 
@@ -1376,7 +1375,37 @@ describe('ProtectSynchronizerService', () => {
 			await jest.advanceTimersByTimeAsync(30_000);
 
 			expect(service.enqueueFrame(IDENTITY, lineWith('"isOpened":false'))).toBe(false);
-			expect(stallWarnings()).toHaveLength(1);
+			expect(stallWarnings()).toEqual([
+				`[ProtectSynchronizerService] UniFi Protect synchronization step (frame) has run for 30s; ${PROTECT_MAX_PENDING_FRAMES - 1} step(s) waiting`,
+			]);
+		});
+
+		it('counts only steps of the next session behind a step that outlived a reset', async () => {
+			await prime();
+			properties.update.mockReturnValue(new Promise(() => undefined));
+
+			service.enqueueFrame(IDENTITY, lineWith('"isOpened":true'));
+			service.enqueueFrame(IDENTITY, lineWith('"isOpened":false'));
+			await jest.advanceTimersByTimeAsync(10_000);
+
+			service.reset();
+			// The stalled step still blocks the queue; the two queued behind it now belong to the next session.
+			void service.applySnapshot(IDENTITY, snapshot([]));
+			service.enqueueFrame(IDENTITY, lineWith('"isOpened":true'));
+			await jest.advanceTimersByTimeAsync(20_000);
+
+			expect(stallWarnings()).toEqual([
+				'[ProtectSynchronizerService] UniFi Protect synchronization step (frame) has run for 30s; 2 step(s) waiting',
+			]);
+		});
+
+		it('clears its timer when the step finishes', async () => {
+			await prime();
+
+			service.enqueueFrame(IDENTITY, lineWith('"isOpened":true'));
+			await service.idle();
+
+			expect(jest.getTimerCount()).toBe(0);
 		});
 
 		it('stays silent for steps that finish in time', async () => {
@@ -1515,6 +1544,36 @@ describe('ProtectSynchronizerService', () => {
 			expect(service.getDeviceSequence('light', LIGHT_ID)).not.toBe(since);
 			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe(false);
 			expect(service.getCachedDevice('light', LIGHT_ID)).toBeNull();
+		});
+
+		it('discards a readback that a newer readback of the device superseded while it waited', async () => {
+			await primeLight();
+
+			const before = service.getCachedDevice('light', LIGHT_ID);
+			let superseded = false;
+			const older = service.applyDeviceReadback(
+				IDENTITY,
+				withLevel(2),
+				service.getDeviceSequence('light', LIGHT_ID),
+				() => superseded,
+			);
+
+			superseded = true;
+			properties.update.mockClear();
+
+			await expect(older).resolves.toBe(false);
+			expect(service.getCachedDevice('light', LIGHT_ID)).toBe(before);
+			expect(properties.update).not.toHaveBeenCalled();
+		});
+
+		it('queues no readback behind a full queue', async () => {
+			await primeLight();
+			(service as any).pending = PROTECT_MAX_PENDING_FRAMES;
+
+			await expect(
+				service.applyDeviceReadback(IDENTITY, withLevel(2), service.getDeviceSequence('light', LIGHT_ID)),
+			).resolves.toBe(false);
+			expect((service as any).pending).toBe(PROTECT_MAX_PENDING_FRAMES);
 		});
 
 		it('discards a readback requested before the device was removed and added again', async () => {

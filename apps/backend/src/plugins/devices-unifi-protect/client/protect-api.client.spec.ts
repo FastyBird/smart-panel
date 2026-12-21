@@ -221,6 +221,26 @@ describe('ProtectApiClient', () => {
 				expect(transport.requests).toHaveLength(1);
 			});
 
+			it('asks before each attempt and withdraws a retry that may no longer go out', async () => {
+				const canSend = jest.fn().mockReturnValueOnce(true).mockReturnValue(false);
+
+				transport.queue(429, '{}', { 'retry-after': '0' });
+				transport.queue(200, '{}');
+
+				await expect(
+					client.patchDevice('lights', LIGHT, { isLightForceEnabled: true }, { canSend }),
+				).rejects.toMatchObject({ category: ProtectErrorCategory.CANCELLED, operation: 'lights/{id}' });
+				expect(transport.requests).toHaveLength(1);
+				expect(canSend).toHaveBeenCalledTimes(2);
+			});
+
+			it('sends nothing when the first attempt may not go out', async () => {
+				await expect(
+					client.patchDevice('lights', LIGHT, { isLightForceEnabled: true }, { canSend: () => false }),
+				).rejects.toMatchObject({ category: ProtectErrorCategory.CANCELLED });
+				expect(transport.requests).toHaveLength(0);
+			});
+
 			it('retries a PATCH 429 but not a 408, 500 or 503', async () => {
 				transport.queue(429, '{}', rateHeaders.rate_limited);
 				transport.queue(200, '{}');

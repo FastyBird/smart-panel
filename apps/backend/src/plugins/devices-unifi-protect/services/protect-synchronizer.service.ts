@@ -162,8 +162,8 @@ export class ProtectSynchronizerService {
 	private generation = 0;
 	/** Generation of the task now running (tasks are serial); a mismatch with `generation` means a reset happened. */
 	private taskGeneration = 0;
-	/** The step now running (steps are serial), for the stall warning. */
-	private running: { step: ProtectSyncStep; since: number; reported: boolean } | null = null;
+	/** The step now running (steps are serial) and the generation it was queued in, for the stall warning. */
+	private running: { step: ProtectSyncStep; since: number; generation: number } | null = null;
 
 	private syncable: { mappings: ProtectResolvedMappings; names: ReadonlySet<string> } | null = null;
 	private withStatus: { mappings: ProtectResolvedMappings; names: ReadonlySet<string> } | null = null;
@@ -196,9 +196,6 @@ export class ProtectSynchronizerService {
 
 	/** Enqueued on the serial queue; never throws. Returns false when the queue was full (caller re-primes). */
 	enqueueFrame(identity: ProtectConsoleIdentity, frame: ProtectFrame): boolean {
-		// Before the full-queue refusal: a stalled queue fills up and must still be reported.
-		this.reportStall();
-
 		if (this.pending >= PROTECT_MAX_PENDING_FRAMES) {
 			return false;
 		}
@@ -240,17 +237,23 @@ export class ProtectSynchronizerService {
 	/**
 	 * Serial; applies a by-id GET as an authoritative object for one device, exactly like an `add` frame (retries the
 	 * object contradicts are dropped, event ownership and stale detections of that device are reset). Resolves false,
-	 * writing nothing, when the device's sequence is no longer `sinceSequence` (a newer frame, snapshot or removal) or a
-	 * reset intervened. A device that is not adopted only gets its cache refreshed.
+	 * writing nothing, when the device's sequence is no longer `sinceSequence` (a newer frame, snapshot or removal),
+	 * `superseded` says a newer readback of the device was started, the queue is full or a reset intervened. A device
+	 * that is not adopted only gets its cache refreshed.
 	 */
 	applyDeviceReadback(
 		identity: ProtectConsoleIdentity,
 		entry: ProtectInventoryEntry,
 		sinceSequence: number,
+		superseded: () => boolean = () => false,
 	): Promise<boolean> {
 		let applied = false;
 
-		if (!(PROTECT_MODEL_KEYS as readonly string[]).includes(entry.modelKey)) {
+		// A full queue is a stalled one: a readback queued behind it would only apply once nobody awaits it anymore.
+		if (
+			!(PROTECT_MODEL_KEYS as readonly string[]).includes(entry.modelKey) ||
+			this.pending >= PROTECT_MAX_PENDING_FRAMES
+		) {
 			return Promise.resolve(false);
 		}
 
@@ -259,7 +262,7 @@ export class ProtectSynchronizerService {
 		this.snapshotSequence++;
 
 		return this.run('readback', async () => {
-			if (this.getDeviceSequence(entry.modelKey, entry.id) !== sinceSequence) {
+			if (superseded() || this.getDeviceSequence(entry.modelKey, entry.id) !== sinceSequence) {
 				return;
 			}
 
@@ -432,18 +435,20 @@ export class ProtectSynchronizerService {
 
 	/**
 	 * Every step waits for the one before it, so one that never finishes stops all of them (and every command
-	 * confirmation) without an error. Checked as each step is queued, which happens with every realtime frame.
+	 * confirmation) without an error. Each step arms its own timer, so the warning comes even when no new work arrives.
 	 */
 	private reportStall(): void {
 		const running = this.running;
 
-		if (running === null || running.reported || Date.now() - running.since < PROTECT_SYNC_STEP_SLOW_MS) {
+		if (running === null) {
 			return;
 		}
 
-		running.reported = true;
+		// `pending` counts only the current session's steps; a step from before `reset()` is not one of them.
+		const waiting = running.generation === this.generation ? Math.max(0, this.pending - 1) : this.pending;
+
 		this.logger.warn(
-			`UniFi Protect synchronization step (${running.step}) has run for ${Math.round((Date.now() - running.since) / 1000)}s; ${Math.max(0, this.pending - 1)} step(s) waiting`,
+			`UniFi Protect synchronization step (${running.step}) has run for ${Math.round((Date.now() - running.since) / 1000)}s; ${waiting} step(s) waiting`,
 		);
 	}
 
@@ -454,19 +459,26 @@ export class ProtectSynchronizerService {
 	private run(step: ProtectSyncStep, task: () => Promise<void>): Promise<void> {
 		const generation = this.generation;
 
-		this.reportStall();
 		this.pending++;
 
 		const next = this.chain.then(async () => {
+			let stall: ReturnType<typeof setTimeout> | null = null;
+
 			try {
 				if (generation === this.generation) {
 					this.taskGeneration = generation;
-					this.running = { step, since: Date.now(), reported: false };
+					this.running = { step, since: Date.now(), generation };
+					stall = setTimeout(() => this.reportStall(), PROTECT_SYNC_STEP_SLOW_MS);
+					stall.unref?.();
 					await task();
 				}
 			} catch {
 				this.logger.warn('UniFi Protect synchronization step failed');
 			} finally {
+				if (stall !== null) {
+					clearTimeout(stall);
+				}
+
 				this.running = null;
 				if (generation === this.generation) {
 					this.pending = Math.max(0, this.pending - 1);

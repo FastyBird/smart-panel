@@ -8,9 +8,9 @@ import { FAKE_PROTECT_API_KEY } from '../../../../test/support/fake-protect-serv
 import { DataTypeType, PermissionType } from '../../../modules/devices/devices.constants';
 import { ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { IDevicePropertyData } from '../../../modules/devices/platforms/device.platform';
-import { ProtectApiClient } from '../client/protect-api.client';
+import { ProtectApiClient, ProtectCallOptions } from '../client/protect-api.client';
 import { ProtectCamera, ProtectLight } from '../client/protect-api.types';
-import { DEVICES_UNIFI_PROTECT_TYPE } from '../devices-unifi-protect.constants';
+import { DEVICES_UNIFI_PROTECT_TYPE, PROTECT_COMMAND_TIMEOUT_MS } from '../devices-unifi-protect.constants';
 import {
 	ProtectChannelEntity,
 	ProtectChannelPropertyEntity,
@@ -297,7 +297,7 @@ describe('UnifiProtectDevicePlatform', () => {
 			'lights',
 			LIGHT_ID,
 			{ isLightForceEnabled: true, lightDeviceSettings: { ledLevel: 3 } },
-			{ deadlineMs: 5000 },
+			{ deadlineMs: 5000, canSend: expect.any(Function) },
 		);
 
 		emit('light', LIGHT_ID, lightOn50());
@@ -328,6 +328,7 @@ describe('UnifiProtectDevicePlatform', () => {
 			IDENTITY,
 			{ modelKey: 'light', id: LIGHT_ID, raw: lightOn50() },
 			7,
+			expect.any(Function),
 		);
 		await expect(result).resolves.toBe(true);
 	});
@@ -534,7 +535,15 @@ describe('UnifiProtectDevicePlatform', () => {
 
 		expect(outcomes.map((entry) => entry.outcome)).toEqual(['rejected', 'skipped']);
 		expect(client.patchDevice).toHaveBeenCalledTimes(1);
-		expect(client.patchDevice).toHaveBeenCalledWith('cameras', CAMERA_ID, { micVolume: 40 }, { deadlineMs: 5000 });
+		expect(client.patchDevice).toHaveBeenCalledWith(
+			'cameras',
+			CAMERA_ID,
+			{ micVolume: 40 },
+			{
+				deadlineMs: 5000,
+				canSend: expect.any(Function),
+			},
+		);
 	});
 
 	it('runs commands for one device one after another', async () => {
@@ -630,6 +639,37 @@ describe('UnifiProtectDevicePlatform', () => {
 		expect(client.patchDevice).toHaveBeenCalledTimes(2);
 	});
 
+	it('skips a readback that outlived its budget once a newer readback of the device started', async () => {
+		const superseded: Array<() => boolean> = [];
+
+		// A stalled synchronization queue: no readback is ever applied.
+		synchronizer.applyDeviceReadback.mockImplementation((_identity, _entry, _since, isSuperseded) => {
+			superseded.push(isSuperseded as () => boolean);
+
+			return new Promise(() => undefined);
+		});
+
+		const first = platform.executeBatch([brightnessUpdate(50)]);
+
+		await jest.advanceTimersByTimeAsync(PROTECT_COMMAND_TIMEOUT_MS);
+		await expect(first).resolves.toEqual([expect.objectContaining({ outcome: 'not_confirmed' })]);
+		expect(superseded).toHaveLength(1);
+		expect(superseded[0]()).toBe(false);
+
+		// Still not 50 in the cache: the first readback never applied.
+		const second = platform.executeBatch([brightnessUpdate(50)]);
+
+		await jest.advanceTimersByTimeAsync(3000);
+		expect(superseded).toHaveLength(2);
+		// The first command's readback read the console earlier; the second one's wins.
+		expect(superseded[0]()).toBe(true);
+		expect(superseded[1]()).toBe(false);
+
+		await jest.advanceTimersByTimeAsync(PROTECT_COMMAND_TIMEOUT_MS);
+		await second;
+		expect(superseded[0]()).toBe(true);
+	});
+
 	it('ends a command whose readback is never applied once its 24 s budget is spent', async () => {
 		// A synchronization queue that never reaches the readback.
 		synchronizer.applyDeviceReadback.mockReturnValue(new Promise(() => undefined));
@@ -686,6 +726,29 @@ describe('UnifiProtectDevicePlatform', () => {
 			await expect(result).resolves.toBe(true);
 		});
 
+		it('lets the client withdraw a paced or retried PATCH once the core withdrew admission', async () => {
+			// A PATCH still waiting in the client (pacer or 429 retry sleep) when admission and the budget change.
+			client.patchDevice.mockReturnValue(new Promise(() => undefined));
+
+			let admitted = true;
+			const prepared = await platform.prepareCompositeBatch([brightnessUpdate(50)]);
+			const result = prepared?.dispatch(() => admitted);
+
+			await flush();
+
+			const [, , , options] = client.patchDevice.mock.calls[0] as [unknown, unknown, unknown, ProtectCallOptions];
+
+			expect(options.canSend?.()).toBe(true);
+
+			admitted = false;
+			expect(options.canSend?.()).toBe(false);
+
+			admitted = true;
+			await jest.advanceTimersByTimeAsync(PROTECT_COMMAND_TIMEOUT_MS);
+			expect(options.canSend?.()).toBe(false);
+			await expect(result).resolves.toBe(false);
+		});
+
 		it('stops being current and sends nothing once the session it was prepared in ended', async () => {
 			const prepared = await platform.prepareCompositeBatch([brightnessUpdate(50)]);
 
@@ -724,7 +787,8 @@ describe('UnifiProtectDevicePlatform', () => {
 		client.getLight.mockReturnValue(new Promise(() => undefined));
 
 		const first = platform.executeBatch([brightnessUpdate(50)]);
-		const second = platform.executeBatch([brightnessUpdate(100)]);
+		// Still not 50 in the cache: the first readback never applied.
+		const second = platform.executeBatch([brightnessUpdate(50)]);
 
 		await jest.advanceTimersByTimeAsync(3000);
 		sessionListener?.(null, 'lost');
