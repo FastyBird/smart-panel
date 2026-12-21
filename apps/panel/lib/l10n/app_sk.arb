@@ -1749,6 +1749,7 @@
   "tile_scene_off": "Vypnutá",
   "tile_open_details": "otvoriť detail",
   "tile_weather_open": "Počasie, {condition}, {temperature}. Otvoriť predpoveď",
+  "tile_weather_no_data": "Bez údajov o počasí",
   "tile_weather_range": "Max. {high} · min. {low}",
   "tile_forecast_open": "Predpoveď. Otvoriť predpoveď"
 }

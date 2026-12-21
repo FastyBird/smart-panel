@@ -6083,6 +6083,9 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String get tile_weather_no_data => 'Brak danych pogodowych';
+
+  @override
   String tile_weather_range(String high, String low) {
     return 'Maks. $high · min. $low';
   }

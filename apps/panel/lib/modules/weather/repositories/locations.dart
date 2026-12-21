@@ -7,6 +7,7 @@ typedef PrimaryLocationIdProvider = String? Function();
 class LocationsRepository extends Repository<List<WeatherLocationModel>> {
   String? _selectedLocationId;
   PrimaryLocationIdProvider? _primaryLocationIdProvider;
+  bool _isLoaded = false;
 
   LocationsRepository({required super.apiClient}) {
     data = [];
@@ -22,6 +23,9 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
 
   /// Get all locations
   List<WeatherLocationModel> get locations => data ?? [];
+
+  /// Whether the backend has sent its list, which may be empty
+  bool get isLoaded => _isLoaded;
 
   /// Get selected location ID
   String? get selectedLocationId => _selectedLocationId;
@@ -71,8 +75,10 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
       final newData = jsonList
           .map((json) => WeatherLocationModel.fromJson(json))
           .toList();
+      final isFirst = !_isLoaded;
+      _isLoaded = true;
 
-      if (!listEquals(data, newData)) {
+      if (isFirst || !listEquals(data, newData)) {
         if (kDebugMode) {
           debugPrint(
             '[WEATHER MODULE][LOCATIONS] Locations updated: ${newData.length} locations',

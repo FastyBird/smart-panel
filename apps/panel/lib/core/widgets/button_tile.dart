@@ -234,6 +234,8 @@ class ButtonTileWidget extends StatelessWidget {
 
   static double _s(double value) => AppSpacings.scale(value);
 
+  bool get _canToggle => onIconTap != null && !isOffline && !isDisabled;
+
   UniversalTileColors _colors(ThemeData theme) {
     final neutrals = theme.neutrals;
 
@@ -264,7 +266,7 @@ class ButtonTileWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = _colors(theme);
-    final canToggle = onIconTap != null && !isOffline && !isDisabled;
+    final canToggle = _canToggle;
     final tap = isDisabled ? null : onTap;
     final resting = !isDisabled && (isOffline || (!isOn && !isSelected));
 
@@ -325,12 +327,20 @@ class ButtonTileWidget extends StatelessWidget {
   static const double _rowGap = 8;
   static const double _bigGap = 6;
 
+  /// From the icon to the text: as far as the on/off zone reaches, so that a
+  /// tap on the title always opens the tile.
+  double _gap(TileGeometry geometry) {
+    final gap = geometry.kind == TileKind.big ? _bigGap : _rowGap;
+
+    return _canToggle
+        ? math.max(gap, minTapZone - geometry.padding - _iconSize(geometry))
+        : gap;
+  }
+
   /// The on/off zone, over the icon: from the tile's edge to the text.
   Widget _toggle(TileGeometry geometry) {
     final big = geometry.kind == TileKind.big;
-    final side =
-        geometry.padding + _iconSize(geometry) + (big ? _bigGap : _rowGap);
-    final zone = _s(math.max(minTapZone, side));
+    final zone = _s(geometry.padding + _iconSize(geometry) + _gap(geometry));
 
     return PositionedDirectional(
       start: 0,
@@ -456,7 +466,7 @@ class ButtonTileWidget extends StatelessWidget {
     UniversalTileColors colors,
     TileGeometry geometry,
   ) => Row(
-    spacing: _s(_rowGap),
+    spacing: _s(_gap(geometry)),
     children: [
       _glyph(theme, colors, geometry),
       Expanded(
@@ -489,7 +499,8 @@ class ButtonTileWidget extends StatelessWidget {
         .clamp(14, 34)
         .toDouble();
     // What stands above the values: icon, title and status with their gaps.
-    final head = _iconSize(geometry) + _bigGap + 16 + 1 + 12 + _bigGap;
+    final gap = _gap(geometry);
+    final head = _iconSize(geometry) + gap + 16 + 1 + 12 + _bigGap;
     final below =
         values.isNotEmpty &&
         geometry.height - 2 * geometry.padding - 2 >= head + valueSize * 1.2;
@@ -498,7 +509,7 @@ class ButtonTileWidget extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _glyph(theme, colors, geometry),
-        SizedBox(height: _s(_bigGap)),
+        SizedBox(height: _s(gap)),
         _title(theme, colors, size: _titleSize(geometry)),
         SizedBox(height: _s(1)),
         if (status != null || (values.isNotEmpty && !below))

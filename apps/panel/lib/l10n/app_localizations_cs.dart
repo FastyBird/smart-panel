@@ -5992,6 +5992,9 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get tile_weather_no_data => 'Bez údajů o počasí';
+
+  @override
   String tile_weather_range(String high, String low) {
     return 'Max. $high · min. $low';
   }

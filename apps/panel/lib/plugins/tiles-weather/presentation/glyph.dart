@@ -1,5 +1,8 @@
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/button_tile.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:weather_icons/weather_icons.dart';
 
 /// A weather icon in a box of its own size. The font's own line is almost
@@ -29,6 +32,36 @@ class WeatherGlyph extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A weather tile without weather: no location is set up in the admin app, or
+/// there is one and its weather has not come yet.
+class WeatherNotice extends StatelessWidget {
+  const WeatherNotice({
+    super.key,
+    required this.isConfigured,
+    required this.rowSpan,
+    required this.colSpan,
+  });
+
+  final bool isConfigured;
+  final int rowSpan;
+  final int colSpan;
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
+
+    return TileNotice(
+      icon: MdiIcons.weatherCloudyAlert,
+      title: isConfigured
+          ? localizations.tile_weather_no_data
+          : localizations.weather_tile_not_configured,
+      message: isConfigured ? null : localizations.tile_check_admin,
+      rowSpan: rowSpan,
+      colSpan: colSpan,
     );
   }
 }

@@ -591,6 +591,46 @@ void main() {
       );
     });
 
+    testWidgets('one light of several says its own state', (tester) async {
+      Future<void> show({required bool on, required List<bool> lights}) async {
+        home.devices.put(
+          SwitchDevice(
+            'Lamp',
+            category: DevicesModuleDeviceCategory.lighting,
+            on: on,
+            channels: [
+              for (final (index, light) in lights.indexed)
+                reading('light $index', Ch.light, Prop.valueOn, light),
+            ],
+          ),
+        );
+        await pumpTile(
+          tester,
+          deviceTile(
+            'Lamp',
+            cols: 2,
+            sources: [deviceValue('Lamp', 'light 0')],
+          ),
+        );
+      }
+
+      await show(on: true, lights: [false, true]);
+      expect(find.text('On'), findsOneWidget);
+      expect(find.text('Off'), findsOneWidget);
+
+      // The same word, but about that light.
+      await show(on: true, lights: [true, true]);
+      expect(find.text('On'), findsNWidgets(2));
+
+      // The only one, but the device's state is another one.
+      await show(on: false, lights: [true]);
+      expect(find.text('Off'), findsOneWidget);
+      expect(find.text('On'), findsOneWidget);
+
+      await show(on: true, lights: [true]);
+      expect(find.text('On'), findsOneWidget);
+    });
+
     testWidgets('offline: no old readings, no switch, a tap opens it', (
       tester,
     ) async {
@@ -815,17 +855,18 @@ void main() {
     testWidgets('has the date from two rows up, in the language', (
       tester,
     ) async {
-      final now = DateTime.now();
+      // Any day: the test may run over midnight.
+      final date = find.textContaining(RegExp(r'\d{1,2}\. (?!\d)'));
       await pumpTile(
         tester,
         tile(tilesTimeType, cols: 2, rows: 2),
         size: const Size(240, 160),
         language: 'cs',
       );
-      expect(find.textContaining('${now.day}.'), findsOneWidget);
+      expect(date, findsOneWidget);
 
       await pumpTile(tester, tile(tilesTimeType, cols: 2), language: 'cs');
-      expect(find.textContaining('${now.day}. '), findsNothing);
+      expect(date, findsNothing);
       await leave(tester);
     });
   });
@@ -870,9 +911,25 @@ void main() {
       home.weather
         ..current = null
         ..days = [];
-      for (final type in [tilesWeatherDayType, tilesWeatherForecastType]) {
+      for (final (type, configured) in [
+        (tilesWeatherDayType, true),
+        (tilesWeatherDayType, false),
+        (tilesWeatherForecastType, true),
+        (tilesWeatherForecastType, false),
+      ]) {
+        home.weather.configured = configured;
         await pumpTile(tester, tile(type, cols: 2));
-        expect(find.text('Not configured'), findsOneWidget);
+        // Only without a location is there something to do in the admin app.
+        final (texts, others) = (
+          ['Not configured', 'Check it in the admin app'],
+          ['No weather data'],
+        );
+        for (final text in configured ? others : texts) {
+          expect(find.text(text), findsOneWidget);
+        }
+        for (final text in configured ? texts : others) {
+          expect(find.text(text), findsNothing);
+        }
         final before = routes.pushed.length;
         await tester.tap(find.byType(ButtonTileWidget), warnIfMissed: false);
         expect(routes.pushed, hasLength(before));
@@ -894,6 +951,21 @@ void main() {
         );
         expect(days(), findsNWidgets(count), reason: '$cols columns');
       }
+    });
+
+    testWidgets('a day says its weather and its unit', (tester) async {
+      final semantics = tester.ensureSemantics();
+      home.weather.days = [weatherDay(0, day: 8.2, night: 1.1)];
+      await pumpTile(tester, tile(tilesWeatherForecastType, cols: 4));
+      String spoken() =>
+          tester.getSemantics(find.byType(ForecastTileWidget)).label;
+      expect(spoken(), matches(RegExp(r'day, Few clouds, 8 °C, 1 °C$')));
+
+      home.display.unit = TemperatureUnit.fahrenheit;
+      home.weather.changed();
+      await tester.pump();
+      expect(spoken(), endsWith('Few clouds, 47 °F, 34 °F'));
+      semantics.dispose();
     });
 
     testWidgets('fall back to the morning and the evening', (tester) async {

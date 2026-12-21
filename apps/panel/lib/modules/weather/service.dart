@@ -24,6 +24,8 @@ class WeatherService extends ChangeNotifier {
   List<ForecastDayView> _forecast = [];
   List<ForecastHourView> _hourlyForecast = [];
 
+  bool _isConfigured = true;
+
   Timer? _updateDebounce;
 
   WeatherService({
@@ -56,6 +58,10 @@ class WeatherService extends ChangeNotifier {
 
   /// Get hourly forecast for the primary/selected location
   List<ForecastHourView> get hourlyForecast => _hourlyForecast;
+
+  /// Whether there is a location to have weather for. True until the backend
+  /// has sent its list of locations.
+  bool get isConfigured => _isConfigured;
 
   /// Get current weather for a specific location
   /// Falls back to primary location weather if locationId is null or not found
@@ -210,6 +216,16 @@ class WeatherService extends ChangeNotifier {
 
     if (!listEquals(_hourlyForecast, newHourlyForecast)) {
       _hourlyForecast = newHourlyForecast;
+
+      triggerNotifyListeners = true;
+    }
+
+    final isConfigured =
+        !_locationsRepository.isLoaded ||
+        _locationsRepository.locations.isNotEmpty;
+
+    if (_isConfigured != isConfigured) {
+      _isConfigured = isConfigured;
 
       triggerNotifyListeners = true;
     }

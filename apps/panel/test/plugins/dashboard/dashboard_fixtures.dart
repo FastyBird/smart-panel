@@ -120,9 +120,12 @@ class FakeDevices extends ChangeNotifier implements DevicesService {
 class FakeWeather extends ChangeNotifier implements WeatherService {
   CurrentDayView? current;
   List<ForecastDayView> days = [];
+  bool configured = true;
 
   void changed() => notifyListeners();
 
+  @override
+  bool get isConfigured => configured;
   @override
   CurrentDayView? getCurrentDayByLocation(String? locationId) => current;
   @override

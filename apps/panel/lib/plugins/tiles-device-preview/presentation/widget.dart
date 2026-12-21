@@ -9,6 +9,7 @@ import 'package:fastybird_smart_panel/modules/dashboard/views/data_sources/view.
 import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
+import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/plugins/data-sources-device-channel/views/view.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/services/room_domain_classifier.dart';
@@ -92,16 +93,30 @@ class DevicePreviewTileWidget extends TileWidget<DevicePreviewTileView> {
     );
   }
 
-  /// The tile's own "On" or "Off" already says what this data source reads.
-  bool _repeatsState(DataSourceView source, DeviceView device) =>
-      device.isOn != null &&
-      source is DeviceChannelDataSourceView &&
-      source.device == device.id &&
-      device
-              .getChannel(source.channel)
-              ?.getProperty(source.property)
-              ?.category ==
-          DevicesModulePropertyCategory.valueOn;
+  /// The tile's own "On" or "Off" already says what this data source reads: it
+  /// is the device's only on-state, and it says the same. One light of several
+  /// says more than the device as a whole.
+  bool _repeatsState(DataSourceView source, DeviceView device) {
+    if (device.isOn == null ||
+        source is! DeviceChannelDataSourceView ||
+        source.device != device.id) {
+      return false;
+    }
+
+    final states = device.channels
+        .expand((channel) => channel.properties)
+        .where(
+          (property) =>
+              property.category == DevicesModulePropertyCategory.valueOn,
+        )
+        .toList();
+
+    if (states.length != 1 || states.single.id != source.property) return false;
+
+    final value = states.single.value;
+
+    return value is! BooleanValueType || value.value == device.isOn;
+  }
 
   Future<void> _toggle(
     BuildContext context,

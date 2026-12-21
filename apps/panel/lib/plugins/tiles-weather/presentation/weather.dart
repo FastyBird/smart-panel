@@ -11,7 +11,6 @@ import 'package:fastybird_smart_panel/modules/weather/views/current_day.dart';
 import 'package:fastybird_smart_panel/plugins/tiles-weather/presentation/glyph.dart';
 import 'package:fastybird_smart_panel/plugins/tiles-weather/views/weather.dart';
 import 'package:flutter/material.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:provider/provider.dart';
 
 /// The weather now on a dashboard (design canvas, "Dashboard tiles"): the
@@ -28,12 +27,8 @@ class WeatherTileWidget extends TileWidget<DayWeatherTileView> {
       final weather = weatherService.getCurrentDayByLocation(tile.locationId);
 
       if (weather == null) {
-        final localizations = AppLocalizations.of(context)!;
-
-        return TileNotice(
-          icon: MdiIcons.weatherCloudyAlert,
-          title: localizations.weather_tile_not_configured,
-          message: localizations.tile_check_admin,
+        return WeatherNotice(
+          isConfigured: weatherService.isConfigured,
           rowSpan: tile.rowSpan,
           colSpan: tile.colSpan,
         );

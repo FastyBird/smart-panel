@@ -7015,6 +7015,10 @@
       }
     }
   },
+  "tile_weather_no_data": "No weather data",
+  "@tile_weather_no_data": {
+    "description": "Weather tile: a location is configured, but no weather has come for it"
+  },
   "tile_weather_range": "High {high} · low {low}",
   "@tile_weather_range": {
     "description": "Weather tile: the highest and lowest temperature of the day",

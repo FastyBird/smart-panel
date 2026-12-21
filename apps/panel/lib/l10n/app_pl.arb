@@ -1749,6 +1749,7 @@
   "tile_scene_off": "Wyłączona",
   "tile_open_details": "otworzyć szczegóły",
   "tile_weather_open": "Pogoda, {condition}, {temperature}. Otwórz prognozę",
+  "tile_weather_no_data": "Brak danych pogodowych",
   "tile_weather_range": "Maks. {high} · min. {low}",
   "tile_forecast_open": "Prognoza. Otwórz prognozę"
 }

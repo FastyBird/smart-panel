@@ -14,7 +14,6 @@ import 'package:fastybird_smart_panel/plugins/tiles-weather/presentation/glyph.d
 import 'package:fastybird_smart_panel/plugins/tiles-weather/views/forecast.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:provider/provider.dart';
 
 /// The next days on a dashboard (design canvas, "Dashboard tiles"): one equal
@@ -33,18 +32,16 @@ class ForecastTileWidget extends TileWidget<ForecastWeatherTileView> {
 
   @override
   Widget build(BuildContext context) {
-    final units = DisplayUnits.fromLocator();
     final localizations = AppLocalizations.of(context)!;
 
     return Consumer<WeatherService>(
       builder: (context, weatherService, _) {
+        final units = DisplayUnits.fromLocator();
         final forecast = weatherService.getForecastByLocation(tile.locationId);
 
         if (forecast.isEmpty) {
-          return TileNotice(
-            icon: MdiIcons.weatherCloudyAlert,
-            title: localizations.weather_tile_not_configured,
-            message: localizations.tile_check_admin,
+          return WeatherNotice(
+            isConfigured: weatherService.isConfigured,
             rowSpan: tile.rowSpan,
             colSpan: tile.colSpan,
           );
@@ -110,54 +107,72 @@ class ForecastTileWidget extends TileWidget<ForecastWeatherTileView> {
         : AppFontSize.small;
 
     // Whole degrees: two of them stand in one narrow column.
-    String degrees(double? value) => value == null
-        ? '–'
-        : '${NumberUtils.formatNumber(UnitConverter.convertTemperature(day.toCelsius(value), units.temperature), 0)}°';
+    String? whole(double? value) => value == null
+        ? null
+        : NumberUtils.formatNumber(
+            UnitConverter.convertTemperature(
+              day.toCelsius(value),
+              units.temperature,
+            ),
+            0,
+          );
+    String degrees(String? value) => value == null ? '–' : '$value°';
 
-    return Center(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: _s(dense ? 0 : 2),
-          children: [
-            Text(
-              DateFormat.E(
-                Localizations.localeOf(context).toString(),
-              ).format(day.dayTime),
-              style: TextStyle(
-                color: neutrals.textSecondary,
-                fontSize: AppFontSize.extraSmall,
-                height: 1.1,
+    final high = whole(day.temperatureDay ?? day.temperatureMorn);
+    final low = whole(day.temperatureNight ?? day.temperatureEve);
+    final locale = Localizations.localeOf(context).toString();
+    final symbol = UnitConverter.temperatureSymbol(units.temperature);
+
+    return Semantics(
+      // The icon has no words, and the tile has no room for the unit.
+      label: [
+        DateFormat.EEEE(locale).format(day.dayTime),
+        WeatherConditionMapper.getDescription(day.weatherCode, context),
+        for (final value in [?high, ?low]) '$value $symbol',
+      ].join(', '),
+      excludeSemantics: true,
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: _s(dense ? 0 : 2),
+            children: [
+              Text(
+                DateFormat.E(locale).format(day.dayTime),
+                style: TextStyle(
+                  color: neutrals.textSecondary,
+                  fontSize: AppFontSize.extraSmall,
+                  height: 1.1,
+                ),
               ),
-            ),
-            WeatherGlyph(
-              WeatherConditionMapper.getIcon(day.weatherCode),
-              size: big ? 26 : (dense ? 14 : 18),
-            ),
-            Text.rich(
-              TextSpan(
-                text: degrees(day.temperatureDay ?? day.temperatureMorn),
-                children: [
-                  TextSpan(
-                    text:
-                        ' ${degrees(day.temperatureNight ?? day.temperatureEve)}',
-                    style: TextStyle(
-                      color: neutrals.textSecondary,
-                      fontWeight: FontWeight.w400,
+              WeatherGlyph(
+                WeatherConditionMapper.getIcon(day.weatherCode),
+                size: big ? 26 : (dense ? 14 : 18),
+              ),
+              Text.rich(
+                TextSpan(
+                  text: degrees(high),
+                  children: [
+                    TextSpan(
+                      text: ' ${degrees(low)}',
+                      style: TextStyle(
+                        color: neutrals.textSecondary,
+                        fontWeight: FontWeight.w400,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                maxLines: 1,
+                style: TextStyle(
+                  color: neutrals.textPrimary,
+                  fontSize: textSize,
+                  fontWeight: FontWeight.w500,
+                  height: 1.15,
+                ),
               ),
-              maxLines: 1,
-              style: TextStyle(
-                color: neutrals.textPrimary,
-                fontSize: textSize,
-                fontWeight: FontWeight.w500,
-                height: 1.15,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

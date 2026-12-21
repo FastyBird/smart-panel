@@ -1800,6 +1800,7 @@
   "tile_scene_off": "Vypnutá",
   "tile_open_details": "otevřít detail",
   "tile_weather_open": "Počasí, {condition}, {temperature}. Otevřít předpověď",
+  "tile_weather_no_data": "Bez údajů o počasí",
   "tile_weather_range": "Max. {high} · min. {low}",
   "tile_forecast_open": "Předpověď. Otevřít předpověď"
 }

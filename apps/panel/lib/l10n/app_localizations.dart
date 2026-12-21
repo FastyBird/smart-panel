@@ -10474,6 +10474,12 @@ abstract class AppLocalizations {
   /// **'Weather, {condition}, {temperature}. Open forecast'**
   String tile_weather_open(String condition, String temperature);
 
+  /// Weather tile: a location is configured, but no weather has come for it
+  ///
+  /// In en, this message translates to:
+  /// **'No weather data'**
+  String get tile_weather_no_data;
+
   /// Weather tile: the highest and lowest temperature of the day
   ///
   /// In en, this message translates to:

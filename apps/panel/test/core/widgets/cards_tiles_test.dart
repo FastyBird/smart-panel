@@ -1159,6 +1159,22 @@ void main() {
       }
     });
 
+    testWidgets('the icon tap zone ends before the title', (tester) async {
+      for (final (width, height, cols, rows) in [
+        (52.0, 40.0, 2, 1),
+        (110.0, 44.0, 2, 1),
+        (200.0, 90.0, 2, 1),
+        (84.0, 84.0, 2, 2),
+      ]) {
+        await _pump(tester, tile(width: width, height: height, cols: cols, rows: rows));
+
+        final zone = tester.getRect(find.byKey(ButtonTileWidget.toggleKey));
+        final title = tester.getRect(find.text('Floor lamp'));
+        expect(zone.overlaps(title), isFalse, reason: '$width × $height');
+        expect(title.width, greaterThan(0));
+      }
+    });
+
     testWidgets('the icon toggle takes focus and Enter and Space', (tester) async {
       var toggles = 0;
       var opens = 0;
