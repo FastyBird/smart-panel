@@ -414,25 +414,15 @@ class ButtonTileWidget extends StatelessWidget {
   Widget _state(
     UniversalTileColors colors,
     List<Widget> readings,
-    TextScaler scaler, {
-    required double width,
-  }) {
+    TextScaler scaler,
+  ) {
     final style = TextStyle(
       color: colors.status,
       fontSize: AppFontSize.extraSmall,
       height: 1.2,
     );
-    final parts = [
-      if (status != null)
-        ExcludeSemantics(
-          child: Text(status!, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
-      ...readings,
-    ];
-
     return DefaultTextStyle.merge(
       style: style,
-      // One line: a reading that does not fit is left out, not wrapped.
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
@@ -440,28 +430,12 @@ class ButtonTileWidget extends StatelessWidget {
         data: IconThemeData(size: AppFontSize.extraSmall, color: colors.status),
         child: SizedBox(
           height: _s(_line(scaler, _stateSize)),
-          child: Wrap(
-            clipBehavior: Clip.hardEdge,
-            children: [
-              for (final (index, part) in parts.indexed)
-                if (index == 0 && status != null)
-                  // The status may be cut short; a reading may not.
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [Flexible(child: part)],
-                  )
-                else
-                  WholeOrNothing(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (index > 0)
-                          const ExcludeSemantics(child: Text(' · ')),
-                        part,
-                      ],
-                    ),
-                  ),
-            ],
+          child: TileLine(
+            lead: status == null
+                ? null
+                : ExcludeSemantics(child: Text(status!)),
+            separator: () => const ExcludeSemantics(child: Text(' · ')),
+            children: readings,
           ),
         ),
       ),
@@ -519,17 +493,7 @@ class ButtonTileWidget extends StatelessWidget {
             spacing: _s(1),
             children: [
               if (title) _title(theme, colors, size: _titleSize(geometry)),
-              if (state)
-                _state(
-                  colors,
-                  values,
-                  scaler,
-                  width:
-                      geometry.width -
-                      2 * geometry.padding -
-                      _iconSize(geometry) -
-                      _gap(geometry),
-                ),
+              if (state) _state(colors, values, scaler),
             ],
           ),
         ),
@@ -577,12 +541,7 @@ class ButtonTileWidget extends StatelessWidget {
           SizedBox(height: _s(1)),
         ],
         if (state && (status != null || !below))
-          _state(
-            colors,
-            below ? const [] : values,
-            scaler,
-            width: geometry.width - 2 * geometry.padding,
-          ),
+          _state(colors, below ? const [] : values, scaler),
         if (below) ...[
           const Spacer(),
           TileValues(size: valueSize, color: colors.text, children: values),
@@ -623,63 +582,226 @@ class TileValues extends StatelessWidget {
         height: MediaQuery.textScalerOf(
           context,
         ).scale(AppSpacings.scale(size) * 1.2),
-        child: Wrap(
-          clipBehavior: Clip.hardEdge,
-          spacing: AppSpacings.scale(size * 0.45),
-          children: [
-            for (final child in children) WholeOrNothing(child: child),
-          ],
+        child: TileLine(
+          gap: AppSpacings.scale(size * 0.45),
+          children: children,
         ),
       ),
     ),
   );
 }
 
-/// Its child at the child's own width, or nothing where that does not fit:
-/// a reading on a tile is left out whole, never cut short. Takes no room
-/// when left out, so the readings after it still get their turn.
-class WholeOrNothing extends SingleChildRenderObjectWidget {
-  const WholeOrNothing({super.key, required Widget super.child});
+/// One line of readings, in order: each is shown whole where it still fits
+/// after those before it, and left out where it does not, so a long reading
+/// never hides a short one after it. [lead] comes first and may be cut short.
+/// Between two shown parts stands a [separator], or a [gap].
+class TileLine extends StatelessWidget {
+  const TileLine({
+    super.key,
+    this.lead,
+    this.separator,
+    this.gap = 0,
+    required this.children,
+  });
+
+  final Widget? lead;
+  final Widget Function()? separator;
+  final double gap;
+  final List<Widget> children;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderWhole();
+  Widget build(BuildContext context) => _TileLine(
+    gap: gap,
+    hasLead: lead != null,
+    hasSeparators: separator != null,
+    children: [
+      ?lead,
+      for (final child in children) ...[?separator?.call(), child],
+    ],
+  );
 }
 
-class _RenderWhole extends RenderProxyBox {
+class _TileLine extends MultiChildRenderObjectWidget {
+  const _TileLine({
+    required this.gap,
+    required this.hasLead,
+    required this.hasSeparators,
+    required super.children,
+  });
+
+  final double gap;
+  final bool hasLead;
+  final bool hasSeparators;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTileLine(gap: gap, hasLead: hasLead, hasSeparators: hasSeparators);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTileLine renderObject) {
+    renderObject
+      ..gap = gap
+      ..hasLead = hasLead
+      ..hasSeparators = hasSeparators;
+  }
+}
+
+class _TileLineData extends ContainerBoxParentData<RenderBox> {
+  bool shown = false;
+}
+
+class _RenderTileLine extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _TileLineData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _TileLineData> {
+  _RenderTileLine({
+    required double gap,
+    required bool hasLead,
+    required bool hasSeparators,
+  }) : _gap = gap,
+       _hasLead = hasLead,
+       _hasSeparators = hasSeparators;
+
   /// Wide enough for any reading, and finite, for rows with flexible parts.
   static const double _natural = 100000;
 
-  bool _fits = true;
+  double _gap;
+  set gap(double value) {
+    if (_gap == value) return;
+    _gap = value;
+    markNeedsLayout();
+  }
+
+  bool _hasLead;
+  set hasLead(bool value) {
+    if (_hasLead == value) return;
+    _hasLead = value;
+    markNeedsLayout();
+  }
+
+  bool _hasSeparators;
+  set hasSeparators(bool value) {
+    if (_hasSeparators == value) return;
+    _hasSeparators = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _TileLineData) child.parentData = _TileLineData();
+  }
+
+  _TileLineData _data(RenderBox child) => child.parentData! as _TileLineData;
 
   @override
   void performLayout() {
-    final child = this.child;
+    final maxWidth = constraints.maxWidth;
+    final natural = BoxConstraints(
+      maxWidth: _natural,
+      maxHeight: constraints.maxHeight,
+    );
+    final placed = <RenderBox>[];
+    var x = 0.0;
+    var child = firstChild;
 
-    if (child == null) {
-      size = constraints.smallest;
-      return;
+    if (_hasLead && child != null) {
+      child.layout(
+        BoxConstraints(maxWidth: maxWidth, maxHeight: constraints.maxHeight),
+        parentUsesSize: true,
+      );
+      _data(child).shown = true;
+      placed.add(child);
+      x = child.size.width;
+      child = childAfter(child);
     }
 
-    child.layout(
-      BoxConstraints(maxWidth: _natural, maxHeight: constraints.maxHeight),
-      parentUsesSize: true,
+    while (child != null) {
+      final separator = _hasSeparators ? child : null;
+      final reading = _hasSeparators ? childAfter(child) : child;
+
+      if (reading == null) break;
+
+      separator?.layout(natural, parentUsesSize: true);
+      reading.layout(natural, parentUsesSize: true);
+
+      // Nothing stands between the line's start and its first part.
+      final between = placed.isEmpty ? 0.0 : (separator?.size.width ?? _gap);
+      final fits = x + between + reading.size.width <= maxWidth;
+
+      if (separator != null) _data(separator).shown = fits && placed.isNotEmpty;
+      _data(reading).shown = fits;
+
+      if (fits) {
+        if (separator != null && placed.isNotEmpty) {
+          _data(separator).offset = Offset(x, 0);
+          placed.add(separator);
+          x += separator.size.width;
+        } else {
+          x += between;
+        }
+
+        _data(reading).offset = Offset(x, 0);
+        placed.add(reading);
+        x += reading.size.width;
+      }
+
+      child = childAfter(reading);
+    }
+
+    final height = placed.fold(
+      0.0,
+      (high, box) => math.max(high, box.size.height),
     );
-    _fits = child.size.width <= constraints.maxWidth;
-    size = _fits ? constraints.constrain(child.size) : constraints.smallest;
+
+    for (final box in placed) {
+      final data = _data(box);
+      data.offset = Offset(data.offset.dx, (height - box.size.height) / 2);
+    }
+
+    size = constraints.constrain(Size(x, height));
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (_fits) super.paint(context, offset);
+    var child = firstChild;
+
+    while (child != null) {
+      final data = _data(child);
+      if (data.shown) context.paintChild(child, offset + data.offset);
+      child = data.nextSibling;
+    }
   }
 
   @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      _fits && super.hitTestChildren(result, position: position);
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    var child = lastChild;
+
+    while (child != null) {
+      final data = _data(child);
+      if (data.shown &&
+          result.addWithPaintOffset(
+            offset: data.offset,
+            position: position,
+            hitTest: (result, transformed) =>
+                child!.hitTest(result, position: transformed),
+          )) {
+        return true;
+      }
+      child = data.previousSibling;
+    }
+
+    return false;
+  }
 
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
-    if (_fits) super.visitChildrenForSemantics(visitor);
+    var child = firstChild;
+
+    while (child != null) {
+      final data = _data(child);
+      if (data.shown) visitor(child);
+      child = data.nextSibling;
+    }
   }
 }
 

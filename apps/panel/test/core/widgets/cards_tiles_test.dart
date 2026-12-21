@@ -1169,6 +1169,38 @@ void main() {
       }
     });
 
+    testWidgets('a reading left out leaves room for those after it', (tester) async {
+      const long = 'Light rain with thunder and hail';
+      for (final (status, height, rows) in [('On', 60.0, 1), (null, 60.0, 1), (null, 160.0, 2)]) {
+        await _pump(
+          tester,
+          tile(
+            width: 260,
+            height: height,
+            cols: 2,
+            rows: rows,
+            status: status,
+            values: const [Text(long), Text('21°'), Text('46 %')],
+          ),
+        );
+        final reason = '$status, $rows rows';
+
+        expect(find.text(long).hitTestable(), findsNothing, reason: reason);
+        // The short ones after it stay on the line, in order.
+        final first = tester.getRect(find.text('21°'));
+        expect(find.text('21°').hitTestable(), findsOneWidget, reason: reason);
+        expect(find.text('46 %').hitTestable(), findsOneWidget, reason: reason);
+        expect(tester.getRect(find.text('46 %')).top, closeTo(first.top, 1), reason: reason);
+        expect(tester.getRect(find.text('46 %')).left, greaterThan(first.right), reason: reason);
+        if (status == null && rows == 1) {
+          // Nothing stands before the first reading shown.
+          expect(find.text(' · ').hitTestable(), findsOneWidget, reason: reason);
+          expect(tester.getRect(find.text(' · ').hitTestable()).left, greaterThan(first.right - 0.5), reason: reason);
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+
     testWidgets('large values make room for larger text, or are left out', (tester) async {
       for (final scale in [1.0, 2.0]) {
         await _pump(
@@ -1176,19 +1208,11 @@ void main() {
           tile(width: 200, height: 180, cols: 2, rows: 2, values: const [Text('21.4')]),
           textScale: scale,
         );
-        // Shown whole on a line as high as it, or not at all.
-        final value = find.text('21.4');
-        final whole = find.ancestor(of: value, matching: find.byType(WholeOrNothing));
-        final hidden = whole.evaluate().isNotEmpty && tester.getSize(whole.first) == Size.zero;
-        if (value.evaluate().isNotEmpty && !hidden) {
-          final text = tester.getRect(value);
-          final line = tester.getRect(find.ancestor(of: value, matching: find.byType(Wrap)).first);
-          // Moved down to the clipped next line is left out too.
-          if (text.top < line.bottom - 0.5) {
-            expect(text.top, greaterThanOrEqualTo(line.top - 0.5), reason: '$scale');
-            expect(text.bottom, lessThanOrEqualTo(line.bottom + 0.5), reason: '$scale');
-          }
-          expect(line.bottom, lessThanOrEqualTo(tester.getRect(find.byType(ButtonTileWidget)).bottom), reason: '$scale');
+        // At the bottom only on a line as high as the text.
+        final bottom = find.ancestor(of: find.text('21.4'), matching: find.byType(TileValues));
+        if (scale == 1) expect(bottom, findsOneWidget);
+        if (bottom.evaluate().isNotEmpty) {
+          expect(tester.getSize(bottom).height, greaterThanOrEqualTo(tester.getSize(find.text('21.4')).height - 0.5), reason: '$scale');
         }
         expect(tester.takeException(), isNull);
       }
