@@ -386,6 +386,8 @@ class SecurityListRow extends StatelessWidget {
 		required this.label,
 		required this.minHeight,
 		this.detail,
+		this.detailColor,
+		this.detailLines = 1,
 		this.time,
 		this.trailing,
 		this.onTap,
@@ -397,6 +399,12 @@ class SecurityListRow extends StatelessWidget {
 	final Color iconColor;
 	final String label;
 	final String? detail;
+
+	/// The colour of [detail], when it is more than a remark.
+	final Color? detailColor;
+
+	/// How many lines [detail] may take before it is cut off.
+	final int detailLines;
 
 	/// A time before the icon (events).
 	final String? time;
@@ -420,6 +428,11 @@ class SecurityListRow extends StatelessWidget {
 		final radius = BorderRadius.circular(_s(SecurityMetrics.controlRadius));
 		final detail = this.detail;
 		final time = this.time;
+		final trailing = this.trailing;
+
+		// A row to tap is one button that says everything on it, beside the one
+		// [trailing] may hold.
+		Widget said(Widget child) => ExcludeSemantics(excluding: onTap != null, child: child);
 
 		final content = ConstrainedBox(
 			constraints: BoxConstraints(minHeight: _s(minHeight)),
@@ -427,54 +440,66 @@ class SecurityListRow extends StatelessWidget {
 				padding: EdgeInsetsDirectional.only(
 					start: _s(SecurityMetrics.rowPaddingStart),
 					end: _s(SecurityMetrics.rowPaddingEnd),
-					top: _s(2),
-					bottom: _s(2),
 				),
-				child: Row(
-					spacing: _s(SecurityMetrics.rowGap),
-					children: [
-						if (time != null)
-							Text(
-								time,
-								style: TextStyle(
-									fontSize: _s(SecurityMetrics.rowTime),
-									fontWeight: FontWeight.w500,
-									color: neutrals.textSecondary,
-									fontFeatures: const [FontFeature.tabularFigures()],
-								),
-							),
-						Icon(icon, size: _s(SecurityMetrics.rowIcon), color: iconColor),
-						Expanded(
-							child: Column(
-								mainAxisSize: MainAxisSize.min,
-								crossAxisAlignment: CrossAxisAlignment.start,
-								spacing: _s(1),
-								children: [
-									Text(
-										label,
-										maxLines: 1,
-										overflow: TextOverflow.ellipsis,
-										style: TextStyle(
-											fontSize: _s(SecurityMetrics.itemName),
-											fontWeight: FontWeight.w500,
-											color: neutrals.textPrimary,
-										),
-									),
-									if (detail != null)
+				child: LayoutBuilder(
+					builder: (context, constraints) => Row(
+							spacing: _s(SecurityMetrics.rowGap),
+							children: [
+								if (time != null)
+									said(
 										Text(
-											detail,
-											maxLines: 1,
-											overflow: TextOverflow.ellipsis,
+											time,
 											style: TextStyle(
-												fontSize: _s(SecurityMetrics.itemDetail),
+												fontSize: _s(SecurityMetrics.rowTime),
+												fontWeight: FontWeight.w500,
 												color: neutrals.textSecondary,
+												fontFeatures: const [FontFeature.tabularFigures()],
 											),
 										),
-								],
-							),
+									),
+								Icon(icon, size: _s(SecurityMetrics.rowIcon), color: iconColor),
+								Expanded(
+									child: said(
+										Padding(
+											padding: EdgeInsets.symmetric(vertical: _s(2)),
+											child: Column(
+												mainAxisSize: MainAxisSize.min,
+												crossAxisAlignment: CrossAxisAlignment.start,
+												spacing: _s(1),
+												children: [
+													Text(
+														label,
+														maxLines: 1,
+														overflow: TextOverflow.ellipsis,
+														style: TextStyle(
+															fontSize: _s(SecurityMetrics.itemName),
+															fontWeight: FontWeight.w500,
+															color: neutrals.textPrimary,
+														),
+													),
+													if (detail != null)
+														Text(
+															detail,
+															maxLines: detailLines,
+															overflow: TextOverflow.ellipsis,
+															style: TextStyle(
+																fontSize: _s(SecurityMetrics.itemDetail),
+																color: detailColor ?? neutrals.textSecondary,
+															),
+														),
+												],
+											),
+										),
+									),
+								),
+								if (trailing != null)
+									// A long word or large text leaves the name its half.
+									ConstrainedBox(
+										constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+										child: trailing,
+									),
+							],
 						),
-						?trailing,
-					],
 				),
 			),
 		);
@@ -495,13 +520,15 @@ class SecurityListRow extends StatelessWidget {
 			child: onTap == null
 					? Semantics(container: true, child: decorated)
 					: Semantics(
+						container: true,
 						button: true,
 						label: spoken,
 						onTap: onTap,
 						child: InkWell(
 							onTap: onTap,
 							borderRadius: radius,
-							child: ExcludeSemantics(child: decorated),
+							excludeFromSemantics: true,
+							child: decorated,
 						),
 					),
 		);
@@ -520,11 +547,16 @@ class SecurityListButton extends StatelessWidget {
 		this.iconOnly = false,
 		this.semanticLabel,
 		this.expand = false,
+		this.touchSize,
 	});
 
 	final String label;
 	final IconData? icon;
 	final bool iconOnly;
+
+	/// The side of the area that takes the tap, in design px, where that is
+	/// more than the button drawn in its middle.
+	final double? touchSize;
 
 	/// Null disables the button.
 	final VoidCallback? onTap;
@@ -542,55 +574,73 @@ class SecurityListButton extends StatelessWidget {
 		final radius = BorderRadius.circular(_s(SecurityMetrics.controlRadius));
 		final icon = this.icon;
 
+		final touchSize = this.touchSize;
+
+		final button = Ink(
+			decoration: BoxDecoration(
+				color: enabled ? neutrals.surfaceCard : neutrals.fillLight,
+				border: Border.all(color: enabled ? neutrals.borderBase : neutrals.borderLight),
+				borderRadius: radius,
+			),
+			child: ConstrainedBox(
+				constraints: BoxConstraints(
+					minHeight: _s(SecurityMetrics.button),
+					minWidth: _s(SecurityMetrics.button),
+				),
+				child: Padding(
+					padding: EdgeInsets.symmetric(
+						horizontal: iconOnly ? 0 : _s(SecurityMetrics.buttonPadding),
+						vertical: _s(4),
+					),
+					child: Row(
+						mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+						mainAxisAlignment: MainAxisAlignment.center,
+						spacing: _s(5),
+						children: [
+							if (icon != null && iconOnly) Icon(icon, size: _s(SecurityMetrics.buttonIcon), color: foreground),
+							if (!iconOnly)
+								Flexible(
+									child: Text(
+										label,
+										textAlign: TextAlign.center,
+										style: TextStyle(
+											fontSize: _s(SecurityMetrics.buttonFont),
+											fontWeight: FontWeight.w500,
+											color: foreground,
+										),
+									),
+								),
+						],
+					),
+				),
+			),
+		);
+
 		return Semantics(
+			// Apart from the row it may stand in.
+			container: true,
 			button: true,
 			enabled: enabled,
 			label: semanticLabel ?? label,
 			excludeSemantics: true,
 			onTap: onTap,
-			child: Material(
-				type: MaterialType.transparency,
-				child: InkWell(
-					onTap: onTap,
-					borderRadius: radius,
-					child: Ink(
-						decoration: BoxDecoration(
-							color: enabled ? neutrals.surfaceCard : neutrals.fillLight,
-							border: Border.all(color: enabled ? neutrals.borderBase : neutrals.borderLight),
-							borderRadius: radius,
-						),
-						child: ConstrainedBox(
-							constraints: BoxConstraints(
-								minHeight: _s(SecurityMetrics.button),
-								minWidth: _s(SecurityMetrics.button),
-							),
-							child: Padding(
-								padding: EdgeInsets.symmetric(
-									horizontal: iconOnly ? 0 : _s(SecurityMetrics.buttonPadding),
-									vertical: _s(4),
+			// Disabled it still takes the tap, or the row under it would.
+			child: GestureDetector(
+				onTap: enabled ? null : () {},
+				child: Material(
+					type: MaterialType.transparency,
+					child: InkWell(
+						onTap: onTap,
+						borderRadius: radius,
+						child: touchSize == null
+								? button
+								: ConstrainedBox(
+									constraints: BoxConstraints(
+										minHeight: _s(touchSize),
+										minWidth: _s(touchSize),
+									),
+									child: Center(widthFactor: 1, heightFactor: 1, child: button),
 								),
-								child: Row(
-									mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-									mainAxisAlignment: MainAxisAlignment.center,
-									spacing: _s(5),
-									children: [
-										if (icon != null && iconOnly) Icon(icon, size: _s(SecurityMetrics.buttonIcon), color: foreground),
-										if (!iconOnly)
-											Flexible(
-												child: Text(
-													label,
-													textAlign: TextAlign.center,
-													style: TextStyle(
-														fontSize: _s(SecurityMetrics.buttonFont),
-														fontWeight: FontWeight.w500,
-														color: foreground,
-													),
-												),
-											),
-									],
-								),
-							),
-						),
 					),
 				),
 			),

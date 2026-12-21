@@ -1782,5 +1782,8 @@
   "thermostat_fan_speed": "Rychlost ventilátoru",
   "thermostat_fan_state": "ventilátor: {speed}",
   "thermostat_rail_fan": "Rychlost ventilátoru: {speed}",
-  "heating_unit_output": "Výkon"
+  "heating_unit_output": "Výkon",
+  "lock_unlock_action": "Odemknout",
+  "lock_unlock_confirm_title": "Odemknout {name}?",
+  "lock_unlock_named": "Odemknout {name}"
 }

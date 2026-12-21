@@ -1,7 +1,21 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/control_ui_state.dart';
+import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// Intents that never hold a property: any change of them ends the pending
+/// state of a command.
+class _Intents extends ChangeNotifier implements IntentsRepository {
+  void change() => notifyListeners();
+
+  @override
+  bool isPropertyLocked(String deviceId, String? channelId, String? propertyId) => false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   group('DeviceControlStateService', () {
@@ -230,6 +244,70 @@ void main() {
             service.isMixed('device-1', 'channel-1', 'property-1'),
             isTrue,
           );
+        });
+      });
+
+      test('a command keeps its own settling duration, whoever starts it', () {
+        fakeAsync((async) {
+          final intents = _Intents();
+          final service = DeviceControlStateService(intentsRepository: intents);
+          service.setPending(
+            'd',
+            'c',
+            'slow',
+            true,
+            settlingDuration: const Duration(seconds: 10),
+          );
+          service.setPending('d', 'c', 'usual', true);
+
+          // The end of an intent starts it, before the gateway has answered.
+          intents.change();
+          expect(service.isSettling('d', 'c', 'slow'), isTrue);
+          async.elapse(const Duration(seconds: 9));
+          expect(service.isMixed('d', 'c', 'usual'), isTrue);
+          expect(service.isSettling('d', 'c', 'slow'), isTrue);
+
+          // So does the answer, which starts it over.
+          service.setSettling('d', 'c', 'slow');
+          async.elapse(const Duration(seconds: 9));
+          expect(service.isSettling('d', 'c', 'slow'), isTrue);
+          async.elapse(const Duration(seconds: 1));
+          expect(service.isMixed('d', 'c', 'slow'), isTrue);
+
+          service.dispose();
+          intents.dispose();
+        });
+      });
+
+      test('a command that settles on the answer is not started by intents', () {
+        fakeAsync((async) {
+          final intents = _Intents();
+          final service = DeviceControlStateService(intentsRepository: intents);
+          service.setPending(
+            'd',
+            'c',
+            'status',
+            'unlocked',
+            settlingDuration: const Duration(seconds: 10),
+            settlesOnAnswer: true,
+          );
+
+          // An intent of another property changes, while the gateway has
+          // not answered yet: the command waits on.
+          intents.change();
+          async.elapse(const Duration(seconds: 30));
+          expect(service.getState('d', 'c', 'status')?.isPending, isTrue);
+
+          // The answer starts it.
+          service.setSettling('d', 'c', 'status');
+          async.elapse(const Duration(seconds: 9));
+          expect(service.isSettling('d', 'c', 'status'), isTrue);
+          intents.change();
+          async.elapse(const Duration(seconds: 1));
+          expect(service.isMixed('d', 'c', 'status'), isTrue);
+
+          service.dispose();
+          intents.dispose();
         });
       });
 

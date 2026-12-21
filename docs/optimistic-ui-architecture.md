@@ -96,6 +96,12 @@ Each property follows a 4-state machine:
 | SETTLING | Yes | API succeeded, waiting for actual value to sync |
 | MIXED | Yes | The confirmation window elapsed; retain the optimistic result until a fresh report resolves it |
 
+SETTLING lasts 800 ms. A device that needs longer, such as a lock turning its bolt, is given its own time with
+`setPending(settlingDuration: …)`. It holds whether the gateway's answer or the end of an intent starts SETTLING.
+A command that a report on another property answers, such as an unlock that the lock's status confirms, is set
+with `settlesOnAnswer: true`. No intent holds that property, so only the gateway's answer starts its SETTLING.
+A page that uses `DeviceStateCommands` goes on watching its commands after it closes, until SETTLING is over.
+
 ## Backend read-back reconciliation
 
 The backend treats platform acceptance and a device report as separate facts. A command window is

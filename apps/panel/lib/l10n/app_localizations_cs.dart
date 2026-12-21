@@ -5922,4 +5922,17 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get heating_unit_output => 'Výkon';
+
+  @override
+  String get lock_unlock_action => 'Odemknout';
+
+  @override
+  String lock_unlock_confirm_title(String name) {
+    return 'Odemknout $name?';
+  }
+
+  @override
+  String lock_unlock_named(String name) {
+    return 'Odemknout $name';
+  }
 }

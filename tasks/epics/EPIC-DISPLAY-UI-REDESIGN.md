@@ -92,9 +92,9 @@ behaviour in `display-app-design-spec.md`, and updates all six locales.
 | DR-14 | #1724 | 3 | `feat(panel): move the security view and entry overview onto the redesign` | DR-5, DR-6, DR-9 | done |
 | DR-15 | #1725 | 3 | `feat(panel): move thermostat control onto one dial layout` | DR-7, DR-8, DR-9, DR-12 | done |
 | DR-16 | #1726 | 3 | `feat(panel): move the media, sensors and energy views onto the redesign` | DR-5, DR-6, DR-7, DR-9 | done |
-| DR-17 | #1727 | 3 | `feat(panel): move lighting, cover, media and sensor device details onto the redesign` | DR-5 … DR-9 | in progress (shells, lighting and cover PR 1 of 3) |
-| DR-18 | #1728 | 3 | `feat(panel): move the remaining device details onto the redesign` | DR-17 | open |
-| DR-19 | #1729 | 3 | `feat(panel): unlock doors from the panel with a confirmation` | DR-8, DR-14, DR-18 | open |
+| DR-17 | #1727 | 3 | `feat(panel): move lighting, cover, media and sensor device details onto the redesign` | DR-5 … DR-9 | done |
+| DR-18 | #1728 | 3 | `feat(panel): move the remaining device details onto the redesign` | DR-17 | done |
+| DR-19 | #1729 | 3 | `feat(panel): unlock doors from the panel with a confirmation` | DR-8, DR-14, DR-18 | done |
 | DR-20 | #1730 | 3 | `feat(panel): move the master overview and dashboard pages onto the redesign` | DR-6, DR-9, DR-10 | open |
 | DR-21 | #1731 | 3 | `feat(panel): move settings and the weather detail onto the redesign` | DR-3, DR-7, DR-8, DR-9 | open |
 | DR-22 | #1732 | 3 | `feat(panel): move startup, discovery and room selection onto the redesign` | DR-1, DR-2, DR-9 | open |

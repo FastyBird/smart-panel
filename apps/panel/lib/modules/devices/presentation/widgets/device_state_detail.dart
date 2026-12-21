@@ -86,6 +86,8 @@ class _DeviceStateDetailState<T extends DeviceView>
     super.initState();
     devicesService.addListener(_onChanged);
     controlStateService?.addListener(_onChanged);
+    // What the device reported while no page was there to see it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onChanged());
     if (widget.tellsTime) {
       _clock = Timer.periodic(DeviceStateDetail._clockStep, (_) {
         if (mounted) setState(() {});

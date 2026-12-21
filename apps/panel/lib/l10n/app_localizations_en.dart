@@ -5882,4 +5882,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get heating_unit_output => 'Output';
+
+  @override
+  String get lock_unlock_action => 'Unlock';
+
+  @override
+  String lock_unlock_confirm_title(String name) {
+    return 'Unlock $name?';
+  }
+
+  @override
+  String lock_unlock_named(String name) {
+    return 'Unlock $name';
+  }
 }

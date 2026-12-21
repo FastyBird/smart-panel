@@ -100,6 +100,10 @@ class SecurityMetrics {
 	static const double rowTime = 14;
 
 	static const double button = 36;
+
+	/// What takes the tap of a primary action such as Unlock
+	/// (docs/display-ui-design-spec.md §4, physical floors).
+	static const double primaryTouch = 48;
 	static const double buttonFont = 12;
 	static const double buttonPadding = 10;
 	static const double buttonIcon = 16;

@@ -183,6 +183,9 @@ class HeroCard extends StatelessWidget {
   final Widget? slider;
   final Widget? buttons;
 
+  /// The height of [buttons] in design px; the size class's by default.
+  final double? buttonsHeight;
+
   /// Control rows between the value and the slider, such as the comfort
   /// presets and the running override in the Climate view.
   final List<Widget> rows;
@@ -219,6 +222,7 @@ class HeroCard extends StatelessWidget {
        feedback = null,
        slider = null,
        buttons = null,
+       buttonsHeight = null,
        rows = const [],
        rowsHeight = 0,
        dimmed = false,
@@ -238,6 +242,7 @@ class HeroCard extends StatelessWidget {
     this.feedback,
     this.slider,
     this.buttons,
+    this.buttonsHeight,
     this.rows = const [],
     this.rowsHeight = 0,
     this.dimmed = false,
@@ -287,6 +292,7 @@ class HeroCard extends StatelessWidget {
                 feedback: feedback,
                 slider: slider,
                 buttons: buttons,
+                buttonsHeight: buttonsHeight ?? metrics.buttonsHeight,
                 rows: rows,
                 rowsHeight: rowsHeight,
                 dimmed: dimmed,
@@ -323,6 +329,7 @@ class _HeroSlots extends StatefulWidget {
     required this.feedback,
     required this.slider,
     required this.buttons,
+    required this.buttonsHeight,
     required this.rows,
     required this.rowsHeight,
     required this.dimmed,
@@ -343,6 +350,7 @@ class _HeroSlots extends StatefulWidget {
   final Widget? feedback;
   final Widget? slider;
   final Widget? buttons;
+  final double buttonsHeight;
   final List<Widget> rows;
   final double rowsHeight;
   final bool dimmed;
@@ -396,6 +404,7 @@ class _HeroSlotsState extends State<_HeroSlots> {
       :feedback,
       :slider,
       :buttons,
+      :buttonsHeight,
       :rows,
       :rowsHeight,
       :dimmed,
@@ -444,7 +453,7 @@ class _HeroSlotsState extends State<_HeroSlots> {
             (badge ? metrics.badgeHeight + metrics.gap : 0) +
             (rows.isEmpty ? 0 : rowsRoom + metrics.gap) +
             (slider != null ? metrics.sliderHeight + metrics.gap : 0) +
-            (buttons != null ? metrics.buttonsHeight + metrics.gap : 0) +
+            (buttons != null ? buttonsHeight + metrics.gap : 0) +
             (keepFeedback ? keptFeedbackHeight + metrics.gap : 0);
         final height = constraints.hasBoundedHeight
             ? AppSpacings.unscale(constraints.maxHeight)
@@ -649,7 +658,7 @@ class _HeroSlotsState extends State<_HeroSlots> {
               ),
             if (buttons != null)
               SizedBox(
-                height: AppSpacings.scale(metrics.buttonsHeight),
+                height: AppSpacings.scale(buttonsHeight),
                 child: paused(buttons),
               ),
           ],

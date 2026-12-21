@@ -5959,4 +5959,17 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get heating_unit_output => 'Výkon';
+
+  @override
+  String get lock_unlock_action => 'Odomknúť';
+
+  @override
+  String lock_unlock_confirm_title(String name) {
+    return 'Odomknúť $name?';
+  }
+
+  @override
+  String lock_unlock_named(String name) {
+    return 'Odomknúť $name';
+  }
 }

@@ -6915,5 +6915,27 @@
   "heating_unit_output": "Output",
   "@heating_unit_output": {
     "description": "How far a heating unit is opened or how hard it heats, in percent"
+  },
+  "lock_unlock_action": "Unlock",
+  "@lock_unlock_action": {
+    "description": "Button that unlocks a door lock, after a question"
+  },
+  "lock_unlock_confirm_title": "Unlock {name}?",
+  "@lock_unlock_confirm_title": {
+    "description": "Asks before a lock is unlocked",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "lock_unlock_named": "Unlock {name}",
+  "@lock_unlock_named": {
+    "description": "What a screen reader says for the Unlock button in a list of locks",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

@@ -35,6 +35,7 @@ import 'package:fastybird_smart_panel/modules/devices/views/devices/outlet.dart'
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/water_heater.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
 import 'package:fastybird_smart_panel/modules/security/presentation/widgets/security_alarm_card.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/domain_view.dart'
     show HeroButtonRow;
@@ -57,6 +58,28 @@ class _Display extends ChangeNotifier implements DisplayRepository {
 }
 
 class _Config implements ConfigModuleService {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Intents of the gateway, none of them on the property a lock reports.
+class _Intents extends ChangeNotifier implements IntentsRepository {
+  void change() => notifyListeners();
+
+  @override
+  bool isPropertyLocked(
+    String deviceId,
+    String? channelId,
+    String? propertyId,
+  ) => false;
+
+  @override
+  String? getIntentIdForProperty(
+    String deviceId,
+    String? channelId,
+    String? propertyId,
+  ) => null;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -303,7 +326,15 @@ void main() {
 
         expect(find.byType(DeviceOfflineState), findsOneWidget);
         expect(line(tester), startsWith('Offline'));
-        for (final id in ['on', 'off', 'run', 'stop', 'start', 'close']) {
+        for (final id in [
+          'on',
+          'off',
+          'run',
+          'stop',
+          'start',
+          'close',
+          'unlock',
+        ]) {
           if (key(id).evaluate().isEmpty) continue;
           await tester.tap(key(id), warnIfMissed: false);
         }
@@ -324,9 +355,7 @@ void main() {
   // --------------------------------------------------------------------------
 
   group('lock and door', () {
-    testWidgets('a lock shows its state in a ring and nothing to press', (
-      tester,
-    ) async {
+    testWidgets('a lock shows its state in a ring', (tester) async {
       await pump(tester, samples()[Kind.lock]!);
 
       expect(inHero('Locked'), findsOneWidget);
@@ -336,10 +365,6 @@ void main() {
       expect(find.text('Door'), findsOneWidget);
       expect(valueOf(tester, 'battery'), '64 %');
       expect(valueOf(tester, 'lock-tampered'), 'OK');
-      expect(
-        find.descendant(of: key('hero'), matching: find.byType(InkWell)),
-        findsNothing,
-      );
     });
 
     testWidgets('the ring and the word sit in the middle together', (
@@ -379,6 +404,450 @@ void main() {
       );
       expect(inHero('No data'), findsOneWidget);
       expect(ring(tester).style, SecurityRingStyle.dashed);
+    });
+
+    DeviceView lock(
+      String? status, {
+      List<P> command = const [P(Prop.valueOn, null, writable: true)],
+      bool statusWritable = false,
+      bool online = true,
+    }) => device(Kind.lock, name: 'Front door', online: online, [
+      channel('lock', Ch.lock, [
+        ...command,
+        P(Prop.status, status, writable: statusWritable, at: DateTime.now()),
+      ]),
+    ]);
+    final on = 'lock-${Prop.valueOn.json}';
+
+    Future<void> confirm(WidgetTester tester) async {
+      await tap(tester, key('unlock'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(AppDialogButton, 'Unlock'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    }
+
+    bool canUnlock(WidgetTester tester) =>
+        tester
+            .widget<HeroButtonRow>(find.byType(HeroButtonRow))
+            .buttons
+            .single
+            .onTap !=
+        null;
+
+    testWidgets('a lock unlocks only after a yes', (tester) async {
+      await pump(tester, lock('locked'));
+
+      await tap(tester, key('unlock'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock Front door?'), findsOneWidget);
+      expect(batches, isEmpty);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(batches, isEmpty);
+
+      await tap(tester, key('unlock'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock Front door?'), findsNothing);
+      expect(batches, isEmpty);
+
+      await confirm(tester);
+      expect(batches, [
+        [(on, false)],
+      ]);
+      await tester.pump(const Duration(seconds: 11));
+    });
+
+    testWidgets('it stays locked on screen until the lock says otherwise', (
+      tester,
+    ) async {
+      answer = Completer();
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      expect(inHero('Setting'), findsOneWidget);
+      expect(inHero('Locked'), findsOneWidget);
+      expect(canUnlock(tester), isFalse);
+
+      // The gateway has passed it on; the bolt is still turning.
+      answer!.complete(true);
+      await tester.pump(const Duration(seconds: 5));
+      expect(inHero('Setting'), findsOneWidget);
+      expect(inHero('Locked'), findsOneWidget);
+      await report(tester, lock('locked'));
+      expect(inHero('Setting'), findsOneWidget);
+
+      await report(tester, lock('unlocked'));
+      expect(inHero('Unlocked'), findsOneWidget);
+      expect(inHero('Setting'), findsNothing);
+      expect(ring(tester).tone, AppStatus.warning);
+      expect(key('unlock'), findsNothing);
+      expect(controlState.hasActiveState, isFalse);
+    });
+
+    testWidgets('a lock that never says it has unlocked is not confirmed', (
+      tester,
+    ) async {
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      await tester.pump(const Duration(seconds: 11));
+      expect(line(tester), 'Not confirmed');
+      expect(inHero('Locked'), findsOneWidget);
+      // It can be tried again, and asks again.
+      await confirm(tester);
+      expect(batches, [
+        [(on, false)],
+        [(on, false)],
+      ]);
+      await report(tester, lock('unlocked'));
+      expect(line(tester), 'Unlocked');
+    });
+
+    testWidgets('a bolt that jams before the gateway answers ends the unlock', (
+      tester,
+    ) async {
+      answer = Completer();
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      await report(tester, lock('jammed'));
+      expect(inHero('Setting'), findsOneWidget);
+      answer!.complete(true);
+      await tester.pumpAndSettle();
+      expect(inHero('Setting'), findsNothing);
+      expect(line(tester), 'No data');
+      expect(controlState.hasActiveState, isFalse);
+    });
+
+    testWidgets('a refused unlock says so and leaves the lock locked', (
+      tester,
+    ) async {
+      answer = Completer()..complete(false);
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      expect(find.text('Action could not be processed'), findsOneWidget);
+      expect(inHero('Locked'), findsOneWidget);
+      expect(inHero('Setting'), findsNothing);
+      expect(canUnlock(tester), isTrue);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a lock that changed while it asked is left alone', (
+      tester,
+    ) async {
+      for (final changed in [
+        null,
+        lock('unlocked'),
+        lock('locked', online: false),
+        lock('locked', command: const []),
+        // Another lock in place of the one that was asked about.
+        device(Kind.lock, name: 'Front door', [
+          channel('other', Ch.lock, const [
+            P(Prop.valueOn, null, writable: true),
+            P(Prop.status, 'locked'),
+          ]),
+        ]),
+      ]) {
+        await pump(tester, lock('locked'));
+        await tap(tester, key('unlock'));
+        await tester.pumpAndSettle();
+        await report(tester, changed);
+        await tester.tap(find.widgetWithText(AppDialogButton, 'Unlock'));
+        await tester.pumpAndSettle();
+        expect(batches, isEmpty);
+      }
+    });
+
+    testWidgets('a lock that unlocked late, while it asked again, is left '
+        'alone', (tester) async {
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      await tester.pump(const Duration(seconds: 11));
+      expect(line(tester), 'Not confirmed');
+
+      await tap(tester, key('unlock'));
+      await tester.pumpAndSettle();
+      await report(tester, lock('unlocked'));
+      await tester.tap(find.widgetWithText(AppDialogButton, 'Unlock'));
+      await tester.pumpAndSettle();
+      expect(batches, [
+        [(on, false)],
+      ]);
+      expect(line(tester), 'Unlocked');
+    });
+
+    testWidgets('an unlock is sent to the property that takes it', (
+      tester,
+    ) async {
+      for (final (view, expected) in [
+        (
+          lock(
+            'locked',
+            command: const [P(Prop.locked, true, writable: true)],
+            statusWritable: true,
+          ),
+          ('lock-${Prop.locked.json}', false),
+        ),
+        (
+          lock(
+            'locked',
+            command: const [P(Prop.valueOn, true)],
+            statusWritable: true,
+          ),
+          ('lock-${Prop.status.json}', 'unlocked'),
+        ),
+      ]) {
+        batches.clear();
+        await pump(tester, view);
+        await confirm(tester);
+        expect(batches, [
+          [expected],
+        ]);
+        // A single write would show the value asked for as the reported one.
+        expect(sent, isEmpty);
+        expect(inHero('Locked'), findsOneWidget);
+        expect(inHero('Setting'), findsOneWidget);
+        await report(tester, lock('unlocked'));
+        expect(controlState.hasActiveState, isFalse);
+      }
+    });
+
+    testWidgets('a lock without a status is not said to have unlocked', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.lock, name: 'Front door', [
+          channel('lock', Ch.lock, const [
+            P(Prop.valueOn, null, writable: true),
+          ]),
+        ]),
+      );
+      await confirm(tester);
+      expect(batches, [
+        [(on, false)],
+      ]);
+      expect(sent, isEmpty);
+      await tester.pump(const Duration(seconds: 9));
+      expect(inHero('Setting'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(line(tester), 'Not confirmed');
+      expect(inHero('No data'), findsOneWidget);
+    });
+
+    testWidgets('a lock without a status is sent what was confirmed, also when '
+        'its switch is off already', (tester) async {
+      for (final property in [Prop.valueOn, Prop.locked]) {
+        batches.clear();
+        await pump(
+          tester,
+          device(Kind.lock, name: 'Front door', [
+            channel('lock', Ch.lock, [P(property, false, writable: true)]),
+          ]),
+        );
+        await confirm(tester);
+        expect(batches, [
+          [('lock-${property.json}', false)],
+        ]);
+        // What it said before the command does not answer it.
+        await tester.pump(const Duration(seconds: 1));
+        expect(inHero('Setting'), findsOneWidget);
+        if (property == Prop.locked) {
+          await report(
+            tester,
+            device(Kind.lock, name: 'Front door', [
+              channel('lock', Ch.lock, [
+                P(property, false, writable: true, at: DateTime.now()),
+              ]),
+            ]),
+          );
+          expect(inHero('Setting'), findsNothing);
+          expect(line(tester), 'No data');
+        } else {
+          await tester.pump(const Duration(seconds: 10));
+          expect(line(tester), 'Not confirmed');
+        }
+      }
+    });
+
+    testWidgets('a lock without a status that reports its switch off again '
+        'before the gateway answers is confirmed', (tester) async {
+      for (final property in [Prop.valueOn, Prop.locked]) {
+        final answered = answer = Completer<bool>();
+        await pump(
+          tester,
+          device(Kind.lock, name: 'Front door', [
+            channel('lock', Ch.lock, [P(property, false, writable: true)]),
+          ]),
+        );
+        await confirm(tester);
+        // A new report while the gateway has not answered yet.
+        await report(
+          tester,
+          device(Kind.lock, name: 'Front door', [
+            channel('lock', Ch.lock, [
+              P(property, false, writable: true, at: DateTime.now()),
+            ]),
+          ]),
+        );
+        answered.complete(true);
+        await tester.pump();
+        await tester.pump();
+        expect(inHero('Setting'), findsNothing, reason: property.json);
+        expect(controlState.hasActiveState, isFalse, reason: property.json);
+        await tester.pump(const Duration(seconds: 11));
+        expect(line(tester), isNot('Not confirmed'), reason: property.json);
+      }
+    });
+
+    testWidgets('an unlock waits for the gateway however intents change', (
+      tester,
+    ) async {
+      final intents = _Intents();
+      addTearDown(intents.dispose);
+      controlState.dispose();
+      controlState = DeviceControlStateService(intentsRepository: intents);
+      locator
+        ..unregister<DeviceControlStateService>()
+        ..registerSingleton<DeviceControlStateService>(controlState);
+      final answered = answer = Completer<bool>();
+
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      // The gateway's intent holds the switch it writes, not the status.
+      intents.change();
+      await tester.pump(const Duration(seconds: 20));
+      expect(inHero('Setting'), findsOneWidget);
+      expect(line(tester), isNot('Not confirmed'));
+      expect(canUnlock(tester), isFalse);
+
+      answered.complete(true);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 9));
+      expect(inHero('Setting'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(line(tester), 'Not confirmed');
+    });
+
+    testWidgets('Unlock shows only where there is something to unlock', (
+      tester,
+    ) async {
+      for (final (view, shown) in [
+        (lock('locked'), true),
+        // Jammed, or silent so far: it may be unlocked all the same.
+        (lock('jammed'), true),
+        (lock(null), true),
+        (lock('unlocked'), false),
+        (lock('locked', command: const []), false),
+        (lock('locked', command: const [P(Prop.valueOn, true)]), false),
+        (device(Kind.lock, const []), false),
+      ]) {
+        await pump(tester, view);
+        expect(key('unlock'), shown ? findsOneWidget : findsNothing);
+      }
+    });
+
+    testWidgets('an unlock reported while the page was closed is confirmed', (
+      tester,
+    ) async {
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 11));
+      await pump(tester, lock('unlocked'));
+      await tester.pump();
+      expect(line(tester), 'Unlocked');
+      expect(controlState.hasActiveState, isFalse);
+    });
+
+    testWidgets('a lock that opened and locked again while the page was closed '
+        'is not left unconfirmed', (tester) async {
+      for (final late in [false, true]) {
+        await pump(tester, lock('locked'));
+        await confirm(tester);
+        await tester.pumpWidget(const SizedBox.shrink());
+        if (late) await tester.pump(const Duration(seconds: 11));
+        await report(tester, lock('unlocked'));
+        // The closed page has seen it, and not only the next one.
+        if (!late) expect(controlState.hasActiveState, isFalse);
+        await tester.pump(const Duration(seconds: 11));
+        final again = lock('locked');
+        await report(tester, again);
+
+        await pump(tester, again);
+        await tester.pump();
+        expect(line(tester), 'Locked', reason: 'late: $late');
+        expect(controlState.hasActiveState, isFalse);
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(listeners, isEmpty);
+      }
+    });
+
+    testWidgets('a lock that opened and locked again before the gateway '
+        'answered is confirmed', (tester) async {
+      for (final closed in [false, true]) {
+        answer = Completer();
+        await pump(tester, lock('locked'));
+        await confirm(tester);
+        if (closed) await tester.pumpWidget(const SizedBox.shrink());
+        await report(tester, lock('unlocked'));
+        final again = lock('locked');
+        await report(tester, again);
+        answer!.complete(true);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 11));
+
+        if (closed) await pump(tester, again);
+        await tester.pump();
+        expect(line(tester), 'Locked', reason: 'closed: $closed');
+        expect(controlState.hasActiveState, isFalse);
+      }
+    });
+
+    testWidgets('a lock that stayed locked while the page was closed is not '
+        'confirmed', (tester) async {
+      await pump(tester, lock('locked'));
+      await confirm(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      final still = lock('locked');
+      await report(tester, still);
+      await tester.pump(const Duration(seconds: 11));
+      // Nobody waits for it any longer.
+      expect(listeners, isEmpty);
+
+      await pump(tester, still);
+      await tester.pump();
+      expect(line(tester), 'Not confirmed');
+    });
+
+    testWidgets('Unlock is filled with the accent', (tester) async {
+      await pump(tester, lock('locked'));
+      final accent = AppTheme.lightThemeFor(AppAccent.blue).accent.fill;
+      expect(
+        tester
+            .widget<Material>(
+              find.descendant(
+                of: key('unlock'),
+                matching: find.byType(Material),
+              ),
+            )
+            .color,
+        accent,
+      );
+    });
+
+    testWidgets('Unlock is a primary control at every size', (tester) async {
+      for (final MapEntry(key: name, value: size) in _sizes.entries) {
+        await pump(tester, lock('locked'), size: size);
+        final button = tester.getSize(key('unlock'));
+        expect(button.height, greaterThanOrEqualTo(48), reason: name);
+        expect(button.width, greaterThanOrEqualTo(48), reason: name);
+        expect(
+          tester.getRect(key('hero')).contains(tester.getCenter(key('unlock'))),
+          isTrue,
+          reason: name,
+        );
+      }
     });
 
     testWidgets('an open door warns and says how far, an obstruction first', (

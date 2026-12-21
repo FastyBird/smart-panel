@@ -5930,4 +5930,17 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get heating_unit_output => 'Potencia';
+
+  @override
+  String get lock_unlock_action => 'Desbloquear';
+
+  @override
+  String lock_unlock_confirm_title(String name) {
+    return '¿Desbloquear $name?';
+  }
+
+  @override
+  String lock_unlock_named(String name) {
+    return 'Desbloquear $name';
+  }
 }
