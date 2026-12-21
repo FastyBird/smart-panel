@@ -26,17 +26,32 @@ interface SetpointGrid {
 	readonly takesRangeEnds: boolean;
 }
 
+/** The whole numbers on a grid: 0, 3, 6 … for a step of 1.5. Null when there are none within a reasonable distance. */
+const wholeNumbersOf = (step: number, base: number): Pick<SetpointGrid, 'step' | 'base'> | null => {
+	const isWhole = (value: number): boolean => matchesStep(value, 1, 0);
+	const indexes = Array.from({ length: 1000 }, (_, index) => index);
+	const first = indexes.find((index) => isWhole(base + index * step));
+	const period = indexes.find((index) => index > 0 && isWhole(index * step));
+
+	return first === undefined || period === undefined
+		? null
+		: { step: Math.round(period * step), base: Math.round(base + first * step) };
+};
+
 /** Counted the way `validatePropertyCommandValue` counts: from a numeric lower limit, otherwise from zero. */
 const setpointGrid = (property: SetpointConstraints | null | undefined): SetpointGrid => {
-	// An integer property takes whole degrees only, also when it has no step or a step such as 0.5
+	// An integer property takes whole degrees only, also when it has no step or a fractional one
 	const integer = !!property?.dataType && property.dataType !== DataTypeType.FLOAT;
 
 	if (property?.step > 0) {
 		const base = typeof property.format?.[0] === 'number' ? property.format[0] : 0;
 
-		return integer && matchesStep(1, property.step, 0)
-			? { step: 1, base: Math.ceil(base), takesRangeEnds: false }
-			: { step: property.step, base, takesRangeEnds: false };
+		return {
+			step: property.step,
+			base,
+			...(integer ? wholeNumbersOf(property.step, base) : null),
+			takesRangeEnds: false,
+		};
 	}
 
 	return { step: integer ? 1 : SETPOINT_PRECISION, base: 0, takesRangeEnds: !integer };

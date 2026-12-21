@@ -616,14 +616,15 @@ describe('SpaceUndoHistoryService', () => {
 		});
 
 		it.each([
-			['its own previous target', { own: 22 }, 22],
-			['the closest it takes to the room target', undefined, 23],
-		])('restores a whole-degree thermostat to %s', async (_label, setpoints, expected) => {
+			['its own previous target', 22.5, { own: 22 }, 22],
+			['its own previous target when the room had none', null, { own: 22 }, 22],
+			['the closest it takes to the room target', 22.5, undefined, 23],
+		])('restores a whole-degree thermostat to %s', async (_label, room, setpoints, expected) => {
 			const spaceId = uuid();
 			const thermostatId = uuid();
 			const thermostat = createMockThermostat(thermostatId, uuid());
 			Object.assign(thermostat.channels[0].properties[0], { id: 'own', format: [16, 30], step: 1 });
-			const snapshot = createClimateSnapshot(spaceId, thermostatId, 22.5);
+			const snapshot = createClimateSnapshot(spaceId, thermostatId, room);
 			snapshot.climate.primaryThermostatSetpoints = setpoints;
 			service.pushSnapshot(snapshot, 'Set temperature', 'climate');
 			devicesService.getOneOrThrow.mockResolvedValue(thermostat);

@@ -382,7 +382,7 @@ describe('SpaceContextSnapshotService', () => {
 			climateStateService.getPrimaryClimateDevicesInSpace.mockResolvedValue([
 				{
 					device: { id: 'thermostat' },
-					heaterSetpointProperty: { id: 'heating', value: new PropertyValueState(22) },
+					heaterSetpointProperty: { id: 'heating', value: new PropertyValueState('22') },
 					coolerSetpointProperty: { id: 'cooling', value: new PropertyValueState(null) },
 				} as PrimaryClimateDevice,
 			]);

@@ -146,9 +146,9 @@ export class SpaceContextSnapshotService implements OnModuleInit {
 		const primaryThermostatSetpoints: Record<string, number> = {};
 
 		for (const property of [primaryThermostat?.heaterSetpointProperty, primaryThermostat?.coolerSetpointProperty]) {
-			const value = property?.value?.value;
+			const value = this.getPropertyNumericValue(property);
 
-			if (typeof value === 'number') {
+			if (value !== null) {
 				primaryThermostatSetpoints[property.id] = value;
 			}
 		}

@@ -309,9 +309,9 @@ export class SpaceClimateStateService extends SpaceIntentBaseService {
 			mode: detectedMode,
 			currentTemperature: currentTemperature !== null ? Math.round(currentTemperature * 10) / 10 : null,
 			currentHumidity: currentHumidity !== null ? Math.round(currentHumidity) : null,
-			// Shown as the devices have it. Seven digits only drop the noise of a 32-bit float such as 21.299999237
-			heatingSetpoint: heatingSetpoint !== null ? Number(heatingSetpoint.toPrecision(7)) : null,
-			coolingSetpoint: coolingSetpoint !== null ? Number(coolingSetpoint.toPrecision(7)) : null,
+			// Exactly as the devices have it: a rounded target may be one that none of them takes
+			heatingSetpoint,
+			coolingSetpoint,
 			minSetpoint,
 			maxSetpoint,
 			supportsHeating,
