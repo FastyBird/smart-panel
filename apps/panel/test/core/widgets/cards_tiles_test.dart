@@ -1176,13 +1176,19 @@ void main() {
           tile(width: 200, height: 180, cols: 2, rows: 2, values: const [Text('21.4')]),
           textScale: scale,
         );
+        // Shown whole on a line as high as it, or not at all.
         final value = find.text('21.4');
-        final box = tester.getRect(find.byType(ButtonTileWidget));
-        if (value.hitTestable().evaluate().isNotEmpty) {
-          expect(tester.getRect(value).bottom, lessThanOrEqualTo(box.bottom), reason: '$scale');
-          // The line it stands on is as high as the text.
-          final line = tester.getRect(find.ancestor(of: value, matching: find.byType(Wrap)));
-          expect(line.height, greaterThanOrEqualTo(tester.getRect(value).height - 0.5), reason: '$scale');
+        final whole = find.ancestor(of: value, matching: find.byType(WholeOrNothing));
+        final hidden = whole.evaluate().isNotEmpty && tester.getSize(whole.first) == Size.zero;
+        if (value.evaluate().isNotEmpty && !hidden) {
+          final text = tester.getRect(value);
+          final line = tester.getRect(find.ancestor(of: value, matching: find.byType(Wrap)).first);
+          // Moved down to the clipped next line is left out too.
+          if (text.top < line.bottom - 0.5) {
+            expect(text.top, greaterThanOrEqualTo(line.top - 0.5), reason: '$scale');
+            expect(text.bottom, lessThanOrEqualTo(line.bottom + 0.5), reason: '$scale');
+          }
+          expect(line.bottom, lessThanOrEqualTo(tester.getRect(find.byType(ButtonTileWidget)).bottom), reason: '$scale');
         }
         expect(tester.takeException(), isNull);
       }
