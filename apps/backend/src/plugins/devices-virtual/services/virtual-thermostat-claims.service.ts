@@ -76,6 +76,7 @@ export class VirtualThermostatClaimsService implements OnApplicationBootstrap, O
 	private readonly byProperty = new Map<string, VirtualThermostatActuatorClaimEntity>();
 	/** Stays valid across comfort publications, until a write could change the reserved outputs. */
 	private reservationGeneration?: object;
+	/** Writes that postpone a reload. An ownership write also drops the generation, a comfort write leaves it open. */
 	private readonly pendingReservationWrites = new Set<{ readonly pending: boolean }>();
 	private epoch = 0;
 	private ready = false;
@@ -248,9 +249,7 @@ export class VirtualThermostatClaimsService implements OnApplicationBootstrap, O
 		const isCurrent = (update?: Pick<IDevicePropertyData, 'device' | 'channel' | 'property'>) => {
 			if (!update) return ready && this.ready && epoch === this.epoch;
 			if (!claimedProperties.has(update.property.id) && !this.requiresGuardedDispatch(update)) return true;
-			return (
-				!this.pendingReservationWrites.size && reservations !== undefined && reservations === this.reservationGeneration
-			);
+			return reservations !== undefined && reservations === this.reservationGeneration;
 		};
 		return {
 			isCurrent,
@@ -278,7 +277,7 @@ export class VirtualThermostatClaimsService implements OnApplicationBootstrap, O
 	/** Rejects ordinary commands to reserved leaves and closes claimable outputs during reconciliation. */
 	assertAllowed(update: Pick<IDevicePropertyData, 'device' | 'channel' | 'property'>): Promise<void> {
 		if (!this.requiresGuardedDispatch(update)) return Promise.resolve();
-		if (!this.reservationGeneration || this.pendingReservationWrites.size)
+		if (!this.reservationGeneration)
 			throw new DevicesValidationException('Actuator ownership is reconciling; retry the command.');
 		const identity = thermostatActuatorIdentity(update.property, update.channel, update.device);
 		const claim = (identity && this.reservations.get(identity)) || this.byProperty.get(update.property.id);

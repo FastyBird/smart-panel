@@ -6,6 +6,7 @@ import { UserRole } from '../../users/users.constants';
 import { ClientUserDto } from '../../websocket/dto/client-user.dto';
 import { CommandEventRegistryService } from '../../websocket/services/command-event-registry.service';
 import { DEVICES_MODULE_NAME } from '../devices.constants';
+import { SUPERSEDED_COMMAND_REASON } from '../services/property-command-order.registry';
 import { PropertyCommandService } from '../services/property-command.service';
 
 /**
@@ -75,7 +76,12 @@ export class WebsocketExchangeListener implements OnModuleInit {
 
 			return {
 				success: result.success,
-				reason: typeof result.results === 'string' ? result.results : undefined,
+				reason:
+					typeof result.results === 'string'
+						? result.results
+						: !result.success && result.results.every(({ reason }) => reason === SUPERSEDED_COMMAND_REASON)
+							? SUPERSEDED_COMMAND_REASON
+							: undefined,
 				data:
 					typeof result.results !== 'string'
 						? {

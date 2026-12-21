@@ -86,6 +86,17 @@ export const useDevicesPlugins = (): IUseDevicesPlugins => {
 		}
 	);
 
+	// Every type a device can have, however it is created: the list filter must also find wizard-only devices
+	const typeFilterOptions = computed<{ value: IPluginElement['type']; label: string }[]>((): { value: IPluginElement['type']; label: string }[] => {
+		const flat = plugins.value.flatMap((plugin) =>
+			(plugin.elements ?? [])
+				.filter((el) => (el.modules === undefined || el.modules.includes(DEVICES_MODULE_NAME)) && !!el.schemas?.deviceSchema)
+				.map((el) => ({ value: el.type, label: el.name?.trim() ? el.name : plugin.name }))
+		);
+
+		return orderBy(flat, [(o) => o.label], ['asc']);
+	});
+
 	const wizardOptions = computed<{ value: IPlugin['type']; label: string; description: string; disabled: boolean }[]>(() => {
 		const flat = plugins.value
 			.filter((plugin) =>
@@ -134,6 +145,7 @@ export const useDevicesPlugins = (): IUseDevicesPlugins => {
 	return {
 		plugins,
 		options,
+		typeFilterOptions,
 		wizardOptions,
 		getWizard,
 		getByPluginType,

@@ -133,6 +133,22 @@ acting on the final A. Suppressed reports are omitted from both current state an
 aliases receive only the accepted source event. The panel's PENDING, SETTLING, and MIXED semantics are
 unchanged: MIXED remains a locked state until a fresh report resolves it.
 
+### Order of commands from one client
+
+A client can number its property commands with the optional `order` field: a random `session` ID it picks
+when it starts, and a `sequence` that grows with every command. Before the backend hands a property to its
+platform, it checks whether it has admitted a newer command of the same session for that property. If so,
+the property is left out and the rest of the command still goes. The answer is then not a success and lists
+the property as superseded (`Superseded by a newer command`). A command that is refused, for example for an
+invalid value, does not replace an older one. Commands without `order` are never superseded this way.
+
+An alias and its source count as one property, and so do position, tilt and open/close/stop of one cover
+motor. The backend remembers the newest command of a property for 15 minutes. After that, for one more
+day, it refuses every earlier command of the session, for any property: it was sent more than 15 minutes ago.
+
+The check covers the time up to the platform call. Platforms that use a prepared dispatch repeat it right
+before they send; for the others, the platform itself decides the order of what it already accepted.
+
 ### Getter Behavior
 
 ```dart

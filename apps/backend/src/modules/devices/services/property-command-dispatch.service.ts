@@ -26,6 +26,7 @@ import {
 	PropertyCommandEffect,
 } from './property-command-admission.registry.service';
 import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot';
+import { PropertyCommandTicket, SUPERSEDED_COMMAND_REASON } from './property-command-order.registry';
 import {
 	PropertyCommandWindowHandle,
 	PropertyCommandWindowService,
@@ -40,6 +41,8 @@ export const COMPOSITE_INTENT_FINISH_MARGIN_MS = 100;
 
 class CompositeAdmissionSnapshotChangedError extends Error {}
 class CompositeDeadlineExceededError extends Error {}
+/** Part of a composite command was replaced before any of its physical leaves was reserved. */
+class CompositeSupersededError extends Error {}
 
 export interface PropertyCommandDispatchOptions {
 	readonly intentId?: string;
@@ -57,12 +60,27 @@ export interface PropertyCommandDispatchOptions {
 	readonly prepared?: boolean;
 	/** A PATCH generation admitted before its optimistic local persistence. */
 	readonly windowHandles?: readonly PropertyCommandWindowHandle[];
+	/** Place of the command among the numbered commands of its client. */
+	readonly order?: PropertyCommandTicket;
+	/** Requested updates already replaced by a newer command; a composite reports them with its other targets. */
+	readonly replacedUpdates?: readonly IDevicePropertyData[];
+	/** Keeps the dispatch path of the whole request when some of its updates were replaced. */
+	readonly composite?: boolean;
 }
 
 export interface PropertyCommandDispatchResult {
 	readonly success: boolean;
 	readonly reason?: string;
 	readonly composite?: CompositeCommandOutcome;
+	/** Requested properties a newer command of the client replaced. */
+	readonly superseded?: readonly string[];
+	/** Requested properties of an ordered composite whose children were all confirmed. */
+	readonly confirmed?: readonly string[];
+}
+
+/** The dispatch stopped for a newer command; updates that were not sent yet can be dispatched again. */
+class SupersededDispatch {
+	constructor(readonly sent: readonly IDevicePropertyData[] = []) {}
 }
 
 /** A pre-admitted API PATCH generation, kept internal to the devices module. */
@@ -124,11 +142,82 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		@Optional() private readonly admissionGuards?: PropertyCommandAdmissionRegistryService,
 	) {}
 
-	/** Dispatches ordinary batches or composite leaves under captured request and ownership fences. */
+	/**
+	 * Dispatches ordinary batches or composite leaves under captured request and ownership fences.
+	 * Properties the client has sent a newer command for are left out, also when that newer command
+	 * arrives while this one is still being prepared.
+	 */
 	async dispatchBatch(
 		updates: readonly IDevicePropertyData[],
 		options: PropertyCommandDispatchOptions = {},
 	): Promise<PropertyCommandDispatchResult> {
+		const order = options.order;
+		if (!order) return (await this.dispatchCurrent(updates, options)) as PropertyCommandDispatchResult;
+
+		let remaining = updates;
+		const replaced: IDevicePropertyData[] = [];
+		// What is left is still sent the way the whole request would be, per physical channel if needed.
+		const composite = this.isComposite(updates);
+		for (;;) {
+			replaced.push(...remaining.filter((update) => this.isSuperseded(update, order)));
+			remaining = remaining.filter((update) => !replaced.includes(update));
+			const superseded = replaced.map((update) => update.property.id);
+
+			if (superseded.length > 0 && remaining.length === 0) {
+				return superseded.length === updates.length
+					? { success: false, reason: SUPERSEDED_COMMAND_REASON, superseded }
+					: { success: true, superseded };
+			}
+
+			const result = await this.dispatchCurrent(remaining, { ...options, replacedUpdates: replaced, composite });
+			if (!(result instanceof SupersededDispatch)) {
+				const all = [...superseded, ...(result.superseded ?? [])];
+
+				return all.length ? { ...result, superseded: all } : result;
+			}
+
+			const { sent } = result;
+			remaining = remaining.filter((update) => !sent.includes(update));
+		}
+	}
+
+	/**
+	 * Group leaves always require strict proof. Direct legacy providers retain ordinary semantics;
+	 * cover-effect adapters keep the shared motor generation and causal proof path.
+	 */
+	private isComposite(updates: readonly IDevicePropertyData[]): boolean {
+		return updates.some(
+			(update) =>
+				!!this.composites?.get(update.property) ||
+				(isCoverControl(update) &&
+					(this.valueSourceRegistry.resolve(update.property) !== update.property.id ||
+						typeof this.platformRegistryService.get(update.device)?.getCoverEffectScope === 'function')),
+		);
+	}
+
+	private isSuperseded(update: IDevicePropertyData, order: PropertyCommandTicket | undefined): boolean {
+		return !!order && this.orderKeys(update).some((key) => order.isSuperseded(key));
+	}
+
+	/**
+	 * What a newer command has to share with an older one to replace it. An alias and its source are one
+	 * property, and position, tilt and open/close/stop of a cover drive one motor.
+	 */
+	private orderKeys(update: IDevicePropertyData): string[] {
+		const propertyId = this.valueSourceRegistry.resolve(update.property);
+
+		return isCoverControl(update) ? [propertyId, `cover:${this.coverScope(update)}`] : [propertyId];
+	}
+
+	private coverScope(update: IDevicePropertyData): string {
+		return this.platformRegistryService.get(update.device)?.getCoverEffectScope?.(update) ?? update.channel.id;
+	}
+
+	private async dispatchCurrent(
+		updates: readonly IDevicePropertyData[],
+		options: PropertyCommandDispatchOptions,
+	): Promise<PropertyCommandDispatchResult | SupersededDispatch> {
+		const hasSuperseded = () => updates.some((update) => this.isSuperseded(update, options.order));
 		const admission = this.admissionGuards?.capture?.();
 		const isCurrent = () =>
 			(options.commandEntry?.isActive() ?? true) &&
@@ -142,19 +231,14 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			return { success: true };
 		}
 
-		const planner = updates.map((update) => this.composites?.get(update.property)).find(Boolean);
-		// Group leaves always require strict proof. Direct legacy providers retain ordinary semantics;
-		// cover-effect adapters keep the shared motor generation and causal proof path.
-		if (
-			planner ||
-			updates.some(
-				(update) =>
-					isCoverControl(update) &&
-					(this.valueSourceRegistry.resolve(update.property) !== update.property.id ||
-						typeof this.platformRegistryService.get(update.device)?.getCoverEffectScope === 'function'),
-			)
-		)
-			return this.dispatchComposite(updates, { ...options, isRequestCurrent: isCurrent }, admission);
+		if (options.composite ?? this.isComposite(updates)) {
+			try {
+				return await this.dispatchComposite(updates, { ...options, isRequestCurrent: isCurrent }, admission);
+			} catch (error) {
+				if (error instanceof CompositeSupersededError) return new SupersededDispatch();
+				throw error;
+			}
+		}
 
 		const platform = this.platformRegistryService.get(updates[0].device);
 
@@ -162,8 +246,36 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			return { success: false, reason: 'Unsupported device type' };
 		}
 
-		const handles = options.windowHandles ?? (await this.admitWindows(updates, options))?.map(({ handle }) => handle);
+		if (options.order) {
+			// Refuse the command here if it can't be sent: it must not replace an older valid command.
+			const targets = await this.canonicalOrdinaryUpdates(updates);
+			const values = new Map(targets?.map((target) => [target.property.id, target.value]));
+			if (!targets || targets.some((target) => values.get(target.property.id) !== target.value)) {
+				return { success: false, reason: 'Canonical property target is invalid or conflicts within the batch' };
+			}
+			for (const update of [...updates, ...targets]) {
+				await options.commandEntry?.assertAllowed(update);
+				await admission?.assertAllowed(update);
+			}
+			if (!isCurrent()) return { success: false, reason: 'Command admission changed or expired' };
+			if (hasSuperseded()) return new SupersededDispatch();
+		}
 
+		const handles =
+			options.windowHandles ??
+			(
+				await this.admitWindows(updates, options, undefined, undefined, () => {
+					options.order?.admit(updates.flatMap((update) => this.orderKeys(update)));
+
+					return true;
+				})
+			)?.map(({ handle }) => handle);
+
+		if (hasSuperseded()) {
+			this.failOwned(handles ?? []);
+
+			return new SupersededDispatch();
+		}
 		if (handles === undefined) {
 			return { success: false, reason: 'Canonical property target is invalid or conflicts within the batch' };
 		}
@@ -191,8 +303,15 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				await options.commandEntry?.assertAllowed(update);
 				await admission?.assertAllowed(update);
 			}
+			if (hasSuperseded()) {
+				this.failOwned(handles);
+
+				return new SupersededDispatch();
+			}
 			// Claimable providers use their prepared transport guard all the way through queued/retried I/O.
 			let success: boolean;
+			// Canonical ids a provider may have sent; they are never reported as replaced.
+			const possiblySent = new Set<string>();
 			if (
 				options.isRequestCurrent ||
 				canonicalUpdates.some((update) => this.admissionGuards?.requiresGuardedDispatch?.(update))
@@ -205,13 +324,23 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				}
 				success = true;
 				const deadline = Date.now() + (options.ttlMs ?? 3000);
+				const sentIds = new Set<string>();
 				for (const batch of byDevice.values()) {
 					const owner = this.platformRegistryService.get(batch[0].device);
+					const batchIds = new Set(batch.map((update) => update.property.id));
+					const batchUpdates = updates.filter((_, index) => batchIds.has(canonicalUpdates[index].property.id));
+					const isBatchSuperseded = () => batchUpdates.some((update) => this.isSuperseded(update, options.order));
+					// An ordered command keeps going for other devices when one of them got a newer command.
+					const batchHandles = options.order
+						? handles.filter((handle) => batchIds.has(handle.canonicalPropertyId))
+						: handles;
+					let mayHaveSent = false;
 					const guard = () =>
 						isCurrent() &&
+						!isBatchSuperseded() &&
 						admissionUpdates.every(isLeafCurrent) &&
 						Date.now() < deadline &&
-						handles.every(
+						batchHandles.every(
 							(handle) => this.commandWindowService.peekGeneration(handle.canonicalPropertyId) === handle.generation,
 						);
 					const prepared = await owner?.prepareCompositeBatch?.(batch);
@@ -225,11 +354,9 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						// thermostat cannot acquire the switch while a pre-claim command is queued.
 						success = await this.structureLock.runShared(async () => {
 							for (const update of batch) await admission?.assertAllowed(update);
-							return (
-								guard() &&
-								this.platformRegistryService.get(batch[0].device) === owner &&
-								(await owner.processBatch(batch))
-							);
+							if (!guard() || this.platformRegistryService.get(batch[0].device) !== owner) return false;
+							mayHaveSent = true;
+							return owner.processBatch(batch);
 						});
 					} else {
 						try {
@@ -237,19 +364,44 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								!!prepared &&
 								guard() &&
 								prepared.isCurrent() &&
-								(await prepared.dispatch(() => guard() && prepared.isCurrent()));
+								(await prepared.dispatch(() => {
+									const admitted = guard() && prepared.isCurrent();
+									mayHaveSent ||= admitted;
+									return admitted;
+								}));
 						} finally {
 							prepared?.dispose?.();
 						}
 					}
+					if (mayHaveSent) for (const id of batchIds) possiblySent.add(id);
+					if (!success && !mayHaveSent && isBatchSuperseded()) {
+						this.failOwned(handles.filter((handle) => !sentIds.has(handle.canonicalPropertyId)));
+
+						return new SupersededDispatch(
+							updates.filter((_, index) => sentIds.has(canonicalUpdates[index].property.id)),
+						);
+					}
 					if (!success) break;
+					for (const id of batchIds) sentIds.add(id);
 				}
-			} else success = admissionUpdates.every(isLeafCurrent) && (await platform.processBatch([...updates]));
+			} else {
+				const current = admissionUpdates.every(isLeafCurrent);
+				if (current) for (const update of canonicalUpdates) possiblySent.add(update.property.id);
+				success = current && (await platform.processBatch([...updates]));
+			}
 
 			if (!success) {
 				this.failOwned(handles);
+				const superseded = updates.filter(
+					(update, index) =>
+						!possiblySent.has(canonicalUpdates[index].property.id) && this.isSuperseded(update, options.order),
+				);
 
-				return { success: false, reason: 'Execution failed' };
+				return {
+					success: false,
+					reason: 'Execution failed',
+					...(superseded.length ? { superseded: superseded.map((update) => update.property.id) } : {}),
+				};
 			}
 
 			return { success: true };
@@ -359,6 +511,17 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			status: child.update ? 'accepted' : 'unavailable',
 			reason: child.reason,
 		}));
+		// The client knows the command by everything it asked for, so replaced targets stay part of its outcome.
+		const requestedUpdates = [...(options.replacedUpdates ?? []), ...updates];
+		for (const update of options.replacedUpdates ?? [])
+			outcomes.push({
+				memberId: update.channel.id,
+				memberIdentity: update.channel.id,
+				propertyIdentity: update.property.id,
+				propertyId: update.property.id,
+				status: 'superseded',
+				reason: SUPERSEDED_COMMAND_REASON,
+			});
 		const leaves = new Map<string, { update: IDevicePropertyData; indexes: number[] }>();
 		const requestedValues = new Map<string, PropertyCommandValue>();
 		// Resolve/normalize every canonical target before any physical I/O. One invalid leaf does not
@@ -397,7 +560,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					children: composite.children.map(toEventChild),
 					intentId: options.intentId,
 					requestId: options.requestId,
-					targets: updates.map(toTarget),
+					targets: requestedUpdates.map(toTarget),
 					revision: plan.revision,
 				});
 				plan.dispose?.();
@@ -446,6 +609,26 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			channel.push(leaf);
 			channels.set(key, channel);
 		}
+		const requestedIds = new Set(updates.map((update) => update.property.id));
+		const plannedIds = updates
+			.filter((update) => planner?.canHandle(update.property))
+			.map((update) => update.property.id);
+		// A child a planner derived can depend on every property the planner was given.
+		const requestedIdsOf = (index: number) => {
+			const child = plan.children[index];
+			if (child.requestedPropertyId) return [child.requestedPropertyId];
+			const propertyId = child.update?.property.id;
+
+			return propertyId && requestedIds.has(propertyId) ? [propertyId] : plannedIds;
+		};
+		const isRequestSuperseded = (id: string) =>
+			updates.some((update) => update.property.id === id && this.isSuperseded(update, options.order));
+		const isLeafSuperseded = (leaf: { indexes: readonly number[] }) =>
+			leaf.indexes.some((index) => requestedIdsOf(index).some(isRequestSuperseded));
+		if (updates.some((update) => this.isSuperseded(update, options.order))) {
+			plan.dispose?.();
+			throw new CompositeSupersededError();
+		}
 		const effectEpochs = new Map<string, string>();
 		const releaseEffects = () => {
 			for (const [scope, epoch] of effectEpochs) this.commandWindowService.releaseCoverEffect(scope, epoch);
@@ -453,16 +636,15 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		const effectChannels = new Map<string, string>();
 		for (const leaf of leaves.values())
 			if (isCoverControl(leaf.update)) {
-				const scope =
-					this.platformRegistryService.get(leaf.update.device)?.getCoverEffectScope?.(leaf.update) ??
-					leaf.update.channel.id;
+				const scope = this.coverScope(leaf.update);
 				if (effectChannels.has(scope) && effectChannels.get(scope) !== leaf.update.channel.id) {
 					plan.dispose?.();
 					releaseEffects();
 					return { success: false, reason: 'Multiple logical channels resolve to one physical cover motor' };
 				}
 				effectChannels.set(scope, leaf.update.channel.id);
-				if (effectEpochs.has(scope)) continue;
+				// An ordered command takes the motor only once its channel is ready to be sent.
+				if (options.order || effectEpochs.has(scope)) continue;
 				const epoch = this.commandWindowService.beginCoverEffect(scope);
 				if (epoch === null) {
 					plan.dispose?.();
@@ -472,77 +654,96 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				effectEpochs.set(scope, epoch);
 			}
 
-		const effectsCurrent = () =>
-			[...effectEpochs].every(([id, epoch]) => this.commandWindowService.isCoverEffectCurrent(id, epoch));
+		// An ordered command keeps moving its other covers when one of them got a newer command.
+		const effectsCurrent = (channelId: string) =>
+			[...effectEpochs].every(
+				([scope, epoch]) =>
+					(options.order && effectChannels.get(scope) !== channelId) ||
+					this.commandWindowService.isCoverEffectCurrent(scope, epoch),
+			);
+		/** Makes the command the newest one for what this channel was asked for, without any await. */
+		const admitChannel = (channel: readonly { update: IDevicePropertyData; indexes: number[] }[]): boolean => {
+			for (const [scope, channelId] of effectChannels) {
+				if (channelId !== channel[0].update.channel.id) continue;
+				const epoch = this.commandWindowService.beginCoverEffect(scope);
+				if (epoch === null) return false;
+				effectEpochs.set(scope, epoch);
+			}
+			const ids = new Set(channel.flatMap((leaf) => leaf.indexes.flatMap(requestedIdsOf)));
+			options.order?.admit(
+				updates.filter((update) => ids.has(update.property.id)).flatMap((update) => this.orderKeys(update)),
+			);
+
+			return true;
+		};
 		const work = [...channels.values()];
 		const preparedBatches = new Map<(typeof work)[number], PreparedCompositeDeviceBatch>();
 		// Resolve every provider lease/target before any physical command starts. Preparation is
 		// bounded independently so one hanging provider does not consume all normal group budget.
+		const prepareChannel = async (channel: (typeof work)[number]): Promise<void> => {
+			let prepared: PreparedCompositeDeviceBatch | null | undefined;
+			try {
+				const platform = this.platformRegistryService.get(channel[0].update.device);
+				if (!platform) throw new Error('Unsupported physical platform');
+				const requested = channel.map((leaf) => leaf.update);
+				if (!platform.prepareCompositeBatch)
+					throw new Error('Provider does not support the strict composite dispatch profile');
+				prepared = await this.withCompositeDeadline(
+					platform.prepareCompositeBatch(requested),
+					Math.min(deadline, Date.now() + 1_000),
+					(late) => late?.dispose?.(),
+				);
+				if (!prepared || !prepared.isCurrent() || prepared.updates.length !== channel.length) {
+					const rejected = prepared;
+					prepared = undefined;
+					rejected?.dispose?.();
+					const readiness = await platform.getCommandReadiness?.(requested[0]);
+					throw new Error(
+						readiness?.reasons.join(', ') || 'Physical batch preparation is unavailable or changed target cardinality',
+					);
+				}
+				const targets = new Map(
+					prepared.updates.map((target) => [this.valueSourceRegistry.resolve(target.property), target]),
+				);
+				if (targets.size !== channel.length) throw new Error('Prepared physical targets are not distinct');
+				for (const leaf of channel) {
+					const target = targets.get(this.valueSourceRegistry.resolve(leaf.update.property));
+					if (!target || target.device.id !== leaf.update.device.id || target.channel.id !== leaf.update.channel.id)
+						throw new Error('Prepared physical target identity changed');
+					const validation = validatePropertyCommandValue(target.property, target.value);
+					if (!validation.valid || validation.value === undefined)
+						throw new Error('Prepared physical target value is invalid');
+					leaf.update = { ...target, value: validation.value };
+					for (const index of leaf.indexes) outcomes[index].value = validation.value;
+				}
+				if (
+					prepared.coverAction &&
+					(!validCoverAction(
+						prepared.coverAction,
+						channel.map((leaf) => leaf.update),
+					) ||
+						prepared.coverAction.effectScope !== platform.getCoverEffectScope?.(channel[0].update))
+				)
+					throw new Error('Invalid cover observation footprint');
+				preparedBatches.set(channel, prepared);
+				// The dispatch worker now owns the successful batch and its finalizer.
+				prepared = undefined;
+			} catch (error) {
+				for (const leaf of channel)
+					for (const index of leaf.indexes)
+						Object.assign(outcomes[index], {
+							status: 'unavailable',
+							reason: error instanceof Error ? error.message : 'Physical preparation failed',
+						});
+			} finally {
+				// Validation failures must not retain provider preparation/recovery leases.
+				prepared?.dispose?.();
+			}
+		};
 		let preparing = 0;
 		await Promise.all(
 			Array.from({ length: Math.min(8, work.length) }, async () => {
-				while (preparing < work.length) {
-					const channel = work[preparing++];
-					let prepared: PreparedCompositeDeviceBatch | null | undefined;
-					try {
-						const platform = this.platformRegistryService.get(channel[0].update.device);
-						if (!platform) throw new Error('Unsupported physical platform');
-						const requested = channel.map((leaf) => leaf.update);
-						if (!platform.prepareCompositeBatch)
-							throw new Error('Provider does not support the strict composite dispatch profile');
-						prepared = await this.withCompositeDeadline(
-							platform.prepareCompositeBatch(requested),
-							Math.min(deadline, Date.now() + 1_000),
-							(late) => late?.dispose?.(),
-						);
-						if (!prepared || !prepared.isCurrent() || prepared.updates.length !== channel.length) {
-							const rejected = prepared;
-							prepared = undefined;
-							rejected?.dispose?.();
-							const readiness = await platform.getCommandReadiness?.(requested[0]);
-							throw new Error(
-								readiness?.reasons.join(', ') ||
-									'Physical batch preparation is unavailable or changed target cardinality',
-							);
-						}
-						const targets = new Map(
-							prepared.updates.map((target) => [this.valueSourceRegistry.resolve(target.property), target]),
-						);
-						if (targets.size !== channel.length) throw new Error('Prepared physical targets are not distinct');
-						for (const leaf of channel) {
-							const target = targets.get(this.valueSourceRegistry.resolve(leaf.update.property));
-							if (!target || target.device.id !== leaf.update.device.id || target.channel.id !== leaf.update.channel.id)
-								throw new Error('Prepared physical target identity changed');
-							const validation = validatePropertyCommandValue(target.property, target.value);
-							if (!validation.valid || validation.value === undefined)
-								throw new Error('Prepared physical target value is invalid');
-							leaf.update = { ...target, value: validation.value };
-							for (const index of leaf.indexes) outcomes[index].value = validation.value;
-						}
-						if (
-							prepared.coverAction &&
-							(!validCoverAction(
-								prepared.coverAction,
-								channel.map((leaf) => leaf.update),
-							) ||
-								prepared.coverAction.effectScope !== platform.getCoverEffectScope?.(channel[0].update))
-						)
-							throw new Error('Invalid cover observation footprint');
-						preparedBatches.set(channel, prepared);
-						// The dispatch worker now owns the successful batch and its finalizer.
-						prepared = undefined;
-					} catch (error) {
-						for (const leaf of channel)
-							for (const index of leaf.indexes)
-								Object.assign(outcomes[index], {
-									status: 'unavailable',
-									reason: error instanceof Error ? error.message : 'Physical preparation failed',
-								});
-					} finally {
-						// Validation failures must not retain provider preparation/recovery leases.
-						prepared?.dispose?.();
-					}
-				}
+				while (preparing < work.length) await prepareChannel(work[preparing++]);
 			}),
 		);
 		let cursor = 0;
@@ -557,7 +758,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				id,
 				intentId: options.intentId,
 				requestId: options.requestId,
-				targets: updates.map(toTarget),
+				targets: requestedUpdates.map(toTarget),
 				revision: plan.revision,
 				deadlineAt: deadline,
 				children: outcomes.map(toEventChild),
@@ -633,13 +834,33 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				};
 				let handles: readonly PropertyCommandWindowHandle[] = [];
 				let dispatchActive = true;
+				let mayHaveSent = false;
+				let unsent: typeof channel = [];
+				// Retires the replaced leaves; the others are prepared again while nothing was sent.
+				const splitSuperseded = (): boolean => {
+					const direct = channel.filter(isLeafSuperseded);
+					// A leaf that may have been sent is not replaced; it ends as failed or timed out.
+					if (!direct.length || mayHaveSent) return false;
+					// The newer command owns the motor, so the other controls of the same cover go with it.
+					const motorTaken = direct.some((leaf) => isCoverControl(leaf.update));
+					const replaced = channel.filter(
+						(leaf) => direct.includes(leaf) || (motorTaken && isCoverControl(leaf.update)),
+					);
+					for (const leaf of replaced)
+						if (leaf.indexes.some((index) => outcomes[index].status === 'accepted'))
+							setLeaf(leaf, 'superseded', SUPERSEDED_COMMAND_REASON);
+					publish();
+					unsent = channel.filter((leaf) => !replaced.includes(leaf));
+					return true;
+				};
 				try {
 					if (this.disposed || Date.now() >= deadline) {
 						setPending('timed_out');
 						continue;
 					}
+					if (splitSuperseded()) continue;
 					if (
-						!effectsCurrent() ||
+						!effectsCurrent(channel[0].update.channel.id) ||
 						!prepared.isCurrent() ||
 						!(await this.withCompositeDeadline(plan.isCurrent(), deadline))
 					) {
@@ -670,6 +891,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						await options.commandEntry?.assertAllowed(update);
 						await admission?.assertAllowed(update);
 					}
+					if (splitSuperseded()) continue;
+					let motorAvailable = true;
 					// Keep compound RGB/HS requests in the same prepared physical channel batch.
 					const admitted = await this.withCompositeDeadline(
 						this.admitWindows(
@@ -683,18 +906,35 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 							new Map(
 								channel.map((leaf) => [
 									this.valueSourceRegistry.resolve(leaf.update.property),
-									leaf.indexes.flatMap((index) =>
-										plan.children[index].admissionCheck ? [plan.children[index].admissionCheck] : [],
-									),
+									[
+										() => !isLeafSuperseded(leaf),
+										...leaf.indexes.flatMap((index) =>
+											plan.children[index].admissionCheck ? [plan.children[index].admissionCheck] : [],
+										),
+									],
 								]),
 							),
 							prepared.coverAction,
+							(eligible) => {
+								if (!options.order) return true;
+								// Only a channel that is ready to be sent counts as a newer command.
+								if (eligible !== channel.length || !prepared.isCurrent() || !(options.isRequestCurrent?.() ?? true))
+									return false;
+								return (motorAvailable = admitChannel(channel));
+							},
 						),
 						deadline,
 					);
 					handles = admitted?.map((window) => window.handle) ?? [];
+					// A newer command may have taken one leaf while the next one was admitted.
+					if (splitSuperseded()) continue;
 					if (!admitted || handles.length !== channel.length) {
-						setPending('unavailable', 'No correlated physical readback admission');
+						setPending(
+							'unavailable',
+							motorAvailable
+								? 'No correlated physical readback admission'
+								: 'Cover effect is reserved or capacity exceeded',
+						);
 						continue;
 					}
 					if (
@@ -735,26 +975,31 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								channel.map((leaf) => leaf.update),
 								handles,
 								prepared,
-								() =>
-									dispatchActive &&
-									effectsCurrent() &&
-									!this.disposed &&
-									effects.every(
-										(effect) =>
-											(options.commandEntry?.isEffectActive(effect) ?? true) &&
-											(admission?.isEffectCurrent?.(effect) ?? !admission),
-									) &&
-									admissionUpdates.every(
-										(update) =>
-											(options.commandEntry?.isActive(update) ?? true) && (admission?.isCurrent(update) ?? true),
-									) &&
-									(options.isRequestCurrent?.() ?? true) &&
-									Date.now() < deadline &&
-									(plan.isDispatchCurrent?.() ?? true) &&
-									handles.every(
-										(handle) =>
-											this.commandWindowService.peekGeneration(handle.canonicalPropertyId) === handle.generation,
-									),
+								() => {
+									const admitted =
+										dispatchActive &&
+										!channel.some(isLeafSuperseded) &&
+										effectsCurrent(channel[0].update.channel.id) &&
+										!this.disposed &&
+										effects.every(
+											(effect) =>
+												(options.commandEntry?.isEffectActive(effect) ?? true) &&
+												(admission?.isEffectCurrent?.(effect) ?? !admission),
+										) &&
+										admissionUpdates.every(
+											(update) =>
+												(options.commandEntry?.isActive(update) ?? true) && (admission?.isCurrent(update) ?? true),
+										) &&
+										(options.isRequestCurrent?.() ?? true) &&
+										Date.now() < deadline &&
+										(plan.isDispatchCurrent?.() ?? true) &&
+										handles.every(
+											(handle) =>
+												this.commandWindowService.peekGeneration(handle.canonicalPropertyId) === handle.generation,
+										);
+									mayHaveSent ||= admitted;
+									return admitted;
+								},
 							),
 						]),
 						deadline,
@@ -769,6 +1014,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								if (window?.generation === handle.generation && window.state === 'confirmed_grace')
 									setLeaf(leaf, 'confirmed', undefined, handle.generation);
 							}
+						if (splitSuperseded()) continue;
 						setPending(
 							!prepared.isCurrent() ? 'superseded' : Date.now() >= deadline ? 'timed_out' : 'failed',
 							dispatched.reason,
@@ -777,7 +1023,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					}
 					while (!this.disposed && Date.now() < deadline) {
 						if (
-							!effectsCurrent() ||
+							!effectsCurrent(channel[0].update.channel.id) ||
 							!prepared.isCurrent() ||
 							!(await this.withCompositeDeadline(plan.isCurrent(), deadline))
 						) {
@@ -800,6 +1046,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					}
 					setPending('timed_out');
 				} catch (error) {
+					if (splitSuperseded()) continue;
 					setPending(
 						error instanceof CompositeAdmissionSnapshotChangedError
 							? 'superseded'
@@ -811,6 +1058,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				} finally {
 					dispatchActive = false;
 					prepared.dispose?.();
+					// Closing their windows below must not settle the leaves that are dispatched again.
+					for (const leaf of unsent) ownedGenerations.delete(this.valueSourceRegistry.resolve(leaf.update.property));
 					for (const handle of handles) channelSettlements.delete(handle.canonicalPropertyId);
 					for (const leaf of channel)
 						if (leaf.indexes.some((index) => outcomes[index].status !== 'confirmed'))
@@ -819,6 +1068,10 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 									(handle) => handle.canonicalPropertyId === this.valueSourceRegistry.resolve(leaf.update.property),
 								),
 							);
+					if (unsent.length) {
+						await prepareChannel(unsent);
+						work.push(unsent);
+					}
 				}
 			}
 		});
@@ -862,13 +1115,37 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				children: composite.children.map(toEventChild),
 				intentId: options.intentId,
 				requestId: options.requestId,
-				targets: updates.map(toTarget),
+				targets: requestedUpdates.map(toTarget),
 				revision: plan.revision,
 			});
+			const superseded = [...requestedIds].filter(
+				(id) =>
+					isRequestSuperseded(id) &&
+					plan.children.some(
+						(_, index) => outcomes[index].status === 'superseded' && requestedIdsOf(index).includes(id),
+					),
+			);
 			return {
 				success: composite.status === 'confirmed',
 				composite,
-				reason: composite.status === 'confirmed' ? undefined : `Composite command ${composite.status}`,
+				reason:
+					composite.status === 'confirmed'
+						? undefined
+						: superseded.length === requestedIds.size
+							? SUPERSEDED_COMMAND_REASON
+							: `Composite command ${composite.status}`,
+				...(superseded.length ? { superseded } : {}),
+				...(options.order
+					? {
+							confirmed: [...requestedIds].filter((id) => {
+								const own = outcomes.filter(
+									(_, index) => index < plan.children.length && requestedIdsOf(index).includes(id),
+								);
+
+								return own.length > 0 && own.every((child) => child.status === 'confirmed');
+							}),
+						}
+					: {}),
 			};
 		} finally {
 			stopObserving();
@@ -958,11 +1235,16 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		};
 	}
 
+	/**
+	 * Opens the command windows of a batch. Every admission is checked first; `admit` and all windows then
+	 * follow without an await, so a refused batch opens nothing and no other command gets in between.
+	 */
 	private async admitWindows(
 		updates: readonly IDevicePropertyData[],
 		options: PropertyCommandDispatchOptions,
 		checks?: ReadonlyMap<string, readonly (() => boolean)[]>,
 		cover?: PreparedCoverAction,
+		admit?: (eligible: number) => boolean,
 	): Promise<readonly AdmittedWindow[] | null> {
 		return this.structureLock.runShared(async () => {
 			const requestedByCanonical = new Map<string, IDevicePropertyData[]>();
@@ -975,65 +1257,71 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				requestedByCanonical.set(canonicalPropertyId, requested);
 			}
 
-			const admitted: AdmittedWindow[] = [];
-
-			for (const [canonicalPropertyId, requestedUpdates] of requestedByCanonical) {
-				let admission: WindowAdmission | null;
-				try {
-					admission = await this.propertyStateCoordinator.run(canonicalPropertyId, () =>
-						this.createAdmission(canonicalPropertyId, requestedUpdates, cover),
-					);
-				} catch (error) {
-					this.failOwned(admitted.map(({ handle }) => handle));
-					throw error;
+			const admitted = new Map<string, WindowAdmission>();
+			// Every property stays locked until its window is open, so no readback changes a baseline that was
+			// already read. Locks are taken in one order; other holders only nest an alias over its source.
+			const ids = [...requestedByCanonical.keys()].sort();
+			const admitUnderLocks = (index: number): Promise<readonly AdmittedWindow[] | null> => {
+				if (index === ids.length) {
+					return Promise.resolve(open([...requestedByCanonical.keys()].map((id) => admitted.get(id))));
 				}
 
-				if (admission === null) {
-					this.failOwned(admitted.map(({ handle }) => handle));
+				return this.propertyStateCoordinator.run(ids[index], async () => {
+					if (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) return null;
+					const admission = await this.createAdmission(ids[index], requestedByCanonical.get(ids[index]), cover);
 
-					return null;
-				}
+					if (admission === null) return null;
 
+					admitted.set(ids[index], admission);
+
+					return admitUnderLocks(index + 1);
+				});
+			};
+			const open = (admissions: WindowAdmission[]): readonly AdmittedWindow[] | null => {
 				if (
 					this.disposed ||
 					!(options.commandEntry?.isActive() ?? true) ||
 					!(options.isRequestCurrent?.() ?? true) ||
-					(options.deadlineAt !== undefined && Date.now() >= options.deadlineAt)
+					(options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) ||
+					// Opening a window now would take the property back from the newer command.
+					updates.some((update) => this.isSuperseded(update, options.order))
 				) {
-					this.failOwned(admitted.map(({ handle }) => handle));
 					return null;
 				}
-				if (!admission.eligible) {
-					continue;
+
+				const eligible = admissions.filter((admission) => admission.eligible);
+
+				for (const { canonicalPropertyId } of eligible) {
+					if (checks?.get(canonicalPropertyId)?.some((check) => !check())) {
+						throw new CompositeAdmissionSnapshotChangedError('Preserved power snapshot changed before admission');
+					}
 				}
 
-				if (checks?.get(canonicalPropertyId)?.some((check) => !check())) {
-					this.failOwned(admitted.map(({ handle }) => handle));
-					throw new CompositeAdmissionSnapshotChangedError('Preserved power snapshot changed before admission');
-				}
-				const handle = this.commandWindowService.open({
-					canonicalTarget: admission.canonicalTarget,
-					requestedTargets: admission.requestedTargets,
-					intentId: options.intentId,
-					commandedValue: admission.commandedValue,
-					requiresLiveEvidence: options.requiresLiveEvidence,
-					proofKind: cover ? 'cover_action' : undefined,
-					effectScope: admission.effectScope,
-					previousValue: admission.previousValue,
-					ttlMs: options.ttlMs ?? 3_000,
-				});
-				this.commandLatencyTraceCollector.bindWindow(
-					options.intentId,
-					admission.canonicalPropertyId,
-					handle.generation,
-				);
-				admitted.push({
-					handle,
-					admission,
-				});
-			}
+				if (admit && !admit(eligible.length)) return null;
 
-			return admitted;
+				return eligible.map((admission) => {
+					const handle = this.commandWindowService.open({
+						canonicalTarget: admission.canonicalTarget,
+						requestedTargets: admission.requestedTargets,
+						intentId: options.intentId,
+						commandedValue: admission.commandedValue,
+						requiresLiveEvidence: options.requiresLiveEvidence,
+						proofKind: cover ? 'cover_action' : undefined,
+						effectScope: admission.effectScope,
+						previousValue: admission.previousValue,
+						ttlMs: options.ttlMs ?? 3_000,
+					});
+					this.commandLatencyTraceCollector.bindWindow(
+						options.intentId,
+						admission.canonicalPropertyId,
+						handle.generation,
+					);
+
+					return { handle, admission };
+				});
+			};
+
+			return admitUnderLocks(0);
 		});
 	}
 

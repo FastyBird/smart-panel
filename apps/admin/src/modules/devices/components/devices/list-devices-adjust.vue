@@ -178,7 +178,7 @@ const emit = defineEmits<{
 const ns = useNamespace('list-devices-adjust');
 const { t } = useI18n();
 
-const { options: typesOptions } = useDevicesPlugins();
+const { typeFilterOptions: typesOptions } = useDevicesPlugins();
 
 const states: DevicesModuleDeviceConnectionStatus[] = [
 	DevicesModuleDeviceConnectionStatus.connected,

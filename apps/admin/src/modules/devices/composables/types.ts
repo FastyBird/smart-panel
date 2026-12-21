@@ -283,6 +283,8 @@ export interface IUseDevicesPlugin {
 export interface IUseDevicesPlugins {
 	plugins: ComputedRef<IPlugin<IDevicePluginsComponents, IDevicePluginsSchemas, IDevicePluginRoutes>[]>;
 	options: ComputedRef<{ value: IPluginElement['type']; label: string; disabled: boolean }[]>;
+	/** Every device type, wizard-only ones included, for filtering the device list. */
+	typeFilterOptions: ComputedRef<{ value: IPluginElement['type']; label: string }[]>;
 	wizardOptions: ComputedRef<{ value: IPlugin['type']; label: string; description: string; disabled: boolean }[]>;
 	getWizard: (type: IPlugin['type']) => IDeviceWizardDefinition | undefined;
 	getByPluginType: (type: IPlugin['type']) => IPlugin<IDevicePluginsComponents, IDevicePluginsSchemas, IDevicePluginRoutes> | undefined;

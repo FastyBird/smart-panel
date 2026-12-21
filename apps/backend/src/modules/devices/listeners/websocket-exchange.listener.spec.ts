@@ -82,6 +82,17 @@ describe('WebsocketExchangeListener (Devices)', () => {
 			handleSetProperty = commandEventRegistry.register.mock.calls[0][2];
 		});
 
+		it('should say that a command was superseded', async () => {
+			const results = [{ device: 'device', success: false, reason: 'Superseded by a newer command' }];
+			propertyCommandService.handleInternal.mockResolvedValue({ success: false, results });
+
+			await expect(handleSetProperty(createMockUser(), {})).resolves.toEqual({
+				success: false,
+				reason: 'Superseded by a newer command',
+				data: { results },
+			});
+		});
+
 		it('should return unauthorized for undefined user', async () => {
 			const result = await handleSetProperty(undefined, { properties: [] });
 

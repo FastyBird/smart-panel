@@ -206,6 +206,15 @@ describe('useDevicesPlugins', () => {
 		expect(wizardOptions.value.map((item) => item.value)).not.toContain('test-plugin');
 	});
 
+	it('offers every device type, wizard-only ones included, as a list filter', () => {
+		const { typeFilterOptions } = useDevicesPlugins();
+
+		expect(typeFilterOptions.value).toEqual([
+			{ value: 'test-type', label: 'Test Plugin' },
+			{ value: 'wizard-type', label: 'Wizard Type' },
+		]);
+	});
+
 	it('excludes wizard-only elements from regular device type options', () => {
 		const { options } = useDevicesPlugins();
 

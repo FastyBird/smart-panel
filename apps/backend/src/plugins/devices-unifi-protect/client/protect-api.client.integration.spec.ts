@@ -20,6 +20,7 @@ import { ProtectApiError, ProtectErrorCategory } from '../errors/protect-api.err
 
 import { ProtectApiClient, ProtectApiClientOptions } from './protect-api.client';
 import { fetchProtectConsoleSystem } from './protect-console-system';
+import { ProtectRatePacer, protectSleep } from './protect-rate-pacer';
 import { NodeProtectSubscription } from './protect-subscription';
 
 const CAMERA_ID = '600cefafd5f365d6f83c4ef3';
@@ -574,8 +575,26 @@ describe('ProtectApiClient against the fake console', () => {
 			});
 		});
 
+		/** A pacer on a stopped clock that records each wait and cancels it at once, whatever the machine's speed. */
+		const cancellingPacer = () => {
+			const controller = new AbortController();
+			const waits: number[] = [];
+			const pacer = new ProtectRatePacer({
+				now: () => 0,
+				sleep: (ms, signal) => {
+					waits.push(ms);
+					controller.abort();
+
+					return protectSleep(ms, signal);
+				},
+			});
+
+			return { pacer, waits, signal: controller.signal };
+		};
+
 		it('maps a 429 upgrade with Retry-After and backs the pacer off', async () => {
-			const client = build();
+			const { pacer, waits, signal } = cancellingPacer();
+			const client = build({ pacer });
 
 			fake.refuseUpgrades({ status: 429, headers: { 'retry-after': '2' } });
 
@@ -584,21 +603,19 @@ describe('ProtectApiClient against the fake console', () => {
 				.catch((e: unknown) => e)) as ProtectApiError;
 
 			expect(failure.category).toBe(ProtectErrorCategory.RATE_LIMITED);
-			expect(failure.retryAfterMs).toBeGreaterThanOrEqual(1900);
-			expect(failure.retryAfterMs).toBeLessThanOrEqual(2000);
+			expect(failure.retryAfterMs).toBe(2000);
 
 			// The pacer is paused, so a cancelled wait (not an upgrade) is what the next open sees.
-			const controller = new AbortController();
-			const next = client.openSubscription('events', makeHandlers(), { signal: controller.signal });
-
-			setTimeout(() => controller.abort(), 100);
-
-			await expect(next).rejects.toMatchObject({ category: ProtectErrorCategory.CANCELLED });
+			await expect(client.openSubscription('events', makeHandlers(), { signal })).rejects.toMatchObject({
+				category: ProtectErrorCategory.CANCELLED,
+			});
+			expect(waits).toEqual([2000]);
 			expect(fake.upgrades).toHaveLength(1);
 		});
 
 		it('backs the pacer off by the base delay for a 429 upgrade without Retry-After', async () => {
-			const client = build();
+			const { pacer, waits, signal } = cancellingPacer();
+			const client = build({ pacer });
 
 			fake.refuseUpgrades({ status: 429 });
 
@@ -607,13 +624,10 @@ describe('ProtectApiClient against the fake console', () => {
 				retryAfterMs: null,
 			});
 
-			const controller = new AbortController();
-			const next = client.openSubscription('events', makeHandlers(), { signal: controller.signal });
-
-			setTimeout(() => controller.abort(), 100);
-
-			// The 500 ms pause is longer than the 100 ms abort, so nothing reaches the console.
-			await expect(next).rejects.toMatchObject({ category: ProtectErrorCategory.CANCELLED });
+			await expect(client.openSubscription('events', makeHandlers(), { signal })).rejects.toMatchObject({
+				category: ProtectErrorCategory.CANCELLED,
+			});
+			expect(waits).toEqual([500]);
 			expect(fake.upgrades).toHaveLength(1);
 		});
 
