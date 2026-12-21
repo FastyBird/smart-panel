@@ -44,6 +44,7 @@ describe('SpaceClimateStateService', () => {
 		heaterOn?: boolean;
 		coolerOn?: boolean;
 		heaterSetpoint?: number;
+		heaterStep?: number;
 		coolerSetpoint?: number;
 		temperature?: number;
 		humidity?: number;
@@ -101,6 +102,7 @@ describe('SpaceClimateStateService', () => {
 					category: PropertyCategory.TEMPERATURE,
 					value: new PropertyValueState(options.heaterSetpoint),
 					format: [15, 30], // min, max
+					step: options.heaterStep ?? null,
 				});
 			}
 			channels.push({
@@ -442,6 +444,30 @@ describe('SpaceClimateStateService', () => {
 
 			expect(result).not.toBeNull();
 			expect(result.isMixed).toBe(false);
+		});
+
+		it('shows the target as the devices have it, without rounding it to half degrees', async () => {
+			const device = createMockClimateDevice({
+				category: DeviceCategory.HEATING_UNIT,
+				hasHeater: true,
+				heaterSetpoint: 21.3,
+				heaterStep: 0.1,
+			});
+			stateReads.findDevicesBySpace.mockResolvedValue([device]);
+
+			expect(await service.getClimateState(mockSpaceId)).toMatchObject({ heatingSetpoint: 21.3, isMixed: false });
+		});
+
+		it('does not call a room mixed because a device rounded the target to its own step', async () => {
+			const heater = (heaterSetpoint: number, heaterStep: number) =>
+				createMockClimateDevice({ category: DeviceCategory.HEATING_UNIT, hasHeater: true, heaterSetpoint, heaterStep });
+			stateReads.findDevicesBySpace.mockResolvedValue([heater(23, 1), heater(22.4, 0.2)]);
+
+			expect(await service.getClimateState(mockSpaceId)).toMatchObject({ heatingSetpoint: 22.4, isMixed: false });
+
+			stateReads.findDevicesBySpace.mockResolvedValue([heater(22, 1), heater(23, 1)]);
+
+			expect(await service.getClimateState(mockSpaceId)).toMatchObject({ heatingSetpoint: null, isMixed: true });
 		});
 
 		it('should calculate min/max setpoint range from device limits', async () => {

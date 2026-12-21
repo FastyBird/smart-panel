@@ -85,4 +85,24 @@ describe('validatePropertyCommandValue', () => {
 			reason: 'Value is reserved as an invalid/sentinel value',
 		});
 	});
+
+	it.each([
+		{ format: [16, 30], step: 0.1 },
+		{ format: [5, 30], step: 0.1 },
+		{ format: [16.2, 30.2], step: 0.5 },
+	])('accepts every value on the grid of $format with step $step and refuses those between', ({ format, step }) => {
+		const setpoint = property({ dataType: DataTypeType.FLOAT, format, step });
+		const count = Math.round((format[1] - format[0]) / step);
+
+		for (let index = 0; index <= count; index++) {
+			const value = Number((format[0] + index * step).toFixed(6));
+
+			expect(validatePropertyCommandValue(setpoint, value)).toEqual({ valid: true, value });
+
+			if (index < count) {
+				expect(validatePropertyCommandValue(setpoint, value + step / 2).valid).toBe(false);
+				expect(validatePropertyCommandValue(setpoint, value + step / 1000).valid).toBe(false);
+			}
+		}
+	});
 });

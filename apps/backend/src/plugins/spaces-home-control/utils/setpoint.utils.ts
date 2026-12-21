@@ -1,0 +1,145 @@
+import { DataTypeType } from '../../../modules/devices/devices.constants';
+import { ChannelPropertyEntity } from '../../../modules/devices/entities/devices.entity';
+import { matchesStep } from '../../../modules/devices/utils/property-command-value.utils';
+import {
+	DEFAULT_MAX_SETPOINT,
+	DEFAULT_MIN_SETPOINT,
+	SETPOINT_CONSENSUS_TOLERANCE,
+	SETPOINT_PRECISION,
+} from '../spaces-home-control.constants';
+
+/** The part of a setpoint property that decides which targets its device takes. */
+export type SetpointConstraints = Pick<ChannelPropertyEntity, 'dataType' | 'format' | 'step'>;
+
+export interface SetpointReading {
+	readonly value: number;
+	readonly property: SetpointConstraints | null;
+}
+
+/** Hides binary rounding noise (30.1 - 30 is not exactly 0.1) without touching a device's own fine steps. */
+const EPSILON = 1e-9;
+
+const withoutNoise = (value: number): number => Number(value.toPrecision(12));
+
+/** Counted the way `validatePropertyCommandValue` counts: from a numeric lower limit, otherwise from zero. */
+const setpointGrid = (property: SetpointConstraints | null | undefined): { step: number; base: number } => {
+	if (property?.step > 0) {
+		return { step: property.step, base: typeof property.format?.[0] === 'number' ? property.format[0] : 0 };
+	}
+
+	// An integer property without a step still takes whole degrees only
+	return {
+		step: property?.dataType && property.dataType !== DataTypeType.FLOAT ? 1 : SETPOINT_PRECISION,
+		base: 0,
+	};
+};
+
+/**
+ * Get min/max range from a property's format field for climate setpoints.
+ * Handles both array format [min, max] and string formats "min:max" or "min|max".
+ */
+export const getSetpointRange = (
+	property: Pick<ChannelPropertyEntity, 'format'> | null | undefined,
+): { min: number; max: number } => {
+	// The format may be a string at runtime despite the entity typing
+	const format: unknown = property?.format;
+	const parts: unknown[] = Array.isArray(format) ? format : typeof format === 'string' ? format.split(/[:|]/) : [];
+
+	if (parts.length >= 2) {
+		const [min, max] = parts.map((part) => (typeof part === 'string' ? parseFloat(part) : Number(part ?? NaN)));
+
+		if (!isNaN(min) && !isNaN(max)) {
+			return { min, max };
+		}
+	}
+
+	return { min: DEFAULT_MIN_SETPOINT, max: DEFAULT_MAX_SETPOINT };
+};
+
+export const clampSetpoint = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
+
+/**
+ * The closest target the device takes, inside its limits.
+ *
+ * With `from`, the value is a change of that current target: a device whose step is larger than the change
+ * still moves by one step instead of being rounded back to where it was.
+ */
+export const alignSetpoint = (
+	value: number,
+	property: SetpointConstraints | null | undefined,
+	range: { min: number; max: number },
+	from?: number | null,
+): number => {
+	const { step, base } = setpointGrid(property);
+	const lowest = Math.ceil((range.min - base) / step - EPSILON);
+	const highest = Math.floor((range.max - base) / step + EPSILON);
+	const direction = from === null || from === undefined ? 0 : Math.sign(value - from);
+	const position = (clampSetpoint(value, range.min, range.max) - base) / step;
+
+	// Halfway values go up, unless the target is being lowered
+	let index = direction < 0 ? Math.ceil(position - 0.5 - EPSILON) : Math.floor(position + 0.5 + EPSILON);
+
+	if (direction !== 0 && (base + index * step - from) * direction <= EPSILON) {
+		index += direction;
+	}
+
+	if (!(property?.step > 0) && (index < lowest || index > highest)) {
+		// Without a step the ends of the range are valid targets themselves
+		return clampSetpoint(withoutNoise(base + index * step), range.min, range.max);
+	}
+
+	if (lowest > highest) {
+		return clampSetpoint(value, range.min, range.max);
+	}
+
+	return withoutNoise(base + Math.max(lowest, Math.min(highest, index)) * step);
+};
+
+/** How far apart two devices can be after one request, only because each of them was rounded to its own steps. */
+const getTolerance = (
+	first: SetpointConstraints | null | undefined,
+	second: SetpointConstraints | null | undefined,
+): number => {
+	const a = setpointGrid(first);
+	const b = setpointGrid(second);
+	const sameGrid = a.step === b.step && matchesStep(a.base, b.step, b.base);
+
+	return (
+		(sameGrid ? SETPOINT_CONSENSUS_TOLERANCE : Math.max(SETPOINT_CONSENSUS_TOLERANCE, (a.step + b.step) / 2)) + EPSILON
+	);
+};
+
+const getFinest = (readings: readonly SetpointReading[]): SetpointReading =>
+	readings.reduce((finest, reading) =>
+		setpointGrid(reading.property).step < setpointGrid(finest.property).step ? reading : finest,
+	);
+
+/** The common target of the devices, taken from the one with the finest steps, or null when they differ. */
+export const getAgreedSetpoint = (readings: readonly SetpointReading[]): number | null => {
+	if (readings.length === 0) {
+		return null;
+	}
+
+	const agreed = readings.every((first, index) =>
+		readings
+			.slice(index + 1)
+			.every((second) => Math.abs(first.value - second.value) <= getTolerance(first.property, second.property)),
+	);
+
+	return agreed ? getFinest(readings).value : null;
+};
+
+/** Whether any device is further from the room's target than rounding explains. */
+export const isSetpointMixed = (target: number | null, readings: readonly SetpointReading[]): boolean => {
+	if (readings.length === 0) {
+		return false;
+	}
+
+	if (target === null) {
+		return getAgreedSetpoint(readings) === null;
+	}
+
+	const finest = getFinest(readings);
+
+	return readings.some((reading) => Math.abs(reading.value - target) > getTolerance(reading.property, finest.property));
+};

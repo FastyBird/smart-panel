@@ -58,7 +58,10 @@ const normalizeNumber = (value: unknown): number | null => {
 export const matchesStep = (value: number, step: number, base: number): boolean => {
 	const quotient = (value - base) / step;
 	const nearest = Math.round(quotient);
-	const tolerance = Number.EPSILON * Math.max(1, Math.abs(quotient)) * 16;
+	// `value - base` carries the rounding noise of both numbers, however close to the base the value is:
+	// 16.1 on a grid of 0.1 from 16 is not exactly one step away.
+	const magnitude = Math.max(1, Math.abs(quotient), Math.abs(value / step), Math.abs(base / step));
+	const tolerance = Number.EPSILON * magnitude * 16;
 
 	return Math.abs(quotient - nearest) <= tolerance;
 };

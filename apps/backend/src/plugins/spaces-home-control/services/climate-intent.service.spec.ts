@@ -4,7 +4,7 @@ import { v4 as uuid } from 'uuid';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 
-import { ConnectionState, DeviceCategory } from '../../../modules/devices/devices.constants';
+import { ConnectionState, DataTypeType, DeviceCategory } from '../../../modules/devices/devices.constants';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { type IDevicePropertyData } from '../../../modules/devices/platforms/device.platform';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
@@ -682,6 +682,50 @@ describe('ClimateIntentService', () => {
 				expect(result).not.toBeNull();
 				// Result should contain the setpoint that was requested
 				expect(result?.heatingSetpoint).toBe(23.5);
+			});
+
+			describe('devices with their own steps', () => {
+				const createStepDevice = (step: number | null, format: number[]) =>
+					createMockPrimaryClimateDevice({
+						heaterSetpointProperty: { id: uuid(), dataType: DataTypeType.FLOAT, step, format } as ChannelPropertyEntity,
+						heaterMinSetpoint: format[0],
+						heaterMaxSetpoint: format[1],
+					});
+				const sent = () =>
+					mockPlatform.processBatch.mock.calls.flatMap(([updates]: [IDevicePropertyData[]]) =>
+						updates.filter((update) => typeof update.value === 'number').map((update) => update.value),
+					);
+
+				it.each([ClimateIntentType.SETPOINT_SET, ClimateIntentType.CLIMATE_SET])(
+					'sends each device the closest target it takes and reports the finest one for %s',
+					async (type) => {
+						climateStateService.getPrimaryClimateDevicesInSpace.mockResolvedValue([
+							createStepDevice(1, [16, 30]),
+							createStepDevice(0.5, [16.2, 30]),
+							createStepDevice(null, [15, 30]),
+						]);
+
+						const result = await service.executeClimateIntent(mockSpaceId, { type, heatingSetpoint: 22.6 });
+
+						expect(sent()).toEqual([23, 22.7, 22.5]);
+						expect(result).toMatchObject({ success: true, heatingSetpoint: 22.7 });
+					},
+				);
+
+				it.each([
+					[true, 23],
+					[false, 21],
+				])('moves a whole-degree device with the smallest delta (increase: %s)', async (increase, expected) => {
+					climateStateService.getPrimaryClimateDevicesInSpace.mockResolvedValue([createStepDevice(1, [16, 30])]);
+
+					await service.executeClimateIntent(mockSpaceId, {
+						type: ClimateIntentType.SETPOINT_DELTA,
+						delta: SetpointDelta.SMALL,
+						increase,
+					});
+
+					expect(sent()).toEqual([expected]);
+				});
 			});
 
 			it('should clamp setpoint to device limits', async () => {

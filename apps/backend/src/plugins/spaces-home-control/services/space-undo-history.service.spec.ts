@@ -615,6 +615,21 @@ describe('SpaceUndoHistoryService', () => {
 			expect(commands[0].property.category).toBe(PropertyCategory.TEMPERATURE);
 		});
 
+		it('restores the closest target the thermostat takes', async () => {
+			const spaceId = uuid();
+			const thermostatId = uuid();
+			const thermostat = createMockThermostat(thermostatId, uuid());
+			Object.assign(thermostat.channels[0].properties[0], { format: [16, 30], step: 1 });
+			service.pushSnapshot(createClimateSnapshot(spaceId, thermostatId, 22.5), 'Set temperature', 'climate');
+			devicesService.getOneOrThrow.mockResolvedValue(thermostat);
+			const processBatch = jest.fn().mockResolvedValue(true);
+			platformRegistryService.get.mockReturnValue({ processBatch } as unknown as IDevicePlatform);
+
+			await service.executeUndo(spaceId);
+
+			expect(processBatch).toHaveBeenCalledWith([expect.objectContaining({ value: 23 })]);
+		});
+
 		it('should skip climate restoration when no thermostat in snapshot', async () => {
 			const spaceId = uuid();
 
