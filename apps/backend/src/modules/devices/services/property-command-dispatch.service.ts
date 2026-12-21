@@ -269,7 +269,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		}
 
 		// A stuck structure holder must not keep this command waiting past its own deadline.
-		const structureWaitMs = Math.max(0, (options.deadlineAt ?? Date.now() + COMMAND_STRUCTURE_WAIT_MS) - Date.now());
+		const structureDeadlineAt = options.deadlineAt ?? Date.now() + COMMAND_STRUCTURE_WAIT_MS;
+		const structureWaitMs = Math.max(0, structureDeadlineAt - Date.now());
 		let handles: readonly PropertyCommandWindowHandle[] | undefined;
 
 		try {
@@ -394,12 +395,19 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					) {
 						// Hold the structural read lease through an ordinary platform's write. A new
 						// thermostat cannot acquire the switch while a pre-claim command is queued.
-						success = await this.structureLock.runShared(async () => {
-							for (const update of batch) await admission?.assertAllowed(update);
-							if (!guard() || this.platformRegistryService.get(batch[0].device) !== owner) return false;
-							mayHaveSent = true;
-							return owner.processBatch(batch);
-						});
+						try {
+							success = await this.sharedStructure(Math.max(0, structureDeadlineAt - Date.now()), async () => {
+								for (const update of batch) await admission?.assertAllowed(update);
+								if (!guard() || this.platformRegistryService.get(batch[0].device) !== owner) return false;
+								mayHaveSent = true;
+								return owner.processBatch(batch);
+							});
+						} catch (error) {
+							if (!(error instanceof DeviceStructureLockWaitTimeoutError)) throw error;
+							// Not sent: the loop fails the command like any other unsent batch.
+							this.warnStructureBusy(error);
+							success = false;
+						}
 					} else {
 						try {
 							success =
@@ -1261,7 +1269,15 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 	 */
 	async prepareApiCommand(update: IDevicePropertyData, ttlMs: number): Promise<PreparedApiPropertyCommand | null> {
 		if (isCoverControl(update)) return null;
-		const admitted = await this.admitWindows([update], { ttlMs });
+		// Bounded like a dispatch: a stuck structure holder fails the preparation instead of the request.
+		const admitted = await this.admitWindows(
+			[update],
+			{ ttlMs },
+			undefined,
+			undefined,
+			undefined,
+			Math.min(ttlMs, COMMAND_STRUCTURE_WAIT_MS),
+		);
 		const first = admitted?.[0];
 
 		if (first === undefined) {
@@ -1284,9 +1300,13 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 
 	/** A command that never got the structure lock was not sent; the warning names who held it. */
 	private structureBusy(error: DeviceStructureLockWaitTimeoutError): PropertyCommandDispatchResult {
-		this.logger.warn(`Command not sent: ${error.message.charAt(0).toLowerCase()}${error.message.slice(1)}`);
+		this.warnStructureBusy(error);
 
 		return { success: false, reason: STRUCTURE_BUSY_REASON };
+	}
+
+	private warnStructureBusy(error: DeviceStructureLockWaitTimeoutError): void {
+		this.logger.warn(`Command not sent: ${error.message.charAt(0).toLowerCase()}${error.message.slice(1)}`);
 	}
 
 	/**

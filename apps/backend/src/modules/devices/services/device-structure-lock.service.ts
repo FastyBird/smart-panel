@@ -221,13 +221,14 @@ export class DeviceStructureLockService {
 			}
 		}
 
-		const head = this.queue[0];
-
-		if (head !== undefined && !head.reported && now - head.queuedAt >= DEVICE_STRUCTURE_LOCK_SLOW_MS) {
-			head.reported = true;
-			this.logger.warn(
-				`A ${head.mode} request has waited ${seconds(now - head.queuedAt)}s for the device structure lock, requested at ${head.site}; ${this.describeHolders()}`,
-			);
+		// Every waiting request is named once: the ones behind the head are as stuck as the head.
+		for (const request of this.queue) {
+			if (!request.reported && now - request.queuedAt >= DEVICE_STRUCTURE_LOCK_SLOW_MS) {
+				request.reported = true;
+				this.logger.warn(
+					`${request.mode === 'exclusive' ? 'An' : 'A'} ${request.mode} request has waited ${seconds(now - request.queuedAt)}s for the device structure lock, requested at ${request.site}; ${this.describeHolders()}`,
+				);
+			}
 		}
 	}
 

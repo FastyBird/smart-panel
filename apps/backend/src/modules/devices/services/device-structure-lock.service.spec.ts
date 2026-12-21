@@ -785,6 +785,26 @@ describe('DeviceStructureLockService', () => {
 			await Promise.all([holder.done, waiting, ...later]);
 		});
 
+		it('reports every request that waited too long, not only the first one', async () => {
+			const holder = holdExclusive();
+			const first = lock.runShared(() => Promise.resolve());
+			const second = lock.runExclusive(() => Promise.resolve());
+
+			jest.advanceTimersByTime(DEVICE_STRUCTURE_LOCK_SLOW_MS);
+			const later = lock.runShared(() => Promise.resolve());
+
+			const waited = warn.mock.calls
+				.map(([message]) => String(message))
+				.filter((message) => message.includes('has waited'));
+
+			expect(waited).toHaveLength(2);
+			expect(waited[0]).toMatch(/\] A shared request has waited/);
+			expect(waited[1]).toMatch(/\] An exclusive request has waited/);
+
+			holder.release();
+			await Promise.all([holder.done, first, second, later]);
+		});
+
 		it('stays silent for a holder that finishes in time', async () => {
 			const holder = holdExclusive();
 
