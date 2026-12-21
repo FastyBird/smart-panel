@@ -19,7 +19,12 @@ import { PropertyCommandDispatchService } from '../../../modules/devices/service
 import { SpacesService } from '../../../modules/spaces/services/spaces.service';
 import { ClimateMode } from '../spaces-home-control.constants';
 
-import { CoverStateSnapshot, LightStateSnapshot, SpaceContextSnapshot } from './space-context-snapshot.service';
+import {
+	ClimateDeviceSnapshot,
+	CoverStateSnapshot,
+	LightStateSnapshot,
+	SpaceContextSnapshot,
+} from './space-context-snapshot.service';
 import { SpaceUndoHistoryService } from './space-undo-history.service';
 
 describe('SpaceUndoHistoryService', () => {
@@ -114,71 +119,74 @@ describe('SpaceUndoHistoryService', () => {
 		} as DeviceEntity;
 	};
 
-	const createMockThermostat = (deviceId: string, channelId: string): DeviceEntity => {
-		const channel: ChannelEntity = {
-			id: channelId,
-			name: 'Thermostat',
-			category: ChannelCategory.THERMOSTAT,
-			properties: [
-				{
-					id: uuid(),
-					category: PropertyCategory.TEMPERATURE,
-					name: 'Setpoint',
-				} as ChannelPropertyEntity,
-			],
-		} as ChannelEntity;
+	/** A device with a heater and a cooler, each with its own on state and whole-degree target. */
+	const createMockClimateDevice = (deviceId: string, online = true): DeviceEntity => {
+		const channel = (kind: string, category: ChannelCategory): ChannelEntity =>
+			({
+				id: `${deviceId}-${kind}`,
+				category,
+				properties: [
+					{ id: `${deviceId}-${kind}-on`, category: PropertyCategory.ON },
+					{
+						id: `${deviceId}-${kind}-target`,
+						category: PropertyCategory.TEMPERATURE,
+						format: [16, 30],
+						step: 1,
+					},
+				] as ChannelPropertyEntity[],
+			}) as ChannelEntity;
 
 		return {
 			id: deviceId,
-			name: 'Test Thermostat',
-			channels: [channel],
-		} as DeviceEntity;
+			name: 'Test Climate Device',
+			status: { online },
+			channels: [channel('heater', ChannelCategory.HEATER), channel('cooler', ChannelCategory.COOLER)],
+		} as unknown as DeviceEntity;
 	};
+
+	const climateDeviceState = (
+		deviceId: string,
+		values: { heaterOn?: boolean; coolerOn?: boolean; heating?: number; cooling?: number },
+	): ClimateDeviceSnapshot => ({
+		deviceId,
+		properties: [
+			['heater', 'on', values.heaterOn],
+			['cooler', 'on', values.coolerOn],
+			['heater', 'target', values.heating],
+			['cooler', 'target', values.cooling],
+		]
+			.filter(([, , value]) => value !== undefined)
+			.map(([kind, property, value]) => ({
+				channelId: `${deviceId}-${kind}`,
+				propertyId: `${deviceId}-${kind}-${property}`,
+				value: value as boolean | number,
+			})),
+	});
 
 	const createClimateSnapshot = (
 		spaceId: string,
-		thermostatId: string | null,
-		heatingSetpointValue: number | null,
+		devices: ClimateDeviceSnapshot[],
 		lights: LightStateSnapshot[] = [],
-	): SpaceContextSnapshot => ({
-		spaceId,
-		spaceName: 'Test Space',
-		capturedAt: new Date(),
-		lighting: {
-			summary: {
-				totalLights: lights.length,
-				lightsOn: lights.filter((l) => l.isOn).length,
-				averageBrightness: null,
-			},
-			lights,
-		},
-		climate: {
-			hasClimate: thermostatId !== null,
-			mode: thermostatId !== null ? ClimateMode.HEAT : ClimateMode.OFF,
-			currentTemperature: 22,
-			currentHumidity: null,
-			heatingSetpoint: heatingSetpointValue,
-			coolingSetpoint: null,
-			minSetpoint: 5,
-			maxSetpoint: 35,
-			supportsHeating: thermostatId !== null,
-			supportsCooling: false,
-			isHeating: thermostatId !== null,
-			isCooling: false,
-			isMixed: false,
-			devicesCount: thermostatId !== null ? 1 : 0,
-			primaryThermostatId: thermostatId,
-			lastAppliedMode: null,
-			lastAppliedAt: null,
-		},
-		covers: {
-			summary: {
-				totalCovers: 0,
-				averagePosition: null,
-			},
-			covers: [],
-		},
-	});
+	): SpaceContextSnapshot => {
+		const snapshot = createSnapshot(spaceId, lights);
+
+		snapshot.climate = {
+			...snapshot.climate,
+			hasClimate: devices.length > 0,
+			supportsHeating: devices.length > 0,
+			supportsCooling: devices.length > 0,
+			devicesCount: devices.length,
+			primaryThermostatId: devices[0]?.deviceId ?? null,
+			devices,
+		};
+
+		return snapshot;
+	};
+
+	const sentValues = (processBatch: jest.Mock): Record<string, unknown>[] =>
+		processBatch.mock.calls.map(([commands]: [IDevicePropertyData[]]) =>
+			Object.fromEntries(commands.map((command) => [command.property.id, command.value])),
+		);
 
 	beforeEach(async () => {
 		module = await Test.createTestingModule({
@@ -583,192 +591,150 @@ describe('SpaceUndoHistoryService', () => {
 		});
 	});
 
-	describe('restoreClimateState', () => {
-		it('should restore thermostat setpoint successfully', async () => {
+	describe('restoreClimateDeviceState', () => {
+		let processBatch: jest.Mock;
+
+		beforeEach(() => {
+			processBatch = jest.fn().mockResolvedValue(true);
+			platformRegistryService.get.mockReturnValue({ processBatch } as unknown as IDevicePlatform);
+			devicesService.getOneOrThrow.mockImplementation((id: string) =>
+				Promise.resolve(createMockClimateDevice(id, !id.startsWith('offline'))),
+			);
+		});
+
+		it("restores every climate device's own on states and both targets", async () => {
 			const spaceId = uuid();
-			const thermostatId = uuid();
-			const channelId = uuid();
 
-			const snapshot = createClimateSnapshot(spaceId, thermostatId, 21.5);
-
-			service.pushSnapshot(snapshot, 'Set temperature', 'climate');
-
-			const mockThermostat = createMockThermostat(thermostatId, channelId);
-			devicesService.getOneOrThrow.mockResolvedValue(mockThermostat);
-
-			const mockPlatform: jest.Mocked<IDevicePlatform> = {
-				processBatch: jest.fn().mockResolvedValue(true),
-			} as unknown as jest.Mocked<IDevicePlatform>;
-			platformRegistryService.get.mockReturnValue(mockPlatform);
+			service.pushSnapshot(
+				createClimateSnapshot(spaceId, [
+					climateDeviceState('first', { heaterOn: true, coolerOn: false, heating: 21, cooling: 25 }),
+					climateDeviceState('second', { heaterOn: false, heating: 19 }),
+				]),
+				'Turn the climate off',
+				'climate',
+			);
 
 			const result = await service.executeUndo(spaceId);
 
-			expect(result.success).toBe(true);
-			expect(result.restoredDevices).toBe(1);
-			expect(result.failedDevices).toBe(0);
-			expect(mockPlatform.processBatch).toHaveBeenCalledTimes(1);
-
-			// Verify the setpoint value was sent
-			const commands = mockPlatform.processBatch.mock.calls[0][0];
-			expect(commands).toHaveLength(1);
-			expect(commands[0].value).toBe(21.5);
-			expect(commands[0].property.category).toBe(PropertyCategory.TEMPERATURE);
+			expect(result).toEqual(expect.objectContaining({ success: true, restoredDevices: 2, failedDevices: 0 }));
+			expect(sentValues(processBatch)).toEqual([
+				{
+					'first-heater-on': true,
+					'first-cooler-on': false,
+					'first-heater-target': 21,
+					'first-cooler-target': 25,
+				},
+				{ 'second-heater-on': false, 'second-heater-target': 19 },
+			]);
 		});
 
-		it.each([
-			['its own previous target', { own: 22 }, 22],
-			['the closest it takes to the room target', undefined, 23],
-		])('restores a whole-degree thermostat to %s', async (_label, setpoints, expected) => {
+		it("puts a target back on the device's own steps", async () => {
 			const spaceId = uuid();
-			const thermostatId = uuid();
-			const thermostat = createMockThermostat(thermostatId, uuid());
-			Object.assign(thermostat.channels[0].properties[0], { id: 'own', format: [16, 30], step: 1 });
-			const snapshot = createClimateSnapshot(spaceId, thermostatId, 22.5);
-			snapshot.climate.primaryThermostatSetpoints = setpoints;
-			service.pushSnapshot(snapshot, 'Set temperature', 'climate');
-			devicesService.getOneOrThrow.mockResolvedValue(thermostat);
-			const processBatch = jest.fn().mockResolvedValue(true);
-			platformRegistryService.get.mockReturnValue({ processBatch } as unknown as IDevicePlatform);
+
+			service.pushSnapshot(
+				createClimateSnapshot(spaceId, [climateDeviceState('first', { heating: 22.4, cooling: 40 })]),
+				'Set temperature',
+				'climate',
+			);
 
 			await service.executeUndo(spaceId);
 
-			expect(processBatch).toHaveBeenCalledWith([expect.objectContaining({ value: expected })]);
+			expect(sentValues(processBatch)).toEqual([{ 'first-heater-target': 22, 'first-cooler-target': 30 }]);
 		});
 
-		it('should skip climate restoration when no thermostat in snapshot', async () => {
+		it('reports an offline or changed device and still restores the others', async () => {
 			const spaceId = uuid();
+			const changed = climateDeviceState('changed', { heating: 21 });
 
-			// Create snapshot with no thermostat
-			const snapshot = createClimateSnapshot(spaceId, null, null);
+			changed.properties[0].propertyId = 'removed';
 
-			service.pushSnapshot(snapshot, 'Test action', 'lighting');
+			service.pushSnapshot(
+				createClimateSnapshot(spaceId, [
+					climateDeviceState('offline', { heating: 20 }),
+					changed,
+					climateDeviceState('first', { heating: 22 }),
+				]),
+				'Set temperature',
+				'climate',
+			);
 
 			const result = await service.executeUndo(spaceId);
 
-			// No devices to restore (no lights, no climate)
-			expect(result.success).toBe(true);
-			expect(result.restoredDevices).toBe(0);
-			expect(result.failedDevices).toBe(0);
+			expect(result).toEqual(expect.objectContaining({ success: true, restoredDevices: 1, failedDevices: 2 }));
+			expect(sentValues(processBatch)).toEqual([{ 'first-heater-target': 22 }]);
+		});
+
+		it('reports a device that refuses the values or is gone', async () => {
+			const spaceId = uuid();
+
+			processBatch.mockResolvedValueOnce(false);
+			devicesService.getOneOrThrow
+				.mockImplementationOnce((id: string) => Promise.resolve(createMockClimateDevice(id)))
+				.mockRejectedValueOnce(new Error('Device not found'));
+
+			service.pushSnapshot(
+				createClimateSnapshot(spaceId, [
+					climateDeviceState('first', { heating: 22 }),
+					climateDeviceState('second', { heating: 22 }),
+				]),
+				'Set temperature',
+				'climate',
+			);
+
+			const result = await service.executeUndo(spaceId);
+
+			expect(result).toEqual(expect.objectContaining({ success: false, restoredDevices: 0, failedDevices: 2 }));
+		});
+
+		it('restores nothing when no climate device was captured', async () => {
+			const spaceId = uuid();
+
+			service.pushSnapshot(createClimateSnapshot(spaceId, []), 'Set temperature', 'climate');
+
+			const result = await service.executeUndo(spaceId);
+
+			expect(result).toEqual(expect.objectContaining({ success: true, restoredDevices: 0, failedDevices: 0 }));
 			expect(devicesService.getOneOrThrow).not.toHaveBeenCalled();
 		});
 
-		it('should skip climate restoration when no target temperature in snapshot', async () => {
+		it.each([
+			['lighting', 'light'],
+			['climate', 'first'],
+		] as const)('undoing a %s action restores only that part of the room', async (category, restoredId) => {
 			const spaceId = uuid();
-			const thermostatId = uuid();
+			const light = createLightSnapshot('light', 'light-channel', false);
 
-			// Create snapshot with thermostat but no target temperature
-			const snapshot = createClimateSnapshot(spaceId, thermostatId, null);
-
-			service.pushSnapshot(snapshot, 'Test action', 'climate');
+			devicesService.getOneOrThrow.mockImplementation((id: string) =>
+				Promise.resolve(id === 'light' ? createMockDevice(id, 'light-channel') : createMockClimateDevice(id)),
+			);
+			service.pushSnapshot(
+				createClimateSnapshot(spaceId, [climateDeviceState('first', { heating: 22 })], [light]),
+				'Action',
+				category,
+			);
 
 			const result = await service.executeUndo(spaceId);
 
-			// No devices to restore
-			expect(result.success).toBe(true);
-			expect(result.restoredDevices).toBe(0);
-			expect(result.failedDevices).toBe(0);
-			expect(devicesService.getOneOrThrow).not.toHaveBeenCalled();
-		});
-
-		it('should handle platform failure for climate restoration', async () => {
-			const spaceId = uuid();
-			const thermostatId = uuid();
-			const channelId = uuid();
-
-			const snapshot = createClimateSnapshot(spaceId, thermostatId, 22);
-
-			service.pushSnapshot(snapshot, 'Set temperature', 'climate');
-
-			const mockThermostat = createMockThermostat(thermostatId, channelId);
-			devicesService.getOneOrThrow.mockResolvedValue(mockThermostat);
-
-			const mockPlatform: jest.Mocked<IDevicePlatform> = {
-				processBatch: jest.fn().mockResolvedValue(false),
-			} as unknown as jest.Mocked<IDevicePlatform>;
-			platformRegistryService.get.mockReturnValue(mockPlatform);
-
-			const result = await service.executeUndo(spaceId);
-
-			expect(result.failedDevices).toBe(1);
-			expect(result.restoredDevices).toBe(0);
-		});
-
-		it('should handle missing thermostat device', async () => {
-			const spaceId = uuid();
-			const thermostatId = uuid();
-
-			const snapshot = createClimateSnapshot(spaceId, thermostatId, 22);
-
-			service.pushSnapshot(snapshot, 'Set temperature', 'climate');
-
-			devicesService.getOneOrThrow.mockRejectedValue(new Error('Device not found'));
-
-			const result = await service.executeUndo(spaceId);
-
-			expect(result.failedDevices).toBe(1);
-			expect(result.restoredDevices).toBe(0);
-		});
-
-		it('should restore both lighting and climate state together', async () => {
-			const spaceId = uuid();
-			const lightDeviceId = uuid();
-			const lightChannelId = uuid();
-			const thermostatId = uuid();
-			const thermostatChannelId = uuid();
-
-			const lightSnapshot = createLightSnapshot(lightDeviceId, lightChannelId, true, 80);
-			const snapshot = createClimateSnapshot(spaceId, thermostatId, 20, [lightSnapshot]);
-
-			service.pushSnapshot(snapshot, 'Combined action', 'lighting');
-
-			const mockLight = createMockDevice(lightDeviceId, lightChannelId);
-			const mockThermostat = createMockThermostat(thermostatId, thermostatChannelId);
-
-			devicesService.getOneOrThrow.mockResolvedValueOnce(mockLight).mockResolvedValueOnce(mockThermostat);
-
-			const mockPlatform: jest.Mocked<IDevicePlatform> = {
-				processBatch: jest.fn().mockResolvedValue(true),
-			} as unknown as jest.Mocked<IDevicePlatform>;
-			platformRegistryService.get.mockReturnValue(mockPlatform);
-
-			const result = await service.executeUndo(spaceId);
-
-			expect(result.success).toBe(true);
-			expect(result.restoredDevices).toBe(2); // 1 light + 1 thermostat
-			expect(result.failedDevices).toBe(0);
-			expect(mockPlatform.processBatch).toHaveBeenCalledTimes(2);
-		});
-
-		it('should handle partial failure in combined restoration', async () => {
-			const spaceId = uuid();
-			const lightDeviceId = uuid();
-			const lightChannelId = uuid();
-			const thermostatId = uuid();
-			const thermostatChannelId = uuid();
-
-			const lightSnapshot = createLightSnapshot(lightDeviceId, lightChannelId, true, 80);
-			const snapshot = createClimateSnapshot(spaceId, thermostatId, 20, [lightSnapshot]);
-
-			service.pushSnapshot(snapshot, 'Combined action', 'lighting');
-
-			const mockLight = createMockDevice(lightDeviceId, lightChannelId);
-			const mockThermostat = createMockThermostat(thermostatId, thermostatChannelId);
-
-			devicesService.getOneOrThrow.mockResolvedValueOnce(mockLight).mockResolvedValueOnce(mockThermostat);
-
-			const mockPlatform: jest.Mocked<IDevicePlatform> = {
-				processBatch: jest
-					.fn()
-					.mockResolvedValueOnce(true) // Light succeeds
-					.mockResolvedValueOnce(false), // Thermostat fails
-			} as unknown as jest.Mocked<IDevicePlatform>;
-			platformRegistryService.get.mockReturnValue(mockPlatform);
-
-			const result = await service.executeUndo(spaceId);
-
-			expect(result.success).toBe(true); // At least one device succeeded
 			expect(result.restoredDevices).toBe(1);
-			expect(result.failedDevices).toBe(1);
+			expect(devicesService.getOneOrThrow.mock.calls).toEqual([[restoredId]]);
+		});
+
+		it('leaves lights and climate alone when covers are undone', async () => {
+			const spaceId = uuid();
+
+			service.pushSnapshot(
+				createClimateSnapshot(
+					spaceId,
+					[climateDeviceState('first', { heating: 22 })],
+					[createLightSnapshot('light', 'light-channel', false)],
+				),
+				'Close covers',
+				'covers',
+			);
+
+			await service.executeUndo(spaceId);
+
+			expect(devicesService.getOneOrThrow).not.toHaveBeenCalled();
 		});
 	});
 });

@@ -375,24 +375,56 @@ describe('SpaceContextSnapshotService', () => {
 			expect(result.climate.primaryThermostatId).toBeNull();
 		});
 
-		it("keeps the primary thermostat's own targets, not only the room's", async () => {
+		it("keeps every online climate device's own on states and targets", async () => {
 			const spaceId = uuid();
+			const property = (id: string, value: string | number | boolean | null) =>
+				({ id, value: new PropertyValueState(value) }) as unknown as ChannelPropertyEntity;
+			const device = (id: string, online: boolean, values: Partial<PrimaryClimateDevice>) =>
+				({
+					device: { id, status: { online } },
+					heaterChannel: { id: `${id}-heater` },
+					coolerChannel: { id: `${id}-cooler` },
+					fanChannel: null,
+					heaterOnProperty: null,
+					coolerOnProperty: null,
+					fanOnProperty: null,
+					heaterSetpointProperty: null,
+					coolerSetpointProperty: null,
+					...values,
+				}) as unknown as PrimaryClimateDevice;
+
 			spacesService.findOne.mockResolvedValue(createSpace(spaceId, 'Bedroom'));
 			spacesService.findDevicesBySpace.mockResolvedValue([]);
 			climateStateService.getPrimaryClimateDevicesInSpace.mockResolvedValue([
-				{
-					device: { id: 'thermostat' },
-					heaterSetpointProperty: { id: 'heating', value: new PropertyValueState('22') },
-					coolerSetpointProperty: { id: 'cooling', value: new PropertyValueState(null) },
-				} as PrimaryClimateDevice,
+				device('thermostat', true, {
+					heaterOnProperty: property('heater-on', 'true'),
+					coolerOnProperty: property('cooler-on', false),
+					heaterSetpointProperty: property('heating', '22'),
+					coolerSetpointProperty: property('cooling', 25.5),
+				}),
+				// Nothing reported yet: nothing to put back
+				device('silent', true, {
+					heaterOnProperty: property('silent-on', null),
+					heaterSetpointProperty: property('silent-heating', null),
+				}),
+				// A climate action skips an offline device, so its undo does too
+				device('offline', false, { heaterSetpointProperty: property('offline-heating', 20) }),
 			]);
 
 			const result = await service.captureSnapshot(spaceId);
 
-			expect(result.climate).toMatchObject({
-				primaryThermostatId: 'thermostat',
-				primaryThermostatSetpoints: { heating: 22 },
-			});
+			expect(result.climate.primaryThermostatId).toBe('thermostat');
+			expect(result.climate.devices).toEqual([
+				{
+					deviceId: 'thermostat',
+					properties: [
+						{ channelId: 'thermostat-heater', propertyId: 'heater-on', value: true },
+						{ channelId: 'thermostat-cooler', propertyId: 'cooler-on', value: false },
+						{ channelId: 'thermostat-heater', propertyId: 'heating', value: 22 },
+						{ channelId: 'thermostat-cooler', propertyId: 'cooling', value: 25.5 },
+					],
+				},
+			]);
 		});
 
 		it('should calculate average brightness correctly for multiple lights', async () => {
