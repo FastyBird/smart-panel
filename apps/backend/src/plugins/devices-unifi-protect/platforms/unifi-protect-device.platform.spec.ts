@@ -173,7 +173,12 @@ describe('UnifiProtectDevicePlatform', () => {
 	let synchronizer: jest.Mocked<
 		Pick<
 			ProtectSynchronizerService,
-			'observeDevices' | 'getCachedDevice' | 'getStoredDevice' | 'getDeviceSequence' | 'applyDeviceReadback'
+			| 'observeDevices'
+			| 'getCachedDevice'
+			| 'getStoredDevice'
+			| 'getDeviceSequence'
+			| 'applyDeviceReadback'
+			| 'supersedeReadbacks'
 		>
 	>;
 	let platform: UnifiProtectDevicePlatform;
@@ -248,6 +253,7 @@ describe('UnifiProtectDevicePlatform', () => {
 			getStoredDevice: jest.fn((modelKey: string, id: string) => stored.get(keyOf(modelKey, id)) ?? null),
 			// Like the real synchronizer: 0 for a device that was never cached, then one step per cache write.
 			getDeviceSequence: jest.fn((modelKey, id) => sequences.get(keyOf(modelKey, id)) ?? 0),
+			supersedeReadbacks: jest.fn(),
 			applyDeviceReadback: jest.fn((_identity, entry, sinceSequence) => {
 				// Like the real one: nothing is written when a newer write moved the device's sequence on.
 				if ((sequences.get(keyOf(entry.modelKey, entry.id)) ?? 0) !== sinceSequence) {
@@ -636,6 +642,27 @@ describe('UnifiProtectDevicePlatform', () => {
 		await expect(holder).resolves.toEqual([expect.objectContaining({ outcome: 'not_confirmed' })]);
 		// Only the holder's light PATCH and the camera PATCH: the late turn sent nothing.
 		expect(client.patchDevice).toHaveBeenCalledTimes(2);
+	});
+
+	it('supersedes earlier queued readbacks of the device once its PATCH was sent', async () => {
+		const result = platform.processBatch([brightnessUpdate(50)]);
+
+		await flush();
+
+		expect(client.patchDevice).toHaveBeenCalledTimes(1);
+		expect(synchronizer.supersedeReadbacks).toHaveBeenCalledWith('light', LIGHT_ID);
+
+		emit('light', LIGHT_ID, lightOn50());
+		await result;
+	});
+
+	it('sends no supersede for a PATCH the console refused', async () => {
+		client.patchDevice.mockRejectedValue(apiError(ProtectErrorCategory.BAD_REQUEST));
+
+		await expect(platform.executeBatch([brightnessUpdate(50)])).resolves.toEqual([
+			expect.objectContaining({ outcome: 'rejected' }),
+		]);
+		expect(synchronizer.supersedeReadbacks).not.toHaveBeenCalled();
 	});
 
 	it('ends a command whose readback is never applied once its 24 s budget is spent', async () => {

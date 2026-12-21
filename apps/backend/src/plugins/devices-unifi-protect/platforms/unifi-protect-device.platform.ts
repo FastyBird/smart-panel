@@ -493,6 +493,9 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 					: { outcome: verdict };
 			}
 
+			// The PATCH may have been applied: an earlier GET still queued is no longer authoritative either.
+			this.synchronizer.supersedeReadbacks(command.modelKey, command.protectDeviceId);
+
 			const { matched, errorClass } = await this.readback(command, context);
 
 			if (matched === null) {
@@ -501,6 +504,9 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 
 			return matched ? { outcome: 'confirmed', source: 'readback' } : { outcome: 'failed', errorClass };
 		}
+
+		// A readback of an earlier command still queued behind a stall read the console before this PATCH.
+		this.synchronizer.supersedeReadbacks(command.modelKey, command.protectDeviceId);
 
 		waiter.accept(this.synchronizer.getStoredDevice(command.modelKey, command.protectDeviceId));
 

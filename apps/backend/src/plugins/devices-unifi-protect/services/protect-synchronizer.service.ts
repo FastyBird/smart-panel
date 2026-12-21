@@ -257,14 +257,12 @@ export class ProtectSynchronizerService {
 			return Promise.resolve('discarded');
 		}
 
-		// Something newer than the GET is already stored: never report it as `refused`, which trusts the GET.
-		if (this.getDeviceSequence(entry.modelKey, entry.id) !== sinceSequence) {
-			return Promise.resolve('discarded');
-		}
-
 		// A full queue is a stalled one: a readback queued behind it would only apply once nobody awaits it anymore.
+		// `refused` trusts the GET, so it is only reported while nothing newer than the GET reached the device.
 		if (this.pending >= PROTECT_MAX_PENDING_FRAMES) {
-			return Promise.resolve('refused');
+			return Promise.resolve(
+				this.getDeviceSequence(entry.modelKey, entry.id) === sinceSequence ? 'refused' : 'discarded',
+			);
 		}
 
 		// Marked when queued, as a snapshot is: a poll that read the console before this call must not queue its older
@@ -294,6 +292,14 @@ export class ProtectSynchronizerService {
 
 			return result;
 		});
+	}
+
+	/**
+	 * A command changed the device on the console: every readback of it still queued read the console before that
+	 * and is discarded when it runs. Readbacks queued afterwards are not affected.
+	 */
+	supersedeReadbacks(modelKey: string, id: string): void {
+		this.readbacks.set(cacheKey(modelKey, id), ++this.readbackTicket);
 	}
 
 	/** True when the device is adopted (indexed under that model key); false until the index was first built. */

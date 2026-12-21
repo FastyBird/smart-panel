@@ -1589,6 +1589,61 @@ describe('ProtectSynchronizerService', () => {
 			await expect(service.applyDeviceReadback(IDENTITY, withLevel(2), since)).resolves.toBe('discarded');
 		});
 
+		it('discards a readback queued before a command superseded the device, not one queued after', async () => {
+			await primeLight();
+
+			let release: () => void = () => undefined;
+
+			properties.update.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						release = () => resolve({});
+					}),
+			);
+			service.enqueueFrame(IDENTITY, ledFrame());
+			await jest.advanceTimersByTimeAsync(0);
+
+			const since = service.getDeviceSequence('light', LIGHT_ID);
+			const older = service.applyDeviceReadback(IDENTITY, withLevel(2), since);
+
+			// A later command's PATCH went out (and was confirmed from the cache, queueing no readback of its own).
+			service.supersedeReadbacks('light', LIGHT_ID);
+			release();
+
+			await expect(older).resolves.toBe('discarded');
+
+			await expect(
+				service.applyDeviceReadback(IDENTITY, withLevel(4), service.getDeviceSequence('light', LIGHT_ID)),
+			).resolves.toBe('applied');
+		});
+
+		it('queues a readback whose device moved on while the queue has room, judging it in order', async () => {
+			await primeLight();
+
+			const since = service.getDeviceSequence('light', LIGHT_ID);
+			let release: () => void = () => undefined;
+
+			properties.update.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						release = () => resolve({});
+					}),
+			);
+			service.enqueueFrame(IDENTITY, ledFrame());
+			await jest.advanceTimersByTimeAsync(0);
+
+			// The frame moved the sequence on but is still writing: the readback waits behind it instead of being
+			// judged against a store the frame has not finished writing.
+			expect(service.getDeviceSequence('light', LIGHT_ID)).not.toBe(since);
+
+			const readback = service.applyDeviceReadback(IDENTITY, withLevel(2), since);
+
+			expect((service as any).pending).toBe(2);
+
+			release();
+			await expect(readback).resolves.toBe('discarded');
+		});
+
 		it('refuses a readback behind a full queue, queueing nothing', async () => {
 			await primeLight();
 			(service as any).pending = PROTECT_MAX_PENDING_FRAMES;
