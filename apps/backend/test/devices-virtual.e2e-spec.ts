@@ -6248,6 +6248,9 @@ describe('P05b1b fresh full AppModule schema composition', () => {
 			// Both owners write the same file while they start, so each must outwait the other's lock.
 			for (const { source } of [first, second])
 				expect(await owner.own(source.query('PRAGMA busy_timeout'))).toEqual([{ timeout: SQLITE_BUSY_TIMEOUT_MS }]);
+			// The apps share this process's event loop, so work of one also delays the commit the other waits for.
+			// Separate processes don't have that delay; on a slow machine it can exceed the production timeout.
+			for (const { source } of [first, second]) await owner.own(source.query('PRAGMA busy_timeout = 30000'));
 			const observations = [[], []] as [string[], string[]];
 			const catalogReads = [[], []] as [number[], number[]];
 			for (const [index, item] of [first, second].entries())
