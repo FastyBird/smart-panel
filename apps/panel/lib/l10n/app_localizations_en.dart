@@ -1990,13 +1990,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get master_rooms => 'Rooms';
 
   @override
-  String get master_devices => 'Devices';
-
-  @override
   String get master_scenes => 'Scenes';
-
-  @override
-  String get master_quick_actions => 'Quick Actions';
 
   @override
   String get entry_mode_activated => 'Mode activated';
@@ -3551,14 +3545,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String entry_cameras_status_active(int count) {
     return '$count active';
-  }
-
-  @override
-  String get master_error_load_house_data => 'Failed to load house data';
-
-  @override
-  String master_room_device_count(int online, int total) {
-    return '$online/$total devices';
   }
 
   @override
@@ -5895,4 +5881,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String lock_unlock_named(String name) {
     return 'Unlock $name';
   }
+
+  @override
+  String master_rooms_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count rooms',
+      one: '1 room',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String master_devices_online_of(int online, int total) {
+    return '$online of $total devices online';
+  }
+
+  @override
+  String get master_devices_online => 'Devices online';
+
+  @override
+  String master_room_online(int online, int total) {
+    return '$online/$total online';
+  }
+
+  @override
+  String get master_error_title => 'The home did not load';
+
+  @override
+  String get master_error_message =>
+      'The gateway answered with an error. Try again, or swipe to Security.';
+
+  @override
+  String get master_no_rooms_title => 'No rooms yet';
+
+  @override
+  String get master_no_rooms_message =>
+      'Add rooms in the admin app, and they will show up here.';
 }

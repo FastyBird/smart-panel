@@ -572,9 +572,7 @@
   "media_ws_offline_title": "Média potřebují živé spojení",
   "media_ws_offline_description": "Panel se znovu připojuje k bráně. Přehrávání na zařízeních to neovlivní.",
   "master_rooms": "Místnosti",
-  "master_devices": "Zařízení",
   "master_scenes": "Scény",
-  "master_quick_actions": "Rychlé akce",
   "entry_mode_activated": "Režim aktivován",
   "entry_house_modes": "Režimy domu",
   "entry_mode_home": "Doma",
@@ -1119,8 +1117,6 @@
   "room_name_fallback": "Místnost",
   "weather_tile_not_configured": "Není nakonfigurováno",
   "entry_cameras_status_active": "{count} aktivních",
-  "master_error_load_house_data": "Nepodařilo se načíst data domu",
-  "master_room_device_count": "{online}/{total} zařízení",
   "buddy_dismiss": "Zavřít",
   "buddy_apply": "Použít",
   "buddy_got_it": "Rozumím",
@@ -1785,5 +1781,13 @@
   "heating_unit_output": "Výkon",
   "lock_unlock_action": "Odemknout",
   "lock_unlock_confirm_title": "Odemknout {name}?",
-  "lock_unlock_named": "Odemknout {name}"
+  "lock_unlock_named": "Odemknout {name}",
+  "master_rooms_count": "{count, plural, =1{1 místnost} few{{count} místnosti} other{{count} místností}}",
+  "master_devices_online_of": "Online {online} z {total} zařízení",
+  "master_devices_online": "Zařízení online",
+  "master_room_online": "{online}/{total} online",
+  "master_error_title": "Domácnost se nenačetla",
+  "master_error_message": "Brána odpověděla chybou. Zkuste to znovu, nebo přejeďte na Zabezpečení.",
+  "master_no_rooms_title": "Zatím žádné místnosti",
+  "master_no_rooms_message": "Přidejte místnosti v administraci a zobrazí se zde."
 }

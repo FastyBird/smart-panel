@@ -1,30 +1,99 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:event_bus/event_bus.dart';
-import 'package:fastybird_smart_panel/app/locator.dart';
-import 'package:fastybird_smart_panel/core/utils/icon.dart';
-import 'package:fastybird_smart_panel/core/utils/number.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/toast.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
-import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
-import 'package:fastybird_smart_panel/modules/deck/export.dart';
-import 'package:fastybird_smart_panel/modules/devices/export.dart';
-import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
-import 'package:fastybird_smart_panel/modules/energy/presentation/widgets/energy_summary_pill.dart';
-import 'package:fastybird_smart_panel/modules/scenes/export.dart';
-import 'package:fastybird_smart_panel/modules/security/services/security_overlay_controller.dart';
-import 'package:fastybird_smart_panel/plugins/spaces-home-control/export.dart';
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
-/// Room summary data for master overview.
-class RoomSummary {
-  final String id;
-  final String name;
-  final IconData icon;
-  final int onlineDevices;
-  final int totalDevices;
-  final double? temperature;
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/utils/icon.dart';
+import 'package:fastybird_smart_panel/core/utils/number.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
+import 'package:fastybird_smart_panel/core/widgets/base_card.dart';
+import 'package:fastybird_smart_panel/core/widgets/bottom_sheet_dialog.dart';
+import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
+import 'package:fastybird_smart_panel/core/widgets/toast.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/deck/export.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
+import 'package:fastybird_smart_panel/modules/devices/export.dart';
+import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
+import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
+import 'package:fastybird_smart_panel/modules/scenes/export.dart';
+import 'package:fastybird_smart_panel/modules/security/services/security_overlay_controller.dart';
+import 'package:fastybird_smart_panel/modules/spaces/repositories/spaces.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/export.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/room_overview_pills.dart';
 
+double _s(double value) => AppSpacings.scale(value);
+
+/// The Master overview's sizes per class (design canvas "10 · Master and
+/// dashboards", Master overview). Design px.
+class MasterOverviewMetrics {
+  MasterOverviewMetrics._();
+
+  static double _byClass(
+    ScreenSizeClass sizeClass,
+    double compact,
+    double regular,
+    double expanded,
+  ) => switch (sizeClass) {
+    ScreenSizeClass.compact => compact,
+    ScreenSizeClass.regular => regular,
+    ScreenSizeClass.expanded => expanded,
+  };
+
+  /// Page padding and the gap between the page's parts: 6 / 8 / 12.
+  static double padFor(ScreenSizeClass c) => _byClass(c, 6, 8, 12);
+
+  /// Between the cards of one part: 4 / 8 / 12.
+  static double gapFor(ScreenSizeClass c) => _byClass(c, 4, 8, 12);
+
+  /// Beside each other, the rooms take two parts to the summary's one.
+  static const int summaryFlex = 1;
+  static const int roomsFlex = 2;
+
+  /// A summary card (not on Compact): 52 / 72 high, the value 20 / 28.
+  static double statHeightFor(ScreenSizeClass c) => _byClass(c, 52, 52, 72);
+  static double statValueFor(ScreenSizeClass c) => _byClass(c, 20, 20, 28);
+  static const double statLabel = 10;
+  static const double statPadding = 10;
+
+  static const double sceneGap = 6;
+
+  /// A room's row: 40 / 48 / 60 high, more where its text needs it.
+  static double roomHeightFor(ScreenSizeClass c) => _byClass(c, 40, 48, 60);
+
+  /// Rooms stand beside each other while each keeps this width. The canvas
+  /// says 165, where the temperature leaves "Living room" no space.
+  static double roomMinWidthFor(ScreenSizeClass c) =>
+      _byClass(c, 188, 188, 240);
+  static double roomIconTileFor(ScreenSizeClass c) => _byClass(c, 28, 32, 40);
+  static double roomIconFor(ScreenSizeClass c) => _byClass(c, 16, 18, 22);
+  static double roomNameFor(ScreenSizeClass c) => _byClass(c, 12, 12, 14);
+  static double roomTemperatureFor(ScreenSizeClass c) =>
+      _byClass(c, 18, 18, 22);
+  static double roomPaddingFor(ScreenSizeClass c) => _byClass(c, 6, 8, 8);
+  static const double roomPaddingEnd = 6;
+  static const double roomGap = 8;
+  static const double roomState = 10;
+  static const double roomStateIcon = 11;
+  static const double roomStateGap = 3;
+  static const double roomChevron = 14;
+
+  /// The alerts badge in the header.
+  static const double badgeHeight = 28;
+  static const double badgePadding = 8;
+  static const double badgeIcon = 14;
+  static const double badgeFont = 12;
+}
+
+/// What the Master overview shows of one room.
+@immutable
+class RoomSummary {
   const RoomSummary({
     required this.id,
     required this.name,
@@ -33,14 +102,64 @@ class RoomSummary {
     required this.totalDevices,
     this.temperature,
   });
+
+  final String id;
+  final String name;
+  final IconData icon;
+  final int onlineDevices;
+  final int totalDevices;
+
+  /// In °C, as reported.
+  final double? temperature;
+
+  bool get allOnline => onlineDevices == totalDevices;
 }
 
-/// Master system view - shows whole-house overview.
+/// The room's temperature: what its climate says, as on the room's own page,
+/// else the first reading of a device that is online.
 ///
-/// This is the primary view for displays with role=master. It provides:
-/// - Summary counts (rooms, devices, alerts, scenes)
-/// - Room list with status cards
-/// - Global scenes (Away, Home, Night, etc.)
+/// Heaters and coolers have a `temperature` too, but that is the one they are
+/// set to, so only temperature channels count.
+double? masterRoomTemperature(
+  ClimateStateModel? climate,
+  Iterable<DeviceView> devices,
+) {
+  final contribution = climate?.temperatureContribution;
+  if (contribution?.isUnavailable == true) return null;
+  final current = climate?.currentTemperature;
+  if (current != null || contribution != null) return current;
+
+  for (final device in devices) {
+    if (!device.isOnline) continue;
+    for (final channel in device.channels) {
+      if (channel.category != DevicesModuleChannelCategory.temperature) {
+        continue;
+      }
+      for (final property in channel.properties) {
+        if (property.category != DevicesModulePropertyCategory.temperature) {
+          continue;
+        }
+        final value = property.value?.value;
+        if (value is num) return value.toDouble();
+      }
+    }
+  }
+
+  return null;
+}
+
+/// Master system view, for a panel that stands for the whole home
+/// (docs/display-ui-design-spec.md §6 "Master and dashboards"; design canvas
+/// "10 · Master and dashboards").
+///
+/// - The header says how many rooms there are and how many devices are
+///   online, with a badge for active alerts and the home's energy. Compact
+///   has no room for the badge, so there the alerts take the header's line.
+/// - Rooms, devices online and scenes as cards, from Regular up.
+/// - A pill per scene that can be run: beside the rooms in landscape from
+///   Regular up, else one scrolling row above them. On the square they are
+///   behind a header button.
+/// - A row per room; it opens the room's overview.
 class MasterOverviewPage extends StatefulWidget {
   final SystemViewItem viewItem;
 
@@ -51,708 +170,760 @@ class MasterOverviewPage extends StatefulWidget {
 }
 
 class _MasterOverviewPageState extends State<MasterOverviewPage> {
-  late final IntentsService _intentsService;
-  SpacesService? _spacesService;
-  DevicesService? _devicesService;
-  ScenesService? _scenesService;
-  SecurityOverlayController? _securityController;
+  final IntentsService _intentsService = locator<IntentsService>();
 
-  // Loading states
-  bool _isLoading = true;
-  bool _isScenesLoading = false;
-  bool _isSceneTriggering = false;
+  final SpacesRepository? _spacesRepository = _find();
+  final SpacesService? _spacesService = _find();
+  final DevicesService? _devicesService = _find();
+  final ScenesService? _scenesService = _find();
+  final SecurityOverlayController? _securityController = _find();
+  final EnergyRepository? _energyRepository = _find();
+
   String? _triggeringSceneId;
 
-  // House data
-  int _roomsCount = 0;
-  int _totalDevices = 0;
-  int _onlineDevices = 0;
-  int _alertsCount = 0;
-  List<RoomSummary> _rooms = [];
+  static T? _find<T extends Object>() =>
+      locator.isRegistered<T>() ? locator<T>() : null;
 
-  // Global scenes
-  List<SceneView> _globalScenes = [];
+  /// The page's own space is one of the spaces, so with none at all they are
+  /// not there yet, or did not load.
+  AppScreenState? get _error => _spacesService?.spacesList.isNotEmpty == true
+      ? null
+      : AppScreenState.error;
 
-  // Error state
-  bool _hasError = false;
+  bool get _isLoading {
+    final repository = _spacesRepository;
+    if (_error == null || repository == null) return false;
 
-  @override
-  void initState() {
-    super.initState();
-    _intentsService = locator<IntentsService>();
-
-    try {
-      _spacesService = locator<SpacesService>();
-    } catch (_) {}
-
-    try {
-      _devicesService = locator<DevicesService>();
-    } catch (_) {}
-
-    try {
-      _scenesService = locator<ScenesService>();
-    } catch (_) {}
-
-    try {
-      _securityController = locator<SecurityOverlayController>();
-      _securityController?.addListener(_onSecurityChanged);
-    } catch (_) {}
-
-    _loadHouseData();
+    // The service takes over what was loaded a moment later.
+    return repository.isLoading || repository.spaces.isNotEmpty;
   }
 
-  Future<void> _loadHouseData() async {
-    setState(() {
-      _isLoading = true;
-      _hasError = false;
-    });
+  List<RoomSummary> _roomSummaries() {
+    final spaces = _spacesService;
+    if (spaces == null) return const [];
 
-    try {
-      // Get rooms from SpacesService
-      final rooms = _spacesService?.rooms ?? [];
-
-      // Get all devices from DevicesService
-      final allDevices = _devicesService?.devicesList ?? [];
-
-      if (!mounted) return;
-
-      // Build room summaries
-      final roomSummaries = <RoomSummary>[];
-      int onlineDeviceCount = 0;
-
-      for (final room in rooms) {
-        // Get devices assigned to this room
-        final roomDevices =
-            _devicesService?.getDevicesForRoom(room.id) ?? [];
-        final deviceCount = roomDevices.length;
-
-        // Count online devices (for now, assume all are online)
-        final onlineCount = deviceCount;
-        onlineDeviceCount += onlineCount;
-
-        // Get temperature from any device in the room that has a temperature sensor
-        double? temperature = _getTemperatureFromRoomDevices(roomDevices);
-
-        roomSummaries.add(RoomSummary(
-          id: room.id,
-          name: room.name,
-          icon: resolveSpaceIcon(room.icon, room.category),
-          onlineDevices: onlineCount,
-          totalDevices: deviceCount,
-          temperature: temperature,
-        ));
-      }
-
-      setState(() {
-        _roomsCount = rooms.length;
-        _totalDevices = allDevices.length;
-        _onlineDevices = onlineDeviceCount;
-        _alertsCount = _securityController?.status.activeAlertsCount ?? 0;
-        _rooms = roomSummaries;
-        _isLoading = false;
-      });
-
-      // Load global scenes (whole-home scenes)
-      _loadGlobalScenes();
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _isLoading = false;
-        _hasError = true;
-      });
-    }
+    return [
+      for (final room in spaces.rooms)
+        if (_devicesService?.getDevicesForRoom(room.id) ?? const <DeviceView>[]
+            case final devices)
+          RoomSummary(
+            id: room.id,
+            name: room.name,
+            icon: resolveSpaceIcon(room.icon, room.category),
+            onlineDevices: devices.where((device) => device.isOnline).length,
+            totalDevices: devices.length,
+            temperature: masterRoomTemperature(
+              spaces.getClimateState(room.id),
+              devices,
+            ),
+          ),
+    ];
   }
 
-  /// Get temperature value from any device in the room that has a temperature sensor
-  double? _getTemperatureFromRoomDevices(List<DeviceView> devices) {
-    for (final device in devices) {
-      for (final channel in device.channels) {
-        for (final property in channel.properties) {
-          if (property.category == DevicesModulePropertyCategory.temperature) {
-            final valueType = property.value;
-            if (valueType != null) {
-              final rawValue = valueType.value;
-              if (rawValue is num) {
-                return rawValue.toDouble();
-              }
-            }
-          }
-        }
-      }
-    }
-    return null;
-  }
-
-  void _loadGlobalScenes() {
-    if (_scenesService == null) return;
-
-    setState(() {
-      _isScenesLoading = true;
-    });
-
-    try {
-      // Get all triggerable scenes (global scenes)
-      final scenes = _scenesService!.triggerableScenes;
-
-      if (!mounted) return;
-
-      setState(() {
-        _globalScenes = scenes;
-        _isScenesLoading = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _globalScenes = [];
-        _isScenesLoading = false;
-      });
-    }
-  }
+  void _retry() => unawaited(_spacesRepository?.fetchAll());
 
   Future<void> _triggerScene(SceneView scene) async {
-    if (_isSceneTriggering) return;
+    if (_triggeringSceneId != null) return;
 
-    setState(() {
-      _isSceneTriggering = true;
-      _triggeringSceneId = scene.id;
-    });
+    final localizations = AppLocalizations.of(context)!;
 
+    setState(() => _triggeringSceneId = scene.id);
+
+    IntentResult? result;
     try {
-      final result = await _intentsService.activateScene(scene.id, localizations: AppLocalizations.of(context)!);
+      result = await _intentsService.activateScene(
+        scene.id,
+        localizations: localizations,
+      );
+    } catch (_) {
+      // Said below, like any other failure.
+    }
 
-      if (!mounted) return;
+    if (!mounted) return;
 
-      setState(() {
-        _isSceneTriggering = false;
-        _triggeringSceneId = null;
-      });
+    setState(() => _triggeringSceneId = null);
 
-      if (result.isSuccess) {
-        final localizations = AppLocalizations.of(context)!;
-        Toast.showSuccess(
-          context,
-          message: localizations.space_scene_triggered,
-        );
-      } else if (result.isPartialSuccess) {
-        final localizations = AppLocalizations.of(context)!;
-        Toast.showInfo(
-          context,
-          message: result.message ??
-              localizations.space_scene_partial_success,
-        );
-      } else {
-        final localizations = AppLocalizations.of(context)!;
-        Toast.showError(
-          context,
-          message: result.message ?? localizations.action_failed,
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _isSceneTriggering = false;
-        _triggeringSceneId = null;
-      });
-
-      final localizations = AppLocalizations.of(context)!;
+    if (result?.isSuccess == true) {
+      Toast.showSuccess(context, message: localizations.space_scene_triggered);
+    } else if (result?.isPartialSuccess == true) {
+      Toast.showInfo(
+        context,
+        message: result?.message ?? localizations.space_scene_partial_success,
+      );
+    } else {
       Toast.showError(
         context,
-        message: localizations.action_failed,
+        message: result?.message ?? localizations.action_failed,
       );
     }
   }
 
-  void _onSecurityChanged() {
-    if (!mounted) return;
-    setState(() {
-      _alertsCount = _securityController?.status.activeAlertsCount ?? 0;
-    });
-  }
-
-  void _onRoomTap(RoomSummary room) {
+  Future<void> _openRoom(RoomSummary room) async {
     _intentsService.setRoomContextIntent(room.id);
 
-    final viewItem = SystemViewItem(
-      id: SystemViewItem.generateId(SystemViewType.room, room.id),
-      viewType: SystemViewType.room,
-      roomId: room.id,
-      title: room.name,
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => _MasterRoomPage(room: room)),
     );
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => RoomOverviewPage(viewItem: viewItem),
-      ),
-    );
+    // The room's page asked for the room's energy in the same place.
+    final energy = _energyRepository;
+    if (mounted && energy != null && energy.isSupported) {
+      unawaited(energy.refreshHeaderSummary('home', EnergyRange.today));
+    }
   }
 
-  @override
-  void dispose() {
-    _securityController?.removeListener(_onSecurityChanged);
-    super.dispose();
+  void _openEnergy() => locator<EventBus>().fire(
+    NavigateToDeckItemEvent(EnergyViewItem.generateId()),
+  );
+
+  void _openScenes(List<SceneView> scenes) {
+    showBottomSheetDialog(
+      context,
+      title: AppLocalizations.of(context)!.master_scenes,
+      titleIcon: MdiIcons.movieOpenPlay,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: _s(
+          SheetMetrics.paddingFor(locator<ScreenService>().sizeClass),
+        ),
+      ),
+      content: _MasterScenes(
+        scenes: scenes,
+        triggeringSceneId: _triggeringSceneId,
+        wrap: true,
+        onRun: (scene) {
+          Navigator.of(context).pop();
+          _triggerScene(scene);
+        },
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenService = locator<ScreenService>();
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        screenService,
+        _spacesRepository,
+        _spacesService,
+        _devicesService,
+        _scenesService,
+        _securityController,
+        _energyRepository,
+      ]),
+      builder: (context, _) => _build(context, screenService),
+    );
+  }
+
+  Widget _build(BuildContext context, ScreenService screenService) {
     final localizations = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final sizeClass = screenService.sizeClass;
+    final compact = sizeClass == ScreenSizeClass.compact;
+    final square = screenService.isSquare;
+    final pad = _s(MasterOverviewMetrics.padFor(sizeClass));
 
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: widget.viewItem.title,
-              icon: MdiIcons.home,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: AppSpacings.pSm,
-                children: _buildStatusBadges(context),
-              ),
-            ),
-            Expanded(
-              child: Padding(
-                padding: AppSpacings.paddingMd,
-                child: _isLoading
-                    ? _buildLoadingState()
-                    : _hasError
-                        ? _buildErrorState()
-                        : _buildContent(context, localizations),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+    final loading = _isLoading;
+    final ready = !loading && _error == null;
+    final rooms = ready ? _roomSummaries() : const <RoomSummary>[];
+    final scenes = ready
+        ? _scenesService?.triggerableScenes ?? const <SceneView>[]
+        : const <SceneView>[];
+    final devices = _devicesService?.devicesList ?? const <DeviceView>[];
+    final online = devices.where((device) => device.isOnline).length;
+    final alerts = _securityController?.status.activeAlertsCount ?? 0;
+    final alertsText = localizations.sensors_state_alerts(alerts);
+    final roomsText = localizations.master_rooms_count(rooms.length);
+    final alertsInLine = compact && alerts > 0;
 
-  List<Widget> _buildStatusBadges(BuildContext context) {
-    return [
-      _buildDevicesBadge(context),
-      if (_alertsCount > 0) _buildAlertsBadge(context),
-      if (locator.isRegistered<EnergyRepository>() &&
-          locator<EnergyRepository>().isSupported)
-        EnergySummaryPill(
-          spaceId: 'home',
-          onTap: () => locator<EventBus>().fire(NavigateToDeckItemEvent(EnergyViewItem.generateId())),
-        ),
-    ];
-  }
-
-  Widget _buildDevicesBadge(BuildContext context) {
-    final iconSize = AppSpacings.scale(14);
-    final allOnline = _onlineDevices == _totalDevices;
-
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: AppSpacings.pSm,
-        vertical: AppSpacings.pXs,
-      ),
-      decoration: BoxDecoration(
-        color: allOnline
-            ? (Theme.of(context).brightness == Brightness.light
-                ? AppColorsLight.successLight9
-                : AppColorsDark.successLight9)
-            : (Theme.of(context).brightness == Brightness.light
-                ? AppColorsLight.warningLight9
-                : AppColorsDark.warningLight9),
-        borderRadius: BorderRadius.circular(AppBorderRadius.base),
-      ),
-      child: Row(
-        spacing: AppSpacings.pXs,
+    final header = PageHeader(
+      title: widget.viewItem.title,
+      icon: MdiIcons.home,
+      subtitle: alertsInLine
+          ? alertsText
+          : !ready
+          ? null
+          : compact
+          ? roomsText
+          : '$roomsText · ${localizations.master_devices_online_of(online, devices.length)}',
+      subtitleIcon: alertsInLine ? MdiIcons.alertOutline : null,
+      subtitleColor: alertsInLine ? theme.status(AppStatus.danger).text : null,
+      trailing: Row(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            allOnline ? MdiIcons.checkCircleOutline : MdiIcons.alertOutline,
-            size: iconSize,
-            color: allOnline
-                ? (Theme.of(context).brightness == Brightness.light
-                    ? AppColorsLight.success
-                    : AppColorsDark.success)
-                : (Theme.of(context).brightness == Brightness.light
-                    ? AppColorsLight.warning
-                    : AppColorsDark.warning),
-          ),
-          Text(
-            '$_onlineDevices/$_totalDevices',
-            style: TextStyle(
-              fontSize: AppFontSize.extraSmall,
-              fontWeight: FontWeight.w500,
-              color: allOnline
-                  ? (Theme.of(context).brightness == Brightness.light
-                      ? AppColorsLight.successDark2
-                      : AppColorsDark.successDark2)
-                  : (Theme.of(context).brightness == Brightness.light
-                      ? AppColorsLight.warningDark2
-                      : AppColorsDark.warningDark2),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAlertsBadge(BuildContext context) {
-    final iconSize = AppSpacings.scale(14);
-
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: AppSpacings.pSm,
-        vertical: AppSpacings.pXs,
-      ),
-      decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.light
-            ? AppColorsLight.dangerLight9
-            : AppColorsDark.dangerLight9,
-        borderRadius: BorderRadius.circular(AppBorderRadius.base),
-      ),
-      child: Row(
-        spacing: AppSpacings.pXs,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            MdiIcons.alertCircle,
-            size: iconSize,
-            color: Theme.of(context).brightness == Brightness.light
-                ? AppColorsLight.danger
-                : AppColorsDark.danger,
-          ),
-          Text(
-            '$_alertsCount',
-            style: TextStyle(
-              fontSize: AppFontSize.extraSmall,
-              fontWeight: FontWeight.w500,
-              color: Theme.of(context).brightness == Brightness.light
-                  ? AppColorsLight.dangerDark2
-                  : AppColorsDark.dangerDark2,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLoadingState() {
-    return Center(
-      child: CircularProgressIndicator(
-        color: Theme.of(context).accent.text,
-      ),
-    );
-  }
-
-  Widget _buildErrorState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         spacing: AppSpacings.pMd,
         children: [
-          Icon(
-            MdiIcons.alertCircleOutline,
-            size: AppSpacings.scale(64),
-            color: Theme.of(context).brightness == Brightness.light
-                ? AppColorsLight.danger
-                : AppColorsDark.danger,
-          ),
-          Text(
-            AppLocalizations.of(context)!.master_error_load_house_data,
-            style: TextStyle(
-              fontSize: AppFontSize.base,
-              color: Theme.of(context).brightness == Brightness.light
-                  ? AppTextColorLight.regular
-                  : AppTextColorDark.regular,
+          if (square && scenes.isNotEmpty)
+            HeaderIconButton(
+              icon: MdiIcons.movieOpenPlay,
+              semanticLabel: localizations.master_scenes,
+              onTap: () => _openScenes(scenes),
             ),
-            textAlign: TextAlign.center,
-          ),
-          Theme(
-            data: ThemeData(
-              filledButtonTheme: AppAccentButtons.filled(Theme.of(context)),
+          if (!compact && alerts > 0) _AlertsBadge(label: alertsText),
+          // The square has no room for it beside the title and the scenes;
+          // Energy has its own page there.
+          if (!square && _energyRepository?.isSupported == true)
+            RoomEnergyPill(
+              spaceId: 'home',
+              showProduction: !compact && screenService.isLandscape,
+              onTap: _openEnergy,
             ),
-            child: FilledButton.icon(
-              onPressed: _loadHouseData,
-              icon: Icon(
-                MdiIcons.refresh,
-                size: AppFontSize.base,
-                color: AppAccentButtons.filledForeground(Theme.of(context)),
-              ),
-              label: Text(AppLocalizations.of(context)!.action_retry),
-            ),
-          ),
         ],
       ),
     );
-  }
 
-  Widget _buildContent(BuildContext context, AppLocalizations localizations) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpacings.pMd,
-      children: [
-        // Summary stats
-        _buildSummarySection(context, localizations),
-
-        // Global scenes
-        if (_globalScenes.isNotEmpty || _isScenesLoading)
-          _buildScenesSection(context, localizations),
-
-        // Rooms list
-        Expanded(
-          child: _buildRoomsSection(context, localizations),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSummarySection(
-    BuildContext context,
-    AppLocalizations localizations,
-  ) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        _buildSummaryCard(
-          context,
-          icon: MdiIcons.homeGroup,
-          value: '$_roomsCount',
-          label: localizations.master_rooms,
-        ),
-        _buildSummaryCard(
-          context,
-          icon: MdiIcons.devices,
-          value: '$_totalDevices',
-          label: localizations.master_devices,
-        ),
-        _buildSummaryCard(
-          context,
-          icon: MdiIcons.movieOpenPlay,
-          value: '${_globalScenes.length}',
-          label: localizations.master_scenes,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSummaryCard(
-    BuildContext context, {
-    required IconData icon,
-    required String value,
-    required String label,
-  }) {
-    final iconSize = AppSpacings.scale(28);
-
-    return Container(
-      padding: AppSpacings.paddingSm,
-      decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.light
-            ? AppBgColorLight.pageOverlay50
-            : AppBgColorDark.pageOverlay50,
-        borderRadius: BorderRadius.circular(AppBorderRadius.base),
-      ),
-      child: Column(
-        spacing: AppSpacings.pXs,
-        children: [
-          Icon(
-            icon,
-            size: iconSize,
-            color: Theme.of(context).accent.text,
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: AppFontSize.large,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: AppFontSize.extraSmall,
-              color: Theme.of(context).brightness == Brightness.light
-                  ? AppTextColorLight.regular
-                  : AppTextColorDark.regular,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildScenesSection(
-    BuildContext context,
-    AppLocalizations localizations,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacings.pSm,
-      children: [
-        Row(
-          spacing: AppSpacings.pSm,
-          children: [
-            Icon(
-              MdiIcons.movieOpenPlay,
-              size: AppSpacings.scale(20),
-            ),
-            Text(
-              localizations.master_quick_actions,
-              style: TextStyle(
-                fontSize: AppFontSize.base,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-        if (_isScenesLoading)
-          Center(
-            child: SizedBox(
-              width: AppSpacings.scale(24),
-              height: AppSpacings.scale(24),
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Theme.of(context).accent.text,
-              ),
-            ),
-          )
-        else
-          Wrap(
-            spacing: AppSpacings.pSm,
-            runSpacing: AppSpacings.pSm,
-            children: _globalScenes
-                .map((scene) => _buildSceneChip(context, scene))
-                .toList(),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildSceneChip(BuildContext context, SceneView scene) {
-    final isTriggering = _triggeringSceneId == scene.id;
-
-    return ActionChip(
-      avatar: isTriggering
-          ? SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Theme.of(context).accent.text,
-              ),
-            )
-          : Icon(
-              scene.iconData,
-              size: AppSpacings.scale(18),
-            ),
-      label: Text(scene.name),
-      onPressed: _isSceneTriggering ? null : () => _triggerScene(scene),
-    );
-  }
-
-  Widget _buildRoomsSection(
-    BuildContext context,
-    AppLocalizations localizations,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: AppSpacings.pSm,
-      children: [
-        Row(
-          spacing: AppSpacings.pSm,
-          children: [
-            Icon(
-              MdiIcons.homeGroup,
-              size: AppSpacings.scale(20),
-            ),
-            Text(
-              localizations.master_rooms,
-              style: TextStyle(
-                fontSize: AppFontSize.base,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-        Expanded(
-          child: ListView.separated(
-            itemCount: _rooms.length,
-            separatorBuilder: (context, index) => AppSpacings.spacingSmVertical,
-            itemBuilder: (context, index) => _buildRoomCard(context, _rooms[index]),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRoomCard(BuildContext context, RoomSummary room) {
-    final iconSize = AppSpacings.scale(32);
-    final allOnline = room.onlineDevices == room.totalDevices;
-
-    return InkWell(
-      onTap: () => _onRoomTap(room),
-      borderRadius: BorderRadius.circular(AppBorderRadius.base),
-      child: Container(
-        padding: AppSpacings.paddingSm,
-        decoration: BoxDecoration(
-          color: Theme.of(context).brightness == Brightness.light
-              ? AppBgColorLight.pageOverlay50
-              : AppBgColorDark.pageOverlay50,
-          borderRadius: BorderRadius.circular(AppBorderRadius.base),
-        ),
-        child: Row(
-          spacing: AppSpacings.pMd,
-          children: [
-            Icon(
-              room.icon,
-              size: iconSize,
-              color: Theme.of(context).accent.text,
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      backgroundColor: theme.neutrals.surfacePage,
+      body: SafeArea(
+        child: loading
+            ? PageSkeleton(header: header)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    room.name,
-                    style: TextStyle(
-                      fontSize: AppFontSize.base,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    AppLocalizations.of(context)!.master_room_device_count(room.onlineDevices, room.totalDevices),
-                    style: TextStyle(
-                      fontSize: AppFontSize.extraSmall,
-                      color: allOnline
-                          ? (Theme.of(context).brightness == Brightness.light
-                              ? AppColorsLight.success
-                              : AppColorsDark.success)
-                          : (Theme.of(context).brightness == Brightness.light
-                              ? AppColorsLight.warning
-                              : AppColorsDark.warning),
+                  header,
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(pad, 0, pad, pad),
+                      child: !ready
+                          ? _MasterState(
+                              state: AppScreenState.error,
+                              title: localizations.master_error_title,
+                              message: localizations.master_error_message,
+                              onAction: _spacesRepository == null
+                                  ? null
+                                  : _retry,
+                            )
+                          : LayoutBuilder(
+                              builder: (context, constraints) => _body(
+                                context,
+                                rooms: rooms,
+                                scenes: scenes,
+                                devices: '$online/${devices.length}',
+                                sizeClass: sizeClass,
+                                square: square,
+                                landscape:
+                                    constraints.maxWidth >
+                                    constraints.maxHeight,
+                              ),
+                            ),
                     ),
                   ),
                 ],
               ),
+      ),
+    );
+  }
+
+  Widget _body(
+    BuildContext context, {
+    required List<RoomSummary> rooms,
+    required List<SceneView> scenes,
+    required String devices,
+    required ScreenSizeClass sizeClass,
+    required bool square,
+    required bool landscape,
+  }) {
+    final localizations = AppLocalizations.of(context)!;
+    final compact = sizeClass == ScreenSizeClass.compact;
+    final pad = _s(MasterOverviewMetrics.padFor(sizeClass));
+    final gap = _s(MasterOverviewMetrics.gapFor(sizeClass));
+    final beside = landscape && !compact;
+
+    final roomsPart = rooms.isEmpty
+        ? _MasterState(
+            state: AppScreenState.notConfigured,
+            title: localizations.master_no_rooms_title,
+            message: localizations.master_no_rooms_message,
+          )
+        : _MasterRooms(rooms: rooms, sizeClass: sizeClass, onOpen: _openRoom);
+
+    if (square) return roomsPart;
+
+    final summary = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: gap,
+      children: [
+        if (!compact)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: gap,
+              children: [
+                for (final (value, label) in [
+                  ('${rooms.length}', localizations.master_rooms),
+                  (devices, localizations.master_devices_online),
+                  ('${scenes.length}', localizations.master_scenes),
+                ])
+                  Expanded(
+                    child: _StatCard(
+                      value: value,
+                      label: label,
+                      sizeClass: sizeClass,
+                    ),
+                  ),
+              ],
             ),
-            if (room.temperature != null)
-              Text(
-                '${NumberUtils.formatDecimal(room.temperature!, decimalPlaces: 1)}°',
-                style: TextStyle(
-                  fontSize: AppFontSize.base,
-                  fontWeight: FontWeight.w500,
-                  color: Theme.of(context).brightness == Brightness.light
-                      ? AppTextColorLight.regular
-                      : AppTextColorDark.regular,
+          ),
+        if (scenes.isNotEmpty)
+          _MasterScenes(
+            scenes: scenes,
+            triggeringSceneId: _triggeringSceneId,
+            wrap: beside,
+            onRun: _triggerScene,
+          ),
+      ],
+    );
+
+    if (beside) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: pad,
+        children: [
+          Expanded(
+            flex: MasterOverviewMetrics.summaryFlex,
+            child: SingleChildScrollView(child: summary),
+          ),
+          Expanded(flex: MasterOverviewMetrics.roomsFlex, child: roomsPart),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: pad,
+      children: [
+        if (!compact || scenes.isNotEmpty) summary,
+        Expanded(child: roomsPart),
+      ],
+    );
+  }
+}
+
+/// The active alerts in the header.
+class _AlertsBadge extends StatelessWidget {
+  const _AlertsBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final danger = theme.status(AppStatus.danger);
+
+    return Container(
+      constraints: BoxConstraints(
+        minHeight: _s(MasterOverviewMetrics.badgeHeight),
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: _s(MasterOverviewMetrics.badgePadding),
+      ),
+      decoration: ShapeDecoration(
+        color: danger.soft,
+        shape: StadiumBorder(
+          side: BorderSide(color: danger.border, width: _s(1)),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: AppSpacings.pSm,
+        children: [
+          Icon(
+            MdiIcons.alertOutline,
+            size: _s(MasterOverviewMetrics.badgeIcon),
+            color: danger.text,
+          ),
+          Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              color: theme.neutrals.textPrimary,
+              fontSize: _s(MasterOverviewMetrics.badgeFont),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One number of the home and what it counts.
+class _StatCard extends StatelessWidget {
+  const _StatCard({
+    required this.value,
+    required this.label,
+    required this.sizeClass,
+  });
+
+  final String value;
+  final String label;
+  final ScreenSizeClass sizeClass;
+
+  @override
+  Widget build(BuildContext context) {
+    final neutrals = Theme.of(context).neutrals;
+
+    return MergeSemantics(
+      child: BaseCard(
+        padding: EdgeInsets.symmetric(
+          horizontal: _s(MasterOverviewMetrics.statPadding),
+          vertical: AppSpacings.pSm,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            // The card's outline and its padding are part of the height.
+            minHeight:
+                _s(MasterOverviewMetrics.statHeightFor(sizeClass)) -
+                2 * AppSpacings.pSm -
+                _s(2),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: _s(2),
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: neutrals.textPrimary,
+                    fontFamily: AppNumeralFont.family,
+                    fontSize: _s(MasterOverviewMetrics.statValueFor(sizeClass)),
+                    fontWeight: AppNumeralFont.value,
+                    height: 1,
+                  ),
                 ),
               ),
-            Icon(
-              MdiIcons.chevronRight,
-              color: Theme.of(context).brightness == Brightness.light
-                  ? AppTextColorLight.placeholder
-                  : AppTextColorDark.placeholder,
-            ),
-          ],
+              Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: neutrals.textSecondary,
+                  fontSize: _s(MasterOverviewMetrics.statLabel),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// The scenes as pills: wrapped, or one row that scrolls sideways.
+class _MasterScenes extends StatelessWidget {
+  const _MasterScenes({
+    required this.scenes,
+    required this.triggeringSceneId,
+    required this.wrap,
+    required this.onRun,
+  });
+
+  final List<SceneView> scenes;
+  final String? triggeringSceneId;
+  final bool wrap;
+  final ValueChanged<SceneView> onRun;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = _s(MasterOverviewMetrics.sceneGap);
+    final pills = [
+      for (final scene in scenes)
+        RoomScenePill(
+          key: ValueKey('scene-${scene.id}'),
+          name: scene.name,
+          icon: scene.iconData,
+          running: scene.id == triggeringSceneId,
+          onTap: triggeringSceneId == null ? () => onRun(scene) : null,
+        ),
+    ];
+
+    return wrap
+        ? Wrap(spacing: gap, runSpacing: gap, children: pills)
+        : SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(spacing: gap, children: pills),
+          );
+  }
+}
+
+/// The rooms, as many beside each other as fit.
+class _MasterRooms extends StatelessWidget {
+  const _MasterRooms({
+    required this.rooms,
+    required this.sizeClass,
+    required this.onOpen,
+  });
+
+  final List<RoomSummary> rooms;
+  final ScreenSizeClass sizeClass;
+  final ValueChanged<RoomSummary> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = _s(MasterOverviewMetrics.gapFor(sizeClass));
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = math.max(
+          1,
+          constraints.maxWidth ~/
+              _s(MasterOverviewMetrics.roomMinWidthFor(sizeClass)),
+        );
+
+        return ListView.separated(
+          padding: EdgeInsets.zero,
+          itemCount: (rooms.length / columns).ceil(),
+          separatorBuilder: (context, _) => SizedBox(height: gap),
+          itemBuilder: (context, row) => IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: gap,
+              children: [
+                for (var i = row * columns; i < (row + 1) * columns; i++)
+                  Expanded(
+                    child: i < rooms.length
+                        ? _RoomRow(
+                            key: ValueKey('room-${rooms[i].id}'),
+                            room: rooms[i],
+                            sizeClass: sizeClass,
+                            onTap: () => onOpen(rooms[i]),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A room: its name, how many of its devices are online and its temperature.
+class _RoomRow extends StatelessWidget {
+  const _RoomRow({
+    super.key,
+    required this.room,
+    required this.sizeClass,
+    required this.onTap,
+  });
+
+  final RoomSummary room;
+  final ScreenSizeClass sizeClass;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final neutrals = theme.neutrals;
+    final accent = theme.accent;
+    final stateColor = room.allOnline
+        ? neutrals.textSecondary
+        : theme.status(AppStatus.warning).text;
+    final tile = _s(MasterOverviewMetrics.roomIconTileFor(sizeClass));
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppBorderRadius.base),
+      side: BorderSide(color: neutrals.borderLight, width: _s(1)),
+    );
+
+    final reported = room.temperature;
+    final temperature = reported == null
+        ? null
+        : '${NumberUtils.formatDecimal(UnitConverter.convertTemperature(reported, DisplayUnits.fromLocator().temperature), decimalPlaces: 1)}°';
+    final state = room.totalDevices == 0
+        ? localizations.room_overview_device_count(0)
+        : localizations.master_room_online(
+            room.onlineDevices,
+            room.totalDevices,
+          );
+    final spokenState = room.totalDevices == 0
+        ? state
+        : localizations.master_devices_online_of(
+            room.onlineDevices,
+            room.totalDevices,
+          );
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: [room.name, spokenState, ?temperature].join(', '),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        color: neutrals.surfaceCard,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: _s(MasterOverviewMetrics.roomHeightFor(sizeClass)),
+            ),
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: _s(MasterOverviewMetrics.roomPaddingFor(sizeClass)),
+                end: _s(MasterOverviewMetrics.roomPaddingEnd),
+                top: AppSpacings.pXs,
+                bottom: AppSpacings.pXs,
+              ),
+              child: Row(
+                spacing: _s(MasterOverviewMetrics.roomGap),
+                children: [
+                  Container(
+                    width: tile,
+                    height: tile,
+                    decoration: BoxDecoration(
+                      color: accent.soft,
+                      borderRadius: BorderRadius.circular(AppBorderRadius.base),
+                    ),
+                    child: Icon(
+                      room.icon,
+                      size: _s(MasterOverviewMetrics.roomIconFor(sizeClass)),
+                      color: accent.text,
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: _s(1),
+                      children: [
+                        Text(
+                          room.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: neutrals.textPrimary,
+                            fontSize: _s(
+                              MasterOverviewMetrics.roomNameFor(sizeClass),
+                            ),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Row(
+                          spacing: _s(MasterOverviewMetrics.roomStateGap),
+                          children: [
+                            if (!room.allOnline)
+                              Icon(
+                                MdiIcons.alertOutline,
+                                size: _s(MasterOverviewMetrics.roomStateIcon),
+                                color: stateColor,
+                              ),
+                            Flexible(
+                              child: Text(
+                                state,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: stateColor,
+                                  fontSize: _s(MasterOverviewMetrics.roomState),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (temperature != null)
+                    Text(
+                      temperature,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: neutrals.textPrimary,
+                        fontFamily: AppNumeralFont.family,
+                        fontSize: _s(
+                          MasterOverviewMetrics.roomTemperatureFor(sizeClass),
+                        ),
+                        fontWeight: AppNumeralFont.value,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  Icon(
+                    MdiIcons.chevronRight,
+                    size: _s(MasterOverviewMetrics.roomChevron),
+                    color: neutrals.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A state template in the place of the content it stands for.
+class _MasterState extends StatelessWidget {
+  const _MasterState({
+    required this.state,
+    required this.title,
+    required this.message,
+    this.onAction,
+  });
+
+  final AppScreenState state;
+  final String title;
+  final String message;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => BaseCard(
+    width: double.infinity,
+    child: Center(
+      child: SingleChildScrollView(
+        child: StateTemplate(
+          state: state,
+          title: title,
+          message: message,
+          icon: state == AppScreenState.notConfigured ? MdiIcons.home : null,
+          onAction: onAction,
+        ),
+      ),
+    ),
+  );
+}
+
+/// A room's overview opened from the Master overview: it is not a page of
+/// this panel's deck, so it says which room it is and leads back.
+class _MasterRoomPage extends StatelessWidget {
+  const _MasterRoomPage({required this.room});
+
+  final RoomSummary room;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Theme.of(context).neutrals.surfacePage,
+    body: SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            title: room.name,
+            icon: room.icon,
+            onBack: () => Navigator.of(context).pop(),
+          ),
+          Expanded(
+            child: RoomOverviewPage(
+              viewItem: SystemViewItem(
+                id: SystemViewItem.generateId(SystemViewType.room, room.id),
+                viewType: SystemViewType.room,
+                roomId: room.id,
+                title: room.name,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

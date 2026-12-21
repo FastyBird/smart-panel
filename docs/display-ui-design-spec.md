@@ -523,7 +523,7 @@ from §5 and §7 and add them to the canvas when a designer is available:
 | Thermostat | Fan mode and speed for air conditioners; picker and details as a real sheet or drawer; copy for "refused" and "unknown" |
 | Media, Sensors, Energy | Remote; devices and source sheets; Sensors filter popup; Top consumers sheet; net import; standalone Energy; chart gridlines and value labels |
 | Device details | Colour temperature, hue, saturation and white sliders; sticky channel selector; cover types other than the roller shutter; tilt as a control; TV remote and source sheet; sensor events; air devices; alarm details; pump, robot vacuum, sprinkler, switcher, valve, water heater; pending and never confirmed per device |
-| Master and dashboards | Master loading, error and no scenes; scenes on the square Master; icon tap versus body tap on device tiles; the device-detail page type; grid derived from a target tile size |
+| Master and dashboards | Master without rooms; the scenes sheet on the square Master; a room opened from Master; icon tap versus body tap on device tiles; the device-detail page type; grid derived from a target tile size |
 | Settings and weather | Speaker-only and microphone-only Audio; microphone unavailable; accent "following the room"; restart and power-off confirmations; About loading and error; Weather with no locations; weather detail loading, not configured and no data |
 | Screen protection | Lock badge on tiles and in "All pages"; hidden device details; read-only on device detail screens |
 | Buddy, idle, signage | Chat loading and initialisation failed; wake word "Processing"; live level feedback in voice input; 12-hour time and an AM/PM slot on the flip clock |

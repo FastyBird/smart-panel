@@ -2011,13 +2011,7 @@ class AppLocalizationsSk extends AppLocalizations {
   String get master_rooms => 'Miestnosti';
 
   @override
-  String get master_devices => 'Zariadenia';
-
-  @override
   String get master_scenes => 'Scény';
-
-  @override
-  String get master_quick_actions => 'Rýchle akcie';
 
   @override
   String get entry_mode_activated => 'Režim aktivovaný';
@@ -3581,14 +3575,6 @@ class AppLocalizationsSk extends AppLocalizations {
   @override
   String entry_cameras_status_active(int count) {
     return '$count aktívnych';
-  }
-
-  @override
-  String get master_error_load_house_data => 'Nepodarilo sa načítať dáta domu';
-
-  @override
-  String master_room_device_count(int online, int total) {
-    return '$online/$total zariadení';
   }
 
   @override
@@ -5972,4 +5958,43 @@ class AppLocalizationsSk extends AppLocalizations {
   String lock_unlock_named(String name) {
     return 'Odomknúť $name';
   }
+
+  @override
+  String master_rooms_count(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count miestností',
+      few: '$count miestnosti',
+      one: '1 miestnosť',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String master_devices_online_of(int online, int total) {
+    return 'Online $online z $total zariadení';
+  }
+
+  @override
+  String get master_devices_online => 'Zariadenia online';
+
+  @override
+  String master_room_online(int online, int total) {
+    return '$online/$total online';
+  }
+
+  @override
+  String get master_error_title => 'Domácnosť sa nenačítala';
+
+  @override
+  String get master_error_message =>
+      'Brána odpovedala chybou. Skúste to znova alebo prejdite na Zabezpečenie.';
+
+  @override
+  String get master_no_rooms_title => 'Zatiaľ žiadne miestnosti';
+
+  @override
+  String get master_no_rooms_message =>
+      'Pridajte miestnosti v administrácii a zobrazia sa tu.';
 }

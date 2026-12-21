@@ -573,9 +573,7 @@
   "device_category_sensors": "Czujniki",
   "device_category_media": "Multimedia",
   "master_rooms": "Pokoje",
-  "master_devices": "Urządzenia",
   "master_scenes": "Sceny",
-  "master_quick_actions": "Szybkie akcje",
   "entry_mode_activated": "Tryb aktywowany",
   "entry_house_modes": "Tryby domu",
   "entry_mode_home": "Dom",
@@ -1068,8 +1066,6 @@
   "room_name_fallback": "Pokój",
   "weather_tile_not_configured": "Nie skonfigurowano",
   "entry_cameras_status_active": "{count} aktywnych",
-  "master_error_load_house_data": "Nie udało się załadować danych domu",
-  "master_room_device_count": "{online}/{total} urządzeń",
   "buddy_dismiss": "Zamknij",
   "buddy_apply": "Zastosuj",
   "buddy_got_it": "Rozumiem",
@@ -1734,5 +1730,13 @@
   "heating_unit_output": "Moc",
   "lock_unlock_action": "Odblokuj",
   "lock_unlock_confirm_title": "Odblokować {name}?",
-  "lock_unlock_named": "Odblokuj {name}"
+  "lock_unlock_named": "Odblokuj {name}",
+  "master_rooms_count": "{count, plural, =1{1 pokój} few{{count} pokoje} many{{count} pokoi} other{{count} pokoju}}",
+  "master_devices_online_of": "Online: {online} z {total} urządzeń",
+  "master_devices_online": "Urządzenia online",
+  "master_room_online": "{online}/{total} online",
+  "master_error_title": "Dom się nie wczytał",
+  "master_error_message": "Bramka odpowiedziała błędem. Spróbuj ponownie lub przesuń do Bezpieczeństwa.",
+  "master_no_rooms_title": "Brak pokoi",
+  "master_no_rooms_message": "Dodaj pokoje w aplikacji administratora, a pojawią się tutaj."
 }
