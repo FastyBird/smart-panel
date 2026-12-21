@@ -119,6 +119,8 @@ const useMockChannelsStore = defineStore('channels-mock-store', () => ({
 	firstLoad: ref(true),
 }));
 
+const sendCommand = vi.hoisted(() => vi.fn());
+
 const propertiesStoreState = {
 	firstLoad: [] as string[],
 	fetch: vi.fn(),
@@ -132,6 +134,7 @@ const useMockChannelsPropertiesStore = defineStore('channels-properties-mock-sto
 	}),
 	firstLoad: ref<string[]>([...propertiesStoreState.firstLoad]),
 	findForChannel: (channelId: string) => mockProperties[channelId] ?? [],
+	findById: (propertyId: string) => Object.values(mockProperties).flat().find((property) => property.id === propertyId) ?? null,
 	fetch: propertiesStoreState.fetch,
 }));
 
@@ -155,7 +158,7 @@ vi.mock('../../../common', async () => {
 			},
 		}),
 		useSockets: () => ({
-			sendCommand: vi.fn(),
+			sendCommand,
 		}),
 	};
 });
@@ -174,6 +177,26 @@ describe('useDeviceControl', () => {
 		expect(hasControllableProperties.value).toBe(true);
 		expect(controllableChannels.value).toHaveLength(1);
 		expect(controllableChannels.value[0].id).toBe('ch-light');
+	});
+
+	it('waits for a command as long as a slow integration may need to confirm it', async () => {
+		vi.useFakeTimers();
+
+		try {
+			sendCommand.mockReset().mockResolvedValue(true);
+
+			const { setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+			const result = setPropertyValue('ch-light', 'prop-light-brightness', 40);
+
+			await vi.runOnlyPendingTimersAsync();
+
+			expect(await result).toBe(true);
+			expect(sendCommand).toHaveBeenCalledTimes(1);
+			// UniFi Protect confirms a command within 24 s; the answer must not be given up on before.
+			expect(sendCommand.mock.calls[0][3]).toBeGreaterThanOrEqual(24_000);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('fetches properties only for channels the channel list did not deliver them for', async () => {

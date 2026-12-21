@@ -18,6 +18,8 @@ interface IUseDeviceControlProps {
 
 const DEBOUNCE_DELAY = 300;
 const PENDING_VALUE_TIMEOUT = 10000; // Clear pending values after 10 seconds as failsafe
+// The server answers once the device confirmed the value; integrations such as UniFi Protect take up to 24 s
+const COMMAND_ANSWER_TIMEOUT = 30_000;
 
 export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceControl => {
 	const storesManager = injectStoresManager();
@@ -205,7 +207,8 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 								},
 							],
 						},
-						'DevicesModule.Internal.SetPropertyValue'
+						'DevicesModule.Internal.SetPropertyValue',
+						COMMAND_ANSWER_TIMEOUT
 					);
 
 					if (result !== true) {
