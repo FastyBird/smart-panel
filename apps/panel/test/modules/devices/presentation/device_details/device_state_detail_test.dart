@@ -647,6 +647,36 @@ void main() {
       }
     });
 
+    testWidgets('a lock without a status that reports its switch off again '
+        'before the gateway answers is confirmed', (tester) async {
+      for (final property in [Prop.valueOn, Prop.locked]) {
+        final answered = answer = Completer<bool>();
+        await pump(
+          tester,
+          device(Kind.lock, name: 'Front door', [
+            channel('lock', Ch.lock, [P(property, false, writable: true)]),
+          ]),
+        );
+        await confirm(tester);
+        // A new report while the gateway has not answered yet.
+        await report(
+          tester,
+          device(Kind.lock, name: 'Front door', [
+            channel('lock', Ch.lock, [
+              P(property, false, writable: true, at: DateTime.now()),
+            ]),
+          ]),
+        );
+        answered.complete(true);
+        await tester.pump();
+        await tester.pump();
+        expect(inHero('Setting'), findsNothing, reason: property.json);
+        expect(controlState.hasActiveState, isFalse, reason: property.json);
+        await tester.pump(const Duration(seconds: 11));
+        expect(line(tester), isNot('Not confirmed'), reason: property.json);
+      }
+    });
+
     testWidgets('Unlock shows only where there is something to unlock', (
       tester,
     ) async {
