@@ -28,6 +28,11 @@ interface SetpointGrid {
 
 /** The whole numbers on a grid: 0, 3, 6 … for a step of 1.5. Null when there are none within a reasonable distance. */
 const wholeNumbersOf = (step: number, base: number): Pick<SetpointGrid, 'step' | 'base'> | null => {
+	// The usual fractions of a degree, however fine: every whole number is on the grid or none is
+	if (matchesStep(1, step, 0)) {
+		return matchesStep(Math.ceil(base), step, base) ? { step: 1, base: Math.ceil(base) } : null;
+	}
+
 	const isWhole = (value: number): boolean => matchesStep(value, 1, 0);
 	const indexes = Array.from({ length: 1000 }, (_, index) => index);
 	const first = indexes.find((index) => isWhole(base + index * step));
@@ -86,7 +91,7 @@ const atPosition = ({ step, base }: SetpointGrid, index: number): number => {
 	const exact = base + index * step;
 	const short = Number(exact.toPrecision(12));
 
-	return matchesStep(short, step, base) ? short : exact;
+	return matchesStep(short, step, base) && Math.round((short - base) / step) === index ? short : exact;
 };
 
 /**

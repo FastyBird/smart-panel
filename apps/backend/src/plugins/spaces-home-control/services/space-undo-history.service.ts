@@ -346,8 +346,8 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 		// Determine the setpoint to restore based on mode
 		const setpointToRestore = climate.heatingSetpoint ?? climate.coolingSetpoint;
 
-		// Skip if no setpoint was captured. A room without a common target can still have the thermostat's own.
-		if (setpointToRestore === null && !Object.keys(climate.primaryThermostatSetpoints ?? {}).length) {
+		// Skip if no setpoint was captured
+		if (setpointToRestore === null) {
 			return { restored: false, failed: false };
 		}
 
@@ -378,10 +378,6 @@ export class SpaceUndoHistoryService implements OnModuleDestroy {
 			}
 
 			const target = climate.primaryThermostatSetpoints?.[setpointProperty.id] ?? setpointToRestore;
-
-			if (target === null) {
-				return { restored: false, failed: false };
-			}
 
 			const platform = this.platformRegistryService.get(device);
 

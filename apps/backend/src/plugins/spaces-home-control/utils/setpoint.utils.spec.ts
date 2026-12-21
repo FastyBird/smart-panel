@@ -33,6 +33,8 @@ describe('setpoint utils', () => {
 		['an integer property with a half step', 22.4, setpoint(0.5, [16, 30], DataTypeType.UCHAR), 22],
 		['an integer property that starts at a half', 22, setpoint(0.5, [16.5, 30], DataTypeType.UCHAR), 22],
 		['an integer property with a step of one and a half', 2, setpoint(1.5, [0, 30], DataTypeType.UCHAR), 3],
+		['an integer property with a very fine step', 22.5, setpoint(0.001, [16, 30], DataTypeType.UCHAR), 23],
+		['a step finer than the noise that is removed', 21.12345678912, setpoint(1e-11), 21.12345678912],
 		['the exact end of a 32-bit range', 10, setpoint(0.5, [Math.fround(16.2), 30]), Math.fround(16.2)],
 		['no property', 21.3, null, 21.5],
 	])('rounds to %s', (_label, value, property, expected) => {
@@ -54,6 +56,7 @@ describe('setpoint utils', () => {
 		setpoint(null, [16.2, 29.8], DataTypeType.UCHAR),
 		setpoint(0.5, [16, 30], DataTypeType.UCHAR),
 		setpoint(1.5, [0, 30], DataTypeType.UCHAR),
+		setpoint(0.001, [16, 30], DataTypeType.UCHAR),
 		setpoint(0.1, [16.2, 29.7], DataTypeType.UCHAR),
 		setpoint(2, [16, 30], DataTypeType.UCHAR),
 	])('always gives a value the command check accepts for %j', (property) => {
