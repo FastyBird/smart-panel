@@ -28,6 +28,8 @@ export interface CompositeCommandChild {
 	readonly propertyIdentity?: string | null;
 	readonly memberId: string;
 	readonly update: IDevicePropertyData | null;
+	/** Requested property this child was planned for; left out, it depends on every property given to the planner. */
+	readonly requestedPropertyId?: string;
 	readonly reason?: string;
 	/** Internal synchronous snapshot consumption immediately before the physical window opens. */
 	readonly admissionCheck?: () => boolean;

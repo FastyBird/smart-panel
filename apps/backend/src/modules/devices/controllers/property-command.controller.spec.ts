@@ -51,12 +51,13 @@ describe('PropertyCommandController', () => {
 		app.useGlobalPipes(new ExpireEntryDuringBodyValidationPipe(entry));
 		await app.init();
 
+		const order = { session: '0b5ad3a4-6c3b-4a55-9d3c-5f1f0a6f2f11', sequence: 3 };
 		const server = app.getHttpServer() as Parameters<typeof request>[0];
-		await request(server).post('/property-commands').send({ request_id: 'request', properties: [] }).expect(200);
+		await request(server).post('/property-commands').send({ request_id: 'request', order, properties: [] }).expect(200);
 
 		expect(captureCommandEntry).toHaveBeenCalledTimes(1);
 		expect(entry.isActive()).toBe(false);
-		expect(executePropertyCommands).toHaveBeenCalledWith([], expect.objectContaining({ commandEntry: entry }));
+		expect(executePropertyCommands).toHaveBeenCalledWith([], expect.objectContaining({ commandEntry: entry, order }));
 		expect(releaseCommandEntry).toHaveBeenCalledWith(entry);
 	});
 });

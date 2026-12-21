@@ -224,6 +224,7 @@ export class VirtualLightGroupCommandService implements CompositePropertyCommand
 						const baseline = sample.value;
 						preserved = {
 							memberId: member.id,
+							requestedPropertyId: update.property.id,
 							memberIdentity: member.sourceChannelIdentity,
 							propertyIdentity: onBinding.sourcePropertyIdentity,
 							update: { property: on, channel, device, value: baseline },
@@ -245,6 +246,7 @@ export class VirtualLightGroupCommandService implements CompositePropertyCommand
 				}
 				children.push({
 					memberId: member.id,
+					requestedPropertyId: update.property.id,
 					memberIdentity: member.sourceChannelIdentity,
 					propertyIdentity: binding?.sourcePropertyIdentity ?? null,
 					update: available && powerAvailable ? { property, channel, device, value: update.value } : null,

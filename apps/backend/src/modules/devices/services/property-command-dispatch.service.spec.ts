@@ -26,6 +26,7 @@ import { PlatformRegistryService } from './platform.registry.service';
 import { PropertyCommandAdmissionRegistryService } from './property-command-admission.registry.service';
 import { PropertyCommandDispatchService } from './property-command-dispatch.service';
 import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot';
+import { PropertyCommandTicket } from './property-command-order.registry';
 import { PropertyCommandWindowService } from './property-command-window.service';
 import { PropertyMetadataService } from './property-metadata.service';
 import { PropertyStateCoordinatorService } from './property-state-coordinator.service';
@@ -33,6 +34,7 @@ import { PropertyValueSourceRegistryService } from './property-value-source.regi
 import { PropertyValueService } from './property-value.service';
 
 describe('PropertyCommandDispatchService', () => {
+	let coordinator: PropertyStateCoordinatorService;
 	let service: PropertyCommandDispatchService;
 	let composites: CompositePropertyCommandRegistryService;
 	let admission: PropertyCommandAdmissionRegistryService;
@@ -96,7 +98,7 @@ describe('PropertyCommandDispatchService', () => {
 			platformRegistry as unknown as PlatformRegistryService,
 			valueSourceRegistry as unknown as PropertyValueSourceRegistryService,
 			structureLock,
-			new PropertyStateCoordinatorService(),
+			(coordinator = new PropertyStateCoordinatorService()),
 			windows,
 			undefined,
 			composites,
@@ -451,6 +453,523 @@ describe('PropertyCommandDispatchService', () => {
 		await expect(command).resolves.toMatchObject({ success: false });
 		expect(actualSend).not.toHaveBeenCalled();
 	});
+
+	describe('superseded commands', () => {
+		const reason = 'Superseded by a newer command';
+		const brightness = { ...sourceProperty, id: 'brightness' } as ChannelPropertyEntity;
+		let replaced: Set<string>;
+		let admit: jest.Mock;
+		let order: PropertyCommandTicket;
+
+		beforeEach(() => {
+			replaced = new Set();
+			admit = jest.fn();
+			order = { isSuperseded: (id) => replaced.has(id), admit, release: jest.fn() };
+			properties.findOne.mockImplementation((id) =>
+				Promise.resolve(id === brightness.id ? brightness : id === 'group' ? null : sourceProperty),
+			);
+		});
+
+		it('drops a command that was replaced before its dispatch without touching the newer window', async () => {
+			const newer = await service.prepareApiCommand(update(sourceProperty.id, false), 1000);
+			replaced.add(sourceProperty.id);
+
+			await expect(service.dispatchBatch([update()], { order })).resolves.toEqual({
+				success: false,
+				reason,
+				superseded: [sourceProperty.id],
+			});
+			expect(platform.processBatch).not.toHaveBeenCalled();
+			expect(windows.peekGeneration(sourceProperty.id)).toBe(newer.handle.generation);
+		});
+
+		it('keeps the per-channel dispatch of a group request whose group target was replaced', async () => {
+			const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+			composites.register({ canHandle: (property) => property.id === group.id, plan: jest.fn() });
+			replaced.add(group.id);
+			const composite = jest
+				.spyOn(service as unknown as { dispatchComposite: () => Promise<unknown> }, 'dispatchComposite')
+				.mockResolvedValue({ success: true });
+
+			await expect(
+				service.dispatchBatch([{ ...update(), property: group }, update(brightness.id)], { order }),
+			).resolves.toEqual({ success: true, superseded: [group.id] });
+			expect(composite).toHaveBeenCalledWith([update(brightness.id)], expect.anything(), expect.anything());
+			expect(platform.processBatch).not.toHaveBeenCalled();
+		});
+
+		it('does not report a command as replaced once it may have been sent', async () => {
+			platform.processBatch.mockImplementation(() => {
+				replaced.add(sourceProperty.id);
+				return Promise.resolve(false);
+			});
+
+			await expect(service.dispatchBatch([update()], { order })).resolves.toEqual({
+				success: false,
+				reason: 'Execution failed',
+			});
+		});
+
+		it('does not report a group leaf as replaced once it may have been sent', async () => {
+			const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+			composites.register({
+				canHandle: (property) => property.id === group.id,
+				plan: () =>
+					Promise.resolve({
+						revision: 1,
+						children: [{ memberId: 'member', requestedPropertyId: group.id, update: update() }],
+						isCurrent: () => Promise.resolve(true),
+					}),
+			});
+			platform.prepareCompositeBatch = jest.fn((updates) =>
+				Promise.resolve({
+					updates,
+					isCurrent: () => true,
+					dispatch: (guard: () => boolean) => {
+						if (!guard()) return Promise.resolve(false);
+						replaced.add(group.id);
+						return Promise.resolve(false);
+					},
+				}),
+			);
+
+			const result = await service.dispatchBatch([{ ...update(), property: group }], { order, ttlMs: 500 });
+
+			expect(result.success).toBe(false);
+			expect(result.superseded).toBeUndefined();
+			expect(result.composite.children[0]).toMatchObject({ status: 'failed' });
+		});
+
+		it('keeps each property locked until the windows of the batch are open', async () => {
+			let readback: Promise<unknown> | undefined;
+			let reads = 0;
+			properties.findOne.mockImplementation((id) => {
+				// The first two reads are the check before the admission; brightness is admitted first.
+				reads += 1;
+				if (reads > 2 && id === sourceProperty.id && readback === undefined) {
+					readback = coordinator.run(brightness.id, () => Promise.resolve(windows.get(brightness.id)));
+				}
+				return Promise.resolve(id === brightness.id ? brightness : sourceProperty);
+			});
+
+			await service.dispatchBatch([update(), update(brightness.id)], { order });
+			await expect(readback).resolves.not.toBeNull();
+		});
+
+		it('does not take the window from a newer command admitted during its own admission', async () => {
+			let generation: string | null = null;
+			let reads = 0;
+			properties.findOne.mockImplementation(() => {
+				// The first read is the check before the admission.
+				reads += 1;
+				if (reads !== 2) return Promise.resolve(sourceProperty);
+				replaced.add(sourceProperty.id);
+				generation = windows.open({
+					canonicalTarget: { deviceId: device.id, channelId: channel.id, propertyId: sourceProperty.id },
+					requestedTargets: [],
+					commandedValue: false,
+					previousValue: null,
+					ttlMs: 1000,
+				}).generation;
+
+				return Promise.resolve(sourceProperty);
+			});
+
+			await expect(service.dispatchBatch([update()], { order })).resolves.toMatchObject({
+				success: false,
+				reason,
+			});
+			expect(generation).not.toBeNull();
+			expect(admit).not.toHaveBeenCalled();
+			expect(platform.processBatch).not.toHaveBeenCalled();
+			expect(windows.peekGeneration(sourceProperty.id)).toBe(generation);
+		});
+
+		it('drops a command replaced during the last ownership check and closes its window', async () => {
+			admission.register({
+				assertAllowed: () => {
+					if (windows.peekGeneration(sourceProperty.id)) replaced.add(sourceProperty.id);
+					return Promise.resolve();
+				},
+				allowsStructureLockedDispatch: true,
+			});
+
+			await expect(service.dispatchBatch([update()], { order })).resolves.toMatchObject({
+				success: false,
+				reason,
+			});
+			expect(platform.processBatch).not.toHaveBeenCalled();
+			expect(windows.get(sourceProperty.id)).toBeNull();
+		});
+
+		it('sends the properties of a batch that were not replaced', async () => {
+			properties.findOne.mockImplementationOnce(() => {
+				replaced.add(sourceProperty.id);
+
+				return Promise.resolve(sourceProperty);
+			});
+
+			await expect(service.dispatchBatch([update(), update(brightness.id)], { order })).resolves.toEqual({
+				success: true,
+				superseded: [sourceProperty.id],
+			});
+			expect(platform.processBatch).toHaveBeenCalledTimes(1);
+			expect(platform.processBatch).toHaveBeenCalledWith([
+				expect.objectContaining({ property: expect.objectContaining({ id: brightness.id }) }),
+			]);
+		});
+
+		it.each(['value', 'ownership'])('does not count a command refused for its %s', async (cause) => {
+			if (cause === 'ownership')
+				admission.register({ assertAllowed: () => Promise.reject(new Error('Output is reserved')) });
+			const target = update(sourceProperty.id, cause === 'value' ? 'invalid' : true);
+
+			await service.dispatchBatch([target], { order }).catch(() => undefined);
+
+			expect(admit).not.toHaveBeenCalled();
+			expect(platform.processBatch).not.toHaveBeenCalled();
+		});
+
+		it('keeps the order of an alias and its source as one property', async () => {
+			const alias = { ...sourceProperty, id: 'alias' } as ChannelPropertyEntity;
+			sources.set(alias.id, sourceProperty.id);
+			properties.findOne.mockImplementation((id) => Promise.resolve(id === alias.id ? alias : sourceProperty));
+
+			await expect(service.dispatchBatch([update(alias.id)], { order })).resolves.toEqual({ success: true });
+			expect(admit).toHaveBeenCalledWith([sourceProperty.id]);
+
+			replaced.add(sourceProperty.id);
+			await expect(service.dispatchBatch([update(alias.id)], { order })).resolves.toMatchObject({
+				reason,
+				superseded: [alias.id],
+			});
+		});
+
+		it('sends the rest of a guarded batch replaced during its preparation', async () => {
+			const sent: string[][] = [];
+			ownershipGuard();
+			platform.prepareCompositeBatch = jest.fn((updates) => {
+				if (updates.length === 2) replaced.add(sourceProperty.id);
+
+				return Promise.resolve({
+					updates,
+					isCurrent: () => true,
+					dispatch: (guard: () => boolean) => {
+						if (!guard()) return Promise.resolve(false);
+						sent.push(updates.map(({ property }) => property.id));
+						return Promise.resolve(true);
+					},
+				});
+			});
+
+			await expect(service.dispatchBatch([update(), update(brightness.id)], { order })).resolves.toEqual({
+				success: true,
+				superseded: [sourceProperty.id],
+			});
+			expect(sent).toEqual([[brightness.id]]);
+		});
+
+		it('does not send a guarded device again when a later device is replaced', async () => {
+			const otherDevice = { id: 'other-device', type: 'mock' } as DeviceEntity;
+			const otherChannel = { id: 'other-channel', device: otherDevice.id } as ChannelEntity;
+			const other = { ...sourceProperty, id: 'other', channel: otherChannel.id } as ChannelPropertyEntity;
+			const sent: string[] = [];
+			properties.findOne.mockImplementation((id) => Promise.resolve(id === other.id ? other : sourceProperty));
+			channels.findOne.mockImplementation((id) => Promise.resolve(id === otherChannel.id ? otherChannel : channel));
+			devices.findOne.mockImplementation((id) => Promise.resolve(id === otherDevice.id ? otherDevice : device));
+			ownershipGuard();
+			platform.prepareCompositeBatch = jest.fn((updates) => {
+				if (updates[0].property.id === other.id) replaced.add(other.id);
+
+				return Promise.resolve({
+					updates,
+					isCurrent: () => true,
+					dispatch: (guard: () => boolean) => {
+						if (!guard()) return Promise.resolve(false);
+						sent.push(...updates.map(({ property }) => property.id));
+						return Promise.resolve(true);
+					},
+				});
+			});
+
+			await expect(service.dispatchBatch([update(), update(other.id)], { order })).resolves.toEqual({
+				success: true,
+				superseded: [other.id],
+			});
+			expect(sent).toEqual([sourceProperty.id]);
+			expect(windows.get(sourceProperty.id)).not.toBeNull();
+		});
+
+		it.each(['planning', 'preparation', 'admission', 'admission of the next leaf', 'queue'])(
+			'sends what is left of a composite channel replaced in part during its %s',
+			async (phase) => {
+				const events = { emit: jest.fn() };
+				Object.assign(service, { events });
+				const sent: string[][] = [];
+				const groups = ['group', 'other-group'].map((id) => ({ ...sourceProperty, id }) as ChannelPropertyEntity);
+				const replace = () => replaced.add('group');
+				composites.register({
+					canHandle: (property) => groups.some(({ id }) => id === property.id),
+					plan: (updates) => {
+						if (phase === 'planning') replace();
+
+						return Promise.resolve({
+							revision: 1,
+							children: updates.map(({ property }) => ({
+								memberId: property.id,
+								requestedPropertyId: property.id,
+								update: update(property.id === 'group' ? sourceProperty.id : brightness.id),
+							})),
+							isCurrent: () => Promise.resolve(true),
+						});
+					},
+				});
+				platform.prepareCompositeBatch = jest.fn((updates) => {
+					if (phase === 'preparation') replace();
+					if (phase === 'admission')
+						properties.findOne.mockImplementation((id) => {
+							replace();
+							return Promise.resolve(id === brightness.id ? brightness : sourceProperty);
+						});
+					if (phase === 'admission of the next leaf')
+						properties.findOne.mockImplementation((id) => {
+							if (id !== brightness.id) return Promise.resolve(sourceProperty);
+							if (!replaced.size && windows.peekGeneration(sourceProperty.id)) {
+								replace();
+								windows.open({
+									canonicalTarget: { deviceId: device.id, channelId: channel.id, propertyId: sourceProperty.id },
+									requestedTargets: [],
+									commandedValue: false,
+									previousValue: null,
+									ttlMs: 1000,
+								});
+							}
+
+							return Promise.resolve(brightness);
+						});
+					return Promise.resolve({
+						updates,
+						isCurrent: () => true,
+						dispatch: (guard: () => boolean) => {
+							if (phase === 'queue') replace();
+							if (!guard()) return Promise.resolve(false);
+							sent.push(updates.map(({ property }) => property.id));
+							for (const { property } of updates) {
+								const generation = windows.peekGeneration(property.id);
+								windows.confirm(
+									{ canonicalPropertyId: property.id, generation },
+									{ value: true, receivedAt: Date.now() },
+								);
+							}
+							return Promise.resolve(true);
+						},
+					});
+				});
+
+				const result = await service.dispatchBatch(
+					groups.map((property) => ({ ...update(), property })),
+					{ order, ttlMs: 1000 },
+				);
+
+				expect(sent).toEqual([[brightness.id]]);
+				expect(result).toMatchObject({
+					success: false,
+					superseded: ['group'],
+					confirmed: ['other-group'],
+					composite: { status: 'partial' },
+				});
+				expect(result.composite.children).toHaveLength(2);
+				expect(events.emit).toHaveBeenLastCalledWith(
+					'DevicesModule.CompositeCommand.Completed',
+					expect.objectContaining({
+						targets: [
+							expect.objectContaining({ propertyId: 'group' }),
+							expect.objectContaining({ propertyId: 'other-group' }),
+						],
+					}),
+				);
+			},
+		);
+
+		it('does not count a cover command whose motor is not available', async () => {
+			const cover = { ...channel, category: ChannelCategory.WINDOW_COVERING } as ChannelEntity;
+			const position = {
+				...sourceProperty,
+				category: PropertyCategory.POSITION,
+				channel: cover,
+			} as ChannelPropertyEntity;
+			properties.findOne.mockResolvedValue(position);
+			Object.assign(platform, { getCoverEffectScope: () => 'motor' });
+			Object.assign(properties, { getGeneration: () => 1 });
+			jest.spyOn(windows, 'beginCoverEffect').mockReturnValue(null);
+			Object.assign(service, {
+				createAdmission: () => Promise.resolve({ canonicalPropertyId: position.id, eligible: true }),
+			});
+			platform.prepareCompositeBatch = jest.fn((updates) =>
+				Promise.resolve({ updates, isCurrent: () => true, dispatch: jest.fn() }),
+			);
+
+			await expect(
+				service.dispatchBatch([{ ...update(), channel: cover, property: position }], { order }),
+			).resolves.toMatchObject({
+				success: false,
+				composite: {
+					children: [{ status: 'unavailable', reason: 'Cover effect is reserved or capacity exceeded' }],
+				},
+			});
+			expect(admit).not.toHaveBeenCalled();
+		});
+
+		it('does not count a command whose target changes while its windows are admitted', async () => {
+			let reads = 0;
+			properties.findOne.mockImplementation((id) => {
+				// The first two reads are the check before the admission.
+				reads += 1;
+				return Promise.resolve(
+					reads > 2 && id === brightness.id ? null : id === brightness.id ? brightness : sourceProperty,
+				);
+			});
+
+			await expect(service.dispatchBatch([update(), update(brightness.id)], { order })).resolves.toMatchObject({
+				success: false,
+			});
+			expect(admit).not.toHaveBeenCalled();
+			expect(windows.get(sourceProperty.id)).toBeNull();
+			expect(platform.processBatch).not.toHaveBeenCalled();
+		});
+
+		it('does not count a group command refused by its last check', async () => {
+			const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+			composites.register({
+				canHandle: (property) => property.id === group.id,
+				plan: () =>
+					Promise.resolve({
+						revision: 1,
+						children: [{ memberId: 'member', update: update(), admissionCheck: () => false }],
+						isCurrent: () => Promise.resolve(true),
+					}),
+			});
+			platform.prepareCompositeBatch = jest.fn((updates) =>
+				Promise.resolve({ updates, isCurrent: () => true, dispatch: jest.fn() }),
+			);
+
+			await expect(
+				service.dispatchBatch([{ ...update(), property: group }], { order, ttlMs: 500 }),
+			).resolves.toMatchObject({ success: false });
+			expect(admit).not.toHaveBeenCalled();
+		});
+
+		it.each(['fails', 'is not current', 'cannot be read back'])(
+			'does not count a group command whose preparation %s',
+			async (cause) => {
+				const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+				const dispatch = jest.fn();
+				composites.register({
+					canHandle: (property) => property.id === group.id,
+					plan: () =>
+						Promise.resolve({
+							revision: 1,
+							children: [{ memberId: 'member', update: update() }],
+							isCurrent: () => Promise.resolve(true),
+						}),
+				});
+				if (cause === 'cannot be read back') platformRegistry.usesAuthoritativePropertyReadback.mockReturnValue(true);
+				platform.prepareCompositeBatch = jest.fn((updates) =>
+					cause === 'fails'
+						? Promise.reject(new Error('Device is unreachable'))
+						: Promise.resolve({ updates, isCurrent: () => cause !== 'is not current', dispatch }),
+				);
+
+				await expect(
+					service.dispatchBatch([{ ...update(), property: group }], { order, ttlMs: 500 }),
+				).resolves.toMatchObject({ success: false, composite: { children: [{ status: 'unavailable' }] } });
+				expect(admit).not.toHaveBeenCalled();
+				expect(dispatch).not.toHaveBeenCalled();
+			},
+		);
+
+		it('treats the controls of one cover motor as one target', async () => {
+			const cover = { ...channel, category: ChannelCategory.WINDOW_COVERING } as ChannelEntity;
+			const control = (category: PropertyCategory) => ({
+				...update(),
+				channel: cover,
+				property: { ...sourceProperty, id: category, category, channel: cover } as ChannelPropertyEntity,
+			});
+			Object.assign(platform, { getCoverEffectScope: () => 'motor' });
+			replaced.add('cover:motor');
+
+			await expect(service.dispatchBatch([control(PropertyCategory.TILT)], { order })).resolves.toMatchObject({
+				success: false,
+				reason,
+				superseded: [PropertyCategory.TILT],
+			});
+		});
+
+		it('leaves a command that nothing replaced on the ordinary path', async () => {
+			await expect(service.dispatchBatch([update()], { order })).resolves.toEqual({ success: true });
+			expect(admit).toHaveBeenCalledWith([sourceProperty.id]);
+			expect(platform.processBatch).toHaveBeenCalledTimes(1);
+		});
+
+		it.each(['planning', 'preparation', 'admission', 'queue'])(
+			'stops a composite command replaced during its %s',
+			async (phase) => {
+				const actualSend = jest.fn();
+				const replace = () => replaced.add('group');
+				const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+				composites.register({
+					canHandle: (property) => property.id === group.id,
+					plan: () => {
+						if (phase === 'planning') replace();
+						return Promise.resolve({
+							revision: 1,
+							children: [
+								{
+									memberId: 'member',
+									update: update(),
+									admissionCheck: () => {
+										if (phase === 'admission') throw new Error('The replaced leaf must be refused first');
+										return true;
+									},
+								},
+							],
+							isCurrent: () => Promise.resolve(true),
+						});
+					},
+				});
+				platform.prepareCompositeBatch = jest.fn((updates) => {
+					if (phase === 'preparation') replace();
+					if (phase === 'admission')
+						properties.findOne.mockImplementation(() => {
+							replace();
+							return Promise.resolve(sourceProperty);
+						});
+					return Promise.resolve({
+						updates,
+						isCurrent: () => true,
+						dispatch: (guard: () => boolean) => {
+							if (phase === 'queue') replace();
+							if (!guard()) return Promise.resolve(false);
+							actualSend();
+							return Promise.resolve(true);
+						},
+					});
+				});
+
+				const result = await service.dispatchBatch([{ ...update(), property: group }], { order, ttlMs: 500 });
+
+				expect(result.success).toBe(false);
+				expect(actualSend).not.toHaveBeenCalled();
+				expect(windows.get(sourceProperty.id)).toBeNull();
+				if (phase === 'planning') expect(result).toEqual({ success: false, reason, superseded: ['group'] });
+				else {
+					expect(result).toMatchObject({ reason, superseded: ['group'] });
+					expect(result.composite.children).toEqual([expect.objectContaining({ status: 'superseded', reason })]);
+				}
+			},
+		);
+	});
+
 	describe('thermostat admission scope at physical dispatch', () => {
 		let claims: VirtualThermostatClaimsService;
 		let events: EventEmitter2;
