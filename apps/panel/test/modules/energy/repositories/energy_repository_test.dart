@@ -81,6 +81,24 @@ void main() {
 				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 11);
 			});
 
+			test('an answer without data keeps the summary and the older answer', () async {
+				final first = Completer<EnergySummary?>();
+				var calls = 0;
+				when(() => mockService.fetchSummary('home', EnergyRange.today)).thenAnswer((_) {
+					calls++;
+					return calls == 1 ? first.future : Future.value(null);
+				});
+
+				final older = repository.refreshHeaderSummary('home', EnergyRange.today);
+				await repository.refreshHeaderSummary('home', EnergyRange.today);
+				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 10);
+
+				first.complete(used(11));
+				await older;
+
+				expect(repository.headerSummaryFor('home', EnergyRange.today)!.consumption, 11);
+			});
+
 			test('a range has its own summary', () async {
 				when(() => mockService.fetchSummary('home', EnergyRange.week))
 					.thenAnswer((_) async => used(70));

@@ -98,7 +98,8 @@ class EnergyRepository extends ChangeNotifier {
 	/// Unlike [checkSupport], this always fetches fresh data regardless of
 	/// whether support has already been checked. An answer is dropped only when
 	/// a later call for the same space and range has already been answered, so
-	/// a failed one does not cost the answer of the one before it.
+	/// one that failed or brought no data does not cost the answer of the one
+	/// before it, nor the summary that is there.
 	Future<void> refreshHeaderSummary(String spaceId, EnergyRange range) async {
 		if (!_isSupported) return;
 
@@ -108,7 +109,7 @@ class EnergyRepository extends ChangeNotifier {
 		try {
 			final summary = await _service.fetchSummary(spaceId, range);
 
-			if (generation < (_headerGenerations[key] ?? 0)) return;
+			if (summary == null || generation < (_headerGenerations[key] ?? 0)) return;
 
 			_headerGenerations[key] = generation;
 			_headerSummaries[key] = summary;
