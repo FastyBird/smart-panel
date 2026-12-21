@@ -29,6 +29,8 @@ describe('setpoint utils', () => {
 		['no step', 21.3, setpoint(null), 21.5],
 		['no step at an end between half degrees', 10, setpoint(null, [16.2, 30]), 16.2],
 		['an integer property without a step', 22.4, setpoint(null, [16, 30], DataTypeType.UCHAR), 22],
+		['a whole number at a fractional end', 10, setpoint(null, [16.2, 30], DataTypeType.UCHAR), 17],
+		['an integer property with a half step', 22.4, setpoint(0.5, [16, 30], DataTypeType.UCHAR), 22],
 		['no property', 21.3, null, 21.5],
 	])('rounds to %s', (_label, value, property, expected) => {
 		expect(alignSetpoint(value, property, getSetpointRange(property))).toBe(expected);
@@ -43,6 +45,8 @@ describe('setpoint utils', () => {
 		setpoint(null),
 		setpoint(null, [16.2, 29.8]),
 		setpoint(null, [16, 30], DataTypeType.UCHAR),
+		setpoint(null, [16.2, 29.8], DataTypeType.UCHAR),
+		setpoint(0.5, [16, 30], DataTypeType.UCHAR),
 		setpoint(2, [16, 30], DataTypeType.UCHAR),
 	])('always gives a value the command check accepts for %j', (property) => {
 		for (let tenth = 0; tenth <= 500; tenth++) {
@@ -61,6 +65,24 @@ describe('setpoint utils', () => {
 		expect(align(16, setpoint(1), 16.5)).toBe(16);
 		// The coarse device is already where the finer one gets to
 		expect(align(22, setpoint(1), 21.5)).toBe(22);
+	});
+
+	it.each([1, -1])('keeps a coarse device with the room over repeated deltas (direction %d)', (direction) => {
+		let room = 22;
+		let coarse = 22;
+
+		for (let press = 0; press < 10; press++) {
+			const target = room + 0.5 * direction;
+			const next = align(target, setpoint(1), room);
+
+			// It never moves away from the request, and never lags by more than its own rounding
+			expect((next - coarse) * direction).toBeGreaterThanOrEqual(0);
+			expect(Math.abs(next - target)).toBeLessThanOrEqual(0.5);
+			coarse = next;
+			room = align(target, setpoint(0.5), room);
+		}
+
+		expect(coarse).toBe(22 + 5 * direction);
 	});
 
 	it('takes the target of the finest device when others only differ by rounding', () => {

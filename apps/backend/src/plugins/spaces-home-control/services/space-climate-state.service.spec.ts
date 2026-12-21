@@ -446,16 +446,20 @@ describe('SpaceClimateStateService', () => {
 			expect(result.isMixed).toBe(false);
 		});
 
-		it('shows the target as the devices have it, without rounding it to half degrees', async () => {
+		it.each([
+			[21.3, 21.3],
+			[21.125, 21.125],
+			[Math.fround(21.3), 21.3],
+		])('shows the target %d as the device has it', async (heaterSetpoint, expected) => {
 			const device = createMockClimateDevice({
 				category: DeviceCategory.HEATING_UNIT,
 				hasHeater: true,
-				heaterSetpoint: 21.3,
+				heaterSetpoint,
 				heaterStep: 0.1,
 			});
 			stateReads.findDevicesBySpace.mockResolvedValue([device]);
 
-			expect(await service.getClimateState(mockSpaceId)).toMatchObject({ heatingSetpoint: 21.3, isMixed: false });
+			expect(await service.getClimateState(mockSpaceId)).toMatchObject({ heatingSetpoint: expected, isMixed: false });
 		});
 
 		it('does not call a room mixed because a device rounded the target to its own step', async () => {

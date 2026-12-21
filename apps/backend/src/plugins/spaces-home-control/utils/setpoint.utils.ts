@@ -21,17 +21,27 @@ const EPSILON = 1e-9;
 
 const withoutNoise = (value: number): number => Number(value.toPrecision(12));
 
+interface SetpointGrid {
+	readonly step: number;
+	readonly base: number;
+	/** Without a step the ends of the range are valid targets themselves, wherever they are. */
+	readonly takesRangeEnds: boolean;
+}
+
 /** Counted the way `validatePropertyCommandValue` counts: from a numeric lower limit, otherwise from zero. */
-const setpointGrid = (property: SetpointConstraints | null | undefined): { step: number; base: number } => {
+const setpointGrid = (property: SetpointConstraints | null | undefined): SetpointGrid => {
+	// An integer property takes whole degrees only, also when it has no step or a step such as 0.5
+	const integer = !!property?.dataType && property.dataType !== DataTypeType.FLOAT;
+
 	if (property?.step > 0) {
-		return { step: property.step, base: typeof property.format?.[0] === 'number' ? property.format[0] : 0 };
+		return {
+			step: integer && matchesStep(1, property.step, 0) ? 1 : property.step,
+			base: typeof property.format?.[0] === 'number' ? property.format[0] : 0,
+			takesRangeEnds: false,
+		};
 	}
 
-	// An integer property without a step still takes whole degrees only
-	return {
-		step: property?.dataType && property.dataType !== DataTypeType.FLOAT ? 1 : SETPOINT_PRECISION,
-		base: 0,
-	};
+	return { step: integer ? 1 : SETPOINT_PRECISION, base: 0, takesRangeEnds: !integer };
 };
 
 /**
@@ -70,7 +80,7 @@ export const alignSetpoint = (
 	range: { min: number; max: number },
 	from?: number | null,
 ): number => {
-	const { step, base } = setpointGrid(property);
+	const { step, base, takesRangeEnds } = setpointGrid(property);
 	const lowest = Math.ceil((range.min - base) / step - EPSILON);
 	const highest = Math.floor((range.max - base) / step + EPSILON);
 	const direction = from === null || from === undefined ? 0 : Math.sign(value - from);
@@ -83,8 +93,7 @@ export const alignSetpoint = (
 		index += direction;
 	}
 
-	if (!(property?.step > 0) && (index < lowest || index > highest)) {
-		// Without a step the ends of the range are valid targets themselves
+	if (takesRangeEnds && (index < lowest || index > highest)) {
 		return clampSetpoint(withoutNoise(base + index * step), range.min, range.max);
 	}
 
