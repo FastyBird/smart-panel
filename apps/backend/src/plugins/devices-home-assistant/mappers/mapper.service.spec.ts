@@ -70,7 +70,7 @@ describe('MapperService', () => {
 					provide: UniversalEntityMapperService,
 					useValue: {
 						mapFromHA: jest.fn().mockResolvedValue(new Map()),
-						mapToHA: jest.fn().mockResolvedValue(null),
+						mapToHA: jest.fn().mockResolvedValue([]),
 					},
 				},
 				{
@@ -463,11 +463,14 @@ describe('MapperService', () => {
 			const mockLightMapper = {
 				domain: HomeAssistantDomain.LIGHT,
 				mapFromHA: jest.fn(),
-				mapToHA: jest.fn().mockResolvedValue({
-					state: 'on',
-					service: 'turn_on',
-					attributes: new Map([['brightness', 255]]),
-				}),
+				mapToHA: jest.fn().mockResolvedValue([
+					{
+						state: 'on',
+						service: 'turn_on',
+						attributes: new Map([['brightness', 255]]),
+						properties: [],
+					},
+				]),
 			};
 			service.registerMapper(mockLightMapper);
 
@@ -502,11 +505,14 @@ describe('MapperService', () => {
 			const mockLightMapper = {
 				domain: HomeAssistantDomain.LIGHT,
 				mapFromHA: jest.fn(),
-				mapToHA: jest.fn().mockResolvedValue({
-					state: 'on',
-					service: 'turn_on',
-					attributes: new Map(),
-				}),
+				mapToHA: jest.fn().mockResolvedValue([
+					{
+						state: 'on',
+						service: 'turn_on',
+						attributes: new Map(),
+						properties: [],
+					},
+				]),
 			};
 			service.registerMapper(mockLightMapper);
 
@@ -540,11 +546,14 @@ describe('MapperService', () => {
 			const mockLightMapper = {
 				domain: HomeAssistantDomain.LIGHT,
 				mapFromHA: jest.fn(),
-				mapToHA: jest.fn().mockResolvedValue({
-					state: 'on',
-					service: 'turn_on',
-					attributes: new Map([['brightness', 100]]),
-				}),
+				mapToHA: jest.fn().mockResolvedValue([
+					{
+						state: 'on',
+						service: 'turn_on',
+						attributes: new Map([['brightness', 100]]),
+						properties: [],
+					},
+				]),
 			};
 			service.registerMapper(mockLightMapper);
 
@@ -704,11 +713,14 @@ describe('MapperService', () => {
 			const mockLightMapper = {
 				domain: HomeAssistantDomain.LIGHT,
 				mapFromHA: jest.fn(),
-				mapToHA: jest.fn().mockResolvedValue({
-					state: 'on',
-					service: 'turn_on',
-					attributes: new Map(),
-				}),
+				mapToHA: jest.fn().mockResolvedValue([
+					{
+						state: 'on',
+						service: 'turn_on',
+						attributes: new Map(),
+						properties: [],
+					},
+				]),
 			};
 			service.registerMapper(mockLightMapper);
 
@@ -742,11 +754,14 @@ describe('MapperService', () => {
 			const mockLightMapper = {
 				domain: HomeAssistantDomain.LIGHT,
 				mapFromHA: jest.fn(),
-				mapToHA: jest.fn().mockResolvedValue({
-					state: 'off',
-					service: 'turn_off',
-					attributes: new Map(),
-				}),
+				mapToHA: jest.fn().mockResolvedValue([
+					{
+						state: 'off',
+						service: 'turn_off',
+						attributes: new Map(),
+						properties: [],
+					},
+				]),
 			};
 			service.registerMapper(mockLightMapper);
 
@@ -868,11 +883,14 @@ describe('MapperService', () => {
 			const mockLightMapper = {
 				domain: HomeAssistantDomain.LIGHT,
 				mapFromHA: jest.fn(),
-				mapToHA: jest.fn().mockResolvedValue({
-					state: 'on',
-					service: 'turn_on',
-					attributes: new Map(),
-				}),
+				mapToHA: jest.fn().mockResolvedValue([
+					{
+						state: 'on',
+						service: 'turn_on',
+						attributes: new Map(),
+						properties: [],
+					},
+				]),
 			};
 			service.registerMapper(mockLightMapper);
 
@@ -929,11 +947,14 @@ describe('MapperService', () => {
 			const mockLightMapper = {
 				domain: HomeAssistantDomain.LIGHT,
 				mapFromHA: jest.fn(),
-				mapToHA: jest.fn().mockResolvedValue({
-					state: 'on',
-					service: 'turn_on',
-					attributes: new Map(),
-				}),
+				mapToHA: jest.fn().mockResolvedValue([
+					{
+						state: 'on',
+						service: 'turn_on',
+						attributes: new Map(),
+						properties: [],
+					},
+				]),
 			};
 			service.registerMapper(mockLightMapper);
 

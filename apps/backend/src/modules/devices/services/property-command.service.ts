@@ -824,7 +824,13 @@ export class PropertyCommandService implements OnModuleDestroy {
 			}
 		}
 
-		return this.platformRegistryService.getCommandTtlMs(executions, DEFAULT_TTL_DEVICE_COMMAND);
+		// Devices beyond the first ones wait for a free place, and that wait must not use up their time.
+		const waves = Math.ceil(Object.keys(groupedProperties).length / MAX_PARALLEL_DEVICES);
+
+		return Math.max(
+			this.platformRegistryService.getCommandTtlMs(executions, DEFAULT_TTL_DEVICE_COMMAND),
+			waves * DEFAULT_TTL_DEVICE_COMMAND,
+		);
 	}
 
 	private async processDeviceCommands(

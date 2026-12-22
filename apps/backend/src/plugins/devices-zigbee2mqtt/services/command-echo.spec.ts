@@ -2,10 +2,10 @@ import { currentSampleIngress } from '../../../modules/devices/services/property
 import { COMMAND_ECHO_WINDOW_MS, STARTUP_REPLAY_WINDOW_MS } from '../devices-zigbee2mqtt.constants';
 import { Z2mDeviceStateMetadata, Z2mSetPayload } from '../interfaces/zigbee2mqtt.interface';
 
-import { Z2mBaseClientAdapter } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mSendOutcome } from './base-client-adapter';
 
 class FixtureAdapter extends Z2mBaseClientAdapter {
-	sendResult = true;
+	sendResult: Z2mSendOutcome = 'sent';
 	readonly sent: Array<{ friendlyName: string; payload: Z2mSetPayload }> = [];
 	constructor() {
 		super('FixtureAdapter');
@@ -18,7 +18,7 @@ class FixtureAdapter extends Z2mBaseClientAdapter {
 		this.resetState();
 		return Promise.resolve();
 	}
-	protected sendCommand(friendlyName: string, payload: Z2mSetPayload): Promise<boolean> {
+	protected sendCommand(friendlyName: string, payload: Z2mSetPayload): Promise<Z2mSendOutcome> {
 		this.sent.push({ friendlyName, payload });
 		return Promise.resolve(this.sendResult);
 	}
@@ -131,10 +131,18 @@ describe('Zigbee2MQTT command acknowledgements', () => {
 	});
 
 	it('closes the window when the command was not sent', async () => {
-		adapter.sendResult = false;
+		adapter.sendResult = 'failed';
 		await expect(adapter.publishCommand('plug', { state: 'OFF' })).resolves.toBe(false);
 		adapter.feed('plug', { state: 'ON', power: 1200 });
 		expect(lastMetadata().commandEcho).toBeUndefined();
+	});
+
+	it('keeps the window while an unconfirmed command may still be acknowledged', async () => {
+		adapter.sendResult = 'unconfirmed';
+		await expect(adapter.publishCommand('plug', { state: 'OFF' })).resolves.toBe(false);
+		expect(adapter.hasPendingCommands('plug')).toBe(true);
+		adapter.feed('plug', { state: 'OFF', power: 0 });
+		expect(lastMetadata().commandEcho).toBe(true);
 	});
 
 	it('waits for every pending command of the device, and only of that device', async () => {

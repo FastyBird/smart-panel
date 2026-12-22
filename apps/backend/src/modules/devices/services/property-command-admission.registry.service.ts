@@ -58,9 +58,10 @@ export class PropertyCommandAdmissionRegistryService {
 		);
 	}
 	/**
-	 * Registers guarded writes that may reach a device until the returned function is called. Must be called without an
-	 * await after the last admission check. An unprepared write registers under the shared structure lock, so a
-	 * reservation made under the exclusive lock either sees the write or is seen by its admission check.
+	 * Registers writes that may reach a device until the returned function is called. Must be called without an await
+	 * after the last admission check. A guarded unprepared write registers under the shared structure lock, so a
+	 * reservation made under the exclusive lock either sees the write or is seen by its admission check. An ordinary
+	 * write takes no lock: a guard that reserves such outputs has to refuse them before it calls `isDispatching`.
 	 */
 	beginDispatch(updates: readonly IDevicePropertyData[]): () => void {
 		const dispatch = [...updates];

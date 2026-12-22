@@ -137,6 +137,8 @@ export interface PersistedPropertyValueSnapshot {
 export interface PropertyValueWriteResult {
 	readonly changed: boolean;
 	readonly state: PropertyValueState | null;
+	/** Set by a derived publication that became the current one, also when the value stayed the same. */
+	readonly accepted?: boolean;
 }
 
 interface InternalPropertyValueReadResult {
@@ -790,7 +792,7 @@ export class PropertyValueService {
 			);
 			if (!result.state || !this.producers.commit(lease, result.state, publication, epoch, evaluation?.generation))
 				return { changed: false, state: this.producers.read(key) };
-			return { changed: result.changed, state: this.producers.read(key) };
+			return { changed: result.changed, state: this.producers.read(key), accepted: true };
 		});
 	}
 

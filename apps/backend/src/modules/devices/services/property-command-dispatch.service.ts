@@ -470,7 +470,10 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			} else {
 				const current = admissionUpdates.every(isLeafCurrent);
 				if (current) for (const update of canonicalUpdates) possiblySent.add(update.property.id);
-				success = current && (await this.runPlatform(() => platform.processBatch([...updates]), options.ttlMs));
+				// Also tracked, so a controller that reserves one of these outputs only now sees the write in flight.
+				const endDispatch = current ? this.admissionGuards?.beginDispatch?.(canonicalUpdates) : undefined;
+				success =
+					current && (await this.runPlatform(() => platform.processBatch([...updates]), options.ttlMs, endDispatch));
 			}
 
 			if (!success) {

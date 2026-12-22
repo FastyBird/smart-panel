@@ -7,7 +7,7 @@ import { DEVICES_HOME_ASSISTANT_PLUGIN_NAME, HomeAssistantDomain } from '../devi
 import { HomeAssistantStateDto } from '../dto/home-assistant-state.dto';
 import { HomeAssistantChannelPropertyEntity } from '../entities/devices-home-assistant.entity';
 
-import { EntityMapper } from './entity.mapper';
+import { EntityMapper, EntityServiceCall } from './entity.mapper';
 
 /**
  * Entity mapper for Home Assistant button domain.
@@ -41,18 +41,12 @@ export class ButtonEntityMapperService extends EntityMapper {
 	}
 
 	async mapToHA(
-		_properties: HomeAssistantChannelPropertyEntity[],
-		_values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
-	): Promise<{
-		state: string;
-		service: string;
-		attributes?: Map<string, string | number | number[] | boolean | null>;
-	} | null> {
+		properties: HomeAssistantChannelPropertyEntity[],
+		values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
+	): Promise<EntityServiceCall[]> {
 		this.logger.debug('Mapping button command to Home Assistant press service');
-		return {
-			state: 'press',
-			service: 'press',
-		};
+
+		return [{ state: 'press', service: 'press', properties: properties.filter((property) => values.has(property.id)) }];
 	}
 }
 

@@ -17,7 +17,7 @@ import { StorageService } from '../../../modules/storage/services/storage.servic
 import { STARTUP_REPLAY_WINDOW_MAX_MS, STARTUP_REPLAY_WINDOW_MS } from '../devices-zigbee2mqtt.constants';
 import { Z2mDeviceStateMetadata } from '../interfaces/zigbee2mqtt.interface';
 
-import { Z2mBaseClientAdapter } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mSendOutcome } from './base-client-adapter';
 
 /** Real shared packet boundary without broker, gateway, or sockets. */
 class FixtureAdapter extends Z2mBaseClientAdapter {
@@ -32,8 +32,8 @@ class FixtureAdapter extends Z2mBaseClientAdapter {
 		this.resetState();
 		return Promise.resolve();
 	}
-	protected sendCommand(): Promise<boolean> {
-		return Promise.resolve(true);
+	protected sendCommand(): Promise<Z2mSendOutcome> {
+		return Promise.resolve('sent');
 	}
 	requestState(): Promise<boolean> {
 		return Promise.resolve(true);

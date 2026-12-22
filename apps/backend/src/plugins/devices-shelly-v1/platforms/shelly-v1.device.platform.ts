@@ -7,6 +7,7 @@ import {
 	IDevicePropertyData,
 	PropertyReadRequest,
 } from '../../../modules/devices/platforms/device.platform';
+import { SequentialRequests, sequentialCommandTimeoutMs } from '../../../modules/devices/platforms/sequential-requests';
 import {
 	DEVICES_SHELLY_V1_PLUGIN_NAME,
 	DEVICES_SHELLY_V1_TYPE,
@@ -38,9 +39,6 @@ export type IShellyV1DevicePropertyData = IDevicePropertyData & {
 	property: ShellyV1ChannelPropertyEntity;
 };
 
-/** A longer configured request timeout is not covered: clients stop waiting for a command after 30 seconds. */
-const MAX_COMMAND_TIMEOUT_MS = 20_000;
-
 type CommandTarget = { peer: ShellyDevice; registration: RegisteredDevice; host: string; isCurrent: () => boolean };
 
 /**
@@ -66,9 +64,9 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		private readonly http: ShellyV1HttpClientService,
 	) {}
 
-	/** One HTTP request; the properties of one channel share it, so the time does not grow with their number. */
+	/** One request per channel, sent one after another. */
 	getCommandTimeoutMs(commandCount: number): number {
-		return commandCount > 0 ? Math.min(this.shelliesAdapter.getRequestTimeoutMs(), MAX_COMMAND_TIMEOUT_MS) : 0;
+		return sequentialCommandTimeoutMs(this.shelliesAdapter.getRequestTimeoutMs(), commandCount);
 	}
 
 	requestPropertyRead(request: PropertyReadRequest): Promise<boolean> {
@@ -155,19 +153,22 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		}
 
 		const results: boolean[] = [];
-		const startedAt = Date.now();
-		const timeoutMs = this.getCommandTimeoutMs(updates.length);
+		const requests = new SequentialRequests(
+			this.shelliesAdapter.getRequestTimeoutMs(),
+			this.getCommandTimeoutMs(updates.length),
+		);
 
 		// Process each channel's property updates
 		for (const { channel, props } of byChannel.values()) {
-			// The device did not answer in time, so the remaining channels would only prolong the failure.
-			if (Date.now() - startedAt >= timeoutMs) {
+			if (!requests.canSend()) {
 				results.push(false);
 				continue;
 			}
 
 			try {
-				const success = await this.executeCommand(device, channel, Array.from(props.values()), target);
+				const success = await requests.send(() =>
+					this.executeCommand(device, channel, Array.from(props.values()), target),
+				);
 
 				results.push(success);
 

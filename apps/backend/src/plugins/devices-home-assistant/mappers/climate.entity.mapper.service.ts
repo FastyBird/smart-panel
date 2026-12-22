@@ -11,7 +11,7 @@ import {
 import { HomeAssistantStateDto } from '../dto/home-assistant-state.dto';
 import { HomeAssistantChannelPropertyEntity } from '../entities/devices-home-assistant.entity';
 
-import { EntityMapper } from './entity.mapper';
+import { EntityMapper, EntityServiceCall } from './entity.mapper';
 
 @Injectable()
 export class ClimateEntityMapperService extends EntityMapper {
@@ -189,72 +189,50 @@ export class ClimateEntityMapperService extends EntityMapper {
 	async mapToHA(
 		properties: HomeAssistantChannelPropertyEntity[],
 		values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
-	): Promise<{
-		state: string;
-		service: string;
-		attributes?: Map<string, string | number | number[] | boolean | null>;
-	} | null> {
-		const attributes: Map<string, string | number | number[] | boolean | null> = new Map();
+	): Promise<EntityServiceCall[]> {
+		const setpoint = (category: ChannelCategory, attribute: ClimateEntityAttribute) =>
+			this.getValidProperty(properties, PropertyCategory.TEMPERATURE, attribute, [category]);
+		const temperatures: EntityServiceCall[] = [];
+		const setTemperature = (
+			targets: [attribute: ClimateEntityAttribute, property: HomeAssistantChannelPropertyEntity | undefined][],
+		): void => {
+			const attributes: EntityServiceCall['attributes'] = new Map();
+			const sent: HomeAssistantChannelPropertyEntity[] = [];
 
-		const heaterTargetTemperatureProp = await this.getValidProperty(
-			properties,
-			PropertyCategory.TEMPERATURE,
-			ClimateEntityAttribute.TEMPERATURE,
-			[ChannelCategory.HEATER],
-		);
+			for (const [attribute, property] of targets) {
+				if (!property || !values.has(property.id)) continue;
+				const value = values.get(property.id);
+				// One shared setpoint cannot follow two different requests: the second one is not sent.
+				if (attributes.has(attribute) && attributes.get(attribute) !== value) continue;
+				attributes.set(attribute, value);
+				sent.push(property);
+			}
 
-		if (heaterTargetTemperatureProp && values.has(heaterTargetTemperatureProp.id)) {
-			attributes.set(ClimateEntityAttribute.TEMPERATURE, values.get(heaterTargetTemperatureProp.id));
+			if (sent.length > 0) {
+				temperatures.push({
+					state: values.get(sent[0].id).toString(),
+					service: 'set_temperature',
+					attributes,
+					properties: sent,
+				});
+			}
+		};
 
-			return { state: values.get(heaterTargetTemperatureProp.id).toString(), service: 'set_temperature', attributes };
-		}
-
-		const coolerTargetTemperatureProp = await this.getValidProperty(
-			properties,
-			PropertyCategory.TEMPERATURE,
-			ClimateEntityAttribute.TEMPERATURE,
-			[ChannelCategory.COOLER],
-		);
-
-		if (coolerTargetTemperatureProp && values.has(coolerTargetTemperatureProp.id)) {
-			attributes.set(ClimateEntityAttribute.TEMPERATURE, values.get(coolerTargetTemperatureProp.id));
-
-			return { state: values.get(coolerTargetTemperatureProp.id).toString(), service: 'set_temperature', attributes };
-		}
-
-		const heaterTargetTemperatureLowProp = await this.getValidProperty(
-			properties,
-			PropertyCategory.TEMPERATURE,
-			ClimateEntityAttribute.TARGET_TEMP_LOW,
-			[ChannelCategory.HEATER],
-		);
-
-		if (heaterTargetTemperatureLowProp && values.has(heaterTargetTemperatureLowProp.id)) {
-			attributes.set(ClimateEntityAttribute.TARGET_TEMP_LOW, values.get(heaterTargetTemperatureLowProp.id));
-
-			return {
-				state: values.get(heaterTargetTemperatureLowProp.id).toString(),
-				service: 'set_temperature',
-				attributes,
-			};
-		}
-
-		const coolerTargetTemperatureHighProp = await this.getValidProperty(
-			properties,
-			PropertyCategory.TEMPERATURE,
-			ClimateEntityAttribute.TARGET_TEMP_HIGH,
-			[ChannelCategory.COOLER],
-		);
-
-		if (coolerTargetTemperatureHighProp && values.has(coolerTargetTemperatureHighProp.id)) {
-			attributes.set(ClimateEntityAttribute.TARGET_TEMP_HIGH, values.get(coolerTargetTemperatureHighProp.id));
-
-			return {
-				state: values.get(coolerTargetTemperatureHighProp.id).toString(),
-				service: 'set_temperature',
-				attributes,
-			};
-		}
+		setTemperature([
+			[ClimateEntityAttribute.TEMPERATURE, await setpoint(ChannelCategory.HEATER, ClimateEntityAttribute.TEMPERATURE)],
+			[ClimateEntityAttribute.TEMPERATURE, await setpoint(ChannelCategory.COOLER, ClimateEntityAttribute.TEMPERATURE)],
+		]);
+		// Home Assistant accepts the limits of a range only together.
+		setTemperature([
+			[
+				ClimateEntityAttribute.TARGET_TEMP_LOW,
+				await setpoint(ChannelCategory.HEATER, ClimateEntityAttribute.TARGET_TEMP_LOW),
+			],
+			[
+				ClimateEntityAttribute.TARGET_TEMP_HIGH,
+				await setpoint(ChannelCategory.COOLER, ClimateEntityAttribute.TARGET_TEMP_HIGH),
+			],
+		]);
 
 		const heaterOnProp = await this.getValidProperty(properties, PropertyCategory.ON, ENTITY_MAIN_STATE_ATTRIBUTE, [
 			ChannelCategory.HEATER,
@@ -270,7 +248,7 @@ export class ClimateEntityMapperService extends EntityMapper {
 
 		// Only send HVAC mode change if at least one ON property is being changed
 		if (!heaterChanged && !coolerChanged) {
-			return null;
+			return temperatures;
 		}
 
 		// Compute combined HVAC mode from heater and cooler ON states.
@@ -286,39 +264,24 @@ export class ClimateEntityMapperService extends EntityMapper {
 		// - COOL/AUTO modes: heater writes first, cooler writes last → cooler determines final mode
 		const heaterOn = heaterOnProp
 			? values.has(heaterOnProp.id)
-				? values.get(heaterOnProp.id) === true
+				? this.isOn(values.get(heaterOnProp.id))
 				: heaterOnProp.value?.value === true
 			: false;
 		const coolerOn = coolerOnProp
 			? values.has(coolerOnProp.id)
-				? values.get(coolerOnProp.id) === true
+				? this.isOn(values.get(coolerOnProp.id))
 				: coolerOnProp.value?.value === true
 			: false;
 
-		if (heaterOn && coolerOn) {
-			return {
-				state: 'heat_cool',
-				service: 'set_hvac_mode',
-			};
-		}
-
-		if (heaterOn) {
-			return {
-				state: 'heat',
-				service: 'set_hvac_mode',
-			};
-		}
-
-		if (coolerOn) {
-			return {
-				state: 'cool',
-				service: 'set_hvac_mode',
-			};
-		}
-
-		return {
-			state: 'off',
+		const hvacMode = heaterOn && coolerOn ? 'heat_cool' : heaterOn ? 'heat' : coolerOn ? 'cool' : 'off';
+		const mode: EntityServiceCall = {
+			state: hvacMode,
 			service: 'set_hvac_mode',
+			attributes: new Map([['hvac_mode', hvacMode]]),
+			properties: [heaterChanged && heaterOnProp, coolerChanged && coolerOnProp].filter((property) => !!property),
 		};
+
+		// Many devices refuse a setpoint while they are off, so it goes out while the device is on.
+		return hvacMode === 'off' ? [...temperatures, mode] : [mode, ...temperatures];
 	}
 }

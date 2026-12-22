@@ -507,14 +507,14 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 								]),
 						})
 					: undefined;
-			await this.publish(
+			const accepted = await this.publish(
 				output,
 				evaluation,
 				result,
 				now,
 				source && sample ? (this.values.captureIncorporatedSample(source) ?? undefined) : undefined,
 			);
-			settled?.();
+			settled?.(accepted);
 		}
 		const retainedSources = new Set(Array.from(this.freshBarriers.values(), (barrier) => barrier.sourceId));
 		for (const sourceId of this.sourceSequences.keys())
@@ -532,17 +532,16 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 		result: TransformEvaluation,
 		now: Date,
 		sourceSample?: IncorporatedPropertySample,
-	): Promise<void> {
-		if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) return;
+	): Promise<boolean> {
+		if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) return false;
 		if (result.quality === 'unavailable') {
-			if (
+			return (
 				this.producers.version(output.lease) === evaluation?.epoch &&
-				!isAlreadyUnavailable(this.producers, output.lease, result.reasons)
-			)
-				this.values.invalidateDerived(output.property, output.lease, result.reasons, now);
-			return;
+				(isAlreadyUnavailable(this.producers, output.lease, result.reasons) ||
+					this.values.invalidateDerived(output.property, output.lease, result.reasons, now))
+			);
 		}
-		await this.values.publishDerived(
+		const { accepted } = await this.values.publishDerived(
 			output.property,
 			output.lease,
 			result.value,
@@ -556,5 +555,6 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 			},
 			evaluation,
 		);
+		return accepted === true;
 	}
 }

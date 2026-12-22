@@ -906,8 +906,8 @@ describe('PropertyCommandService', () => {
 	describe('a request for several devices', () => {
 		const deviceA = uuid();
 		const deviceB = uuid();
-		const setUp = () => {
-			const entries = [deviceA, deviceB].map((id) => {
+		const setUp = (deviceIds = [deviceA, deviceB]) => {
+			const entries = deviceIds.map((id) => {
 				const device = toInstance(MockDevice, { ...mockDevice, id });
 				const channel = toInstance(MockChannel, { ...mockChannel, id: uuid(), device: device.id });
 				const property = toInstance(MockChannelProperty, {
@@ -959,6 +959,20 @@ describe('PropertyCommandService', () => {
 					{ device: deviceB, success: true },
 				],
 			});
+		});
+
+		it('gives devices that wait for a free place time of their own', async () => {
+			const { payload } = setUp(Array.from({ length: 17 }, () => uuid()));
+			jest.spyOn(platformRegistryService, 'getCommandTtlMs').mockReturnValue(DEFAULT_TTL_DEVICE_COMMAND);
+			jest.spyOn(propertyCommandDispatchService, 'dispatchBatch').mockResolvedValue({ success: true });
+
+			await service.handleInternal(mockWsUser, payload);
+
+			// Eight devices at a time: the last one starts in the third round.
+			// eslint-disable-next-line @typescript-eslint/unbound-method
+			expect(intentsService.createIntent).toHaveBeenCalledWith(
+				expect.objectContaining({ ttlMs: 3 * DEFAULT_TTL_DEVICE_COMMAND }),
+			);
 		});
 
 		it('keeps the order of devices that write the same property', async () => {

@@ -238,11 +238,12 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 		if (this.reload) this.structures.clear();
 		this.reload = false;
 		// The lock only keeps structural writers out while the rows are read. Kept rows need no lock.
-		if (this.structures.isCurrent()) await this.evaluate(selected);
-		else await this.structure.runShared(() => this.evaluate(selected));
+		if (this.structures.isCurrent()) await this.evaluate(selected, () => this.structures.isCurrent());
+		else await this.structure.runShared(() => this.evaluate(selected, () => true));
 	}
 
-	private async evaluate(selected: ReadonlySet<string> | null): Promise<void> {
+	/** `isCurrent` tells whether the structure the run started with is still the stored one. */
+	private async evaluate(selected: ReadonlySet<string> | null, isCurrent: () => boolean): Promise<void> {
 		const catalog = await this.structures.read('groups', () => this.loadCatalog());
 		if (this.disposed) return;
 		if (catalog !== this.catalog) {
@@ -253,7 +254,8 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 		const online = new Map<string, Promise<boolean>>();
 		for (const group of catalog.groups.values()) {
 			if (this.disposed) return;
-			if (selected === null || selected.has(group.config.groupChannelId)) await this.evaluateGroup(group, online);
+			if (selected === null || selected.has(group.config.groupChannelId))
+				await this.evaluateGroup(group, online, isCurrent);
 		}
 	}
 
@@ -335,7 +337,11 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 		return (await this.devices.findOne(device.id))?.status.online === true;
 	}
 
-	private async evaluateGroup(group: GroupStructure, online: Map<string, Promise<boolean>>): Promise<void> {
+	private async evaluateGroup(
+		group: GroupStructure,
+		online: Map<string, Promise<boolean>>,
+		isCurrent: () => boolean,
+	): Promise<void> {
 		const { config, members, bindings, outputs } = group;
 		const now = new Date();
 		const snapshots: LightGroupReportedMember[] = [];
@@ -414,6 +420,11 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 			snapshots.push({ identity: member.sourceChannelIdentity, samples, reasons: [...reasons] });
 		}
 		if (this.disposed || this.catalog?.groups.get(config.groupChannelId) !== group) return;
+		// The structure changed during the reads above: nothing of the old one is published, the next run reads the new.
+		if (!isCurrent()) {
+			this.allDirty = true;
+			return;
+		}
 		const evidence = this.evidence(outputs, snapshots);
 		if (this.isPublished(group, evidence)) return;
 		const state = this.report(group, snapshots);
@@ -422,6 +433,10 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 		this.published.delete(config.groupChannelId);
 		const versions = new Map<string, number | null>();
 		for (const output of outputs.filter((property) => property.isDerived)) {
+			if (!isCurrent()) {
+				this.allDirty = true;
+				return;
+			}
 			if (!(await this.publishOutput(group, output, state))) continue;
 			const lease = this.leases.get(output.id);
 			versions.set(output.id, lease ? this.producers.version(lease) : null);

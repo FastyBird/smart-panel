@@ -66,6 +66,8 @@ export class ShellyV1PropertyReportsService {
 	private unknownChange = 0;
 	private readonly changed = new Map<string, number>();
 	private readonly pending = new Map<string, PendingRefresh>();
+	/** The latest read-back per peer and channel; an older one must not store what it read before the last command. */
+	private readonly readBacks = new WeakMap<ShellyDevice, Map<string, object>>();
 	private readonly temperatureProbes = new WeakMap<RegisteredDevice, Promise<ShellyInfoResponse | null>>();
 
 	constructor(
@@ -231,10 +233,14 @@ export class ShellyV1PropertyReportsService {
 		);
 		const address = shellyV1Address(peer.id);
 		const deadline = Date.now() + ROLLER_MAX_TRAVEL_MS;
-		while (isCurrent()) {
+		const token = {};
+		const channels = this.readBacks.get(peer) ?? new Map<string, object>();
+		this.readBacks.set(peer, channels.set(channelIdentifier, token));
+		const isLatest = () => isCurrent() && channels.get(channelIdentifier) === token;
+		while (isLatest()) {
 			const before = bindings.map((binding) => peer[binding.shelliesProperty]);
 			const { status } = await readShellyRelayStatus(peer, () => undefined);
-			if (!isCurrent()) return;
+			if (!isLatest()) return;
 			if (!status) throw new Error('The device did not answer the status request');
 			if (typeof status.mac !== 'string' || !address || !status.mac.toUpperCase().endsWith(address))
 				throw new Error('The status belongs to another device');

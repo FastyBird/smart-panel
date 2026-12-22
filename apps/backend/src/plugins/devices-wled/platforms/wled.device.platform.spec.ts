@@ -14,6 +14,7 @@ import {
 	PermissionType,
 	PropertyCategory,
 } from '../../../modules/devices/devices.constants';
+import { MAX_SEQUENTIAL_COMMAND_MS } from '../../../modules/devices/platforms/sequential-requests';
 import {
 	DEFAULT_CONNECTION_TIMEOUT_MS,
 	DEVICES_WLED_TYPE,
@@ -456,7 +457,7 @@ describe('WledDevicePlatform', () => {
 	describe('command time limit', () => {
 		it('should declare the time of one request', () => {
 			expect(platform.getCommandTimeoutMs(1)).toBe(DEFAULT_CONNECTION_TIMEOUT_MS);
-			expect(platform.getCommandTimeoutMs(4)).toBe(DEFAULT_CONNECTION_TIMEOUT_MS);
+			expect(platform.getCommandTimeoutMs(4)).toBe(MAX_SEQUENTIAL_COMMAND_MS);
 			expect(platform.getCommandTimeoutMs(0)).toBe(0);
 		});
 

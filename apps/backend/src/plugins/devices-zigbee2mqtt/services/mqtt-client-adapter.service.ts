@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Z2mMqttConfig, Z2mSetPayload } from '../interfaces/zigbee2mqtt.interface';
 
-import { Z2mBaseClientAdapter } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mSendOutcome } from './base-client-adapter';
 
 /**
  * Zigbee2MQTT MQTT Client Adapter Service
@@ -159,11 +159,11 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 		friendlyName: string,
 		payload: Z2mSetPayload,
 		isCurrent: () => boolean,
-	): Promise<boolean> {
-		if (!isCurrent()) return false;
+	): Promise<Z2mSendOutcome> {
+		if (!isCurrent()) return 'failed';
 		if (!this.client || !this.connected) {
 			this.logger.warn('Cannot publish: not connected to MQTT broker');
-			return false;
+			return 'failed';
 		}
 
 		const topic = `${this.baseTopic}/${friendlyName}/set`;
@@ -171,7 +171,7 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Publishing to ${topic}: ${message}`);
 
-		if (!isCurrent()) return false;
+		if (!isCurrent()) return 'failed';
 
 		return this.publishConfirmed(topic, message);
 	}
@@ -193,7 +193,7 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Publishing permit_join to ${topic}: ${message}`);
 
-		return this.publishConfirmed(topic, message);
+		return (await this.publishConfirmed(topic, message)) === 'sent';
 	}
 
 	/**
@@ -208,13 +208,13 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 		const payload = properties.length > 0 ? Object.fromEntries(properties.map((p) => [p, ''])) : { state: '' };
 		const message = JSON.stringify(payload);
 
-		return this.publishConfirmed(topic, message);
+		return (await this.publishConfirmed(topic, message)) === 'sent';
 	}
 
-	private publishConfirmed(topic: string, message: string): Promise<boolean> {
+	private publishConfirmed(topic: string, message: string): Promise<Z2mSendOutcome> {
 		const client = this.client;
 
-		if (!client) return Promise.resolve(false);
+		if (!client) return Promise.resolve('failed');
 
 		return this.confirmSend(topic, (done) => {
 			client.publish(topic, message, { qos: 1 }, (error) => done(error));

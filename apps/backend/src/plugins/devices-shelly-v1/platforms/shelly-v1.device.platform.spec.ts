@@ -840,11 +840,11 @@ describe('ShellyV1DevicePlatform', () => {
 	});
 
 	describe('Command time limit', () => {
-		it('should declare the time of one request, limited to what a client waits for', () => {
+		it('should declare the time of its requests, limited to what a client waits for', () => {
 			const { platform, shelliesAdapter } = makePlatform();
 
 			expect(platform.getCommandTimeoutMs(1)).toBe(10_000);
-			expect(platform.getCommandTimeoutMs(4)).toBe(10_000);
+			expect(platform.getCommandTimeoutMs(4)).toBe(20_000);
 			expect(platform.getCommandTimeoutMs(0)).toBe(0);
 
 			(shelliesAdapter.getRequestTimeoutMs as jest.Mock).mockReturnValue(120_000);

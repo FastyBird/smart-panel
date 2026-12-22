@@ -5,7 +5,7 @@ import { ChannelsService } from '../../../modules/devices/services/channels.serv
 import { STARTUP_REPLAY_WINDOW_MS } from '../devices-zigbee2mqtt.constants';
 import { Zigbee2mqttDeviceEntity } from '../entities/devices-zigbee2mqtt.entity';
 
-import { Z2mBaseClientAdapter } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mSendOutcome } from './base-client-adapter';
 import { Z2mMqttClientAdapterService } from './mqtt-client-adapter.service';
 import { ZigbeeNativeClimateAdapterService } from './native-climate-adapter.service';
 import { Zigbee2mqttService } from './zigbee2mqtt.service';
@@ -28,8 +28,8 @@ class PacketAdapter extends Z2mBaseClientAdapter {
 	reopenStartupReplayWindow(): void {
 		this.openStartupReplayWindow();
 	}
-	protected sendCommand(...args: Parameters<Z2mBaseClientAdapter['publishCommand']>): Promise<boolean> {
-		return this.send(...args);
+	protected async sendCommand(...args: Parameters<Z2mBaseClientAdapter['publishCommand']>): Promise<Z2mSendOutcome> {
+		return (await this.send(...args)) ? 'sent' : 'failed';
 	}
 	requestState(): Promise<boolean> {
 		return Promise.resolve(true);

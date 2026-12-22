@@ -6,6 +6,7 @@ import {
 	IDevicePropertyData,
 	PreparedCompositeDeviceBatch,
 } from '../../../modules/devices/platforms/device.platform';
+import { SequentialRequests, sequentialCommandTimeoutMs } from '../../../modules/devices/platforms/sequential-requests';
 import {
 	DEFAULT_CONNECTION_TIMEOUT_MS,
 	DEVICES_WLED_PLUGIN_NAME,
@@ -44,9 +45,9 @@ export class WledDevicePlatform implements IDevicePlatform {
 		return DEVICES_WLED_TYPE;
 	}
 
-	/** The properties of one channel share one request, so the time does not grow with their number. */
+	/** One request per channel, sent one after another. */
 	getCommandTimeoutMs(commandCount: number): number {
-		return commandCount > 0 ? DEFAULT_CONNECTION_TIMEOUT_MS : 0;
+		return sequentialCommandTimeoutMs(DEFAULT_CONNECTION_TIMEOUT_MS, commandCount);
 	}
 
 	async process({ device, channel, property, value }: IWledDevicePropertyData): Promise<boolean> {
@@ -150,24 +151,19 @@ export class WledDevicePlatform implements IDevicePlatform {
 		}
 
 		const results: boolean[] = [];
-		const startedAt = Date.now();
+		const requests = new SequentialRequests(DEFAULT_CONNECTION_TIMEOUT_MS, this.getCommandTimeoutMs(updates.length));
 
 		// Process each channel's property updates
 		for (const { channel, props } of byChannel.values()) {
-			// The device did not answer in time, so the remaining channels would only prolong the failure.
-			if (Date.now() - startedAt >= DEFAULT_CONNECTION_TIMEOUT_MS) {
+			if (!requests.canSend()) {
 				results.push(false);
 				continue;
 			}
 
 			try {
 				if (canDispatch?.() === false) return false;
-				const success = await this.executeCommand(
-					device,
-					channel,
-					Array.from(props.values()),
-					registeredDevice.host,
-					canDispatch,
+				const success = await requests.send(() =>
+					this.executeCommand(device, channel, Array.from(props.values()), registeredDevice.host, canDispatch),
 				);
 				results.push(success);
 			} catch (error) {

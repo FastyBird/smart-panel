@@ -35,6 +35,7 @@ import {
 } from './virtual-numeric-profile.utils';
 import {
 	SettledEvaluation,
+	SettledRecord,
 	VirtualSettledOutputs,
 	describeSampleEvidence,
 	isAlreadyUnavailable,
@@ -331,8 +332,8 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 			const evaluation = this.producers.beginEvaluation(output.lease);
 			const channel = property.channel as ChannelEntity;
 			if ((channel.device as DeviceEntity)?.enabled === false) {
-				this.withhold(output.lease, 'output_disabled');
-				this.settle(output.lease, { quality: 'unavailable', now: new Date() })();
+				const withheld = this.withhold(output.lease, 'output_disabled');
+				this.settle(output.lease, { quality: 'unavailable', now: new Date() })(withheld);
 				continue;
 			}
 
@@ -344,11 +345,11 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 				aggregateProfile(property, channel)?.id !== config.profile ||
 				!aggregateOperatorAllowed(aggregateProfile(property, channel), config.operator)
 			) {
-				this.withhold(
+				const withheld = this.withhold(
 					output.lease,
 					this.graph.isQuarantined(property.id) ? 'graph_quarantined' : 'incompatible_output',
 				);
-				this.settle(output.lease, { quality: 'unavailable', now: new Date() })();
+				this.settle(output.lease, { quality: 'unavailable', now: new Date() })(withheld);
 				continue;
 			}
 			const inputs = await this.structures.read(`inputs:${property.id}`, () =>
@@ -425,27 +426,28 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 			const cohort = evidence.filter((input) => input.sample && admitted.has(input.id));
 			const lineage = cohort.map((input) => input.incorporated);
 			if (result.quality === 'good' && lineage.some((input) => !input)) {
-				this.withhold(output.lease, 'protective_lineage_unavailable');
-				settle('unavailable')();
+				settle('unavailable')(this.withhold(output.lease, 'protective_lineage_unavailable'));
 				continue;
 			}
 			const settled = settle(result.quality);
-			await this.publish(
-				output,
-				evaluation,
-				result,
-				now,
-				lineage.filter((input) => !!input),
+			settled(
+				await this.publish(
+					output,
+					evaluation,
+					result,
+					now,
+					lineage.filter((input) => !!input),
+				),
 			);
-			settled();
 		}
 	}
 
-	private withhold(lease: PropertyProducerLease, reason: string): void {
-		if (!isAlreadyUnavailable(this.producers, lease, [reason])) this.producers.invalidate(lease, [reason]);
+	/** Whether the output now reports this reason. */
+	private withhold(lease: PropertyProducerLease, reason: string): boolean {
+		return isAlreadyUnavailable(this.producers, lease, [reason]) || this.producers.invalidate(lease, [reason]);
 	}
 
-	private settle(lease: PropertyProducerLease, evaluation: SettledEvaluation): () => void {
+	private settle(lease: PropertyProducerLease, evaluation: SettledEvaluation): SettledRecord {
 		return this.structures.isCurrent() ? this.settled.capture(lease, evaluation) : () => undefined;
 	}
 
@@ -545,17 +547,16 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 		result: AggregateEvaluation,
 		now: Date,
 		sourceSamples: import('../../../modules/devices/models/property-sample.model').IncorporatedPropertySample[],
-	): Promise<void> {
-		if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) return;
+	): Promise<boolean> {
+		if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) return false;
 		if (result.quality === 'unavailable') {
-			if (
+			return (
 				this.producers.version(output.lease) === evaluation?.epoch &&
-				!isAlreadyUnavailable(this.producers, output.lease, result.reasons)
-			)
-				this.values.invalidateDerived(output.property, output.lease, result.reasons, now);
-			return;
+				(isAlreadyUnavailable(this.producers, output.lease, result.reasons) ||
+					this.values.invalidateDerived(output.property, output.lease, result.reasons, now))
+			);
 		}
-		await this.values.publishDerived(
+		const { accepted } = await this.values.publishDerived(
 			output.property,
 			output.lease,
 			result.value,
@@ -570,5 +571,6 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 			},
 			evaluation,
 		);
+		return accepted === true;
 	}
 }

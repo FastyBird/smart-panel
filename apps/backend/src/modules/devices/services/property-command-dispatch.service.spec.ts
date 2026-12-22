@@ -122,6 +122,21 @@ describe('PropertyCommandDispatchService', () => {
 		);
 	});
 
+	it('registers an ordinary write as in flight until the platform has answered', async () => {
+		let answer: (success: boolean) => void = () => undefined;
+		platform.processBatch.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+		const inFlight = () => admission.isDispatching(({ property }) => property.id === sourceProperty.id);
+
+		const result = service.dispatchBatch([update()], { intentId: 'intent', ttlMs: 1000 });
+		await new Promise((resolve) => setImmediate(resolve));
+		expect(platform.processBatch).toHaveBeenCalledTimes(1);
+		expect(inFlight()).toBe(true);
+
+		answer(true);
+		await expect(result).resolves.toEqual({ success: true });
+		expect(inFlight()).toBe(false);
+	});
+
 	describe('behind a structure holder', () => {
 		const holdStructure = (): (() => void) => {
 			let release!: () => void;

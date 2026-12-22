@@ -1,4 +1,5 @@
 import { ChannelCategory, PropertyCategory } from '../../../modules/devices/devices.constants';
+import { MAX_SEQUENTIAL_COMMAND_MS } from '../../../modules/devices/platforms/sequential-requests';
 import { Z2M_PUBLISH_TIMEOUT_MS } from '../devices-zigbee2mqtt.constants';
 import {
 	Zigbee2mqttChannelEntity,
@@ -172,19 +173,20 @@ describe('Zigbee2mqttDevicePlatform commands', () => {
 	it.each([
 		['without a write mapping', unmapped],
 		['without a virtual command translation', untranslated],
-	])('sends the rest but reports failure for a property %s', async (_label, property) => {
+	])('sends nothing for a command with a property %s', async (_label, property) => {
 		await expect(
 			platform.processBatch([
 				{ device, channel, property: on, value: true },
 				{ device, channel, property, value: 'x' },
 			]),
 		).resolves.toBe(false);
-		expect(publishCommand).toHaveBeenCalledWith('plug', { state: 'ON' }, expect.any(Function));
+		expect(publishCommand).not.toHaveBeenCalled();
 	});
 
-	it('declares the time of one message', () => {
+	it('declares the time of the messages of a command', () => {
 		expect(platform.getCommandTimeoutMs(1)).toBe(Z2M_PUBLISH_TIMEOUT_MS);
-		expect(platform.getCommandTimeoutMs(4)).toBe(Z2M_PUBLISH_TIMEOUT_MS);
+		expect(platform.getCommandTimeoutMs(3)).toBe(3 * Z2M_PUBLISH_TIMEOUT_MS);
+		expect(platform.getCommandTimeoutMs(30)).toBe(MAX_SEQUENTIAL_COMMAND_MS);
 		expect(platform.getCommandTimeoutMs(0)).toBe(0);
 	});
 
@@ -211,5 +213,36 @@ describe('Zigbee2mqttDevicePlatform commands', () => {
 		}
 
 		expect(publishCommand).toHaveBeenCalledTimes(1);
+	});
+
+	it('sends every message to a broker that answers slowly', async () => {
+		const other = Object.assign(new Zigbee2mqttChannelEntity(), { id: 'c2', category: ChannelCategory.LIGHT });
+		const now = jest.spyOn(Date, 'now');
+		let time = Date.now();
+
+		publishCommand.mockImplementation(() => {
+			now.mockReturnValue((time += Z2M_PUBLISH_TIMEOUT_MS - 1_000));
+
+			return Promise.resolve(true);
+		});
+
+		try {
+			await expect(
+				platform.processBatch([
+					{ device, channel, property: on, value: true },
+					{ device, channel: other, property: on, value: true },
+					{
+						device,
+						channel: Object.assign(new Zigbee2mqttChannelEntity(), other, { id: 'c3' }),
+						property: on,
+						value: true,
+					},
+				]),
+			).resolves.toBe(true);
+		} finally {
+			now.mockRestore();
+		}
+
+		expect(publishCommand).toHaveBeenCalledTimes(3);
 	});
 });

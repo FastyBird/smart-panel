@@ -254,6 +254,11 @@ export class MapperService {
 		const grouped = this.groupProperties(regularProps);
 
 		for (const [entityId, properties] of grouped.entries()) {
+			// The other entities of the device are left alone: a call without a commanded value would change them.
+			if (!properties.some((property) => transformedValues.has(property.id))) {
+				continue;
+			}
+
 			const domain = this.getDomain(entityId);
 
 			const mapper = this.mappers.get(domain);
@@ -264,15 +269,16 @@ export class MapperService {
 				continue;
 			}
 
-			const mapped = await mapper.mapToHA(properties, transformedValues);
+			const calls = await mapper.mapToHA(
+				properties,
+				new Map(
+					properties
+						.filter((property) => transformedValues.has(property.id))
+						.map((property) => [property.id, transformedValues.get(property.id)]),
+				),
+			);
 
-			if (mapped === null) {
-				continue;
-			}
-
-			const result = { domain, entityId, ...mapped, properties };
-
-			updates.push(result);
+			updates.push(...calls.map((call) => ({ domain, entityId, ...call })));
 		}
 
 		// Handle virtual command properties (also use transformed values)

@@ -59,6 +59,8 @@ const fail = (reason: string): never => {
 @Injectable()
 export class NativeThermostatService implements OnApplicationBootstrap, OnModuleDestroy {
 	private reservations: NativeThermostatEntity[] = [];
+	/** The unit a controller is being created for: refused to ordinary commands before its reservation is stored. */
+	private reserving: NativeClimateUnit | null = null;
 	private ready = false;
 	private destroyed = false;
 	private readonly units = new Map<string, NativeClimateUnit>();
@@ -169,8 +171,17 @@ export class NativeThermostatService implements OnApplicationBootstrap, OnModule
 			}
 		}
 	}
+	/** Stored reservations and the one being created. */
+	private claims(): Pick<NativeThermostatEntity, 'sourceDeviceId' | 'physicalIdentity' | 'ownedPropertyIds'>[] {
+		if (!this.reserving) return this.reservations;
+		const { deviceId, physicalIdentity, ownedPropertyIds } = this.reserving;
+		return [
+			...this.reservations,
+			{ sourceDeviceId: deviceId, physicalIdentity, ownedPropertyIds: [...ownedPropertyIds] },
+		];
+	}
 	private reserved(propertyId: string) {
-		return this.reservations.some((row) => row.ownedPropertyIds.includes(propertyId));
+		return this.claims().some((row) => row.ownedPropertyIds.includes(propertyId));
 	}
 	private isModeOrSetpoint(update: IDevicePropertyData) {
 		return (
@@ -179,13 +190,13 @@ export class NativeThermostatService implements OnApplicationBootstrap, OnModule
 		);
 	}
 	private mayBelongToNativeUnit(update: IDevicePropertyData) {
-		return this.reservations.length > 0 && (this.reserved(update.property.id) || this.isModeOrSetpoint(update));
+		return this.claims().length > 0 && (this.reserved(update.property.id) || this.isModeOrSetpoint(update));
 	}
 	private requiresGuardedDispatch(update: IDevicePropertyData) {
 		if (this.reserved(update.property.id)) return true;
 		return (
 			this.isModeOrSetpoint(update) &&
-			this.reservations.some(
+			this.claims().some(
 				(row) =>
 					row.sourceDeviceId === update.device.id ||
 					this.units.get(update.device.id)?.physicalIdentity === row.physicalIdentity,
@@ -194,13 +205,13 @@ export class NativeThermostatService implements OnApplicationBootstrap, OnModule
 	}
 	private async assertAllowed(update: IDevicePropertyData) {
 		// Runs several times per command: without a reservation nothing can conflict, so skip the catalog reads below.
-		if (this.ready && this.reservations.length === 0) return;
+		if (this.ready && this.claims().length === 0) return;
 		let native = this.units.get(update.device.id);
 		if (!native?.isCurrent())
 			native = await this.platforms.get(update.device)?.captureNativeClimateUnit?.(update.device);
 		const reservedCanonical =
 			native &&
-			this.reservations.some(
+			this.claims().some(
 				(row) =>
 					row.physicalIdentity === native.physicalIdentity && native.ownedPropertyIds.includes(update.property.id),
 			);
@@ -223,6 +234,22 @@ export class NativeThermostatService implements OnApplicationBootstrap, OnModule
 		if (!unit || !unit.isCurrent()) fail('Source is not a supported current canonical native climate unit.');
 		this.units.set(id, unit);
 		return unit;
+	}
+	/**
+	 * Closes the unit to ordinary commands, then makes sure none is still on its way. A command captured before this
+	 * call fails its own check, because `reserving` and `epoch` change without an await in between.
+	 */
+	private async withReserving<T>(unit: NativeClimateUnit, create: () => Promise<T>): Promise<T> {
+		this.reserving = unit;
+		this.epoch++;
+		try {
+			if (this.admission.isDispatching((update) => this.requiresGuardedDispatch(update)))
+				fail('A command to this unit is still being sent; retry in a moment.');
+			return await create();
+		} finally {
+			this.reserving = null;
+			this.epoch++;
+		}
 	}
 	private conflictsWithBinding(row: NativeThermostatEntity, unit: NativeClimateUnit, controllerId?: string) {
 		return (
@@ -290,101 +317,103 @@ export class NativeThermostatService implements OnApplicationBootstrap, OnModule
 			const unit = await this.capture(dto.sourceDevice);
 			const id = uuid();
 			const propertyIds: Record<string, string> = {};
-			await DeviceCreationContext.run(
-				(work) => this.graph.withStructuralWrite(work, dto.expectedGraphRevision),
-				'virtual',
-				async (context) => {
-					await this.assertUnbound(context.manager, unit, id);
-					registerSqliteCommitGuard(context.manager, () => unit.isCurrent());
-					await this.devices.create(
-						plainToInstance(CreateVirtualDeviceDto, {
-							id,
-							type: 'virtual',
-							category: DeviceCategory.THERMOSTAT,
-							mode: VirtualDeviceMode.CLIMATE_CONTROLLER,
-							name: dto.name,
-							room_id: dto.room,
-						}),
-						context,
-					);
-					const add = async (
-						category: ChannelCategory,
-						fields: [string, PropertyCategory, DataTypeType, boolean][],
-					) => {
-						const channel = await context.manager.save(
-							VirtualChannelEntity,
-							context.manager.create(VirtualChannelEntity, {
-								id: uuid(),
-								device: { id },
-								name: category,
-								category,
+			await this.withReserving(unit, () =>
+				DeviceCreationContext.run(
+					(work) => this.graph.withStructuralWrite(work, dto.expectedGraphRevision),
+					'virtual',
+					async (context) => {
+						await this.assertUnbound(context.manager, unit, id);
+						registerSqliteCommitGuard(context.manager, () => unit.isCurrent());
+						await this.devices.create(
+							plainToInstance(CreateVirtualDeviceDto, {
+								id,
+								type: 'virtual',
+								category: DeviceCategory.THERMOSTAT,
+								mode: VirtualDeviceMode.CLIMATE_CONTROLLER,
+								name: dto.name,
+								room_id: dto.room,
 							}),
+							context,
 						);
-						for (const [key, propertyCategory, dataType, writable] of fields) {
-							const metadata = getPropertyMetadata(category, propertyCategory);
-							const limits =
-								key === 'heating_setpoint'
-									? unit.capabilities.heating
-									: key === 'cooling_setpoint'
-										? unit.capabilities.cooling
-										: null;
-							propertyIds[key] = uuid();
-							await context.manager.save(
-								VirtualChannelPropertyEntity,
-								context.manager.create(VirtualChannelPropertyEntity, {
-									id: propertyIds[key],
-									channel,
-									name: key,
-									category: propertyCategory,
-									dataType: metadata?.data_type ?? dataType,
-									permissions: [writable ? PermissionType.READ_WRITE : PermissionType.READ_ONLY],
-									valueOrigin: VirtualValueOrigin.LOCAL,
-									sourcePropertyId: null,
-									format:
-										key === 'mode'
-											? [...unit.capabilities.modes]
-											: limits
-												? [limits.minimum, limits.maximum]
-												: (metadata?.format ?? null),
-									step: limits?.step ?? metadata?.step ?? null,
+						const add = async (
+							category: ChannelCategory,
+							fields: [string, PropertyCategory, DataTypeType, boolean][],
+						) => {
+							const channel = await context.manager.save(
+								VirtualChannelEntity,
+								context.manager.create(VirtualChannelEntity, {
+									id: uuid(),
+									device: { id },
+									name: category,
+									category,
 								}),
 							);
-						}
-					};
-					await add(ChannelCategory.THERMOSTAT, [
-						['mode', PropertyCategory.MODE, DataTypeType.ENUM, true],
-						['locked', PropertyCategory.LOCKED, DataTypeType.BOOL, false],
-					]);
-					await add(ChannelCategory.TEMPERATURE, [
-						['temperature', PropertyCategory.TEMPERATURE, DataTypeType.FLOAT, false],
-					]);
-					for (const [kind, category] of [
-						['heating', ChannelCategory.HEATER],
-						['cooling', ChannelCategory.COOLER],
-					] as const) {
-						if (!unit.capabilities[kind]) continue;
-						await add(category, [
-							[`${kind}_enabled`, PropertyCategory.ON, DataTypeType.BOOL, true],
-							[`${kind}_setpoint`, PropertyCategory.TEMPERATURE, DataTypeType.FLOAT, true],
-							[`${kind}_activity`, PropertyCategory.STATUS, DataTypeType.BOOL, false],
+							for (const [key, propertyCategory, dataType, writable] of fields) {
+								const metadata = getPropertyMetadata(category, propertyCategory);
+								const limits =
+									key === 'heating_setpoint'
+										? unit.capabilities.heating
+										: key === 'cooling_setpoint'
+											? unit.capabilities.cooling
+											: null;
+								propertyIds[key] = uuid();
+								await context.manager.save(
+									VirtualChannelPropertyEntity,
+									context.manager.create(VirtualChannelPropertyEntity, {
+										id: propertyIds[key],
+										channel,
+										name: key,
+										category: propertyCategory,
+										dataType: metadata?.data_type ?? dataType,
+										permissions: [writable ? PermissionType.READ_WRITE : PermissionType.READ_ONLY],
+										valueOrigin: VirtualValueOrigin.LOCAL,
+										sourcePropertyId: null,
+										format:
+											key === 'mode'
+												? [...unit.capabilities.modes]
+												: limits
+													? [limits.minimum, limits.maximum]
+													: (metadata?.format ?? null),
+										step: limits?.step ?? metadata?.step ?? null,
+									}),
+								);
+							}
+						};
+						await add(ChannelCategory.THERMOSTAT, [
+							['mode', PropertyCategory.MODE, DataTypeType.ENUM, true],
+							['locked', PropertyCategory.LOCKED, DataTypeType.BOOL, false],
 						]);
-					}
-					await context.manager.insert(NativeThermostatEntity, {
-						controllerId: id,
-						sourceDeviceId: unit.deviceId,
-						physicalIdentity: unit.physicalIdentity,
-						fingerprint: unit.fingerprint,
-						provider: unit.provider,
-						bindingState: 'bound',
-						revision: 1,
-						requested: {},
-						propertyIds,
-						ownedPropertyIds: [...unit.ownedPropertyIds],
-						latestRequestId: null,
-					});
-					return id;
-				},
-				() => this.reload(),
+						await add(ChannelCategory.TEMPERATURE, [
+							['temperature', PropertyCategory.TEMPERATURE, DataTypeType.FLOAT, false],
+						]);
+						for (const [kind, category] of [
+							['heating', ChannelCategory.HEATER],
+							['cooling', ChannelCategory.COOLER],
+						] as const) {
+							if (!unit.capabilities[kind]) continue;
+							await add(category, [
+								[`${kind}_enabled`, PropertyCategory.ON, DataTypeType.BOOL, true],
+								[`${kind}_setpoint`, PropertyCategory.TEMPERATURE, DataTypeType.FLOAT, true],
+								[`${kind}_activity`, PropertyCategory.STATUS, DataTypeType.BOOL, false],
+							]);
+						}
+						await context.manager.insert(NativeThermostatEntity, {
+							controllerId: id,
+							sourceDeviceId: unit.deviceId,
+							physicalIdentity: unit.physicalIdentity,
+							fingerprint: unit.fingerprint,
+							provider: unit.provider,
+							bindingState: 'bound',
+							revision: 1,
+							requested: {},
+							propertyIds,
+							ownedPropertyIds: [...unit.ownedPropertyIds],
+							latestRequestId: null,
+						});
+						return id;
+					},
+					() => this.reload(),
+				),
 			);
 			return this.get(id);
 		});

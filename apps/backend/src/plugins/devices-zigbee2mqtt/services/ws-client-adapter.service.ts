@@ -5,7 +5,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Z2mSetPayload, Z2mWsConfig } from '../interfaces/zigbee2mqtt.interface';
 
-import { Z2mBaseClientAdapter } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mSendOutcome } from './base-client-adapter';
 
 /**
  * Zigbee2MQTT WebSocket message format.
@@ -208,11 +208,11 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 		friendlyName: string,
 		payload: Z2mSetPayload,
 		isCurrent: () => boolean,
-	): Promise<boolean> {
-		if (!isCurrent()) return false;
+	): Promise<Z2mSendOutcome> {
+		if (!isCurrent()) return 'failed';
 		if (!this.ws || !this.connected) {
 			this.logger.warn('Cannot publish: not connected to Zigbee2MQTT WebSocket');
-			return false;
+			return 'failed';
 		}
 
 		const topic = `${friendlyName}/set`;
@@ -220,7 +220,7 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Sending WS command to ${topic}: ${JSON.stringify(payload)}`);
 
-		if (!isCurrent()) return false;
+		if (!isCurrent()) return 'failed';
 
 		return this.sendMessage(message);
 	}
@@ -245,7 +245,7 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Sending WS permit_join to ${topic}: ${JSON.stringify(payload)}`);
 
-		return this.sendMessage(message);
+		return (await this.sendMessage(message)) === 'sent';
 	}
 
 	/**
@@ -262,13 +262,13 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 		const payload = properties.length > 0 ? Object.fromEntries(properties.map((p) => [p, ''])) : { state: '' };
 		const message: Z2mWsMessage = { topic, payload };
 
-		return this.sendMessage(message);
+		return (await this.sendMessage(message)) === 'sent';
 	}
 
-	private sendMessage(message: Z2mWsMessage): Promise<boolean> {
+	private sendMessage(message: Z2mWsMessage): Promise<Z2mSendOutcome> {
 		const ws = this.ws;
 
-		if (!ws) return Promise.resolve(false);
+		if (!ws) return Promise.resolve('failed');
 
 		return this.confirmSend(message.topic, (done) => ws.send(JSON.stringify(message), done));
 	}

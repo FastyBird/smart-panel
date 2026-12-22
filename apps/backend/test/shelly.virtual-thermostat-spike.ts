@@ -34,7 +34,7 @@ import {
 	Zigbee2mqttDeviceEntity,
 } from '../src/plugins/devices-zigbee2mqtt/entities/devices-zigbee2mqtt.entity';
 import { Z2mDeviceStateMetadata } from '../src/plugins/devices-zigbee2mqtt/interfaces/zigbee2mqtt.interface';
-import { Z2mBaseClientAdapter } from '../src/plugins/devices-zigbee2mqtt/services/base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mSendOutcome } from '../src/plugins/devices-zigbee2mqtt/services/base-client-adapter';
 import { Z2mDeviceMapperService } from '../src/plugins/devices-zigbee2mqtt/services/device-mapper.service';
 
 import {
@@ -85,8 +85,8 @@ class FixtureMqtt extends Z2mBaseClientAdapter {
 		this.setCallbacks({});
 		return Promise.resolve();
 	}
-	protected sendCommand(): Promise<boolean> {
-		return Promise.resolve(false);
+	protected sendCommand(): Promise<Z2mSendOutcome> {
+		return Promise.resolve('failed');
 	}
 	requestState(): Promise<boolean> {
 		return Promise.resolve(false);

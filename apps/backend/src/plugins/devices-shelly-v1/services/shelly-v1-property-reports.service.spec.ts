@@ -647,6 +647,25 @@ describe('Shelly Gen1 read back after a command', () => {
 		expect(f.peer.rollerPosition).toBe(80);
 	});
 
+	it('drops the answer to an older read once a newer command is read back', async () => {
+		const f = arrange('SH2LED-1', { switch0: false, brightness0: 10, switch1: false, brightness1: 10 });
+		let answerOlder: (status: ShellyStatusResponse) => void = () => undefined;
+		let answerNewer: (status: ShellyStatusResponse) => void = () => undefined;
+		f.getStatus
+			.mockImplementationOnce(() => new Promise((resolve) => (answerOlder = resolve)))
+			.mockImplementationOnce(() => new Promise((resolve) => (answerNewer = resolve)));
+
+		const older = f.readBack('light_0');
+		const newer = f.readBack('light_0');
+		answerOlder(f.status({ lights: [{ ison: true, brightness: 30 }] }));
+		await older;
+		expect(f.peer).toMatchObject({ switch0: false, brightness0: 10 });
+
+		answerNewer(f.status({ lights: [{ ison: true, brightness: 80 }] }));
+		await newer;
+		expect(f.peer).toMatchObject({ switch0: true, brightness0: 80 });
+	});
+
 	it('refuses a missing answer and the status of another device', async () => {
 		const f = roller();
 		f.getStatus.mockRejectedValueOnce(new Error('timeout'));

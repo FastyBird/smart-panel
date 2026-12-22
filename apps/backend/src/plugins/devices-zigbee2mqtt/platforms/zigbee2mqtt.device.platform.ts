@@ -10,6 +10,7 @@ import {
 	PropertyReadRequest,
 } from '../../../modules/devices/platforms/device.platform';
 import { NativeClimateUnit } from '../../../modules/devices/platforms/native-climate.contract';
+import { SequentialRequests, sequentialCommandTimeoutMs } from '../../../modules/devices/platforms/sequential-requests';
 import { sourceFingerprint } from '../contracts/sample-source.contract';
 import {
 	DEVICES_ZIGBEE2MQTT_PLUGIN_NAME,
@@ -65,9 +66,9 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 		return DEVICES_ZIGBEE2MQTT_TYPE;
 	}
 
-	/** The properties of one channel share one message, so the time does not grow with their number. */
+	/** One message per channel, sent one after another. */
 	getCommandTimeoutMs(commandCount: number): number {
-		return commandCount > 0 ? Z2M_PUBLISH_TIMEOUT_MS : 0;
+		return sequentialCommandTimeoutMs(Z2M_PUBLISH_TIMEOUT_MS, commandCount);
 	}
 
 	/**
@@ -242,7 +243,7 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 		}
 
 		const results: boolean[] = [];
-		const startedAt = Date.now();
+		const messages = new SequentialRequests(Z2M_PUBLISH_TIMEOUT_MS, this.getCommandTimeoutMs(updates.length));
 
 		// Process each device's updates
 		for (const { device, channels } of byDevice.values()) {
@@ -257,14 +258,15 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 
 			// Process each channel's updates for this device
 			for (const { channel, props } of channels.values()) {
-				// The broker did not answer in time, so the remaining messages would only prolong the failure.
-				if (Date.now() - startedAt >= Z2M_PUBLISH_TIMEOUT_MS) {
+				if (!messages.canSend()) {
 					results.push(false);
 					continue;
 				}
 
 				try {
-					const success = await this.executeCommand(adapter, device, channel, Array.from(props.values()), friendlyName);
+					const success = await messages.send(() =>
+						this.executeCommand(adapter, device, channel, Array.from(props.values()), friendlyName),
+					);
 					results.push(success);
 				} catch (error) {
 					this.logger.error('Error processing command', {
@@ -310,7 +312,10 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 				);
 		if (!isCurrent()) return false;
 
-		if (Object.keys(payload).length === 0) {
+		// Half of a command must not reach the device when the whole of it is reported as failed.
+		if (!complete || Object.keys(payload).length === 0) {
+			this.logger.warn(`The command to ${friendlyName} has no complete Zigbee2MQTT form and was not sent`);
+
 			return false;
 		}
 
@@ -322,7 +327,7 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 			this.logger.warn(`Failed to send command to ${friendlyName}`);
 		}
 
-		return success && complete;
+		return success;
 	}
 
 	/** `complete` is false when a property has no Zigbee2MQTT form and is therefore missing in the payload. */

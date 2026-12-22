@@ -26,6 +26,9 @@ import {
 
 import { parseSourceTimestamp } from './source-timestamp';
 
+/** `failed` was certainly not sent; `unconfirmed` may or may not have reached Zigbee2MQTT. */
+export type Z2mSendOutcome = 'sent' | 'failed' | 'unconfirmed';
+
 /**
  * Abstract base class for Zigbee2MQTT client adapters.
  *
@@ -431,24 +434,25 @@ export abstract class Z2mBaseClientAdapter {
 	): Promise<boolean> {
 		// Opened before sending: the acknowledgement may arrive before the publish callback.
 		const window = this.openCommandEchoWindow(friendlyName, payload);
-		let sent = false;
+		let outcome: Z2mSendOutcome = 'unconfirmed';
 		try {
-			sent = await this.sendCommand(friendlyName, payload, isCurrent);
+			outcome = await this.sendCommand(friendlyName, payload, isCurrent);
 		} finally {
-			if (!sent) window.close();
+			// An unconfirmed message may still have been delivered, and then its acknowledgement follows.
+			if (outcome === 'failed') window.close();
 		}
-		return sent;
+		return outcome === 'sent';
 	}
 
 	/**
-	 * Hand one message over to the transport. Resolves `false` on an error, or when the transport does not
-	 * confirm it in time: a broker that never acknowledges must not leave the caller waiting forever.
+	 * Hand one message over to the transport. Resolves `unconfirmed` when the transport does not confirm it in
+	 * time: a broker that never acknowledges must not leave the caller waiting forever.
 	 */
-	protected confirmSend(topic: string, send: (done: (error?: Error | null) => void) => void): Promise<boolean> {
+	protected confirmSend(topic: string, send: (done: (error?: Error | null) => void) => void): Promise<Z2mSendOutcome> {
 		return new Promise((resolve) => {
 			const timer = setTimeout(() => {
 				this.logger.error(`Sending to ${topic} was not confirmed within ${Z2M_PUBLISH_TIMEOUT_MS}ms`);
-				resolve(false);
+				resolve('unconfirmed');
 			}, Z2M_PUBLISH_TIMEOUT_MS);
 
 			const done = (error?: Error | null): void => {
@@ -458,7 +462,7 @@ export abstract class Z2mBaseClientAdapter {
 					this.logger.error(`Failed to send to ${topic}`, { message: error.message });
 				}
 
-				resolve(!error);
+				resolve(error ? 'failed' : 'sent');
 			};
 
 			try {
@@ -496,7 +500,7 @@ export abstract class Z2mBaseClientAdapter {
 		friendlyName: string,
 		payload: Z2mSetPayload,
 		isCurrent: () => boolean,
-	): Promise<boolean>;
+	): Promise<Z2mSendOutcome>;
 
 	/**
 	 * Request current state from a device

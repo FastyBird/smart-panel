@@ -470,14 +470,15 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 					})
 				: undefined;
 			if (result.quality !== 'good') {
-				if (!isAlreadyUnavailable(this.producers, output.lease, result.errors))
+				const accepted =
+					isAlreadyUnavailable(this.producers, output.lease, result.errors) ||
 					this.producers.invalidate(output.lease, result.errors);
-				settled?.();
+				settled?.(accepted);
 				continue;
 			}
 			property.unit = '°C';
 			property.measurementQuantity = 'dew_point';
-			await this.values.publishDerived(
+			const { accepted } = await this.values.publishDerived(
 				property,
 				output.lease,
 				result.value,
@@ -491,7 +492,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 				},
 				evaluation,
 			);
-			settled?.();
+			settled?.(accepted === true);
 		}
 	}
 	/** Detached inspection explains current blockers without installing a lease or consuming a freshness barrier. */

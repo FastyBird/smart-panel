@@ -53,7 +53,7 @@ describe('Z2mMqttClientAdapterService', () => {
 		['a command', () => adapter.publishCommand('plug', { state: 'ON' })],
 		['a state request', () => adapter.requestState('plug')],
 		['permit join', () => adapter.setPermitJoin(60)],
-	])('ends %s as failed when the broker never acknowledges it', async (_label, send) => {
+	])('ends %s as failed when the broker never acknowledges it', async (label, send) => {
 		await connect();
 
 		const settled = jest.fn();
@@ -65,6 +65,8 @@ describe('Z2mMqttClientAdapterService', () => {
 
 		await jest.advanceTimersByTimeAsync(1);
 		expect(settled).toHaveBeenCalledWith(false);
+		// Only a command is acknowledged by the device, and this one may have been delivered.
+		expect(adapter.hasPendingCommands('plug')).toBe(label === 'a command');
 	});
 
 	it('reports the answer of the broker', async () => {
@@ -74,7 +76,8 @@ describe('Z2mMqttClientAdapterService', () => {
 		await expect(adapter.publishCommand('plug', { state: 'ON' })).resolves.toBe(true);
 
 		broker.publish.mockImplementationOnce((_topic, _message, _options, callback) => callback(new Error('refused')));
-		await expect(adapter.publishCommand('plug', { state: 'ON' })).resolves.toBe(false);
+		await expect(adapter.publishCommand('lamp', { state: 'ON' })).resolves.toBe(false);
+		expect(adapter.hasPendingCommands('lamp')).toBe(false);
 	});
 
 	it('fails to connect when the broker closes the connection before accepting it', async () => {
