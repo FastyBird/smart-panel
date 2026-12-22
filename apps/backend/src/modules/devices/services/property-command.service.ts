@@ -735,6 +735,8 @@ export class PropertyCommandService implements OnModuleDestroy {
 			}
 
 			lane.devices.push(deviceId);
+			// The joined lanes may be interleaved in the request.
+			lane.devices.sort((left, right) => deviceIds.indexOf(left) - deviceIds.indexOf(right));
 			lanes.push(lane);
 		}
 
@@ -824,12 +826,16 @@ export class PropertyCommandService implements OnModuleDestroy {
 			}
 		}
 
-		// Devices beyond the first ones wait for a free place, and that wait must not use up their time.
-		const waves = Math.ceil(Object.keys(groupedProperties).length / MAX_PARALLEL_DEVICES);
+		// A device that waits for a free place or for another device of its lane must not lose its time by that.
+		const places = Array.from({ length: MAX_PARALLEL_DEVICES }, () => 0);
+
+		for (const lane of await this.deviceLanes(groupedProperties)) {
+			places[places.indexOf(Math.min(...places))] += lane.length;
+		}
 
 		return Math.max(
 			this.platformRegistryService.getCommandTtlMs(executions, DEFAULT_TTL_DEVICE_COMMAND),
-			waves * DEFAULT_TTL_DEVICE_COMMAND,
+			Math.max(...places) * DEFAULT_TTL_DEVICE_COMMAND,
 		);
 	}
 

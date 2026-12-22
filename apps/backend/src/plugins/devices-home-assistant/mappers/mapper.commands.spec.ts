@@ -6,6 +6,7 @@ import {
 	PermissionType,
 	PropertyCategory,
 } from '../../../modules/devices/devices.constants';
+import { PropertyValueState } from '../../../modules/devices/models/property-value-state.model';
 import { ChannelsPropertiesService } from '../../../modules/devices/services/channels.properties.service';
 import { ChannelsService } from '../../../modules/devices/services/channels.service';
 import { ENTITY_MAIN_STATE_ATTRIBUTE } from '../devices-home-assistant.constants';
@@ -136,6 +137,27 @@ describe('Home Assistant commands', () => {
 		});
 	});
 
+	it('sends one colour of a light and does not acknowledge the others', async () => {
+		const seeds: PropertySeed[] = [
+			['on', ChannelCategory.LIGHT, PropertyCategory.ON, 'light.a', ON],
+			['hue', ChannelCategory.LIGHT, PropertyCategory.HUE, 'light.a', 'hs_color'],
+			['saturation', ChannelCategory.LIGHT, PropertyCategory.SATURATION, 'light.a', 'hs_color'],
+			['kelvin', ChannelCategory.LIGHT, PropertyCategory.COLOR_TEMPERATURE, 'light.a', 'color_temp_kelvin'],
+		];
+
+		await expect(map(seeds, { hue: 120, saturation: 50, kelvin: 3000 })).resolves.toEqual([
+			{
+				entityId: 'light.a',
+				service: 'turn_on',
+				attributes: { hs_color: [120, 50] },
+				sent: ['hue', 'saturation'],
+			},
+		]);
+		await expect(map(seeds, { kelvin: 3000 })).resolves.toEqual([
+			{ entityId: 'light.a', service: 'turn_on', attributes: { color_temp_kelvin: 3000 }, sent: ['kelvin'] },
+		]);
+	});
+
 	describe('climate', () => {
 		const heater: PropertySeed[] = [
 			['heating', ChannelCategory.HEATER, PropertyCategory.ON, 'climate.a', ON],
@@ -188,6 +210,25 @@ describe('Home Assistant commands', () => {
 			await expect(map(seeds, { heat_to: 20, cool_to: 25 })).resolves.toEqual([
 				temperature({ target_temp_low: 20, target_temp_high: 25 }, ['heat_to', 'cool_to']),
 			]);
+		});
+
+		it('adds the current value of the other limit, and sends no limit alone', async () => {
+			const seeds = (high: number | null): PropertySeed[] => [
+				['heat_to', ChannelCategory.HEATER, PropertyCategory.TEMPERATURE, 'climate.a', 'target_temp_low'],
+				[
+					'cool_to',
+					ChannelCategory.COOLER,
+					PropertyCategory.TEMPERATURE,
+					'climate.a',
+					'target_temp_high',
+					{ value: new PropertyValueState(high) },
+				],
+			];
+
+			await expect(map(seeds(26), { heat_to: 20 })).resolves.toEqual([
+				temperature({ target_temp_low: 20, target_temp_high: 26 }, ['heat_to']),
+			]);
+			await expect(map(seeds(null), { heat_to: 20 })).resolves.toEqual([]);
 		});
 	});
 

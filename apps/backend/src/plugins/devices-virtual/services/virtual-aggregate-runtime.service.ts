@@ -271,6 +271,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 		const configs = await this.structures.read('configs', () =>
 			this.dataSource.manager.find(VirtualAggregateConfigEntity),
 		);
+		const isSameStructure = this.structures.pin();
 		if (this.completed !== generation) {
 			for (const config of configs) this.dirty.add(config.outputPropertyId);
 		}
@@ -333,7 +334,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 			const channel = property.channel as ChannelEntity;
 			if ((channel.device as DeviceEntity)?.enabled === false) {
 				const withheld = this.withhold(output.lease, 'output_disabled');
-				this.settle(output.lease, { quality: 'unavailable', now: new Date() })(withheld);
+				this.settle(isSameStructure, output.lease, { quality: 'unavailable', now: new Date() })(withheld);
 				continue;
 			}
 
@@ -349,7 +350,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 					output.lease,
 					this.graph.isQuarantined(property.id) ? 'graph_quarantined' : 'incompatible_output',
 				);
-				this.settle(output.lease, { quality: 'unavailable', now: new Date() })(withheld);
+				this.settle(isSameStructure, output.lease, { quality: 'unavailable', now: new Date() })(withheld);
 				continue;
 			}
 			const inputs = await this.structures.read(`inputs:${property.id}`, () =>
@@ -397,7 +398,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 					.map((input) => input.id),
 			);
 			const settle = (quality: AggregateEvaluation['quality']) =>
-				this.settle(output.lease, {
+				this.settle(isSameStructure, output.lease, {
 					quality,
 					now,
 					deadlines: [
@@ -447,8 +448,12 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 		return isAlreadyUnavailable(this.producers, lease, [reason]) || this.producers.invalidate(lease, [reason]);
 	}
 
-	private settle(lease: PropertyProducerLease, evaluation: SettledEvaluation): SettledRecord {
-		return this.structures.isCurrent() ? this.settled.capture(lease, evaluation) : () => undefined;
+	private settle(
+		isSameStructure: () => boolean,
+		lease: PropertyProducerLease,
+		evaluation: SettledEvaluation,
+	): SettledRecord {
+		return isSameStructure() ? this.settled.capture(lease, evaluation) : () => undefined;
 	}
 
 	/**

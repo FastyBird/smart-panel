@@ -307,6 +307,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 		const configs = await this.structures.read('configs', () =>
 			this.dataSource.manager.find(VirtualTransformConfigEntity),
 		);
+		const isSameStructure = this.structures.pin();
 		if (this.completed !== generation) {
 			for (const config of configs) this.dirty.add(config.outputPropertyId);
 		}
@@ -490,7 +491,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 			this.diagnostics.set(property.id, result);
 			const settled =
 				// An extension operator decides by itself whether the same input fails again.
-				this.structures.isCurrent() && !(operatorId && result.quality !== 'good')
+				isSameStructure() && !(operatorId && result.quality !== 'good')
 					? this.settled.capture(output.lease, {
 							quality: result.quality,
 							now,

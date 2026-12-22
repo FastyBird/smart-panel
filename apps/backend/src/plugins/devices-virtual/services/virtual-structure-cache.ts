@@ -41,6 +41,15 @@ export class VirtualStructureCache {
 		return false;
 	}
 
+	/**
+	 * Call right after the first read of an evaluation. The returned function tells whether everything read since then
+	 * comes from the same stored structure; a reload in between makes it false for good.
+	 */
+	pin(): () => boolean {
+		const { guard } = this;
+		return () => guard !== null && this.isCurrent() && this.guard === guard;
+	}
+
 	clear(): void {
 		this.guard = null;
 		this.entries.clear();

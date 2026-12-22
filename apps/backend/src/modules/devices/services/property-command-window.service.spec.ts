@@ -250,6 +250,16 @@ describe('PropertyCommandWindowService', () => {
 
 		expect(service.sweep()).toEqual([]);
 	});
+	it('keeps the held report with the latest sample when reports arrive out of order', () => {
+		const handle = open({ ttlMs: 100 });
+		const at = Date.now();
+		service.hold(handle, { value: false, receivedAt: at, sampledAt: at });
+		service.hold(handle, { value: true, receivedAt: at + 1, sampledAt: at - 1 });
+		expect(service.get(handle.canonicalPropertyId)?.heldReceipt?.value).toBe(false);
+
+		service.hold(handle, { value: true, receivedAt: at + 2, sampledAt: at + 1 });
+		expect(service.get(handle.canonicalPropertyId)?.heldReceipt?.value).toBe(true);
+	});
 	it('forgets a held report, pending or already in recovery, when a newer one was stored', () => {
 		const handle = open({ ttlMs: 100 });
 		service.hold(handle, { value: false, receivedAt: Date.now() });

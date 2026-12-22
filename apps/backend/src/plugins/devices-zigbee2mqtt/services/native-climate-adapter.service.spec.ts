@@ -13,7 +13,7 @@ import { ZigbeeSampleSourcesService } from './zigbee-sample-sources.service';
 
 /** Actual shared registry/packet/lease boundary, without opening transport or actuating equipment. */
 class PacketAdapter extends Z2mBaseClientAdapter {
-	readonly send = jest.fn<Promise<boolean>, [string, unknown, (() => boolean)?]>().mockResolvedValue(true);
+	readonly send = jest.fn<Promise<boolean>, [string, unknown, (() => boolean)?, number?]>().mockResolvedValue(true);
 	constructor() {
 		super('NativeClimateFixture');
 	}
@@ -34,8 +34,8 @@ class PacketAdapter extends Z2mBaseClientAdapter {
 	requestState(): Promise<boolean> {
 		return Promise.resolve(true);
 	}
-	setPermitJoin(): Promise<boolean> {
-		return Promise.resolve(true);
+	setPermitJoin(): Promise<Z2mSendOutcome> {
+		return Promise.resolve('sent');
 	}
 	feed(topic: string, payload: unknown, retained = false): void {
 		this.handleMessage(`zigbee2mqtt/${topic}`, JSON.stringify(payload), false, retained);
@@ -181,7 +181,12 @@ describe('Zigbee native climate production profile', () => {
 		expect(await prepared.dispatch(() => true)).toEqual([
 			{ operation: 'heatingSetpoint', outcome: 'accepted', confirmed: false },
 		]);
-		expect(adapter.send).toHaveBeenCalledWith('trv', { occupied_heating_setpoint: 21.5 }, expect.any(Function));
+		expect(adapter.send).toHaveBeenCalledWith(
+			'trv',
+			{ occupied_heating_setpoint: 21.5 },
+			expect.any(Function),
+			expect.any(Number),
+		);
 	});
 
 	it('preserves uncertain publication outcomes and never replays a consumed preparation', async () => {

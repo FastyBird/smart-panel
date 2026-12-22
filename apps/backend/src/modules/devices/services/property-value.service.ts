@@ -277,6 +277,11 @@ export class PropertyValueService {
 		);
 	}
 
+	/** Whether a live report sampled later than this one was already accepted. */
+	isSampleOutdated(propertyId: string, evidence: PropertySampleEvidence): boolean {
+		return evidence.sampledAt.getTime() < (this.liveWatermarks.get(propertyId)?.sampledAt ?? -Infinity);
+	}
+
 	/** Called only by admitted provider report writers; never by optimistic command writes. */
 	async writeSampleWithState(
 		property: ChannelPropertyEntity,

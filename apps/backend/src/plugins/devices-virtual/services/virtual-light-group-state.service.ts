@@ -437,10 +437,16 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 				this.allDirty = true;
 				return;
 			}
-			if (!(await this.publishOutput(group, output, state))) continue;
+			if (!(await this.publishOutput(group, output, state, isCurrent))) continue;
 			const lease = this.leases.get(output.id);
 			versions.set(output.id, lease ? this.producers.version(lease) : null);
 			if (this.disposed) return;
+		}
+		// Nobody hears about a state the structure changed under; the next run publishes the new one.
+		if (!isCurrent()) {
+			this.published.delete(config.groupChannelId);
+			this.allDirty = true;
+			return;
 		}
 		this.published.set(config.groupChannelId, { group, evidence, versions });
 		this.events.emit(LIGHT_GROUP_REPORTED_STATE_CHANGED, {
@@ -525,6 +531,7 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 		{ config, members }: GroupStructure,
 		output: VirtualChannelPropertyEntity,
 		state: LightGroupReportedState,
+		isCurrent: () => boolean,
 	): Promise<boolean> {
 		let lease = this.leases.get(output.id);
 		if (!lease || lease.revision !== config.revision || !this.producers.isAvailable(lease)) {
@@ -573,8 +580,9 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 			sampledAt,
 			evaluatedAt: new Date(),
 			expiresAt: new Date(sampledAt.getTime() + LIGHT_GROUP_MAXIMUM_AGE_MS),
+			isCurrent,
 		});
-		return result.state !== null;
+		return result.accepted === true;
 	}
 
 	private invalidateAll(): void {

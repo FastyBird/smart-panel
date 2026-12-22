@@ -13,6 +13,8 @@ export interface EntityServiceCall {
 	properties: HomeAssistantChannelPropertyEntity[];
 }
 
+export type ReadCurrentHaValue = (property: HomeAssistantChannelPropertyEntity) => string | number | boolean | null;
+
 export interface IEntityMapper {
 	get domain(): HomeAssistantDomain;
 
@@ -21,10 +23,14 @@ export interface IEntityMapper {
 		state: HomeAssistantStateDto,
 	): Promise<Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean | null>>;
 
-	/** The calls, in order, that apply `values`. A property no call lists cannot be sent and counts as failed. */
+	/**
+	 * The calls, in order, that apply `values`. A property no call lists cannot be sent and counts as failed.
+	 * `readCurrent` gives the value a property has now, translated to Home Assistant like the commanded ones.
+	 */
 	mapToHA(
 		properties: HomeAssistantChannelPropertyEntity[],
 		values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
+		readCurrent: ReadCurrentHaValue,
 	): Promise<EntityServiceCall[]>;
 }
 
@@ -43,6 +49,7 @@ export abstract class EntityMapper implements IEntityMapper {
 	mapToHA(
 		_properties: HomeAssistantChannelPropertyEntity[],
 		_values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
+		_readCurrent: ReadCurrentHaValue,
 	): Promise<EntityServiceCall[]> {
 		return Promise.resolve<EntityServiceCall[]>([]);
 	}

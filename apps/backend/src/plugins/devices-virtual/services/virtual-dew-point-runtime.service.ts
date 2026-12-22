@@ -311,6 +311,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 		const configs = await this.structures.read('configs', () =>
 			this.dataSource.manager.find(VirtualDewPointConfigEntity),
 		);
+		const isSameStructure = this.structures.pin();
 		if (generation !== this.generation || !this.active) return;
 		this.configured = configs.map((config) => config.outputPropertyId);
 		if (this.completed !== generation) for (const config of configs) this.dirty.add(config.outputPropertyId);
@@ -450,7 +451,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 			if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) continue;
 			this.diagnostics.set(property.id, result);
 			const current = output;
-			const settled = this.structures.isCurrent()
+			const settled = isSameStructure()
 				? this.settled.capture(output.lease, {
 						quality: result.quality,
 						now: evaluatedAt,

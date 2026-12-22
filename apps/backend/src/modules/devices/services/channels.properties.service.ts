@@ -1437,7 +1437,11 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		}
 
 		const handle = { canonicalPropertyId, generation: window.generation };
-		const receipt = { value: validation.value, receivedAt: Date.now() };
+		const receipt = {
+			value: validation.value,
+			receivedAt: Date.now(),
+			...(evidence && { sampledAt: evidence.sampledAt.getTime() }),
+		};
 
 		// Sibling-observation actions can only be confirmed by the core-minted proof context.
 		if (window.proofKind === 'cover_action') {
@@ -1456,7 +1460,9 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		// previous and commanded value. A valid matching report still confirms that generation; holding it
 		// would make a received read-back invisible until expiry.
 		if (!isConfirmation && window.previousValue !== null && validation.value === window.previousValue) {
-			this.propertyCommandWindowService.hold(handle, receipt);
+			// A delayed report must not come back later as the current value.
+			if (!evidence || !this.propertyValueService.isSampleOutdated(canonicalPropertyId, evidence))
+				this.propertyCommandWindowService.hold(handle, receipt);
 
 			return { changed: false, state: null, held: true, forceValueEvent: false };
 		}

@@ -91,8 +91,8 @@ class FixtureMqtt extends Z2mBaseClientAdapter {
 	requestState(): Promise<boolean> {
 		return Promise.resolve(false);
 	}
-	setPermitJoin(): Promise<boolean> {
-		return Promise.resolve(false);
+	setPermitJoin(): Promise<Z2mSendOutcome> {
+		return Promise.resolve('failed');
 	}
 	feed(state: Record<string, unknown>, retained: boolean): void {
 		this.handleMessage('zigbee2mqtt/ambient', JSON.stringify(state), false, retained);

@@ -167,7 +167,7 @@ describe('Zigbee2mqttDevicePlatform commands', () => {
 
 	it('reports success when everything was sent', async () => {
 		await expect(platform.processBatch([{ device, channel, property: on, value: true }])).resolves.toBe(true);
-		expect(publishCommand).toHaveBeenCalledWith('plug', { state: 'ON' }, expect.any(Function));
+		expect(publishCommand).toHaveBeenCalledWith('plug', { state: 'ON' }, expect.any(Function), expect.any(Number));
 	});
 
 	it.each([

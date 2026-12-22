@@ -567,15 +567,24 @@ describe('Shelly Gen1 read back after a command', () => {
 	});
 
 	const arrange = <T extends Record<string, unknown>>(type: string, values: T) => {
-		const { service } = setup();
+		// A device that reports a short address and was adopted with a verified full one.
+		const { service, device, registration, expected } = setup(false, 'DDEEFF', 'AABBCCDDEEFF');
 		const getStatus = jest.fn<Promise<ShellyStatusResponse>, []>();
-		const peer = { id: 'DDEEFF', type, host: '192.168.1.5', online: true, getStatus, ...values };
+		const peer = {
+			id: 'DDEEFF',
+			type,
+			host: '192.168.1.5',
+			online: true,
+			getStatus,
+			lastSeen: new Date(),
+			...values,
+		};
 		const readBack = (channel: string, isCurrent = () => true): Promise<void> =>
-			service.readBack(peer as unknown as ShellyDevice, channel, isCurrent);
+			service.readBack(device, registration, peer as unknown as ShellyDevice, channel, isCurrent);
 		const status = (value: Record<string, unknown>): ShellyStatusResponse =>
 			({ mac: 'AABBCCDDEEFF', ...value }) as unknown as ShellyStatusResponse;
 
-		return { peer, getStatus, readBack, status };
+		return { peer, registration, expected, getStatus, readBack, status };
 	};
 
 	const roller = () => arrange('SHSW-25', { mode: 'roller', rollerPosition: 0, rollerState: 'stop' });
@@ -666,7 +675,56 @@ describe('Shelly Gen1 read back after a command', () => {
 		expect(f.peer).toMatchObject({ switch0: true, brightness0: 80 });
 	});
 
-	it('refuses a missing answer and the status of another device', async () => {
+	it.each([
+		['with a verified address', true],
+		['without a verified address', false],
+	])('ignores the status of another device with the same short address, %s', async (_label, verified) => {
+		const f = roller();
+		if (!verified) {
+			delete f.registration.catalog;
+			f.expected.mockResolvedValue(null);
+		}
+		f.getStatus.mockResolvedValue({
+			mac: '112233DDEEFF',
+			rollers: [{ state: 'stop', current_pos: 50, positioning: true }],
+		} as unknown as ShellyStatusResponse);
+
+		await f.readBack('roller_0');
+
+		expect(f.peer.rollerPosition).toBe(0);
+	});
+
+	it('reads again when the device reported the same values during the read', async () => {
+		const f = roller();
+		f.getStatus
+			.mockImplementationOnce(() => {
+				f.peer.lastSeen = new Date();
+
+				return Promise.resolve(f.status({ rollers: [{ state: 'stop', current_pos: 50, positioning: true }] }));
+			})
+			.mockResolvedValueOnce(f.status({ rollers: [{ state: 'stop', current_pos: 0, positioning: true }] }));
+
+		await f.readBack('roller_0');
+
+		expect(f.getStatus).toHaveBeenCalledTimes(2);
+		expect(f.peer.rollerPosition).toBe(0);
+	});
+
+	it('gives up when the device reports by itself during every read', async () => {
+		const f = roller();
+		f.getStatus.mockImplementation(() => {
+			f.peer.lastSeen = new Date();
+
+			return Promise.resolve(f.status({ rollers: [{ state: 'stop', current_pos: 50, positioning: true }] }));
+		});
+
+		await f.readBack('roller_0');
+
+		expect(f.getStatus).toHaveBeenCalledTimes(4);
+		expect(f.peer.rollerPosition).toBe(0);
+	});
+
+	it('refuses a missing answer and ignores the status of another device', async () => {
 		const f = roller();
 		f.getStatus.mockRejectedValueOnce(new Error('timeout'));
 		await expect(f.readBack('roller_0')).rejects.toThrow('did not answer');
@@ -675,7 +733,7 @@ describe('Shelly Gen1 read back after a command', () => {
 			mac: '112233445566',
 			rollers: [{ state: 'stop', current_pos: 50 }],
 		} as unknown as ShellyStatusResponse);
-		await expect(f.readBack('roller_0')).rejects.toThrow('another device');
+		await expect(f.readBack('roller_0')).resolves.toBeUndefined();
 
 		expect(f.peer.rollerPosition).toBe(0);
 	});

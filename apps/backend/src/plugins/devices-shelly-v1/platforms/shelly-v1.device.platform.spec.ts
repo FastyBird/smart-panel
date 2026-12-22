@@ -777,15 +777,23 @@ describe('ShellyV1DevicePlatform', () => {
 			const { platform, reports } = makePlatform({ getDevice: jest.fn().mockReturnValue(peer) });
 			reports.readBack.mockReturnValue(pending);
 
+			const device = makeDevice('dev-1', 'shelly25-GHI789');
+
 			const ok = await platform.process({
-				device: makeDevice('dev-1', 'shelly25-GHI789'),
+				device,
 				channel: makeChannel('ch-1', 'roller_0'),
 				property: makeProp('p-1', 'position'),
 				value: 50,
 			});
 
 			expect(ok).toBe(true);
-			expect(reports.readBack).toHaveBeenCalledWith(peer, 'roller_0', expect.any(Function));
+			expect(reports.readBack).toHaveBeenCalledWith(
+				device,
+				expect.objectContaining({ host: peer.host }),
+				peer,
+				'roller_0',
+				expect.any(Function),
+			);
 		});
 
 		it('should only log a failed read', async () => {
@@ -850,6 +858,33 @@ describe('ShellyV1DevicePlatform', () => {
 			(shelliesAdapter.getRequestTimeoutMs as jest.Mock).mockReturnValue(120_000);
 
 			expect(platform.getCommandTimeoutMs(1)).toBe(20_000);
+		});
+
+		it('should command both relays of a device that answers slowly', async () => {
+			const peer = makeShellyDevice();
+			const { platform } = makePlatform({ getDevice: jest.fn().mockReturnValue(peer) });
+			const device = makeDevice();
+			const now = jest.spyOn(Date, 'now');
+			const startedAt = Date.now();
+
+			peer.setRelay.mockImplementation(() => {
+				now.mockReturnValue(startedAt + 10_000);
+
+				return Promise.resolve();
+			});
+
+			try {
+				await expect(
+					platform.processBatch([
+						{ device, channel: makeChannel('ch-0', 'relay_0'), property: makeProp('p-0'), value: true },
+						{ device, channel: makeChannel('ch-1', 'relay_1'), property: makeProp('p-1'), value: true },
+					]),
+				).resolves.toBe(true);
+			} finally {
+				now.mockRestore();
+			}
+
+			expect(peer.setRelay).toHaveBeenCalledTimes(2);
 		});
 
 		it('should not start another request after the device did not answer in time', async () => {

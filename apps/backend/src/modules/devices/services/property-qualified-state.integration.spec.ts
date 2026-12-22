@@ -516,6 +516,37 @@ describe('qualified samples and producer state', () => {
 		expect(values.readQualifiedSample(property, 20_000)?.sampledAt).toEqual(new Date(base - 10_000));
 	});
 
+	it.each([
+		{ label: 'drops a delayed report of the previous value', sampledAt: base + 500, stored: 23 },
+		{ label: 'recovers a later report of the previous value', sampledAt: base + 1_500, stored: 20 },
+	])('$label that arrives after the confirmation', async ({ sampledAt, stored }) => {
+		open();
+		jest.setSystemTime(base + 1_000);
+		await report(23, evidence(base + 1_000, 'live', base + 1_000));
+		jest.setSystemTime(base + 1_600);
+		await report(20, evidence(sampledAt, 'live', base + 1_600));
+
+		jest.setSystemTime(base + 10_000);
+		await (reports as unknown as { recoverExpiredCommandWindows: () => Promise<void> }).recoverExpiredCommandWindows();
+
+		expect((await values.readLatest(property))?.value).toBe(stored);
+	});
+
+	it('refuses a derived sample whose structure changed while it was being stored', async () => {
+		const lease = producers.register(property, 1);
+		await values.publishDerived(property, lease, 20, publication());
+		let current = true;
+		storage.writePoints.mockImplementationOnce(() => {
+			current = false;
+			return Promise.resolve();
+		});
+
+		const result = await values.publishDerived(property, lease, 21, { ...publication(), isCurrent: () => current });
+
+		expect(result.accepted).toBeUndefined();
+		expect(producers.read(property.id)?.value).toBe(20);
+	});
+
 	it('holds the previous command value without qualifying it or replaying it as fresh evidence', async () => {
 		open();
 		await report(20);

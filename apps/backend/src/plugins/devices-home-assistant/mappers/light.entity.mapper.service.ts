@@ -280,6 +280,19 @@ export class LightEntityMapperService extends EntityMapper {
 		include(onProp);
 
 		const attributes: Map<string, string | number | number[] | boolean | null> = new Map();
+		// A light has one colour mode at a time and Home Assistant refuses a call with two of them. The first commanded
+		// one is sent, the properties of the others are not acknowledged.
+		let hasColor = false;
+		const setColor = (
+			attribute: LightEntityAttribute,
+			value: string | number | number[] | boolean,
+			...candidates: HomeAssistantChannelPropertyEntity[]
+		): void => {
+			if (hasColor) return;
+			hasColor = true;
+			attributes.set(attribute, value);
+			include(...candidates);
+		};
 
 		const hueProp = await this.getValidProperty(properties, PropertyCategory.HUE, LightEntityAttribute.HS_COLOR, [
 			ChannelCategory.LIGHT,
@@ -299,8 +312,7 @@ export class LightEntityMapperService extends EntityMapper {
 			);
 
 			if (hue !== null && saturation !== null) {
-				attributes.set(LightEntityAttribute.HS_COLOR, [hue, saturation]);
-				include(hueProp, saturationProp);
+				setColor(LightEntityAttribute.HS_COLOR, [hue, saturation], hueProp, saturationProp);
 			}
 		}
 
@@ -334,8 +346,7 @@ export class LightEntityMapperService extends EntityMapper {
 			const rgbB = this.toNumber(values.has(rgbBProp.id) ? values.get(rgbBProp.id) : rgbBProp.value?.value);
 
 			if (rgbR !== null && rgbG !== null && rgbB !== null) {
-				attributes.set(LightEntityAttribute.RGB_COLOR, [rgbR, rgbG, rgbB]);
-				include(rgbRProp, rgbGProp, rgbBProp);
+				setColor(LightEntityAttribute.RGB_COLOR, [rgbR, rgbG, rgbB], rgbRProp, rgbGProp, rgbBProp);
 			}
 		}
 
@@ -377,8 +388,14 @@ export class LightEntityMapperService extends EntityMapper {
 			const rgbwW = this.toNumber(values.has(rgbwWProp.id) ? values.get(rgbwWProp.id) : rgbwWProp.value?.value);
 
 			if (rgbwR !== null && rgbwG !== null && rgbwB !== null && rgbwW !== null) {
-				attributes.set(LightEntityAttribute.RGBW_COLOR, [rgbwR, rgbwG, rgbwB, rgbwW]);
-				include(rgbwRProp, rgbwGProp, rgbwBProp, rgbwWProp);
+				setColor(
+					LightEntityAttribute.RGBW_COLOR,
+					[rgbwR, rgbwG, rgbwB, rgbwW],
+					rgbwRProp,
+					rgbwGProp,
+					rgbwBProp,
+					rgbwWProp,
+				);
 			}
 		}
 
@@ -391,8 +408,7 @@ export class LightEntityMapperService extends EntityMapper {
 
 		if (colorWhiteProp && values.has(colorWhiteProp.id)) {
 			if (typeof values.get(colorWhiteProp.id) === 'number') {
-				attributes.set(LightEntityAttribute.WHITE, values.get(colorWhiteProp.id));
-				include(colorWhiteProp);
+				setColor(LightEntityAttribute.WHITE, values.get(colorWhiteProp.id), colorWhiteProp);
 			}
 		}
 
@@ -405,8 +421,7 @@ export class LightEntityMapperService extends EntityMapper {
 
 		if (colorTemperatureProp && values.has(colorTemperatureProp.id)) {
 			if (typeof values.get(colorTemperatureProp.id) === 'number') {
-				attributes.set(LightEntityAttribute.COLOR_TEMP_KELVIN, values.get(colorTemperatureProp.id));
-				include(colorTemperatureProp);
+				setColor(LightEntityAttribute.COLOR_TEMP_KELVIN, values.get(colorTemperatureProp.id), colorTemperatureProp);
 			}
 		}
 

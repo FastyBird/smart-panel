@@ -28,6 +28,29 @@ const isNotConnectedError = (error: unknown): boolean => {
 	);
 };
 
+/** `fetch` that follows a redirect itself, because the first server has received the command by then. */
+const sendFollowingRedirect = async (
+	endpoint: string,
+	init: RequestInit,
+	onReceived: () => void,
+): Promise<Response> => {
+	const response = await fetch(endpoint, { ...init, redirect: 'manual' });
+	// Only these two repeat the method and the body; after the others the command would never be run.
+	const location = [307, 308].includes(response.status) ? response.headers.get('location') : null;
+
+	if (location === null) return response;
+
+	onReceived();
+
+	const target = new URL(location, endpoint);
+	const headers = new Headers(init.headers);
+
+	// Credentials belong to the configured server only.
+	if (target.origin !== new URL(endpoint).origin) headers.delete('authorization');
+
+	return fetch(target, { ...init, headers });
+};
+
 export abstract class HttpDevicePlatform implements IDevicePlatform {
 	private readonly innerLogger = createExtensionLogger(DEVICES_MODULE_NAME, 'HttpDevicePlatform');
 
@@ -55,23 +78,30 @@ export abstract class HttpDevicePlatform implements IDevicePlatform {
 		method: 'POST' | 'PUT' | 'PATCH' = 'PUT',
 		attempts = 3,
 		options: RequestInit = {},
+		timeoutMs = this.commandTimeoutMs,
 	): Promise<Response | false> {
 		this.innerLogger.log(`Sending command to ${endpoint}`);
 
 		const controller = new AbortController();
 
 		// Left running on purpose, it also limits reading of the body; aborting a finished request does nothing.
-		setTimeout(() => controller.abort(), this.commandTimeoutMs).unref();
+		setTimeout(() => controller.abort(), timeoutMs).unref();
+
+		let received = false;
 
 		for (let attempt = 1; attempt <= attempts; attempt++) {
 			try {
-				const response = await fetch(endpoint, {
-					method,
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(payload),
-					...options,
-					signal: controller.signal,
-				});
+				const response = await sendFollowingRedirect(
+					endpoint,
+					{
+						method,
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify(payload),
+						...options,
+						signal: controller.signal,
+					},
+					() => (received = true),
+				);
 
 				if (!response.ok) {
 					const responseBody = await response.text();
@@ -89,7 +119,7 @@ export abstract class HttpDevicePlatform implements IDevicePlatform {
 					break;
 				}
 
-				if (!isNotConnectedError(error)) {
+				if (received || !isNotConnectedError(error)) {
 					const err = error as Error;
 
 					this.innerLogger.error('Error processing command', { message: err.message, stack: err.stack });
@@ -111,7 +141,7 @@ export abstract class HttpDevicePlatform implements IDevicePlatform {
 
 		this.innerLogger.error(
 			controller.signal.aborted
-				? `Request to ${endpoint} timed out after ${this.commandTimeoutMs}ms`
+				? `Request to ${endpoint} timed out after ${timeoutMs}ms`
 				: `Sending command failed after ${attempts} attempts`,
 		);
 

@@ -31,6 +31,8 @@ export interface PropertyCommandWindowHandle {
 export interface PropertyCommandReceipt {
 	readonly value: PropertyCommandValue;
 	readonly receivedAt: number;
+	/** When the device measured it, if the report says so. */
+	readonly sampledAt?: number;
 }
 
 /** Internal optimistic PATCH state. It never crosses a transport or event boundary. */
@@ -270,7 +272,12 @@ export class PropertyCommandWindowService {
 			return null;
 		}
 
-		current.heldReceipt = freezeReceipt(receipt);
+		const heldAt = current.heldReceipt?.sampledAt;
+
+		// Reports can arrive out of order.
+		if (heldAt === undefined || receipt.sampledAt === undefined || receipt.sampledAt >= heldAt) {
+			current.heldReceipt = freezeReceipt(receipt);
+		}
 
 		return this.toSnapshot(current);
 	}

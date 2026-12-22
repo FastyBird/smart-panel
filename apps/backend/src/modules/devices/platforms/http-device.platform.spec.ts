@@ -40,6 +40,8 @@ const createMockResponse = (body: any, status = 200) => {
 	} as unknown as Response;
 };
 
+const redirect = (status: number, location: string): Response => new Response(null, { status, headers: { location } });
+
 describe('HttpDevicePlatform', () => {
 	let platform: TestHttpDevicePlatform;
 	let loggerErrorSpy: jest.SpiedFunction<any>;
@@ -157,6 +159,50 @@ describe('HttpDevicePlatform', () => {
 				server.closeAllConnections();
 				await new Promise((resolve) => server.close(resolve));
 			}
+		});
+
+		it('should follow a redirect that repeats the command, without credentials for another server', async () => {
+			mockedFetch
+				.mockResolvedValueOnce(redirect(307, 'http://other.example.com/api'))
+				.mockResolvedValueOnce(mockResponse);
+
+			await expect(
+				platform['sendCommand'](endpoint, payload, 'POST', 3, { headers: { Authorization: 'Bearer secret' } }),
+			).resolves.toBe(mockResponse);
+
+			expect(mockedFetch).toHaveBeenCalledTimes(2);
+			const [target, init] = mockedFetch.mock.calls[1];
+			expect(target).toEqual(new URL('http://other.example.com/api'));
+			expect(init).toMatchObject({ method: 'POST', body: JSON.stringify(payload) });
+			expect(new Headers(init?.headers).has('authorization')).toBe(false);
+		});
+
+		it('should keep the credentials for a redirect on the same server', async () => {
+			mockedFetch.mockResolvedValueOnce(redirect(308, '/moved')).mockResolvedValueOnce(mockResponse);
+
+			await platform['sendCommand'](endpoint, payload, 'POST', 3, { headers: { Authorization: 'Bearer secret' } });
+
+			const [target, init] = mockedFetch.mock.calls[1];
+			expect(target).toEqual(new URL('http://example.com/moved'));
+			expect(new Headers(init?.headers).get('authorization')).toBe('Bearer secret');
+		});
+
+		it('should not send the command to the first server again when the redirect target is unreachable', async () => {
+			mockedFetch
+				.mockResolvedValueOnce(redirect(307, 'http://other.example.com/api'))
+				.mockRejectedValueOnce(connectionRefused());
+
+			await expect(platform['sendCommand'](endpoint, payload)).resolves.toBe(false);
+
+			expect(mockedFetch).toHaveBeenCalledTimes(2);
+		});
+
+		it('should fail on a redirect that would drop the command', async () => {
+			mockedFetch.mockResolvedValueOnce(redirect(302, '/elsewhere'));
+
+			await expect(platform['sendCommand'](endpoint, payload)).resolves.toBe(false);
+
+			expect(mockedFetch).toHaveBeenCalledTimes(1);
 		});
 
 		it('should not retry if request fails with a non-retriable error (4xx)', async () => {

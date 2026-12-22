@@ -7,7 +7,12 @@ import { createExtensionLogger } from '../../../common/logger/extension-logger.s
 import { DEVICES_MODULE_NAME, PermissionType, PropertyCategory } from '../devices.constants';
 import { ChannelPropertyEntity } from '../entities/devices.entity';
 import { PropertyValueState } from '../models/property-value-state.model';
-import { IDevicePropertyData, PreparedCompositeDeviceBatch, PreparedCoverAction } from '../platforms/device.platform';
+import {
+	IDevicePlatform,
+	IDevicePropertyData,
+	PreparedCompositeDeviceBatch,
+	PreparedCoverAction,
+} from '../platforms/device.platform';
 import { PropertyCommandValue, validatePropertyCommandValue } from '../utils/property-command-value.utils';
 
 import { ChannelsService } from './channels.service';
@@ -406,7 +411,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						);
 					let endDispatch: (() => void) | undefined;
 					const prepared = owner?.prepareCompositeBatch
-						? await this.withPlatformLimit(owner.prepareCompositeBatch(batch), options.ttlMs, (late) =>
+						? await this.withPlatformLimit(owner.prepareCompositeBatch(batch), owner, batch.length, (late) =>
 								late?.dispose?.(),
 							)
 						: undefined;
@@ -428,7 +433,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								return true;
 							});
 							if (success)
-								success = await this.runPlatform(() => owner.processBatch(batch), options.ttlMs, endDispatch);
+								success = await this.runPlatform(owner, batch.length, () => owner.processBatch(batch), endDispatch);
 						} catch (error) {
 							if (!(error instanceof DeviceStructureLockWaitTimeoutError)) throw error;
 							// Not sent: the loop fails the command like any other unsent batch.
@@ -442,6 +447,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								guard() &&
 								prepared.isCurrent() &&
 								(await this.runPlatform(
+									owner,
+									batch.length,
 									() =>
 										prepared.dispatch(() => {
 											const admitted = guard() && prepared.isCurrent();
@@ -449,7 +456,6 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 											mayHaveSent ||= admitted;
 											return admitted;
 										}),
-									options.ttlMs,
 									() => endDispatch?.(),
 								));
 						} finally {
@@ -473,7 +479,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				// Also tracked, so a controller that reserves one of these outputs only now sees the write in flight.
 				const endDispatch = current ? this.admissionGuards?.beginDispatch?.(canonicalUpdates) : undefined;
 				success =
-					current && (await this.runPlatform(() => platform.processBatch([...updates]), options.ttlMs, endDispatch));
+					current &&
+					(await this.runPlatform(platform, updates.length, () => platform.processBatch([...updates]), endDispatch));
 			}
 
 			if (!success) {
@@ -511,22 +518,25 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 	 * can't leave the client without an answer. `onSettled` runs when the write itself ends, also after the limit.
 	 */
 	private runPlatform(
+		platform: IDevicePlatform,
+		commandCount: number,
 		send: () => Promise<boolean>,
-		ttlMs: number | undefined,
 		onSettled?: () => void,
 	): Promise<boolean> {
 		// The executor turns a synchronous throw into a rejection, so `onSettled` always runs.
 		const operation = new Promise<boolean>((resolve) => resolve(send())).finally(() => onSettled?.());
 
-		return this.withPlatformLimit(operation, ttlMs);
+		return this.withPlatformLimit(operation, platform, commandCount);
 	}
 
+	/** The limit is the platform's own. The deadline of the request only decides whether the write still starts. */
 	private async withPlatformLimit<T>(
 		operation: Promise<T>,
-		ttlMs: number | undefined,
+		platform: IDevicePlatform,
+		commandCount: number,
 		onLateResult?: (result: T) => void,
 	): Promise<T> {
-		const limitMs = Math.max(ttlMs ?? 0, PLATFORM_ANSWER_LIMIT_MS);
+		const limitMs = Math.max(platform.getCommandTimeoutMs?.(commandCount) || 0, PLATFORM_ANSWER_LIMIT_MS);
 		let timer: NodeJS.Timeout;
 		let expired = false;
 

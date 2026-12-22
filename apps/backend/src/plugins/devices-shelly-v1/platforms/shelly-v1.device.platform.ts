@@ -156,19 +156,14 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		const requests = new SequentialRequests(
 			this.shelliesAdapter.getRequestTimeoutMs(),
 			this.getCommandTimeoutMs(updates.length),
+			// The SDK has one timeout for all its requests.
+			true,
 		);
 
 		// Process each channel's property updates
 		for (const { channel, props } of byChannel.values()) {
-			if (!requests.canSend()) {
-				results.push(false);
-				continue;
-			}
-
 			try {
-				const success = await requests.send(() =>
-					this.executeCommand(device, channel, Array.from(props.values()), target),
-				);
+				const success = await this.executeCommand(device, channel, Array.from(props.values()), target, requests);
 
 				results.push(success);
 
@@ -206,7 +201,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 	private requestReadBack(device: ShellyV1DeviceEntity, channel: ShellyV1ChannelEntity, target: CommandTarget): void {
 		const read: Promise<unknown> = channel.identifier.startsWith('relay_')
 			? this.reports.refresh(device, target.isCurrent)
-			: this.reports.readBack(target.peer, channel.identifier, target.isCurrent);
+			: this.reports.readBack(device, target.registration, target.peer, channel.identifier, target.isCurrent);
 
 		read.catch((error: Error) => {
 			this.logger.warn(`Failed to read ${channel.identifier} back after a command`, {
@@ -224,6 +219,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		channel: ShellyV1ChannelEntity,
 		propertyUpdates: Array<{ property: ShellyV1ChannelPropertyEntity; value: string | number | boolean }>,
 		target: CommandTarget,
+		requests: SequentialRequests,
 	): Promise<boolean> {
 		// Find the device descriptor
 		const shellyDevice = target.peer;
@@ -259,13 +255,20 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		try {
 			if (relayMatch) {
 				// Relay command
-				return await this.executeRelayCommand(device, target, parseInt(relayMatch[1], 10), propertyUpdates);
+				return await this.executeRelayCommand(device, target, requests, parseInt(relayMatch[1], 10), propertyUpdates);
 			} else if (lightMatch) {
 				// Light command
-				return await this.executeLightCommand(device, target, parseInt(lightMatch[1], 10), propertyUpdates, descriptor);
+				return await this.executeLightCommand(
+					device,
+					target,
+					requests,
+					parseInt(lightMatch[1], 10),
+					propertyUpdates,
+					descriptor,
+				);
 			} else if (rollerMatch) {
 				// Roller command
-				return await this.executeRollerCommand(device, target, parseInt(rollerMatch[1], 10), propertyUpdates);
+				return await this.executeRollerCommand(device, target, requests, parseInt(rollerMatch[1], 10), propertyUpdates);
 			} else {
 				return false;
 			}
@@ -282,6 +285,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 	private async executeRelayCommand(
 		device: ShellyV1DeviceEntity,
 		target: CommandTarget,
+		requests: SequentialRequests,
 		index: number,
 		propertyUpdates: Array<{ property: ShellyV1ChannelPropertyEntity; value: string | number | boolean }>,
 	): Promise<boolean> {
@@ -304,12 +308,13 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 			resource: device.id,
 		});
 
-		return this.dispatch(device, target, () => shellyDevice.setRelay(index, boolValue));
+		return this.dispatch(device, target, requests, () => shellyDevice.setRelay(index, boolValue));
 	}
 
 	private async dispatch(
 		device: ShellyV1DeviceEntity,
 		target: CommandTarget,
+		requests: SequentialRequests,
 		command: () => Promise<void>,
 	): Promise<boolean> {
 		if (!target.isCurrent()) return false;
@@ -329,8 +334,10 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		}
 
 		if (!target.isCurrent()) return false;
-		await command();
-		return true;
+		return requests.send(async () => {
+			await command();
+			return true;
+		});
 	}
 
 	/**
@@ -339,6 +346,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 	private async executeLightCommand(
 		device: ShellyV1DeviceEntity,
 		target: CommandTarget,
+		requests: SequentialRequests,
 		index: number,
 		propertyUpdates: Array<{ property: ShellyV1ChannelPropertyEntity; value: string | number | boolean }>,
 		descriptor: DeviceDescriptor,
@@ -451,7 +459,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 					{ resource: device.id },
 				);
 
-				if (!(await this.dispatch(device, target, () => shellyDevice.setColor(colorOpts)))) return false;
+				if (!(await this.dispatch(device, target, requests, () => shellyDevice.setColor(colorOpts)))) return false;
 				executed = true;
 			}
 		}
@@ -459,7 +467,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		const stateOnly = !executed && values.state !== undefined;
 		if (shellyDevice.setWhite && (hasWhiteProperties || (stateOnly && !shellyDevice.setColor))) {
 			this.logger.log(`Setting white light ${index} on device ${device.identifier}`, { resource: device.id });
-			return this.dispatch(device, target, () => {
+			return this.dispatch(device, target, requests, () => {
 				// The SDK can receive new state while dispatch verifies the peer. Preserve the latest omitted values.
 				const rawBrightness = values.brightness ?? shellyDevice[`brightness${index}`] ?? shellyDevice.brightness;
 				const rawSwitch = values.state ?? shellyDevice[`switch${index}`] ?? shellyDevice.switch;
@@ -488,7 +496,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 			this.logger.log(`Setting light ${index} state to ${values.state ? 'ON' : 'OFF'} on device ${device.identifier}`, {
 				resource: device.id,
 			});
-			return this.dispatch(device, target, () => shellyDevice.setColor({ switch: values.state }));
+			return this.dispatch(device, target, requests, () => shellyDevice.setColor({ switch: values.state }));
 		}
 
 		if (!executed) {
@@ -509,6 +517,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 	private async executeRollerCommand(
 		device: ShellyV1DeviceEntity,
 		target: CommandTarget,
+		requests: SequentialRequests,
 		index: number,
 		propertyUpdates: Array<{ property: ShellyV1ChannelPropertyEntity; value: string | number | boolean }>,
 	): Promise<boolean> {
@@ -529,7 +538,8 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 					resource: device.id,
 				});
 
-				if (!(await this.dispatch(device, target, () => shellyDevice.setRollerPosition(position)))) return false;
+				if (!(await this.dispatch(device, target, requests, () => shellyDevice.setRollerPosition(position))))
+					return false;
 			} else if (property.identifier === 'command') {
 				// Execute command (open/close/stop)
 				const command = String(value).toLowerCase();
@@ -551,7 +561,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 
 				// For roller commands, canonical values match raw values (open/close/stop)
 				// No reverse mapping needed
-				if (!(await this.dispatch(device, target, () => shellyDevice.setRollerState(command)))) return false;
+				if (!(await this.dispatch(device, target, requests, () => shellyDevice.setRollerState(command)))) return false;
 			} else {
 				this.logger.warn(`Unsupported roller property ${property.identifier} on device ${device.identifier}`, {
 					resource: device.id,

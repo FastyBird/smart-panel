@@ -44,6 +44,9 @@ const ACTUATOR_STATUS_FIELDS: Record<'light' | 'roller', Record<string, string>>
 const ROLLER_MAX_TRAVEL_MS = 60_000;
 const ROLLER_READ_INTERVAL_MS = 2_000;
 
+/** How often a read-back starts again because the device reported by itself during it. */
+const READ_BACK_RESTARTS = 3;
+
 type Metadata = { id?: string; type?: string; channel?: string | Metadata; device?: string | Metadata };
 type PendingRefresh = { next?: () => Promise<boolean>; completion: Promise<boolean> };
 
@@ -222,7 +225,13 @@ export class ShellyV1PropertyReportsService {
 	 * Read a light or roller back after a command, because its CoIoT update can be lost or blocked. The values are
 	 * set on the SDK peer, so a difference is processed exactly like a CoIoT update.
 	 */
-	async readBack(peer: ShellyDevice, channelIdentifier: string, isCurrent: () => boolean): Promise<void> {
+	async readBack(
+		device: ShellyV1DeviceEntity,
+		registration: RegisteredDevice,
+		peer: ShellyDevice,
+		channelIdentifier: string,
+		isCurrent: () => boolean,
+	): Promise<void> {
 		const match = /^(light|roller)_(\d+)$/.exec(channelIdentifier);
 		const descriptor = findShellyV1Descriptor(peer.type);
 		if (!match || !descriptor) return;
@@ -231,26 +240,33 @@ export class ShellyV1PropertyReportsService {
 			(binding) =>
 				binding.channelIdentifier === channelIdentifier && binding.propertyIdentifier in ACTUATOR_STATUS_FIELDS[kind],
 		);
-		const address = shellyV1Address(peer.id);
 		const deadline = Date.now() + ROLLER_MAX_TRAVEL_MS;
+		let restarts = 0;
 		const token = {};
 		const channels = this.readBacks.get(peer) ?? new Map<string, object>();
 		this.readBacks.set(peer, channels.set(channelIdentifier, token));
 		const isLatest = () => isCurrent() && channels.get(channelIdentifier) === token;
 		while (isLatest()) {
 			const before = bindings.map((binding) => peer[binding.shelliesProperty]);
+			const seen = peer.lastSeen;
 			const { status } = await readShellyRelayStatus(peer, () => undefined);
 			if (!isLatest()) return;
 			if (!status) throw new Error('The device did not answer the status request');
-			if (typeof status.mac !== 'string' || !address || !status.mac.toUpperCase().endsWith(address))
-				throw new Error('The status belongs to another device');
+			// Includes a device that has no verified identity yet, so its values cannot be trusted either.
+			if (!(await this.statusBelongsTo(device, registration, peer, status)) || !isLatest()) return;
+			// The device reported by itself during the read. Its values may be newer than this answer, also when they are
+			// the same as before the read, so ask again.
+			if (peer.lastSeen !== seen) {
+				if (restarts++ < READ_BACK_RESTARTS) continue;
+				return;
+			}
 			const actual = (kind === 'light' ? status.lights : status.rollers)?.[Number(match[2])];
 			if (!actual) return;
 			bindings.forEach(({ propertyIdentifier, shelliesProperty }, index) => {
 				const value = actual[ACTUATOR_STATUS_FIELDS[kind][propertyIdentifier]];
 				// The position of an uncalibrated roller is meaningless.
 				if (propertyIdentifier === 'position' && actual.positioning === false) return;
-				// A CoIoT update received during the read is newer than its answer.
+				// Set by another read-back meanwhile.
 				if (peer[shelliesProperty] !== before[index]) return;
 				if (typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string')
 					peer[shelliesProperty] = value;
@@ -346,28 +362,31 @@ export class ShellyV1PropertyReportsService {
 		return source.isCurrent() && shellyV1RegistrationMatchesPin(source.registration, source.device, pin);
 	}
 
+	/** Whether the status comes from the adopted hardware. A short address alone can also match another Shelly. */
+	private async statusBelongsTo(
+		device: ShellyV1DeviceEntity,
+		registration: RegisteredDevice,
+		peer: ShellyDevice,
+		status: ShellyStatusResponse,
+	): Promise<boolean> {
+		const mac = typeof status.mac === 'string' ? status.mac.toUpperCase() : null;
+		const address = shellyV1Address(peer.id);
+		if (!mac || !address || !/^[0-9A-F]{12}$/.test(mac) || !mac.endsWith(address)) return false;
+		const { catalog } = registration;
+		if (!catalog) return (await this.identities.expected(device.id, device.identifier)) === mac;
+		const pin = await this.identities.findPin(device.id).catch((): null => null);
+		return catalog.mac === mac && shellyV1RegistrationMatchesPin(registration, device, pin);
+	}
+
 	async publish(
 		source: StatusObservation,
 		status: ShellyStatusResponse,
 		receivedAt: Date,
 		target?: PropertyReadRequest,
 	): Promise<void> {
-		const mac = typeof status?.mac === 'string' ? status.mac.toUpperCase() : null;
-		const address = shellyV1Address(source.peer.id);
-		if (
-			!Array.isArray(status?.relays) ||
-			!mac ||
-			!address ||
-			!/^[0-9A-F]{12}$/.test(mac) ||
-			!mac.endsWith(address) ||
-			!source.isCurrent()
-		)
-			return;
-		const catalog = source.registration.catalog;
-		const matches = catalog
-			? catalog.mac === mac && (await this.boundPinIsCurrent(source))
-			: (await this.identities.expected(source.device.id, source.device.identifier)) === mac;
-		if (!matches || !source.isCurrent()) return;
+		if (!Array.isArray(status?.relays) || !source.isCurrent()) return;
+		if (!(await this.statusBelongsTo(source.device, source.registration, source.peer, status))) return;
+		if (!source.isCurrent()) return;
 		for (const binding of source.bindings) {
 			if (
 				target &&

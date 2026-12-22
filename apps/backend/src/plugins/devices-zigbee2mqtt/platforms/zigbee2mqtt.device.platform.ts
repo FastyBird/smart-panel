@@ -170,8 +170,11 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 			isCurrent,
 			dispatch: async (isAdmitted: () => boolean = () => true): Promise<boolean> => {
 				const guard = (): boolean => isCurrent() && isAdmitted();
-				for (const command of prepared) {
-					if (!guard() || !(await adapter.publishCommand(command.friendlyName, command.payload, guard))) return false;
+				const messages = this.messages(updates.length);
+				for (const { friendlyName, payload } of prepared) {
+					if (!guard()) return false;
+					if (!(await messages.send((timeoutMs) => adapter.publishCommand(friendlyName, payload, guard, timeoutMs))))
+						return false;
 				}
 				return true;
 			},
@@ -243,7 +246,7 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 		}
 
 		const results: boolean[] = [];
-		const messages = new SequentialRequests(Z2M_PUBLISH_TIMEOUT_MS, this.getCommandTimeoutMs(updates.length));
+		const messages = this.messages(updates.length);
 
 		// Process each device's updates
 		for (const { device, channels } of byDevice.values()) {
@@ -258,14 +261,14 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 
 			// Process each channel's updates for this device
 			for (const { channel, props } of channels.values()) {
-				if (!messages.canSend()) {
-					results.push(false);
-					continue;
-				}
-
 				try {
-					const success = await messages.send(() =>
-						this.executeCommand(adapter, device, channel, Array.from(props.values()), friendlyName),
+					const success = await this.executeCommand(
+						adapter,
+						device,
+						channel,
+						Array.from(props.values()),
+						friendlyName,
+						messages,
 					);
 					results.push(success);
 				} catch (error) {
@@ -280,6 +283,10 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 		return !invalid && results.length > 0 && results.every((r) => r === true);
 	}
 
+	private messages(commandCount: number): SequentialRequests {
+		return new SequentialRequests(Z2M_PUBLISH_TIMEOUT_MS, this.getCommandTimeoutMs(commandCount));
+	}
+
 	/**
 	 * Execute command via the active adapter
 	 */
@@ -289,6 +296,7 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 		channel: Zigbee2mqttChannelEntity,
 		propertyUpdates: Array<{ property: Zigbee2mqttChannelPropertyEntity; value: string | number | boolean }>,
 		friendlyName: string,
+		messages: SequentialRequests,
 	): Promise<boolean> {
 		const identityGuard = adapter.getSourceIdentityGuard(friendlyName);
 		const mappingTag = sourceFingerprint(
@@ -321,7 +329,9 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 
 		this.logger.log(`Sending command to ${friendlyName}: ${JSON.stringify(payload)}`);
 
-		const success = await adapter.publishCommand(friendlyName, payload, isCurrent);
+		const success = await messages.send((timeoutMs) =>
+			adapter.publishCommand(friendlyName, payload, isCurrent, timeoutMs),
+		);
 
 		if (!success) {
 			this.logger.warn(`Failed to send command to ${friendlyName}`);

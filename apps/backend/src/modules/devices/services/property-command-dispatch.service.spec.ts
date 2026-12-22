@@ -412,19 +412,26 @@ describe('PropertyCommandDispatchService', () => {
 		expect(windows.get(sourceProperty.id)).toBeNull();
 	});
 
-	it.each([undefined, 40_000])(
-		'answers a command whose platform never settles once its budget is used (ttlMs: %s)',
-		async (ttlMs) => {
+	it.each([
+		{ declaredMs: undefined, ttlMs: undefined, limitMs: PLATFORM_ANSWER_LIMIT_MS },
+		{ declaredMs: 40_000, ttlMs: undefined, limitMs: 40_000 },
+		// The deadline of the request neither shortens nor prolongs what the platform declares.
+		{ declaredMs: 40_000, ttlMs: 30_000, limitMs: 40_000 },
+		{ declaredMs: undefined, ttlMs: 120_000, limitMs: PLATFORM_ANSWER_LIMIT_MS },
+	])(
+		'answers a command whose platform never settles once the time of the platform is used (%o)',
+		async ({ declaredMs, ttlMs, limitMs }) => {
 			jest.useFakeTimers();
 			const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
 			try {
 				platform.processBatch.mockReturnValue(new Promise<boolean>(() => undefined));
+				if (declaredMs !== undefined) Object.assign(platform, { getCommandTimeoutMs: () => declaredMs });
 				const settled = jest.fn();
 				const result = service.dispatchBatch([update()], { ttlMs }).then((value) => {
 					settled();
 					return value;
 				});
-				await jest.advanceTimersByTimeAsync((ttlMs ?? PLATFORM_ANSWER_LIMIT_MS) - 1);
+				await jest.advanceTimersByTimeAsync(limitMs - 1);
 				expect(settled).not.toHaveBeenCalled();
 				await jest.advanceTimersByTimeAsync(1);
 

@@ -576,42 +576,13 @@ export class WledClientAdapterService {
 	}
 
 	/**
-	 * Update segment state
-	 */
-	async updateSegment(
-		host: string,
-		segmentId: number,
-		update: Partial<{
-			on: boolean;
-			brightness: number;
-			colors: number[][];
-			effect: number;
-			effectSpeed: number;
-			effectIntensity: number;
-			palette: number;
-			reverse: boolean;
-			mirror: boolean;
-		}>,
-	): Promise<boolean> {
-		return this.updateState(
-			host,
-			{
-				segment: {
-					id: segmentId,
-					...update,
-				},
-			},
-			0,
-		);
-	}
-
-	/**
 	 * Update state with extended options (nightlight, sync, live override)
 	 */
 	async updateStateExtended(
 		host: string,
 		update: WledStateUpdateExtended,
 		canDispatch: () => boolean = () => true,
+		timeoutMs: number = DEFAULT_CONNECTION_TIMEOUT_MS,
 	): Promise<boolean> {
 		const device = this.devices.get(host);
 
@@ -627,7 +598,11 @@ export class WledClientAdapterService {
 			this.logger.debug(`Sending extended state update to ${host}: ${JSON.stringify(apiPayload)}`);
 
 			if (!canDispatch() || !capture.isCurrent()) return false;
-			const response = await this.post<WledApiState & { success?: boolean }>(`http://${host}/json/state`, apiPayload);
+			const response = await this.post<WledApiState & { success?: boolean }>(
+				`http://${host}/json/state`,
+				apiPayload,
+				timeoutMs,
+			);
 
 			// An acceptance-only response is not reported state and cannot confirm physical convergence.
 			if (response.success === true) return true;

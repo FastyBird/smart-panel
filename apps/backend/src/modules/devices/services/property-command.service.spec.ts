@@ -991,6 +991,40 @@ describe('PropertyCommandService', () => {
 			expect(order).toEqual([`start ${deviceA}`, `end ${deviceA}`, `start ${deviceB}`, `end ${deviceB}`]);
 		});
 
+		const lanes = (targets: Record<string, string[]>) => {
+			// Without metadata every property is its own target.
+			jest.spyOn(channelsPropertiesService, 'findOne').mockResolvedValue(null);
+			return service['deviceLanes'](
+				Object.fromEntries(
+					Object.entries(targets).map(([device, properties]) => [
+						device,
+						properties.map((property) => ({ device, channel: 'channel', property, value: true })),
+					]),
+				),
+			);
+		};
+
+		it('keeps the order of the request in lanes that one device joins', async () => {
+			await expect(lanes({ a: ['1'], b: ['2'], c: ['1'], d: ['1', '2'], e: ['3'] })).resolves.toEqual([
+				['a', 'b', 'c', 'd'],
+				['e'],
+			]);
+		});
+
+		it('gives devices that wait for each other time of their own', async () => {
+			const { payload } = setUp();
+			jest.spyOn(propertyCommandDispatchService, 'canonicalPropertyId').mockReturnValue('shared-source');
+			jest.spyOn(platformRegistryService, 'getCommandTtlMs').mockReturnValue(DEFAULT_TTL_DEVICE_COMMAND);
+			jest.spyOn(propertyCommandDispatchService, 'dispatchBatch').mockResolvedValue({ success: true });
+
+			await service.handleInternal(mockWsUser, payload);
+
+			// eslint-disable-next-line @typescript-eslint/unbound-method
+			expect(intentsService.createIntent).toHaveBeenCalledWith(
+				expect.objectContaining({ ttlMs: 2 * DEFAULT_TTL_DEVICE_COMMAND }),
+			);
+		});
+
 		it('reports each device on its own when one of them is refused', async () => {
 			const { payload } = setUp();
 			jest

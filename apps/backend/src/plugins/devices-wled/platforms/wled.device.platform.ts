@@ -155,15 +155,17 @@ export class WledDevicePlatform implements IDevicePlatform {
 
 		// Process each channel's property updates
 		for (const { channel, props } of byChannel.values()) {
-			if (!requests.canSend()) {
-				results.push(false);
-				continue;
-			}
-
 			try {
 				if (canDispatch?.() === false) return false;
-				const success = await requests.send(() =>
-					this.executeCommand(device, channel, Array.from(props.values()), registeredDevice.host, canDispatch),
+				const success = await requests.send((timeoutMs) =>
+					this.executeCommand(
+						device,
+						channel,
+						Array.from(props.values()),
+						registeredDevice.host,
+						timeoutMs,
+						canDispatch,
+					),
 				);
 				results.push(success);
 			} catch (error) {
@@ -201,18 +203,19 @@ export class WledDevicePlatform implements IDevicePlatform {
 		channel: WledChannelEntity,
 		propertyUpdates: Array<{ property: WledChannelPropertyEntity; value: string | number | boolean }>,
 		host: string,
+		timeoutMs: number,
 		canDispatch?: () => boolean,
 	): Promise<boolean> {
 		const channelId = channel.identifier || '';
 
 		// Handle different channel types
 		if (channelId === WLED_CHANNEL_IDENTIFIERS.LIGHT) {
-			return this.executeMainLightCommand(device, propertyUpdates, host, canDispatch);
+			return this.executeMainLightCommand(device, propertyUpdates, host, timeoutMs, canDispatch);
 		} else if (channelId.startsWith(WLED_CHANNEL_IDENTIFIERS.SEGMENT + '_')) {
 			// Extract segment ID from channel identifier (e.g., "segment_0" -> 0)
 			const segmentId = parseInt(channelId.split('_')[1], 10);
 			if (!isNaN(segmentId)) {
-				return this.executeSegmentCommand(device, segmentId, propertyUpdates, host, canDispatch);
+				return this.executeSegmentCommand(device, segmentId, propertyUpdates, host, timeoutMs, canDispatch);
 			}
 		}
 		return false;
@@ -225,6 +228,7 @@ export class WledDevicePlatform implements IDevicePlatform {
 		device: WledDeviceEntity,
 		propertyUpdates: Array<{ property: WledChannelPropertyEntity; value: string | number | boolean }>,
 		host: string,
+		timeoutMs: number,
 		canDispatch?: () => boolean,
 	): Promise<boolean> {
 		try {
@@ -242,15 +246,7 @@ export class WledDevicePlatform implements IDevicePlatform {
 				resource: device.id,
 			});
 
-			const success = canDispatch
-				? await this.wledAdapter.updateStateExtended(host, stateUpdate, canDispatch)
-				: await this.wledAdapter.updateStateExtended(host, stateUpdate);
-
-			if (success) {
-				// Intentionally empty - update successful
-			}
-
-			return success;
+			return await this.wledAdapter.updateStateExtended(host, stateUpdate, canDispatch, timeoutMs);
 		} catch (error) {
 			throw new WledCommandException(
 				device.identifier,
@@ -269,6 +265,7 @@ export class WledDevicePlatform implements IDevicePlatform {
 		segmentId: number,
 		propertyUpdates: Array<{ property: WledChannelPropertyEntity; value: string | number | boolean }>,
 		host: string,
+		timeoutMs: number,
 		canDispatch?: () => boolean,
 	): Promise<boolean> {
 		try {
@@ -324,13 +321,12 @@ export class WledDevicePlatform implements IDevicePlatform {
 			}
 
 			this.logger.log(`Sending segment ${segmentId} update to ${device.identifier}`, { resource: device.id });
-			return canDispatch
-				? await this.wledAdapter.updateStateExtended(
-						host,
-						{ segment: { id: segmentId, ...segmentUpdate } },
-						canDispatch,
-					)
-				: await this.wledAdapter.updateSegment(host, segmentId, segmentUpdate);
+			return await this.wledAdapter.updateStateExtended(
+				host,
+				{ segment: { id: segmentId, ...segmentUpdate } },
+				canDispatch,
+				timeoutMs,
+			);
 		} catch (error) {
 			throw new WledCommandException(
 				device.identifier,

@@ -284,7 +284,13 @@ describe('core opt-in composite commands', () => {
 			]);
 			expect(shellyWrite).toHaveBeenCalledTimes(1);
 			expect(prepareDispatch).toHaveBeenCalledWith(zigbee.device.id, 'zigbee-light', ['zigbee']);
-			if (qualified) expect(publishCommand).toHaveBeenCalledWith('zigbee-light', { state: 'ON' }, expect.any(Function));
+			if (qualified)
+				expect(publishCommand).toHaveBeenCalledWith(
+					'zigbee-light',
+					{ state: 'ON' },
+					expect.any(Function),
+					expect.any(Number),
+				);
 			else expect(publishCommand).not.toHaveBeenCalled();
 		},
 	);

@@ -159,14 +159,6 @@ export class HomeAssistantDevicePlatform extends HttpDevicePlatform implements I
 		for (const setState of setStates) {
 			const propsToUpdate = setState.properties;
 
-			if (!requests.canSend()) {
-				propsToUpdate.forEach((prop) => {
-					result.set(prop.id, false);
-				});
-
-				continue;
-			}
-
 			try {
 				const endpoint = `${this.baseUrl}/api/services/${setState.domain}/${setState.service}`;
 
@@ -179,13 +171,14 @@ export class HomeAssistantDevicePlatform extends HttpDevicePlatform implements I
 					return false;
 				}
 
-				const response = await requests.send(() =>
-					this.sendCommand(endpoint, payload, 'POST', 3, {
-						headers: {
-							Authorization: `Bearer ${this.apiKey}`,
-							'Content-Type': 'application/json',
-						},
-					}),
+				const options = {
+					headers: {
+						Authorization: `Bearer ${this.apiKey}`,
+						'Content-Type': 'application/json',
+					},
+				};
+				const response = await requests.send((timeoutMs) =>
+					this.sendCommand(endpoint, payload, 'POST', 3, options, timeoutMs),
 				);
 
 				propsToUpdate.forEach((prop) => {

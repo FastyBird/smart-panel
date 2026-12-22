@@ -11,7 +11,7 @@ import {
 import { HomeAssistantStateDto } from '../dto/home-assistant-state.dto';
 import { HomeAssistantChannelPropertyEntity } from '../entities/devices-home-assistant.entity';
 
-import { EntityMapper, EntityServiceCall } from './entity.mapper';
+import { EntityMapper, EntityServiceCall, ReadCurrentHaValue } from './entity.mapper';
 
 @Injectable()
 export class ClimateEntityMapperService extends EntityMapper {
@@ -189,50 +189,52 @@ export class ClimateEntityMapperService extends EntityMapper {
 	async mapToHA(
 		properties: HomeAssistantChannelPropertyEntity[],
 		values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
+		readCurrent: ReadCurrentHaValue,
 	): Promise<EntityServiceCall[]> {
 		const setpoint = (category: ChannelCategory, attribute: ClimateEntityAttribute) =>
 			this.getValidProperty(properties, PropertyCategory.TEMPERATURE, attribute, [category]);
 		const temperatures: EntityServiceCall[] = [];
-		const setTemperature = (
-			targets: [attribute: ClimateEntityAttribute, property: HomeAssistantChannelPropertyEntity | undefined][],
-		): void => {
-			const attributes: EntityServiceCall['attributes'] = new Map();
-			const sent: HomeAssistantChannelPropertyEntity[] = [];
+		const shared: HomeAssistantChannelPropertyEntity[] = [];
 
-			for (const [attribute, property] of targets) {
-				if (!property || !values.has(property.id)) continue;
-				const value = values.get(property.id);
-				// One shared setpoint cannot follow two different requests: the second one is not sent.
-				if (attributes.has(attribute) && attributes.get(attribute) !== value) continue;
-				attributes.set(attribute, value);
-				sent.push(property);
-			}
+		for (const category of [ChannelCategory.HEATER, ChannelCategory.COOLER]) {
+			const property = await setpoint(category, ClimateEntityAttribute.TEMPERATURE);
 
-			if (sent.length > 0) {
-				temperatures.push({
-					state: values.get(sent[0].id).toString(),
-					service: 'set_temperature',
-					attributes,
-					properties: sent,
-				});
-			}
-		};
+			if (!property || !values.has(property.id)) continue;
 
-		setTemperature([
-			[ClimateEntityAttribute.TEMPERATURE, await setpoint(ChannelCategory.HEATER, ClimateEntityAttribute.TEMPERATURE)],
-			[ClimateEntityAttribute.TEMPERATURE, await setpoint(ChannelCategory.COOLER, ClimateEntityAttribute.TEMPERATURE)],
-		]);
-		// Home Assistant accepts the limits of a range only together.
-		setTemperature([
-			[
-				ClimateEntityAttribute.TARGET_TEMP_LOW,
-				await setpoint(ChannelCategory.HEATER, ClimateEntityAttribute.TARGET_TEMP_LOW),
-			],
-			[
-				ClimateEntityAttribute.TARGET_TEMP_HIGH,
-				await setpoint(ChannelCategory.COOLER, ClimateEntityAttribute.TARGET_TEMP_HIGH),
-			],
-		]);
+			// One shared setpoint cannot follow two different requests: the second one is not sent.
+			if (shared.length === 0 || values.get(shared[0].id) === values.get(property.id)) shared.push(property);
+		}
+
+		if (shared.length > 0) {
+			const value = values.get(shared[0].id);
+
+			temperatures.push({
+				state: value.toString(),
+				service: 'set_temperature',
+				attributes: new Map([[ClimateEntityAttribute.TEMPERATURE, value]]),
+				properties: shared,
+			});
+		}
+
+		const low = await setpoint(ChannelCategory.HEATER, ClimateEntityAttribute.TARGET_TEMP_LOW);
+		const high = await setpoint(ChannelCategory.COOLER, ClimateEntityAttribute.TARGET_TEMP_HIGH);
+		const limits = [low, high].map((property) =>
+			property ? (values.get(property.id) ?? readCurrent(property)) : null,
+		);
+		const commandedLimits = [low, high].filter((property) => !!property && values.has(property.id));
+
+		// Home Assistant accepts the limits of a range only together. Without the other one the command is not sent.
+		if (commandedLimits.length > 0 && limits.every((limit) => typeof limit === 'number')) {
+			temperatures.push({
+				state: values.get(commandedLimits[0].id).toString(),
+				service: 'set_temperature',
+				attributes: new Map([
+					[ClimateEntityAttribute.TARGET_TEMP_LOW, limits[0]],
+					[ClimateEntityAttribute.TARGET_TEMP_HIGH, limits[1]],
+				]),
+				properties: commandedLimits,
+			});
+		}
 
 		const heaterOnProp = await this.getValidProperty(properties, PropertyCategory.ON, ENTITY_MAIN_STATE_ATTRIBUTE, [
 			ChannelCategory.HEATER,

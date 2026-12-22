@@ -34,7 +34,7 @@ describe('Z2mWizardService', () => {
 					useValue: {
 						isBridgeOnline: jest.fn().mockReturnValue(true),
 						getRegisteredDevices: jest.fn().mockReturnValue([]),
-						setPermitJoin: jest.fn().mockResolvedValue(true),
+						setPermitJoin: jest.fn().mockResolvedValue('sent'),
 						subscribeToDeviceJoined: jest.fn().mockReturnValue(() => {}),
 					},
 				},
@@ -203,8 +203,33 @@ describe('Z2mWizardService', () => {
 
 		it('throws when bridge fails to activate permit_join', async () => {
 			const started = await service.start();
-			zigbee2mqttService.setPermitJoin.mockResolvedValueOnce(false);
+			zigbee2mqttService.setPermitJoin.mockResolvedValueOnce('failed');
 			await expect(service.enablePermitJoin(started.id)).rejects.toThrow();
+			expect(service.get(started.id)?.permitJoin.active).toBe(false);
+		});
+
+		it('treats pairing as open when the bridge did not confirm it, and closes it at the end', async () => {
+			const started = await service.start();
+			zigbee2mqttService.setPermitJoin.mockResolvedValueOnce('unconfirmed');
+
+			await expect(service.enablePermitJoin(started.id)).resolves.toMatchObject({ permitJoin: { active: true } });
+
+			// The first close is lost as well, so it is tried once more.
+			zigbee2mqttService.setPermitJoin.mockClear();
+			zigbee2mqttService.setPermitJoin.mockResolvedValueOnce('unconfirmed');
+			await service.end(started.id);
+			expect(zigbee2mqttService.setPermitJoin.mock.calls).toEqual([[0], [0]]);
+		});
+
+		it('keeps pairing open in the session until the bridge confirms the close', async () => {
+			const started = await service.start();
+			await service.enablePermitJoin(started.id);
+
+			zigbee2mqttService.setPermitJoin.mockResolvedValueOnce('unconfirmed');
+			await expect(service.disablePermitJoin(started.id)).rejects.toThrow('did not confirm');
+			expect(service.get(started.id)?.permitJoin.active).toBe(true);
+
+			await expect(service.disablePermitJoin(started.id)).resolves.toMatchObject({ permitJoin: { active: false } });
 		});
 	});
 

@@ -114,7 +114,7 @@ describe('Zigbee2mqttService', () => {
 		getCachedStateReplays: jest.fn().mockReturnValue([]),
 		publishCommand: jest.fn().mockResolvedValue(true),
 		requestState: jest.fn().mockResolvedValue(true),
-		setPermitJoin: jest.fn().mockResolvedValue(true),
+		setPermitJoin: jest.fn().mockResolvedValue('sent'),
 		getDevice: jest.fn(),
 		getDeviceByIeeeAddress: jest.fn(),
 		setCallbacks: jest.fn().mockImplementation((callbacks: Z2mAdapterCallbacks) => {
@@ -630,16 +630,16 @@ describe('Zigbee2mqttService', () => {
 	});
 
 	describe('setPermitJoin', () => {
-		it('should return false when bridge is offline', async () => {
+		it('should fail when bridge is offline', async () => {
 			mqttAdapter.isBridgeOnline.mockReturnValue(false);
 
 			const result = await service.setPermitJoin(120);
 
-			expect(result).toBe(false);
+			expect(result).toBe('failed');
 			expect(mqttAdapter.setPermitJoin).not.toHaveBeenCalled();
 		});
 
-		it('should return false when no active adapter', async () => {
+		it('should fail when no active adapter', async () => {
 			// Bypass the bridge-online guard, then null out the adapter to hit
 			// the defensive `!this.activeAdapter` branch.
 			jest.spyOn(service, 'isBridgeOnline').mockReturnValue(true);
@@ -647,26 +647,26 @@ describe('Zigbee2mqttService', () => {
 
 			const result = await service.setPermitJoin(120);
 
-			expect(result).toBe(false);
+			expect(result).toBe('failed');
 		});
 
 		it('should proxy through to the active adapter when bridge is online', async () => {
 			mqttAdapter.isBridgeOnline.mockReturnValue(true);
-			mqttAdapter.setPermitJoin.mockResolvedValue(true);
+			mqttAdapter.setPermitJoin.mockResolvedValue('sent');
 
 			const result = await service.setPermitJoin(120);
 
-			expect(result).toBe(true);
+			expect(result).toBe('sent');
 			expect(mqttAdapter.setPermitJoin).toHaveBeenCalledWith(120);
 		});
 
 		it('should return the value the adapter returns', async () => {
 			mqttAdapter.isBridgeOnline.mockReturnValue(true);
-			mqttAdapter.setPermitJoin.mockResolvedValue(false);
+			mqttAdapter.setPermitJoin.mockResolvedValue('unconfirmed');
 
 			const result = await service.setPermitJoin(0);
 
-			expect(result).toBe(false);
+			expect(result).toBe('unconfirmed');
 			expect(mqttAdapter.setPermitJoin).toHaveBeenCalledWith(0);
 		});
 	});

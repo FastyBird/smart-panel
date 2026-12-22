@@ -2,15 +2,19 @@ import { MAX_SEQUENTIAL_COMMAND_MS, SequentialRequests, sequentialCommandTimeout
 
 describe('sequential requests of one command', () => {
 	let time = 0;
+	const limits: number[] = [];
 	const take =
 		<T>(duration: number, answer: () => Promise<T>) =>
-		() => {
+		(timeoutMs: number) => {
+			limits.push(timeoutMs);
 			time += duration;
 			return answer();
 		};
+	const succeed = () => Promise.resolve(true);
 
 	beforeEach(() => {
 		time = 1_000_000;
+		limits.length = 0;
 		jest.spyOn(Date, 'now').mockImplementation(() => time);
 	});
 	afterEach(() => jest.restoreAllMocks());
@@ -22,13 +26,14 @@ describe('sequential requests of one command', () => {
 		expect(sequentialCommandTimeoutMs(120_000, 1)).toBe(MAX_SEQUENTIAL_COMMAND_MS);
 	});
 
-	it('goes on after slow and refused requests', async () => {
+	it('goes on after slow and refused requests and gives the last one only the time that is left', async () => {
 		const requests = new SequentialRequests(10_000, 20_000);
 
 		await expect(requests.send(take(9_000, () => Promise.resolve(false)))).resolves.toBe(false);
-		expect(requests.canSend()).toBe(true);
 		await expect(requests.send(take(9_000, () => Promise.reject(new Error('refused'))))).rejects.toThrow('refused');
-		expect(requests.canSend()).toBe(true);
+		await expect(requests.send(take(1_500, succeed))).resolves.toBe(true);
+
+		expect(limits).toEqual([10_000, 10_000, 2_000]);
 	});
 
 	it.each([
@@ -37,16 +42,40 @@ describe('sequential requests of one command', () => {
 	])('stops after a request that ran into its limit and %s', async (_label, answer) => {
 		const requests = new SequentialRequests(5_000, 20_000);
 
-		await requests.send(take(5_000, answer)).catch(() => undefined);
+		await requests.send(take(4_999, answer)).catch(() => undefined);
 
-		expect(requests.canSend()).toBe(false);
+		await expect(requests.send(take(1, succeed))).resolves.toBe(false);
+		expect(limits).toHaveLength(1);
+	});
+
+	it('does not take a success for a missing answer, however long it needed', async () => {
+		const requests = new SequentialRequests(5_000, 20_000);
+
+		await requests.send(take(6_000, succeed));
+
+		await expect(requests.send(take(1, succeed))).resolves.toBe(true);
 	});
 
 	it('stops when the time of the whole command is used up', async () => {
 		const requests = new SequentialRequests(10_000, 20_000);
 
-		for (let sent = 0; sent < 3; sent++) await requests.send(take(7_000, () => Promise.resolve(true)));
+		await requests.send(take(9_900, succeed));
+		await requests.send(take(9_900, succeed));
 
-		expect(requests.canSend()).toBe(false);
+		await expect(requests.send(take(1, succeed))).resolves.toBe(false);
+		expect(limits).toHaveLength(2);
+	});
+
+	it('sends a request that cannot be shortened only when it fits as a whole', async () => {
+		const requests = new SequentialRequests(10_000, 20_000, true);
+
+		await requests.send(take(9_000, succeed));
+		await requests.send(take(2_000, succeed));
+
+		await expect(requests.send(take(1, succeed))).resolves.toBe(false);
+		expect(limits).toEqual([10_000, 10_000]);
+
+		// The only request of a command is never held back.
+		await expect(new SequentialRequests(60_000, 20_000, true).send(take(1, succeed))).resolves.toBe(true);
 	});
 });

@@ -431,12 +431,13 @@ export abstract class Z2mBaseClientAdapter {
 		friendlyName: string,
 		payload: Z2mSetPayload,
 		isCurrent: () => boolean = () => true,
+		timeoutMs = Z2M_PUBLISH_TIMEOUT_MS,
 	): Promise<boolean> {
 		// Opened before sending: the acknowledgement may arrive before the publish callback.
 		const window = this.openCommandEchoWindow(friendlyName, payload);
 		let outcome: Z2mSendOutcome = 'unconfirmed';
 		try {
-			outcome = await this.sendCommand(friendlyName, payload, isCurrent);
+			outcome = await this.sendCommand(friendlyName, payload, isCurrent, timeoutMs);
 		} finally {
 			// An unconfirmed message may still have been delivered, and then its acknowledgement follows.
 			if (outcome === 'failed') window.close();
@@ -448,12 +449,16 @@ export abstract class Z2mBaseClientAdapter {
 	 * Hand one message over to the transport. Resolves `unconfirmed` when the transport does not confirm it in
 	 * time: a broker that never acknowledges must not leave the caller waiting forever.
 	 */
-	protected confirmSend(topic: string, send: (done: (error?: Error | null) => void) => void): Promise<Z2mSendOutcome> {
+	protected confirmSend(
+		topic: string,
+		send: (done: (error?: Error | null) => void) => void,
+		timeoutMs = Z2M_PUBLISH_TIMEOUT_MS,
+	): Promise<Z2mSendOutcome> {
 		return new Promise((resolve) => {
 			const timer = setTimeout(() => {
-				this.logger.error(`Sending to ${topic} was not confirmed within ${Z2M_PUBLISH_TIMEOUT_MS}ms`);
+				this.logger.error(`Sending to ${topic} was not confirmed within ${timeoutMs}ms`);
 				resolve('unconfirmed');
-			}, Z2M_PUBLISH_TIMEOUT_MS);
+			}, timeoutMs);
 
 			const done = (error?: Error | null): void => {
 				clearTimeout(timer);
@@ -500,6 +505,7 @@ export abstract class Z2mBaseClientAdapter {
 		friendlyName: string,
 		payload: Z2mSetPayload,
 		isCurrent: () => boolean,
+		timeoutMs: number,
 	): Promise<Z2mSendOutcome>;
 
 	/**
@@ -509,10 +515,10 @@ export abstract class Z2mBaseClientAdapter {
 
 	/**
 	 * Toggle the bridge's permit_join state for a bounded number of seconds.
-	 * Returns true on successful publish/send, false otherwise.
+	 * After `unconfirmed` the bridge may or may not have changed its state.
 	 * Pass 0 to disable pairing immediately.
 	 */
-	abstract setPermitJoin(seconds: number): Promise<boolean>;
+	abstract setPermitJoin(seconds: number): Promise<Z2mSendOutcome>;
 
 	// =========================================================================
 	// Shared message handling logic

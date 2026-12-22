@@ -159,6 +159,7 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 		friendlyName: string,
 		payload: Z2mSetPayload,
 		isCurrent: () => boolean,
+		timeoutMs: number,
 	): Promise<Z2mSendOutcome> {
 		if (!isCurrent()) return 'failed';
 		if (!this.client || !this.connected) {
@@ -173,18 +174,17 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 
 		if (!isCurrent()) return 'failed';
 
-		return this.publishConfirmed(topic, message);
+		return this.publishConfirmed(topic, message, timeoutMs);
 	}
 
 	/**
 	 * Toggle the bridge's permit_join state for a bounded number of seconds.
-	 * Returns true on successful publish, false otherwise.
 	 * Pass 0 to disable pairing immediately.
 	 */
-	async setPermitJoin(seconds: number): Promise<boolean> {
+	async setPermitJoin(seconds: number): Promise<Z2mSendOutcome> {
 		if (!this.client?.connected) {
 			this.logger.warn('Cannot toggle permit_join: not connected to MQTT broker');
-			return false;
+			return 'failed';
 		}
 
 		const topic = `${this.baseTopic}/bridge/request/permit_join`;
@@ -193,7 +193,7 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Publishing permit_join to ${topic}: ${message}`);
 
-		return (await this.publishConfirmed(topic, message)) === 'sent';
+		return this.publishConfirmed(topic, message);
 	}
 
 	/**
@@ -211,14 +211,18 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 		return (await this.publishConfirmed(topic, message)) === 'sent';
 	}
 
-	private publishConfirmed(topic: string, message: string): Promise<Z2mSendOutcome> {
+	private publishConfirmed(topic: string, message: string, timeoutMs?: number): Promise<Z2mSendOutcome> {
 		const client = this.client;
 
 		if (!client) return Promise.resolve('failed');
 
-		return this.confirmSend(topic, (done) => {
-			client.publish(topic, message, { qos: 1 }, (error) => done(error));
-		});
+		return this.confirmSend(
+			topic,
+			(done) => {
+				client.publish(topic, message, { qos: 1 }, (error) => done(error));
+			},
+			timeoutMs,
+		);
 	}
 
 	/**

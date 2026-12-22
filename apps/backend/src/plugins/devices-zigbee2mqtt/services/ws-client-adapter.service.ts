@@ -208,6 +208,7 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 		friendlyName: string,
 		payload: Z2mSetPayload,
 		isCurrent: () => boolean,
+		timeoutMs: number,
 	): Promise<Z2mSendOutcome> {
 		if (!isCurrent()) return 'failed';
 		if (!this.ws || !this.connected) {
@@ -222,20 +223,19 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 
 		if (!isCurrent()) return 'failed';
 
-		return this.sendMessage(message);
+		return this.sendMessage(message, timeoutMs);
 	}
 
 	/**
 	 * Toggle the bridge's permit_join state for a bounded number of seconds.
-	 * Returns true on successful send, false otherwise.
 	 * Pass 0 to disable pairing immediately.
 	 *
 	 * Note: Topics are sent without the baseTopic prefix (see publishCommand).
 	 */
-	async setPermitJoin(seconds: number): Promise<boolean> {
+	async setPermitJoin(seconds: number): Promise<Z2mSendOutcome> {
 		if (!this.ws || !this.connected) {
 			this.logger.warn('Cannot toggle permit_join: not connected to Zigbee2MQTT WebSocket');
-			return false;
+			return 'failed';
 		}
 
 		const topic = 'bridge/request/permit_join';
@@ -245,7 +245,7 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Sending WS permit_join to ${topic}: ${JSON.stringify(payload)}`);
 
-		return (await this.sendMessage(message)) === 'sent';
+		return this.sendMessage(message);
 	}
 
 	/**
@@ -265,12 +265,12 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 		return (await this.sendMessage(message)) === 'sent';
 	}
 
-	private sendMessage(message: Z2mWsMessage): Promise<Z2mSendOutcome> {
+	private sendMessage(message: Z2mWsMessage, timeoutMs?: number): Promise<Z2mSendOutcome> {
 		const ws = this.ws;
 
 		if (!ws) return Promise.resolve('failed');
 
-		return this.confirmSend(message.topic, (done) => ws.send(JSON.stringify(message), done));
+		return this.confirmSend(message.topic, (done) => ws.send(JSON.stringify(message), done), timeoutMs);
 	}
 
 	/**
