@@ -2115,6 +2115,21 @@ describe('Scenes store', () => {
 		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T09:00:00Z'));
 	});
 
+	it('waits for the answer to a trigger as long as a slow scene may run', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockSendCommand.mockResolvedValueOnce(true);
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: sceneRes(SCENE_ID, []) } });
+
+		await scenesStore.trigger({ id: SCENE_ID });
+
+		// One action of a slow integration alone takes up to 24 s
+		expect(mockSendCommand.mock.calls[0]?.[3]).toBeGreaterThanOrEqual(60_000);
+	});
+
 	it('records the trigger time the server holds after a trigger, never this browser clock running ahead', async () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));

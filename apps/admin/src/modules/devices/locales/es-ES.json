@@ -170,7 +170,13 @@
 			"removeCanceled": "La eliminación de la propiedad del canal: {property} ha sido cancelada.",
 			"notRemoved": "Algo salió mal y la propiedad del canal: {property} no fue eliminada.",
 			"noMoreAllowed": "Todas las propiedades obligatorias y opcionales están asignadas al canal. No se pueden añadir más.",
-			"deletedWhileEditing": "Esta propiedad del canal fue eliminada y ya no está disponible."
+			"deletedWhileEditing": "Esta propiedad del canal fue eliminada y ya no está disponible.",
+			"commandFailed": "El comando para {property} ha fallado.",
+			"commandFailedReason": "El comando para {property} ha fallado: {reason}",
+			"commandDeviceOffline": "{property} no se ha cambiado: el dispositivo está desconectado.",
+			"commandDisconnected": "{property} no se ha cambiado: no hay conexión con el servidor. Inténtalo de nuevo cuando se restablezca.",
+			"commandSuperseded": "{property} no se ha cambiado: un comando más reciente ha sustituido a este.",
+			"commandNotConfirmed": "El dispositivo no ha confirmado el cambio de {property}. Es posible que se haya aplicado igualmente."
 		},
 		"misc": {
 			"requestError": "Algo salió mal, por favor inténtelo de nuevo más tarde."

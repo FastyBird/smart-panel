@@ -8,6 +8,33 @@ import { injectSockets } from '../services/sockets';
 
 import type { IUseSockets } from './types';
 
+/** The command was not sent, because the websocket is down. */
+export class SocketDisconnectedError extends Error {
+	constructor() {
+		super('The command was not sent: there is no connection to the server.');
+
+		this.name = 'SocketDisconnectedError';
+	}
+}
+
+interface ICommandHandlerResult {
+	handler: string;
+	success: boolean;
+	reason?: string;
+	/** What the handler reports: a scene has its own `error`, a property command a result per device. */
+	data?: { error?: string; results?: { reason?: string }[] };
+}
+
+interface ICommandResponse {
+	status: 'ok' | 'error';
+	message: string;
+	/** Left out when the command did not reach any handler. */
+	results?: ICommandHandlerResult[];
+}
+
+const failureReason = ({ reason, data }: ICommandHandlerResult): string =>
+	reason ?? data?.results?.find((result) => result.reason)?.reason ?? data?.error ?? 'err';
+
 export const useSockets = (): IUseSockets => {
 	const sockets = injectSockets();
 
@@ -60,23 +87,27 @@ export const useSockets = (): IUseSockets => {
 		handler: string,
 		timeout = 1000
 	): Promise<true | string> => {
+		// socket.io would keep the command and send it whenever the connection is back, long after the user gave up on it
+		if (!sockets.connected) {
+			throw new SocketDisconnectedError();
+		}
+
 		// Generate a unique request ID for tracking this command through the intent system
 		const requestId = uuid();
 
-		const response: { status: 'ok' | 'err'; message: string; results: { handler: string; success: boolean; reason?: string }[] } | undefined =
-			await sockets.timeout(timeout).emitWithAck('command', {
-				event,
-				payload: payload !== null ? { ...payload, request_id: requestId } : { request_id: requestId },
-			});
+		const response: ICommandResponse | undefined = await sockets.timeout(timeout).emitWithAck('command', {
+			event,
+			payload: payload !== null ? { ...payload, request_id: requestId } : { request_id: requestId },
+		});
 
-		if (!response || response.status === 'err') {
+		if (!response || response.status !== 'ok') {
 			return response?.message ?? 'err';
 		}
 
-		const result = response?.results.find((result) => result.handler === handler);
+		const result = response.results?.find((result) => result.handler === handler);
 
 		if (result && !result.success) {
-			return result.reason ?? 'err';
+			return failureReason(result);
 		}
 
 		return true;

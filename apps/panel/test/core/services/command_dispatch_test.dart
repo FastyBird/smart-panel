@@ -1,0 +1,103 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Like the real socket: the call returns only with the acknowledgement.
+class _SilentSocket extends SocketService {
+  int sent = 0;
+  Function(SocketCommandResponseModel?)? ack;
+
+  @override
+  bool get isConnected => true;
+
+  @override
+  Future<void> sendCommand(
+    String event,
+    dynamic data,
+    String handler, {
+    Function(SocketCommandResponseModel?)? onAck,
+  }) {
+    sent++;
+    ack = onAck;
+
+    return Completer<void>().future;
+  }
+}
+
+void main() {
+  late _SilentSocket socket;
+  late CommandDispatchService service;
+  late int apiCalls;
+  CommandDispatchResult? result;
+
+  setUp(() {
+    socket = _SilentSocket();
+    service = CommandDispatchService(socketService: socket);
+    apiCalls = 0;
+    result = null;
+  });
+
+  void dispatch() {
+    service
+        .dispatch<Map<String, dynamic>>(
+      event: 'event',
+      handler: 'handler',
+      payload: const {},
+      apiFallback: () async {
+        apiCalls++;
+
+        return {};
+      },
+    )
+        .then((value) {
+      result = value;
+    });
+  }
+
+  test('ends without an acknowledgement and does not send the command again',
+      () {
+    fakeAsync((async) {
+      dispatch();
+      async.elapse(kWebSocketCommandTimeout - const Duration(seconds: 1));
+      expect(result, isNull);
+
+      async.elapse(const Duration(seconds: 1));
+
+      expect(result?.success, isFalse);
+      expect(result?.answered, isFalse);
+      expect(socket.sent, 1);
+      expect(apiCalls, 0);
+
+      // An answer that comes too late is ignored.
+      socket.ack!(SocketCommandResponseModel(status: true, message: 'ok'));
+      expect(result?.success, isFalse);
+    });
+  });
+
+  test('accepts the answer of a device that needs 25 seconds', () {
+    fakeAsync((async) {
+      dispatch();
+      async.elapse(const Duration(seconds: 25));
+      socket.ack!(SocketCommandResponseModel(status: true, message: 'ok'));
+      async.flushMicrotasks();
+
+      expect(result?.success, isTrue);
+      expect(apiCalls, 0);
+    });
+  });
+
+  test('uses the API when the gateway refused the command', () {
+    fakeAsync((async) {
+      dispatch();
+      socket.ack!(SocketCommandResponseModel(status: false, message: 'no'));
+      async.flushMicrotasks();
+
+      expect(result?.success, isTrue);
+      expect(result?.channel, CommandDispatchChannel.api);
+      expect(apiCalls, 1);
+    });
+  });
+}

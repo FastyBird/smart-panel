@@ -18,7 +18,7 @@ import {
 	useLogger,
 	useSockets,
 } from '../../../common';
-import { CommandHandlerName, CommandType, SCENES_MODULE_PREFIX } from '../scenes.constants';
+import { CommandHandlerName, CommandType, SCENES_MODULE_PREFIX, SCENE_TRIGGER_ANSWER_TIMEOUT } from '../scenes.constants';
 import { ScenesApiException, ScenesException, ScenesValidationException } from '../scenes.exceptions';
 import { SceneExecutionResultStatus } from '../../../openapi.constants';
 
@@ -1164,7 +1164,8 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				{
 					sceneId: payload.id,
 				},
-				CommandHandlerName.TRIGGER_SCENE
+				CommandHandlerName.TRIGGER_SCENE,
+				SCENE_TRIGGER_ANSWER_TIMEOUT
 			);
 
 			if (result !== true) {

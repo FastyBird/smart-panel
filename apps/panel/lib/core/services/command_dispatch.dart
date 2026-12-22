@@ -3,8 +3,9 @@ import 'dart:async';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:flutter/foundation.dart';
 
-/// WebSocket command timeout duration
-const Duration kWebSocketCommandTimeout = Duration(seconds: 10);
+/// How long a command waits for its answer. It is longer than the gateway may
+/// work on one command (30 seconds), so a slow device is not reported as failed.
+const Duration kWebSocketCommandTimeout = Duration(seconds: 35);
 
 /// Result of a command dispatch operation
 class CommandDispatchResult {
@@ -13,11 +14,16 @@ class CommandDispatchResult {
   final Map<String, dynamic>? data;
   final CommandDispatchChannel channel;
 
+  /// False when the command was sent and no usable answer came back. The
+  /// gateway may have run it, so it must not be sent again.
+  final bool answered;
+
   CommandDispatchResult({
     required this.success,
     this.reason,
     this.data,
     required this.channel,
+    this.answered = true,
   });
 }
 
@@ -79,7 +85,7 @@ class CommandDispatchService {
           payload: payload,
         );
 
-        if (result.success) {
+        if (result.success || !result.answered) {
           return result;
         }
 
@@ -113,20 +119,23 @@ class CommandDispatchService {
     required String event,
     required String handler,
     required Map<String, dynamic> payload,
-    Duration timeout = kWebSocketCommandTimeout,
-  }) async {
+  }) {
     final completer = Completer<CommandDispatchResult>();
 
-    await _socketService.sendCommand(
+    // Not awaited: the call returns only with the acknowledgement, which never
+    // comes when the connection drops. The time limit has to run meanwhile.
+    final sending = _socketService.sendCommand(
       event,
       payload,
       handler,
       onAck: (SocketCommandResponseModel? response) {
+        if (completer.isCompleted) return;
         if (response == null) {
           completer.complete(CommandDispatchResult(
             success: false,
             reason: 'No response received',
             channel: CommandDispatchChannel.websocket,
+            answered: false,
           ));
         } else if (response.status == false) {
           completer.complete(CommandDispatchResult(
@@ -146,9 +155,15 @@ class CommandDispatchService {
       },
     );
 
+    unawaited(
+      sending.catchError((Object error, StackTrace stackTrace) {
+        if (!completer.isCompleted) completer.completeError(error, stackTrace);
+      }),
+    );
+
     // Add timeout for WebSocket response
     return completer.future.timeout(
-      timeout,
+      kWebSocketCommandTimeout,
       onTimeout: () {
         if (kDebugMode) {
           debugPrint('[COMMAND DISPATCH] WebSocket command timed out');
@@ -157,6 +172,7 @@ class CommandDispatchService {
           success: false,
           reason: 'WebSocket command timed out',
           channel: CommandDispatchChannel.websocket,
+          answered: false,
         );
       },
     );
@@ -176,8 +192,7 @@ class CommandDispatchService {
           event: event,
           handler: handler,
           payload: payload,
-          timeout: const Duration(seconds: 35),
-        ).timeout(const Duration(seconds: 35));
+        );
       } catch (error) {
         return CommandDispatchResult(
           success: false,

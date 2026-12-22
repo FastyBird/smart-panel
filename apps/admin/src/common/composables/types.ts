@@ -95,6 +95,10 @@ export interface IUseSockets {
 	sockets: Socket;
 	connected: Ref<boolean>;
 	active: Ref<boolean>;
+	/**
+	 * Resolves `true`, or why the server did not carry the command out. Rejects with `SocketDisconnectedError` when the
+	 * command was not sent, and with another error when no answer came in time or the connection was lost meanwhile.
+	 */
 	sendCommand: <Payload extends object>(event: string, payload: Payload | null, handler: string, timeout?: number) => Promise<true | string>;
 }
 

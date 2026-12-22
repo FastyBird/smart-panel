@@ -1,8 +1,8 @@
-import { type Ref, computed, onBeforeUnmount, ref, watch } from 'vue';
+import { type Ref, computed, onBeforeUnmount, ref } from 'vue';
 
 import { storeToRefs } from 'pinia';
 
-import { injectStoresManager, useSockets } from '../../../common';
+import { SocketDisconnectedError, injectStoresManager, useSockets } from '../../../common';
 import { DevicesModuleChannelCategory, DevicesModuleChannelPropertyPermissions } from '../../../openapi.constants';
 import { EventType } from '../devices.constants';
 import type { IChannelProperty } from '../store/channels.properties.store.types';
@@ -10,16 +10,29 @@ import type { IChannel } from '../store/channels.store.types';
 import type { IDevice } from '../store/devices.store.types';
 import { channelsPropertiesStoreKey, channelsStoreKey, devicesStoreKey } from '../store/keys';
 
-import type { IUseDeviceControl } from './types';
+import type { IPropertyCommandResult, IUseDeviceControl } from './types';
 
 interface IUseDeviceControlProps {
 	id: IDevice['id'];
 }
 
+type PropertyValue = string | number | boolean | null;
+
+interface IPropertyCommand {
+	channelId: IChannel['id'];
+	value: PropertyValue;
+	resolve: (result: IPropertyCommandResult) => void;
+}
+
 const DEBOUNCE_DELAY = 300;
-const PENDING_VALUE_TIMEOUT = 10000; // Clear pending values after 10 seconds as failsafe
-// The server answers once the device confirmed the value; integrations such as UniFi Protect take up to 24 s
-const COMMAND_ANSWER_TIMEOUT = 30_000;
+// How long the pending value may stay after a finished command while its property is read back
+const READ_BACK_TIMEOUT = 10_000;
+// The server answers once the device confirmed the value and may work on one command for up to 30 s
+const COMMAND_ANSWER_TIMEOUT = 35_000;
+
+// Reasons the server gives that have a message of their own
+const DEVICE_OFFLINE_REASON = 'Device is offline';
+const SUPERSEDED_REASON = 'Superseded by a newer command';
 
 export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceControl => {
 	const storesManager = injectStoresManager();
@@ -35,16 +48,16 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 	const { sendCommand } = useSockets();
 
 	// Debounce timers for each property
-	const debounceTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+	const debounceTimers: Record<IChannelProperty['id'], ReturnType<typeof setTimeout>> = {};
 
-	// Resolve callbacks for debounced promises (to resolve when cancelled)
-	const debounceResolvers: Record<string, (value: boolean) => void> = {};
+	// The newest command of each property that is not sent yet
+	const queuedCommands: Record<IChannelProperty['id'], IPropertyCommand> = {};
 
-	// Pending value cleanup timers
-	const pendingValueTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+	// The newest command of each property, sent or not: the pending value is the one it asked for
+	const latestCommands: Record<IChannelProperty['id'], IPropertyCommand> = {};
 
 	// Pending values (for optimistic updates)
-	const pendingValues: Ref<Record<string, string | number | boolean | null>> = ref({});
+	const pendingValues: Ref<Record<IChannelProperty['id'], PropertyValue>> = ref({});
 
 	// Loading state for each property
 	const loadingProperties: Ref<Record<string, boolean>> = ref({});
@@ -100,7 +113,7 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		);
 	};
 
-	const getPropertyValue = (propertyId: IChannelProperty['id']): string | number | boolean | null => {
+	const getPropertyValue = (propertyId: IChannelProperty['id']): PropertyValue => {
 		// Return pending value if exists
 		const pendingValue = pendingValues.value[propertyId];
 		if (pendingValue !== undefined) {
@@ -116,125 +129,140 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		return loadingProperties.value[propertyId] ?? false;
 	};
 
-	const clearPendingValue = (propertyId: IChannelProperty['id'], expectedValue?: string | number | boolean | null): void => {
-		// Only clear if expectedValue matches current pending value (or no expected value specified)
-		if (expectedValue !== undefined) {
-			const currentPending = pendingValues.value[propertyId];
-
-			// Don't clear if user has set a newer value while command was in-flight
-			if (currentPending !== expectedValue && String(currentPending) !== String(expectedValue)) {
-				return;
-			}
+	const clearPendingValue = (propertyId: IChannelProperty['id'], command: IPropertyCommand): void => {
+		// The user has asked for another value meanwhile
+		if (latestCommands[propertyId] !== command) {
+			return;
 		}
 
+		delete latestCommands[propertyId];
 		delete pendingValues.value[propertyId];
+	};
 
-		if (pendingValueTimers[propertyId]) {
-			clearTimeout(pendingValueTimers[propertyId]);
-			delete pendingValueTimers[propertyId];
+	/**
+	 * Shows what the property really holds after its command finished: the device may have rounded the value or refused
+	 * it, and the event that says so may have been missed.
+	 */
+	const readBack = async (propertyId: IChannelProperty['id'], command: IPropertyCommand): Promise<void> => {
+		if (latestCommands[propertyId] !== command) {
+			return;
+		}
+
+		const { channelId } = command;
+		const failsafe = setTimeout(() => clearPendingValue(propertyId, command), READ_BACK_TIMEOUT);
+
+		try {
+			// A read that is still running may have been answered before the command was, and `get` would join it
+			if (channelsPropertiesStore.getting(propertyId)) {
+				await channelsPropertiesStore.get({ id: propertyId, channelId }).catch(() => undefined);
+			}
+
+			await channelsPropertiesStore.get({ id: propertyId, channelId });
+		} catch {
+			// The stored value is the best one known then
+		} finally {
+			clearTimeout(failsafe);
+			clearPendingValue(propertyId, command);
 		}
 	};
 
-	const schedulePendingValueCleanup = (propertyId: IChannelProperty['id'], expectedValue: string | number | boolean | null): void => {
-		// Clear any existing cleanup timer
-		if (pendingValueTimers[propertyId]) {
-			clearTimeout(pendingValueTimers[propertyId]);
-		}
-
-		// Set a failsafe timeout to clear pending value (only if it still matches)
-		pendingValueTimers[propertyId] = setTimeout(() => {
-			const currentPending = pendingValues.value[propertyId];
-
-			// Only clear if the pending value hasn't changed
-			if (currentPending === expectedValue || String(currentPending) === String(expectedValue)) {
-				delete pendingValues.value[propertyId];
-			}
-
-			delete pendingValueTimers[propertyId];
-		}, PENDING_VALUE_TIMEOUT);
-	};
-
-	const setPropertyValue = async (
-		channelId: IChannel['id'],
-		propertyId: IChannelProperty['id'],
-		value: string | number | boolean | null
-	): Promise<boolean> => {
-		const property = channelsPropertiesStore.findById(propertyId);
-
-		if (!property) {
-			return false;
-		}
-
-		// Clear existing debounce timer and resolve its promise
-		if (debounceTimers[propertyId]) {
-			clearTimeout(debounceTimers[propertyId]);
-			delete debounceTimers[propertyId];
-
-			// Resolve the previous promise as cancelled (false) so it doesn't hang
-			if (debounceResolvers[propertyId]) {
-				debounceResolvers[propertyId](false);
-				delete debounceResolvers[propertyId];
-			}
-		}
-
-		// Set optimistic value immediately
-		pendingValues.value[propertyId] = value;
-
-		// Return a promise that resolves after debounce and command execution
-		return new Promise((resolve) => {
-			// Store the resolve callback so it can be called if cancelled
-			debounceResolvers[propertyId] = resolve;
-
-			const timerId = setTimeout(async () => {
-				// Clear the resolver reference since we're now executing
-				delete debounceResolvers[propertyId];
-
-				loadingProperties.value[propertyId] = true;
-
-				try {
-					const result = await sendCommand(
-						EventType.CHANNEL_PROPERTY_SET,
+	const executeCommand = async (propertyId: IChannelProperty['id'], command: IPropertyCommand): Promise<IPropertyCommandResult> => {
+		try {
+			const result = await sendCommand(
+				EventType.CHANNEL_PROPERTY_SET,
+				{
+					context: {
+						origin: 'admin',
+					},
+					properties: [
 						{
-							context: {
-								origin: 'admin',
-							},
-							properties: [
-								{
-									device: id,
-									channel: channelId,
-									property: propertyId,
-									value: value,
-								},
-							],
+							device: id,
+							channel: command.channelId,
+							property: propertyId,
+							value: command.value,
 						},
-						'DevicesModule.Internal.SetPropertyValue',
-						COMMAND_ANSWER_TIMEOUT
-					);
+					],
+				},
+				'DevicesModule.Internal.SetPropertyValue',
+				COMMAND_ANSWER_TIMEOUT
+			);
 
-					if (result !== true) {
-						// Revert optimistic update on failure (only if value hasn't changed)
-						clearPendingValue(propertyId, value);
-						resolve(false);
-					} else {
-						// Success - keep pending value until store updates (WS event)
-						// Schedule cleanup as failsafe in case WS event never arrives
-						schedulePendingValueCleanup(propertyId, value);
-						resolve(true);
-					}
-				} catch {
-					// Revert optimistic update on error (only if value hasn't changed)
-					clearPendingValue(propertyId, value);
-					resolve(false);
-				} finally {
-					loadingProperties.value[propertyId] = false;
-					// Only delete if this is still the current timer (not overwritten by newer call)
-					if (debounceTimers[propertyId] === timerId) {
-						delete debounceTimers[propertyId];
-					}
-				}
-			}, DEBOUNCE_DELAY);
+			switch (result) {
+				case true:
+					return { status: 'confirmed' };
+				case DEVICE_OFFLINE_REASON:
+					return { status: 'offline' };
+				case SUPERSEDED_REASON:
+					return { status: 'superseded' };
+				case 'err':
+					return { status: 'failed' };
+				default:
+					return { status: 'failed', reason: result };
+			}
+		} catch (error) {
+			return { status: error instanceof SocketDisconnectedError ? 'disconnected' : 'unconfirmed' };
+		}
+	};
 
-			debounceTimers[propertyId] = timerId;
+	/**
+	 * Sends the queued command of a property unless another one is in flight; it follows once that one is answered.
+	 * Two commands on their way at the same time could reach the device in either order.
+	 */
+	const sendQueuedCommand = async (propertyId: IChannelProperty['id']): Promise<void> => {
+		clearTimeout(debounceTimers[propertyId]);
+		delete debounceTimers[propertyId];
+
+		const command = queuedCommands[propertyId];
+
+		if (!command || isPropertyLoading(propertyId)) {
+			return;
+		}
+
+		delete queuedCommands[propertyId];
+
+		loadingProperties.value[propertyId] = true;
+
+		const result = await executeCommand(propertyId, command);
+
+		loadingProperties.value[propertyId] = false;
+
+		command.resolve(result);
+
+		// A command whose debounce is still running is sent by its timer
+		if (!(propertyId in debounceTimers)) {
+			void sendQueuedCommand(propertyId);
+		}
+
+		if (result.status === 'disconnected') {
+			// Nothing was sent, so there is nothing to read back
+			clearPendingValue(propertyId, command);
+
+			return;
+		}
+
+		await readBack(propertyId, command);
+	};
+
+	const setPropertyValue = (channelId: IChannel['id'], propertyId: IChannelProperty['id'], value: PropertyValue): Promise<IPropertyCommandResult> => {
+		if (!channelsPropertiesStore.findById(propertyId)) {
+			return Promise.resolve({ status: 'failed' });
+		}
+
+		clearTimeout(debounceTimers[propertyId]);
+
+		// Never sent, the newer value takes its place
+		queuedCommands[propertyId]?.resolve({ status: 'replaced' });
+
+		return new Promise((resolve) => {
+			const command: IPropertyCommand = { channelId, value, resolve };
+
+			queuedCommands[propertyId] = command;
+			latestCommands[propertyId] = command;
+
+			// Set optimistic value immediately
+			pendingValues.value[propertyId] = value;
+
+			debounceTimers[propertyId] = setTimeout(() => void sendQueuedCommand(propertyId), DEBOUNCE_DELAY);
 		});
 	};
 
@@ -318,54 +346,10 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		return true;
 	});
 
-	// Watch for store value changes and clear pending values when they match
-	watch(
-		() => {
-			// Create a map of property values from the store for all pending properties
-			const storeValues: Record<string, string | number | boolean | null> = {};
-
-			for (const propertyId of Object.keys(pendingValues.value)) {
-				const property = channelsPropertiesStore.findById(propertyId);
-
-				if (property) {
-					storeValues[propertyId] = property.value?.value ?? null;
-				}
-			}
-
-			return storeValues;
-		},
-		(storeValues) => {
-			// Clear pending values that now match the store
-			for (const [propertyId, pendingValue] of Object.entries(pendingValues.value)) {
-				const storeValue = storeValues[propertyId];
-
-				// Compare values (handle type coercion for booleans/numbers)
-				if (storeValue === pendingValue || String(storeValue) === String(pendingValue)) {
-					clearPendingValue(propertyId);
-				}
-			}
-		},
-		{ deep: true }
-	);
-
-	// Cleanup all timers and resolve pending promises on unmount
+	// The last change is still sent when the user leaves right after making it
 	onBeforeUnmount(() => {
-		// Clear all debounce timers and resolve their promises
 		for (const propertyId of Object.keys(debounceTimers)) {
-			clearTimeout(debounceTimers[propertyId]);
-			delete debounceTimers[propertyId];
-
-			// Resolve any pending promises so they don't hang
-			if (debounceResolvers[propertyId]) {
-				debounceResolvers[propertyId](false);
-				delete debounceResolvers[propertyId];
-			}
-		}
-
-		// Clear all pending value cleanup timers
-		for (const propertyId of Object.keys(pendingValueTimers)) {
-			clearTimeout(pendingValueTimers[propertyId]);
-			delete pendingValueTimers[propertyId];
+			void sendQueuedCommand(propertyId);
 		}
 	});
 

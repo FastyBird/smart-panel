@@ -170,7 +170,13 @@
 			"removeCanceled": "Entfernung von Kanaleigenschaft: {property} wurde abgebrochen.",
 			"notRemoved": "Etwas ist schiefgelaufen, die Kanaleigenschaft: {property} wurde nicht entfernt.",
 			"noMoreAllowed": "Alle erforderlichen und optionalen Eigenschaften sind dem Kanal zugewiesen. Keine weiteren können hinzugefügt werden.",
-			"deletedWhileEditing": "Diese Kanaleigenschaft wurde gelöscht und ist nicht mehr verfügbar."
+			"deletedWhileEditing": "Diese Kanaleigenschaft wurde gelöscht und ist nicht mehr verfügbar.",
+			"commandFailed": "Der Befehl für {property} ist fehlgeschlagen.",
+			"commandFailedReason": "Der Befehl für {property} ist fehlgeschlagen: {reason}",
+			"commandDeviceOffline": "{property} wurde nicht geändert: Das Gerät ist offline.",
+			"commandDisconnected": "{property} wurde nicht geändert: Es besteht keine Verbindung zum Server. Versuchen Sie es erneut, sobald sie wiederhergestellt ist.",
+			"commandSuperseded": "{property} wurde nicht geändert: Ein neuerer Befehl hat diesen ersetzt.",
+			"commandNotConfirmed": "Das Gerät hat die Änderung von {property} nicht bestätigt. Möglicherweise wurde sie dennoch übernommen."
 		},
 		"misc": {
 			"requestError": "Etwas ist schiefgelaufen, bitte versuchen Sie es später erneut."
