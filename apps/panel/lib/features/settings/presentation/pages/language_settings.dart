@@ -1,16 +1,11 @@
 import 'dart:async';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
-import 'package:fastybird_smart_panel/core/services/screen.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
-import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/setting_saver.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_dropdown_value.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_page.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_selection_dialog.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_two_column_layout.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
@@ -19,7 +14,6 @@ import 'package:fastybird_smart_panel/modules/system/models/system.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 class LanguageSettingsPage extends StatefulWidget {
 	const LanguageSettingsPage({super.key});
@@ -86,11 +80,6 @@ class _LanguageSettingsPageState extends State<LanguageSettingsPage> with Settin
 	@override
 	Widget build(BuildContext context) {
 		final localizations = AppLocalizations.of(context)!;
-		final isDark = Theme.of(context).brightness == Brightness.dark;
-
-		final infoColor = isDark ? AppColorsDark.info : AppColorsLight.info;
-		final infoBg = isDark ? AppColorsDark.infoLight5 : AppColorsLight.infoLight9;
-
 		final List<String> timezones = [
 			// Africa
 			'Africa/Cairo',
@@ -153,183 +142,123 @@ class _LanguageSettingsPageState extends State<LanguageSettingsPage> with Settin
 			Language.slovak.value: 'Slovensky',
 		};
 
-		final cards = <Widget>[
-			SettingsCard(
-				icon: MdiIcons.translate,
-				iconColor: infoColor,
-				iconBgColor: infoBg,
-				label: localizations.settings_language_settings_language_title,
-				description: localizations.settings_language_settings_language_description,
-				trailing: GestureDetector(
-					onTap: () async {
-						final result = await showSettingsSelectionDialog<String>(
-							context: context,
-							title: localizations.settings_language_settings_language_title,
-							currentValue: _language.value,
-							options: languageLabels.entries
-									.map((e) => SelectionOption(value: e.key, label: e.value))
-									.toList(),
-						);
-						if (result != null && context.mounted) {
-							_handleLanguageChange(context, result);
-						}
-					},
-					child: SettingsDropdownValue(
+		return SettingsPage(
+			title: localizations.settings_language_settings_title,
+			entries: [
+				SettingsItem(
+					SettingsValueRow(
+						label: localizations.settings_language_settings_language_title,
 						value: languageLabels[_language.value] ?? _language.value,
+						onTap: () async {
+							final result = await showSettingsSelectionDialog<String>(
+								context: context,
+								title: localizations.settings_language_settings_language_title,
+								currentValue: _language.value,
+								options: languageLabels.entries
+										.map((e) => SelectionOption(value: e.key, label: e.value))
+										.toList(),
+							);
+							if (result != null && context.mounted) {
+								_handleLanguageChange(context, result);
+							}
+						},
 					),
 				),
-			),
-			SettingsCard(
-				icon: MdiIcons.clockOutline,
-				iconColor: infoColor,
-				iconBgColor: infoBg,
-				label: localizations.settings_language_settings_timezone_title,
-				description: localizations.settings_language_settings_timezone_description,
-				trailing: GestureDetector(
-					onTap: () async {
-						final result = await showSettingsSelectionDialog<String>(
-							context: context,
-							title: localizations.settings_language_settings_timezone_title,
-							currentValue: _timezone,
-							options: timezones.map((tz) {
-								final parts = tz.split('/');
-								return SelectionOption(
-									value: tz,
-									label: parts.last.replaceAll('_', ' '),
-									group: parts.first,
-								);
-							}).toList(),
-						);
-						if (result != null && context.mounted) {
-							_handleTimeZoneChange(context, result);
-						}
-					},
-					child: SettingsDropdownValue(
-						value: _formatTimezoneCity(_timezone),
+				SettingsItem(
+					SettingsValueRow(
+						label: localizations.settings_language_settings_timezone_title,
+						value: _timezone ?? '—',
+						onTap: () async {
+							final result = await showSettingsSelectionDialog<String>(
+								context: context,
+								title: localizations.settings_language_settings_timezone_title,
+								currentValue: _timezone,
+								options: timezones.map((tz) {
+									final parts = tz.split('/');
+									return SelectionOption(
+										value: tz,
+										label: parts.last.replaceAll('_', ' '),
+										group: parts.first,
+									);
+								}).toList(),
+							);
+							if (result != null && context.mounted) {
+								_handleTimeZoneChange(context, result);
+							}
+						},
 					),
 				),
-			),
-			SettingsCard(
-				icon: MdiIcons.calendarTodayOutline,
-				iconColor: infoColor,
-				iconBgColor: infoBg,
-				label: localizations.settings_language_settings_time_format_title,
-				description: localizations.settings_language_settings_time_format_description,
-				trailing: GestureDetector(
-					onTap: () async {
-						final result = await showSettingsSelectionDialog<String>(
-							context: context,
-							title: localizations.settings_language_settings_time_format_title,
-							currentValue: _timeFormat.value,
-							options: [
-								SelectionOption(
-									value: TimeFormat.twelveHour.value,
-									label: localizations.time_format_12h,
-								),
-								SelectionOption(
-									value: TimeFormat.twentyFourHour.value,
-									label: localizations.time_format_24h,
-								),
-							],
-						);
-						if (result != null && context.mounted) {
-							_handleTimeFormatChange(context, result);
-						}
-					},
-					child: SettingsDropdownValue(
+				SettingsItem(
+					SettingsValueRow(
+						label: localizations.settings_language_settings_time_format_title,
 						value: _timeFormat == TimeFormat.twelveHour
 								? localizations.time_format_12h
 								: localizations.time_format_24h,
+						onTap: () async {
+							final result = await showSettingsSelectionDialog<String>(
+								context: context,
+								title: localizations.settings_language_settings_time_format_title,
+								currentValue: _timeFormat.value,
+								options: [
+									SelectionOption(
+										value: TimeFormat.twelveHour.value,
+										label: localizations.time_format_12h,
+									),
+									SelectionOption(
+										value: TimeFormat.twentyFourHour.value,
+										label: localizations.time_format_24h,
+									),
+								],
+							);
+							if (result != null && context.mounted) {
+								_handleTimeFormatChange(context, result);
+							}
+						},
 					),
 				),
-			),
-			SettingsCard(
-				icon: MdiIcons.numeric,
-				iconColor: infoColor,
-				iconBgColor: infoBg,
-				label: localizations.settings_language_settings_number_format_title,
-				description: localizations.settings_language_settings_number_format_description,
-				trailing: GestureDetector(
-					onTap: () async {
-						const defaultValue = '__default__';
-						final result = await showSettingsSelectionDialog<String>(
-							context: context,
-							title: localizations.settings_language_settings_number_format_title,
-							currentValue: _numberFormatOverride?.value ?? defaultValue,
-							options: [
-								SelectionOption(
-									value: defaultValue,
-									label: localizations.unit_system_default,
-								),
-								SelectionOption(
-									value: NumberFormatSetting.commaDot.value,
-									label: localizations.number_format_comma_dot,
-								),
-								SelectionOption(
-									value: NumberFormatSetting.dotComma.value,
-									label: localizations.number_format_dot_comma,
-								),
-								SelectionOption(
-									value: NumberFormatSetting.spaceComma.value,
-									label: localizations.number_format_space_comma,
-								),
-								SelectionOption(
-									value: NumberFormatSetting.none.value,
-									label: localizations.number_format_none,
-								),
-							],
-						);
-						if (result != null && context.mounted) {
-							_handleNumberFormatChange(result == defaultValue ? null : result);
-						}
-					},
-					child: SettingsDropdownValue(
+				SettingsItem(
+					SettingsValueRow(
+						label: localizations.settings_language_settings_number_format_title,
 						value: _numberFormatOverride != null
 								? _getNumberFormatLabel(localizations, _numberFormatOverride!)
 								: localizations.unit_system_default,
+						onTap: () async {
+							const defaultValue = '__default__';
+							final result = await showSettingsSelectionDialog<String>(
+								context: context,
+								title: localizations.settings_language_settings_number_format_title,
+								currentValue: _numberFormatOverride?.value ?? defaultValue,
+								options: [
+									SelectionOption(
+										value: defaultValue,
+										label: localizations.unit_system_default,
+									),
+									SelectionOption(
+										value: NumberFormatSetting.commaDot.value,
+										label: localizations.number_format_comma_dot,
+									),
+									SelectionOption(
+										value: NumberFormatSetting.dotComma.value,
+										label: localizations.number_format_dot_comma,
+									),
+									SelectionOption(
+										value: NumberFormatSetting.spaceComma.value,
+										label: localizations.number_format_space_comma,
+									),
+									SelectionOption(
+										value: NumberFormatSetting.none.value,
+										label: localizations.number_format_none,
+									),
+								],
+							);
+							if (result != null && context.mounted) {
+								_handleNumberFormatChange(result == defaultValue ? null : result);
+							}
+						},
 					),
 				),
-			),
-		];
-
-		return ListenableBuilder(
-			listenable: locator<ScreenService>(),
-			builder: (context, _) {
-				final isLandscape = locator<ScreenService>().isLandscape;
-
-				return Scaffold(
-					backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-					body: Column(
-						children: [
-							PageHeader(
-								title: localizations.settings_language_settings_title,
-								leading: HeaderBackButton(onTap: () => Navigator.of(context).pop()),
-							),
-							Expanded(
-								child: isLandscape
-										? VerticalScrollWithGradient(
-												itemCount: 1,
-												padding: EdgeInsets.only(left: AppSpacings.pMd, right: AppSpacings.pMd, bottom: AppSpacings.pMd),
-												itemBuilder: (context, index) => SettingsTwoColumnLayout(cards: cards),
-											)
-										: VerticalScrollWithGradient(
-												itemCount: cards.length,
-												separatorHeight: AppSpacings.pMd,
-												padding: EdgeInsets.only(left: AppSpacings.pMd, right: AppSpacings.pMd, bottom: AppSpacings.pMd),
-												itemBuilder: (context, index) => cards[index],
-											),
-							),
-						],
-					),
-				);
-			},
+			],
 		);
-	}
-
-	String _formatTimezoneCity(String? timezone) {
-		if (timezone == null) return '—';
-		final parts = timezone.split('/');
-		return parts.last.replaceAll('_', ' ');
 	}
 
 	Future<void> _handleLanguageChange(

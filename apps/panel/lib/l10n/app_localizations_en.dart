@@ -63,7 +63,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get button_done => 'Done';
 
   @override
-  String get unit_system_default => 'Default';
+  String get unit_system_default => 'System default';
 
   @override
   String get unit_celsius => 'Celsius (°C)';
@@ -692,228 +692,166 @@ class AppLocalizationsEn extends AppLocalizations {
   String get power_hint_tap_to_turn_off => 'Tap to turn off';
 
   @override
-  String get settings_general_settings_title => 'General Settings';
+  String get settings_general_settings_title => 'Settings';
 
   @override
-  String get settings_general_settings_button_display_settings =>
-      'Display settings';
+  String get settings_general_settings_button_display_settings => 'Display';
 
   @override
-  String get settings_general_settings_button_language_settings =>
-      'Language settings';
+  String get settings_general_settings_button_language_settings => 'Language';
 
   @override
-  String get settings_general_settings_button_audio_settings =>
-      'Audio settings';
+  String get settings_general_settings_button_audio_settings => 'Audio';
 
   @override
-  String get settings_general_settings_button_weather_settings =>
-      'Weather settings';
+  String get settings_general_settings_button_weather_settings => 'Weather';
 
   @override
-  String get settings_general_settings_button_about => 'About application';
+  String get settings_general_settings_button_about => 'About';
 
   @override
   String get settings_general_settings_button_maintenance => 'Maintenance';
 
   @override
   String get settings_general_settings_button_voice_activation =>
-      'Voice Activation';
+      'Voice activation';
 
   @override
-  String get settings_voice_activation_settings_title =>
-      'Voice activation settings';
+  String get settings_voice_activation_settings_title => 'Voice activation';
 
   @override
-  String get settings_voice_activation_section_detection =>
-      'Voice Activation Detection';
-
-  @override
-  String get settings_voice_activation_enable_label =>
-      'Enable Voice Activation';
+  String get settings_voice_activation_enable_label => 'Wake word';
 
   @override
   String settings_voice_activation_enable_description(String wakeWord) {
-    return 'Say \"$wakeWord\" to activate voice commands without touching the panel.';
+    return 'Listens for “$wakeWord”';
   }
 
   @override
-  String get settings_voice_activation_microphone_unavailable =>
-      'Microphone is not available or disabled on this display.';
+  String get settings_voice_activation_sensitivity_label => 'Sensitivity';
 
   @override
-  String get settings_voice_activation_section_sensitivity => 'Sensitivity';
-
-  @override
-  String get settings_voice_activation_sensitivity_label =>
-      'Detection Sensitivity';
-
-  @override
-  String get settings_voice_activation_sensitivity_description =>
-      'Higher sensitivity detects quieter speech but may trigger on background noise.';
-
-  @override
-  String get settings_voice_activation_section_status => 'Status';
-
-  @override
-  String get settings_voice_activation_status_label => 'Engine Status';
+  String get settings_voice_activation_status_label => 'Status';
 
   @override
   String get settings_voice_activation_status_stopped => 'Stopped';
 
   @override
-  String get settings_voice_activation_status_listening =>
-      'Listening for voice activation...';
+  String get settings_voice_activation_status_listening => 'Listening';
 
   @override
-  String get settings_voice_activation_status_recording =>
-      'Recording speech...';
+  String get settings_voice_activation_status_recording => 'Recording';
 
   @override
-  String get settings_voice_activation_status_processing =>
-      'Processing audio...';
+  String get settings_voice_activation_status_processing => 'Processing';
 
   @override
-  String get settings_weather_settings_title => 'Weather Settings';
-
-  @override
-  String get settings_weather_settings_temperature_unit_title =>
-      'Temperature Unit';
-
-  @override
-  String get settings_weather_settings_temperature_unit_description =>
-      'Set the preferred temperature unit for weather display.';
-
-  @override
-  String get settings_weather_settings_temperature_location_title =>
-      'Weather Location';
-
-  @override
-  String get settings_weather_settings_temperature_location_description =>
-      'Choose weather data source location.';
-
-  @override
-  String get settings_weather_settings_temperature_location_single =>
-      'Only one location available.';
+  String get settings_weather_settings_title => 'Weather';
 
   @override
   String get settings_maintenance_title => 'Maintenance';
 
   @override
-  String get settings_maintenance_restart_title => 'Restart';
+  String get settings_maintenance_restart_title => 'Restart panel';
 
   @override
   String get settings_maintenance_restart_description =>
-      'Reboot device to apply changes.';
+      'The gateway on it restarts too';
 
   @override
-  String get settings_maintenance_restart_confirm_title => 'Restart Device';
+  String get settings_maintenance_restart_confirm_title =>
+      'Restart this panel?';
 
   @override
   String get settings_maintenance_restart_confirm_description =>
-      'Are you sure you want to restart the device? This action will temporarily interrupt functionality.';
+      'The gateway on it restarts too, so the house can’t be controlled for about a minute.';
 
   @override
-  String get settings_maintenance_power_off_title => 'Power Off';
+  String get settings_maintenance_power_off_title => 'Power off';
 
   @override
   String get settings_maintenance_power_off_description =>
-      'Power off the device completely.';
+      'The gateway stops too. Needs a power cycle to start again';
 
   @override
-  String get settings_maintenance_power_off_confirm_title => 'Power Off Device';
+  String get settings_maintenance_power_off_confirm_title =>
+      'Power off this panel?';
 
   @override
   String get settings_maintenance_power_off_confirm_description =>
-      'Are you sure you want to power off the device? It will need to be manually turned on again.';
+      'The gateway on it stops too, so the house can’t be controlled until it is back on.';
 
   @override
-  String get settings_maintenance_factory_reset_title => 'Factory Reset';
+  String get settings_maintenance_factory_reset_title => 'Factory reset';
 
   @override
   String get settings_maintenance_factory_reset_description =>
-      'Restore the device to its original factory settings.';
+      'Erases the panel and its gateway';
 
   @override
   String get settings_maintenance_factory_reset_confirm_title =>
-      'Factory Reset Device';
+      'Reset this panel?';
 
   @override
   String get settings_maintenance_factory_reset_confirm_description =>
-      'Are you sure you want to erase all data and restore the device to its factory settings? This action is irreversible.';
+      'It erases all data on this panel and on its gateway. This can’t be undone.';
 
   @override
   String get settings_maintenance_system_heading => 'System';
 
   @override
-  String get settings_maintenance_danger_heading => 'Danger Zone';
+  String get settings_maintenance_danger_heading => 'Danger';
 
   @override
   String get settings_maintenance_restart_display_description =>
-      'Reboot this display to apply changes.';
+      'Only this display restarts';
 
   @override
   String get settings_maintenance_restart_display_confirm_title =>
-      'Restart Display';
+      'Restart this panel?';
 
   @override
   String get settings_maintenance_restart_display_confirm_description =>
-      'Are you sure you want to restart this display? The gateway and other displays will not be affected.';
+      'Only this display restarts. It takes about a minute.';
 
   @override
   String get settings_maintenance_power_off_display_description =>
-      'Power off this display completely.';
+      'Needs a power cycle to start again';
 
   @override
   String get settings_maintenance_power_off_display_confirm_title =>
-      'Power Off Display';
+      'Power off this panel?';
 
   @override
   String get settings_maintenance_power_off_display_confirm_description =>
-      'Are you sure you want to power off this display? It will need to be manually turned on again. The gateway will not be affected.';
+      'It needs a power cycle to start again. The rest of the house keeps working.';
 
   @override
   String get settings_maintenance_factory_reset_display_description =>
-      'Remove this display from the gateway and restore it to factory settings.';
+      'Leaves the gateway and forgets the room';
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_title =>
-      'Factory Reset Display';
+      'Reset this panel?';
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_description =>
-      'Are you sure you want to factory reset this display? It will be removed from the gateway and all local data will be erased. This action is irreversible.';
+      'It leaves the gateway and forgets its room. Devices are not affected.';
 
   @override
-  String get settings_language_settings_title => 'Language Settings';
+  String get settings_language_settings_title => 'Language';
 
   @override
   String get settings_language_settings_language_title => 'Language';
 
   @override
-  String get settings_language_settings_language_description =>
-      'Select your preferred language.';
-
-  @override
   String get settings_language_settings_timezone_title => 'Timezone';
 
   @override
-  String get settings_language_settings_timezone_description =>
-      'Local timezone for time display.';
+  String get settings_language_settings_time_format_title => 'Time format';
 
   @override
-  String get settings_language_settings_time_format_title => 'Time Format';
-
-  @override
-  String get settings_language_settings_time_format_description =>
-      '12-hour or 24-hour clock.';
-
-  @override
-  String get settings_language_settings_number_format_title => 'Number Format';
-
-  @override
-  String get settings_language_settings_number_format_description =>
-      'How numbers are displayed (thousands and decimal separators).';
+  String get settings_language_settings_number_format_title => 'Number format';
 
   @override
   String get number_format_comma_dot => '1,234.56';
@@ -928,21 +866,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get number_format_none => '1234.56';
 
   @override
-  String get settings_display_settings_title => 'Display Settings';
+  String get settings_display_settings_title => 'Display';
 
   @override
-  String get settings_display_settings_theme_mode_title => 'Theme Mode';
-
-  @override
-  String get settings_display_settings_theme_mode_description =>
-      'Switch between light and dark theme.';
+  String get settings_display_settings_theme_mode_title => 'Theme';
 
   @override
   String get settings_display_settings_accent_title => 'Accent color';
-
-  @override
-  String get settings_display_settings_accent_description =>
-      'Color of buttons, switches and the active tab on this panel.';
 
   @override
   String get settings_display_settings_accent_preview => 'Preview';
@@ -981,22 +911,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settings_display_settings_brightness_title => 'Brightness';
 
   @override
-  String get settings_display_settings_brightness_description =>
-      'Adjust screen brightness level.';
+  String get settings_display_settings_screen_lock_title => 'Screen lock delay';
 
   @override
-  String get settings_display_settings_screen_lock_title => 'Screen Lock';
-
-  @override
-  String get settings_display_settings_screen_lock_description =>
-      'Auto-lock after inactivity.';
-
-  @override
-  String get settings_display_settings_screen_saver_title => 'Screen Saver';
+  String get settings_display_settings_screen_saver_title => 'Screen saver';
 
   @override
   String get settings_display_settings_screen_saver_description =>
-      'Show screen saver when idle.';
+      'Flip clock after the lock delay';
 
   @override
   String get settings_display_settings_doorbell_overlay_title =>
@@ -1008,123 +930,73 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings_display_settings_screen_power_off_title =>
-      'Screen Power Off';
+      'Screen power off';
 
   @override
   String get settings_display_settings_screen_power_off_description =>
       'Turn off the display when screen is locked.';
 
   @override
-  String get settings_display_settings_unit_overrides_section =>
-      'Unit Overrides';
+  String get settings_display_settings_unit_overrides_section => 'Units';
 
   @override
-  String get settings_display_settings_temperature_unit_title =>
-      'Temperature Unit';
+  String get settings_display_settings_temperature_unit_title => 'Temperature';
 
   @override
-  String get settings_display_settings_temperature_unit_description =>
-      'Override system temperature unit for this display.';
+  String get settings_display_settings_wind_speed_unit_title => 'Wind';
 
   @override
-  String get settings_display_settings_wind_speed_unit_title =>
-      'Wind Speed Unit';
-
-  @override
-  String get settings_display_settings_wind_speed_unit_description =>
-      'Override system wind speed unit for this display.';
-
-  @override
-  String get settings_display_settings_pressure_unit_title => 'Pressure Unit';
-
-  @override
-  String get settings_display_settings_pressure_unit_description =>
-      'Override system pressure unit for this display.';
+  String get settings_display_settings_pressure_unit_title => 'Pressure';
 
   @override
   String get settings_display_settings_precipitation_unit_title =>
-      'Precipitation Unit';
+      'Precipitation';
 
   @override
-  String get settings_display_settings_precipitation_unit_description =>
-      'Override system precipitation unit for this display.';
+  String get settings_display_settings_distance_unit_title => 'Distance';
 
   @override
-  String get settings_display_settings_distance_unit_title => 'Distance Unit';
-
-  @override
-  String get settings_display_settings_distance_unit_description =>
-      'Override system distance unit for this display.';
-
-  @override
-  String get settings_audio_settings_title => 'Audio Settings';
+  String get settings_audio_settings_title => 'Audio';
 
   @override
   String get settings_audio_settings_speaker_title => 'Speaker';
 
   @override
-  String get settings_audio_settings_speaker_description =>
-      'Enable or disable the speaker.';
-
-  @override
-  String get settings_audio_settings_speaker_volume_title => 'Speaker Volume';
-
-  @override
-  String get settings_audio_settings_speaker_volume_description =>
-      'Adjust speaker output level.';
+  String get settings_audio_settings_speaker_volume_title => 'Volume';
 
   @override
   String get settings_audio_settings_microphone_title => 'Microphone';
 
   @override
-  String get settings_audio_settings_microphone_description =>
-      'Enable or disable the microphone.';
-
-  @override
-  String get settings_audio_settings_microphone_volume_title =>
-      'Microphone Volume';
-
-  @override
-  String get settings_audio_settings_microphone_volume_description =>
-      'Adjust microphone input level.';
+  String get settings_audio_settings_microphone_volume_title => 'Input level';
 
   @override
   String get settings_audio_settings_no_support =>
       'This display does not support audio input or output.';
 
   @override
-  String get settings_about_title => 'About Application';
+  String get settings_about_title => 'About';
 
   @override
-  String get settings_about_about_heading => 'About';
-
-  @override
-  String get settings_about_about_info =>
-      'FastyBird Smart Panel is a home automation app that enables seamless integration with your smart devices, offering enhanced control and monitoring capabilities.';
-
-  @override
-  String get settings_about_developed_by_heading => 'Developed By';
+  String get settings_about_developed_by_heading => 'Developer';
 
   @override
   String get settings_about_license_heading => 'License';
 
   @override
-  String get settings_about_device_information_heading => 'Device Information';
+  String get settings_about_show_license_button => 'View';
 
   @override
-  String get settings_about_show_license_button => 'View License';
+  String get settings_about_ip_address_title => 'IP address';
 
   @override
-  String get settings_about_ip_address_title => 'IP Address';
+  String get settings_about_mac_address_title => 'MAC address';
 
   @override
-  String get settings_about_mac_address_title => 'MAC Address';
+  String get settings_about_cpu_usage_title => 'CPU';
 
   @override
-  String get settings_about_cpu_usage_title => 'CPU Usage';
-
-  @override
-  String get settings_about_memory_usage_title => 'Memory Usage';
+  String get settings_about_memory_usage_title => 'Memory';
 
   @override
   String get weather_forecast_title => 'Weather forecast';
@@ -3460,9 +3332,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings_save_failed => 'Save settings failed.';
-
-  @override
-  String get settings_about_version_loading => 'Loading...';
 
   @override
   String get app_error_failed_to_start => 'Failed to Start Application';
@@ -5968,4 +5837,81 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tile_forecast_open => 'Forecast. Open forecast';
+
+  @override
+  String get settings_close => 'Close settings';
+
+  @override
+  String get settings_display_settings_theme_light => 'Light';
+
+  @override
+  String get settings_display_settings_theme_dark => 'Dark';
+
+  @override
+  String settings_duration_seconds(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count seconds',
+      one: '1 second',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settings_duration_minutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minutes',
+      one: '1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settings_voice_activation_no_microphone =>
+      'This panel has no microphone';
+
+  @override
+  String get settings_voice_activation_microphone_off =>
+      'The microphone is off. Turn it on in Audio';
+
+  @override
+  String get settings_voice_activation_status_unavailable => 'Unavailable';
+
+  @override
+  String get settings_voice_activation_status_paused => 'Paused';
+
+  @override
+  String get settings_weather_settings_no_locations_title =>
+      'No weather locations';
+
+  @override
+  String get settings_weather_settings_no_locations_message =>
+      'Add a location in the admin app to choose it here.';
+
+  @override
+  String get settings_about_version => 'Version';
+
+  @override
+  String settings_about_memory_value(String used, String total) {
+    return '$used of $total MB';
+  }
+
+  @override
+  String get settings_about_error_title => 'Panel details did not load';
+
+  @override
+  String get settings_about_error_message =>
+      'The gateway did not answer. The panel itself keeps working.';
+
+  @override
+  String get settings_maintenance_restart_button => 'Restart';
+
+  @override
+  String get settings_maintenance_factory_reset_button => 'Reset';
+
+  @override
+  String get settings_maintenance_factory_reset_confirm => 'Reset panel';
 }

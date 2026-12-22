@@ -1,0 +1,474 @@
+import 'dart:async';
+
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/device_control.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
+import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/core/widgets/toast.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/pages/about.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/pages/audio_settings.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/pages/general_settings.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/pages/maintenance.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/pages/voice_activation_settings.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/pages/weather_settings.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_page.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_tile.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
+import 'package:fastybird_smart_panel/modules/system/export.dart';
+import 'package:fastybird_smart_panel/modules/system/module.dart';
+import 'package:fastybird_smart_panel/modules/system/views/system_info/view.dart';
+import 'package:fastybird_smart_panel/modules/weather/models/location.dart';
+import 'package:fastybird_smart_panel/modules/weather/service.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+/// A display with the hardware a test gives it.
+class _Display extends ChangeNotifier implements DisplayRepository {
+  _Display({
+    this.audioOutputSupported = true,
+    this.audioInputSupported = true,
+    this.hasMicrophoneEnabled = true,
+    this.weatherLocationId,
+  });
+
+  @override
+  final SettingChoices choices = SettingChoices();
+
+  @override
+  final bool audioOutputSupported;
+
+  @override
+  final bool audioInputSupported;
+
+  @override
+  final bool hasMicrophoneEnabled;
+
+  @override
+  final String? weatherLocationId;
+
+  @override
+  bool get hasSpeakerEnabled => true;
+
+  @override
+  int get speakerVolume => 60;
+
+  @override
+  int get microphoneVolume => 40;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      invocation.isGetter ? null : super.noSuchMethod(invocation);
+}
+
+class _Weather extends ChangeNotifier implements WeatherService {
+  _Weather({this.hasLoadedLocations = true, this.names = const []});
+
+  @override
+  final bool hasLoadedLocations;
+
+  final List<String> names;
+
+  @override
+  List<WeatherLocationModel> get locations => [
+    for (final name in names)
+      WeatherLocationModel(
+        id: name.toLowerCase(),
+        name: name,
+        type: 'weather',
+        createdAt: DateTime(2026),
+      ),
+  ];
+
+  @override
+  WeatherLocationModel? get primaryLocation => locations.firstOrNull;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _System extends ChangeNotifier implements SystemService {
+  @override
+  SystemInfoView? get systemInfo => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Voice extends ChangeNotifier implements VoiceActivationService {
+  @override
+  VoiceActivationConfig get config =>
+      const VoiceActivationConfig(enabled: true, wakeWord: 'Hey panel');
+
+  @override
+  VoiceActivationState get state => VoiceActivationState.listening;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _InfoRepository extends Mock implements SystemInfoRepository {}
+
+class _SystemModule extends Mock implements SystemModuleService {}
+
+class _DeviceControl extends Mock implements DeviceControlService {}
+
+void main() {
+  tearDown(() async {
+    Toast.dismiss();
+    await locator.reset();
+  });
+
+  /// Shows [home] on a [size] screen; one design px is one logical px.
+  Future<void> mount(
+    WidgetTester tester,
+    Widget home, {
+    Size size = const Size(640, 400),
+  }) async {
+    if (locator.isRegistered<ScreenService>()) {
+      await locator.unregister<ScreenService>();
+    }
+    locator.registerSingleton<ScreenService>(
+      ScreenService(
+        screenWidth: size.width * 2,
+        screenHeight: size.height * 2,
+        pixelRatio: 2,
+      ),
+    );
+    if (!locator.isRegistered<VisualDensityService>()) {
+      locator.registerSingleton(VisualDensityService(pixelRatio: 2));
+    }
+    tester.view.physicalSize = size * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        theme: AppTheme.lightTheme,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: home,
+      ),
+    );
+    await tester.pump();
+  }
+
+  group('maintenance', () {
+    late _SystemModule system;
+
+    setUp(() {
+      system = _SystemModule();
+      when(() => system.rebootDevice()).thenAnswer((_) async => true);
+      when(() => system.powerOffDevice()).thenAnswer((_) async => false);
+      when(() => system.factoryResetDevice()).thenAnswer((_) async => true);
+      locator.registerSingleton<SystemModuleService>(system);
+    });
+
+    testWidgets('a factory reset asks first, in the danger colour', (
+      tester,
+    ) async {
+      await mount(tester, MaintenancePage());
+
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reset this panel?'), findsOneWidget);
+      expect(tester.widget<AppDialog>(find.byType(AppDialog)).danger, isTrue);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppDialog), findsNothing);
+      verifyNever(() => system.factoryResetDevice());
+
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset panel'));
+      await tester.pumpAndSettle();
+      verify(() => system.factoryResetDevice()).called(1);
+    });
+
+    testWidgets('a restart asks in the accent', (tester) async {
+      await mount(tester, MaintenancePage());
+
+      await tester.tap(find.widgetWithText(AppDialogButton, 'Restart'));
+      await tester.pumpAndSettle();
+      expect(find.text('Restart this panel?'), findsOneWidget);
+      expect(tester.widget<AppDialog>(find.byType(AppDialog)).danger, isFalse);
+      verifyNever(() => system.rebootDevice());
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppDialog),
+          matching: find.widgetWithText(AppDialogButton, 'Restart'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      verify(() => system.rebootDevice()).called(1);
+    });
+
+    testWidgets('says when the gateway refuses', (tester) async {
+      await mount(tester, MaintenancePage());
+
+      await tester.tap(find.widgetWithText(AppDialogButton, 'Power off'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppDialog),
+          matching: find.widgetWithText(AppDialogButton, 'Power off'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      verify(() => system.powerOffDevice()).called(1);
+      expect(find.text('Action could not be processed'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+    });
+  });
+
+  group('weather', () {
+    void register({required _Weather weather, String? stored}) {
+      locator
+        ..registerSingleton<WeatherService>(weather)
+        ..registerSingleton<DisplayRepository>(
+          _Display(weatherLocationId: stored),
+        );
+    }
+
+    testWidgets('shows the skeleton until the locations have loaded', (
+      tester,
+    ) async {
+      register(weather: _Weather(hasLoadedLocations: false));
+      await mount(tester, const WeatherSettingsPage());
+
+      expect(find.byType(SettingsSkeleton), findsOneWidget);
+      expect(find.byType(StateTemplate), findsNothing);
+    });
+
+    testWidgets('without locations it is not set up', (tester) async {
+      register(weather: _Weather());
+      await mount(tester, const WeatherSettingsPage());
+
+      final template = tester.widget<StateTemplate>(find.byType(StateTemplate));
+      expect(template.state, AppScreenState.notConfigured);
+      expect(find.text('No weather locations'), findsOneWidget);
+    });
+
+    testWidgets('the system default names the primary location', (
+      tester,
+    ) async {
+      register(weather: _Weather(names: ['Prague', 'Brno']));
+      await mount(tester, const WeatherSettingsPage());
+
+      final rows = tester
+          .widgetList<SettingsRadioRow>(find.byType(SettingsRadioRow))
+          .toList();
+      expect(rows.map((row) => row.label), [
+        'System default',
+        'Prague',
+        'Brno',
+      ]);
+      expect(rows.first.subtitle, 'Prague');
+      expect(rows.where((row) => row.selected).single.label, 'System default');
+    });
+
+    testWidgets('a removed location matches no row', (tester) async {
+      register(
+        weather: _Weather(names: ['Prague', 'Brno']),
+        stored: 'cottage',
+      );
+      await mount(tester, const WeatherSettingsPage());
+
+      expect(
+        tester
+            .widgetList<SettingsRadioRow>(find.byType(SettingsRadioRow))
+            .where((row) => row.selected),
+        isEmpty,
+      );
+    });
+  });
+
+  group('about', () {
+    late _InfoRepository repository;
+    late List<Completer<bool>> answers;
+
+    setUp(() {
+      repository = _InfoRepository();
+      answers = [];
+      when(() => repository.refresh()).thenAnswer((_) {
+        final answer = Completer<bool>();
+        answers.add(answer);
+
+        return answer.future;
+      });
+      locator
+        ..registerSingleton<SystemService>(_System())
+        ..registerSingleton<SystemInfoRepository>(repository);
+    });
+
+    testWidgets('loads the details, and offers Retry when they fail', (
+      tester,
+    ) async {
+      await mount(tester, const AboutPage());
+
+      expect(answers, hasLength(1));
+      expect(find.byType(SettingsSkeleton), findsOneWidget);
+
+      answers.single.complete(false);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(SettingsSkeleton), findsNothing);
+      expect(
+        tester.widget<StateTemplate>(find.byType(StateTemplate)).state,
+        AppScreenState.error,
+      );
+      expect(find.text('Panel details did not load'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(answers, hasLength(2));
+      expect(find.byType(SettingsSkeleton), findsOneWidget);
+    });
+  });
+
+  group('voice activation', () {
+    setUp(() {
+      locator.registerSingleton<VoiceActivationService>(_Voice());
+    });
+
+    SettingsSwitchRow wakeWord(WidgetTester tester) =>
+        tester.widget<SettingsSwitchRow>(find.byType(SettingsSwitchRow));
+
+    testWidgets('without a microphone the switch is off and says why', (
+      tester,
+    ) async {
+      locator.registerSingleton<DisplayRepository>(
+        _Display(audioInputSupported: false),
+      );
+      // Compact keeps the reason.
+      await mount(
+        tester,
+        const VoiceActivationSettingsPage(),
+        size: const Size(400, 240),
+      );
+
+      expect(wakeWord(tester).value, isFalse);
+      expect(wakeWord(tester).onChanged, isNull);
+      expect(find.text('This panel has no microphone'), findsOneWidget);
+      expect(find.byType(SettingsSliderRow), findsNothing);
+      expect(find.text('Unavailable'), findsOneWidget);
+    });
+
+    testWidgets('with the microphone off it points to Audio', (tester) async {
+      locator.registerSingleton<DisplayRepository>(
+        _Display(hasMicrophoneEnabled: false),
+      );
+      await mount(tester, const VoiceActivationSettingsPage());
+
+      expect(wakeWord(tester).value, isFalse);
+      expect(wakeWord(tester).onChanged, isNull);
+      expect(
+        find.text('The microphone is off. Turn it on in Audio'),
+        findsOneWidget,
+      );
+      expect(find.byType(SettingsSliderRow), findsNothing);
+      expect(find.text('Paused'), findsOneWidget);
+    });
+
+    testWidgets('with the microphone on it listens', (tester) async {
+      locator.registerSingleton<DisplayRepository>(_Display());
+      await mount(tester, const VoiceActivationSettingsPage());
+
+      expect(wakeWord(tester).value, isTrue);
+      expect(wakeWord(tester).onChanged, isNotNull);
+      expect(find.text('Listens for “Hey panel”'), findsOneWidget);
+      expect(find.byType(SettingsSliderRow), findsOneWidget);
+      expect(find.text('Listening'), findsOneWidget);
+    });
+  });
+
+  group('audio', () {
+    setUp(() {
+      locator.registerSingleton<DeviceControlService>(_DeviceControl());
+    });
+
+    testWidgets('shows only the hardware the panel has', (tester) async {
+      locator.registerSingleton<DisplayRepository>(
+        _Display(audioInputSupported: false),
+      );
+      await mount(tester, const AudioSettingsPage());
+
+      expect(find.text('SPEAKER'), findsOneWidget);
+      expect(find.text('MICROPHONE'), findsNothing);
+      expect(find.byType(SettingsSwitchRow), findsOneWidget);
+      expect(find.byType(SettingsSliderRow), findsOneWidget);
+    });
+
+    testWidgets('without audio it is empty', (tester) async {
+      locator.registerSingleton<DisplayRepository>(
+        _Display(audioInputSupported: false, audioOutputSupported: false),
+      );
+      await mount(tester, const AudioSettingsPage());
+
+      expect(
+        tester.widget<StateTemplate>(find.byType(StateTemplate)).state,
+        AppScreenState.empty,
+      );
+      expect(find.byType(SettingsSwitchRow), findsNothing);
+    });
+  });
+
+  group('landing grid', () {
+    setUp(() {
+      locator.registerSingleton<DisplayRepository>(_Display());
+    });
+
+    double top(WidgetTester tester, String label) =>
+        tester.getTopLeft(find.widgetWithText(SettingsTile, label)).dy;
+
+    testWidgets('three columns in landscape', (tester) async {
+      await mount(tester, GeneralSettingsPage());
+
+      expect(top(tester, 'Language'), top(tester, 'Display'));
+      expect(top(tester, 'Audio'), top(tester, 'Display'));
+      // The landing page closes settings; there is nothing to go back to.
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is HeaderIconButton &&
+              widget.semanticLabel == 'Close settings',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(HeaderBackButton), findsNothing);
+    });
+
+    for (final size in const [Size(240, 240), Size(360, 640)]) {
+      testWidgets('two columns at ${size.width.toInt()} × '
+          '${size.height.toInt()}', (tester) async {
+        await mount(tester, GeneralSettingsPage(), size: size);
+
+        expect(top(tester, 'Language'), top(tester, 'Display'));
+        expect(top(tester, 'Audio'), greaterThan(top(tester, 'Display')));
+      });
+    }
+
+    testWidgets('the tiles fill a short page without scrolling', (
+      tester,
+    ) async {
+      await mount(tester, GeneralSettingsPage(), size: const Size(400, 240));
+
+      final last = tester.getRect(find.byType(SettingsTile).last);
+      expect(last.bottom, lessThanOrEqualTo(240));
+      // Taller than the shortest tile: they share the height.
+      expect(last.height, greaterThan(SettingsGridMetrics.minTileHeight));
+    });
+  });
+}

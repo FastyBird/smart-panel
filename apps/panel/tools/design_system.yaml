@@ -33,8 +33,6 @@ strict:
   - lib/core/widgets/mode_selector.dart
   - lib/core/widgets/intent_mode_selector.dart
   - lib/core/widgets/circular_control_dial.dart
-  - lib/features/settings/presentation/widgets/settings_slider.dart
-  - lib/features/settings/presentation/widgets/settings_toggle.dart
   - lib/modules/deck/presentation/widgets/deck_mode_chip.dart
   - lib/modules/deck/presentation/widgets/deck_mode_popup.dart
   # DR-8: list rows, section labels, sheets, drawers, dialogs, toasts and banners.
@@ -47,10 +45,6 @@ strict:
   - lib/core/widgets/alert_banner.dart
   - lib/modules/deck/presentation/widgets/deck_item_sheet.dart
   - lib/modules/deck/presentation/widgets/deck_item_drawer.dart
-  - lib/features/settings/presentation/widgets/settings_tile.dart
-  - lib/features/settings/presentation/widgets/settings_card.dart
-  - lib/features/settings/presentation/widgets/settings_card_surface.dart
-  - lib/features/settings/presentation/widgets/settings_selection_dialog.dart
   # DR-9: state templates, loading skeletons and the outcome indicator.
   - lib/core/widgets/skeleton.dart
   - lib/core/widgets/outcome_indicator.dart
@@ -176,6 +170,8 @@ strict:
   - lib/plugins/tiles-weather/
   - lib/plugins/data-sources-device-channel/
   - lib/plugins/data-sources-weather/
+  # DR-21: every settings page and its widgets.
+  - lib/features/settings/
 
 # Generated code is never checked.
 exclude:

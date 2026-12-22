@@ -63,7 +63,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get button_done => 'Hotovo';
 
   @override
-  String get unit_system_default => 'Výchozí';
+  String get unit_system_default => 'Výchozí systému';
 
   @override
   String get unit_celsius => 'Celsia (°C)';
@@ -702,23 +702,19 @@ class AppLocalizationsCs extends AppLocalizations {
   String get power_hint_tap_to_turn_off => 'Klepnutím vypnete';
 
   @override
-  String get settings_general_settings_title => 'Obecné nastavení';
+  String get settings_general_settings_title => 'Nastavení';
 
   @override
-  String get settings_general_settings_button_display_settings =>
-      'Nastavení displeje';
+  String get settings_general_settings_button_display_settings => 'Displej';
 
   @override
-  String get settings_general_settings_button_language_settings =>
-      'Nastavení jazyka';
+  String get settings_general_settings_button_language_settings => 'Jazyk';
 
   @override
-  String get settings_general_settings_button_audio_settings =>
-      'Nastavení zvuku';
+  String get settings_general_settings_button_audio_settings => 'Zvuk';
 
   @override
-  String get settings_general_settings_button_weather_settings =>
-      'Nastavení počasí';
+  String get settings_general_settings_button_weather_settings => 'Počasí';
 
   @override
   String get settings_general_settings_button_about => 'O aplikaci';
@@ -731,197 +727,141 @@ class AppLocalizationsCs extends AppLocalizations {
       'Hlasová aktivace';
 
   @override
-  String get settings_voice_activation_settings_title =>
-      'Nastavení hlasové aktivace';
+  String get settings_voice_activation_settings_title => 'Hlasová aktivace';
 
   @override
-  String get settings_voice_activation_section_detection =>
-      'Detekce hlasové aktivace';
-
-  @override
-  String get settings_voice_activation_enable_label =>
-      'Povolit hlasovou aktivaci';
+  String get settings_voice_activation_enable_label => 'Probouzecí slovo';
 
   @override
   String settings_voice_activation_enable_description(String wakeWord) {
-    return 'Řekněte \"$wakeWord\" pro aktivaci hlasových příkazů bez dotyku panelu.';
+    return 'Čeká na „$wakeWord“';
   }
 
   @override
-  String get settings_voice_activation_microphone_unavailable =>
-      'Mikrofon není na tomto displeji dostupný nebo je vypnutý.';
+  String get settings_voice_activation_sensitivity_label => 'Citlivost';
 
   @override
-  String get settings_voice_activation_section_sensitivity => 'Citlivost';
-
-  @override
-  String get settings_voice_activation_sensitivity_label => 'Citlivost detekce';
-
-  @override
-  String get settings_voice_activation_sensitivity_description =>
-      'Vyšší citlivost detekuje tišší řeč, ale může reagovat na okolní hluk.';
-
-  @override
-  String get settings_voice_activation_section_status => 'Stav';
-
-  @override
-  String get settings_voice_activation_status_label => 'Stav enginu';
+  String get settings_voice_activation_status_label => 'Stav';
 
   @override
   String get settings_voice_activation_status_stopped => 'Zastaveno';
 
   @override
-  String get settings_voice_activation_status_listening =>
-      'Naslouchání hlasové aktivaci...';
+  String get settings_voice_activation_status_listening => 'Poslouchá';
 
   @override
-  String get settings_voice_activation_status_recording => 'Nahrávání řeči...';
+  String get settings_voice_activation_status_recording => 'Nahrává';
 
   @override
-  String get settings_voice_activation_status_processing =>
-      'Zpracování zvuku...';
+  String get settings_voice_activation_status_processing => 'Zpracovává';
 
   @override
-  String get settings_weather_settings_title => 'Nastavení počasí';
-
-  @override
-  String get settings_weather_settings_temperature_unit_title =>
-      'Jednotka teploty';
-
-  @override
-  String get settings_weather_settings_temperature_unit_description =>
-      'Nastavte preferovanou jednotku teploty pro zobrazení počasí.';
-
-  @override
-  String get settings_weather_settings_temperature_location_title =>
-      'Poloha počasí';
-
-  @override
-  String get settings_weather_settings_temperature_location_description =>
-      'Vyberte zdroj meteorologických dat.';
-
-  @override
-  String get settings_weather_settings_temperature_location_single =>
-      'K dispozici je pouze jedna poloha.';
+  String get settings_weather_settings_title => 'Počasí';
 
   @override
   String get settings_maintenance_title => 'Údržba';
 
   @override
-  String get settings_maintenance_restart_title => 'Restartovat';
+  String get settings_maintenance_restart_title => 'Restartovat panel';
 
   @override
   String get settings_maintenance_restart_description =>
-      'Restartujte zařízení pro použití změn.';
+      'Restartuje se i brána na něm';
 
   @override
-  String get settings_maintenance_restart_confirm_title => 'Restart zařízení';
+  String get settings_maintenance_restart_confirm_title =>
+      'Restartovat tento panel?';
 
   @override
   String get settings_maintenance_restart_confirm_description =>
-      'Opravdu chcete restartovat zařízení? Tato akce dočasně přeruší funkčnost.';
+      'Restartuje se i brána na něm, takže dům asi minutu nepůjde ovládat.';
 
   @override
-  String get settings_maintenance_power_off_title => 'Vypnutí';
+  String get settings_maintenance_power_off_title => 'Vypnout';
 
   @override
   String get settings_maintenance_power_off_description =>
-      'Úplně vypněte zařízení.';
+      'Zastaví se i brána. Znovu se zapne až po odpojení napájení';
 
   @override
-  String get settings_maintenance_power_off_confirm_title => 'Vypnout zařízení';
+  String get settings_maintenance_power_off_confirm_title =>
+      'Vypnout tento panel?';
 
   @override
   String get settings_maintenance_power_off_confirm_description =>
-      'Opravdu chcete zařízení vypnout? Bude nutné ho ručně znovu zapnout.';
+      'Zastaví se i brána na něm, takže dům nepůjde ovládat, dokud se znovu nezapne.';
 
   @override
   String get settings_maintenance_factory_reset_title => 'Tovární nastavení';
 
   @override
   String get settings_maintenance_factory_reset_description =>
-      'Obnovte zařízení do původního továrního nastavení.';
+      'Vymaže panel i jeho bránu';
 
   @override
   String get settings_maintenance_factory_reset_confirm_title =>
-      'Obnovení továrního nastavení';
+      'Obnovit tento panel?';
 
   @override
   String get settings_maintenance_factory_reset_confirm_description =>
-      'Opravdu chcete vymazat všechna data a obnovit tovární nastavení zařízení? Tato akce je nevratná.';
+      'Vymaže všechna data na tomto panelu i na jeho bráně. Nelze to vrátit.';
 
   @override
   String get settings_maintenance_system_heading => 'Systém';
 
   @override
-  String get settings_maintenance_danger_heading => 'Nebezpečná zóna';
+  String get settings_maintenance_danger_heading => 'Nebezpečné';
 
   @override
   String get settings_maintenance_restart_display_description =>
-      'Restartujte tento displej pro aplikaci změn.';
+      'Restartuje se jen tento displej';
 
   @override
   String get settings_maintenance_restart_display_confirm_title =>
-      'Restartovat displej';
+      'Restartovat tento panel?';
 
   @override
   String get settings_maintenance_restart_display_confirm_description =>
-      'Opravdu chcete restartovat tento displej? Brána a ostatní displeje nebudou ovlivněny.';
+      'Restartuje se jen tento displej. Trvá to asi minutu.';
 
   @override
   String get settings_maintenance_power_off_display_description =>
-      'Vypněte tento displej úplně.';
+      'Znovu se zapne až po odpojení napájení';
 
   @override
   String get settings_maintenance_power_off_display_confirm_title =>
-      'Vypnout displej';
+      'Vypnout tento panel?';
 
   @override
   String get settings_maintenance_power_off_display_confirm_description =>
-      'Opravdu chcete vypnout tento displej? Bude nutné ho znovu ručně zapnout. Brána nebude ovlivněna.';
+      'Znovu se zapne až po odpojení napájení. Zbytek domu funguje dál.';
 
   @override
   String get settings_maintenance_factory_reset_display_description =>
-      'Odeberte tento displej z brány a obnovte tovární nastavení.';
+      'Opustí bránu a zapomene místnost';
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_title =>
-      'Tovární nastavení displeje';
+      'Obnovit tento panel?';
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_description =>
-      'Opravdu chcete obnovit tovární nastavení tohoto displeje? Bude odebrán z brány a všechna lokální data budou vymazána. Tato akce je nevratná.';
+      'Opustí bránu a zapomene svou místnost. Zařízení zůstanou beze změny.';
 
   @override
-  String get settings_language_settings_title => 'Nastavení jazyka';
+  String get settings_language_settings_title => 'Jazyk';
 
   @override
   String get settings_language_settings_language_title => 'Jazyk';
 
   @override
-  String get settings_language_settings_language_description =>
-      'Vyberte svůj preferovaný jazyk.';
-
-  @override
   String get settings_language_settings_timezone_title => 'Časové pásmo';
-
-  @override
-  String get settings_language_settings_timezone_description =>
-      'Místní časové pásmo.';
 
   @override
   String get settings_language_settings_time_format_title => 'Formát času';
 
   @override
-  String get settings_language_settings_time_format_description =>
-      '12hodinový nebo 24hodinový formát.';
-
-  @override
   String get settings_language_settings_number_format_title => 'Formát čísel';
-
-  @override
-  String get settings_language_settings_number_format_description =>
-      'Jak se zobrazují čísla (oddělovače tisíců a desetinných míst).';
 
   @override
   String get number_format_comma_dot => '1,234.56';
@@ -936,21 +876,13 @@ class AppLocalizationsCs extends AppLocalizations {
   String get number_format_none => '1234,56';
 
   @override
-  String get settings_display_settings_title => 'Nastavení displeje';
+  String get settings_display_settings_title => 'Displej';
 
   @override
-  String get settings_display_settings_theme_mode_title => 'Režim motivu';
-
-  @override
-  String get settings_display_settings_theme_mode_description =>
-      'Přepnout mezi světlým a tmavým motivem.';
+  String get settings_display_settings_theme_mode_title => 'Motiv';
 
   @override
   String get settings_display_settings_accent_title => 'Barva zvýraznění';
-
-  @override
-  String get settings_display_settings_accent_description =>
-      'Barva tlačítek, přepínačů a aktivní záložky na tomto panelu.';
 
   @override
   String get settings_display_settings_accent_preview => 'Náhled';
@@ -989,23 +921,15 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settings_display_settings_brightness_title => 'Jas';
 
   @override
-  String get settings_display_settings_brightness_description =>
-      'Nastavení úrovně jasu obrazovky.';
-
-  @override
   String get settings_display_settings_screen_lock_title =>
-      'Zamknutí obrazovky';
-
-  @override
-  String get settings_display_settings_screen_lock_description =>
-      'Automatické zamknutí při nečinnosti.';
+      'Prodleva zámku obrazovky';
 
   @override
   String get settings_display_settings_screen_saver_title => 'Spořič obrazovky';
 
   @override
   String get settings_display_settings_screen_saver_description =>
-      'Zobrazit spořič při nečinnosti.';
+      'Překlápěcí hodiny po prodlevě zámku';
 
   @override
   String get settings_display_settings_doorbell_overlay_title =>
@@ -1017,87 +941,44 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get settings_display_settings_screen_power_off_title =>
-      'Vypnutí displeje';
+      'Vypnutí obrazovky';
 
   @override
   String get settings_display_settings_screen_power_off_description =>
       'Vypnout displej při uzamčení obrazovky.';
 
   @override
-  String get settings_display_settings_unit_overrides_section =>
-      'Přepsání jednotek';
+  String get settings_display_settings_unit_overrides_section => 'Jednotky';
 
   @override
-  String get settings_display_settings_temperature_unit_title =>
-      'Jednotka teploty';
+  String get settings_display_settings_temperature_unit_title => 'Teplota';
 
   @override
-  String get settings_display_settings_temperature_unit_description =>
-      'Přepsat systémovou jednotku teploty pro tento displej.';
+  String get settings_display_settings_wind_speed_unit_title => 'Vítr';
 
   @override
-  String get settings_display_settings_wind_speed_unit_title =>
-      'Jednotka rychlosti větru';
+  String get settings_display_settings_pressure_unit_title => 'Tlak';
 
   @override
-  String get settings_display_settings_wind_speed_unit_description =>
-      'Přepsat systémovou jednotku rychlosti větru pro tento displej.';
+  String get settings_display_settings_precipitation_unit_title => 'Srážky';
 
   @override
-  String get settings_display_settings_pressure_unit_title => 'Jednotka tlaku';
+  String get settings_display_settings_distance_unit_title => 'Vzdálenost';
 
   @override
-  String get settings_display_settings_pressure_unit_description =>
-      'Přepsat systémovou jednotku tlaku pro tento displej.';
-
-  @override
-  String get settings_display_settings_precipitation_unit_title =>
-      'Jednotka srážek';
-
-  @override
-  String get settings_display_settings_precipitation_unit_description =>
-      'Přepsat systémovou jednotku srážek pro tento displej.';
-
-  @override
-  String get settings_display_settings_distance_unit_title =>
-      'Jednotka vzdálenosti';
-
-  @override
-  String get settings_display_settings_distance_unit_description =>
-      'Přepsat systémovou jednotku vzdálenosti pro tento displej.';
-
-  @override
-  String get settings_audio_settings_title => 'Nastavení zvuku';
+  String get settings_audio_settings_title => 'Zvuk';
 
   @override
   String get settings_audio_settings_speaker_title => 'Reproduktor';
 
   @override
-  String get settings_audio_settings_speaker_description =>
-      'Povolit nebo zakázat reproduktor.';
-
-  @override
-  String get settings_audio_settings_speaker_volume_title =>
-      'Hlasitost reproduktoru';
-
-  @override
-  String get settings_audio_settings_speaker_volume_description =>
-      'Nastavení hlasitosti výstupu.';
+  String get settings_audio_settings_speaker_volume_title => 'Hlasitost';
 
   @override
   String get settings_audio_settings_microphone_title => 'Mikrofon';
 
   @override
-  String get settings_audio_settings_microphone_description =>
-      'Povolit nebo zakázat mikrofon.';
-
-  @override
-  String get settings_audio_settings_microphone_volume_title =>
-      'Hlasitost mikrofonu';
-
-  @override
-  String get settings_audio_settings_microphone_volume_description =>
-      'Nastavení citlivosti vstupu.';
+  String get settings_audio_settings_microphone_volume_title => 'Úroveň vstupu';
 
   @override
   String get settings_audio_settings_no_support =>
@@ -1107,24 +988,13 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settings_about_title => 'O aplikaci';
 
   @override
-  String get settings_about_about_heading => 'O aplikaci';
-
-  @override
-  String get settings_about_about_info =>
-      'FastyBird Smart Panel je aplikace pro chytrou domácnost, která umožňuje bezproblémovou integraci s vašimi chytrými zařízeními a nabízí lepší ovládání a monitorování.';
-
-  @override
-  String get settings_about_developed_by_heading => 'Vyvinuto';
+  String get settings_about_developed_by_heading => 'Vývojář';
 
   @override
   String get settings_about_license_heading => 'Licence';
 
   @override
-  String get settings_about_device_information_heading =>
-      'Informace o zařízení';
-
-  @override
-  String get settings_about_show_license_button => 'Zobrazit licenci';
+  String get settings_about_show_license_button => 'Zobrazit';
 
   @override
   String get settings_about_ip_address_title => 'IP adresa';
@@ -1133,10 +1003,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settings_about_mac_address_title => 'MAC adresa';
 
   @override
-  String get settings_about_cpu_usage_title => 'Využití CPU';
+  String get settings_about_cpu_usage_title => 'CPU';
 
   @override
-  String get settings_about_memory_usage_title => 'Využití paměti';
+  String get settings_about_memory_usage_title => 'Paměť';
 
   @override
   String get weather_forecast_title => 'Předpověď počasí';
@@ -3484,9 +3354,6 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get settings_save_failed => 'Uložení nastavení selhalo.';
-
-  @override
-  String get settings_about_version_loading => 'Načítání...';
 
   @override
   String get app_error_failed_to_start => 'Aplikaci se nepodařilo spustit';
@@ -6001,4 +5868,83 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get tile_forecast_open => 'Předpověď. Otevřít předpověď';
+
+  @override
+  String get settings_close => 'Zavřít nastavení';
+
+  @override
+  String get settings_display_settings_theme_light => 'Světlý';
+
+  @override
+  String get settings_display_settings_theme_dark => 'Tmavý';
+
+  @override
+  String settings_duration_seconds(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sekund',
+      few: '$count sekundy',
+      one: '1 sekunda',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settings_duration_minutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minut',
+      few: '$count minuty',
+      one: '1 minuta',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settings_voice_activation_no_microphone =>
+      'Tento panel nemá mikrofon';
+
+  @override
+  String get settings_voice_activation_microphone_off =>
+      'Mikrofon je vypnutý. Zapněte ho v nastavení Zvuk';
+
+  @override
+  String get settings_voice_activation_status_unavailable => 'Nedostupné';
+
+  @override
+  String get settings_voice_activation_status_paused => 'Pozastaveno';
+
+  @override
+  String get settings_weather_settings_no_locations_title =>
+      'Žádná místa pro počasí';
+
+  @override
+  String get settings_weather_settings_no_locations_message =>
+      'Přidejte místo v administraci a vyberte ho zde.';
+
+  @override
+  String get settings_about_version => 'Verze';
+
+  @override
+  String settings_about_memory_value(String used, String total) {
+    return '$used z $total MB';
+  }
+
+  @override
+  String get settings_about_error_title => 'Údaje o panelu se nenačetly';
+
+  @override
+  String get settings_about_error_message =>
+      'Brána neodpověděla. Panel sám funguje dál.';
+
+  @override
+  String get settings_maintenance_restart_button => 'Restartovat';
+
+  @override
+  String get settings_maintenance_factory_reset_button => 'Obnovit';
+
+  @override
+  String get settings_maintenance_factory_reset_confirm => 'Obnovit panel';
 }

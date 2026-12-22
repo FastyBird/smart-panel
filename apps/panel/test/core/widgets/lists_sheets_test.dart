@@ -11,7 +11,6 @@ import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/right_drawer.dart';
 import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_selection_dialog.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_tile.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -1432,47 +1431,6 @@ void main() {
         matchesSemantics(label: 'Display', isButton: true, hasEnabledState: true),
       );
       handle.dispose();
-    });
-
-    testWidgets('SettingsCard is the list row; with a bottom it shares one card', (tester) async {
-      await _pump(
-        tester,
-        SizedBox(
-          width: 320,
-          child: Column(
-            children: [
-              SettingsCard(
-                icon: MdiIcons.cog,
-                iconColor: AppColors.white,
-                iconBgColor: AppColors.white,
-                label: 'Restart panel',
-                description: 'Only this display restarts',
-                isDanger: true,
-              ),
-              SettingsCard(
-                icon: MdiIcons.microphone,
-                iconColor: AppColors.white,
-                iconBgColor: AppColors.white,
-                label: 'Sensitivity',
-                bottom: const SizedBox(height: 36, child: Text('slider')),
-              ),
-            ],
-          ),
-        ),
-      );
-
-      expect(find.byType(AppListRow), findsNWidgets(2));
-      expect(find.byIcon(MdiIcons.cog), findsNothing);
-      final danger = tester.widget<AppListRow>(find.widgetWithText(AppListRow, 'Restart panel'));
-      expect(danger.danger, isTrue);
-      expect(danger.subtitle, 'Only this display restarts');
-      // The bottom sits in the row's card, under the row.
-      final withBottom = tester.widget<AppListRow>(find.widgetWithText(AppListRow, 'Sensitivity'));
-      expect(withBottom.surface, isFalse);
-      expect(
-        tester.getTopLeft(find.text('slider')).dy,
-        greaterThan(tester.getBottomLeft(find.text('Sensitivity')).dy),
-      );
     });
   });
 }

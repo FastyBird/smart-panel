@@ -26,6 +26,10 @@ class WeatherService extends ChangeNotifier {
 
   bool _isConfigured = true;
 
+  /// The locations as last told to listeners, and whether they had loaded.
+  List<WeatherLocationModel> _locations = const [];
+  bool _locationsLoaded = false;
+
   Timer? _updateDebounce;
 
   WeatherService({
@@ -135,6 +139,17 @@ class WeatherService extends ChangeNotifier {
   /// Get all weather locations
   List<WeatherLocationModel> get locations => _locationsRepository.locations;
 
+  /// Whether the locations have been loaded once, empty or not.
+  bool get hasLoadedLocations => _locationsRepository.isLoaded;
+
+  /// The primary location from the weather configuration, which a display
+  /// without its own choice follows.
+  WeatherLocationModel? get primaryLocation {
+    final id = _locationsRepository.primaryLocationId;
+
+    return id == null ? null : getLocation(id);
+  }
+
   /// Get location by ID
   WeatherLocationModel? getLocation(String locationId) {
     return _locationsRepository.locations.where((l) => l.id == locationId).firstOrNull;
@@ -226,6 +241,17 @@ class WeatherService extends ChangeNotifier {
 
     if (_isConfigured != isConfigured) {
       _isConfigured = isConfigured;
+
+      triggerNotifyListeners = true;
+    }
+
+    // Settings › Weather lists the locations.
+    final locations = _locationsRepository.locations;
+
+    if (_locationsLoaded != _locationsRepository.isLoaded ||
+        !listEquals(_locations, locations)) {
+      _locationsLoaded = _locationsRepository.isLoaded;
+      _locations = List.unmodifiable(locations);
 
       triggerNotifyListeners = true;
     }

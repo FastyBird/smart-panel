@@ -211,7 +211,7 @@ abstract class AppLocalizations {
   /// Short label for system default unit option.
   ///
   /// In en, this message translates to:
-  /// **'Default'**
+  /// **'System default'**
   String get unit_system_default;
 
   /// Label for Celsius temperature unit.
@@ -1225,37 +1225,37 @@ abstract class AppLocalizations {
   /// Title for the General Settings section.
   ///
   /// In en, this message translates to:
-  /// **'General Settings'**
+  /// **'Settings'**
   String get settings_general_settings_title;
 
   /// Button label for navigating to Display Settings.
   ///
   /// In en, this message translates to:
-  /// **'Display settings'**
+  /// **'Display'**
   String get settings_general_settings_button_display_settings;
 
   /// Button label for navigating to Language Settings.
   ///
   /// In en, this message translates to:
-  /// **'Language settings'**
+  /// **'Language'**
   String get settings_general_settings_button_language_settings;
 
   /// Button label for navigating to Audio Settings.
   ///
   /// In en, this message translates to:
-  /// **'Audio settings'**
+  /// **'Audio'**
   String get settings_general_settings_button_audio_settings;
 
   /// Button label for navigating to Weather Settings.
   ///
   /// In en, this message translates to:
-  /// **'Weather settings'**
+  /// **'Weather'**
   String get settings_general_settings_button_weather_settings;
 
   /// Button label for navigating to About Application section.
   ///
   /// In en, this message translates to:
-  /// **'About application'**
+  /// **'About'**
   String get settings_general_settings_button_about;
 
   /// Button label for navigating to Maintenance section.
@@ -1267,67 +1267,37 @@ abstract class AppLocalizations {
   /// Button label for navigating to Voice Activation settings section.
   ///
   /// In en, this message translates to:
-  /// **'Voice Activation'**
+  /// **'Voice activation'**
   String get settings_general_settings_button_voice_activation;
 
   /// Subtitle for the Voice Activation settings tile.
   ///
   /// In en, this message translates to:
-  /// **'Voice activation settings'**
+  /// **'Voice activation'**
   String get settings_voice_activation_settings_title;
-
-  /// Section title for voice activation detection toggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Voice Activation Detection'**
-  String get settings_voice_activation_section_detection;
 
   /// Label for the voice activation enable toggle.
   ///
   /// In en, this message translates to:
-  /// **'Enable Voice Activation'**
+  /// **'Wake word'**
   String get settings_voice_activation_enable_label;
 
   /// Description for the voice activation enable toggle.
   ///
   /// In en, this message translates to:
-  /// **'Say \"{wakeWord}\" to activate voice commands without touching the panel.'**
+  /// **'Listens for “{wakeWord}”'**
   String settings_voice_activation_enable_description(String wakeWord);
-
-  /// Description shown when the display does not support audio input or the microphone is disabled.
-  ///
-  /// In en, this message translates to:
-  /// **'Microphone is not available or disabled on this display.'**
-  String get settings_voice_activation_microphone_unavailable;
-
-  /// Section title for voice activation sensitivity settings.
-  ///
-  /// In en, this message translates to:
-  /// **'Sensitivity'**
-  String get settings_voice_activation_section_sensitivity;
 
   /// Label for the detection sensitivity slider.
   ///
   /// In en, this message translates to:
-  /// **'Detection Sensitivity'**
+  /// **'Sensitivity'**
   String get settings_voice_activation_sensitivity_label;
-
-  /// Description for the detection sensitivity slider.
-  ///
-  /// In en, this message translates to:
-  /// **'Higher sensitivity detects quieter speech but may trigger on background noise.'**
-  String get settings_voice_activation_sensitivity_description;
-
-  /// Section title for voice activation engine status.
-  ///
-  /// In en, this message translates to:
-  /// **'Status'**
-  String get settings_voice_activation_section_status;
 
   /// Label for the engine status indicator.
   ///
   /// In en, this message translates to:
-  /// **'Engine Status'**
+  /// **'Status'**
   String get settings_voice_activation_status_label;
 
   /// Status text when voice activation is stopped.
@@ -1339,56 +1309,26 @@ abstract class AppLocalizations {
   /// Status text when listening for voice activation wake word.
   ///
   /// In en, this message translates to:
-  /// **'Listening for voice activation...'**
+  /// **'Listening'**
   String get settings_voice_activation_status_listening;
 
   /// Status text when recording speech after wake word detected.
   ///
   /// In en, this message translates to:
-  /// **'Recording speech...'**
+  /// **'Recording'**
   String get settings_voice_activation_status_recording;
 
   /// Status text when processing recorded audio.
   ///
   /// In en, this message translates to:
-  /// **'Processing audio...'**
+  /// **'Processing'**
   String get settings_voice_activation_status_processing;
 
   /// Title for the Weather Settings section.
   ///
   /// In en, this message translates to:
-  /// **'Weather Settings'**
+  /// **'Weather'**
   String get settings_weather_settings_title;
-
-  /// Label for selecting the temperature unit for weather display.
-  ///
-  /// In en, this message translates to:
-  /// **'Temperature Unit'**
-  String get settings_weather_settings_temperature_unit_title;
-
-  /// Description explaining the purpose of the temperature unit setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Set the preferred temperature unit for weather display.'**
-  String get settings_weather_settings_temperature_unit_description;
-
-  /// Label for displaying the weather location setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Weather Location'**
-  String get settings_weather_settings_temperature_location_title;
-
-  /// Description explaining that the weather location can be selected from configured options.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose weather data source location.'**
-  String get settings_weather_settings_temperature_location_description;
-
-  /// Description explaining that the weather location is configured externally when only one location exists.
-  ///
-  /// In en, this message translates to:
-  /// **'Only one location available.'**
-  String get settings_weather_settings_temperature_location_single;
 
   /// Title for the Maintenance section.
   ///
@@ -1399,73 +1339,73 @@ abstract class AppLocalizations {
   /// Label for the restart action in Maintenance settings.
   ///
   /// In en, this message translates to:
-  /// **'Restart'**
+  /// **'Restart panel'**
   String get settings_maintenance_restart_title;
 
   /// Description for the restart action, explaining its purpose.
   ///
   /// In en, this message translates to:
-  /// **'Reboot device to apply changes.'**
+  /// **'The gateway on it restarts too'**
   String get settings_maintenance_restart_description;
 
   /// Title for the confirmation dialog when restarting the device.
   ///
   /// In en, this message translates to:
-  /// **'Restart Device'**
+  /// **'Restart this panel?'**
   String get settings_maintenance_restart_confirm_title;
 
   /// Message displayed in the confirmation dialog for restarting the device.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to restart the device? This action will temporarily interrupt functionality.'**
+  /// **'The gateway on it restarts too, so the house can’t be controlled for about a minute.'**
   String get settings_maintenance_restart_confirm_description;
 
   /// Label for the power off action in Maintenance settings.
   ///
   /// In en, this message translates to:
-  /// **'Power Off'**
+  /// **'Power off'**
   String get settings_maintenance_power_off_title;
 
   /// Description for the power off action, explaining its purpose.
   ///
   /// In en, this message translates to:
-  /// **'Power off the device completely.'**
+  /// **'The gateway stops too. Needs a power cycle to start again'**
   String get settings_maintenance_power_off_description;
 
   /// Title for the confirmation dialog when powering off the device.
   ///
   /// In en, this message translates to:
-  /// **'Power Off Device'**
+  /// **'Power off this panel?'**
   String get settings_maintenance_power_off_confirm_title;
 
   /// Message displayed in the confirmation dialog for powering off the device.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to power off the device? It will need to be manually turned on again.'**
+  /// **'The gateway on it stops too, so the house can’t be controlled until it is back on.'**
   String get settings_maintenance_power_off_confirm_description;
 
   /// Label for the factory reset action in Maintenance settings.
   ///
   /// In en, this message translates to:
-  /// **'Factory Reset'**
+  /// **'Factory reset'**
   String get settings_maintenance_factory_reset_title;
 
   /// Description for the factory reset action, explaining its purpose.
   ///
   /// In en, this message translates to:
-  /// **'Restore the device to its original factory settings.'**
+  /// **'Erases the panel and its gateway'**
   String get settings_maintenance_factory_reset_description;
 
   /// Title for the confirmation dialog when performing a factory reset.
   ///
   /// In en, this message translates to:
-  /// **'Factory Reset Device'**
+  /// **'Reset this panel?'**
   String get settings_maintenance_factory_reset_confirm_title;
 
   /// Message displayed in the confirmation dialog for performing a factory reset.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to erase all data and restore the device to its factory settings? This action is irreversible.'**
+  /// **'It erases all data on this panel and on its gateway. This can’t be undone.'**
   String get settings_maintenance_factory_reset_confirm_description;
 
   /// Section heading for system maintenance actions.
@@ -1477,67 +1417,67 @@ abstract class AppLocalizations {
   /// Section heading for dangerous maintenance actions.
   ///
   /// In en, this message translates to:
-  /// **'Danger Zone'**
+  /// **'Danger'**
   String get settings_maintenance_danger_heading;
 
   /// Description for the restart action in gateway mode, targeting the display only.
   ///
   /// In en, this message translates to:
-  /// **'Reboot this display to apply changes.'**
+  /// **'Only this display restarts'**
   String get settings_maintenance_restart_display_description;
 
   /// Title for the confirmation dialog when restarting the display in gateway mode.
   ///
   /// In en, this message translates to:
-  /// **'Restart Display'**
+  /// **'Restart this panel?'**
   String get settings_maintenance_restart_display_confirm_title;
 
   /// Message displayed in the confirmation dialog for restarting the display in gateway mode.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to restart this display? The gateway and other displays will not be affected.'**
+  /// **'Only this display restarts. It takes about a minute.'**
   String get settings_maintenance_restart_display_confirm_description;
 
   /// Description for the power off action in gateway mode, targeting the display only.
   ///
   /// In en, this message translates to:
-  /// **'Power off this display completely.'**
+  /// **'Needs a power cycle to start again'**
   String get settings_maintenance_power_off_display_description;
 
   /// Title for the confirmation dialog when powering off the display in gateway mode.
   ///
   /// In en, this message translates to:
-  /// **'Power Off Display'**
+  /// **'Power off this panel?'**
   String get settings_maintenance_power_off_display_confirm_title;
 
   /// Message displayed in the confirmation dialog for powering off the display in gateway mode.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to power off this display? It will need to be manually turned on again. The gateway will not be affected.'**
+  /// **'It needs a power cycle to start again. The rest of the house keeps working.'**
   String get settings_maintenance_power_off_display_confirm_description;
 
   /// Description for the factory reset action in gateway mode, targeting the display only.
   ///
   /// In en, this message translates to:
-  /// **'Remove this display from the gateway and restore it to factory settings.'**
+  /// **'Leaves the gateway and forgets the room'**
   String get settings_maintenance_factory_reset_display_description;
 
   /// Title for the confirmation dialog when performing a factory reset on the display in gateway mode.
   ///
   /// In en, this message translates to:
-  /// **'Factory Reset Display'**
+  /// **'Reset this panel?'**
   String get settings_maintenance_factory_reset_display_confirm_title;
 
   /// Message displayed in the confirmation dialog for performing a factory reset on the display in gateway mode.
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to factory reset this display? It will be removed from the gateway and all local data will be erased. This action is irreversible.'**
+  /// **'It leaves the gateway and forgets its room. Devices are not affected.'**
   String get settings_maintenance_factory_reset_display_confirm_description;
 
   /// Title for the Language Settings section.
   ///
   /// In en, this message translates to:
-  /// **'Language Settings'**
+  /// **'Language'**
   String get settings_language_settings_title;
 
   /// Label for selecting the preferred language.
@@ -1546,47 +1486,23 @@ abstract class AppLocalizations {
   /// **'Language'**
   String get settings_language_settings_language_title;
 
-  /// Description explaining the purpose of the language setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Select your preferred language.'**
-  String get settings_language_settings_language_description;
-
   /// Label for selecting the timezone.
   ///
   /// In en, this message translates to:
   /// **'Timezone'**
   String get settings_language_settings_timezone_title;
 
-  /// Description explaining the purpose of the timezone setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Local timezone for time display.'**
-  String get settings_language_settings_timezone_description;
-
   /// Label for selecting the time format.
   ///
   /// In en, this message translates to:
-  /// **'Time Format'**
+  /// **'Time format'**
   String get settings_language_settings_time_format_title;
-
-  /// Description explaining the purpose of the time format setting.
-  ///
-  /// In en, this message translates to:
-  /// **'12-hour or 24-hour clock.'**
-  String get settings_language_settings_time_format_description;
 
   /// Title for the number format setting.
   ///
   /// In en, this message translates to:
-  /// **'Number Format'**
+  /// **'Number format'**
   String get settings_language_settings_number_format_title;
-
-  /// Description explaining the purpose of the number format setting.
-  ///
-  /// In en, this message translates to:
-  /// **'How numbers are displayed (thousands and decimal separators).'**
-  String get settings_language_settings_number_format_description;
 
   /// Label for comma-dot number format (US/UK style).
   ///
@@ -1615,32 +1531,20 @@ abstract class AppLocalizations {
   /// Title for the Display Settings section.
   ///
   /// In en, this message translates to:
-  /// **'Display Settings'**
+  /// **'Display'**
   String get settings_display_settings_title;
 
   /// Label for selecting the theme mode.
   ///
   /// In en, this message translates to:
-  /// **'Theme Mode'**
+  /// **'Theme'**
   String get settings_display_settings_theme_mode_title;
-
-  /// Description explaining the theme mode setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Switch between light and dark theme.'**
-  String get settings_display_settings_theme_mode_description;
 
   /// Label for the accent colour picker in display settings.
   ///
   /// In en, this message translates to:
   /// **'Accent color'**
   String get settings_display_settings_accent_title;
-
-  /// Description of what the accent colour changes.
-  ///
-  /// In en, this message translates to:
-  /// **'Color of buttons, switches and the active tab on this panel.'**
-  String get settings_display_settings_accent_description;
 
   /// Caption of the accent preview row.
   ///
@@ -1714,34 +1618,22 @@ abstract class AppLocalizations {
   /// **'Brightness'**
   String get settings_display_settings_brightness_title;
 
-  /// Description for the brightness slider setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Adjust screen brightness level.'**
-  String get settings_display_settings_brightness_description;
-
   /// Label for setting the screen lock delay.
   ///
   /// In en, this message translates to:
-  /// **'Screen Lock'**
+  /// **'Screen lock delay'**
   String get settings_display_settings_screen_lock_title;
-
-  /// Description explaining the screen lock delay setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Auto-lock after inactivity.'**
-  String get settings_display_settings_screen_lock_description;
 
   /// Label for enabling or disabling the screen saver.
   ///
   /// In en, this message translates to:
-  /// **'Screen Saver'**
+  /// **'Screen saver'**
   String get settings_display_settings_screen_saver_title;
 
   /// Description explaining the screen saver setting.
   ///
   /// In en, this message translates to:
-  /// **'Show screen saver when idle.'**
+  /// **'Flip clock after the lock delay'**
   String get settings_display_settings_screen_saver_description;
 
   /// Title of the switch that shows a doorbell's ring on this panel
@@ -1759,7 +1651,7 @@ abstract class AppLocalizations {
   /// Label for enabling physical screen power off when idle.
   ///
   /// In en, this message translates to:
-  /// **'Screen Power Off'**
+  /// **'Screen power off'**
   String get settings_display_settings_screen_power_off_title;
 
   /// Description explaining the screen power off setting.
@@ -1771,73 +1663,43 @@ abstract class AppLocalizations {
   /// Section heading for display-level unit override settings.
   ///
   /// In en, this message translates to:
-  /// **'Unit Overrides'**
+  /// **'Units'**
   String get settings_display_settings_unit_overrides_section;
 
   /// Label for temperature unit override on display.
   ///
   /// In en, this message translates to:
-  /// **'Temperature Unit'**
+  /// **'Temperature'**
   String get settings_display_settings_temperature_unit_title;
-
-  /// Description for temperature unit override.
-  ///
-  /// In en, this message translates to:
-  /// **'Override system temperature unit for this display.'**
-  String get settings_display_settings_temperature_unit_description;
 
   /// Label for wind speed unit override on display.
   ///
   /// In en, this message translates to:
-  /// **'Wind Speed Unit'**
+  /// **'Wind'**
   String get settings_display_settings_wind_speed_unit_title;
-
-  /// Description for wind speed unit override.
-  ///
-  /// In en, this message translates to:
-  /// **'Override system wind speed unit for this display.'**
-  String get settings_display_settings_wind_speed_unit_description;
 
   /// Label for pressure unit override on display.
   ///
   /// In en, this message translates to:
-  /// **'Pressure Unit'**
+  /// **'Pressure'**
   String get settings_display_settings_pressure_unit_title;
-
-  /// Description for pressure unit override.
-  ///
-  /// In en, this message translates to:
-  /// **'Override system pressure unit for this display.'**
-  String get settings_display_settings_pressure_unit_description;
 
   /// Label for precipitation unit override on display.
   ///
   /// In en, this message translates to:
-  /// **'Precipitation Unit'**
+  /// **'Precipitation'**
   String get settings_display_settings_precipitation_unit_title;
-
-  /// Description for precipitation unit override.
-  ///
-  /// In en, this message translates to:
-  /// **'Override system precipitation unit for this display.'**
-  String get settings_display_settings_precipitation_unit_description;
 
   /// Label for distance unit override on display.
   ///
   /// In en, this message translates to:
-  /// **'Distance Unit'**
+  /// **'Distance'**
   String get settings_display_settings_distance_unit_title;
-
-  /// Description for distance unit override.
-  ///
-  /// In en, this message translates to:
-  /// **'Override system distance unit for this display.'**
-  String get settings_display_settings_distance_unit_description;
 
   /// Title for the Audio Settings section.
   ///
   /// In en, this message translates to:
-  /// **'Audio Settings'**
+  /// **'Audio'**
   String get settings_audio_settings_title;
 
   /// Label for enabling or disabling the speaker.
@@ -1846,23 +1708,11 @@ abstract class AppLocalizations {
   /// **'Speaker'**
   String get settings_audio_settings_speaker_title;
 
-  /// Description explaining the speaker setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable or disable the speaker.'**
-  String get settings_audio_settings_speaker_description;
-
   /// Label for adjusting the speaker volume.
   ///
   /// In en, this message translates to:
-  /// **'Speaker Volume'**
+  /// **'Volume'**
   String get settings_audio_settings_speaker_volume_title;
-
-  /// Description for the speaker volume slider.
-  ///
-  /// In en, this message translates to:
-  /// **'Adjust speaker output level.'**
-  String get settings_audio_settings_speaker_volume_description;
 
   /// Label for enabling or disabling the microphone.
   ///
@@ -1870,23 +1720,11 @@ abstract class AppLocalizations {
   /// **'Microphone'**
   String get settings_audio_settings_microphone_title;
 
-  /// Description explaining the microphone setting.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable or disable the microphone.'**
-  String get settings_audio_settings_microphone_description;
-
   /// Label for adjusting the microphone volume.
   ///
   /// In en, this message translates to:
-  /// **'Microphone Volume'**
+  /// **'Input level'**
   String get settings_audio_settings_microphone_volume_title;
-
-  /// Description for the microphone volume slider.
-  ///
-  /// In en, this message translates to:
-  /// **'Adjust microphone input level.'**
-  String get settings_audio_settings_microphone_volume_description;
 
   /// Message shown when the display doesn't support audio.
   ///
@@ -1897,25 +1735,13 @@ abstract class AppLocalizations {
   /// Title for the About Application section.
   ///
   /// In en, this message translates to:
-  /// **'About Application'**
-  String get settings_about_title;
-
-  /// Heading for the about information section.
-  ///
-  /// In en, this message translates to:
   /// **'About'**
-  String get settings_about_about_heading;
-
-  /// General information about the FastyBird Smart Panel application.
-  ///
-  /// In en, this message translates to:
-  /// **'FastyBird Smart Panel is a home automation app that enables seamless integration with your smart devices, offering enhanced control and monitoring capabilities.'**
-  String get settings_about_about_info;
+  String get settings_about_title;
 
   /// Heading for the developer information section.
   ///
   /// In en, this message translates to:
-  /// **'Developed By'**
+  /// **'Developer'**
   String get settings_about_developed_by_heading;
 
   /// Heading for the license information section.
@@ -1924,40 +1750,34 @@ abstract class AppLocalizations {
   /// **'License'**
   String get settings_about_license_heading;
 
-  /// Heading for the device information section.
-  ///
-  /// In en, this message translates to:
-  /// **'Device Information'**
-  String get settings_about_device_information_heading;
-
   /// Button label for viewing license details.
   ///
   /// In en, this message translates to:
-  /// **'View License'**
+  /// **'View'**
   String get settings_about_show_license_button;
 
   /// Label for displaying the device's IP address.
   ///
   /// In en, this message translates to:
-  /// **'IP Address'**
+  /// **'IP address'**
   String get settings_about_ip_address_title;
 
   /// Label for displaying the device's MAC address.
   ///
   /// In en, this message translates to:
-  /// **'MAC Address'**
+  /// **'MAC address'**
   String get settings_about_mac_address_title;
 
   /// Label for displaying the device's CPU usage.
   ///
   /// In en, this message translates to:
-  /// **'CPU Usage'**
+  /// **'CPU'**
   String get settings_about_cpu_usage_title;
 
   /// Label for displaying the device's memory usage.
   ///
   /// In en, this message translates to:
-  /// **'Memory Usage'**
+  /// **'Memory'**
   String get settings_about_memory_usage_title;
 
   ///
@@ -6358,12 +6178,6 @@ abstract class AppLocalizations {
   /// **'Save settings failed.'**
   String get settings_save_failed;
 
-  /// Placeholder while app version is loading
-  ///
-  /// In en, this message translates to:
-  /// **'Loading...'**
-  String get settings_about_version_loading;
-
   /// Title for app startup error screen
   ///
   /// In en, this message translates to:
@@ -10491,6 +10305,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Forecast. Open forecast'**
   String get tile_forecast_open;
+
+  /// The close button of the Settings landing page
+  ///
+  /// In en, this message translates to:
+  /// **'Close settings'**
+  String get settings_close;
+
+  /// The light theme in Settings › Display
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get settings_display_settings_theme_light;
+
+  /// The dark theme in Settings › Display
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get settings_display_settings_theme_dark;
+
+  /// A screen lock delay in seconds
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 second} other{{count} seconds}}'**
+  String settings_duration_seconds(int count);
+
+  /// A screen lock delay in minutes
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 minute} other{{count} minutes}}'**
+  String settings_duration_minutes(int count);
+
+  /// Why the wake word switch is off on a panel without a microphone
+  ///
+  /// In en, this message translates to:
+  /// **'This panel has no microphone'**
+  String get settings_voice_activation_no_microphone;
+
+  /// Why the wake word switch is off while the microphone is turned off
+  ///
+  /// In en, this message translates to:
+  /// **'The microphone is off. Turn it on in Audio'**
+  String get settings_voice_activation_microphone_off;
+
+  /// Voice activation status on a panel without a microphone
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get settings_voice_activation_status_unavailable;
+
+  /// Voice activation status while the microphone is turned off
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get settings_voice_activation_status_paused;
+
+  /// Settings › Weather when the gateway has no weather location
+  ///
+  /// In en, this message translates to:
+  /// **'No weather locations'**
+  String get settings_weather_settings_no_locations_title;
+
+  /// Settings › Weather when the gateway has no weather location
+  ///
+  /// In en, this message translates to:
+  /// **'Add a location in the admin app to choose it here.'**
+  String get settings_weather_settings_no_locations_message;
+
+  /// The app version row in Settings › About
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get settings_about_version;
+
+  /// Memory in use of the total, in MB
+  ///
+  /// In en, this message translates to:
+  /// **'{used} of {total} MB'**
+  String settings_about_memory_value(String used, String total);
+
+  /// Settings › About when the gateway does not answer
+  ///
+  /// In en, this message translates to:
+  /// **'Panel details did not load'**
+  String get settings_about_error_title;
+
+  /// Settings › About when the gateway does not answer
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway did not answer. The panel itself keeps working.'**
+  String get settings_about_error_message;
+
+  /// The restart button and its confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Restart'**
+  String get settings_maintenance_restart_button;
+
+  /// The factory reset button in Settings › Maintenance
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get settings_maintenance_factory_reset_button;
+
+  /// The confirm button of the factory reset question
+  ///
+  /// In en, this message translates to:
+  /// **'Reset panel'**
+  String get settings_maintenance_factory_reset_confirm;
 }
 
 class _AppLocalizationsDelegate

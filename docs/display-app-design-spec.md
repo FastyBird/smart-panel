@@ -835,32 +835,38 @@ Shared building blocks:
 
 **Entry:** swipe down anywhere. **Exit:** swipe up, or the ✕ in the header. Settings runs its own nested navigator with **200 ms fade** transitions.
 
+Every page has the page header with a grab handle in the middle: ✕ on the landing page, back on the others. Layout and styling follow `docs/display-ui-design-spec.md` §6 and the design canvas ("Settings"); this section keeps the behaviour.
+
+The pages are lists of rows: a switch, a value that opens the selection dialog, a slider, a button or a radio. Rows sit in **two columns in landscape from 560 px wide**, otherwise one. Section heads are uppercase. **Compact drops a row's subtitle** unless it says why a control looks as it does (a disabled switch) or names what a choice stands for (a radio).
+
 ### 13.1 General (landing)
 
-A grid of large tiles — **2 columns portrait (aspect 1.3), 3 columns landscape (aspect 1.8)** — each with a coloured icon chip:
+A grid of tiles — **3 columns in landscape, 2 in portrait and on square panels** — each with an icon chip in the accent (Maintenance neutral). The tiles share the page's height, between 40 and 96 px (130 on Expanded); below 40 the page scrolls. A tile too short for the icon above the label lays them side by side.
 
-| Tile | Icon / colour | Shown when |
-|---|---|---|
-| Display settings | monitor-dashboard / primary | always |
-| Language settings | translate / info | always |
-| Audio settings | volume-high / warning | **only when the display reports speaker or microphone support** |
-| Voice activation | account-voice / primary | **only when the display reports audio support** |
-| Weather settings | cloud-outline / info | always |
-| About | information-outline / success | always |
-| Maintenance | wrench-outline / danger | always |
+| Tile | Shown when |
+|---|---|
+| Display | always |
+| Language | always |
+| Audio | **only when the display reports speaker or microphone support** |
+| Voice activation | **only when the display reports audio support** |
+| Weather | always |
+| About | always |
+| Maintenance | always |
 
 ### 13.2 Display settings
 
-- **Theme mode** — toggle (light/dark)
-- **Screen saver** — toggle
-- **Screen power off** — toggle (physically blanks the panel on idle; only takes effect when the screen saver is *off*)
-- **Screen lock duration** — dropdown; `0` renders as **"Never"**
+- **Accent colour** — a card at the top with the swatch picker and a preview of the chosen accent; the preview is hidden on square panels.
+- **Theme** — Light / Dark segments
+- **Screen saver** — switch
+- **Screen lock delay** — opens the selection dialog; `0` renders as **"Never"**
+- **Screen power off** — switch (physically blanks the panel on idle; only takes effect when the screen saver is *off*)
 - **Brightness** — slider
-- **Unit overrides section** — temperature, wind speed, pressure, precipitation, distance. Each is a dropdown whose first entry is **"System default"** (meaning: inherit the backend's configuration).
+- **Show doorbell rings** — switch
+- **Units section** — temperature, wind speed, pressure, precipitation, distance. Each opens the selection dialog whose first entry is **"System default"** (meaning: inherit the backend's configuration).
 
 ### 13.3 Language settings
 
-Four cards, each opening a selection dialog:
+Four rows, each opening the selection dialog:
 
 - **Language** — the six supported languages
 - **Timezone** ⚠️ *unwired, same as time format below — no clock applies it*
@@ -871,36 +877,36 @@ Four cards, each opening a selection dialog:
 
 Two independently conditional sections:
 
-- **Speaker** (heading + toggle + volume slider) — rendered only when the display reports **audio output** support.
-- **Microphone** (heading + toggle + volume slider) — rendered only when the display reports **audio input** support.
+- **Speaker** (section head, switch, volume slider) — rendered only when the display reports **audio output** support.
+- **Microphone** (section head, switch, volume slider) — rendered only when the display reports **audio input** support.
 
-So there are **three** reachable layouts to design, not one: both sections, speaker-only, and microphone-only. The "no audio support" message appears only when the hardware has **neither** capability — and in that case the page is not reachable from the General grid anyway, since its tile is gated on the same flags (§13.1).
+A slider is disabled while its switch is off. With **neither** capability the page shows the empty state; it is not reachable from the General grid then anyway, since its tile is gated on the same flags (§13.1).
 
 ### 13.5 Voice activation
 
-- **Detection** section — enable toggle. Its description names the current wake word; when the microphone is unavailable, the description switches to "microphone unavailable" and the toggle is disabled.
-- **Sensitivity** section — slider.
-- **Status** section — live text: Stopped / Listening / Recording (n of N s) / Processing.
+- **Wake word** — switch; its subtitle names the current wake word. Without a microphone, or with the microphone off in Audio, the switch is off and disabled and the subtitle says why (also on Compact).
+- **Sensitivity** — slider, only while the microphone is on; disabled while the wake word is off.
+- **Status** — Unavailable (no microphone) / Paused (microphone off) / Stopped / Listening / Recording / Processing.
 
 ### 13.6 Weather settings
 
-Selects which configured weather location this display uses ("System default" = the primary location).
+One radio row per configured weather location, after **"System default"** (= the primary location, named in its subtitle). A stored location that has since been removed matches no row. Until the locations have loaded the page shows the loading skeleton; with none it shows the not-configured state.
 
 ### 13.7 About
 
-Version (with a loading and an error state), then a **device information** section: IP address, MAC address, CPU usage, memory usage (all falling back to "N/A"), plus about / developed-by / license blocks.
+Version (loading, or N/A when it cannot be read), IP address, MAC address, CPU, memory (all falling back to "N/A"), developer, and the licence, which opens in a dialog. The details come from the gateway: until they load the page shows the loading skeleton, and when the gateway does not answer, the error state with Retry.
 
 ### 13.8 Maintenance
 
-Three actions, split into a **System** heading and a **Danger** heading:
+Three button rows, under a **System** and a **Danger** section head:
 
 | Action | Confirmation |
 |---|---|
-| Restart | Confirm dialog (Cancel / Confirm, uppercase) |
-| Power off | Confirm dialog |
-| Factory reset | Confirm dialog |
+| Restart | Confirm dialog in the accent |
+| Power off | Confirm dialog in the accent |
+| Factory reset | Confirm dialog in the danger colour, confirm label "Reset panel" |
 
-Copy differs depending on whether the action targets **the display only** or **the whole system**. Failures raise an error toast.
+The action runs only after the confirm. Copy differs depending on whether the action targets **the display only** or **the whole system**. Failures raise an error toast.
 
 ---
 

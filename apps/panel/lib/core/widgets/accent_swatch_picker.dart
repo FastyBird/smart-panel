@@ -172,24 +172,30 @@ class _Preview extends StatelessWidget {
       container: true,
       label: caption,
       child: ExcludeSemantics(
-        child: Row(
+        // Wraps on narrow panels (Compact at 208 wide) instead of overflowing.
+        child: Wrap(
           key: const ValueKey('accent-preview'),
+          spacing: AppSpacings.pMd,
+          runSpacing: AppSpacings.pSm,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Container(
               key: const ValueKey('accent-preview-button'),
               height: height,
               padding: EdgeInsets.symmetric(horizontal: AppSpacings.pMdLg),
-              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: palette.fill,
                 borderRadius: BorderRadius.circular(AppBorderRadius.base),
               ),
-              child: Text(
-                buttonLabel,
-                style: labelStyle.copyWith(color: palette.onFill),
+              // As wide as the label: a Wrap child is never stretched.
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  buttonLabel,
+                  style: labelStyle.copyWith(color: palette.onFill),
+                ),
               ),
             ),
-            SizedBox(width: AppSpacings.pMd),
             Container(
               key: const ValueKey('accent-preview-chip'),
               height: height,
@@ -214,7 +220,6 @@ class _Preview extends StatelessWidget {
                 ],
               ),
             ),
-            SizedBox(width: AppSpacings.pMd),
             Container(
               key: const ValueKey('accent-preview-switch'),
               width: AppSpacings.scale(40),
@@ -234,16 +239,13 @@ class _Preview extends StatelessWidget {
                 ),
               ),
             ),
-            SizedBox(width: AppSpacings.pMd),
-            Flexible(
-              child: Text(
-                caption,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: AppFontSize.extraSmall,
-                  color: captionColor,
-                ),
+            Text(
+              caption,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: AppFontSize.extraSmall,
+                color: captionColor,
               ),
             ),
           ],
