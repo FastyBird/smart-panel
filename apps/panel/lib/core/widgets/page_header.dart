@@ -255,25 +255,33 @@ class PageHeader extends StatelessWidget {
     Widget? action,
   ) {
     if (showHandle) {
-      // The handle sits in the middle: the title and the actions each get
-      // the same share of the row beside it.
+      // The handle sits in the middle: the leading button with the title,
+      // and the actions, each get the same share of the row beside it.
       return Row(
         children: [
-          if (leadingWidget != null) ...[
-            leadingWidget,
-            SizedBox(width: gap),
-          ],
-          Expanded(child: _buildTitle(metrics, neutrals)),
+          Expanded(
+            child: Row(
+              children: [
+                if (leadingWidget != null) ...[
+                  leadingWidget,
+                  SizedBox(width: gap),
+                ],
+                Expanded(child: _buildTitle(metrics, neutrals)),
+              ],
+            ),
+          ),
           SizedBox(width: gap),
           const _HeaderHandle(),
           SizedBox(width: gap),
           Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: trailing ?? const SizedBox.shrink(),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (trailing != null) Flexible(child: trailing!),
+                if (action != null) Flexible(child: action),
+              ],
             ),
           ),
-          ?action,
         ],
       );
     }

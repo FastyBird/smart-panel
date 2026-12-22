@@ -796,7 +796,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_description =>
-      'Bramka też się zatrzyma. Uruchomi się dopiero po odłączeniu zasilania';
+      'Bramka też się zatrzyma. Uruchomi się dopiero po odłączeniu i ponownym podłączeniu zasilania';
 
   @override
   String get settings_maintenance_power_off_confirm_title =>
@@ -804,7 +804,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_confirm_description =>
-      'Bramka na nim też się zatrzyma, więc domem nie da się sterować, dopóki nie zostanie włączony.';
+      'Bramka na nim też się zatrzyma, więc domem nie da się sterować, dopóki nie zostanie włączony. Uruchomi się dopiero po odłączeniu i ponownym podłączeniu zasilania.';
 
   @override
   String get settings_maintenance_factory_reset_title => 'Ustawienia fabryczne';
@@ -841,7 +841,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_display_description =>
-      'Uruchomi się dopiero po odłączeniu zasilania';
+      'Uruchomi się dopiero po odłączeniu i ponownym podłączeniu zasilania';
 
   @override
   String get settings_maintenance_power_off_display_confirm_title =>
@@ -849,7 +849,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_display_confirm_description =>
-      'Uruchomi się dopiero po odłączeniu zasilania. Reszta domu działa dalej.';
+      'Uruchomi się dopiero po odłączeniu i ponownym podłączeniu zasilania. Reszta domu działa dalej.';
 
   @override
   String get settings_maintenance_factory_reset_display_description =>
@@ -6022,7 +6022,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settings_weather_settings_error_message =>
-      'Bramka nie odpowiedziała. Spróbuj ponownie.';
+      'Nie udało się wczytać listy. Spróbuj ponownie.';
 
   @override
   String get settings_about_version => 'Wersja';
@@ -6037,7 +6037,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settings_about_error_message =>
-      'Bramka nie odpowiedziała. Sam panel działa dalej.';
+      'Nie udało się ich wczytać. Sam panel działa dalej.';
 
   @override
   String get settings_maintenance_restart_button => 'Uruchom ponownie';

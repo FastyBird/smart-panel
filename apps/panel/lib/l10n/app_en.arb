@@ -972,7 +972,7 @@
   "@settings_maintenance_power_off_confirm_title": {
     "description": "Title for the confirmation dialog when powering off the device."
   },
-  "settings_maintenance_power_off_confirm_description": "The gateway on it stops too, so the house can’t be controlled until it is back on.",
+  "settings_maintenance_power_off_confirm_description": "The gateway on it stops too, so the house can’t be controlled until it is back on. It needs a power cycle to start again.",
   "@settings_maintenance_power_off_confirm_description": {
     "description": "Message displayed in the confirmation dialog for powering off the device."
   },
@@ -6969,7 +6969,7 @@
   "@settings_weather_settings_error_title": {
     "description": "Settings › Weather when the list of locations did not load"
   },
-  "settings_weather_settings_error_message": "The gateway did not answer. Try again.",
+  "settings_weather_settings_error_message": "The list could not be loaded. Try again.",
   "@settings_weather_settings_error_message": {
     "description": "Settings › Weather when the list of locations did not load"
   },
@@ -6993,7 +6993,7 @@
   "@settings_about_error_title": {
     "description": "Settings › About when the gateway does not answer"
   },
-  "settings_about_error_message": "The gateway did not answer. The panel itself keeps working.",
+  "settings_about_error_message": "They could not be loaded. The panel itself keeps working.",
   "@settings_about_error_message": {
     "description": "Settings › About when the gateway does not answer"
   },

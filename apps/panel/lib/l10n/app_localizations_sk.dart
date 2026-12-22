@@ -782,7 +782,7 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_description =>
-      'Zastaví sa aj brána. Znova sa zapne až po odpojení napájania';
+      'Zastaví sa aj brána. Znova sa zapne až po odpojení a opätovnom pripojení napájania';
 
   @override
   String get settings_maintenance_power_off_confirm_title =>
@@ -790,7 +790,7 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_confirm_description =>
-      'Zastaví sa aj brána na ňom, takže dom nepôjde ovládať, kým sa znova nezapne.';
+      'Zastaví sa aj brána na ňom, takže dom nepôjde ovládať, kým sa znova nezapne. Zapne sa až po odpojení a opätovnom pripojení napájania.';
 
   @override
   String get settings_maintenance_factory_reset_title =>
@@ -828,7 +828,7 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_display_description =>
-      'Znova sa zapne až po odpojení napájania';
+      'Znova sa zapne až po odpojení a opätovnom pripojení napájania';
 
   @override
   String get settings_maintenance_power_off_display_confirm_title =>
@@ -836,7 +836,7 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_display_confirm_description =>
-      'Znova sa zapne až po odpojení napájania. Zvyšok domu funguje ďalej.';
+      'Znova sa zapne až po odpojení a opätovnom pripojení napájania. Zvyšok domu funguje ďalej.';
 
   @override
   String get settings_maintenance_factory_reset_display_description =>
@@ -5971,7 +5971,7 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get settings_weather_settings_error_message =>
-      'Brána neodpovedala. Skúste to znova.';
+      'Zoznam sa nepodarilo načítať. Skúste to znova.';
 
   @override
   String get settings_about_version => 'Verzia';
@@ -5986,7 +5986,7 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get settings_about_error_message =>
-      'Brána neodpovedala. Panel sám funguje ďalej.';
+      'Nepodarilo sa ich načítať. Panel sám funguje ďalej.';
 
   @override
   String get settings_maintenance_restart_button => 'Reštartovať';

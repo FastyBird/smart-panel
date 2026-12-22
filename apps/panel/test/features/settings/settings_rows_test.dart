@@ -3,6 +3,7 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/accent_swatch_picker.dart';
+import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_page.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
@@ -92,6 +93,60 @@ void main() {
       expect(find.text('This panel has no microphone'), findsOneWidget);
       expect(find.text('Prague'), findsOneWidget);
     });
+
+    testWidgets('a row drawn for another size class follows that class', (
+      tester,
+    ) async {
+      // The gallery draws Regular rows on a Compact screen, and back.
+      await mount(
+        tester,
+        const Size(400, 240),
+        page([
+          const SettingsItem(
+            SettingsSwitchRow(
+              label: 'Screen saver',
+              value: true,
+              subtitle: 'Flip clock after the lock delay',
+              sizeClass: ScreenSizeClass.regular,
+            ),
+          ),
+          SettingsItem(
+            SettingsButtonRow(
+              label: 'Factory reset',
+              subtitle: 'Leaves the gateway',
+              buttonLabel: 'Reset',
+              sizeClass: ScreenSizeClass.regular,
+              onTap: () {},
+            ),
+          ),
+        ]),
+      );
+      expect(find.text('Flip clock after the lock delay'), findsOneWidget);
+      expect(find.text('Leaves the gateway'), findsOneWidget);
+      // A Compact row is 40 high.
+      expect(
+        tester.getSize(find.byType(AppListRow).first).height,
+        greaterThanOrEqualTo(
+          AppListRowMetrics.heightFor(ScreenSizeClass.regular),
+        ),
+      );
+
+      await mount(
+        tester,
+        const Size(640, 400),
+        page([
+          const SettingsItem(
+            SettingsSwitchRow(
+              label: 'Screen saver',
+              value: true,
+              subtitle: 'Flip clock after the lock delay',
+              sizeClass: ScreenSizeClass.compact,
+            ),
+          ),
+        ]),
+      );
+      expect(find.text('Flip clock after the lock delay'), findsNothing);
+    });
   });
 
   group('columns', () {
@@ -108,6 +163,9 @@ void main() {
     for (final (size, columns) in const [
       (Size(640, 400), 2),
       (Size(960, 540), 2),
+      // The page is measured, not the rows inside its padding.
+      (Size(560, 340), 2),
+      (Size(556, 340), 1),
       // Landscape, but narrower than 560.
       (Size(480, 320), 1),
       (Size(360, 640), 1),
@@ -255,7 +313,7 @@ void main() {
       ),
     );
     expect(handle, findsOneWidget);
-    expect(tester.getCenter(handle).dx, closeTo(320, 40));
+    expect(tester.getCenter(handle).dx, closeTo(320, 0.5));
   });
 
   testWidgets('a state template sits in the middle of the page', (

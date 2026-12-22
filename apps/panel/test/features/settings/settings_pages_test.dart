@@ -123,12 +123,14 @@ class _System extends ChangeNotifier implements SystemService {
 }
 
 class _Voice extends ChangeNotifier implements VoiceActivationService {
+  _Voice([this.state = VoiceActivationState.listening]);
+
+  @override
+  final VoiceActivationState state;
+
   @override
   VoiceActivationConfig get config =>
       const VoiceActivationConfig(enabled: true, wakeWord: 'Hey panel');
-
-  @override
-  VoiceActivationState get state => VoiceActivationState.listening;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -249,6 +251,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       verify(() => system.rebootDevice()).called(1);
+    });
+
+    testWidgets('power off says how to start it again', (tester) async {
+      // Compact drops the row's subtitle, so the question says it.
+      await mount(tester, MaintenancePage(), size: const Size(400, 240));
+
+      await tester.tap(find.widgetWithText(AppDialogButton, 'Power off'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('needs a power cycle to start again'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('says when the gateway refuses', (tester) async {
@@ -401,9 +415,9 @@ void main() {
   });
 
   group('voice activation', () {
-    setUp(() {
-      locator.registerSingleton<VoiceActivationService>(_Voice());
-    });
+    void register([
+      VoiceActivationState state = VoiceActivationState.listening,
+    ]) => locator.registerSingleton<VoiceActivationService>(_Voice(state));
 
     SettingsSwitchRow wakeWord(WidgetTester tester) =>
         tester.widget<SettingsSwitchRow>(find.byType(SettingsSwitchRow));
@@ -411,6 +425,7 @@ void main() {
     testWidgets('without a microphone the switch is off and says why', (
       tester,
     ) async {
+      register();
       locator.registerSingleton<DisplayRepository>(
         _Display(audioInputSupported: false),
       );
@@ -429,6 +444,7 @@ void main() {
     });
 
     testWidgets('with the microphone off it points to Audio', (tester) async {
+      register(VoiceActivationState.stopped);
       locator.registerSingleton<DisplayRepository>(
         _Display(hasMicrophoneEnabled: false),
       );
@@ -444,7 +460,22 @@ void main() {
       expect(find.text('Paused'), findsOneWidget);
     });
 
+    testWidgets('with the microphone off a running engine still shows', (
+      tester,
+    ) async {
+      // Turning the microphone off does not stop the recorder by itself.
+      register();
+      locator.registerSingleton<DisplayRepository>(
+        _Display(hasMicrophoneEnabled: false),
+      );
+      await mount(tester, const VoiceActivationSettingsPage());
+
+      expect(find.text('Paused'), findsNothing);
+      expect(find.text('Listening'), findsOneWidget);
+    });
+
     testWidgets('with the microphone on it listens', (tester) async {
+      register();
       locator.registerSingleton<DisplayRepository>(_Display());
       await mount(tester, const VoiceActivationSettingsPage());
 

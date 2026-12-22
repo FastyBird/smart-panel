@@ -95,11 +95,14 @@ class _VoiceActivationSettingsPageState
         ? localizations.settings_voice_activation_microphone_off
         : null;
 
+    // The engine's own state: with the microphone off it says Paused only
+    // once the engine has stopped, so a recorder still running shows.
+    final engineState = _voiceActivationService.state;
     final (String status, Color? statusColor) = !hasMicrophone
         ? (localizations.settings_voice_activation_status_unavailable, null)
-        : !microphoneOn
+        : !microphoneOn && engineState == VoiceActivationState.stopped
         ? (localizations.settings_voice_activation_status_paused, null)
-        : switch (_voiceActivationService.state) {
+        : switch (engineState) {
             VoiceActivationState.stopped => (
               localizations.settings_voice_activation_status_stopped,
               null,

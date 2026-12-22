@@ -24,7 +24,9 @@ class SettingsPageMetrics {
     ScreenSizeClass.expanded => 8,
   };
 
-  /// A landscape page at least this wide lays its rows in two columns.
+  /// A landscape page at least this wide lays its rows in two columns. The
+  /// page itself is measured, not the rows inside its padding (design
+  /// canvas: `listCols = land && W >= 560 ? 2 : 1`).
   static const double twoColumnWidth = 560;
 
   /// The skeleton's rows while a page loads; the last one is shorter.
@@ -111,19 +113,24 @@ class SettingsPage extends StatelessWidget {
                       ),
               ),
               Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: padding,
-                    right: padding,
-                    bottom: padding,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Padding(
+                    padding: EdgeInsets.only(
+                      left: padding,
+                      right: padding,
+                      bottom: padding,
+                    ),
+                    child:
+                        body ??
+                        SettingsRows(
+                          entries: entries,
+                          sizeClass: sizeClass,
+                          twoColumns:
+                              screen.isLandscape &&
+                              AppSpacings.unscale(constraints.maxWidth) >=
+                                  SettingsPageMetrics.twoColumnWidth,
+                        ),
                   ),
-                  child:
-                      body ??
-                      SettingsRows(
-                        entries: entries,
-                        sizeClass: sizeClass,
-                        landscape: screen.isLandscape,
-                      ),
                 ),
               ),
             ],
@@ -140,72 +147,65 @@ class SettingsRows extends StatelessWidget {
     super.key,
     required this.entries,
     required this.sizeClass,
-    required this.landscape,
+    required this.twoColumns,
   });
 
   final List<SettingsEntry> entries;
   final ScreenSizeClass sizeClass;
-  final bool landscape;
+
+  /// Two columns of rows; a section label and a wide item span both.
+  final bool twoColumns;
 
   @override
   Widget build(BuildContext context) {
     final gap = AppSpacings.scale(SettingsPageMetrics.gapFor(sizeClass));
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final twoColumns =
-            landscape &&
-            AppSpacings.unscale(constraints.maxWidth) >=
-                SettingsPageMetrics.twoColumnWidth;
+    final lines = <Widget>[];
+    final pending = <Widget>[];
 
-        final lines = <Widget>[];
-        final pending = <Widget>[];
-
-        void flush() {
-          if (!twoColumns) {
-            lines.addAll(pending);
-          } else {
-            for (var i = 0; i < pending.length; i += 2) {
-              lines.add(
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: gap,
-                  children: [
-                    Expanded(child: pending[i]),
-                    Expanded(
-                      child: i + 1 < pending.length
-                          ? pending[i + 1]
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
+    void flush() {
+      if (!twoColumns) {
+        lines.addAll(pending);
+      } else {
+        for (var i = 0; i < pending.length; i += 2) {
+          lines.add(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: gap,
+              children: [
+                Expanded(child: pending[i]),
+                Expanded(
+                  child: i + 1 < pending.length
+                      ? pending[i + 1]
+                      : const SizedBox.shrink(),
                 ),
-              );
-            }
-          }
-          pending.clear();
+              ],
+            ),
+          );
         }
+      }
+      pending.clear();
+    }
 
-        for (final entry in entries) {
-          switch (entry) {
-            case SettingsSection(:final label):
-              flush();
-              lines.add(SectionLabel(label: label));
-            case SettingsItem(:final child, wide: true):
-              flush();
-              lines.add(child);
-            case SettingsItem(:final child):
-              pending.add(child);
-          }
-        }
-        flush();
+    for (final entry in entries) {
+      switch (entry) {
+        case SettingsSection(:final label):
+          flush();
+          lines.add(SectionLabel(label: label));
+        case SettingsItem(:final child, wide: true):
+          flush();
+          lines.add(child);
+        case SettingsItem(:final child):
+          pending.add(child);
+      }
+    }
+    flush();
 
-        return ListView.separated(
-          padding: EdgeInsets.zero,
-          itemCount: lines.length,
-          separatorBuilder: (_, _) => SizedBox(height: gap),
-          itemBuilder: (_, index) => lines[index],
-        );
-      },
+    return ListView.separated(
+      padding: EdgeInsets.zero,
+      itemCount: lines.length,
+      separatorBuilder: (_, _) => SizedBox(height: gap),
+      itemBuilder: (_, index) => lines[index],
     );
   }
 }

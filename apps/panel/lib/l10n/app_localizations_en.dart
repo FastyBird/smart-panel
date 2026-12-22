@@ -779,7 +779,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_confirm_description =>
-      'The gateway on it stops too, so the house can’t be controlled until it is back on.';
+      'The gateway on it stops too, so the house can’t be controlled until it is back on. It needs a power cycle to start again.';
 
   @override
   String get settings_maintenance_factory_reset_title => 'Factory reset';
@@ -5897,7 +5897,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings_weather_settings_error_message =>
-      'The gateway did not answer. Try again.';
+      'The list could not be loaded. Try again.';
 
   @override
   String get settings_about_version => 'Version';
@@ -5912,7 +5912,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings_about_error_message =>
-      'The gateway did not answer. The panel itself keeps working.';
+      'They could not be loaded. The panel itself keeps working.';
 
   @override
   String get settings_maintenance_restart_button => 'Restart';

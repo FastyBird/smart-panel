@@ -1381,7 +1381,7 @@ abstract class AppLocalizations {
   /// Message displayed in the confirmation dialog for powering off the device.
   ///
   /// In en, this message translates to:
-  /// **'The gateway on it stops too, so the house can’t be controlled until it is back on.'**
+  /// **'The gateway on it stops too, so the house can’t be controlled until it is back on. It needs a power cycle to start again.'**
   String get settings_maintenance_power_off_confirm_description;
 
   /// Label for the factory reset action in Maintenance settings.
@@ -10381,7 +10381,7 @@ abstract class AppLocalizations {
   /// Settings › Weather when the list of locations did not load
   ///
   /// In en, this message translates to:
-  /// **'The gateway did not answer. Try again.'**
+  /// **'The list could not be loaded. Try again.'**
   String get settings_weather_settings_error_message;
 
   /// The app version row in Settings › About
@@ -10405,7 +10405,7 @@ abstract class AppLocalizations {
   /// Settings › About when the gateway does not answer
   ///
   /// In en, this message translates to:
-  /// **'The gateway did not answer. The panel itself keeps working.'**
+  /// **'They could not be loaded. The panel itself keeps working.'**
   String get settings_about_error_message;
 
   /// The restart button and its confirmation

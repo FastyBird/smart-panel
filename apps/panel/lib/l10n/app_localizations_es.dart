@@ -784,7 +784,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_confirm_description =>
-      'Su pasarela también se detiene, así que la casa no se podrá controlar hasta que vuelva a encenderse.';
+      'Su pasarela también se detiene, así que la casa no se podrá controlar hasta que vuelva a encenderse. Necesita un ciclo de alimentación para volver a arrancar.';
 
   @override
   String get settings_maintenance_factory_reset_title =>
@@ -5939,7 +5939,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settings_weather_settings_error_message =>
-      'La pasarela no respondió. Inténtalo de nuevo.';
+      'No se pudo cargar la lista. Inténtalo de nuevo.';
 
   @override
   String get settings_about_version => 'Versión';
@@ -5954,7 +5954,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settings_about_error_message =>
-      'La pasarela no respondió. El panel sigue funcionando.';
+      'No se pudieron cargar. El panel sigue funcionando.';
 
   @override
   String get settings_maintenance_restart_button => 'Reiniciar';

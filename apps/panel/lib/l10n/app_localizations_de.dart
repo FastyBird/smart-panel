@@ -787,7 +787,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settings_maintenance_power_off_confirm_description =>
-      'Das Gateway darauf stoppt ebenfalls, daher lässt sich das Haus erst wieder steuern, wenn es wieder an ist.';
+      'Das Gateway darauf stoppt ebenfalls, daher lässt sich das Haus erst wieder steuern, wenn es wieder an ist. Es startet erst nach einem Stromzyklus wieder.';
 
   @override
   String get settings_maintenance_factory_reset_title => 'Werkseinstellungen';
@@ -5954,7 +5954,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settings_weather_settings_error_message =>
-      'Das Gateway hat nicht geantwortet. Versuchen Sie es erneut.';
+      'Die Liste konnte nicht geladen werden. Versuchen Sie es erneut.';
 
   @override
   String get settings_about_version => 'Version';
@@ -5969,7 +5969,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settings_about_error_message =>
-      'Das Gateway hat nicht geantwortet. Das Panel selbst funktioniert weiter.';
+      'Sie konnten nicht geladen werden. Das Panel selbst funktioniert weiter.';
 
   @override
   String get settings_maintenance_restart_button => 'Neu starten';
