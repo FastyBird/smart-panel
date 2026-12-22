@@ -128,6 +128,13 @@ class _Voice extends ChangeNotifier implements VoiceActivationService {
   @override
   final VoiceActivationState state;
 
+  /// The configs the page asked for.
+  final List<VoiceActivationConfig> updates = [];
+
+  @override
+  Future<void> updateConfig(VoiceActivationConfig newConfig) async =>
+      updates.add(newConfig);
+
   @override
   VoiceActivationConfig get config =>
       const VoiceActivationConfig(enabled: true, wakeWord: 'Hey panel');
@@ -415,9 +422,14 @@ void main() {
   });
 
   group('voice activation', () {
-    void register([
+    _Voice register([
       VoiceActivationState state = VoiceActivationState.listening,
-    ]) => locator.registerSingleton<VoiceActivationService>(_Voice(state));
+    ]) {
+      final voice = _Voice(state);
+      locator.registerSingleton<VoiceActivationService>(voice);
+
+      return voice;
+    }
 
     SettingsSwitchRow wakeWord(WidgetTester tester) =>
         tester.widget<SettingsSwitchRow>(find.byType(SettingsSwitchRow));
@@ -464,7 +476,7 @@ void main() {
       tester,
     ) async {
       // Turning the microphone off does not stop the recorder by itself.
-      register();
+      final voice = register();
       locator.registerSingleton<DisplayRepository>(
         _Display(hasMicrophoneEnabled: false),
       );
@@ -472,6 +484,13 @@ void main() {
 
       expect(find.text('Paused'), findsNothing);
       expect(find.text('Listening'), findsOneWidget);
+
+      // So the switch stays on, and turns the engine off.
+      expect(wakeWord(tester).value, isTrue);
+      expect(wakeWord(tester).onChanged, isNotNull);
+      wakeWord(tester).onChanged!(false);
+      await tester.pump();
+      expect(voice.updates.single.enabled, isFalse);
     });
 
     testWidgets('with the microphone on it listens', (tester) async {

@@ -12,7 +12,8 @@ import 'package:flutter/services.dart';
 /// and what the engine is doing.
 ///
 /// Without a microphone, or with the microphone off in Audio, the switch
-/// stays visible, off and disabled, with the reason under it.
+/// stays visible, off and disabled, with the reason under it; an engine
+/// still running with the microphone off keeps it on, to turn it off.
 class VoiceActivationSettingsPage extends StatefulWidget {
   const VoiceActivationSettingsPage({super.key});
 
@@ -98,6 +99,14 @@ class _VoiceActivationSettingsPageState
     // The engine's own state: with the microphone off it says Paused only
     // once the engine has stopped, so a recorder still running shows.
     final engineState = _voiceActivationService.state;
+
+    // The microphone off does not stop a running engine by itself, so the
+    // switch stays on and can still turn it off.
+    final stillRunning =
+        hasMicrophone &&
+        !microphoneOn &&
+        _enabled &&
+        engineState != VoiceActivationState.stopped;
     final (String status, Color? statusColor) = !hasMicrophone
         ? (localizations.settings_voice_activation_status_unavailable, null)
         : !microphoneOn && engineState == VoiceActivationState.stopped
@@ -133,8 +142,10 @@ class _VoiceActivationSettingsPageState
                   _voiceActivationService.config.wakeWord,
                 ),
             essentialSubtitle: reason != null,
-            value: _enabled && microphoneOn,
-            onChanged: microphoneOn ? _handleEnabledChanged : null,
+            value: _enabled && (microphoneOn || stillRunning),
+            onChanged: microphoneOn || stillRunning
+                ? _handleEnabledChanged
+                : null,
           ),
         ),
         if (microphoneOn)

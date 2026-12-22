@@ -316,6 +316,33 @@ void main() {
     expect(tester.getCenter(handle).dx, closeTo(320, 0.5));
   });
 
+  testWidgets('a narrow header gives a long title the empty half', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      const Size(208, 400),
+      const SettingsPage(title: 'Voice activation'),
+    );
+
+    final handle = find.descendant(
+      of: find.byType(PageHeader),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Container &&
+            widget.constraints ==
+                BoxConstraints.tightFor(
+                  width: PageHeader.handleWidth,
+                  height: PageHeader.handleHeight,
+                ),
+      ),
+    );
+    final title = tester.getRect(find.text('Voice activation'));
+    // Centred, the title would have about 30 px.
+    expect(title.width, greaterThan(80));
+    expect(tester.getCenter(handle).dx, greaterThan(title.right));
+  });
+
   testWidgets('a state template sits in the middle of the page', (
     tester,
   ) async {

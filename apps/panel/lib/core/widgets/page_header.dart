@@ -257,7 +257,7 @@ class PageHeader extends StatelessWidget {
     if (showHandle) {
       // The handle sits in the middle: the leading button with the title,
       // and the actions, each get the same share of the row beside it.
-      return Row(
+      final centred = Row(
         children: [
           Expanded(
             child: Row(
@@ -284,6 +284,44 @@ class PageHeader extends StatelessWidget {
           ),
         ],
       );
+
+      if (trailing != null || action != null) return centred;
+
+      // Nothing on the right: a title too long for its half (a narrow
+      // panel) takes the empty half too, and the handle moves to the end.
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final leadingWidth = leadingWidget != null
+              ? AppSpacings.scale(PageHeaderMetrics.buttonSize) + gap
+              : 0.0;
+          final half = (constraints.maxWidth -
+                  AppSpacings.scale(PageHeader.handleWidth) -
+                  2 * gap) /
+              2;
+          final painter = TextPainter(
+            text: TextSpan(text: title, style: _titleStyle(metrics, neutrals)),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          final fits = painter.width <= half - leadingWidth;
+          painter.dispose();
+
+          if (fits) return centred;
+
+          return Row(
+            children: [
+              if (leadingWidget != null) ...[
+                leadingWidget,
+                SizedBox(width: gap),
+              ],
+              Expanded(child: _buildTitle(metrics, neutrals)),
+              SizedBox(width: gap),
+              const _HeaderHandle(),
+            ],
+          );
+        },
+      );
     }
 
     return Row(
@@ -302,6 +340,17 @@ class PageHeader extends StatelessWidget {
     );
   }
 
+  TextStyle _titleStyle(
+    PageHeaderMetrics metrics,
+    AppNeutralPalette neutrals,
+  ) =>
+      TextStyle(
+        color: neutrals.textPrimary,
+        fontSize: metrics.titleFontSize,
+        fontWeight: FontWeight.w500,
+        height: 1.15,
+      );
+
   Widget _buildTitle(PageHeaderMetrics metrics, AppNeutralPalette neutrals) {
     final stateColor = subtitleColor ?? neutrals.textSecondary;
 
@@ -311,12 +360,7 @@ class PageHeader extends StatelessWidget {
       children: [
         Text(
           title,
-          style: TextStyle(
-            color: neutrals.textPrimary,
-            fontSize: metrics.titleFontSize,
-            fontWeight: FontWeight.w500,
-            height: 1.15,
-          ),
+          style: _titleStyle(metrics, neutrals),
           overflow: TextOverflow.ellipsis,
           maxLines: 1,
         ),
