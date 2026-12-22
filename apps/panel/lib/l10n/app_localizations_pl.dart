@@ -861,7 +861,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_description =>
-      'Opuści bramkę i zapomni swoje pomieszczenie. Urządzenia pozostaną bez zmian.';
+      'Opuści bramkę, zapomni swoje pomieszczenie i usunie wszystkie dane z tego panelu. Urządzenia pozostaną bez zmian. Tego nie można cofnąć.';
 
   @override
   String get settings_language_settings_title => 'Język';
@@ -6015,6 +6015,14 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get settings_weather_settings_no_locations_message =>
       'Dodaj lokalizację w aplikacji administracyjnej, aby ją tu wybrać.';
+
+  @override
+  String get settings_weather_settings_error_title =>
+      'Nie wczytano lokalizacji pogody';
+
+  @override
+  String get settings_weather_settings_error_message =>
+      'Bramka nie odpowiedziała. Spróbuj ponownie.';
 
   @override
   String get settings_about_version => 'Wersja';

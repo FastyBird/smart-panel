@@ -846,7 +846,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_description =>
-      'Opustí bránu a zapomene svou místnost. Zařízení zůstanou beze změny.';
+      'Opustí bránu, zapomene svou místnost a vymaže všechna data na tomto panelu. Zařízení zůstanou beze změny. Nelze to vrátit.';
 
   @override
   String get settings_language_settings_title => 'Jazyk';
@@ -5923,6 +5923,14 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get settings_weather_settings_no_locations_message =>
       'Přidejte místo v administraci a vyberte ho zde.';
+
+  @override
+  String get settings_weather_settings_error_title =>
+      'Místa pro počasí se nenačetla';
+
+  @override
+  String get settings_weather_settings_error_message =>
+      'Brána neodpověděla. Zkuste to znovu.';
 
   @override
   String get settings_about_version => 'Verze';

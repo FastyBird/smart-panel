@@ -8,6 +8,7 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
   String? _selectedLocationId;
   PrimaryLocationIdProvider? _primaryLocationIdProvider;
   bool _isLoaded = false;
+  bool _loadFailed = false;
 
   LocationsRepository({required super.apiClient}) {
     data = [];
@@ -26,6 +27,9 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
 
   /// Whether the backend has sent its list, which may be empty
   bool get isLoaded => _isLoaded;
+
+  /// Whether the last fetch of the list failed. Cleared by the next list.
+  bool get hasLoadFailed => _loadFailed;
 
   /// Get selected location ID
   String? get selectedLocationId => _selectedLocationId;
@@ -50,6 +54,19 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
 
   /// Fetch all locations from the backend
   Future<void> fetchLocations() async {
+    try {
+      await _fetchLocations();
+    } catch (_) {
+      if (!_loadFailed) {
+        _loadFailed = true;
+        notifyListeners();
+      }
+
+      rethrow;
+    }
+  }
+
+  Future<void> _fetchLocations() async {
     return handleApiCall(
       () async {
         final response = await apiClient.getWeatherModuleLocations();
@@ -76,9 +93,11 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
           .map((json) => WeatherLocationModel.fromJson(json))
           .toList();
       final isFirst = !_isLoaded;
+      final hadFailed = _loadFailed;
       _isLoaded = true;
+      _loadFailed = false;
 
-      if (isFirst || !listEquals(data, newData)) {
+      if (isFirst || hadFailed || !listEquals(data, newData)) {
         if (kDebugMode) {
           debugPrint(
             '[WEATHER MODULE][LOCATIONS] Locations updated: ${newData.length} locations',

@@ -1471,7 +1471,7 @@ abstract class AppLocalizations {
   /// Message displayed in the confirmation dialog for performing a factory reset on the display in gateway mode.
   ///
   /// In en, this message translates to:
-  /// **'It leaves the gateway and forgets its room. Devices are not affected.'**
+  /// **'It leaves the gateway, forgets its room and erases all data on this panel. Devices are not affected. This can’t be undone.'**
   String get settings_maintenance_factory_reset_display_confirm_description;
 
   /// Title for the Language Settings section.
@@ -10371,6 +10371,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add a location in the admin app to choose it here.'**
   String get settings_weather_settings_no_locations_message;
+
+  /// Settings › Weather when the list of locations did not load
+  ///
+  /// In en, this message translates to:
+  /// **'Weather locations did not load'**
+  String get settings_weather_settings_error_title;
+
+  /// Settings › Weather when the list of locations did not load
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway did not answer. Try again.'**
+  String get settings_weather_settings_error_message;
 
   /// The app version row in Settings › About
   ///

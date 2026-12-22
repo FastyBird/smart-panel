@@ -45,7 +45,22 @@ class _WeatherSettingsPageState extends State<WeatherSettingsPage>
     super.dispose();
   }
 
+  /// Whether Retry is fetching the locations again.
+  bool _retrying = false;
+
   void _syncState() => setState(() {});
+
+  Future<void> _retry() async {
+    if (_retrying) return;
+
+    setState(() => _retrying = true);
+
+    await _weatherService.reloadLocations();
+
+    if (!mounted) return;
+
+    setState(() => _retrying = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +69,21 @@ class _WeatherSettingsPageState extends State<WeatherSettingsPage>
     final locations = _weatherService.locations;
 
     if (!_weatherService.hasLoadedLocations) {
+      // Without Retry the list waits for the next refresh, minutes away.
+      if (_weatherService.hasLocationsLoadFailed && !_retrying) {
+        return SettingsPage(
+          title: title,
+          body: SettingsStateBody(
+            child: StateTemplate(
+              state: AppScreenState.error,
+              title: localizations.settings_weather_settings_error_title,
+              message: localizations.settings_weather_settings_error_message,
+              onAction: _retry,
+            ),
+          ),
+        );
+      }
+
       return SettingsPage(title: title, body: const SettingsSkeleton());
     }
 

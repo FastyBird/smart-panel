@@ -836,7 +836,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_description =>
-      'It leaves the gateway and forgets its room. Devices are not affected.';
+      'It leaves the gateway, forgets its room and erases all data on this panel. Devices are not affected. This can’t be undone.';
 
   @override
   String get settings_language_settings_title => 'Language';
@@ -5890,6 +5890,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settings_weather_settings_no_locations_message =>
       'Add a location in the admin app to choose it here.';
+
+  @override
+  String get settings_weather_settings_error_title =>
+      'Weather locations did not load';
+
+  @override
+  String get settings_weather_settings_error_message =>
+      'The gateway did not answer. Try again.';
 
   @override
   String get settings_about_version => 'Version';

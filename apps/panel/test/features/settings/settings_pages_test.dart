@@ -19,6 +19,7 @@ import 'package:fastybird_smart_panel/features/settings/presentation/widgets/set
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_tile.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
+import 'package:fastybird_smart_panel/modules/displays/module.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:fastybird_smart_panel/modules/system/export.dart';
@@ -70,10 +71,28 @@ class _Display extends ChangeNotifier implements DisplayRepository {
 }
 
 class _Weather extends ChangeNotifier implements WeatherService {
-  _Weather({this.hasLoadedLocations = true, this.names = const []});
+  _Weather({
+    this.hasLoadedLocations = true,
+    this.hasLocationsLoadFailed = false,
+    this.names = const [],
+  });
 
   @override
   final bool hasLoadedLocations;
+
+  @override
+  final bool hasLocationsLoadFailed;
+
+  /// One per Retry, answered by the test.
+  final List<Completer<bool>> reloads = [];
+
+  @override
+  Future<bool> reloadLocations() {
+    final answer = Completer<bool>();
+    reloads.add(answer);
+
+    return answer.future;
+  }
 
   final List<String> names;
 
@@ -120,6 +139,8 @@ class _InfoRepository extends Mock implements SystemInfoRepository {}
 class _SystemModule extends Mock implements SystemModuleService {}
 
 class _DeviceControl extends Mock implements DeviceControlService {}
+
+class _Displays extends Mock implements DisplaysModuleService {}
 
 void main() {
   tearDown(() async {
@@ -195,6 +216,22 @@ void main() {
       verify(() => system.factoryResetDevice()).called(1);
     });
 
+    testWidgets('a gateway display warns that its data is erased', (
+      tester,
+    ) async {
+      final displays = _Displays();
+      when(() => displays.isGatewayMode).thenReturn(true);
+      locator.registerSingleton<DisplaysModuleService>(displays);
+      await mount(tester, MaintenancePage());
+
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('erases all data on this panel'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a restart asks in the accent', (tester) async {
       await mount(tester, MaintenancePage());
 
@@ -250,6 +287,31 @@ void main() {
 
       expect(find.byType(SettingsSkeleton), findsOneWidget);
       expect(find.byType(StateTemplate), findsNothing);
+    });
+
+    testWidgets('offers Retry when the locations did not load', (tester) async {
+      final weather = _Weather(
+        hasLoadedLocations: false,
+        hasLocationsLoadFailed: true,
+      );
+      register(weather: weather);
+      await mount(tester, const WeatherSettingsPage());
+
+      expect(
+        tester.widget<StateTemplate>(find.byType(StateTemplate)).state,
+        AppScreenState.error,
+      );
+      expect(find.text('Weather locations did not load'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(weather.reloads, hasLength(1));
+      expect(find.byType(SettingsSkeleton), findsOneWidget);
+
+      weather.reloads.single.complete(false);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Weather locations did not load'), findsOneWidget);
     });
 
     testWidgets('without locations it is not set up', (tester) async {

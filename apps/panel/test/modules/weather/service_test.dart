@@ -12,8 +12,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _Config extends ChangeNotifier
     implements ModuleConfigRepository<WeatherConfigModel> {
+  _Config([this._data]);
+
+  WeatherConfigModel? _data;
+
   @override
-  WeatherConfigModel? get data => null;
+  WeatherConfigModel? get data => _data;
+
+  set data(WeatherConfigModel? value) {
+    _data = value;
+    notifyListeners();
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -108,5 +118,102 @@ void main() {
     expect(service.isConfigured, isTrue);
     expect(changes, 2);
     expect(service.locations.map((l) => l.name), ['Home', 'Cottage']);
+  });
+
+  Map<String, dynamic> location(String id, String name) => {
+    'id': id,
+    'name': name,
+    'type': 'test',
+    'created_at': '2026-12-21T12:00:00Z',
+  };
+
+  testWidgets('says when the first list failed, until a list arrives', (
+    tester,
+  ) async {
+    // The gateway refuses every request.
+    final dio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) =>
+              handler.reject(DioException(requestOptions: options)),
+        ),
+      );
+    final client = WeatherModuleClient(dio);
+    final locations = LocationsRepository(apiClient: client);
+    final service = WeatherService(
+      currentDayRepository: CurrentWeatherRepository(apiClient: client),
+      forecastRepository: ForecastWeatherRepository(apiClient: client),
+      hourlyForecastRepository: HourlyForecastWeatherRepository(
+        apiClient: client,
+      ),
+      locationsRepository: locations,
+      configurationRepository: _Config(),
+    );
+    addTearDown(service.dispose);
+    await service.initialize();
+    var changes = 0;
+    service.addListener(() => changes++);
+
+    // Dio answers on the real clock, and the service's debounce starts there.
+    Future<bool?> reload() => tester.runAsync(() async {
+      final loaded = await service.reloadLocations();
+      await Future<void>.delayed(settle);
+
+      return loaded;
+    });
+
+    expect(service.hasLocationsLoadFailed, isFalse);
+
+    expect(await reload(), isFalse);
+    expect(service.hasLocationsLoadFailed, isTrue);
+    expect(service.hasLoadedLocations, isFalse);
+    expect(changes, 1);
+
+    locations.insertLocations([location('home', 'Home')]);
+    await tester.pump(settle);
+    expect(service.hasLocationsLoadFailed, isFalse);
+    expect(service.hasLoadedLocations, isTrue);
+    expect(changes, 2);
+
+    // A later failure keeps the list it has.
+    expect(await reload(), isFalse);
+    expect(service.hasLocationsLoadFailed, isFalse);
+    expect(service.locations.map((l) => l.name), ['Home']);
+  });
+
+  testWidgets('names the primary location of the weather settings', (
+    tester,
+  ) async {
+    final client = WeatherModuleClient(Dio());
+    final locations = LocationsRepository(apiClient: client)
+      // The display's own choice, which the repository resolves first.
+      ..setPrimaryLocationIdProvider(() => 'cottage');
+    final config = _Config(WeatherConfigModel(primaryLocationId: 'home'));
+    final service = WeatherService(
+      currentDayRepository: CurrentWeatherRepository(apiClient: client),
+      forecastRepository: ForecastWeatherRepository(apiClient: client),
+      hourlyForecastRepository: HourlyForecastWeatherRepository(
+        apiClient: client,
+      ),
+      locationsRepository: locations,
+      configurationRepository: config,
+    );
+    addTearDown(service.dispose);
+    await service.initialize();
+    locations.insertLocations([
+      location('home', 'Home'),
+      location('cottage', 'Cottage'),
+    ]);
+    await tester.pump(settle);
+    var changes = 0;
+    service.addListener(() => changes++);
+
+    expect(service.primaryLocation?.name, 'Home');
+
+    // Only the primary location changes: no weather, no new list.
+    config.data = WeatherConfigModel(primaryLocationId: 'cottage');
+    await tester.pump(settle);
+    expect(service.primaryLocation?.name, 'Cottage');
+    expect(changes, 1);
   });
 }

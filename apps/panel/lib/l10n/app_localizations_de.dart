@@ -844,7 +844,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_description =>
-      'Es verlässt das Gateway und vergisst seinen Raum. Geräte bleiben unverändert.';
+      'Es verlässt das Gateway, vergisst seinen Raum und löscht alle Daten auf diesem Panel. Geräte bleiben unverändert. Das lässt sich nicht rückgängig machen.';
 
   @override
   String get settings_language_settings_title => 'Sprache';
@@ -5947,6 +5947,14 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get settings_weather_settings_no_locations_message =>
       'Fügen Sie in der Admin-App einen Ort hinzu, um ihn hier zu wählen.';
+
+  @override
+  String get settings_weather_settings_error_title =>
+      'Wetterorte wurden nicht geladen';
+
+  @override
+  String get settings_weather_settings_error_message =>
+      'Das Gateway hat nicht geantwortet. Versuchen Sie es erneut.';
 
   @override
   String get settings_about_version => 'Version';

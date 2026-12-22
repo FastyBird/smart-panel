@@ -29,6 +29,8 @@ class WeatherService extends ChangeNotifier {
   /// The locations as last told to listeners, and whether they had loaded.
   List<WeatherLocationModel> _locations = const [];
   bool _locationsLoaded = false;
+  bool _locationsFailed = false;
+  String? _primaryLocationId;
 
   Timer? _updateDebounce;
 
@@ -142,10 +144,18 @@ class WeatherService extends ChangeNotifier {
   /// Whether the locations have been loaded once, empty or not.
   bool get hasLoadedLocations => _locationsRepository.isLoaded;
 
+  /// Whether the list of locations has never loaded because its fetch failed.
+  bool get hasLocationsLoadFailed =>
+      !_locationsRepository.isLoaded && _locationsRepository.hasLoadFailed;
+
+  /// Fetches the list of locations again. False when the gateway did not answer.
+  Future<bool> reloadLocations() => _locationsRepository.refresh();
+
   /// The primary location from the weather configuration, which a display
-  /// without its own choice follows.
+  /// without its own choice follows. Not the display's own choice: the
+  /// locations repository resolves that one first.
   WeatherLocationModel? get primaryLocation {
-    final id = _locationsRepository.primaryLocationId;
+    final id = _configurationRepository.data?.primaryLocationId;
 
     return id == null ? null : getLocation(id);
   }
@@ -249,9 +259,20 @@ class WeatherService extends ChangeNotifier {
     final locations = _locationsRepository.locations;
 
     if (_locationsLoaded != _locationsRepository.isLoaded ||
+        _locationsFailed != hasLocationsLoadFailed ||
         !listEquals(_locations, locations)) {
       _locationsLoaded = _locationsRepository.isLoaded;
+      _locationsFailed = hasLocationsLoadFailed;
       _locations = List.unmodifiable(locations);
+
+      triggerNotifyListeners = true;
+    }
+
+    // Its "System default" row names the primary location.
+    final primaryLocationId = configuration?.primaryLocationId;
+
+    if (_primaryLocationId != primaryLocationId) {
+      _primaryLocationId = primaryLocationId;
 
       triggerNotifyListeners = true;
     }

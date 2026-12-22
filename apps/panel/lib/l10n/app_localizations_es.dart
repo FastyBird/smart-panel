@@ -842,7 +842,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_description =>
-      'Deja la pasarela y olvida su habitación. Los dispositivos no cambian.';
+      'Deja la pasarela, olvida su habitación y borra todos los datos de este panel. Los dispositivos no cambian. No se puede deshacer.';
 
   @override
   String get settings_language_settings_title => 'Idioma';
@@ -5932,6 +5932,14 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get settings_weather_settings_no_locations_message =>
       'Añade una ubicación en la app de administración para elegirla aquí.';
+
+  @override
+  String get settings_weather_settings_error_title =>
+      'No se cargaron las ubicaciones del tiempo';
+
+  @override
+  String get settings_weather_settings_error_message =>
+      'La pasarela no respondió. Inténtalo de nuevo.';
 
   @override
   String get settings_about_version => 'Versión';

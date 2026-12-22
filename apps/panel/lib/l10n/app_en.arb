@@ -1032,7 +1032,7 @@
   "@settings_maintenance_factory_reset_display_confirm_title": {
     "description": "Title for the confirmation dialog when performing a factory reset on the display in gateway mode."
   },
-  "settings_maintenance_factory_reset_display_confirm_description": "It leaves the gateway and forgets its room. Devices are not affected.",
+  "settings_maintenance_factory_reset_display_confirm_description": "It leaves the gateway, forgets its room and erases all data on this panel. Devices are not affected. This can’t be undone.",
   "@settings_maintenance_factory_reset_display_confirm_description": {
     "description": "Message displayed in the confirmation dialog for performing a factory reset on the display in gateway mode."
   },
@@ -6964,6 +6964,14 @@
   "settings_weather_settings_no_locations_message": "Add a location in the admin app to choose it here.",
   "@settings_weather_settings_no_locations_message": {
     "description": "Settings › Weather when the gateway has no weather location"
+  },
+  "settings_weather_settings_error_title": "Weather locations did not load",
+  "@settings_weather_settings_error_title": {
+    "description": "Settings › Weather when the list of locations did not load"
+  },
+  "settings_weather_settings_error_message": "The gateway did not answer. Try again.",
+  "@settings_weather_settings_error_message": {
+    "description": "Settings › Weather when the list of locations did not load"
   },
   "settings_about_version": "Version",
   "@settings_about_version": {
