@@ -50,10 +50,13 @@ export interface ThermostatReleaseProof {
 	readonly evidenceId: string;
 }
 
+/** Reads of one reload before a catalog that keeps changing is left to the delayed retry. */
+const RELOAD_ATTEMPTS = 5;
+
 /** Durable reservations are independent of intent, device enabled state and expiry of command windows. */
 @Injectable()
 export class VirtualThermostatClaimsService implements OnApplicationBootstrap, OnModuleDestroy {
-	readonly allowsStructureLockedDispatch = true;
+	readonly tracksOrdinaryDispatch = true;
 	private readonly authorities = new WeakSet<object>();
 	private readonly authorityEpochs = new WeakMap<object, number>();
 	private readonly proofs = new WeakMap<
@@ -161,10 +164,9 @@ export class VirtualThermostatClaimsService implements OnApplicationBootstrap, O
 		await this.structureLock.runShared(async () => {
 			if (this.destroyed) return;
 			// An in-transaction read cannot prove the final ownership held after commit or rollback.
-			for (const write of this.pendingReservationWrites) if (write.pending) return;
+			if (this.hasPendingWrite()) return;
 			if (this.refreshInFlight !== undefined) return this.refreshInFlight;
-			const epoch = this.epoch;
-			const refresh = this.reload(epoch);
+			const refresh = this.reload();
 			this.refreshInFlight = refresh;
 			try {
 				await refresh;
@@ -173,15 +175,28 @@ export class VirtualThermostatClaimsService implements OnApplicationBootstrap, O
 			}
 		});
 	}
-	private async reload(epoch: number): Promise<void> {
+	private hasPendingWrite(): boolean {
+		for (const write of this.pendingReservationWrites) if (write.pending) return true;
+		return false;
+	}
+	private async reload(): Promise<void> {
+		let epoch = this.epoch;
 		try {
-			const rows = await this.dataSource.manager.find(VirtualThermostatActuatorClaimEntity, {
-				where: { state: Not('released') },
-			});
-			if (this.destroyed) return;
-			if (epoch !== this.epoch) {
-				this.scheduleRetry();
-				return;
+			let rows: VirtualThermostatActuatorClaimEntity[];
+			// A write that lands during the read makes it stale. Read again at once: until the reload succeeds every
+			// on/off command in the house is refused, and a burst of catalog writes would keep them refused for seconds.
+			for (let attempt = 1; ; attempt++) {
+				epoch = this.epoch;
+				rows = await this.dataSource.manager.find(VirtualThermostatActuatorClaimEntity, {
+					where: { state: Not('released') },
+				});
+				if (this.destroyed) return;
+				if (epoch === this.epoch) break;
+				// The pending write reconciles after its own commit or rollback.
+				if (attempt >= RELOAD_ATTEMPTS || this.hasPendingWrite()) {
+					this.scheduleRetry();
+					return;
+				}
 			}
 			const active = new Map(rows.map((row) => [row.id, row]));
 			for (const [id, evidence] of this.supervised) {
@@ -286,6 +301,20 @@ export class VirtualThermostatClaimsService implements OnApplicationBootstrap, O
 				`Actuator is reserved by thermostat ${claim.controllerId}; repair or release its claim first.`,
 			);
 		return Promise.resolve();
+	}
+
+	/**
+	 * Called under the exclusive structure lock before an output is reserved. An ordinary command holds no lock while its
+	 * device answers, and it could still switch the output after the thermostat took it over.
+	 */
+	assertNoOrdinaryDispatch(claim: Pick<VirtualThermostatActuatorClaimEntity, 'physicalIdentity'>): void {
+		if (
+			this.admission.isDispatching(
+				(update) =>
+					thermostatActuatorIdentity(update.property, update.channel, update.device) === claim.physicalIdentity,
+			)
+		)
+			throw new DevicesValidationException('A command to this output is still being sent; retry in a moment.');
 	}
 
 	/** Only an explicit hardware qualification task may install evidence; no public DTO exposes this method. */

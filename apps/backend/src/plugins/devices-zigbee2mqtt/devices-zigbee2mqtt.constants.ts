@@ -22,6 +22,8 @@ export const DEFAULT_MQTT_PORT = 1883;
 export const DEFAULT_MQTT_RECONNECT_INTERVAL = 5000;
 export const DEFAULT_MQTT_CONNECT_TIMEOUT = 30000;
 export const DEFAULT_MQTT_KEEPALIVE = 60;
+/** Longest wait for the broker (or the WebSocket) to take over one message. */
+export const Z2M_PUBLISH_TIMEOUT_MS = 5_000;
 
 // Default WebSocket configuration values
 export const DEFAULT_WS_PORT = 8080;

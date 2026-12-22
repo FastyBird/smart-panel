@@ -220,22 +220,9 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Sending WS command to ${topic}: ${JSON.stringify(payload)}`);
 
-		return new Promise((resolve) => {
-			if (!isCurrent()) {
-				resolve(false);
-				return;
-			}
-			this.ws?.send(JSON.stringify(message), (error) => {
-				if (error) {
-					this.logger.error(`Failed to send WS command to ${topic}`, {
-						message: error.message,
-					});
-					resolve(false);
-				} else {
-					resolve(true);
-				}
-			});
-		});
+		if (!isCurrent()) return false;
+
+		return this.sendMessage(message);
 	}
 
 	/**
@@ -258,18 +245,7 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Sending WS permit_join to ${topic}: ${JSON.stringify(payload)}`);
 
-		return new Promise<boolean>((resolve) => {
-			this.ws?.send(JSON.stringify(message), (error) => {
-				if (error) {
-					this.logger.error(`Failed to send WS permit_join to ${topic}`, {
-						message: error.message,
-					});
-					resolve(false);
-					return;
-				}
-				resolve(true);
-			});
-		});
+		return this.sendMessage(message);
 	}
 
 	/**
@@ -286,11 +262,15 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 		const payload = properties.length > 0 ? Object.fromEntries(properties.map((p) => [p, ''])) : { state: '' };
 		const message: Z2mWsMessage = { topic, payload };
 
-		return new Promise((resolve) => {
-			this.ws?.send(JSON.stringify(message), (error) => {
-				resolve(!error);
-			});
-		});
+		return this.sendMessage(message);
+	}
+
+	private sendMessage(message: Z2mWsMessage): Promise<boolean> {
+		const ws = this.ws;
+
+		if (!ws) return Promise.resolve(false);
+
+		return this.confirmSend(message.topic, (done) => ws.send(JSON.stringify(message), done));
 	}
 
 	/**

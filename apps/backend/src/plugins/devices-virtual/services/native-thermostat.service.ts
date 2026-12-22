@@ -99,7 +99,10 @@ export class NativeThermostatService implements OnApplicationBootstrap, OnModule
 			capture: () => {
 				const epoch = this.epoch;
 				return {
-					isCurrent: () => this.ready && epoch === this.epoch,
+					// A change of a native unit must not cancel a command to an output no native controller owns.
+					isCurrent: (update) =>
+						this.ready && (epoch === this.epoch || (!!update && !this.mayBelongToNativeUnit(update))),
+					isRequestCurrent: () => this.ready,
 					assertAllowed: (update) => this.assertAllowed(update),
 				};
 			},
@@ -169,13 +172,19 @@ export class NativeThermostatService implements OnApplicationBootstrap, OnModule
 	private reserved(propertyId: string) {
 		return this.reservations.some((row) => row.ownedPropertyIds.includes(propertyId));
 	}
+	private isModeOrSetpoint(update: IDevicePropertyData) {
+		return (
+			[ChannelCategory.THERMOSTAT, ChannelCategory.HEATER, ChannelCategory.COOLER].includes(update.channel.category) &&
+			[PropertyCategory.MODE, PropertyCategory.ON, PropertyCategory.TEMPERATURE].includes(update.property.category)
+		);
+	}
+	private mayBelongToNativeUnit(update: IDevicePropertyData) {
+		return this.reservations.length > 0 && (this.reserved(update.property.id) || this.isModeOrSetpoint(update));
+	}
 	private requiresGuardedDispatch(update: IDevicePropertyData) {
 		if (this.reserved(update.property.id)) return true;
-		const modeOrSetpoint =
-			[ChannelCategory.THERMOSTAT, ChannelCategory.HEATER, ChannelCategory.COOLER].includes(update.channel.category) &&
-			[PropertyCategory.MODE, PropertyCategory.ON, PropertyCategory.TEMPERATURE].includes(update.property.category);
 		return (
-			modeOrSetpoint &&
+			this.isModeOrSetpoint(update) &&
 			this.reservations.some(
 				(row) =>
 					row.sourceDeviceId === update.device.id ||
@@ -184,6 +193,8 @@ export class NativeThermostatService implements OnApplicationBootstrap, OnModule
 		);
 	}
 	private async assertAllowed(update: IDevicePropertyData) {
+		// Runs several times per command: without a reservation nothing can conflict, so skip the catalog reads below.
+		if (this.ready && this.reservations.length === 0) return;
 		let native = this.units.get(update.device.id);
 		if (!native?.isCurrent())
 			native = await this.platforms.get(update.device)?.captureNativeClimateUnit?.(update.device);

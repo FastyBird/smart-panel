@@ -1,5 +1,6 @@
 import {
 	PROPERTY_COMMAND_CONFIRMATION_GRACE_MS,
+	PROPERTY_COMMAND_RECOVERY_MIN_MS,
 	PropertyCommandWindowHandle,
 	PropertyCommandWindowService,
 } from './property-command-window.service';
@@ -200,27 +201,66 @@ describe('PropertyCommandWindowService', () => {
 		expect(service.get(second.canonicalPropertyId)?.generation).toBe(second.generation);
 	});
 
-	it('bounds a failed recovery to one original command TTL', () => {
+	it('keeps a held report recoverable for a while and then drops it', () => {
 		const handle = open({ ttlMs: 100 });
 		service.hold(handle, { value: false, receivedAt: Date.now() });
 		jest.advanceTimersByTime(100);
 		expect(service.sweep()).toEqual([handle]);
 
-		jest.advanceTimersByTime(100);
+		// A slow store or structure change must not lose the device's last word.
+		jest.advanceTimersByTime(PROPERTY_COMMAND_RECOVERY_MIN_MS - 1);
+		expect(service.sweep()).toEqual([handle]);
+
+		jest.advanceTimersByTime(1);
 		expect(service.sweep()).toEqual([]);
 		expect(service.getRecovery(handle)).toBeNull();
 	});
 
-	it.each([0, 100])('only signals a cancelled recovery before its deadline (elapsed %i ms)', (elapsed) => {
+	it.each([0, PROPERTY_COMMAND_RECOVERY_MIN_MS])(
+		'only signals a cancelled recovery before its deadline (elapsed %i ms)',
+		(elapsed) => {
+			const handle = open({ ttlMs: 100 });
+			service.hold(handle, { value: false, receivedAt: Date.now() });
+			jest.advanceTimersByTime(100);
+			service.sweep();
+			jest.advanceTimersByTime(elapsed);
+
+			expect(service.cancelRecovery(handle.canonicalPropertyId)).toBe(elapsed < PROPERTY_COMMAND_RECOVERY_MIN_MS);
+			expect(service.cancelRecovery(handle.canonicalPropertyId)).toBe(false);
+			expect(service.getRecovery(handle)).toBeNull();
+		},
+	);
+	it('recovers a contradicting report of the grace period when the device does not repeat the commanded value', () => {
+		const handle = open({ ttlMs: 3_000 });
+		service.confirm(handle, { value: true, receivedAt: Date.now() });
+		service.hold(handle, { value: false, receivedAt: Date.now() });
+
+		jest.advanceTimersByTime(PROPERTY_COMMAND_CONFIRMATION_GRACE_MS);
+
+		expect(service.sweep()).toEqual([handle]);
+		expect(service.getRecovery(handle)?.heldReceipt?.value).toBe(false);
+	});
+	it('drops a late echo of the grace period once the device repeats the commanded value', () => {
+		const handle = open({ ttlMs: 3_000 });
+		service.confirm(handle, { value: true, receivedAt: Date.now() });
+		service.hold(handle, { value: false, receivedAt: Date.now() });
+		service.confirm(handle, { value: true, receivedAt: Date.now() });
+
+		jest.advanceTimersByTime(PROPERTY_COMMAND_CONFIRMATION_GRACE_MS);
+
+		expect(service.sweep()).toEqual([]);
+	});
+	it('forgets a held report, pending or already in recovery, when a newer one was stored', () => {
 		const handle = open({ ttlMs: 100 });
 		service.hold(handle, { value: false, receivedAt: Date.now() });
-		jest.advanceTimersByTime(100);
-		service.sweep();
-		jest.advanceTimersByTime(elapsed);
+		service.discardHeld(handle.canonicalPropertyId);
+		expect(service.get(handle.canonicalPropertyId)).toMatchObject({ state: 'pending', heldReceipt: null });
 
-		expect(service.cancelRecovery(handle.canonicalPropertyId)).toBe(elapsed < 100);
-		expect(service.cancelRecovery(handle.canonicalPropertyId)).toBe(false);
-		expect(service.getRecovery(handle)).toBeNull();
+		service.hold(handle, { value: false, receivedAt: Date.now() });
+		jest.advanceTimersByTime(100);
+		expect(service.sweep()).toEqual([handle]);
+		service.discardHeld(handle.canonicalPropertyId);
+		expect(service.sweep()).toEqual([]);
 	});
 	it('notifies active composite observers for new generations/cancellation but not confirmation-grace expiry', () => {
 		const observer = jest.fn();

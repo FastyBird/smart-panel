@@ -148,9 +148,19 @@ export class HomeAssistantDevicePlatform extends HttpDevicePlatform implements I
 		}
 
 		const result = new Map<ChannelPropertyEntity['id'], boolean>();
+		const startedAt = Date.now();
 
 		for (const setState of setStates) {
 			const propsToUpdate = setState.properties;
+
+			// Home Assistant did not answer in time, so the remaining services would only prolong the failure.
+			if (Date.now() - startedAt >= this.commandTimeoutMs) {
+				propsToUpdate.forEach((prop) => {
+					result.set(prop.id, false);
+				});
+
+				continue;
+			}
 
 			try {
 				const endpoint = `${this.baseUrl}/api/services/${setState.domain}/${setState.service}`;
@@ -192,6 +202,13 @@ export class HomeAssistantDevicePlatform extends HttpDevicePlatform implements I
 				});
 
 				return false;
+			}
+		}
+
+		// The mapper leaves out properties it cannot translate; those were never sent.
+		for (const { property } of updates) {
+			if (!result.has(property.id)) {
+				result.set(property.id, false);
 			}
 		}
 

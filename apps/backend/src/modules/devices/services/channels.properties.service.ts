@@ -1051,6 +1051,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 					options.sampleEvidence,
 					valueIsCurrent,
 					options.precondition,
+					options.resolveValueTimestamp ?? (() => options.valueTimestamp),
 				);
 
 				if ('property' in result) {
@@ -1274,6 +1275,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		evidence?: PropertySampleEvidence,
 		valueIsCurrent?: () => boolean,
 		precondition?: ChannelPropertyUpdateOptions['precondition'],
+		resolveValueTimestamp?: () => Date | undefined,
 	): Promise<{ property: TProperty } | { type: string }> {
 		return this.structureLock.runShared(() =>
 			this.propertyStateCoordinator.run(id, async (): Promise<{ property: TProperty } | { type: string }> => {
@@ -1309,11 +1311,14 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 				// Under shared admission, which a structural PATCH cannot hold at the same time.
 				this.assertPrecondition(current, precondition);
 				const commit = async (): Promise<{ property: TProperty }> => {
+					const valueTimestamp = resolveValueTimestamp?.();
 					const write = (): Promise<PropertyValueWriteResult> => {
 						if (evidence) return this.propertyValueService.writeSampleWithState(current, value, evidence);
 						if (valueIsCurrent)
-							return this.propertyValueService.writeLiveWithState(current, value, undefined, valueIsCurrent);
-						return this.propertyValueService.writeLiveWithState(current, value);
+							return this.propertyValueService.writeLiveWithState(current, value, valueTimestamp, valueIsCurrent);
+						return valueTimestamp
+							? this.propertyValueService.writeLiveWithState(current, value, valueTimestamp)
+							: this.propertyValueService.writeLiveWithState(current, value);
 					};
 					const result = await this.commitWindowedProviderValue(
 						current,
@@ -1384,6 +1389,8 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			)
 				return { changed: false, state: null, held: true, forceValueEvent: false };
 			const result = await writers.unwindowed();
+			// This stored report is newer than a held one, which must not overwrite it when the window expires.
+			if (result.state !== null) this.propertyCommandWindowService.discardHeld(canonicalPropertyId);
 
 			return { ...result, held: false, forceValueEvent: false };
 		}
@@ -1449,9 +1456,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		// previous and commanded value. A valid matching report still confirms that generation; holding it
 		// would make a received read-back invisible until expiry.
 		if (!isConfirmation && window.previousValue !== null && validation.value === window.previousValue) {
-			if (window.state === 'pending') {
-				this.propertyCommandWindowService.hold(handle, receipt);
-			}
+			this.propertyCommandWindowService.hold(handle, receipt);
 
 			return { changed: false, state: null, held: true, forceValueEvent: false };
 		}
@@ -1466,6 +1471,9 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 
 		if (isConfirmation) {
 			this.propertyCommandWindowService.confirm(handle, receipt);
+		} else if (window.requiresLiveEvidence && window.state === 'pending') {
+			// A dimmer that fades reports steps on its way. The group keeps waiting for the commanded value.
+			this.propertyCommandWindowService.discardHeld(canonicalPropertyId);
 		} else {
 			this.propertyCommandWindowService.close(handle);
 		}
@@ -1545,11 +1553,9 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 									)
 								: null;
 
-					if (
-						result === null ||
-						result.state === null ||
-						this.propertyCommandWindowService.getRecovery(handle) === null
-					) {
+					// The value is stored now, so publish it even when the recovery ran past its deadline meanwhile:
+					// the next equal report counts as unchanged and would never correct the clients.
+					if (result === null || result.state === null) {
 						return;
 					}
 
@@ -1662,8 +1668,6 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		return (
 			!options.strictValuePersistence &&
 			options.commandOrigin === undefined &&
-			!options.resolveValueTimestamp &&
-			!options.valueTimestamp &&
 			updateDto.value !== undefined &&
 			Object.prototype.hasOwnProperty.call(updateDto, 'value') &&
 			(options.skipUnchangedMetadata || keys.every((key) => key === 'type' || key === 'value'))

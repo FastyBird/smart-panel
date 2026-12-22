@@ -3,6 +3,7 @@ import { ulid } from 'ulid';
 import { ConsoleLogger, Injectable, LoggerService } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
+import { ExtensionLoggerService } from '../../../common/logger';
 import { toInstance } from '../../../common/utils/transform.utils';
 import { EventType as ConfigModuleEventType } from '../../config/config.constants';
 import { ConfigService } from '../../config/services/config.service';
@@ -50,6 +51,7 @@ export class SystemLoggerService implements LoggerService {
 
 	setAllowedTypes(levels: LogEntryType[]) {
 		this.allowedTypes = new Set(levels);
+		ExtensionLoggerService.setDebugEnabled(this.allowedTypes.has(LogEntryType.DEBUG));
 	}
 
 	public register(logger: ILogger): void {

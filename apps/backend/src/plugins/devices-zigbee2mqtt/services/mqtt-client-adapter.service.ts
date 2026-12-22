@@ -91,6 +91,9 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 				});
 
 				this.client.on('close', () => {
+					// Does nothing once connected. The broker may also close, or never answer, without an 'error'.
+					reject(new Error('Connection closed before the MQTT broker accepted it'));
+
 					if (this.client !== client) return;
 					const wasConnected = this.connected;
 					this.connected = false;
@@ -168,22 +171,9 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Publishing to ${topic}: ${message}`);
 
-		return new Promise((resolve) => {
-			if (!isCurrent()) {
-				resolve(false);
-				return;
-			}
-			this.client?.publish(topic, message, { qos: 1 }, (error) => {
-				if (error) {
-					this.logger.error(`Failed to publish to ${topic}`, {
-						message: error.message,
-					});
-					resolve(false);
-				} else {
-					resolve(true);
-				}
-			});
-		});
+		if (!isCurrent()) return false;
+
+		return this.publishConfirmed(topic, message);
 	}
 
 	/**
@@ -203,18 +193,7 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Publishing permit_join to ${topic}: ${message}`);
 
-		return new Promise<boolean>((resolve) => {
-			this.client?.publish(topic, message, { qos: 1 }, (error) => {
-				if (error) {
-					this.logger.error(`Failed to publish permit_join to ${topic}`, {
-						message: error.message,
-					});
-					resolve(false);
-					return;
-				}
-				resolve(true);
-			});
-		});
+		return this.publishConfirmed(topic, message);
 	}
 
 	/**
@@ -229,10 +208,16 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 		const payload = properties.length > 0 ? Object.fromEntries(properties.map((p) => [p, ''])) : { state: '' };
 		const message = JSON.stringify(payload);
 
-		return new Promise((resolve) => {
-			this.client?.publish(topic, message, { qos: 1 }, (error) => {
-				resolve(!error);
-			});
+		return this.publishConfirmed(topic, message);
+	}
+
+	private publishConfirmed(topic: string, message: string): Promise<boolean> {
+		const client = this.client;
+
+		if (!client) return Promise.resolve(false);
+
+		return this.confirmSend(topic, (done) => {
+			client.publish(topic, message, { qos: 1 }, (error) => done(error));
 		});
 	}
 

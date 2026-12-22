@@ -23,8 +23,11 @@ export interface PropertyCommandAdmissionGuard {
 	isEffectCurrent?(effect: PropertyCommandEffect): boolean;
 	assertEffectAllowed?(effect: PropertyCommandEffect): Promise<void>;
 	requiresGuardedDispatch?(update: IDevicePropertyData): boolean;
-	/** A structural reservation cannot change while an ordinary, unprepared write owns the shared structure lock. */
-	readonly allowsStructureLockedDispatch?: boolean;
+	/**
+	 * The guard refuses a new reservation while `isDispatching` reports an ordinary write to the same output, so a
+	 * platform without a prepared batch can send a guarded command outside the structure lock.
+	 */
+	readonly tracksOrdinaryDispatch?: boolean;
 	/** Internal policy hook: ordinary user/group/scene commands all consult the same canonical leaf. */
 	assertAllowed(update: IDevicePropertyData): Promise<void>;
 }
@@ -33,6 +36,7 @@ export interface PropertyCommandAdmissionGuard {
 @Injectable()
 export class PropertyCommandAdmissionRegistryService {
 	private readonly guards = new Set<PropertyCommandAdmissionGuard>();
+	private readonly dispatches = new Set<readonly IDevicePropertyData[]>();
 	private revision = 0;
 	/** Registers a policy guard and invalidates captures whenever membership changes. */
 	register(guard: PropertyCommandAdmissionGuard): () => void {
@@ -48,10 +52,25 @@ export class PropertyCommandAdmissionRegistryService {
 	requiresGuardedDispatch(update: IDevicePropertyData): boolean {
 		return [...this.guards].some((guard) => guard.requiresGuardedDispatch?.(update));
 	}
-	allowsStructureLockedDispatch(update: IDevicePropertyData): boolean {
+	allowsTrackedDispatch(update: IDevicePropertyData): boolean {
 		return [...this.guards].every(
-			(guard) => !guard.requiresGuardedDispatch?.(update) || guard.allowsStructureLockedDispatch === true,
+			(guard) => !guard.requiresGuardedDispatch?.(update) || guard.tracksOrdinaryDispatch === true,
 		);
+	}
+	/**
+	 * Registers guarded writes that may reach a device until the returned function is called. Must be called without an
+	 * await after the last admission check. An unprepared write registers under the shared structure lock, so a
+	 * reservation made under the exclusive lock either sees the write or is seen by its admission check.
+	 */
+	beginDispatch(updates: readonly IDevicePropertyData[]): () => void {
+		const dispatch = [...updates];
+		this.dispatches.add(dispatch);
+		return () => {
+			this.dispatches.delete(dispatch);
+		};
+	}
+	isDispatching(matches: (update: IDevicePropertyData) => boolean): boolean {
+		return [...this.dispatches].some((updates) => updates.some(matches));
 	}
 	/** Captures guard membership and per-leaf policy before asynchronous preparation. */
 	capture(): PropertyCommandAdmissionSnapshot {

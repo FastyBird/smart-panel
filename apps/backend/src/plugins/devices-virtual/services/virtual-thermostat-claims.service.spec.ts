@@ -34,6 +34,7 @@ describe('thermostat claim reconciliation recovery', () => {
 	let events: EventEmitter2;
 	let find: jest.Mock;
 	let config: ConfigService;
+	let admission: PropertyCommandAdmissionRegistryService;
 	const output: IDevicePropertyData = {
 		device: Object.assign(new ShellyNgDeviceEntity(), { id: 'relay', canonicalMac: 'AABBCCDDEEFF' }),
 		channel: Object.assign(new ChannelEntity(), { id: 'switch', identifier: 'switch:0' }),
@@ -63,11 +64,12 @@ describe('thermostat claim reconciliation recovery', () => {
 		lock = new DeviceStructureLockService();
 		events = new EventEmitter2();
 		config = new ConfigService({ FB_CLI: 'off' });
+		admission = new PropertyCommandAdmissionRegistryService();
 		service = new VirtualThermostatClaimsService(
 			{ manager: { find } } as unknown as DataSource,
 			lock,
 			{} as VirtualDependencyGraphService,
-			new PropertyCommandAdmissionRegistryService(),
+			admission,
 			events,
 			config,
 		);
@@ -183,7 +185,7 @@ describe('thermostat claim reconciliation recovery', () => {
 		expect(jest.getTimerCount()).toBe(0);
 	});
 
-	it('shares one in-flight read and retries stale captures instead of publishing them', async () => {
+	it('shares one in-flight read and reads a stale capture again at once instead of publishing it', async () => {
 		const read = deferred<VirtualThermostatActuatorClaimEntity[]>();
 		find.mockReturnValueOnce(read.promise).mockResolvedValue([claim]);
 		service.invalidate();
@@ -194,10 +196,31 @@ describe('thermostat claim reconciliation recovery', () => {
 		service.invalidate();
 		read.resolve([]);
 		await Promise.all([first, second]);
-		expect(() => service.assertAllowed(output)).toThrow('reconciling');
-		expect(jest.getTimerCount()).toBe(1);
-		await jest.advanceTimersByTimeAsync(1000);
+		expect(find).toHaveBeenCalledTimes(3);
+		expect(jest.getTimerCount()).toBe(0);
 		expect(() => service.assertAllowed(output)).toThrow('reserved');
+	});
+
+	it('leaves a catalog that never stops changing to the delayed retry', async () => {
+		find.mockImplementation(() => {
+			service.invalidate();
+			return Promise.resolve([]);
+		});
+		service.invalidate();
+		await service.refresh();
+		expect(() => service.assertAllowed(output)).toThrow('reconciling');
+		expect(find).toHaveBeenCalledTimes(1 + 5);
+		expect(jest.getTimerCount()).toBe(1);
+		find.mockResolvedValue([]);
+		await jest.advanceTimersByTimeAsync(1000);
+		await expect(service.assertAllowed(output)).resolves.toBeUndefined();
+	});
+
+	it('refuses to reserve an output while an ordinary command to it is being sent', () => {
+		const finish = admission.beginDispatch([output]);
+		expect(() => service.assertNoOrdinaryDispatch(claim)).toThrow('still being sent');
+		finish();
+		expect(() => service.assertNoOrdinaryDispatch(claim)).not.toThrow();
 	});
 
 	it('cancels an obsolete pending retry after a direct fresh refresh', async () => {

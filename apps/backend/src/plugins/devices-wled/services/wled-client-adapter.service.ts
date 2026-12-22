@@ -438,8 +438,8 @@ export class WledClientAdapterService {
 			// An acceptance-only response is not reported state and cannot confirm physical convergence.
 			if (response.success === true) return true;
 
-			if (!capture.isIdentityCurrent()) return false;
-			if (!capture.isCurrent()) return true;
+			// The device applied the update; its answer is only too old to be used as the current state.
+			if (!capture.isCurrent()) return !this.isReplaced(device);
 			// Update local state with the response
 
 			if (device?.context) {
@@ -632,8 +632,8 @@ export class WledClientAdapterService {
 			// An acceptance-only response is not reported state and cannot confirm physical convergence.
 			if (response.success === true) return true;
 
-			if (!capture.isIdentityCurrent()) return false;
-			if (!capture.isCurrent()) return true;
+			// The device applied the update; its answer is only too old to be used as the current state.
+			if (!capture.isCurrent()) return !this.isReplaced(device);
 			if (device.context) {
 				const newState = this.convertApiStateToState(response);
 				device.context.state = newState;
@@ -1060,6 +1060,16 @@ export class WledClientAdapterService {
 		return apiPayload;
 	}
 
+	/** Whether another device took over the host; a dropped connection of the same device does not count. */
+	private isReplaced(device: RegisteredWledDevice): boolean {
+		const current = this.devices.get(device.host);
+
+		return (
+			current !== undefined &&
+			(current.identifier !== device.identifier || current.context?.info.mac !== device.context?.info.mac)
+		);
+	}
+
 	private revokeSource(device: RegisteredWledDevice): void {
 		this.sourceEpochs.set(device, (this.sourceEpochs.get(device) ?? 0) + 1);
 	}
@@ -1080,7 +1090,6 @@ export class WledClientAdapterService {
 			device.context?.info.mac.replace(/:/g, '').toLowerCase() === mac;
 		const isCurrent = () => identityCurrent() && this.sampleSequences.get(device) === sequence;
 		return {
-			isIdentityCurrent: identityCurrent,
 			isCurrent,
 			observation: (state: WledState, fullSnapshot: boolean): WledStateObservation => {
 				const contract = (value: WledState) =>

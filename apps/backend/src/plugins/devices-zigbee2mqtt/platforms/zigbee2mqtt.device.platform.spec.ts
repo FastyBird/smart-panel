@@ -1,4 +1,5 @@
 import { ChannelCategory, PropertyCategory } from '../../../modules/devices/devices.constants';
+import { Z2M_PUBLISH_TIMEOUT_MS } from '../devices-zigbee2mqtt.constants';
 import {
 	Zigbee2mqttChannelEntity,
 	Zigbee2mqttChannelPropertyEntity,
@@ -115,5 +116,100 @@ describe('Zigbee2mqttDevicePlatform read requests', () => {
 		await expect(
 			platform.requestPropertyRead({ device: disabled, channel, property: property(), dispatching }),
 		).resolves.toBe(false);
+	});
+});
+
+describe('Zigbee2mqttDevicePlatform commands', () => {
+	const device = Object.assign(new Zigbee2mqttDeviceEntity(), { id: 'd', identifier: 'plug', enabled: true });
+	const channel = Object.assign(new Zigbee2mqttChannelEntity(), { id: 'c', category: ChannelCategory.LIGHT });
+	const on = Object.assign(new Zigbee2mqttChannelPropertyEntity(), {
+		id: 'on',
+		identifier: 'state',
+		category: PropertyCategory.ON,
+	});
+	const unmapped = Object.assign(new Zigbee2mqttChannelPropertyEntity(), {
+		id: 'unmapped',
+		identifier: 'unknown',
+		category: PropertyCategory.GENERIC,
+	});
+	const untranslated = Object.assign(new Zigbee2mqttChannelPropertyEntity(), {
+		id: 'virtual',
+		identifier: 'fb_virtual_command',
+		category: PropertyCategory.COMMAND,
+	});
+
+	let publishCommand: jest.Mock<Promise<boolean>, [string, Record<string, unknown>, () => boolean]>;
+	let platform: Zigbee2mqttDevicePlatform;
+
+	beforeEach(() => {
+		publishCommand = jest.fn<Promise<boolean>, [string, Record<string, unknown>, () => boolean]>(() =>
+			Promise.resolve(true),
+		);
+
+		const adapter = { isConnected: () => true, getSourceIdentityGuard: () => () => true, publishCommand };
+
+		platform = new Zigbee2mqttDevicePlatform(
+			{ getActiveAdapter: () => adapter, isConnected: () => true } as unknown as Zigbee2mqttService,
+			{ getCommandTranslation: () => null } as unknown as Z2mVirtualPropertyService,
+			{
+				getWriteMapping: (_channel: ChannelCategory, category: PropertyCategory) =>
+					category === PropertyCategory.ON
+						? { z2mProperty: 'state', transformer: { write: (value: unknown) => (value ? 'ON' : 'OFF') } }
+						: null,
+			} as unknown as ConfigDrivenConverter,
+			{
+				getPropertySampleMapping: () => ({ field: 'state', transformer: null }),
+				transformWriteValue: () => null,
+			} as unknown as Z2mDeviceMapperService,
+		);
+	});
+
+	it('reports success when everything was sent', async () => {
+		await expect(platform.processBatch([{ device, channel, property: on, value: true }])).resolves.toBe(true);
+		expect(publishCommand).toHaveBeenCalledWith('plug', { state: 'ON' }, expect.any(Function));
+	});
+
+	it.each([
+		['without a write mapping', unmapped],
+		['without a virtual command translation', untranslated],
+	])('sends the rest but reports failure for a property %s', async (_label, property) => {
+		await expect(
+			platform.processBatch([
+				{ device, channel, property: on, value: true },
+				{ device, channel, property, value: 'x' },
+			]),
+		).resolves.toBe(false);
+		expect(publishCommand).toHaveBeenCalledWith('plug', { state: 'ON' }, expect.any(Function));
+	});
+
+	it('declares the time of one message', () => {
+		expect(platform.getCommandTimeoutMs(1)).toBe(Z2M_PUBLISH_TIMEOUT_MS);
+		expect(platform.getCommandTimeoutMs(4)).toBe(Z2M_PUBLISH_TIMEOUT_MS);
+		expect(platform.getCommandTimeoutMs(0)).toBe(0);
+	});
+
+	it('does not send another message after the broker did not answer in time', async () => {
+		const other = Object.assign(new Zigbee2mqttChannelEntity(), { id: 'c2', category: ChannelCategory.LIGHT });
+		const now = jest.spyOn(Date, 'now');
+		const startedAt = Date.now();
+
+		publishCommand.mockImplementation(() => {
+			now.mockReturnValue(startedAt + Z2M_PUBLISH_TIMEOUT_MS + 1_000);
+
+			return Promise.resolve(false);
+		});
+
+		try {
+			await expect(
+				platform.processBatch([
+					{ device, channel, property: on, value: true },
+					{ device, channel: other, property: on, value: true },
+				]),
+			).resolves.toBe(false);
+		} finally {
+			now.mockRestore();
+		}
+
+		expect(publishCommand).toHaveBeenCalledTimes(1);
 	});
 });

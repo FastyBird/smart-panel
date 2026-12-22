@@ -289,6 +289,26 @@ Execute the private-runner retention suite before any future bounded physical co
 pnpm --filter @fastybird/smart-panel-backend run test:unit src/modules/devices/services/command-latency-smoke-runner.spec.ts
 ```
 
+## What a command may block
+
+Every value write and every command takes the shared side of `DeviceStructureLockService`. A queued structural
+writer stops all later readers, so one long shared lease freezes the values of the whole home. Keep these rules when
+changing the command path:
+
+- `PropertyCommandDispatchService` admits a command under the shared lease and sends it **without** the lease. A
+  guarded (on/off) command stays registered in `PropertyCommandAdmissionRegistryService` until the platform ends, also
+  when the caller stopped waiting. A virtual thermostat cannot take that output during this time.
+- A platform must answer within 25 seconds, or within its declared `getCommandTimeoutMs()` when that is longer.
+  After that the command fails with `The device did not answer in time`. The late end of the platform call is still
+  tracked, but its result is ignored.
+- A platform returns `true` only when the device accepted every requested value. It does not send again after a timeout
+  or a lost connection, because the device may have run the command already.
+- One request commands up to 8 devices at the same time. Devices that write the same source property stay in order.
+- A provider report that contradicts a pending command is held. When nothing confirms or replaces it, it is stored and
+  published after the command window ends.
+- A virtual runtime only marks its outputs in an event handler. Work started inside a value write would join the
+  write's lease. Structural rows are kept in memory until the metadata generation or the virtual graph changes.
+
 ## Live values and history persistence
 
 Hook-free provider value reports in the default single-process mode publish their accepted in-memory

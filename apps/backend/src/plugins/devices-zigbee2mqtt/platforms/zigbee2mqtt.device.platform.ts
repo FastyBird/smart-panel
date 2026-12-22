@@ -11,7 +11,11 @@ import {
 } from '../../../modules/devices/platforms/device.platform';
 import { NativeClimateUnit } from '../../../modules/devices/platforms/native-climate.contract';
 import { sourceFingerprint } from '../contracts/sample-source.contract';
-import { DEVICES_ZIGBEE2MQTT_PLUGIN_NAME, DEVICES_ZIGBEE2MQTT_TYPE } from '../devices-zigbee2mqtt.constants';
+import {
+	DEVICES_ZIGBEE2MQTT_PLUGIN_NAME,
+	DEVICES_ZIGBEE2MQTT_TYPE,
+	Z2M_PUBLISH_TIMEOUT_MS,
+} from '../devices-zigbee2mqtt.constants';
 import {
 	Zigbee2mqttChannelEntity,
 	Zigbee2mqttChannelPropertyEntity,
@@ -59,6 +63,11 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 
 	getType(): string {
 		return DEVICES_ZIGBEE2MQTT_TYPE;
+	}
+
+	/** The properties of one channel share one message, so the time does not grow with their number. */
+	getCommandTimeoutMs(commandCount: number): number {
+		return commandCount > 0 ? Z2M_PUBLISH_TIMEOUT_MS : 0;
 	}
 
 	/**
@@ -133,8 +142,8 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 			const mappingTag = sourceFingerprint(
 				properties.map(({ property }) => this.deviceMapper.getPropertySampleMapping(property, channel)),
 			);
-			const payload = this.buildPayload(channel, properties);
-			if (!Object.keys(payload).length) return null;
+			const { payload, complete } = this.buildPayload(channel, properties);
+			if (!complete || !Object.keys(payload).length) return null;
 			const source = await this.sampleSources.prepareDispatch(
 				device.id,
 				friendlyName,
@@ -196,11 +205,14 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 			}
 		>();
 
+		let invalid = false;
+
 		for (const update of updates) {
 			const device = update.device;
 
 			if (!(device instanceof Zigbee2mqttDeviceEntity)) {
 				this.logger.error('Invalid device type provided');
+				invalid = true;
 				continue;
 			}
 
@@ -230,6 +242,7 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 		}
 
 		const results: boolean[] = [];
+		const startedAt = Date.now();
 
 		// Process each device's updates
 		for (const { device, channels } of byDevice.values()) {
@@ -244,6 +257,12 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 
 			// Process each channel's updates for this device
 			for (const { channel, props } of channels.values()) {
+				// The broker did not answer in time, so the remaining messages would only prolong the failure.
+				if (Date.now() - startedAt >= Z2M_PUBLISH_TIMEOUT_MS) {
+					results.push(false);
+					continue;
+				}
+
 				try {
 					const success = await this.executeCommand(adapter, device, channel, Array.from(props.values()), friendlyName);
 					results.push(success);
@@ -256,7 +275,7 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 			}
 		}
 
-		return results.length > 0 && results.every((r) => r === true);
+		return !invalid && results.length > 0 && results.every((r) => r === true);
 	}
 
 	/**
@@ -273,7 +292,7 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 		const mappingTag = sourceFingerprint(
 			propertyUpdates.map(({ property }) => this.deviceMapper.getPropertySampleMapping(property, channel)),
 		);
-		const payload = this.buildPayload(channel, propertyUpdates);
+		const { payload, complete } = this.buildPayload(channel, propertyUpdates);
 		const source = await this.sampleSources?.prepareDispatch(
 			device.id,
 			friendlyName,
@@ -303,15 +322,17 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 			this.logger.warn(`Failed to send command to ${friendlyName}`);
 		}
 
-		return success;
+		return success && complete;
 	}
 
+	/** `complete` is false when a property has no Zigbee2MQTT form and is therefore missing in the payload. */
 	private buildPayload(
 		channel: Zigbee2mqttChannelEntity,
 		propertyUpdates: readonly { property: Zigbee2mqttChannelPropertyEntity; value: string | number | boolean }[],
-	): Z2mSetPayload {
+	): { payload: Z2mSetPayload; complete: boolean } {
 		// Build Z2M set payload
 		const payload: Z2mSetPayload = {};
+		let complete = true;
 
 		// Track color components for batching into a single color object
 		let colorHue: number | undefined;
@@ -340,6 +361,7 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 					}
 				}
 				// Skip virtual properties we can't translate
+				complete = false;
 				continue;
 			}
 
@@ -383,6 +405,7 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 					this.logger.warn(
 						`No write mapping found for channel=${channel.category} property=${property.category} (${property.identifier}), skipping`,
 					);
+					complete = false;
 					continue;
 				}
 			}
@@ -402,7 +425,7 @@ export class Zigbee2mqttDevicePlatform implements IDevicePlatform {
 			payload.color = colorPayload;
 		}
 
-		return payload;
+		return { payload, complete };
 	}
 
 	/**

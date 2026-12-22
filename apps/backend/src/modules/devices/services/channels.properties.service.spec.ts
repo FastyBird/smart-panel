@@ -2013,7 +2013,7 @@ describe('ChannelsPropertiesService', () => {
 			expect(propertyValueService.writeWithState).toHaveBeenCalledTimes(2);
 		});
 
-		it('resolves a value timestamp inside the serialized update before persistence', async () => {
+		it('stores a timestamped report while another reader holds the structure, without waiting for a writer turn', async () => {
 			const property = toInstance(MockChannelProperty, mockChannelProperty);
 			const valueTimestamp = new Date('2026-08-24T10:00:00.000Z');
 			const resolveValueTimestamp = jest.fn().mockReturnValue(valueTimestamp);
@@ -2023,25 +2023,34 @@ describe('ChannelsPropertiesService', () => {
 				createDto: CreateMockChannelPropertyDto,
 				updateDto: UpdateMockChannelPropertyDto,
 			});
-			jest.spyOn(dataSource, 'getRepository').mockReturnValue(repository);
-			jest.spyOn(channelsPropertiesService, 'getOneOrThrow').mockResolvedValue(property);
-			jest.spyOn(repository, 'save').mockResolvedValue(property);
-			propertyValueService.write.mockResolvedValue(true);
+			jest.spyOn(repository, 'createQueryBuilder').mockReturnValue({
+				innerJoinAndSelect: jest.fn().mockReturnThis(),
+				where: jest.fn().mockReturnThis(),
+				callListeners: jest.fn().mockReturnThis(),
+				getOne: jest.fn().mockResolvedValue(property),
+			} as never);
+			const exclusive = jest.spyOn(structureLock, 'runExclusive');
+			propertyValueService.writeWithState.mockResolvedValue({
+				changed: true,
+				state: new PropertyValueState('new value', valueTimestamp.toISOString()),
+			});
 
+			let releaseReader: () => void = () => undefined;
+			const reader = structureLock.runShared(() => new Promise<void>((resolve) => (releaseReader = resolve)));
 			await channelsPropertiesService.update(
 				property.id,
 				{ type: 'mock', value: 'new value' } as UpdateMockChannelPropertyDto,
 				{ resolveValueTimestamp },
 			);
+			releaseReader();
+			await reader;
 
+			expect(exclusive).not.toHaveBeenCalled();
 			expect(resolveValueTimestamp).toHaveBeenCalledTimes(1);
-			expect(propertyValueService.write).toHaveBeenCalledWith(
+			expect(propertyValueService.writeWithState).toHaveBeenCalledWith(
 				expect.objectContaining({ id: property.id }),
 				'new value',
 				valueTimestamp,
-			);
-			expect(resolveValueTimestamp.mock.invocationCallOrder[0]).toBeLessThan(
-				propertyValueService.write.mock.invocationCallOrder[0],
 			);
 		});
 

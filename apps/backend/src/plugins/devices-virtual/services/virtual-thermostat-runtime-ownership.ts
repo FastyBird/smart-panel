@@ -170,6 +170,8 @@ const stateColumns = [
 	'reasons',
 	'evaluatedAt',
 ] as const;
+/** Orders commands and dates history; read by no decision and no recovery, so it may wait for the next real write. */
+const stateBookkeeping: readonly string[] = ['decisionRevision', 'evaluatedAt'];
 type RuntimeRow = VirtualThermostatRuntimeEntity | VirtualThermostatBranchRuntimeEntity;
 type RuntimeImage = Readonly<Record<string, unknown>>;
 type BranchImage = Readonly<Record<(typeof branchColumns)[number], unknown>>;
@@ -279,26 +281,33 @@ export class ThermostatRuntimeJournal {
 		}
 		this.runtimeRows.set(row, before && Object.freeze({ ...before }));
 	}
+	/** The exact stored image a row was read from, and the image its current value would store. */
+	private planRuntimeRow(row: RuntimeRow) {
+		if (!this.runtimeRows.has(row)) this.refuse();
+		const before = this.runtimeRows.get(row),
+			value = snapshotCreation(row),
+			shape = this.rowShape(row);
+		const after = { ...this.runtimeImage(value) };
+		if (before) {
+			const metadata = this.database.getMetadata(shape.entity);
+			for (const key of shape.columns) {
+				const column = metadata.findColumnWithPropertyName(key);
+				const hydrated: unknown = this.database.driver.prepareHydratedValue(before[key], column);
+				const normalized: unknown = this.database.driver.preparePersistentValue(hydrated, column);
+				if (JSON.stringify(normalized) === JSON.stringify(after[key])) after[key] = before[key];
+			}
+		}
+		return { row, value, shape, before, after: Object.freeze(after) };
+	}
+	/** Whether the row is not stored yet, or a column outside `except` differs from the stored image. */
+	private isUnsaved(row: RuntimeRow, except: readonly string[] = []): boolean {
+		const { shape, before, after } = this.planRuntimeRow(row);
+		return !before || shape.columns.some((key) => !except.includes(key) && !Object.is(before[key], after[key]));
+	}
 	async writeRuntimeRows(manager: EntityManager, rows: readonly RuntimeRow[]): Promise<void> {
 		const scope = this.scopes.get(manager);
 		if (!scope?.current()) this.refuse();
-		const plans = rows.map((row) => {
-			if (!this.runtimeRows.has(row)) this.refuse();
-			const before = this.runtimeRows.get(row),
-				value = snapshotCreation(row),
-				shape = this.rowShape(row);
-			const after = { ...this.runtimeImage(value) };
-			if (before) {
-				const metadata = this.database.getMetadata(shape.entity);
-				for (const key of shape.columns) {
-					const column = metadata.findColumnWithPropertyName(key);
-					const hydrated: unknown = this.database.driver.prepareHydratedValue(before[key], column);
-					const normalized: unknown = this.database.driver.preparePersistentValue(hydrated, column);
-					if (JSON.stringify(normalized) === JSON.stringify(after[key])) after[key] = before[key];
-				}
-			}
-			return { row, value, shape, before, after: Object.freeze(after) };
-		});
+		const plans = rows.map((row) => this.planRuntimeRow(row));
 		if (new Set(plans.map(({ shape }) => `${shape.key}:${shape.id}`)).size !== plans.length) this.refuse();
 		for (const { row, value, shape, before, after } of plans) {
 			const actual = await this.readRuntimeRow(manager, row);
@@ -422,6 +431,20 @@ export class ThermostatRuntimeJournal {
 					this.refuse();
 		});
 		return true;
+	}
+	/**
+	 * Whether an evaluation has to be stored before it acts: a row is missing, or a column that a decision, recovery
+	 * after a restart or recreation reads differs. When only the revision and the time advanced, a command that the
+	 * evaluation issues stores them in its own transaction (see `insert`).
+	 */
+	hasMaterialChange(
+		state: VirtualThermostatRuntimeEntity,
+		branches: readonly VirtualThermostatBranchRuntimeEntity[],
+	): boolean {
+		return this.isUnsaved(state, stateBookkeeping) || branches.some((branch) => this.isUnsaved(branch));
+	}
+	async persistBranch(branch: VirtualThermostatBranchRuntimeEntity): Promise<void> {
+		if (this.isUnsaved(branch)) await this.persistRuntimeRows([branch]);
 	}
 	async persistRuntimeRows(rows: readonly RuntimeRow[]): Promise<void> {
 		await this.runNative((manager) => this.writeRuntimeRows(manager, rows));
@@ -597,6 +620,8 @@ export class ThermostatRuntimeJournal {
 		command: VirtualThermostatCommandEntity,
 		branch: VirtualThermostatBranchRuntimeEntity,
 		validate?: (manager: EntityManager) => Promise<void>,
+		/** The evaluation that issues the command; its revision must never be older than the command's. */
+		state?: VirtualThermostatRuntimeEntity,
 	): Promise<void> {
 		if (this.originals.has(command)) this.refuse();
 		const value = snapshotCreation(command),
@@ -608,7 +633,7 @@ export class ThermostatRuntimeJournal {
 			}
 			if (await this.read(manager, value.id)) this.refuse();
 			await manager.insert(VirtualThermostatCommandEntity, value);
-			await this.writeRuntimeRows(manager, [branch]);
+			await this.writeRuntimeRows(manager, state && this.isUnsaved(state) ? [state, branch] : [branch]);
 			if (
 				!current() ||
 				!this.equal(await this.read(manager, value.id), expected) ||

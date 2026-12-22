@@ -5,6 +5,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { PropertyCategory } from '../../../modules/devices/devices.constants';
 import { PropertyValueState } from '../../../modules/devices/models/property-value-state.model';
+import { HTTP_COMMAND_TIMEOUT_MS } from '../../../modules/devices/platforms/http-device.platform';
 import {
 	HomeAssistantChannelEntity,
 	HomeAssistantChannelPropertyEntity,
@@ -29,14 +30,14 @@ describe('HomeAssistantDevicePlatform', () => {
 				{
 					provide: MapperService,
 					useValue: {
-						mapToHA: jest.fn(() => {
+						mapToHA: jest.fn((device: HomeAssistantDeviceEntity, values: Map<string, unknown>) => {
 							return [
 								{
 									domain: 'light',
 									state: 'on',
 									service: 'turn_on',
 									entityId: 'light.kitchen_led',
-									properties: [],
+									properties: Array.from(values.keys(), (id) => ({ id })),
 								},
 							];
 						}),
@@ -139,5 +140,52 @@ describe('HomeAssistantDevicePlatform', () => {
 		const result = await platform.process({ device, channel, property, value: false });
 
 		expect(result).toBe(false);
+	});
+
+	describe('batches', () => {
+		const device = Object.assign(new HomeAssistantDeviceEntity(), { id: uuid().toString() });
+		const channel = Object.assign(new HomeAssistantChannelEntity(), { id: uuid().toString() });
+		const first = Object.assign(new HomeAssistantChannelPropertyEntity(), { id: uuid().toString() });
+		const second = Object.assign(new HomeAssistantChannelPropertyEntity(), { id: uuid().toString() });
+		const updates = [
+			{ device, channel, property: first, value: true },
+			{ device, channel, property: second, value: 50 },
+		];
+		const serviceCall = (property: HomeAssistantChannelPropertyEntity) => ({
+			domain: 'light',
+			state: 'on',
+			service: 'turn_on',
+			entityId: 'light.kitchen_led',
+			properties: [property],
+		});
+
+		it('should report failure when a property has no Home Assistant form and was not sent', async () => {
+			jest.spyOn(mapperService, 'mapToHA').mockResolvedValue([serviceCall(first)]);
+
+			await expect(platform.processBatch(updates)).resolves.toBe(false);
+
+			expect(sendCommandMock).toHaveBeenCalledTimes(1);
+		});
+
+		it('should not start another service call after the time of one command is used up', async () => {
+			jest.spyOn(mapperService, 'mapToHA').mockResolvedValue([serviceCall(first), serviceCall(second)]);
+
+			const now = jest.spyOn(Date, 'now');
+			const startedAt = Date.now();
+
+			sendCommandMock.mockImplementation(() => {
+				now.mockReturnValue(startedAt + HTTP_COMMAND_TIMEOUT_MS + 1_000);
+
+				return Promise.resolve(false);
+			});
+
+			try {
+				await expect(platform.processBatch(updates)).resolves.toBe(false);
+			} finally {
+				now.mockRestore();
+			}
+
+			expect(sendCommandMock).toHaveBeenCalledTimes(1);
+		});
 	});
 });

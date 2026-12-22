@@ -38,6 +38,7 @@ import {
 } from '../interfaces/shellies.interface';
 import { ShellyV1ConfigModel } from '../models/config.model';
 import { findShellyV1Descriptor, getShellyV1Bindings } from '../utils/descriptor.utils';
+import { VALUE_MAP_REGISTRY, mapValueToCanonical } from '../utils/value-mapping.utils';
 
 import { DeviceMapperService } from './device-mapper.service';
 import { ShelliesAdapterService } from './shellies-adapter.service';
@@ -377,6 +378,15 @@ export class ShellyV1Service extends BaseManagedExtensionService {
 			let propValue = event.newValue;
 			if (property.dataType === DataTypeType.BOOL && typeof event.newValue === 'number') {
 				propValue = Boolean(event.newValue);
+			}
+			if (binding.valueMap) {
+				const mapped = mapValueToCanonical(
+					event.newValue,
+					VALUE_MAP_REGISTRY[binding.valueMap]?.forward ?? {},
+					`${binding.channelIdentifier}.${binding.propertyIdentifier}`,
+				);
+				if (mapped === null) return;
+				propValue = mapped;
 			}
 
 			// The library's change event coerces raw values and can replay cached state. Verify

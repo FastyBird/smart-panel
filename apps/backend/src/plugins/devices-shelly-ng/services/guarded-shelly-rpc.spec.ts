@@ -2,6 +2,8 @@ import { EventEmitter } from 'events';
 import { ShellyPlus1Pm, ShellyPlusDimmer } from 'shellies-ds9';
 import WebSocket from 'ws';
 
+import { Logger } from '@nestjs/common';
+
 import { nextSampleIngress } from '../../../modules/devices/services/property-sample-ingress';
 import { ShellyRawSample } from '../contracts/native-temperature.contract';
 import { ShellyDeviceDelegate } from '../delegates/shelly-device.delegate';
@@ -346,6 +348,37 @@ describe('guarded Shelly transport at real SDK send and authentication retry', (
 		expect(rpc.frames.at(-1).params).not.toHaveProperty('toggle_after');
 		rpc.answer();
 		expect(await accepted).toBe(true);
+		delegate.destroy();
+		await rpc.destroy();
+	});
+	it('reports an accepted lighting command as done even when the admission ended before the answer', async () => {
+		const rpc = fixture();
+		const physical = new ShellyPlusDimmer({ id: 'dimmer', mac: '000000000002', model: ShellyPlusDimmer.model }, rpc);
+		const delegate = new ShellyDeviceDelegate(physical);
+		let admitted = true;
+		const command = delegate.prepareLightingCommand('light:0', true, 42).dispatch(() => admitted);
+		await flush();
+		expect(rpc.frames).toHaveLength(1);
+		admitted = false;
+		rpc.answer();
+		expect(await command).toBe(true);
+		delegate.destroy();
+		await rpc.destroy();
+	});
+	it('logs why the device refused a lighting command', async () => {
+		const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+		const rpc = fixture();
+		const physical = new ShellyPlusDimmer({ id: 'dimmer', mac: '000000000002', model: ShellyPlusDimmer.model }, rpc);
+		const delegate = new ShellyDeviceDelegate(physical);
+		const command = delegate.prepareLightingCommand('light:0', true, 42).dispatch(() => true);
+		await flush();
+		rpc.answer({ code: -103, message: 'overheated' });
+		expect(await command).toBe(false);
+		expect(error).toHaveBeenCalledWith(
+			expect.stringContaining('Command for light:0 failed'),
+			undefined,
+			expect.anything(),
+		);
 		delegate.destroy();
 		await rpc.destroy();
 	});

@@ -1,7 +1,11 @@
+import { createServer } from 'http';
+import { AddressInfo } from 'net';
+
 import { Logger } from '@nestjs/common';
 
-import { HttpDevicePlatform } from './http-device.platform';
+import { HTTP_COMMAND_TIMEOUT_MS, HttpDevicePlatform } from './http-device.platform';
 
+const realFetch = global.fetch;
 const mockedFetch = jest.spyOn(global, 'fetch').mockImplementation();
 
 class TestHttpDevicePlatform extends HttpDevicePlatform {
@@ -17,6 +21,15 @@ class TestHttpDevicePlatform extends HttpDevicePlatform {
 		return Promise.resolve(true);
 	}
 }
+
+class ShortTimeoutHttpDevicePlatform extends TestHttpDevicePlatform {
+	protected readonly commandTimeoutMs = 100;
+}
+
+const connectionRefused = (): Error =>
+	new TypeError('fetch failed', {
+		cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED', syscall: 'connect' }),
+	});
 
 const createMockResponse = (body: any, status = 200) => {
 	return {
@@ -67,15 +80,36 @@ describe('HttpDevicePlatform', () => {
 			);
 		});
 
-		it('should retry up to the max attempts if request fails', async () => {
-			const mockFailureResponse = createMockResponse('Error', 500);
+		it('should not retry an error response, the device may have run the command already', async () => {
+			mockedFetch.mockResolvedValueOnce(createMockResponse('Error', 500));
 
-			mockedFetch.mockResolvedValue(mockFailureResponse);
 			const result = await platform['sendCommand'](endpoint, payload, 'PUT', 3);
 
-			expect(result).toEqual(false);
+			expect(result).toBe(false);
+			expect(mockedFetch).toHaveBeenCalledTimes(1);
+			expect(loggerWarnSpy).toHaveBeenCalledWith(
+				`[HttpDevicePlatform] Failed request to ${endpoint} status=500 response="Error"`,
+				expect.objectContaining({ tag: 'devices-module' }),
+			);
+		});
+
+		it('should retry when the connection could not be opened', async () => {
+			mockedFetch.mockRejectedValueOnce(connectionRefused()).mockResolvedValueOnce(mockResponse);
+
+			await expect(platform['sendCommand'](endpoint, payload)).resolves.toBe(mockResponse);
+
+			expect(mockedFetch).toHaveBeenCalledTimes(2);
+		});
+
+		it('should give up after the last connection attempt', async () => {
+			mockedFetch
+				.mockRejectedValueOnce(connectionRefused())
+				.mockRejectedValueOnce(connectionRefused())
+				.mockRejectedValueOnce(connectionRefused());
+
+			await expect(platform['sendCommand'](endpoint, payload, 'PUT', 3)).resolves.toBe(false);
+
 			expect(mockedFetch).toHaveBeenCalledTimes(3);
-			expect(loggerWarnSpy).toHaveBeenCalledTimes(6);
 			expect(loggerErrorSpy).toHaveBeenCalledWith(
 				`[HttpDevicePlatform] Sending command failed after 3 attempts`,
 				undefined,
@@ -83,10 +117,52 @@ describe('HttpDevicePlatform', () => {
 			);
 		});
 
+		it('should not send the command again after its own timeout', async () => {
+			mockedFetch.mockImplementationOnce(
+				(_url, init) =>
+					new Promise((_resolve, reject) => {
+						init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+					}),
+			);
+
+			await expect(new ShortTimeoutHttpDevicePlatform()['sendCommand'](endpoint, payload)).resolves.toBe(false);
+
+			expect(mockedFetch).toHaveBeenCalledTimes(1);
+			expect(loggerErrorSpy).toHaveBeenCalledWith(
+				`[HttpDevicePlatform] Request to ${endpoint} timed out after 100ms`,
+				undefined,
+				expect.objectContaining({ tag: 'devices-module' }),
+			);
+		});
+
+		it('should also limit reading of the response body', async () => {
+			const server = createServer((_request, response) => {
+				response.writeHead(207);
+				response.write('{');
+			});
+
+			await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+			mockedFetch.mockImplementationOnce(realFetch);
+
+			try {
+				const response = await new ShortTimeoutHttpDevicePlatform()['sendCommand'](
+					`http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+					payload,
+				);
+
+				expect(response).not.toBe(false);
+				await expect((response as Response).text()).rejects.toThrow();
+			} finally {
+				server.closeAllConnections();
+				await new Promise((resolve) => server.close(resolve));
+			}
+		});
+
 		it('should not retry if request fails with a non-retriable error (4xx)', async () => {
 			const mockFailureResponse = createMockResponse('Unauthorized', 401);
 
-			mockedFetch.mockResolvedValue(mockFailureResponse);
+			mockedFetch.mockResolvedValueOnce(mockFailureResponse);
 			const result = await platform['sendCommand'](endpoint, payload, 'PUT', 3);
 
 			expect(result).toBe(false);
@@ -110,5 +186,11 @@ describe('HttpDevicePlatform', () => {
 				expect.objectContaining({ tag: 'devices-module' }),
 			);
 		});
+	});
+
+	it('should declare the time limit of one command', () => {
+		expect(platform.getCommandTimeoutMs(1)).toBe(HTTP_COMMAND_TIMEOUT_MS);
+		expect(platform.getCommandTimeoutMs(5)).toBe(HTTP_COMMAND_TIMEOUT_MS);
+		expect(platform.getCommandTimeoutMs(0)).toBe(0);
 	});
 });

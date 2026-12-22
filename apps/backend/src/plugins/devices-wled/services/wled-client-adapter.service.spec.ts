@@ -632,6 +632,30 @@ describe('WledClientAdapterService', () => {
 			},
 		);
 
+		it.each(['ordinary', 'extended'] as const)(
+			'accepts a successful %s POST when the connection was lost meanwhile, without publishing its response',
+			async (kind) => {
+				let resolvePost!: (response: { ok: boolean; status: number; json: () => Promise<unknown> }) => void;
+				(global.fetch as jest.Mock).mockImplementationOnce(
+					() =>
+						new Promise((resolve) => {
+							resolvePost = resolve;
+						}),
+				);
+
+				const command =
+					kind === 'ordinary'
+						? service.updateState('192.168.1.100', { on: true }, 0)
+						: service.updateStateExtended('192.168.1.100', { on: true });
+				// What the 'close' handler of the WebSocket does with the source of the samples.
+				service['revokeSource'](service.getDevice('192.168.1.100'));
+				resolvePost({ ok: true, status: 200, json: async () => mockWledState });
+
+				expect(await command).toBe(true);
+				expect(callbacks.onDeviceStateChanged).not.toHaveBeenCalled();
+			},
+		);
+
 		it.each(['ordinary', 'extended'] as const)('%s POST failure remains a failure', async (kind) => {
 			mockFetchError();
 			const result =

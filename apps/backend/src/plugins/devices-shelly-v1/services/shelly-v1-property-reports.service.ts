@@ -25,6 +25,25 @@ import {
 } from './shelly-v1-adopted-identity.service';
 import { ShellyV1HttpClientService } from './shelly-v1-http-client.service';
 
+/** Fields of `/status` holding the light and roller properties, by panel property identifier. */
+const ACTUATOR_STATUS_FIELDS: Record<'light' | 'roller', Record<string, string>> = {
+	light: {
+		state: 'ison',
+		brightness: 'brightness',
+		color_temperature: 'temp',
+		red: 'red',
+		green: 'green',
+		blue: 'blue',
+		white: 'white',
+		gain: 'gain',
+	},
+	roller: { position: 'current_pos', status: 'state' },
+};
+
+/** A moving roller is read again until it stops, at the longest for this time. */
+const ROLLER_MAX_TRAVEL_MS = 60_000;
+const ROLLER_READ_INTERVAL_MS = 2_000;
+
 type Metadata = { id?: string; type?: string; channel?: string | Metadata; device?: string | Metadata };
 type PendingRefresh = { next?: () => Promise<boolean>; completion: Promise<boolean> };
 
@@ -195,6 +214,46 @@ export class ShellyV1PropertyReportsService {
 			// Sleeping, offline or unauthenticated devices provide no physical observation.
 		}
 		return read.sent;
+	}
+
+	/**
+	 * Read a light or roller back after a command, because its CoIoT update can be lost or blocked. The values are
+	 * set on the SDK peer, so a difference is processed exactly like a CoIoT update.
+	 */
+	async readBack(peer: ShellyDevice, channelIdentifier: string, isCurrent: () => boolean): Promise<void> {
+		const match = /^(light|roller)_(\d+)$/.exec(channelIdentifier);
+		const descriptor = findShellyV1Descriptor(peer.type);
+		if (!match || !descriptor) return;
+		const kind = match[1] as 'light' | 'roller';
+		const bindings = getShellyV1Bindings(descriptor, peer).filter(
+			(binding) =>
+				binding.channelIdentifier === channelIdentifier && binding.propertyIdentifier in ACTUATOR_STATUS_FIELDS[kind],
+		);
+		const address = shellyV1Address(peer.id);
+		const deadline = Date.now() + ROLLER_MAX_TRAVEL_MS;
+		while (isCurrent()) {
+			const before = bindings.map((binding) => peer[binding.shelliesProperty]);
+			const { status } = await readShellyRelayStatus(peer, () => undefined);
+			if (!isCurrent()) return;
+			if (!status) throw new Error('The device did not answer the status request');
+			if (typeof status.mac !== 'string' || !address || !status.mac.toUpperCase().endsWith(address))
+				throw new Error('The status belongs to another device');
+			const actual = (kind === 'light' ? status.lights : status.rollers)?.[Number(match[2])];
+			if (!actual) return;
+			bindings.forEach(({ propertyIdentifier, shelliesProperty }, index) => {
+				const value = actual[ACTUATOR_STATUS_FIELDS[kind][propertyIdentifier]];
+				// The position of an uncalibrated roller is meaningless.
+				if (propertyIdentifier === 'position' && actual.positioning === false) return;
+				// A CoIoT update received during the read is newer than its answer.
+				if (peer[shelliesProperty] !== before[index]) return;
+				if (typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string')
+					peer[shelliesProperty] = value;
+			});
+			if (kind === 'light' || actual.state === 'stop' || Date.now() >= deadline) return;
+			await new Promise<void>((resolve) => {
+				setTimeout(resolve, ROLLER_READ_INTERVAL_MS).unref();
+			});
+		}
 	}
 
 	private readonly temperatureOrigins = new WeakMap<

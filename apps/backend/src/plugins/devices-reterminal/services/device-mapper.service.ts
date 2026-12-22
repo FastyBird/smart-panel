@@ -174,11 +174,12 @@ export class ReTerminalDeviceMapperService {
 			}
 		}
 
-		// Read LED states
-		await this.updateLedStates(deviceId, variant);
+		// Read LED and buzzer states
+		await this.updateOutputStates(deviceId, variant);
 	}
 
-	private async updateLedStates(deviceId: string, variant: ReTerminalVariant): Promise<void> {
+	/** Store the current state of the LEDs and the buzzer, the outputs a command can change. */
+	async updateOutputStates(deviceId: string, variant: ReTerminalVariant): Promise<void> {
 		if (variant === ReTerminalVariant.RETERMINAL) {
 			// CM4: USR LED
 			const usrBrightness = await this.sysfsService.readLedBrightness(RETERMINAL_SYSFS.USR_LED);
@@ -205,6 +206,12 @@ export class ReTerminalDeviceMapperService {
 				} else if (!isOn) {
 					await this.setPropertyValue(deviceId, 'sta_led', 'color', 'off');
 				}
+			}
+
+			const buzzer = await this.sysfsService.readLedBrightness(RETERMINAL_SYSFS.BUZZER);
+
+			if (buzzer !== null) {
+				await this.setPropertyValue(deviceId, 'buzzer', 'on', buzzer > 0);
 			}
 		} else {
 			// DM: single status LED at a different sysfs path, only 'on' property

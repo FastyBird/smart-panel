@@ -983,6 +983,10 @@ export class HomeyService extends BaseManagedExtensionService {
 			resolve: resolveConfirmation,
 		};
 		this.pendingCommandConfirmations.set(key, pending);
+		let confirmedLate = false;
+		void confirmation.then((confirmed) => {
+			confirmedLate = confirmed;
+		});
 
 		try {
 			const writeOperation = connector.setCapabilityValue(deviceId, capabilityId, value);
@@ -1003,7 +1007,7 @@ export class HomeyService extends BaseManagedExtensionService {
 				return false;
 			}
 
-			this.removePendingCommandConfirmation(key, pending);
+			// The confirmation stays registered: its event may still arrive during the readback.
 			const observedRevision = this.capabilityObservationRevisions.get(key) ?? 0;
 			const inventoryRevision = this.deviceInventoryRevisions.get(deviceId) ?? 0;
 			const acceptedRevision = this.acceptedCapabilityStates.get(key)?.revision ?? 0;
@@ -1015,13 +1019,18 @@ export class HomeyService extends BaseManagedExtensionService {
 				!readback.value.available ||
 				!this.isCurrentGeneration(connector, generation)
 			) {
-				return false;
+				return confirmedLate && this.isCurrentGeneration(connector, generation);
 			}
 
 			const capability = readback.value.capabilities.find((candidate) => candidate.id === capabilityId);
 
 			if (capability === undefined || !homeyCapabilityValuesEqual(capability.value, value)) {
-				return false;
+				// The answer can be older than an event received meanwhile, which confirms the command once it is stored.
+				if ((this.capabilityObservationRevisions.get(key) ?? 0) !== observedRevision) {
+					await this.settleWithin(confirmation, HOMEY_COMMAND_CONFIRMATION_TIMEOUT_MS);
+				}
+
+				return confirmedLate && this.isCurrentGeneration(connector, generation);
 			}
 			const confirmedDevice = readback.value;
 			const readbackEvent: HomeyEvent = {
@@ -1096,7 +1105,7 @@ export class HomeyService extends BaseManagedExtensionService {
 				return false;
 			}
 
-			return readbackAccepted && this.isCurrentGeneration(connector, generation);
+			return (readbackAccepted || confirmedLate) && this.isCurrentGeneration(connector, generation);
 		} finally {
 			this.removePendingCommandConfirmation(key, pending);
 		}

@@ -101,6 +101,11 @@ export class ShelliesAdapterService {
 		this.callbacks = callbacks;
 	}
 
+	/** Time limit of one HTTP request the SDK sends, as applied at the last start. */
+	getRequestTimeoutMs(): number {
+		return (this.pluginConfig ?? new ShellyV1ConfigModel()).timeouts.requestTimeout * 1000;
+	}
+
 	isRunning(): boolean {
 		return this.isStarted && this.shellies !== null;
 	}

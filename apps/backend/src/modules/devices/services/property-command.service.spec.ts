@@ -19,6 +19,7 @@ import {
 	PermissionType,
 	PropertyCategory,
 } from '../devices.constants';
+import { DevicesValidationException } from '../devices.exceptions';
 import { PropertyCommandDto } from '../dto/property-command.dto';
 import { UpdateChannelPropertyDto } from '../dto/update-channel-property.dto';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../entities/devices.entity';
@@ -899,6 +900,97 @@ describe('PropertyCommandService', () => {
 			expect(result.success).toBe(true);
 			// eslint-disable-next-line @typescript-eslint/unbound-method
 			expect(mockPlatform.processBatch).toHaveBeenCalled();
+		});
+	});
+
+	describe('a request for several devices', () => {
+		const deviceA = uuid();
+		const deviceB = uuid();
+		const setUp = () => {
+			const entries = [deviceA, deviceB].map((id) => {
+				const device = toInstance(MockDevice, { ...mockDevice, id });
+				const channel = toInstance(MockChannel, { ...mockChannel, id: uuid(), device: device.id });
+				const property = toInstance(MockChannelProperty, {
+					...mockChannelProperty,
+					id: uuid(),
+					channel: channel.id,
+				});
+				channel.properties = [property];
+				device.channels = [channel];
+				return { device, channel, property };
+			});
+			const find =
+				<T extends { id: string }>(items: T[]) =>
+				(id: string) =>
+					Promise.resolve(items.find((item) => item.id === id) ?? null);
+			jest.spyOn(devicesService, 'findOne').mockImplementation(find(entries.map(({ device }) => device)));
+			jest.spyOn(channelsPropertiesService, 'findOne').mockImplementation(find(entries.map((entry) => entry.property)));
+			jest.spyOn(platformRegistryService, 'get').mockReturnValue(mockPlatform);
+			return {
+				payload: {
+					request_id: validPayload.request_id,
+					properties: entries.map(({ device, channel, property }) => ({
+						device: device.id,
+						channel: channel.id,
+						property: property.id,
+						value: true,
+					})),
+				},
+			};
+		};
+
+		it('commands a device without waiting for a slow one before it', async () => {
+			const { payload } = setUp();
+			let finish: (result: { success: boolean }) => void = () => undefined;
+			const dispatch = jest
+				.spyOn(propertyCommandDispatchService, 'dispatchBatch')
+				.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+				.mockResolvedValue({ success: true });
+
+			const result = service.handleInternal(mockWsUser, payload);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			expect(dispatch).toHaveBeenCalledTimes(2);
+			finish({ success: false });
+
+			await expect(result).resolves.toMatchObject({
+				success: false,
+				results: [
+					{ device: deviceA, success: false },
+					{ device: deviceB, success: true },
+				],
+			});
+		});
+
+		it('keeps the order of devices that write the same property', async () => {
+			const { payload } = setUp();
+			jest.spyOn(propertyCommandDispatchService, 'canonicalPropertyId').mockReturnValue('shared-source');
+			const order: string[] = [];
+			jest.spyOn(propertyCommandDispatchService, 'dispatchBatch').mockImplementation(async ([{ device }]) => {
+				order.push(`start ${device.id}`);
+				await new Promise((resolve) => setTimeout(resolve, 5));
+				order.push(`end ${device.id}`);
+				return { success: true };
+			});
+
+			await service.handleInternal(mockWsUser, payload);
+
+			expect(order).toEqual([`start ${deviceA}`, `end ${deviceA}`, `start ${deviceB}`, `end ${deviceB}`]);
+		});
+
+		it('reports each device on its own when one of them is refused', async () => {
+			const { payload } = setUp();
+			jest
+				.spyOn(propertyCommandDispatchService, 'dispatchBatch')
+				.mockRejectedValueOnce(new DevicesValidationException('Actuator is reserved by thermostat t1'))
+				.mockResolvedValue({ success: true });
+
+			await expect(service.handleInternal(mockWsUser, payload)).resolves.toMatchObject({
+				success: false,
+				results: [
+					{ device: deviceA, success: false, reason: 'Actuator is reserved by thermostat t1' },
+					{ device: deviceB, success: true },
+				],
+			});
 		});
 	});
 

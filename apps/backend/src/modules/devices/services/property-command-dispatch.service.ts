@@ -41,12 +41,25 @@ import { PropertyValueService } from './property-value.service';
 /** How long a command without its own deadline waits for the device structure lock before it is not sent. */
 export const COMMAND_STRUCTURE_WAIT_MS = 30_000;
 
+/**
+ * The least a platform gets to finish a command before the caller is answered. A platform with its own, longer budget
+ * keeps it. Below the 30 s the admin and the panel wait for an answer.
+ */
+export const PLATFORM_ANSWER_LIMIT_MS = 25_000;
+
+/** A group without a new report rechecks its bindings in memory this often. */
+const COMPOSITE_RECHECK_MS = 250;
+
+const PLATFORM_SILENT_REASON = 'The device did not answer in time';
+
 const STRUCTURE_BUSY_REASON = 'Device structure is busy, the command was not sent';
 
 export const COMPOSITE_INTENT_FINISH_MARGIN_MS = 100;
 
 class CompositeAdmissionSnapshotChangedError extends Error {}
 class CompositeDeadlineExceededError extends Error {}
+/** A platform call is still running past its limit. It may yet reach the device, so it is not reported as unsent. */
+class PlatformSilentError extends Error {}
 /** Part of a composite command was replaced before any of its physical leaves was reserved. */
 class CompositeSupersededError extends Error {}
 
@@ -200,6 +213,11 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					(this.valueSourceRegistry.resolve(update.property) !== update.property.id ||
 						typeof this.platformRegistryService.get(update.device)?.getCoverEffectScope === 'function')),
 		);
+	}
+
+	/** The property a command to this one really writes; an alias resolves to its source. */
+	canonicalPropertyId(property: ChannelPropertyEntity): string {
+		return this.valueSourceRegistry.resolve(property);
 	}
 
 	private isSuperseded(update: IDevicePropertyData, order: PropertyCommandTicket | undefined): boolean {
@@ -386,22 +404,31 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						batchHandles.every(
 							(handle) => this.commandWindowService.peekGeneration(handle.canonicalPropertyId) === handle.generation,
 						);
-					const prepared = await owner?.prepareCompositeBatch?.(batch);
+					let endDispatch: (() => void) | undefined;
+					const prepared = owner?.prepareCompositeBatch
+						? await this.withPlatformLimit(owner.prepareCompositeBatch(batch), options.ttlMs, (late) =>
+								late?.dispose?.(),
+							)
+						: undefined;
 					if (
 						!prepared &&
 						!options.isRequestCurrent &&
 						owner &&
-						batch.every((update) => this.admissionGuards?.allowsStructureLockedDispatch(update))
+						batch.every((update) => this.admissionGuards?.allowsTrackedDispatch(update))
 					) {
-						// Hold the structural read lease through an ordinary platform's write. A new
-						// thermostat cannot acquire the switch while a pre-claim command is queued.
+						// Admit the write under the structural read lease, then send it without the lease. A platform can
+						// need seconds, and one structure change queued behind the lease would stop every value write and
+						// command meanwhile. A new thermostat is refused this output until the write has ended.
 						try {
 							success = await this.sharedStructure(Math.max(0, structureDeadlineAt - Date.now()), async () => {
 								for (const update of batch) await admission?.assertAllowed(update);
 								if (!guard() || this.platformRegistryService.get(batch[0].device) !== owner) return false;
+								endDispatch = this.admissionGuards?.beginDispatch(batch);
 								mayHaveSent = true;
-								return owner.processBatch(batch);
+								return true;
 							});
+							if (success)
+								success = await this.runPlatform(() => owner.processBatch(batch), options.ttlMs, endDispatch);
 						} catch (error) {
 							if (!(error instanceof DeviceStructureLockWaitTimeoutError)) throw error;
 							// Not sent: the loop fails the command like any other unsent batch.
@@ -414,11 +441,17 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								!!prepared &&
 								guard() &&
 								prepared.isCurrent() &&
-								(await prepared.dispatch(() => {
-									const admitted = guard() && prepared.isCurrent();
-									mayHaveSent ||= admitted;
-									return admitted;
-								}));
+								(await this.runPlatform(
+									() =>
+										prepared.dispatch(() => {
+											const admitted = guard() && prepared.isCurrent();
+											if (admitted) endDispatch ??= this.admissionGuards?.beginDispatch(batch);
+											mayHaveSent ||= admitted;
+											return admitted;
+										}),
+									options.ttlMs,
+									() => endDispatch?.(),
+								));
 						} finally {
 							prepared?.dispose?.();
 						}
@@ -437,7 +470,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			} else {
 				const current = admissionUpdates.every(isLeafCurrent);
 				if (current) for (const update of canonicalUpdates) possiblySent.add(update.property.id);
-				success = current && (await platform.processBatch([...updates]));
+				success = current && (await this.runPlatform(() => platform.processBatch([...updates]), options.ttlMs));
 			}
 
 			if (!success) {
@@ -458,7 +491,59 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		} catch (error) {
 			this.failOwned(handles);
 
+			if (error instanceof PlatformSilentError) {
+				this.logger.warn(
+					`Platform ${platform.getType()} did not finish a command in time for device=${updates[0].device.id} properties=${updates.map((update) => update.property.id).join(',')}`,
+				);
+
+				return { success: false, reason: PLATFORM_SILENT_REASON };
+			}
+
 			throw error;
+		}
+	}
+
+	/**
+	 * Runs one platform write and stops waiting for it after the platform's budget, so a platform that never settles
+	 * can't leave the client without an answer. `onSettled` runs when the write itself ends, also after the limit.
+	 */
+	private runPlatform(
+		send: () => Promise<boolean>,
+		ttlMs: number | undefined,
+		onSettled?: () => void,
+	): Promise<boolean> {
+		// The executor turns a synchronous throw into a rejection, so `onSettled` always runs.
+		const operation = new Promise<boolean>((resolve) => resolve(send())).finally(() => onSettled?.());
+
+		return this.withPlatformLimit(operation, ttlMs);
+	}
+
+	private async withPlatformLimit<T>(
+		operation: Promise<T>,
+		ttlMs: number | undefined,
+		onLateResult?: (result: T) => void,
+	): Promise<T> {
+		const limitMs = Math.max(ttlMs ?? 0, PLATFORM_ANSWER_LIMIT_MS);
+		let timer: NodeJS.Timeout;
+		let expired = false;
+
+		try {
+			return await Promise.race([
+				operation.then((result) => {
+					if (expired) onLateResult?.(result);
+
+					return result;
+				}),
+				new Promise<never>((_, reject) => {
+					timer = setTimeout(() => {
+						expired = true;
+						reject(new PlatformSilentError(PLATFORM_SILENT_REASON));
+					}, limitMs);
+					timer.unref?.();
+				}),
+			]);
+		} finally {
+			clearTimeout(timer);
 		}
 	}
 
@@ -1075,7 +1160,9 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						if (
 							!effectsCurrent(channel[0].update.channel.id) ||
 							!prepared.isCurrent() ||
-							!(await this.withCompositeDeadline(plan.isCurrent(), deadline))
+							// The durable check reads the database. It runs before the dispatch and once more before the
+							// command completes; repeating it for every channel while a device answers starves everything else.
+							!(plan.isDispatchCurrent?.() ?? (await this.withCompositeDeadline(plan.isCurrent(), deadline)))
 						) {
 							setPending('superseded', 'Binding revision changed');
 							break;
@@ -1092,7 +1179,15 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						}
 						publish();
 						if (!channel.some((leaf) => leaf.indexes.some((index) => outcomes[index].status === 'accepted'))) break;
-						await new Promise<void>((resolve) => setTimeout(resolve, Math.min(20, Math.max(1, deadline - Date.now()))));
+						// A confirmation or a replaced generation ends the wait at once.
+						let recheck: NodeJS.Timeout;
+						await Promise.race([
+							settlement,
+							new Promise<void>((resolve) => {
+								recheck = setTimeout(resolve, Math.min(COMPOSITE_RECHECK_MS, Math.max(1, deadline - Date.now())));
+							}),
+						]);
+						clearTimeout(recheck);
 					}
 					setPending('timed_out');
 				} catch (error) {

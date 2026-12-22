@@ -10,6 +10,7 @@ import { ConnectionState, EventType, OnlineDeviceState } from '../../../modules/
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { captureCreation } from '../../../modules/devices/services/creation-capture';
 import { DeviceConnectionStateService } from '../../../modules/devices/services/device-connection-state.service';
+import { PropertyMetadataService } from '../../../modules/devices/services/property-metadata.service';
 import {
 	PropertyProducerEvaluation,
 	PropertyProducerLease,
@@ -32,11 +33,24 @@ import {
 	isEligibleAggregateOutput,
 	isEligibleAggregateSource,
 } from './virtual-numeric-profile.utils';
+import {
+	SettledEvaluation,
+	VirtualSettledOutputs,
+	describeSampleEvidence,
+	isAlreadyUnavailable,
+} from './virtual-settled-outputs';
+import { VirtualStructureCache } from './virtual-structure-cache';
 
 interface RuntimeOutput {
 	property: VirtualChannelPropertyEntity;
 	revision: number;
 	lease: PropertyProducerLease;
+}
+
+interface AggregateSource {
+	input: VirtualAggregateInputEntity;
+	property: ChannelPropertyEntity | null;
+	status: ConnectionState;
 }
 
 /** Process-local fresh evidence only. Configuration and historical output UUIDs remain durable. */
@@ -54,6 +68,9 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 	private readonly sourceOutputs = new Map<string, Set<string>>();
 	private readonly newInputBarriers = new Map<string, Map<string, { leafId: string; admissionGeneration: number }>>();
 	private running?: Promise<void>;
+	private readonly structures: VirtualStructureCache;
+	private readonly settled: VirtualSettledOutputs;
+	private configured: readonly string[] = [];
 
 	constructor(
 		private readonly dataSource: DataSource,
@@ -63,7 +80,11 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 		private readonly graph: VirtualDependencyGraphService,
 		private readonly events: EventEmitter2,
 		@Optional() private readonly configService: NestConfigService = new NestConfigService(),
-	) {}
+		@Optional() metadata?: PropertyMetadataService,
+	) {
+		this.structures = new VirtualStructureCache(dataSource, graph, configService, metadata);
+		this.settled = new VirtualSettledOutputs(producers, connectivity);
+	}
 
 	async onApplicationBootstrap(): Promise<void> {
 		if (getEnvValue<string>(this.configService, 'FB_CLI', null) === 'on' || this.active) return;
@@ -139,9 +160,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 		);
 		// Precise input deadlines are evaluated with the fixed sample clock; bounded backstop handles
 		// expiry and connectivity even if an integration fails to emit an expected event.
-		this.timer = setInterval(() => {
-			if (this.running === undefined) this.requestRecompute();
-		}, 1_000);
+		this.timer = setInterval(() => void this.tick().catch(() => undefined), 1_000);
 		this.timer.unref();
 		this.requestRecompute();
 		await this.flush();
@@ -159,6 +178,8 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 		this.dirty.clear();
 		this.sourceOutputs.clear();
 		this.newInputBarriers.clear();
+		this.settled.clear();
+		this.structures.clear();
 	}
 
 	isActive(): boolean {
@@ -173,7 +194,10 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 					sampledAt: value.sampledAt ? new Date(value.sampledAt) : null,
 					expiresAt: value.expiresAt ? new Date(value.expiresAt) : null,
 					reasons: [...value.reasons],
-					inputs: value.inputs.map((input) => ({ ...input })),
+					inputs: value.inputs.map((input) => ({
+						...input,
+						ageSeconds: input.sampledAt === null ? null : (Date.now() - Date.parse(input.sampledAt)) / 1000,
+					})),
 				}
 			: null;
 	}
@@ -192,7 +216,20 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 		const affected = sourcePropertyId ? this.sourceOutputs.get(sourcePropertyId) : undefined;
 		if (sourcePropertyId && !affected?.size) return;
 		if (!sourcePropertyId) this.requested++;
-		for (const id of affected ?? this.outputs.keys()) {
+		this.evaluateOutputs(affected ?? this.outputs.keys());
+	}
+
+	/** While the structure is current, only outputs whose result can have changed are evaluated again. */
+	private async tick(): Promise<void> {
+		if (!this.active || this.running !== undefined) return;
+		if (!this.structures.isCurrent()) return this.requestRecompute();
+		const due: string[] = [];
+		for (const id of this.configured) if (!(await this.settled.isSettled(id))) due.push(id);
+		if (this.active && this.running === undefined && due.length) this.evaluateOutputs(due);
+	}
+
+	private evaluateOutputs(ids: Iterable<string>): void {
+		for (const id of ids) {
 			this.dirty.add(id);
 			const output = this.outputs.get(id);
 			if (output) this.producers.beginEvaluation(output.lease);
@@ -222,6 +259,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 				);
 				for (const output of this.outputs.values()) this.producers.invalidate(output.lease, ['runtime_error']);
 				this.dirty.clear();
+				this.settled.clear();
 			} finally {
 				this.completed = generation;
 			}
@@ -229,12 +267,15 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 	}
 
 	private async evaluateAll(generation: number): Promise<void> {
-		const configs = await this.dataSource.manager.find(VirtualAggregateConfigEntity);
+		const configs = await this.structures.read('configs', () =>
+			this.dataSource.manager.find(VirtualAggregateConfigEntity),
+		);
 		if (this.completed !== generation) {
 			for (const config of configs) this.dirty.add(config.outputPropertyId);
 		}
 		if (!this.current(generation)) return;
 		const ids = new Set(configs.map((config) => config.outputPropertyId));
+		this.configured = [...ids];
 		for (const id of this.dirty) if (!ids.has(id)) this.dirty.delete(id);
 		for (const [sourceId, outputIds] of this.sourceOutputs) {
 			for (const id of outputIds) if (!ids.has(id)) outputIds.delete(id);
@@ -246,21 +287,25 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 				this.outputs.delete(id);
 				this.newInputBarriers.delete(id);
 				this.diagnostics.delete(id);
+				this.settled.delete(id);
 				this.dirty.delete(id);
 			}
 		for (const config of configs) {
 			if (!this.current(generation)) return;
 			if (!this.dirty.delete(config.outputPropertyId)) continue;
+			this.settled.delete(config.outputPropertyId);
 			const registry = captureCreation(this.producers, ['captureRuntimeSlot', 'registerRuntime', 'isAvailable']);
 			const originalSlot = registry.values.captureRuntimeSlot.call(
 				registry.receiver,
 				config.outputPropertyId,
 				this.outputs.get(config.outputPropertyId)?.lease,
 			);
-			const property = await this.dataSource.manager.findOne(VirtualChannelPropertyEntity, {
-				where: { id: config.outputPropertyId },
-				relations: ['channel', 'channel.device'],
-			});
+			const property = await this.structures.read(`output:${config.outputPropertyId}`, () =>
+				this.dataSource.manager.findOne(VirtualChannelPropertyEntity, {
+					where: { id: config.outputPropertyId },
+					relations: ['channel', 'channel.device'],
+				}),
+			);
 			if (!this.current(generation)) return;
 			if (!property) continue;
 			let output = this.outputs.get(property.id);
@@ -286,7 +331,8 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 			const evaluation = this.producers.beginEvaluation(output.lease);
 			const channel = property.channel as ChannelEntity;
 			if ((channel.device as DeviceEntity)?.enabled === false) {
-				this.producers.invalidate(output.lease, ['output_disabled']);
+				this.withhold(output.lease, 'output_disabled');
+				this.settle(output.lease, { quality: 'unavailable', now: new Date() })();
 				continue;
 			}
 
@@ -298,15 +344,19 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 				aggregateProfile(property, channel)?.id !== config.profile ||
 				!aggregateOperatorAllowed(aggregateProfile(property, channel), config.operator)
 			) {
-				this.producers.invalidate(output.lease, [
+				this.withhold(
+					output.lease,
 					this.graph.isQuarantined(property.id) ? 'graph_quarantined' : 'incompatible_output',
-				]);
+				);
+				this.settle(output.lease, { quality: 'unavailable', now: new Date() })();
 				continue;
 			}
-			const inputs = await this.dataSource.manager.find(VirtualAggregateInputEntity, {
-				where: { outputPropertyId: property.id },
-				order: { id: 'ASC' },
-			});
+			const inputs = await this.structures.read(`inputs:${property.id}`, () =>
+				this.dataSource.manager.find(VirtualAggregateInputEntity, {
+					where: { outputPropertyId: property.id },
+					order: { id: 'ASC' },
+				}),
+			);
 			for (const [sourceId, outputIds] of this.sourceOutputs) {
 				outputIds.delete(property.id);
 				if (!outputIds.size) this.sourceOutputs.delete(sourceId);
@@ -317,7 +367,8 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 					outputIds.add(property.id);
 					this.sourceOutputs.set(input.sourcePropertyId, outputIds);
 				}
-			const readEvidence = await this.snapshotEvidence(config, inputs, property);
+			const sources: AggregateSource[] = [];
+			const readEvidence = await this.snapshotEvidence(config, inputs, property, sources);
 			if (!this.current(generation) || !this.producers.isAvailable(output.lease)) return;
 			const now = new Date();
 			const evidence = readEvidence(now);
@@ -344,12 +395,41 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 					.filter((input) => input.exclusion === null || input.exclusion === 'outlier')
 					.map((input) => input.id),
 			);
+			const settle = (quality: AggregateEvaluation['quality']) =>
+				this.settle(output.lease, {
+					quality,
+					now,
+					deadlines: [
+						result.expiresAt?.getTime(),
+						...evidence.flatMap((input) => [
+							input.sample && input.sample.sampledAt.getTime() + config.maximumAgeSeconds * 1000,
+							input.expiresAt?.getTime(),
+						]),
+					],
+					statuses: new Map(
+						sources
+							.filter(({ property: source }) => !!source)
+							.map(({ property: source, status }) => [
+								((source.channel as ChannelEntity).device as DeviceEntity).id,
+								status,
+							]),
+					),
+					evidence: (at) =>
+						JSON.stringify([
+							[...(this.newInputBarriers.get(property.id) ?? [])],
+							...sources.map(({ property: source }) =>
+								describeSampleEvidence(this.values, source, config.maximumAgeSeconds * 1000, at),
+							),
+						]),
+				});
 			const cohort = evidence.filter((input) => input.sample && admitted.has(input.id));
 			const lineage = cohort.map((input) => input.incorporated);
 			if (result.quality === 'good' && lineage.some((input) => !input)) {
-				this.producers.invalidate(output.lease, ['protective_lineage_unavailable']);
+				this.withhold(output.lease, 'protective_lineage_unavailable');
+				settle('unavailable')();
 				continue;
 			}
+			const settled = settle(result.quality);
 			await this.publish(
 				output,
 				evaluation,
@@ -357,31 +437,43 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 				now,
 				lineage.filter((input) => !!input),
 			);
+			settled();
 		}
 	}
 
-	/** Detached metadata/evidence snapshot: never installs output state, renews samples or consumes barriers. */
+	private withhold(lease: PropertyProducerLease, reason: string): void {
+		if (!isAlreadyUnavailable(this.producers, lease, [reason])) this.producers.invalidate(lease, [reason]);
+	}
+
+	private settle(lease: PropertyProducerLease, evaluation: SettledEvaluation): () => void {
+		return this.structures.isCurrent() ? this.settled.capture(lease, evaluation) : () => undefined;
+	}
+
+	/**
+	 * Detached metadata/evidence snapshot: never installs output state, renews samples or consumes barriers.
+	 * The bound properties come from the kept structure, their connectivity is always the live one; both are added to
+	 * `sources`.
+	 */
 	async snapshotEvidence(
 		config: VirtualAggregateConfigEntity,
 		inputs: VirtualAggregateInputEntity[],
 		property: VirtualChannelPropertyEntity,
+		sources: AggregateSource[] = [],
 	): Promise<(now: Date) => AggregateInputEvidence[]> {
-		const sources: {
-			input: VirtualAggregateInputEntity;
-			property: ChannelPropertyEntity | null;
-			status: ConnectionState;
-		}[] = [];
 		for (const input of inputs) {
 			const source = input.sourcePropertyId
-				? await this.dataSource.manager
-						.createQueryBuilder(ChannelPropertyEntity, 'property')
-						.leftJoinAndSelect('property.channel', 'channel')
-						.leftJoinAndSelect('channel.device', 'device')
-						.where('property.id = :id', { id: input.sourcePropertyId })
-						.callListeners(false)
-						.getOne()
+				? await this.structures.read(`source:${input.sourcePropertyId}`, async () => {
+						const property = await this.dataSource.manager
+							.createQueryBuilder(ChannelPropertyEntity, 'property')
+							.leftJoinAndSelect('property.channel', 'channel')
+							.leftJoinAndSelect('channel.device', 'device')
+							.where('property.id = :id', { id: input.sourcePropertyId })
+							.callListeners(false)
+							.getOne();
+						if (property) await hydrateMeasurementContract(this.dataSource.manager, property);
+						return property;
+					})
 				: null;
-			if (source) await hydrateMeasurementContract(this.dataSource.manager, source);
 			const device = (source?.channel as ChannelEntity)?.device as DeviceEntity;
 			const status = device ? (await this.connectivity.readLatest(device)).status : ConnectionState.UNKNOWN;
 			sources.push({ input, property: source, status });
@@ -456,7 +548,10 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 	): Promise<void> {
 		if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) return;
 		if (result.quality === 'unavailable') {
-			if (this.producers.version(output.lease) === evaluation?.epoch)
+			if (
+				this.producers.version(output.lease) === evaluation?.epoch &&
+				!isAlreadyUnavailable(this.producers, output.lease, result.reasons)
+			)
 				this.values.invalidateDerived(output.property, output.lease, result.reasons, now);
 			return;
 		}

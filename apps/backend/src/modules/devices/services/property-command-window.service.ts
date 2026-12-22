@@ -7,6 +7,9 @@ import { PropertyCommandValue } from '../utils/property-command-value.utils';
 
 export const PROPERTY_COMMAND_CONFIRMATION_GRACE_MS = 1_500;
 
+/** A held report stays recoverable at least this long, also when the store or a structure change is slow. */
+export const PROPERTY_COMMAND_RECOVERY_MIN_MS = 30_000;
+
 export type PropertyCommandWindowState = 'pending' | 'confirmed_grace';
 
 export interface PropertyCommandWindowTarget {
@@ -230,6 +233,9 @@ export class PropertyCommandWindowService {
 					/* Observation cannot alter convergence. */
 				}
 			}
+		} else {
+			// The device repeated the commanded value, so the contradicting report before it was only an echo.
+			current.heldReceipt = null;
 		}
 
 		return this.toSnapshot(current);
@@ -253,17 +259,35 @@ export class PropertyCommandWindowService {
 		return true;
 	}
 
-	/** Retains only the newest stale report while this generation is still awaiting confirmation. */
+	/**
+	 * Retains only the newest report that contradicts the command. A pending window keeps it until it expires, a
+	 * confirmed one until its grace ends: a late echo is then followed by the commanded value, a real change is not.
+	 */
 	hold(handle: PropertyCommandWindowHandle, receipt: PropertyCommandReceipt): PropertyCommandWindow | null {
 		const current = this.getCurrent(handle.canonicalPropertyId, Date.now());
 
-		if (current === undefined || current.generation !== handle.generation || current.state !== 'pending') {
+		if (current === undefined || current.generation !== handle.generation) {
 			return null;
 		}
 
 		current.heldReceipt = freezeReceipt(receipt);
 
 		return this.toSnapshot(current);
+	}
+
+	/** Forgets a held report because a newer one was stored; the window itself stays open. */
+	discardHeld(canonicalPropertyId: string): void {
+		const current = this.windows.get(canonicalPropertyId);
+
+		if (current !== undefined) {
+			current.heldReceipt = null;
+		}
+
+		const recovery = this.recoveries.get(canonicalPropertyId);
+
+		if (recovery !== undefined && recovery.window.heldReceipt !== null) {
+			this.recoveries.delete(canonicalPropertyId);
+		}
 	}
 
 	/** Removes a generation after a distinct external report becomes the source of truth. */
@@ -394,10 +418,10 @@ export class PropertyCommandWindowService {
 	private detach(canonicalPropertyId: string, window: MutablePropertyCommandWindow, now = Date.now()): void {
 		this.windows.delete(canonicalPropertyId);
 
-		if (window.state === 'pending' && (window.heldReceipt !== null || window.patchReceipt !== null)) {
+		if (window.heldReceipt !== null || (window.state === 'pending' && window.patchReceipt !== null)) {
 			this.recoveries.set(canonicalPropertyId, {
 				window,
-				deadlineAt: now + (window.expiresAt - window.openedAt),
+				deadlineAt: now + Math.max(window.expiresAt - window.openedAt, PROPERTY_COMMAND_RECOVERY_MIN_MS),
 			});
 		}
 	}

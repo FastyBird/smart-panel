@@ -8,6 +8,7 @@ import {
 	STARTUP_REPLAY_WINDOW_MAX_MS,
 	STARTUP_REPLAY_WINDOW_MS,
 	Z2M_IGNORED_DEVICE_TYPES,
+	Z2M_PUBLISH_TIMEOUT_MS,
 } from '../devices-zigbee2mqtt.constants';
 import {
 	Z2mAdapterCallbacks,
@@ -437,6 +438,35 @@ export abstract class Z2mBaseClientAdapter {
 			if (!sent) window.close();
 		}
 		return sent;
+	}
+
+	/**
+	 * Hand one message over to the transport. Resolves `false` on an error, or when the transport does not
+	 * confirm it in time: a broker that never acknowledges must not leave the caller waiting forever.
+	 */
+	protected confirmSend(topic: string, send: (done: (error?: Error | null) => void) => void): Promise<boolean> {
+		return new Promise((resolve) => {
+			const timer = setTimeout(() => {
+				this.logger.error(`Sending to ${topic} was not confirmed within ${Z2M_PUBLISH_TIMEOUT_MS}ms`);
+				resolve(false);
+			}, Z2M_PUBLISH_TIMEOUT_MS);
+
+			const done = (error?: Error | null): void => {
+				clearTimeout(timer);
+
+				if (error) {
+					this.logger.error(`Failed to send to ${topic}`, { message: error.message });
+				}
+
+				resolve(!error);
+			};
+
+			try {
+				send(done);
+			} catch (error) {
+				done(error as Error);
+			}
+		});
 	}
 
 	/** Whether a command sent to the device can still be acknowledged. */

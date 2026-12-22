@@ -458,7 +458,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			},
 		};
 
-		this.logger.debug(`Emitting message: ${JSON.stringify(message)}`);
+		if (this.logger.isDebugEnabled()) this.logger.debug(`Emitting message: ${JSON.stringify(message)}`);
 
 		this.server.emit('event', message);
 	}
@@ -487,7 +487,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			},
 		};
 
-		this.logger.debug(`Emitting event to room ${room}: ${this.formatMessageForLogging(message)}`);
+		this.debugMessage(`Emitting event to room ${room}`, message);
 
 		this.server.to(room).emit('event', message);
 	}
@@ -579,6 +579,11 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		}
 
 		return sanitized;
+	}
+
+	/** Every event passes here, and serializing it costs more than sending it: do it only for an entry that is kept. */
+	private debugMessage(label: string, message: unknown): void {
+		if (this.logger.isDebugEnabled()) this.logger.debug(`${label}: ${this.formatMessageForLogging(message)}`);
 	}
 
 	/**
@@ -762,7 +767,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		if (isDisplayTargeted) {
 			const displayRoom = `display-${displayId}`;
 
-			this.logger.debug(`Emitting targeted event to ${displayRoom}: ${this.formatMessageForLogging(message)}`);
+			this.debugMessage(`Emitting targeted event to ${displayRoom}`, message);
 
 			// Send to the specific display and to the exchange room (admin)
 			this.server.to(displayRoom).emit('event', message);
@@ -774,7 +779,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 		// Admin-only events: narrower than exchange-only, delivered to ADMIN_ROOM alone so
 		// a long-lived token that subscribed to the exchange room still does not receive them.
 		if (WebsocketGateway.ADMIN_ONLY_EVENT_PREFIXES.some((prefix) => event.startsWith(prefix))) {
-			this.logger.debug(`Emitting admin-only event: ${this.formatMessageForLogging(message)}`);
+			this.debugMessage('Emitting admin-only event', message);
 
 			this.server.to(ADMIN_ROOM).emit('event', message);
 
@@ -783,14 +788,14 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 		// Exchange-only events (admin only, not for display panels)
 		if (WebsocketGateway.EXCHANGE_ONLY_EVENT_PREFIXES.some((prefix) => event.startsWith(prefix))) {
-			this.logger.debug(`Emitting exchange-only event: ${this.formatMessageForLogging(message)}`);
+			this.debugMessage('Emitting exchange-only event', message);
 
 			this.server.to(EXCHANGE_ROOM).emit('event', message);
 
 			return;
 		}
 
-		this.logger.debug(`Emitting event bus message: ${this.formatMessageForLogging(message)}`);
+		this.debugMessage('Emitting event bus message', message);
 
 		this.server.to(DISPLAY_INTERNAL_ROOM).emit('event', message);
 		this.server.to(EXCHANGE_ROOM).emit('event', message);

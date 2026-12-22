@@ -137,7 +137,10 @@ describe('Property command preparation with a fresh SQLite device graph', () => 
 				}),
 				completeIntent,
 			} as unknown as IntentsService,
-			{ dispatchBatch } as unknown as PropertyCommandDispatchService,
+			{
+				dispatchBatch,
+				canonicalPropertyId: ({ id }: ChannelPropertyEntity) => id,
+			} as unknown as PropertyCommandDispatchService,
 			{} as PropertyCommandWindowService,
 		);
 		query = jest.spyOn(dataSource.logger, 'logQuery');

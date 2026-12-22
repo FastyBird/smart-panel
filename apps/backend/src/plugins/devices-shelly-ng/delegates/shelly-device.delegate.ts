@@ -492,8 +492,14 @@ export class ShellyDeviceDelegate extends EventEmitter2 {
 					await rpc.withSendGuard(guard, () =>
 						component instanceof Light ? component.set(on, brightness) : component.set(on),
 					);
-					return guard();
-				} catch {
+
+					// The device confirmed the command, even if the answer came after the caller's deadline.
+					return true;
+				} catch (error) {
+					this.logger.error(`Command for ${componentKey} failed`, {
+						message: error instanceof Error ? error.message : String(error),
+					});
+
 					return false;
 				}
 			},

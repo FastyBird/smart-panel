@@ -7,6 +7,7 @@ import {
 	PreparedCompositeDeviceBatch,
 } from '../../../modules/devices/platforms/device.platform';
 import {
+	DEFAULT_CONNECTION_TIMEOUT_MS,
 	DEVICES_WLED_PLUGIN_NAME,
 	DEVICES_WLED_TYPE,
 	WLED_CHANNEL_IDENTIFIERS,
@@ -41,6 +42,11 @@ export class WledDevicePlatform implements IDevicePlatform {
 
 	getType(): string {
 		return DEVICES_WLED_TYPE;
+	}
+
+	/** The properties of one channel share one request, so the time does not grow with their number. */
+	getCommandTimeoutMs(commandCount: number): number {
+		return commandCount > 0 ? DEFAULT_CONNECTION_TIMEOUT_MS : 0;
 	}
 
 	async process({ device, channel, property, value }: IWledDevicePropertyData): Promise<boolean> {
@@ -144,9 +150,16 @@ export class WledDevicePlatform implements IDevicePlatform {
 		}
 
 		const results: boolean[] = [];
+		const startedAt = Date.now();
 
 		// Process each channel's property updates
 		for (const { channel, props } of byChannel.values()) {
+			// The device did not answer in time, so the remaining channels would only prolong the failure.
+			if (Date.now() - startedAt >= DEFAULT_CONNECTION_TIMEOUT_MS) {
+				results.push(false);
+				continue;
+			}
+
 			try {
 				if (canDispatch?.() === false) return false;
 				const success = await this.executeCommand(

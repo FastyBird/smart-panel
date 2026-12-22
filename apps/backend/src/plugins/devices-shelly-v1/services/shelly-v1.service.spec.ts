@@ -578,6 +578,24 @@ describe('ShellyV1Service', () => {
 			return { device, registration, peer, identities, pin, change, reports, modelProperty };
 		}
 
+		it('stores the roller status in its panel form', async () => {
+			const f = arrange();
+			f.peer.mode = 'roller';
+
+			await adapterCallbacks.onDeviceChanged({
+				...f.change,
+				property: 'rollerState',
+				oldValue: 'stop',
+				newValue: 'open',
+			});
+
+			expect(channelsPropertiesService.update).toHaveBeenCalledWith(
+				mockProperty.id,
+				expect.objectContaining({ value: 'opened' }),
+				expect.anything(),
+			);
+		});
+
 		it('routes relay-mode changes, button events and connection changes from the reported ID to the catalog UUID', async () => {
 			const f = arrange();
 			await adapterCallbacks.onDeviceChanged(f.change);

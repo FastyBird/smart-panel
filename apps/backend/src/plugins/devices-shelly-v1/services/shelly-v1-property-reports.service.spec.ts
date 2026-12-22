@@ -7,7 +7,7 @@ import { DevicesService } from '../../../modules/devices/services/devices.servic
 import { currentSampleIngress } from '../../../modules/devices/services/property-sample-ingress';
 import { DEVICES_SHELLY_V1_TYPE } from '../devices-shelly-v1.constants';
 import { ShellyV1DeviceEntity } from '../entities/devices-shelly-v1.entity';
-import { RegisteredDevice, ShellyTemperatureReport } from '../interfaces/shellies.interface';
+import { RegisteredDevice, ShellyDevice, ShellyTemperatureReport } from '../interfaces/shellies.interface';
 import { ShellyInfoResponse, ShellyStatusResponse } from '../interfaces/shelly-http.interface';
 import * as shelly from '../lib/shellies';
 
@@ -557,5 +557,121 @@ describe('Shelly Gen1 physical property reports', () => {
 		f.service.propertyChanged({ type: DEVICES_SHELLY_V1_TYPE, id: 'property' });
 		await expect(f.service.temperature(report)).resolves.toBe(false);
 		expect(f.reportSample).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('Shelly Gen1 read back after a command', () => {
+	afterEach(() => {
+		jest.useRealTimers();
+		jest.restoreAllMocks();
+	});
+
+	const arrange = <T extends Record<string, unknown>>(type: string, values: T) => {
+		const { service } = setup();
+		const getStatus = jest.fn<Promise<ShellyStatusResponse>, []>();
+		const peer = { id: 'DDEEFF', type, host: '192.168.1.5', online: true, getStatus, ...values };
+		const readBack = (channel: string, isCurrent = () => true): Promise<void> =>
+			service.readBack(peer as unknown as ShellyDevice, channel, isCurrent);
+		const status = (value: Record<string, unknown>): ShellyStatusResponse =>
+			({ mac: 'AABBCCDDEEFF', ...value }) as unknown as ShellyStatusResponse;
+
+		return { peer, getStatus, readBack, status };
+	};
+
+	const roller = () => arrange('SHSW-25', { mode: 'roller', rollerPosition: 0, rollerState: 'stop' });
+
+	it('stores the reported values of the addressed light', async () => {
+		const f = arrange('SH2LED-1', { switch0: false, brightness0: 10, switch1: false, brightness1: 10 });
+		f.getStatus.mockResolvedValue(
+			f.status({
+				lights: [
+					{ ison: false, brightness: 10 },
+					{ ison: true, brightness: 65 },
+				],
+			}),
+		);
+
+		await f.readBack('light_1');
+
+		expect(f.peer).toMatchObject({ switch0: false, brightness0: 10, switch1: true, brightness1: 65 });
+		expect(f.getStatus).toHaveBeenCalledTimes(1);
+	});
+
+	it('reads a moving roller again until it stops', async () => {
+		jest.useFakeTimers();
+		const f = roller();
+		f.getStatus
+			.mockResolvedValueOnce(f.status({ rollers: [{ state: 'open', current_pos: 10, positioning: true }] }))
+			.mockResolvedValueOnce(f.status({ rollers: [{ state: 'stop', current_pos: 50, positioning: true }] }));
+
+		const reading = f.readBack('roller_0');
+		await jest.advanceTimersByTimeAsync(0);
+		expect(f.peer).toMatchObject({ rollerPosition: 10, rollerState: 'open' });
+
+		await jest.advanceTimersByTimeAsync(2_000);
+		await reading;
+		expect(f.peer).toMatchObject({ rollerPosition: 50, rollerState: 'stop' });
+	});
+
+	it('stops reading a roller that never reports its stop', async () => {
+		jest.useFakeTimers();
+		const f = roller();
+		f.getStatus.mockResolvedValue(f.status({ rollers: [{ state: 'open', current_pos: 10 }] }));
+
+		const reading = f.readBack('roller_0');
+		await jest.advanceTimersByTimeAsync(60_000);
+
+		await expect(reading).resolves.toBeUndefined();
+		expect(f.getStatus).toHaveBeenCalledTimes(31);
+	});
+
+	it('ignores the position of an uncalibrated roller', async () => {
+		const f = roller();
+		f.getStatus.mockResolvedValue(f.status({ rollers: [{ state: 'stop', current_pos: 101, positioning: false }] }));
+
+		await f.readBack('roller_0');
+
+		expect(f.peer.rollerPosition).toBe(0);
+	});
+
+	it('keeps a value that CoIoT changed during the read', async () => {
+		const f = roller();
+		f.getStatus.mockImplementation(() => {
+			f.peer.rollerPosition = 80;
+
+			return Promise.resolve(f.status({ rollers: [{ state: 'stop', current_pos: 50, positioning: true }] }));
+		});
+
+		await f.readBack('roller_0');
+
+		expect(f.peer.rollerPosition).toBe(80);
+	});
+
+	it('refuses a missing answer and the status of another device', async () => {
+		const f = roller();
+		f.getStatus.mockRejectedValueOnce(new Error('timeout'));
+		await expect(f.readBack('roller_0')).rejects.toThrow('did not answer');
+
+		f.getStatus.mockResolvedValueOnce({
+			mac: '112233445566',
+			rollers: [{ state: 'stop', current_pos: 50 }],
+		} as unknown as ShellyStatusResponse);
+		await expect(f.readBack('roller_0')).rejects.toThrow('another device');
+
+		expect(f.peer.rollerPosition).toBe(0);
+	});
+
+	it('stores nothing when the device was replaced during the read', async () => {
+		const f = roller();
+		let current = true;
+		f.getStatus.mockImplementation(() => {
+			current = false;
+
+			return Promise.resolve(f.status({ rollers: [{ state: 'stop', current_pos: 50 }] }));
+		});
+
+		await f.readBack('roller_0', () => current);
+
+		expect(f.peer.rollerPosition).toBe(0);
 	});
 });

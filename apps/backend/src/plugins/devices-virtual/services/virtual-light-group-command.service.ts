@@ -1,4 +1,4 @@
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 
@@ -157,11 +157,31 @@ export class VirtualLightGroupCommandService implements CompositePropertyCommand
 							relations: ['channel'],
 						})
 					: [];
+			const memberIds = members.map((member) => member.id);
+			const bindings = new Map(
+				(
+					await this.dataSource.manager.find(VirtualLightGroupBindingEntity, {
+						where: { memberId: In(memberIds), outputPropertyId: update.property.id },
+						relations: ['sourceProperty', 'sourceProperty.channel', 'sourceProperty.channel.device'],
+					})
+				).map((binding) => [binding.memberId, binding]),
+			);
+			const preservesPower =
+				update.property.category === PropertyCategory.BRIGHTNESS &&
+				!updates.some(
+					(candidate) => candidate.channel.id === channelId && candidate.property.category === PropertyCategory.ON,
+				);
+			const powerBindings = new Map(
+				(preservesPower
+					? await this.dataSource.manager.find(VirtualLightGroupBindingEntity, {
+							where: { memberId: In(memberIds), quantity: PropertyCategory.ON },
+							relations: ['sourceProperty', 'sourceProperty.channel'],
+						})
+					: []
+				).map((binding) => [binding.memberId, binding]),
+			);
 			for (const member of members) {
-				const binding = await this.dataSource.manager.findOne(VirtualLightGroupBindingEntity, {
-					where: { memberId: member.id, outputPropertyId: update.property.id },
-					relations: ['sourceProperty', 'sourceProperty.channel', 'sourceProperty.channel.device'],
-				});
+				const binding = bindings.get(member.id);
 				const property = binding?.sourceProperty;
 				const channel = property?.channel as ChannelEntity;
 				const deviceId = channel ? (channel.device as DeviceEntity).id : null;
@@ -195,17 +215,8 @@ export class VirtualLightGroupCommandService implements CompositePropertyCommand
 				if (children.length >= 2048) throw new Error('Composite size exceeds bounds');
 				let preserved: CompositeCommandChild | null = null;
 				let powerAvailable = true;
-				if (
-					available &&
-					update.property.category === PropertyCategory.BRIGHTNESS &&
-					!updates.some(
-						(candidate) => candidate.channel.id === channelId && candidate.property.category === PropertyCategory.ON,
-					)
-				) {
-					const onBinding = await this.dataSource.manager.findOne(VirtualLightGroupBindingEntity, {
-						where: { memberId: member.id, quantity: PropertyCategory.ON },
-						relations: ['sourceProperty', 'sourceProperty.channel'],
-					});
+				if (available && preservesPower) {
+					const onBinding = powerBindings.get(member.id);
 					const on = onBinding?.sourceProperty;
 					const sample = on ? this.values.readQualifiedSample(on, LIGHT_GROUP_MAXIMUM_AGE_MS) : null;
 					powerAvailable =

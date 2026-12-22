@@ -3,8 +3,35 @@ import { DEVICES_MODULE_NAME } from '../devices.constants';
 
 import { IDevicePlatform, IDevicePropertyData } from './device.platform';
 
+/** Longest time one HTTP command may take, including connection retries and reading the response body. */
+export const HTTP_COMMAND_TIMEOUT_MS = 10_000;
+
+const RETRY_DELAY_MS = 500;
+
+const NOT_CONNECTED_CODES = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'];
+
+type NetworkError = { code?: unknown; syscall?: unknown; cause?: unknown; errors?: unknown };
+
+/** Whether the connection was never opened, so the device cannot have processed the request. */
+const isNotConnectedError = (error: unknown): boolean => {
+	if (typeof error !== 'object' || error === null) return false;
+
+	const { code, syscall, cause, errors } = error as NetworkError;
+
+	// Node reports one error per address when a host name resolves to more of them.
+	if (Array.isArray(errors) && errors.length > 0) return errors.every(isNotConnectedError);
+
+	return (
+		syscall === 'connect' ||
+		(typeof code === 'string' && NOT_CONNECTED_CODES.includes(code)) ||
+		(cause !== undefined && isNotConnectedError(cause))
+	);
+};
+
 export abstract class HttpDevicePlatform implements IDevicePlatform {
 	private readonly innerLogger = createExtensionLogger(DEVICES_MODULE_NAME, 'HttpDevicePlatform');
+
+	protected readonly commandTimeoutMs: number = HTTP_COMMAND_TIMEOUT_MS;
 
 	abstract getType(): string;
 
@@ -12,6 +39,16 @@ export abstract class HttpDevicePlatform implements IDevicePlatform {
 
 	abstract processBatch(updates: Array<IDevicePropertyData>): Promise<boolean>;
 
+	/** The properties of a batch normally share one request, so the time does not grow with their number. */
+	getCommandTimeoutMs(commandCount: number): number {
+		return commandCount > 0 ? this.commandTimeoutMs : 0;
+	}
+
+	/**
+	 * Sends one command. It is sent again only when the connection could not be opened: after a timeout, a lost
+	 * connection or an error response the device may have run it already. The time limit covers all attempts and
+	 * stays active for the caller reading the body of the returned response.
+	 */
 	protected async sendCommand(
 		endpoint: string,
 		payload: Record<string, any>,
@@ -21,72 +58,63 @@ export abstract class HttpDevicePlatform implements IDevicePlatform {
 	): Promise<Response | false> {
 		this.innerLogger.log(`Sending command to ${endpoint}`);
 
-		try {
-			for (let i = 0; i < attempts; i++) {
-				const controller = new AbortController();
-				const timeout = setTimeout(() => controller.abort(), 5000); // 5-second timeout
+		const controller = new AbortController();
 
-				try {
-					const response = await this.attemptToSendCommand(endpoint, {
-						method,
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify(payload),
-						signal: controller.signal,
-						...options,
-					});
+		// Left running on purpose, it also limits reading of the body; aborting a finished request does nothing.
+		setTimeout(() => controller.abort(), this.commandTimeoutMs).unref();
 
-					clearTimeout(timeout);
+		for (let attempt = 1; attempt <= attempts; attempt++) {
+			try {
+				const response = await fetch(endpoint, {
+					method,
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(payload),
+					...options,
+					signal: controller.signal,
+				});
 
-					if (response === false) {
-						this.innerLogger.warn(`Retry attempt ${i + 1} failed`);
-					} else {
-						if (!response.ok) {
-							return false;
-						}
-						return response;
-					}
-				} catch (error) {
-					clearTimeout(timeout);
+				if (!response.ok) {
+					const responseBody = await response.text();
 
-					if (error instanceof Error && error.name === 'AbortError') {
-						this.innerLogger.warn(`Request to ${endpoint} timed out`);
-						continue; // Retry
-					}
+					this.innerLogger.warn(`Failed request to ${endpoint} status=${response.status} response=${responseBody}`);
 
-					throw error;
+					return false;
+				}
+
+				this.innerLogger.log(`Successfully processed command to ${endpoint}`);
+
+				return response;
+			} catch (error) {
+				if (controller.signal.aborted) {
+					break;
+				}
+
+				if (!isNotConnectedError(error)) {
+					const err = error as Error;
+
+					this.innerLogger.error('Error processing command', { message: err.message, stack: err.stack });
+
+					return false;
+				}
+
+				this.innerLogger.warn(`Connection attempt ${attempt} to ${endpoint} failed`);
+
+				if (attempt < attempts) {
+					await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+				}
+
+				if (controller.signal.aborted) {
+					break;
 				}
 			}
-		} catch (error) {
-			const err = error as Error;
-
-			this.innerLogger.error('Error processing command', { message: err.message, stack: err.stack });
-
-			return false;
 		}
 
-		this.innerLogger.error(`Sending command failed after ${attempts} attempts`);
+		this.innerLogger.error(
+			controller.signal.aborted
+				? `Request to ${endpoint} timed out after ${this.commandTimeoutMs}ms`
+				: `Sending command failed after ${attempts} attempts`,
+		);
 
 		return false;
-	}
-
-	private async attemptToSendCommand(endpoint: string, request: RequestInit): Promise<Response | false> {
-		const response = await fetch(endpoint, request);
-
-		if (!response.ok) {
-			const responseBody = await response.text();
-
-			this.innerLogger.warn(`Failed request to ${endpoint} status=${response.status} response=${responseBody}`);
-
-			// Only retry on 500+ server errors
-			if (response.status < 500) {
-				return response;
-			}
-
-			return false;
-		} else {
-			this.innerLogger.log(`Successfully processed command to ${endpoint}`);
-
-			return response;
-		}
 	}
 }

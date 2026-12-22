@@ -283,6 +283,7 @@ export class VirtualThermostatConfigService implements OnModuleInit, OnModuleDes
 		// A reused history container is a new controller lifetime. Existing installed
 		// physical evidence must not qualify its fresh claims, even for the same leaf.
 		if (before && creation) for (const claim of prepared.actuators) claim.qualificationGeneration = uuid();
+		for (const claim of prepared.actuators) this.claims.assertNoOrdinaryDispatch(claim);
 		const expected = before ? { ...before } : undefined;
 		if (expected) {
 			expected.configuration = await writeControllerPartition(manager, 'configuration', before.configuration, [
@@ -660,6 +661,7 @@ export class VirtualThermostatConfigService implements OnModuleInit, OnModuleDes
 									state: Not('released'),
 								});
 								if (conflict?.id !== claim.id) fail('Canonical physical actuator is reserved by another claim.');
+								this.claims.assertNoOrdinaryDispatch(claim);
 								const priorProperty = claim.sourcePropertyIdentity;
 								const releaseRequestedAt = claim.releaseRequestedAt ?? config.releaseRequestedAt;
 								const releaseRequested = claim.state === 'releasing' || releaseRequestedAt !== null;

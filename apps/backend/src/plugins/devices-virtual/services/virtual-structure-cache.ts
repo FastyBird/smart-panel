@@ -1,0 +1,74 @@
+import { DataSource } from 'typeorm';
+
+import { ConfigService as NestConfigService } from '@nestjs/config';
+
+import { hasCurrentSqliteConnectionLease } from '../../../common/database/sqlite-data-source';
+import { getEnvValue } from '../../../common/utils/config.utils';
+import { PropertyMetadataService } from '../../../modules/devices/services/property-metadata.service';
+
+import { VirtualDependencyGraphService } from './virtual-dependency-graph.service';
+
+/** A raw SQL write that reached neither the metadata catalog nor the graph is seen after this time at the latest. */
+export const VIRTUAL_STRUCTURE_RELOAD_MS = 60_000;
+
+/**
+ * Structural rows (configurations, inputs, bound properties) a virtual runtime read, kept in memory for as long as
+ * the structure they came from is the current one.
+ *
+ * Two in-process signals cover every regular write: the metadata catalog moves its generation with each device,
+ * channel or property mutation, and a write of a virtual configuration goes through the graph, whose publish guard
+ * expires with it. Without the metadata catalog, while the graph is not validated, or when other processes may write
+ * the database (`FB_PROPERTY_VALUE_LOCKS_ENABLED`), nothing is kept.
+ */
+export class VirtualStructureCache {
+	private readonly entries = new Map<string, unknown>();
+	private guard: (() => boolean) | null = null;
+	private readonly metadata?: PropertyMetadataService;
+
+	constructor(
+		private readonly dataSource: DataSource,
+		private readonly graph: VirtualDependencyGraphService,
+		configService: NestConfigService,
+		metadata?: PropertyMetadataService,
+	) {
+		if (!getEnvValue<boolean>(configService, 'FB_PROPERTY_VALUE_LOCKS_ENABLED', false)) this.metadata = metadata;
+	}
+
+	/** Whether what was read before still describes the stored structure. */
+	isCurrent(): boolean {
+		if (this.guard?.()) return true;
+		this.clear();
+		return false;
+	}
+
+	clear(): void {
+		this.guard = null;
+		this.entries.clear();
+	}
+
+	/** The kept result for the key, or a fresh one. A result the structure changed under is returned but not kept. */
+	async read<T>(key: string, load: () => Promise<T>): Promise<T> {
+		// Inside somebody's transaction the rows may still be rolled back: read them, but share nothing.
+		if (!this.metadata || hasCurrentSqliteConnectionLease(this.dataSource)) return load();
+		if (this.isCurrent() && this.entries.has(key)) return this.entries.get(key) as T;
+		const guard = this.guard ?? this.capture();
+		const value = await load();
+		if (guard?.()) {
+			if (!this.isCurrent()) this.guard = guard;
+			this.entries.set(key, value);
+		}
+		return value;
+	}
+
+	private capture(): (() => boolean) | null {
+		const published = this.graph.capturePublishGuard();
+		if (!published()) return null;
+		const generation = this.metadata.getGeneration();
+		const capturedAt = Date.now();
+		return () =>
+			this.metadata.getGeneration() === generation &&
+			published() &&
+			Date.now() >= capturedAt &&
+			Date.now() < capturedAt + VIRTUAL_STRUCTURE_RELOAD_MS;
+	}
+}

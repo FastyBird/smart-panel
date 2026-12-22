@@ -7,6 +7,7 @@ handling of Jest mocks, which ESLint rules flag unnecessarily.
 */
 import { Logger } from '@nestjs/common';
 
+import { ConfigService } from '../../../modules/config/services/config.service';
 import {
 	ChannelCategory,
 	DataTypeType,
@@ -478,5 +479,40 @@ describe('ShellyNgDevicePlatform', () => {
 		expect(dispatch).not.toHaveBeenCalled();
 		expect(await prepared.dispatch(() => true)).toBe(true);
 		expect(dispatch).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(['batch', 'single'] as const)(
+		'reports failure when the %s handler did not confirm the write',
+		async (kind) => {
+			const { platform } = makePlatform({
+				setChannelValue:
+					kind === 'batch'
+						? jest.fn().mockResolvedValue(undefined)
+						: jest.fn().mockRejectedValue(new DevicesShellyNgNotImplementedException('no batch')),
+				setPropertyValue: jest.fn().mockResolvedValue(undefined),
+			});
+
+			await expect(
+				platform.process({ device: makeDevice(), channel: makeChannel(), property: makeProp(), value: 'x' }),
+			).resolves.toBe(false);
+		},
+	);
+
+	it('declares the configured time of one request, limited to what a client waits for', () => {
+		const delegates = {} as DelegatesManagerService;
+		const withConfig = (getPluginConfig: () => unknown): ShellyNgDevicePlatform =>
+			new ShellyNgDevicePlatform(delegates, { getPluginConfig } as unknown as ConfigService);
+		const configured = withConfig(() => ({ websockets: { requestTimeout: 5 } }));
+
+		expect(configured.getCommandTimeoutMs(1)).toBe(5_000);
+		expect(configured.getCommandTimeoutMs(4)).toBe(5_000);
+		expect(configured.getCommandTimeoutMs(0)).toBe(0);
+		expect(withConfig(() => ({ websockets: { requestTimeout: 120 } })).getCommandTimeoutMs(1)).toBe(20_000);
+		expect(
+			withConfig(() => {
+				throw new Error('not configured');
+			}).getCommandTimeoutMs(1),
+		).toBe(10_000);
+		expect(new ShellyNgDevicePlatform(delegates).getCommandTimeoutMs(1)).toBe(10_000);
 	});
 });

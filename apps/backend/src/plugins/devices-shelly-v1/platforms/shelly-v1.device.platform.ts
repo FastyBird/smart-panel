@@ -38,6 +38,9 @@ export type IShellyV1DevicePropertyData = IDevicePropertyData & {
 	property: ShellyV1ChannelPropertyEntity;
 };
 
+/** A longer configured request timeout is not covered: clients stop waiting for a command after 30 seconds. */
+const MAX_COMMAND_TIMEOUT_MS = 20_000;
+
 type CommandTarget = { peer: ShellyDevice; registration: RegisteredDevice; host: string; isCurrent: () => boolean };
 
 /**
@@ -62,6 +65,11 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		private readonly identities: ShellyV1AdoptedIdentityService,
 		private readonly http: ShellyV1HttpClientService,
 	) {}
+
+	/** One HTTP request; the properties of one channel share it, so the time does not grow with their number. */
+	getCommandTimeoutMs(commandCount: number): number {
+		return commandCount > 0 ? Math.min(this.shelliesAdapter.getRequestTimeoutMs(), MAX_COMMAND_TIMEOUT_MS) : 0;
+	}
 
 	requestPropertyRead(request: PropertyReadRequest): Promise<boolean> {
 		if (!(request.device instanceof ShellyV1DeviceEntity)) return Promise.resolve(false);
@@ -147,13 +155,25 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		}
 
 		const results: boolean[] = [];
+		const startedAt = Date.now();
+		const timeoutMs = this.getCommandTimeoutMs(updates.length);
 
 		// Process each channel's property updates
 		for (const { channel, props } of byChannel.values()) {
+			// The device did not answer in time, so the remaining channels would only prolong the failure.
+			if (Date.now() - startedAt >= timeoutMs) {
+				results.push(false);
+				continue;
+			}
+
 			try {
 				const success = await this.executeCommand(device, channel, Array.from(props.values()), target);
 
 				results.push(success);
+
+				if (success) {
+					this.requestReadBack(device, channel, target);
+				}
 			} catch (error) {
 				const err = error as Error;
 
@@ -179,6 +199,20 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		}
 
 		return allSucceeded;
+	}
+
+	/** The state normally arrives over CoIoT, which can be lost or blocked. The command does not wait for this read. */
+	private requestReadBack(device: ShellyV1DeviceEntity, channel: ShellyV1ChannelEntity, target: CommandTarget): void {
+		const read: Promise<unknown> = channel.identifier.startsWith('relay_')
+			? this.reports.refresh(device, target.isCurrent)
+			: this.reports.readBack(target.peer, channel.identifier, target.isCurrent);
+
+		read.catch((error: Error) => {
+			this.logger.warn(`Failed to read ${channel.identifier} back after a command`, {
+				resource: device.id,
+				message: error.message,
+			});
+		});
 	}
 
 	/**
@@ -478,8 +512,8 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		propertyUpdates: Array<{ property: ShellyV1ChannelPropertyEntity; value: string | number | boolean }>,
 	): Promise<boolean> {
 		const shellyDevice = target.peer;
-		if (!shellyDevice.setRoller) {
-			this.logger.warn(`Device ${device.identifier} does not support setRoller method`, { resource: device.id });
+		if (!shellyDevice.setRollerPosition || !shellyDevice.setRollerState) {
+			this.logger.warn(`Device ${device.identifier} does not support roller commands`, { resource: device.id });
 
 			return false;
 		}
@@ -518,7 +552,11 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 				// No reverse mapping needed
 				if (!(await this.dispatch(device, target, () => shellyDevice.setRollerState(command)))) return false;
 			} else {
-				// Intentionally empty - unsupported command type
+				this.logger.warn(`Unsupported roller property ${property.identifier} on device ${device.identifier}`, {
+					resource: device.id,
+				});
+
+				return false;
 			}
 		}
 

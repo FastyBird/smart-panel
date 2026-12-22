@@ -1372,6 +1372,37 @@ describe('HomeyService', () => {
 		await service.stop();
 	});
 
+	it('accepts a confirmation that arrives while an older readback is on its way', async () => {
+		let resolveReadback: (device: HomeyDevice) => void;
+		await service.start();
+		connector.getDevice.mockClear().mockReturnValueOnce(
+			new Promise((resolve) => {
+				resolveReadback = resolve;
+			}),
+		);
+		const command = service.executeCapabilityCommand(staleDevice.id, 'onoff', true);
+		await flushMicrotasks();
+		await jest.advanceTimersByTimeAsync(HOMEY_COMMAND_CONFIRMATION_TIMEOUT_MS);
+		expect(connector.getDevice.mock.calls).toHaveLength(1);
+
+		void listener?.({
+			type: HomeyEventType.CAPABILITY_VALUE_CHANGED,
+			deviceId: staleDevice.id,
+			capabilityId: 'onoff',
+			value: true,
+			lastUpdatedAt: null,
+			occurredAt: null,
+			sequence: 1,
+		});
+		resolveReadback(staleDevice);
+		await jest.advanceTimersByTimeAsync(0);
+		await flushMicrotasks();
+
+		await expect(command).resolves.toBe(true);
+
+		await service.stop();
+	});
+
 	it('serializes concurrent writes to the same device capability', async () => {
 		await service.start();
 		connector.setCapabilityValue.mockClear();

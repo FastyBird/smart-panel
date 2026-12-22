@@ -1422,7 +1422,13 @@ describe('P06a default-migrated authenticated manual selection HTTP', () => {
 			const response = await send([{ ...targets[0], value: 22 }]);
 			expect(response).toMatchObject({
 				status: 'ok',
-				results: [{ handler: 'DevicesModule.Internal.SetPropertyValue', success: false, reason: 'Internal error' }],
+				results: [
+					{
+						handler: 'DevicesModule.Internal.SetPropertyValue',
+						success: false,
+						data: { results: [{ device: targets[0].device.id, success: false, reason: 'Internal error' }] },
+					},
+				],
 			});
 			expect(write).toHaveBeenCalled();
 			expect(

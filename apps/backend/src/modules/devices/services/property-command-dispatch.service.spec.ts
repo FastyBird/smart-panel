@@ -10,6 +10,7 @@ import {
 	RETERMINAL_SYSFS,
 } from '../../../plugins/devices-reterminal/devices-reterminal.constants';
 import { ReTerminalDevicePlatform } from '../../../plugins/devices-reterminal/platforms/reterminal.device.platform';
+import { ReTerminalDeviceMapperService } from '../../../plugins/devices-reterminal/services/device-mapper.service';
 import { ReTerminalSysfsService } from '../../../plugins/devices-reterminal/services/reterminal-sysfs.service';
 import { ShellyNgDeviceEntity } from '../../../plugins/devices-shelly-ng/entities/devices-shelly-ng.entity';
 import { VirtualThermostatActuatorClaimEntity } from '../../../plugins/devices-virtual/entities/virtual-thermostat.entity';
@@ -25,7 +26,7 @@ import { DeviceStructureLockService, DeviceStructureLockWaitTimeoutError } from 
 import { DevicesService } from './devices.service';
 import { PlatformRegistryService } from './platform.registry.service';
 import { PropertyCommandAdmissionRegistryService } from './property-command-admission.registry.service';
-import { PropertyCommandDispatchService } from './property-command-dispatch.service';
+import { PLATFORM_ANSWER_LIMIT_MS, PropertyCommandDispatchService } from './property-command-dispatch.service';
 import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot';
 import { PropertyCommandTicket } from './property-command-order.registry';
 import { PropertyCommandWindowService } from './property-command-window.service';
@@ -187,7 +188,7 @@ describe('PropertyCommandDispatchService', () => {
 
 			admission.register({
 				requiresGuardedDispatch: () => true,
-				allowsStructureLockedDispatch: true,
+				tracksOrdinaryDispatch: true,
 				assertAllowed: () => {
 					// A structure change that arrives after admission, before the platform's lease.
 					if (!structureLock.hasCurrentStructuralLease()) release ??= holdStructure();
@@ -262,7 +263,10 @@ describe('PropertyCommandDispatchService', () => {
 
 	it('refuses an unprepared reTerminal sysfs batch under a captured room-selection guard', async () => {
 		const writeFile = jest.fn().mockResolvedValue(undefined);
-		const terminal = new ReTerminalDevicePlatform({ writeFile } as unknown as ReTerminalSysfsService);
+		const terminal = new ReTerminalDevicePlatform(
+			{ writeFile } as unknown as ReTerminalSysfsService,
+			{ updateOutputStates: jest.fn().mockResolvedValue(undefined) } as unknown as ReTerminalDeviceMapperService,
+		);
 		const processBatch = jest.spyOn(terminal, 'processBatch');
 		const terminalDevice = { ...device, type: DEVICES_RETERMINAL_TYPE } as DeviceEntity;
 		const terminalChannel = {
@@ -392,6 +396,34 @@ describe('PropertyCommandDispatchService', () => {
 		await expect(service.dispatchBatch([update()])).rejects.toThrow('network failed');
 		expect(windows.get(sourceProperty.id)).toBeNull();
 	});
+
+	it.each([undefined, 40_000])(
+		'answers a command whose platform never settles once its budget is used (ttlMs: %s)',
+		async (ttlMs) => {
+			jest.useFakeTimers();
+			const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+			try {
+				platform.processBatch.mockReturnValue(new Promise<boolean>(() => undefined));
+				const settled = jest.fn();
+				const result = service.dispatchBatch([update()], { ttlMs }).then((value) => {
+					settled();
+					return value;
+				});
+				await jest.advanceTimersByTimeAsync((ttlMs ?? PLATFORM_ANSWER_LIMIT_MS) - 1);
+				expect(settled).not.toHaveBeenCalled();
+				await jest.advanceTimersByTimeAsync(1);
+
+				await expect(result).resolves.toEqual({ success: false, reason: 'The device did not answer in time' });
+				expect(windows.get(sourceProperty.id)).toBeNull();
+				expect(warn.mock.calls.map(([message]) => String(message)).join('\n')).toContain(
+					'did not finish a command in time',
+				);
+			} finally {
+				warn.mockRestore();
+				jest.useRealTimers();
+			}
+		},
+	);
 
 	it('fails a pre-opened receipt when the source becomes read-only before dispatch', async () => {
 		const prepared = await service.prepareApiCommand(update(), 3_000);
@@ -700,7 +732,7 @@ describe('PropertyCommandDispatchService', () => {
 					if (windows.peekGeneration(sourceProperty.id)) replaced.add(sourceProperty.id);
 					return Promise.resolve();
 				},
-				allowsStructureLockedDispatch: true,
+				tracksOrdinaryDispatch: true,
 			});
 
 			await expect(service.dispatchBatch([update()], { order })).resolves.toMatchObject({
@@ -1194,32 +1226,74 @@ describe('PropertyCommandDispatchService', () => {
 			},
 		);
 
-		it('completes an unprepared light write before a concurrent thermostat can acquire that output', async () => {
+		it('lets no thermostat take an output while an unprepared write to it is under way', async () => {
 			properties.findOne.mockResolvedValue(lightProperty);
 			const queued = barrier();
 			const completeWrite = barrier();
-			const order: string[] = [];
 			platform.processBatch.mockImplementationOnce(async () => {
 				queued.resume();
 				await completeWrite.waiting;
-				order.push('light written');
 				return true;
 			});
 			const write = service.dispatchBatch([light]);
 			await queued.waiting;
-			const release = claims.holdRecoveryFence();
-			const acquisition = structureLock.runExclusive(async () => {
-				claim(lightProperty.id, lightIdentity);
-				order.push('light reserved');
-				release();
-				await claims.refresh();
-			});
+			const reserve = () =>
+				structureLock.runExclusive(async () => {
+					claims.assertNoOrdinaryDispatch({ physicalIdentity: lightIdentity });
+					claim(lightProperty.id, lightIdentity);
+					await claims.refresh();
+				});
+
+			await expect(reserve()).rejects.toThrow('still being sent');
 			completeWrite.resume();
 			await expect(write).resolves.toMatchObject({ success: true });
-			await acquisition;
-			expect(order).toEqual(['light written', 'light reserved']);
+			await reserve();
+
 			await expect(service.dispatchBatch([light])).rejects.toThrow('reserved');
 			expect(platform.processBatch).toHaveBeenCalledTimes(1);
+		});
+
+		it('keeps structure changes and value reports running while a device answers slowly', async () => {
+			properties.findOne.mockResolvedValue(lightProperty);
+			const queued = barrier();
+			const report = barrier();
+			// Like Homey or UniFi Protect: the write ends only after the device's report was stored, and storing it needs
+			// the structure lock while a structure change is already queued.
+			platform.processBatch.mockImplementationOnce(async () => {
+				queued.resume();
+				await report.waiting;
+				return true;
+			});
+			const write = service.dispatchBatch([light]);
+			await queued.waiting;
+			const change = structureLock.runExclusive(() => Promise.resolve('changed'));
+			void structureLock.runShared(() => Promise.resolve(report.resume()));
+
+			await expect(change).resolves.toBe('changed');
+			await expect(write).resolves.toEqual({ success: true });
+		});
+
+		it('keeps an output closed to a thermostat until a platform past its limit has really ended', async () => {
+			properties.findOne.mockResolvedValue(lightProperty);
+			jest.useFakeTimers();
+			try {
+				const completeWrite = barrier();
+				platform.processBatch.mockImplementationOnce(async () => {
+					await completeWrite.waiting;
+					return true;
+				});
+				const write = service.dispatchBatch([light]);
+				await jest.advanceTimersByTimeAsync(PLATFORM_ANSWER_LIMIT_MS);
+
+				await expect(write).resolves.toEqual({ success: false, reason: 'The device did not answer in time' });
+				const reserve = () => claims.assertNoOrdinaryDispatch({ physicalIdentity: lightIdentity });
+				expect(reserve).toThrow('still being sent');
+				completeWrite.resume();
+				await jest.advanceTimersByTimeAsync(0);
+				expect(reserve).not.toThrow();
+			} finally {
+				jest.useRealTimers();
+			}
 		});
 
 		it.each(['not-ready', 'paused-refresh', 'failed-refresh', 'epoch-change'])(

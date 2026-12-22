@@ -40,7 +40,6 @@ export interface ShellyDevice extends EventEmitter {
 	setRelay?(index: number, value: boolean): Promise<void>;
 	setColor?(options: ShellyColorOptions): Promise<void>;
 	setWhite?(temperatureOrIndex: number, brightnessOrOn?: number | boolean, on?: boolean): Promise<void>;
-	setRoller?(index: number, command: string, position?: number): Promise<void>;
 	setRollerPosition?(position: number): Promise<void>;
 	setRollerState?(command: string): Promise<void>;
 	setAuthCredentials?(username: string, password: string): void;

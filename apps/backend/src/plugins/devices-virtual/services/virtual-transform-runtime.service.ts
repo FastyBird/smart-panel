@@ -10,6 +10,7 @@ import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../../mod
 import { IncorporatedPropertySample } from '../../../modules/devices/models/property-sample.model';
 import { captureCreation } from '../../../modules/devices/services/creation-capture';
 import { DeviceConnectionStateService } from '../../../modules/devices/services/device-connection-state.service';
+import { PropertyMetadataService } from '../../../modules/devices/services/property-metadata.service';
 import {
 	PropertyProducerEvaluation,
 	PropertyProducerLease,
@@ -22,6 +23,8 @@ import { VirtualTransformConfigEntity, VirtualTransformSourceEntity } from '../e
 
 import { VirtualDependencyGraphService } from './virtual-dependency-graph.service';
 import { VirtualNumericTransformOperator } from './virtual-numeric-transform.utils';
+import { VirtualSettledOutputs, describeSampleEvidence, isAlreadyUnavailable } from './virtual-settled-outputs';
+import { VirtualStructureCache } from './virtual-structure-cache';
 import { transformContractErrors } from './virtual-transform-contract.utils';
 import { VirtualTransformResolver } from './virtual-transform-resolver';
 
@@ -59,6 +62,9 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 	private readonly freshBarriers = new Map<string, { sourceId: string; sequence: number }>();
 	private readonly sourceOwners = new Map<string, { deviceId: string; channelId: string }>();
 	private running?: Promise<void>;
+	private readonly structures: VirtualStructureCache;
+	private readonly settled: VirtualSettledOutputs;
+	private configured: readonly string[] = [];
 
 	constructor(
 		private readonly dataSource: DataSource,
@@ -69,7 +75,11 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 		private readonly events: EventEmitter2,
 		@Optional() private readonly configService: NestConfigService = new NestConfigService(),
 		@Optional() private readonly resolver: VirtualTransformResolver = new VirtualTransformResolver(),
-	) {}
+		@Optional() metadata?: PropertyMetadataService,
+	) {
+		this.structures = new VirtualStructureCache(dataSource, graph, configService, metadata);
+		this.settled = new VirtualSettledOutputs(producers, connectivity);
+	}
 
 	async onApplicationBootstrap(): Promise<void> {
 		if (getEnvValue<string>(this.configService, 'FB_CLI', null) === 'on' || this.active) return;
@@ -190,9 +200,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 		);
 		// Precise input deadlines are evaluated with the fixed sample clock; bounded backstop handles
 		// expiry and connectivity even if an integration fails to emit an expected event.
-		this.timer = setInterval(() => {
-			if (this.running === undefined) this.requestRecompute();
-		}, 1_000);
+		this.timer = setInterval(() => void this.tick().catch(() => undefined), 1_000);
 		this.timer.unref();
 		this.requestRecompute();
 		await this.flush();
@@ -213,6 +221,8 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 		this.freshBarriers.clear();
 		this.sourceOwners.clear();
 		this.operatorBarriers.clear();
+		this.settled.clear();
+		this.structures.clear();
 	}
 
 	isActive(): boolean {
@@ -233,6 +243,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 		const live = this.producers.read(outputPropertyId);
 		return {
 			...value,
+			ageSeconds: value.sampledAt ? (Date.now() - value.sampledAt.getTime()) / 1000 : null,
 			value: (live?.value as number) ?? null,
 			quality: live?.producer.quality === 'good' ? 'good' : 'unavailable',
 			reasons: [...(live?.producer.reasons ?? value.reasons)],
@@ -246,7 +257,20 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 		const affected = sourcePropertyId ? this.sourceOutputs.get(sourcePropertyId) : undefined;
 		if (sourcePropertyId && !affected?.size) return;
 		if (!sourcePropertyId) this.requested++;
-		for (const id of affected ?? this.outputs.keys()) {
+		this.evaluateOutputs(affected ?? this.outputs.keys());
+	}
+
+	/** While the structure is current, only outputs whose result can have changed are evaluated again. */
+	private async tick(): Promise<void> {
+		if (!this.active || this.running !== undefined) return;
+		if (!this.structures.isCurrent()) return this.requestRecompute();
+		const due: string[] = [];
+		for (const id of this.configured) if (!(await this.settled.isSettled(id))) due.push(id);
+		if (this.active && this.running === undefined && due.length) this.evaluateOutputs(due);
+	}
+
+	private evaluateOutputs(ids: Iterable<string>): void {
+		for (const id of ids) {
 			this.dirty.add(id);
 			const output = this.outputs.get(id);
 			if (output) this.producers.beginEvaluation(output.lease);
@@ -271,6 +295,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 				await this.evaluateAll(generation);
 			} catch (error) {
 				for (const output of this.outputs.values()) this.producers.invalidate(output.lease, ['runtime_error']);
+				this.settled.clear();
 				throw error;
 			} finally {
 				this.completed = generation;
@@ -279,12 +304,15 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 	}
 
 	private async evaluateAll(generation: number): Promise<void> {
-		const configs = await this.dataSource.manager.find(VirtualTransformConfigEntity);
+		const configs = await this.structures.read('configs', () =>
+			this.dataSource.manager.find(VirtualTransformConfigEntity),
+		);
 		if (this.completed !== generation) {
 			for (const config of configs) this.dirty.add(config.outputPropertyId);
 		}
 		if (!this.current(generation)) return;
 		const ids = new Set(configs.map((config) => config.outputPropertyId));
+		this.configured = [...ids];
 		for (const id of this.dirty)
 			if (!ids.has(id)) {
 				this.dirty.delete(id);
@@ -302,11 +330,13 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 				this.producers.unregister(output.lease);
 				this.outputs.delete(id);
 				this.diagnostics.delete(id);
+				this.settled.delete(id);
 				this.dirty.delete(id);
 			}
 		for (const config of configs) {
 			if (!this.current(generation)) return;
 			if (!this.dirty.delete(config.outputPropertyId)) continue;
+			this.settled.delete(config.outputPropertyId);
 			const operatorScope = this.resolver.capture(config.policy);
 			// simple-json can contain null/scalars. Let shared contract validation isolate invalid stored policies.
 			const operatorId =
@@ -317,10 +347,12 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 				config.outputPropertyId,
 				this.outputs.get(config.outputPropertyId)?.lease,
 			);
-			const property = await this.dataSource.manager.findOne(VirtualChannelPropertyEntity, {
-				where: { id: config.outputPropertyId },
-				relations: ['channel', 'channel.device'],
-			});
+			const property = await this.structures.read(`output:${config.outputPropertyId}`, () =>
+				this.dataSource.manager.findOne(VirtualChannelPropertyEntity, {
+					where: { id: config.outputPropertyId },
+					relations: ['channel', 'channel.device'],
+				}),
+			);
 			if (!this.current(generation)) return;
 			if (!property) continue;
 			let output = this.outputs.get(property.id);
@@ -351,9 +383,9 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 			const channel = property.channel as ChannelEntity;
 			const outputDisabled = (channel.device as DeviceEntity)?.enabled === false;
 
-			const binding = await this.dataSource.manager.findOneBy(VirtualTransformSourceEntity, {
-				outputPropertyId: property.id,
-			});
+			const binding = await this.structures.read(`binding:${property.id}`, () =>
+				this.dataSource.manager.findOneBy(VirtualTransformSourceEntity, { outputPropertyId: property.id }),
+			);
 			for (const [sourceId, outputIds] of this.sourceOutputs) {
 				outputIds.delete(property.id);
 				if (!outputIds.size) {
@@ -367,10 +399,12 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 				this.sourceOutputs.set(binding.sourcePropertyId, ids);
 			}
 			const source = binding?.sourcePropertyId
-				? await this.dataSource.manager.findOne(ChannelPropertyEntity, {
-						where: { id: binding.sourcePropertyId },
-						relations: ['channel', 'channel.device'],
-					})
+				? await this.structures.read(`source:${binding.sourcePropertyId}`, () =>
+						this.dataSource.manager.findOne(ChannelPropertyEntity, {
+							where: { id: binding.sourcePropertyId },
+							relations: ['channel', 'channel.device'],
+						}),
+					)
 				: null;
 			const device = (source?.channel as ChannelEntity)?.device as DeviceEntity;
 			if (binding?.sourcePropertyId && device)
@@ -454,6 +488,25 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 			if (!this.current(generation)) return;
 			if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) continue;
 			this.diagnostics.set(property.id, result);
+			const settled =
+				// An extension operator decides by itself whether the same input fails again.
+				this.structures.isCurrent() && !(operatorId && result.quality !== 'good')
+					? this.settled.capture(output.lease, {
+							quality: result.quality,
+							now,
+							deadlines: [
+								result.expiresAt?.getTime(),
+								sample && sample.sampledAt.getTime() + config.maximumAgeSeconds * 1000,
+							],
+							statuses: device ? new Map([[device.id, status]]) : undefined,
+							evidence: (at) =>
+								JSON.stringify([
+									this.freshBarriers.get(property.id) ?? null,
+									source ? (this.sourceSequences.get(source.id) ?? 0) > (barrier?.sequence ?? 0) : null,
+									describeSampleEvidence(this.values, source, config.maximumAgeSeconds * 1000, at),
+								]),
+						})
+					: undefined;
 			await this.publish(
 				output,
 				evaluation,
@@ -461,6 +514,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 				now,
 				source && sample ? (this.values.captureIncorporatedSample(source) ?? undefined) : undefined,
 			);
+			settled?.();
 		}
 		const retainedSources = new Set(Array.from(this.freshBarriers.values(), (barrier) => barrier.sourceId));
 		for (const sourceId of this.sourceSequences.keys())
@@ -481,7 +535,10 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 	): Promise<void> {
 		if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) return;
 		if (result.quality === 'unavailable') {
-			if (this.producers.version(output.lease) === evaluation?.epoch)
+			if (
+				this.producers.version(output.lease) === evaluation?.epoch &&
+				!isAlreadyUnavailable(this.producers, output.lease, result.reasons)
+			)
 				this.values.invalidateDerived(output.property, output.lease, result.reasons, now);
 			return;
 		}
