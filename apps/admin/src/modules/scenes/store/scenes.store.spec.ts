@@ -2,7 +2,9 @@ import { createPinia, setActivePinia } from 'pinia';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SocketDisconnectedError } from '../../../common';
 import { SceneCategory } from '../../../openapi.constants';
+import { ScenesApiException, ScenesUnconfirmedException } from '../scenes.exceptions';
 
 import { useScenesActionsStore } from './scenes.actions.store';
 import { useScenesStore } from './scenes.store';
@@ -2128,6 +2130,22 @@ describe('Scenes store', () => {
 
 		// One action of a slow integration alone takes up to 24 s
 		expect(mockSendCommand.mock.calls[0]?.[3]).toBeGreaterThanOrEqual(60_000);
+	});
+
+	it('tells a scene that did not answer in time from one that was not started or failed', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockSendCommand.mockRejectedValueOnce(new Error('operation has timed out'));
+		await expect(scenesStore.trigger({ id: SCENE_ID })).rejects.toBeInstanceOf(ScenesUnconfirmedException);
+
+		mockSendCommand.mockRejectedValueOnce(new SocketDisconnectedError());
+		await expect(scenesStore.trigger({ id: SCENE_ID })).rejects.toBeInstanceOf(ScenesApiException);
+
+		mockSendCommand.mockResolvedValueOnce('All actions failed');
+		await expect(scenesStore.trigger({ id: SCENE_ID })).rejects.toBeInstanceOf(ScenesApiException);
 	});
 
 	it('records the trigger time the server holds after a trigger, never this browser clock running ahead', async () => {

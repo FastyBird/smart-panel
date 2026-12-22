@@ -187,6 +187,44 @@ describe('ensureSocketConnection', () => {
 		expect(socket.handshakes).toEqual([{ token: 'valid-token' }, { token: 'other-token' }]);
 	});
 
+	it('restarts a running handshake that presented the token of another session', async () => {
+		socket.handshake = 'silent';
+
+		const session = createSession({ accessToken: (): string | null => `token-${session.sessionGeneration}` });
+		const previous = ensureSocketConnection(socket, session);
+
+		session.sessionGeneration = 2;
+		socket.handshake = 'connect';
+
+		await expect(ensureSocketConnection(socket, session)).resolves.toBe(true);
+		await expect(previous).resolves.toBe(true);
+
+		expect(socket.disconnectCalls).toBe(1);
+		expect(socket.handshakes).toEqual([{ token: 'token-1' }, { token: 'token-2' }]);
+	});
+
+	it('does not report the connection of a session that was replaced during its handshake', async () => {
+		const session = createSession({ accessToken: (): string | null => `token-${session.sessionGeneration}` });
+		const connecting = ensureSocketConnection(socket, session);
+
+		session.sessionGeneration = 2;
+
+		await expect(connecting).resolves.toBe(true);
+
+		expect(socket.handshakes).toEqual([{ token: 'token-1' }, { token: 'token-2' }]);
+	});
+
+	it('drops the connection when the session ended during its handshake', async () => {
+		const session = createSession({ accessToken: (): string | null => (session.sessionGeneration === 1 ? 'valid-token' : null) });
+		const connecting = ensureSocketConnection(socket, session);
+
+		session.sessionGeneration = 2;
+
+		await expect(connecting).resolves.toBe(false);
+
+		expect(socket.connected).toBe(false);
+	});
+
 	it('resolves false when the server rejects the token right after the handshake', async () => {
 		// socket.io sends the namespace CONNECT packet before the gateway gets to authorise the
 		// client, so an unauthorised token arrives as `connect` followed by `disconnect`.

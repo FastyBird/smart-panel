@@ -13,13 +13,14 @@ import {
 	createRecordOrder,
 	createWriteRequest,
 	retryAfterSeconds,
+	SocketDisconnectedError,
 	uniqueIds,
 	useBackend,
 	useLogger,
 	useSockets,
 } from '../../../common';
 import { CommandHandlerName, CommandType, SCENES_MODULE_PREFIX, SCENE_TRIGGER_ANSWER_TIMEOUT } from '../scenes.constants';
-import { ScenesApiException, ScenesException, ScenesValidationException } from '../scenes.exceptions';
+import { ScenesApiException, ScenesException, ScenesUnconfirmedException, ScenesValidationException } from '../scenes.exceptions';
 import { SceneExecutionResultStatus } from '../../../openapi.constants';
 
 import { useScenesActionsStore } from './scenes.actions.store';
@@ -1166,7 +1167,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				},
 				CommandHandlerName.TRIGGER_SCENE,
 				SCENE_TRIGGER_ANSWER_TIMEOUT
-			);
+			).catch((error: unknown) => {
+				// Without a connection nothing was sent. Otherwise only the answer is missing, and the trigger time follows
+				// with the SCENE_TRIGGERED event once the scene has finished
+				throw error instanceof SocketDisconnectedError
+					? error
+					: new ScenesUnconfirmedException('The scene has not finished in time.', error as Error);
+			});
 
 			if (result !== true) {
 				throw new ScenesApiException(typeof result === 'string' ? result : 'Failed to trigger scene.');
@@ -1197,6 +1204,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				error: null,
 			};
 		} catch (e) {
+			if (e instanceof ScenesUnconfirmedException) {
+				throw e;
+			}
+
 			throw new ScenesApiException('Failed to trigger scene.', null, e as Error);
 		} finally {
 			semaphore.value.triggering = semaphore.value.triggering.filter((item) => item !== payload.id);

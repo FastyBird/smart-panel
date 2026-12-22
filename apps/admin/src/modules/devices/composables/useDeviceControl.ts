@@ -1,6 +1,7 @@
 import { type Ref, computed, onBeforeUnmount, ref } from 'vue';
 
 import { storeToRefs } from 'pinia';
+import { v4 as uuid } from 'uuid';
 
 import { SocketDisconnectedError, injectStoresManager, useSockets } from '../../../common';
 import { DevicesModuleChannelCategory, DevicesModuleChannelPropertyPermissions } from '../../../openapi.constants';
@@ -33,6 +34,11 @@ const COMMAND_ANSWER_TIMEOUT = 35_000;
 // Reasons the server gives that have a message of their own
 const DEVICE_OFFLINE_REASON = 'Device is offline';
 const SUPERSEDED_REASON = 'Superseded by a newer command';
+
+// Numbers the commands of this page. The server drops an older command it has not sent to the device yet once a newer
+// one of the same property arrives, which matters when the older one was left unanswered
+const commandSession = uuid();
+let commandSequence = 0;
 
 export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceControl => {
 	const storesManager = injectStoresManager();
@@ -174,6 +180,7 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 					context: {
 						origin: 'admin',
 					},
+					order: { session: commandSession, sequence: ++commandSequence },
 					properties: [
 						{
 							device: id,

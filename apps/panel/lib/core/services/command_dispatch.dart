@@ -18,12 +18,16 @@ class CommandDispatchResult {
   /// gateway may have run it, so it must not be sent again.
   final bool answered;
 
+  /// False when the command certainly never reached the gateway.
+  final bool sent;
+
   CommandDispatchResult({
     required this.success,
     this.reason,
     this.data,
     required this.channel,
     this.answered = true,
+    this.sent = true,
   });
 }
 
@@ -40,7 +44,9 @@ typedef ApiFallbackCallback<T> = Future<T?> Function();
 ///
 /// This service provides a unified interface for sending commands to the backend,
 /// automatically routing through WebSocket when available and falling back to
-/// REST API when WebSocket is disconnected.
+/// REST API when WebSocket is disconnected. A command the gateway has received is
+/// never repeated through the API, whatever its answer says: a failed one may
+/// have changed some of its devices already.
 ///
 /// Usage example:
 /// ```dart
@@ -85,22 +91,27 @@ class CommandDispatchService {
           payload: payload,
         );
 
-        if (result.success || !result.answered) {
+        if (result.sent) {
           return result;
         }
 
-        // If WebSocket command failed, try API fallback
         if (kDebugMode) {
           debugPrint(
-            '[COMMAND DISPATCH] WebSocket command failed (${result.reason}), trying API fallback',
+            '[COMMAND DISPATCH] WebSocket command not sent (${result.reason}), trying API fallback',
           );
         }
       } catch (e) {
         if (kDebugMode) {
-          debugPrint(
-            '[COMMAND DISPATCH] WebSocket error: $e, trying API fallback',
-          );
+          debugPrint('[COMMAND DISPATCH] WebSocket error: $e');
         }
+
+        // The error does not tell whether the command was sent.
+        return CommandDispatchResult(
+          success: false,
+          reason: e.toString(),
+          channel: CommandDispatchChannel.websocket,
+          answered: false,
+        );
       }
     } else {
       if (kDebugMode) {
@@ -143,6 +154,7 @@ class CommandDispatchService {
             reason: response.message,
             data: response.data,
             channel: CommandDispatchChannel.websocket,
+            sent: response.sent,
           ));
         } else {
           completer.complete(CommandDispatchResult(

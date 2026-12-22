@@ -548,6 +548,20 @@ describe('property mutation confirmations and recovery', () => {
 		expect(store.findById(propertyId)?.name).toBe('Some channel property');
 		expect(store.semaphore.updating).toEqual([]);
 	});
+	it('refuses an edit while another one is unanswered, and rolls the next one back to the confirmed record', async () => {
+		const edit = (name: string) => store.edit({ id: propertyId, channelId, data: { type: 'some-property', name, step: null } });
+		let fail!: (error: Error) => void;
+		backendClient.PATCH.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+		backendClient.GET.mockRejectedValue(new TypeError('Failed to fetch'));
+		const first = expect(edit('First')).rejects.toThrow('Failed to fetch');
+		await expect(edit('Second')).rejects.toThrow('already being updated');
+		fail(new TypeError('Failed to fetch'));
+		await first;
+		backendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		await expect(edit('Third')).rejects.toThrow('Failed to fetch');
+		await vi.waitFor(() => expect(store.getting(propertyId)).toBe(false));
+		expect(store.findById(propertyId)?.name).toBe('Some channel property');
+	});
 	it('does not roll a failed edit back over a newer socket update', async () => {
 		let fail!: (error: Error) => void;
 		backendClient.PATCH.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));

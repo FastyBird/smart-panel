@@ -117,9 +117,14 @@ export const connectSocket = async (
 		return 'session_ended';
 	}
 
-	if (socket.connected) {
+	// A running handshake that has presented the token of another session would connect as its user
+	const presented = presentedSessions.get(socket);
+
+	if (socket.connected || (socket.active && presented !== undefined && presented !== session.sessionGeneration)) {
 		socket.disconnect();
 	}
+
+	const generation = session.sessionGeneration;
 
 	socket.auth = (present: (data: object) => void): void => {
 		const token = session.accessToken();
@@ -136,7 +141,14 @@ export const connectSocket = async (
 		socket.connect();
 	}
 
-	return (await connected) ? 'connected' : 'failed';
+	const result = await connected;
+
+	// The session was replaced or ended during the handshake, so its answer is about the previous one
+	if (generation !== session.sessionGeneration && !isConnectedAs(socket, session)) {
+		return connectSocket(socket, session, { ...options, refresh: false });
+	}
+
+	return result ? 'connected' : 'failed';
 };
 
 /** `connectSocket` for callers that only need to know whether the socket is up. */

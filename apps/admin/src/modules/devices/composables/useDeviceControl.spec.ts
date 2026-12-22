@@ -484,6 +484,12 @@ describe('useDeviceControl', () => {
 			await vi.advanceTimersByTimeAsync(0);
 
 			expect(sentValues()).toEqual([20, 30]);
+
+			// The server may still hold the unanswered one: the numbers tell it which of them is out of date
+			const [older, newer] = sendCommand.mock.calls.map((call) => (call[1] as { order: { session: string; sequence: number } }).order);
+
+			expect(newer?.session).toBe(older?.session);
+			expect(newer?.sequence).toBeGreaterThan(older?.sequence ?? Infinity);
 		});
 
 		it('keeps a value the user is still changing when the command before it is answered', async () => {

@@ -89,10 +89,27 @@ void main() {
     });
   });
 
-  test('uses the API when the gateway refused the command', () {
+  test('reports a refused command and does not repeat it through the API', () {
     fakeAsync((async) {
       dispatch();
       socket.ack!(SocketCommandResponseModel(status: false, message: 'no'));
+      async.flushMicrotasks();
+
+      expect(result?.success, isFalse);
+      expect(result?.reason, 'no');
+      expect(result?.channel, CommandDispatchChannel.websocket);
+      expect(apiCalls, 0);
+    });
+  });
+
+  test('uses the API when the connection was lost before sending', () {
+    fakeAsync((async) {
+      dispatch();
+      socket.ack!(SocketCommandResponseModel(
+        status: false,
+        message: 'Socket not connected',
+        sent: false,
+      ));
       async.flushMicrotasks();
 
       expect(result?.success, isTrue);
