@@ -155,11 +155,18 @@ class ScenesRepository extends Repository<SceneModel> {
               apiFallback: () => _triggerSceneViaApi(sceneId),
             );
 
+      if (!dispatchResult.answered) {
+        return TriggerSceneResult.unconfirmed();
+      }
+
       if (compositeScene &&
           dispatchResult.data?['action_results'] is! List &&
           dispatchResult.data?['actionResults'] is! List) {
+        // Accepted, but the answer does not say what happened to the members.
+        if (dispatchResult.success) return TriggerSceneResult.unconfirmed();
+
         return TriggerSceneResult.error(
-          dispatchResult.reason ?? 'composite_scene_result_unconfirmed',
+          dispatchResult.reason ?? 'Failed to trigger scene',
         );
       }
       if (dispatchResult.success ||
@@ -261,6 +268,9 @@ class ScenesRepository extends Repository<SceneModel> {
         );
       }
 
+      // The scene may be running, so this is not a plain failure.
+      if (e.type == DioExceptionType.receiveTimeout) rethrow;
+
       final statusCode = e.response?.statusCode;
       if (statusCode == 404) {
         throw Exception('Scene not found');
@@ -306,6 +316,10 @@ class ScenesRepository extends Repository<SceneModel> {
 /// Result of triggering a scene
 class TriggerSceneResult {
   final bool success;
+
+  /// True when the server got the request and did not say how it ended. The
+  /// scene may still be running.
+  final bool unconfirmed;
   final String? errorMessage;
   final int successCount;
   final int failureCount;
@@ -313,11 +327,16 @@ class TriggerSceneResult {
 
   TriggerSceneResult({
     required this.success,
+    this.unconfirmed = false,
     this.errorMessage,
     this.successCount = 0,
     this.failureCount = 0,
     this.composites = const [],
   });
+
+  factory TriggerSceneResult.unconfirmed() {
+    return TriggerSceneResult(success: false, unconfirmed: true);
+  }
 
   factory TriggerSceneResult.error(String message) {
     return TriggerSceneResult(success: false, errorMessage: message);

@@ -203,6 +203,30 @@ describe('ensureSocketConnection', () => {
 		expect(socket.handshakes).toEqual([{ token: 'token-1' }, { token: 'token-2' }]);
 	});
 
+	it.each([
+		{ label: 'stops a running handshake of another session', nextGeneration: 2, disconnects: 1 },
+		{ label: 'keeps a running handshake of the same session', nextGeneration: 1, disconnects: 0 },
+	])('$label when the refresh fails', async ({ nextGeneration, disconnects }) => {
+		let expired = false;
+		const session = createSession({
+			isExpired: (): boolean => expired,
+			refresh: async (): Promise<boolean> => {
+				throw new Error('backend unreachable');
+			},
+		});
+
+		socket.handshake = 'silent';
+		void ensureSocketConnection(socket, session, { timeout: 20 });
+
+		session.sessionGeneration = nextGeneration;
+		expired = true;
+
+		await expect(ensureSocketConnection(socket, session)).resolves.toBe(false);
+
+		expect(socket.disconnectCalls).toBe(disconnects);
+		expect(socket.active).toBe(disconnects === 0);
+	});
+
 	it('does not report the connection of a session that was replaced during its handshake', async () => {
 		const session = createSession({ accessToken: (): string | null => `token-${session.sessionGeneration}` });
 		const connecting = ensureSocketConnection(socket, session);

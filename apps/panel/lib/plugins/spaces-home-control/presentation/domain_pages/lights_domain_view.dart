@@ -3892,7 +3892,9 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
             .where((child) => child.status != 'confirmed')
             .map((child) => '${child.memberIdentity ?? child.memberId}: ${child.status}')
             .join(', ');
-        result = triggerResult.success
+        result = triggerResult.unconfirmed
+            ? IntentResult.unconfirmed(IntentType.activateScene)
+            : triggerResult.success
             ? IntentResult.success(IntentType.activateScene)
             : (triggerResult.successCount > 0 || partialGroup
                 ? IntentResult.partialSuccess(
@@ -3923,6 +3925,11 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
           context,
           message: result.message ??
               localizations.space_scene_partial_success,
+        );
+      } else if (result.isUnconfirmed) {
+        Toast.showWarning(
+          context,
+          message: result.message ?? localizations.space_scene_unconfirmed,
         );
       } else {
         Toast.showError(

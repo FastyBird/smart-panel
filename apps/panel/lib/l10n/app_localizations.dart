@@ -2800,6 +2800,12 @@ abstract class AppLocalizations {
   /// **'Scene partially activated'**
   String get space_scene_partial_success;
 
+  /// Warning when the server got the request to run a scene but did not answer in time
+  ///
+  /// In en, this message translates to:
+  /// **'Scene not confirmed. It may still be running, check before trying again.'**
+  String get space_scene_unconfirmed;
+
   /// Status when the window covering is fully open
   ///
   /// In en, this message translates to:

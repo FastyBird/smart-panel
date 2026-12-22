@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
@@ -116,5 +117,73 @@ void main() {
       expect(result?.channel, CommandDispatchChannel.api);
       expect(apiCalls, 1);
     });
+  });
+
+  void dispatchComposite(ApiFallbackCallback<Map<String, dynamic>> api) {
+    service
+        .dispatchComposite(
+      event: 'event',
+      handler: 'handler',
+      payload: const {},
+      apiFallback: () {
+        apiCalls++;
+
+        return api();
+      },
+    )
+        .then((value) {
+      result = value;
+    });
+  }
+
+  final notSent = SocketCommandResponseModel(
+    status: false,
+    message: 'Socket not connected',
+    sent: false,
+  );
+
+  test('uses the API for a group command that was not sent', () {
+    fakeAsync((async) {
+      dispatchComposite(() async => {});
+      socket.ack!(notSent);
+      async.flushMicrotasks();
+
+      expect(result?.success, isTrue);
+      expect(result?.channel, CommandDispatchChannel.api);
+      expect(apiCalls, 1);
+    });
+  });
+
+  test('does not repeat a refused group command through the API', () {
+    fakeAsync((async) {
+      dispatchComposite(() async => {});
+      socket.ack!(SocketCommandResponseModel(status: false, message: 'no'));
+      async.flushMicrotasks();
+
+      expect(result?.success, isFalse);
+      expect(result?.answered, isTrue);
+      expect(apiCalls, 0);
+    });
+  });
+
+  test('tells an API request without an answer from a failed one', () {
+    for (final (type, answered) in [
+      (DioExceptionType.receiveTimeout, false),
+      (DioExceptionType.connectionTimeout, true),
+    ]) {
+      fakeAsync((async) {
+        dispatchComposite(
+          () => throw DioException(
+            requestOptions: RequestOptions(path: ''),
+            type: type,
+          ),
+        );
+        socket.ack!(notSent);
+        async.flushMicrotasks();
+
+        expect(result?.success, isFalse);
+        expect(result?.answered, answered);
+      });
+    }
   });
 }

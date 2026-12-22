@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:flutter/foundation.dart';
 
@@ -200,16 +201,22 @@ class CommandDispatchService {
   }) async {
     if (_socketService.isConnected) {
       try {
-        return await _dispatchViaWebSocket(
+        final result = await _dispatchViaWebSocket(
           event: event,
           handler: handler,
           payload: payload,
         );
+
+        // The connection was lost before sending, so nothing is replayed.
+        if (result.sent) {
+          return result;
+        }
       } catch (error) {
         return CommandDispatchResult(
           success: false,
           reason: error.toString(),
           channel: CommandDispatchChannel.websocket,
+          answered: false,
         );
       }
     }
@@ -221,6 +228,7 @@ class CommandDispatchService {
         success: false,
         reason: error.toString(),
         channel: CommandDispatchChannel.api,
+        answered: false,
       );
     }
   }
@@ -253,6 +261,9 @@ class CommandDispatchService {
         success: false,
         reason: e.toString(),
         channel: CommandDispatchChannel.api,
+        // The server has the request but its answer did not come in time.
+        answered:
+            !(e is DioException && e.type == DioExceptionType.receiveTimeout),
       );
     }
   }

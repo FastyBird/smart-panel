@@ -702,6 +702,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('warns about a house mode without an answer', (tester) async {
+    final modes = [
+      _scene('s-night', 'Good night', ScenesModuleDataSceneCategory.night),
+    ];
+    when(() => scenes.triggerableScenes).thenReturn(modes);
+    when(
+      () => intents.activateScene(
+        's-night',
+        localizations: any(named: 'localizations'),
+      ),
+    ).thenAnswer(
+      (_) async => IntentResult.unconfirmed(IntentType.activateScene),
+    );
+
+    await mount(tester, const Size(800, 480));
+    await tester.tap(find.text('Good night'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text(_l10n.space_scene_unconfirmed), findsOneWidget);
+    expect(find.text(_l10n.action_failed), findsNothing);
+
+    // Let the toast time out.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('marks only the scene that ran when two share a category', (
     tester,
   ) async {

@@ -20,6 +20,13 @@ const presentedSessions = new WeakMap<IAuthenticatedSocket, number>();
 const isConnectedAs = (socket: IAuthenticatedSocket, session: ISocketSession): boolean =>
 	socket.connected && session.accessToken() !== null && presentedSessions.get(socket) === session.sessionGeneration;
 
+/** A running handshake that has presented the token of another session would connect as its user. */
+const isConnectingAsAnother = (socket: IAuthenticatedSocket, session: ISocketSession): boolean => {
+	const presented = presentedSessions.get(socket);
+
+	return !socket.connected && socket.active && presented !== undefined && presented !== session.sessionGeneration;
+};
+
 const dropConnection = (socket: IAuthenticatedSocket): void => {
 	// Also a socket that is only trying to connect: socket.io would go on without a token
 	if (socket.connected || socket.active) {
@@ -92,7 +99,7 @@ export const connectSocket = async (
 		} catch {
 			// The backend could not be reached, which says nothing about the session. A socket that is still trying
 			// to connect goes on; only one of another session has to go.
-			if (socket.connected && !isConnectedAs(socket, session)) {
+			if ((socket.connected && !isConnectedAs(socket, session)) || isConnectingAsAnother(socket, session)) {
 				dropConnection(socket);
 			}
 
@@ -117,10 +124,7 @@ export const connectSocket = async (
 		return 'session_ended';
 	}
 
-	// A running handshake that has presented the token of another session would connect as its user
-	const presented = presentedSessions.get(socket);
-
-	if (socket.connected || (socket.active && presented !== undefined && presented !== session.sessionGeneration)) {
+	if (socket.connected || isConnectingAsAnother(socket, session)) {
 		socket.disconnect();
 	}
 

@@ -1617,6 +1617,10 @@ class AppLocalizationsPl extends AppLocalizations {
   String get space_scene_partial_success => 'Scena częściowo aktywowana';
 
   @override
+  String get space_scene_unconfirmed =>
+      'Aktywacja sceny niepotwierdzona. Może nadal trwać, sprawdź przed ponowną próbą.';
+
+  @override
   String get window_covering_status_open => 'Otwarte';
 
   @override

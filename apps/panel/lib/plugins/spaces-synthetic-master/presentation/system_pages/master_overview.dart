@@ -266,6 +266,11 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
         context,
         message: result?.message ?? localizations.space_scene_partial_success,
       );
+    } else if (result?.isUnconfirmed == true) {
+      Toast.showWarning(
+        context,
+        message: result?.message ?? localizations.space_scene_unconfirmed,
+      );
     } else {
       Toast.showError(
         context,

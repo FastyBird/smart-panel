@@ -118,6 +118,14 @@ class IntentsService extends ChangeNotifier {
     try {
       final result = await _scenesService.triggerScene(sceneId);
 
+      if (result.unconfirmed) {
+        return IntentResult.unconfirmed(
+          IntentType.activateScene,
+          message: localizations.space_scene_unconfirmed,
+          data: {'sceneId': sceneId},
+        );
+      }
+
       final memberDetails = result.composites
           .expand((parent) => parent.children)
           .where((child) => child.status != 'confirmed')
