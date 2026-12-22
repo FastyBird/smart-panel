@@ -94,6 +94,22 @@ void main() {
       expect(find.text('Prague'), findsOneWidget);
     });
 
+    testWidgets('a mounted page follows a change of size class', (
+      tester,
+    ) async {
+      await mount(tester, const Size(640, 400), page(entries));
+      expect(find.text('Flip clock after the lock delay'), findsOneWidget);
+
+      // The window shrinks to Compact while the page is open.
+      tester.view.physicalSize = const Size(400, 240) * 2;
+      locator<ScreenService>().didChangeMetrics();
+      await tester.pump();
+
+      expect(locator<ScreenService>().sizeClass, ScreenSizeClass.compact);
+      expect(find.text('Flip clock after the lock delay'), findsNothing);
+      expect(find.text('This panel has no microphone'), findsOneWidget);
+    });
+
     testWidgets('a row drawn for another size class follows that class', (
       tester,
     ) async {

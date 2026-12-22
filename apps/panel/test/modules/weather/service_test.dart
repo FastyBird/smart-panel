@@ -244,6 +244,7 @@ void main() {
 
     locations.insertLocations([location('home', 'Home')]);
     await tester.pump(settle);
+    expect(changes, 2);
     expect(service.hasLocationsLoadFailed, isFalse);
     expect(service.locations.map((l) => l.name), ['Home']);
   });

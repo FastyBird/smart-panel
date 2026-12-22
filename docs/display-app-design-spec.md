@@ -835,7 +835,7 @@ Shared building blocks:
 
 **Entry:** swipe down anywhere. **Exit:** swipe up, or the ✕ in the header. Settings runs its own nested navigator with **200 ms fade** transitions.
 
-Every page has the page header with a grab handle in the middle: ✕ on the landing page, back on the others. Layout and styling follow `docs/display-ui-design-spec.md` §6 and the design canvas ("Settings"); this section keeps the behaviour.
+Every page has the page header with a grab handle in the middle: ✕ on the landing page, back on the others. On a narrow panel (208 px) a title too long for its half beside a centred handle also takes the empty right half, and the handle moves to the end of the row, so the title stays readable. Layout and styling follow `docs/display-ui-design-spec.md` §6 and the design canvas ("Settings"); this section keeps the behaviour.
 
 The pages are lists of rows: a switch, a value that opens the selection dialog, a slider, a button or a radio. Rows sit in **two columns in landscape from 560 px wide**, otherwise one. Section heads are uppercase. **Compact drops a row's subtitle** unless it says why a control looks as it does (a disabled switch) or names what a choice stands for (a radio).
 
