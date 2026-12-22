@@ -135,6 +135,12 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
           '[WEATHER MODULE][LOCATIONS] Failed to parse locations: ${e.toString()}',
         );
       }
+
+      // A first list that cannot be read failed as much as one not sent.
+      if (!_isLoaded && !_loadFailed) {
+        _loadFailed = true;
+        notifyListeners();
+      }
     }
   }
 

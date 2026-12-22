@@ -216,4 +216,35 @@ void main() {
     expect(service.primaryLocation?.name, 'Cottage');
     expect(changes, 1);
   });
+
+  testWidgets('a first list it cannot read counts as failed', (tester) async {
+    final client = WeatherModuleClient(Dio());
+    final locations = LocationsRepository(apiClient: client);
+    final service = WeatherService(
+      currentDayRepository: CurrentWeatherRepository(apiClient: client),
+      forecastRepository: ForecastWeatherRepository(apiClient: client),
+      hourlyForecastRepository: HourlyForecastWeatherRepository(
+        apiClient: client,
+      ),
+      locationsRepository: locations,
+      configurationRepository: _Config(),
+    );
+    addTearDown(service.dispose);
+    await service.initialize();
+    var changes = 0;
+    service.addListener(() => changes++);
+
+    locations.insertLocations([
+      {'id': 'home'},
+    ]);
+    await tester.pump(settle);
+    expect(service.hasLoadedLocations, isFalse);
+    expect(service.hasLocationsLoadFailed, isTrue);
+    expect(changes, 1);
+
+    locations.insertLocations([location('home', 'Home')]);
+    await tester.pump(settle);
+    expect(service.hasLocationsLoadFailed, isFalse);
+    expect(service.locations.map((l) => l.name), ['Home']);
+  });
 }
