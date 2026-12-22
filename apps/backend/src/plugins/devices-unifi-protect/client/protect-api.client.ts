@@ -60,6 +60,11 @@ export interface ProtectCallOptions {
 	signal?: AbortSignal;
 	/** Shortens the call's overall deadline (never extends the 30 s default). */
 	deadlineMs?: number;
+	/**
+	 * Asked right before every request goes out (after pacing and after each retry sleep); false ends the call as
+	 * `cancelled` without sending. Lets a caller withdraw a write that waited too long for its turn.
+	 */
+	canSend?: () => boolean;
 }
 
 const RETRY_STATUSES: readonly number[] = [408, 429, 500, 502, 503, 504];
@@ -644,6 +649,11 @@ export class ProtectApiClient {
 				// The pacer may have held this call past its overall deadline; do not send what nobody awaits anymore.
 				if (Date.now() >= deadlineAt) {
 					throw new ProtectApiError(ProtectErrorCategory.TIMEOUT, endpoint);
+				}
+
+				// Checked with nothing awaited between it and the request.
+				if (options.canSend !== undefined && !options.canSend()) {
+					throw cancelled;
 				}
 
 				const attemptStartedAt = Date.now();

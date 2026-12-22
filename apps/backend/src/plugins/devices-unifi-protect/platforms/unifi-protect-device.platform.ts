@@ -3,7 +3,11 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createExtensionLogger } from '../../../common/logger';
 import { PermissionType } from '../../../modules/devices/devices.constants';
 import { ChannelPropertyEntity } from '../../../modules/devices/entities/devices.entity';
-import { IDevicePlatform, IDevicePropertyData } from '../../../modules/devices/platforms/device.platform';
+import {
+	IDevicePlatform,
+	IDevicePropertyData,
+	PreparedCompositeDeviceBatch,
+} from '../../../modules/devices/platforms/device.platform';
 import { validatePropertyCommandValue } from '../../../modules/devices/utils/property-command-value.utils';
 import { ProtectApiClient } from '../client/protect-api.client';
 import { ProtectCamera, ProtectLight } from '../client/protect-api.types';
@@ -60,7 +64,14 @@ interface SessionContext {
 	generation: number;
 	/** Aborted when the session ends; listeners are added per awaited call and removed when it settles. */
 	signal: AbortSignal;
+	/** The batch's whole budget ends here: a step still pending then ends as a budget failure. */
+	deadlineAt: number;
+	/** Asked right before each PATCH; the core's admission of the command, always true without one. */
+	isAdmitted: () => boolean;
 }
+
+/** A command step that was still pending when the batch's budget ran out. */
+class ProtectCommandBudgetExceededError extends Error {}
 
 type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 
@@ -191,16 +202,42 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 		return this.processBatch([update]);
 	}
 
-	async processBatch(updates: IDevicePropertyData[]): Promise<boolean> {
-		const outcomes = await this.executeBatch(updates);
+	/**
+	 * A prepared batch lets the core admit the command right before each PATCH instead of holding its structure
+	 * lease through the whole command: confirmation waits for this plugin's own synchronization queue, whose
+	 * property writes need that lease, so holding it while a structure change waits stops every value write.
+	 */
+	prepareCompositeBatch(updates: IDevicePropertyData[]): Promise<PreparedCompositeDeviceBatch | null> {
+		if (
+			updates.length === 0 ||
+			updates.some(
+				(update) => !(update.device instanceof ProtectDeviceEntity) || update.device.id !== updates[0].device.id,
+			)
+		) {
+			return Promise.resolve(null);
+		}
+
+		const generation = this.generation;
+		const prepared = Object.freeze(updates.map((update) => Object.freeze({ ...update })));
+		const isCurrent = (): boolean => this.generation === generation;
+
+		return Promise.resolve({
+			updates: prepared,
+			isCurrent,
+			dispatch: (isAdmitted) => this.processBatch([...prepared], () => isCurrent() && isAdmitted()),
+		});
+	}
+
+	async processBatch(updates: IDevicePropertyData[], isAdmitted?: () => boolean): Promise<boolean> {
+		const outcomes = await this.executeBatch(updates, isAdmitted);
 
 		return outcomes.every((entry) => entry.outcome === 'confirmed');
 	}
 
 	/** Per-property outcomes in input order. Never throws. */
-	async executeBatch(updates: IDevicePropertyData[]): Promise<ProtectPropertyOutcome[]> {
+	async executeBatch(updates: IDevicePropertyData[], isAdmitted?: () => boolean): Promise<ProtectPropertyOutcome[]> {
 		try {
-			return await this.execute(updates);
+			return await this.execute(updates, isAdmitted ?? (() => true));
 		} catch (error) {
 			this.logFailure('failed', updates[0]?.property.id ?? 'unknown', null, errorClassOf(error));
 
@@ -212,10 +249,12 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 		}
 	}
 
-	private async execute(updates: IDevicePropertyData[]): Promise<ProtectPropertyOutcome[]> {
+	private async execute(updates: IDevicePropertyData[], isAdmitted: () => boolean): Promise<ProtectPropertyOutcome[]> {
 		if (updates.length === 0) {
 			return [];
 		}
+
+		const deadlineAt = Date.now() + PROTECT_COMMAND_TIMEOUT_MS;
 
 		const failAt = (index: number, outcome: ProtectCommandOutcome): ProtectPropertyOutcome[] => {
 			const result = updates.map((update, position) => ({
@@ -287,6 +326,8 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 			identity,
 			generation: this.generation,
 			signal: this.session.signal,
+			deadlineAt,
+			isAdmitted,
 		};
 		const outcomes = new Map<string, ProtectCommandOutcome>();
 		let stopped = false;
@@ -377,7 +418,7 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 	}
 
 	private async runCommand(command: ProtectDeviceCommand, context: SessionContext): Promise<CommandResult> {
-		const turn = await this.acquire(command.key);
+		const turn = await this.acquire(command.key, context.deadlineAt);
 
 		if (turn === 'busy') {
 			return { outcome: 'busy' };
@@ -419,11 +460,23 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 		context: SessionContext,
 		waiter: ProtectConfirmationWaiter,
 	): Promise<CommandResult> {
+		// A spent budget sends nothing: the caller already treats the command as timed out.
+		if (Date.now() >= context.deadlineAt) {
+			return { outcome: 'busy' };
+		}
+
+		if (!context.isAdmitted()) {
+			return { outcome: 'unavailable' };
+		}
+
 		const body = buildProtectPatchBody(command.resource, command.fields);
 		const sent = await this.live(
 			context,
 			context.client.patchDevice(command.resource, command.protectDeviceId, body, {
 				deadlineMs: PROTECT_COMMAND_PATCH_DEADLINE_MS,
+				// The client asks again right before each attempt goes out, so the pacer and a 429 retry sleep cannot
+				// carry a write past its budget or past the core's admission.
+				canSend: () => Date.now() < context.deadlineAt && context.isAdmitted(),
 			}),
 		);
 
@@ -440,6 +493,9 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 					: { outcome: verdict };
 			}
 
+			// The PATCH may have been applied: an earlier GET still queued is no longer authoritative either.
+			this.synchronizer.supersedeReadbacks(command.modelKey, command.protectDeviceId);
+
 			const { matched, errorClass } = await this.readback(command, context);
 
 			if (matched === null) {
@@ -448,6 +504,9 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 
 			return matched ? { outcome: 'confirmed', source: 'readback' } : { outcome: 'failed', errorClass };
 		}
+
+		// A readback of an earlier command still queued behind a stall read the console before this PATCH.
+		this.synchronizer.supersedeReadbacks(command.modelKey, command.protectDeviceId);
 
 		waiter.accept(this.synchronizer.getStoredDevice(command.modelKey, command.protectDeviceId));
 
@@ -519,16 +578,22 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 			return { matched: false, errorClass: failureClassOf(applied.error) };
 		}
 
-		// A discarded readback means a newer frame won: judge by what is stored now, never by the discarded object.
+		// A discarded readback means a newer observation won: judge by what is stored now, never by the discarded object.
+		// A refused one (full queue) was not stored, yet nothing newer is known: the GET itself is the latest answer.
 		return {
 			matched: protectFieldsMatch(
-				applied.value ? raw : this.synchronizer.getStoredDevice(command.modelKey, command.protectDeviceId),
+				applied.value === 'discarded'
+					? this.synchronizer.getStoredDevice(command.modelKey, command.protectDeviceId)
+					: raw,
 				command.fields,
 			),
 		};
 	}
 
-	/** Resolves with the settled promise, or null when the session ended first (or while it was pending). */
+	/**
+	 * Resolves with the settled promise, or null when the session ended first (or while it was pending). A step still
+	 * pending when the batch's budget runs out settles as a ProtectCommandBudgetExceededError failure.
+	 */
 	private async live<T>(context: SessionContext, promise: Promise<T>): Promise<Settled<T> | null> {
 		const settled = promise.then(
 			(value): Settled<T> => ({ ok: true, value }),
@@ -544,19 +609,29 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 			onAbort = () => resolve(null);
 			context.signal.addEventListener('abort', onAbort, { once: true });
 		});
+		let budgetTimer: NodeJS.Timeout | undefined;
+		const expired = new Promise<Settled<T>>((resolve) => {
+			budgetTimer = setTimeout(
+				() => resolve({ ok: false, error: new ProtectCommandBudgetExceededError() }),
+				Math.max(0, context.deadlineAt - Date.now()),
+			);
+			budgetTimer.unref();
+		});
 		let result: Settled<T> | null;
 
 		try {
-			result = await Promise.race<Settled<T> | null>([settled, ended]);
+			result = await Promise.race<Settled<T> | null>([settled, ended, expired]);
 		} finally {
 			// Nothing of this call may stay reachable from the session once it settled.
 			context.signal.removeEventListener('abort', onAbort);
+			clearTimeout(budgetTimer);
 		}
 
 		return result !== null && this.generation === context.generation ? result : null;
 	}
 
-	private acquire(key: string): Promise<'granted' | 'busy' | 'cancelled'> {
+	/** The device's turn, waited for at most the queue wait and never past the batch's deadline. */
+	private acquire(key: string, deadlineAt: number): Promise<'granted' | 'busy' | 'cancelled'> {
 		const queue = this.queues.get(key);
 
 		if (queue === undefined) {
@@ -572,15 +647,18 @@ export class UnifiProtectDevicePlatform implements IDevicePlatform, OnModuleInit
 		return new Promise((resolve) => {
 			const entry: QueueEntry = {
 				resolve,
-				timer: setTimeout(() => {
-					const index = queue.waiting.indexOf(entry);
+				timer: setTimeout(
+					() => {
+						const index = queue.waiting.indexOf(entry);
 
-					if (index !== -1) {
-						queue.waiting.splice(index, 1);
-					}
+						if (index !== -1) {
+							queue.waiting.splice(index, 1);
+						}
 
-					resolve('busy');
-				}, PROTECT_COMMAND_QUEUE_WAIT_MS),
+						resolve('busy');
+					},
+					Math.max(0, Math.min(PROTECT_COMMAND_QUEUE_WAIT_MS, deadlineAt - Date.now())),
+				),
 			};
 
 			entry.timer.unref();

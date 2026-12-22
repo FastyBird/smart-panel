@@ -17,6 +17,7 @@ import { createGlobalExceptionFilters } from '../src/common/filters/global-filte
 import { ValidationExceptionFactory } from '../src/common/validation/validation-exception-factory';
 import { ChannelsPropertiesService } from '../src/modules/devices/services/channels.properties.service';
 import { ChannelsService } from '../src/modules/devices/services/channels.service';
+import { DeviceStructureLockService } from '../src/modules/devices/services/device-structure-lock.service';
 import { PropertyCommandService } from '../src/modules/devices/services/property-command.service';
 import { PropertyValueService } from '../src/modules/devices/services/property-value.service';
 import {
@@ -329,6 +330,43 @@ describe('UniFi Protect control (e2e)', () => {
 		expect(await readValue(camera, 'indicator', 'on')).toBe(true);
 		expect(await readValue(camera, 'microphone', 'volume')).toBe(60);
 	});
+
+	it('confirms a status LED command while a structure change waits for the structure lock', async () => {
+		const camera = panelIds.get(CAMERA);
+		const lock = app.get(DeviceStructureLockService);
+
+		// The frame is sent by hand once the structure change is queued: it must still be applied.
+		fake.echoPatches(false);
+
+		// The opposite of the stored value, so the command really waits for the console.
+		const target = (await readValue(camera, 'indicator', 'on')) !== true;
+		const result = command([[camera, 'indicator', 'on', target]]);
+
+		await eventually(() => expect(fake.patches).toHaveLength(1), 10_000);
+
+		let structureChanged = false;
+		const change = lock.runExclusive(() => {
+			structureChanged = true;
+
+			return Promise.resolve();
+		});
+
+		fake.sendFrame('devices', {
+			type: 'update',
+			item: { id: CAMERA, modelKey: 'camera', ledSettings: { isEnabled: target } },
+		});
+
+		// Before the fix the command held the structure lease while it waited for this frame, whose property write
+		// queued behind the structure change: neither ever finished, and neither did any later value write.
+		const settled = await Promise.race<Awaited<ReturnType<typeof command>> | null>([
+			Promise.all([result, change]).then(([answer]) => answer),
+			sleep(20_000).then(() => null),
+		]);
+
+		expect(settled?.success).toBe(true);
+		expect(structureChanged).toBe(true);
+		expect(await readValue(camera, 'indicator', 'on')).toBe(target);
+	}, 30_000);
 
 	it('confirms by GET when the console sends no frame', async () => {
 		const floodlight = panelIds.get(FLOODLIGHT);

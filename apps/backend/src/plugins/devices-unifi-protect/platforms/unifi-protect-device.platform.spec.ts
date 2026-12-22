@@ -6,11 +6,11 @@ import { Logger } from '@nestjs/common';
 
 import { FAKE_PROTECT_API_KEY } from '../../../../test/support/fake-protect-server';
 import { DataTypeType, PermissionType } from '../../../modules/devices/devices.constants';
-import { ChannelPropertyEntity } from '../../../modules/devices/entities/devices.entity';
+import { ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { IDevicePropertyData } from '../../../modules/devices/platforms/device.platform';
-import { ProtectApiClient } from '../client/protect-api.client';
+import { ProtectApiClient, ProtectCallOptions } from '../client/protect-api.client';
 import { ProtectCamera, ProtectLight } from '../client/protect-api.types';
-import { DEVICES_UNIFI_PROTECT_TYPE } from '../devices-unifi-protect.constants';
+import { DEVICES_UNIFI_PROTECT_TYPE, PROTECT_COMMAND_TIMEOUT_MS } from '../devices-unifi-protect.constants';
 import {
 	ProtectChannelEntity,
 	ProtectChannelPropertyEntity,
@@ -19,7 +19,7 @@ import {
 import { ProtectApiError, ProtectErrorCategory } from '../errors/protect-api.error';
 import { ProtectConnectorService, ProtectSessionListener } from '../services/protect-connector.service';
 import { ProtectRealtimeService } from '../services/protect-realtime.service';
-import { ProtectSynchronizerService } from '../services/protect-synchronizer.service';
+import { ProtectReadbackResult, ProtectSynchronizerService } from '../services/protect-synchronizer.service';
 
 import { UnifiProtectDevicePlatform } from './unifi-protect-device.platform';
 
@@ -173,7 +173,12 @@ describe('UnifiProtectDevicePlatform', () => {
 	let synchronizer: jest.Mocked<
 		Pick<
 			ProtectSynchronizerService,
-			'observeDevices' | 'getCachedDevice' | 'getStoredDevice' | 'getDeviceSequence' | 'applyDeviceReadback'
+			| 'observeDevices'
+			| 'getCachedDevice'
+			| 'getStoredDevice'
+			| 'getDeviceSequence'
+			| 'applyDeviceReadback'
+			| 'supersedeReadbacks'
 		>
 	>;
 	let platform: UnifiProtectDevicePlatform;
@@ -248,15 +253,16 @@ describe('UnifiProtectDevicePlatform', () => {
 			getStoredDevice: jest.fn((modelKey: string, id: string) => stored.get(keyOf(modelKey, id)) ?? null),
 			// Like the real synchronizer: 0 for a device that was never cached, then one step per cache write.
 			getDeviceSequence: jest.fn((modelKey, id) => sequences.get(keyOf(modelKey, id)) ?? 0),
+			supersedeReadbacks: jest.fn(),
 			applyDeviceReadback: jest.fn((_identity, entry, sinceSequence) => {
 				// Like the real one: nothing is written when a newer write moved the device's sequence on.
 				if ((sequences.get(keyOf(entry.modelKey, entry.id)) ?? 0) !== sinceSequence) {
-					return Promise.resolve(false);
+					return Promise.resolve<ProtectReadbackResult>('discarded');
 				}
 
 				emit(entry.modelKey, entry.id, entry.raw as Raw);
 
-				return Promise.resolve(true);
+				return Promise.resolve<ProtectReadbackResult>('applied');
 			}),
 		};
 
@@ -297,7 +303,7 @@ describe('UnifiProtectDevicePlatform', () => {
 			'lights',
 			LIGHT_ID,
 			{ isLightForceEnabled: true, lightDeviceSettings: { ledLevel: 3 } },
-			{ deadlineMs: 5000 },
+			{ deadlineMs: 5000, canSend: expect.any(Function) },
 		);
 
 		emit('light', LIGHT_ID, lightOn50());
@@ -534,7 +540,15 @@ describe('UnifiProtectDevicePlatform', () => {
 
 		expect(outcomes.map((entry) => entry.outcome)).toEqual(['rejected', 'skipped']);
 		expect(client.patchDevice).toHaveBeenCalledTimes(1);
-		expect(client.patchDevice).toHaveBeenCalledWith('cameras', CAMERA_ID, { micVolume: 40 }, { deadlineMs: 5000 });
+		expect(client.patchDevice).toHaveBeenCalledWith(
+			'cameras',
+			CAMERA_ID,
+			{ micVolume: 40 },
+			{
+				deadlineMs: 5000,
+				canSend: expect.any(Function),
+			},
+		);
 	});
 
 	it('runs commands for one device one after another', async () => {
@@ -594,6 +608,163 @@ describe('UnifiProtectDevicePlatform', () => {
 		await first;
 	});
 
+	it('sends nothing for a turn that comes after the batch spent its budget', async () => {
+		let finishCamera: () => void = () => undefined;
+
+		client.getCamera.mockResolvedValue(protectCamera({ ...cameras[0], micVolume: 40 }));
+		synchronizer.applyDeviceReadback.mockImplementation((_identity, entry) => {
+			// The light's readback never applies, so the first batch holds the light's turn for its whole budget.
+			if (entry.modelKey === 'light') return new Promise(() => undefined);
+
+			return new Promise((resolve) => {
+				finishCamera = () => {
+					emit(entry.modelKey, entry.id, entry.raw as Raw);
+					resolve('applied');
+				};
+			});
+		});
+
+		const holder = platform.executeBatch([brightnessUpdate(50)]);
+		const batch = platform.executeBatch([volumeUpdate(40), brightnessUpdate(100)]);
+
+		// The camera command is confirmed by its readback 20 s in; the light's turn is still held.
+		await jest.advanceTimersByTimeAsync(20_000);
+		finishCamera();
+		await flush();
+		expect(client.patchDevice).toHaveBeenCalledTimes(2);
+
+		await jest.advanceTimersByTimeAsync(4_000);
+
+		await expect(batch).resolves.toEqual([
+			expect.objectContaining({ mappingName: 'microphone_volume', outcome: 'confirmed' }),
+			expect.objectContaining({ mappingName: 'light_brightness', outcome: 'busy' }),
+		]);
+		await expect(holder).resolves.toEqual([expect.objectContaining({ outcome: 'not_confirmed' })]);
+		// Only the holder's light PATCH and the camera PATCH: the late turn sent nothing.
+		expect(client.patchDevice).toHaveBeenCalledTimes(2);
+	});
+
+	it('supersedes earlier queued readbacks of the device once its PATCH was sent', async () => {
+		const result = platform.processBatch([brightnessUpdate(50)]);
+
+		await flush();
+
+		expect(client.patchDevice).toHaveBeenCalledTimes(1);
+		expect(synchronizer.supersedeReadbacks).toHaveBeenCalledWith('light', LIGHT_ID);
+
+		emit('light', LIGHT_ID, lightOn50());
+		await result;
+	});
+
+	it('sends no supersede for a PATCH the console refused', async () => {
+		client.patchDevice.mockRejectedValue(apiError(ProtectErrorCategory.BAD_REQUEST));
+
+		await expect(platform.executeBatch([brightnessUpdate(50)])).resolves.toEqual([
+			expect.objectContaining({ outcome: 'rejected' }),
+		]);
+		expect(synchronizer.supersedeReadbacks).not.toHaveBeenCalled();
+	});
+
+	it('ends a command whose readback is never applied once its 24 s budget is spent', async () => {
+		// A synchronization queue that never reaches the readback.
+		synchronizer.applyDeviceReadback.mockReturnValue(new Promise(() => undefined));
+
+		const result = platform.executeBatch([brightnessUpdate(50)]);
+
+		await jest.advanceTimersByTimeAsync(3000);
+		expect(client.getLight).toHaveBeenCalledTimes(1);
+
+		await jest.advanceTimersByTimeAsync(20_999);
+		let settled = false;
+		void result.then(() => (settled = true));
+		await flush();
+		expect(settled).toBe(false);
+
+		await jest.advanceTimersByTimeAsync(1);
+
+		await expect(result).resolves.toEqual([expect.objectContaining({ outcome: 'not_confirmed' })]);
+		expect(loggedLines().some((line) => line.includes('error=ProtectCommandBudgetExceededError'))).toBe(true);
+
+		// The device's turn was released: the next command is sent at once.
+		const next = platform.processBatch([brightnessUpdate(100)]);
+
+		await flush();
+		expect(client.patchDevice).toHaveBeenCalledTimes(2);
+		emit('light', LIGHT_ID, light({}, 6));
+		await expect(next).resolves.toBe(true);
+	});
+
+	describe('prepared dispatch', () => {
+		it('asks the core for admission right before the PATCH and sends nothing when refused', async () => {
+			const prepared = await platform.prepareCompositeBatch([brightnessUpdate(50)]);
+
+			expect(prepared?.updates).toHaveLength(1);
+			expect(prepared?.isCurrent()).toBe(true);
+
+			const isAdmitted = jest.fn(() => false);
+
+			await expect(prepared?.dispatch(isAdmitted)).resolves.toBe(false);
+			expect(isAdmitted).toHaveBeenCalledTimes(1);
+			expect(client.patchDevice).not.toHaveBeenCalled();
+		});
+
+		it('sends and confirms an admitted batch', async () => {
+			const prepared = await platform.prepareCompositeBatch([onUpdate(true), brightnessUpdate(50)]);
+			const isAdmitted = jest.fn(() => true);
+			const result = prepared?.dispatch(isAdmitted);
+
+			await flush();
+			expect(isAdmitted).toHaveBeenCalledTimes(1);
+			expect(client.patchDevice).toHaveBeenCalledTimes(1);
+
+			emit('light', LIGHT_ID, lightOn50());
+			await expect(result).resolves.toBe(true);
+		});
+
+		it('lets the client withdraw a paced or retried PATCH once the core withdrew admission', async () => {
+			// A PATCH still waiting in the client (pacer or 429 retry sleep) when admission and the budget change.
+			client.patchDevice.mockReturnValue(new Promise(() => undefined));
+
+			let admitted = true;
+			const prepared = await platform.prepareCompositeBatch([brightnessUpdate(50)]);
+			const result = prepared?.dispatch(() => admitted);
+
+			await flush();
+
+			const [, , , options] = client.patchDevice.mock.calls[0] as [unknown, unknown, unknown, ProtectCallOptions];
+
+			expect(options.canSend?.()).toBe(true);
+
+			admitted = false;
+			expect(options.canSend?.()).toBe(false);
+
+			admitted = true;
+			await jest.advanceTimersByTimeAsync(PROTECT_COMMAND_TIMEOUT_MS);
+			expect(options.canSend?.()).toBe(false);
+			await expect(result).resolves.toBe(false);
+		});
+
+		it('stops being current and sends nothing once the session it was prepared in ended', async () => {
+			const prepared = await platform.prepareCompositeBatch([brightnessUpdate(50)]);
+
+			sessionListener?.(null, 'lost');
+
+			expect(prepared?.isCurrent()).toBe(false);
+			await expect(prepared?.dispatch(() => true)).resolves.toBe(false);
+			expect(client.patchDevice).not.toHaveBeenCalled();
+		});
+
+		it('prepares nothing for an empty batch, another plugin or two devices', async () => {
+			await expect(platform.prepareCompositeBatch([])).resolves.toBeNull();
+			await expect(
+				platform.prepareCompositeBatch([
+					{ device: new DeviceEntity(), channel: lightChannel, property: brightnessProperty, value: 50 },
+				]),
+			).resolves.toBeNull();
+			await expect(platform.prepareCompositeBatch([brightnessUpdate(50), volumeUpdate(40)])).resolves.toBeNull();
+		});
+	});
+
 	it('ends pending confirmations when the session ends', async () => {
 		const result = platform.executeBatch([brightnessUpdate(50)]);
 
@@ -611,7 +782,8 @@ describe('UnifiProtectDevicePlatform', () => {
 		client.getLight.mockReturnValue(new Promise(() => undefined));
 
 		const first = platform.executeBatch([brightnessUpdate(50)]);
-		const second = platform.executeBatch([brightnessUpdate(100)]);
+		// Still not 50 in the cache: the first readback never applied.
+		const second = platform.executeBatch([brightnessUpdate(50)]);
 
 		await jest.advanceTimersByTimeAsync(3000);
 		sessionListener?.(null, 'lost');
@@ -660,7 +832,7 @@ describe('UnifiProtectDevicePlatform', () => {
 	});
 
 	it('evaluates the stored state, not the readback, when the readback was discarded', async () => {
-		synchronizer.applyDeviceReadback.mockResolvedValue(false);
+		synchronizer.applyDeviceReadback.mockResolvedValue('discarded');
 		client.getLight.mockResolvedValue(protectLight(light({}, 3)));
 		seed('light', LIGHT_ID, light({}, 5));
 
@@ -675,7 +847,7 @@ describe('UnifiProtectDevicePlatform', () => {
 		synchronizer.applyDeviceReadback.mockImplementation(() => {
 			stored.set(LIGHT_KEY, light({}, 3));
 
-			return Promise.resolve(false);
+			return Promise.resolve<ProtectReadbackResult>('discarded');
 		});
 		client.getLight.mockResolvedValue(protectLight(light({}, 6)));
 
@@ -684,6 +856,21 @@ describe('UnifiProtectDevicePlatform', () => {
 		await jest.advanceTimersByTimeAsync(3000);
 
 		await expect(outcomes).resolves.toEqual([expect.objectContaining({ outcome: 'confirmed' })]);
+	});
+
+	it('judges by the readback itself when the full synchronization queue refused it', async () => {
+		// Nothing newer than the GET is known: the stored state is older and still shows other values.
+		synchronizer.applyDeviceReadback.mockResolvedValue('refused');
+		client.getLight.mockResolvedValue(protectLight(light({}, 3)));
+		seed('light', LIGHT_ID, light({}, 5));
+
+		const outcomes = platform.executeBatch([brightnessUpdate(50)]);
+
+		await jest.advanceTimersByTimeAsync(3000);
+
+		await expect(outcomes).resolves.toEqual([
+			expect.objectContaining({ outcome: 'confirmed', mappingName: 'light_brightness' }),
+		]);
 	});
 
 	it('treats a failed readback as a non-match', async () => {

@@ -14,6 +14,7 @@ import {
 	DEVICES_UNIFI_PROTECT_PLUGIN_NAME,
 	DEVICES_UNIFI_PROTECT_TYPE,
 	PROTECT_MAX_PENDING_FRAMES,
+	PROTECT_SYNC_STEP_SLOW_MS,
 } from '../devices-unifi-protect.constants';
 import { ProtectChannelPropertyEntity, ProtectDeviceEntity } from '../entities/devices-unifi-protect.entity';
 import { ProtectMappedDevice, evaluateProtectMapping, toProtectDeviceName } from '../mappings/mapping-evaluator';
@@ -40,6 +41,9 @@ export interface ProtectSnapshot {
 	complete: boolean;
 	entries: ProtectInventoryEntry[];
 }
+
+/** `refused`: the queue was full, so nothing was queued and nothing is known to be newer than the GET. */
+export type ProtectReadbackResult = 'applied' | 'discarded' | 'refused';
 
 export type ProtectDeviceObserver = (modelKey: string, id: string, raw: Readonly<Record<string, unknown>>) => void;
 
@@ -80,6 +84,9 @@ type RetryEntry =
 	  };
 
 type SyncMode = 'snapshot' | 'frame';
+
+/** What a queued synchronization step does; named in the stall warning. */
+type ProtectSyncStep = 'snapshot' | 'frame' | 'readback' | 'refresh' | 'retry' | 'event expiry';
 
 /** `ignored`: the object was not stored (an update for an unknown device, a full cache); `aborted`: a reset intervened. */
 type DeviceApplyOutcome = 'applied' | 'ignored' | 'aborted' | 'unwritten';
@@ -153,11 +160,16 @@ export class ProtectSynchronizerService {
 	private eventIdentity: ProtectConsoleIdentity | null = null;
 
 	private chain: Promise<void> = Promise.resolve();
+	/** The latest readback queued per device; an earlier one still waiting in the queue is discarded. */
+	private readbacks = new Map<string, number>();
+	private readbackTicket = 0;
 	private pending = 0;
 	private snapshotSequence = 0;
 	private generation = 0;
 	/** Generation of the task now running (tasks are serial); a mismatch with `generation` means a reset happened. */
 	private taskGeneration = 0;
+	/** The step now running (steps are serial) and the generation it was queued in, for the stall warning. */
+	private running: { step: ProtectSyncStep; since: number; generation: number } | null = null;
 
 	private syncable: { mappings: ProtectResolvedMappings; names: ReadonlySet<string> } | null = null;
 	private withStatus: { mappings: ProtectResolvedMappings; names: ReadonlySet<string> } | null = null;
@@ -185,7 +197,7 @@ export class ProtectSynchronizerService {
 		// Bumped when the snapshot is enqueued: a poll that read the console before this call is older than it.
 		this.snapshotSequence++;
 
-		return this.run(() => this.applySnapshotNow(identity, snapshot));
+		return this.run('snapshot', () => this.applySnapshotNow(identity, snapshot));
 	}
 
 	/** Enqueued on the serial queue; never throws. Returns false when the queue was full (caller re-primes). */
@@ -194,7 +206,7 @@ export class ProtectSynchronizerService {
 			return false;
 		}
 
-		void this.run(() => this.applyFrameNow(identity, frame));
+		void this.run('frame', () => this.applyFrameNow(identity, frame));
 
 		return true;
 	}
@@ -230,32 +242,64 @@ export class ProtectSynchronizerService {
 
 	/**
 	 * Serial; applies a by-id GET as an authoritative object for one device, exactly like an `add` frame (retries the
-	 * object contradicts are dropped, event ownership and stale detections of that device are reset). Resolves false,
-	 * writing nothing, when the device's sequence is no longer `sinceSequence` (a newer frame, snapshot or removal) or a
-	 * reset intervened. A device that is not adopted only gets its cache refreshed.
+	 * object contradicts are dropped, event ownership and stale detections of that device are reset). Resolves
+	 * `applied` when written; `discarded`, writing nothing, when a newer observation won: the device's sequence is no
+	 * longer `sinceSequence` (a newer frame, snapshot or removal), a later readback of the device was queued behind
+	 * this one, or a reset intervened. Resolves `refused`, queueing nothing, when the queue is full. A device that is
+	 * not adopted only gets its cache refreshed.
 	 */
 	applyDeviceReadback(
 		identity: ProtectConsoleIdentity,
 		entry: ProtectInventoryEntry,
 		sinceSequence: number,
-	): Promise<boolean> {
-		let applied = false;
-
+	): Promise<ProtectReadbackResult> {
 		if (!(PROTECT_MODEL_KEYS as readonly string[]).includes(entry.modelKey)) {
-			return Promise.resolve(false);
+			return Promise.resolve('discarded');
+		}
+
+		// A full queue is a stalled one: a readback queued behind it would only apply once nobody awaits it anymore.
+		// `refused` trusts the GET, so it is only reported while nothing newer than the GET reached the device.
+		if (this.pending >= PROTECT_MAX_PENDING_FRAMES) {
+			return Promise.resolve(
+				this.getDeviceSequence(entry.modelKey, entry.id) === sinceSequence ? 'refused' : 'discarded',
+			);
 		}
 
 		// Marked when queued, as a snapshot is: a poll that read the console before this call must not queue its older
 		// snapshot behind the readback, however long the readback waits for the queue.
 		this.snapshotSequence++;
 
-		return this.run(async () => {
-			if (this.getDeviceSequence(entry.modelKey, entry.id) !== sinceSequence) {
+		// Readbacks are queued right after their GET answered, so a later one read the console later. One still waiting
+		// (an earlier command's that outlived its budget behind a stall) must not apply after it and discard it.
+		const key = cacheKey(entry.modelKey, entry.id);
+		const ticket = ++this.readbackTicket;
+		let result: ProtectReadbackResult = 'discarded';
+
+		this.readbacks.set(key, ticket);
+
+		return this.run('readback', async () => {
+			if (this.readbacks.get(key) !== ticket || this.getDeviceSequence(entry.modelKey, entry.id) !== sinceSequence) {
 				return;
 			}
 
-			applied = (await this.applyDeviceObject(identity, entry.modelKey, entry.id, entry.raw, 'add')) === 'applied';
-		}).then(() => applied);
+			if ((await this.applyDeviceObject(identity, entry.modelKey, entry.id, entry.raw, 'add')) === 'applied') {
+				result = 'applied';
+			}
+		}).then(() => {
+			if (this.readbacks.get(key) === ticket) {
+				this.readbacks.delete(key);
+			}
+
+			return result;
+		});
+	}
+
+	/**
+	 * A command changed the device on the console: every readback of it still queued read the console before that
+	 * and is discarded when it runs. Readbacks queued afterwards are not affected.
+	 */
+	supersedeReadbacks(modelKey: string, id: string): void {
+		this.readbacks.set(cacheKey(modelKey, id), ++this.readbackTicket);
 	}
 
 	/** True when the device is adopted (indexed under that model key); false until the index was first built. */
@@ -285,7 +329,7 @@ export class ProtectSynchronizerService {
 			refreshed = whenNotHeld !== undefined && (await whenNotHeld()) && !this.aborted();
 		};
 
-		return this.run(async () => {
+		return this.run('refresh', async () => {
 			if (!this.cache.has(cacheKey(modelKey, id))) {
 				return notHeld();
 			}
@@ -344,6 +388,7 @@ export class ProtectSynchronizerService {
 	reset(): void {
 		this.generation++;
 		this.pending = 0;
+		this.readbacks = new Map();
 		this.cache = new Map();
 		// The base keeps rising: a sequence captured before the reset never equals one of the next session.
 		this.sequenceBase = Math.max(this.sequenceBase, ...this.sequences.values());
@@ -421,24 +466,53 @@ export class ProtectSynchronizerService {
 		}
 	}
 
+	/**
+	 * Every step waits for the one before it, so one that never finishes stops all of them (and every command
+	 * confirmation) without an error. Each step arms its own timer, so the warning comes even when no new work arrives.
+	 */
+	private reportStall(): void {
+		const running = this.running;
+
+		if (running === null) {
+			return;
+		}
+
+		// `pending` counts only the current session's steps; a step from before `reset()` is not one of them.
+		const waiting = running.generation === this.generation ? Math.max(0, this.pending - 1) : this.pending;
+
+		this.logger.warn(
+			`UniFi Protect synchronization step (${running.step}) has run for ${Math.round((Date.now() - running.since) / 1000)}s; ${waiting} step(s) waiting`,
+		);
+	}
+
 	private aborted(): boolean {
 		return this.generation !== this.taskGeneration;
 	}
 
-	private run(task: () => Promise<void>): Promise<void> {
+	private run(step: ProtectSyncStep, task: () => Promise<void>): Promise<void> {
 		const generation = this.generation;
 
 		this.pending++;
 
 		const next = this.chain.then(async () => {
+			let stall: ReturnType<typeof setTimeout> | null = null;
+
 			try {
 				if (generation === this.generation) {
 					this.taskGeneration = generation;
+					this.running = { step, since: Date.now(), generation };
+					stall = setTimeout(() => this.reportStall(), PROTECT_SYNC_STEP_SLOW_MS);
+					stall.unref?.();
 					await task();
 				}
 			} catch {
 				this.logger.warn('UniFi Protect synchronization step failed');
 			} finally {
+				if (stall !== null) {
+					clearTimeout(stall);
+				}
+
+				this.running = null;
 				if (generation === this.generation) {
 					this.pending = Math.max(0, this.pending - 1);
 				}
@@ -1025,7 +1099,7 @@ export class ProtectSynchronizerService {
 		this.retryTimer = setTimeout(
 			() => {
 				this.retryTimer = null;
-				void this.run(async () => {
+				void this.run('retry', async () => {
 					try {
 						if (this.eventIdentity !== null) {
 							try {
@@ -1063,7 +1137,7 @@ export class ProtectSynchronizerService {
 		this.eventTimer = setTimeout(
 			() => {
 				this.eventTimer = null;
-				void this.run(async () => {
+				void this.run('event expiry', async () => {
 					try {
 						await this.expireEvents();
 					} catch (error) {
