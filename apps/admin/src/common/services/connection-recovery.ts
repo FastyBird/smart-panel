@@ -28,7 +28,7 @@ const TOKEN_REFUSED_MESSAGE = 'Unauthorized';
  *    on its own without any wake signal.
  */
 export const createConnectionRecovery = (options: IConnectionRecoveryOptions): IConnectionRecovery => {
-	const { socket, session, onReconnected, onFailure, timeout, authGrace } = options;
+	const { socket, session, onReconnected, onFailure, onSessionEnded, timeout, authGrace } = options;
 
 	const connectionOptions = {
 		...(timeout !== undefined ? { timeout } : {}),
@@ -88,7 +88,7 @@ export const createConnectionRecovery = (options: IConnectionRecoveryOptions): I
 		// this, every focus on the login page would raise a "could not be restored" toast.
 		//
 		// A session that slept past its refresh token still has its stale access token here, so
-		// that case is not caught by this and is still reported as the failure it is.
+		// that case is not caught by this and ends the session below.
 		if (session.accessToken() === null) {
 			return;
 		}
@@ -116,13 +116,17 @@ export const createConnectionRecovery = (options: IConnectionRecoveryOptions): I
 			return;
 		}
 
+		if (result === 'session_ended') {
+			onSessionEnded?.();
+
+			return;
+		}
+
 		if (woken || !failureReported) {
 			reportFailure();
 		}
 
-		if (result === 'failed') {
-			scheduleRetry();
-		}
+		scheduleRetry();
 	};
 
 	const onWake = (): void => {
@@ -161,6 +165,11 @@ export const createConnectionRecovery = (options: IConnectionRecoveryOptions): I
 		if (Date.now() - connectedAt >= RECONNECT_DELAY_MAX) {
 			retries = 0;
 			failureReported = false;
+		}
+
+		// Ended right after it was accepted: the server may have refused the token only then
+		if (reason === 'io server disconnect' && Date.now() - connectedAt < (authGrace ?? DEFAULT_AUTH_GRACE)) {
+			refusedToken = session.accessToken();
 		}
 
 		if (reason !== 'io server disconnect' || recovering || session.accessToken() === null) {

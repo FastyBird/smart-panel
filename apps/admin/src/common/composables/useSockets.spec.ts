@@ -143,6 +143,18 @@ describe('useSockets', () => {
 		expect(result).toBe("Event 'EVENT' is not supported.");
 	});
 
+	it.each([
+		['no results', undefined],
+		['empty results', []],
+		['only the result of another handler', [{ handler: 'another-handler', success: true }]],
+	])('does not take %s for a success', async (_answer, results) => {
+		mockEmitWithAck.mockResolvedValue({ status: 'ok', message: 'Event handled successfully', results });
+
+		const { sendCommand } = useSockets();
+
+		expect(await sendCommand('EVENT', {}, 'test-handler')).toBe('err');
+	});
+
 	it('fails at once while disconnected instead of buffering the command', async () => {
 		socketInstanceMock.connected = false;
 

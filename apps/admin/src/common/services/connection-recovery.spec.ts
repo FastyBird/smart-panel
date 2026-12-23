@@ -142,25 +142,27 @@ describe('createConnectionRecovery', () => {
 		expect(socket.connectCalls).toBe(0);
 	});
 
-	it('still reports a failure when a session exists but cannot be refreshed', async () => {
+	it('ends a session the backend refuses to refresh', async () => {
 		const onFailure = vi.fn();
+		const onSessionEnded = vi.fn();
 
 		// Slept past the refresh token lifetime: the stale access token is still in the store,
-		// so this is a genuine recovery failure and the user needs to be told.
+		// so the user would stay signed in without a connection.
 		const session = createSession({
 			isExpired: (): boolean => true,
 			refresh: async (): Promise<boolean> => false,
 			accessToken: (): string | null => 'stale-token',
 		});
 
-		recovery = createConnectionRecovery({ authGrace: 5, socket, session, onFailure });
+		recovery = createConnectionRecovery({ authGrace: 5, socket, session, onFailure, onSessionEnded });
 		recovery.start();
 
 		window.dispatchEvent(new Event('focus'));
 
 		await flush();
 
-		expect(onFailure).toHaveBeenCalledTimes(1);
+		expect(onSessionEnded).toHaveBeenCalledTimes(1);
+		expect(onFailure).not.toHaveBeenCalled();
 	});
 
 	it('reports a failed recovery when the session refresh throws', async () => {
@@ -440,6 +442,47 @@ describe('createConnectionRecovery', () => {
 			expect(socket.connected).toBe(true);
 		});
 
+		it('refreshes a token the server refuses only after accepting the connection', async () => {
+			let token = 'refused-token';
+			const refresh = vi.fn(async (): Promise<boolean> => {
+				token = 'refreshed-token';
+				socket.handshake = 'connect';
+
+				return true;
+			});
+
+			socket.handshake = 'rejected_after_connect';
+
+			recovery = createConnectionRecovery({
+				authGrace: 5,
+				socket,
+				session: createSession({ refresh, accessToken: (): string | null => token }),
+			});
+			recovery.start();
+
+			window.dispatchEvent(new Event('focus'));
+			await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MIN + 10);
+
+			expect(refresh).toHaveBeenCalledTimes(1);
+			expect(socket.handshakes).toEqual([{ token: 'refused-token' }, { token: 'refreshed-token' }]);
+			expect(socket.connected).toBe(true);
+		});
+
+		it('does not refresh the token when the server ends a connection that was up for a while', async () => {
+			const refresh = vi.fn(async (): Promise<boolean> => true);
+
+			recovery = createConnectionRecovery({ authGrace: 5, socket, session: createSession({ refresh }) });
+			recovery.start();
+
+			window.dispatchEvent(new Event('focus'));
+			await vi.advanceTimersByTimeAsync(100);
+			socket.end();
+			await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MIN + 10);
+
+			expect(refresh).not.toHaveBeenCalled();
+			expect(socket.connected).toBe(true);
+		});
+
 		it('retries with a growing delay and reports the outage once', async () => {
 			const onFailure = vi.fn();
 
@@ -484,12 +527,14 @@ describe('createConnectionRecovery', () => {
 		it('stops once the backend refuses to refresh the session', async () => {
 			const refresh = vi.fn(async (): Promise<boolean> => false);
 			const onFailure = vi.fn();
+			const onSessionEnded = vi.fn();
 
 			recovery = createConnectionRecovery({
 				authGrace: 5,
 				socket,
 				session: createSession({ isExpired: (): boolean => true, refresh }),
 				onFailure,
+				onSessionEnded,
 			});
 			recovery.start();
 
@@ -499,7 +544,8 @@ describe('createConnectionRecovery', () => {
 
 			expect(refresh).toHaveBeenCalledTimes(1);
 			expect(socket.connectCalls).toBe(0);
-			expect(onFailure).toHaveBeenCalledTimes(1);
+			expect(onSessionEnded).toHaveBeenCalledTimes(1);
+			expect(onFailure).not.toHaveBeenCalled();
 		});
 
 		it('keeps retrying while the backend cannot be reached to refresh the session', async () => {

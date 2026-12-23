@@ -91,6 +91,8 @@ export interface IConnectionRecoveryOptions {
 	onReconnected?: () => Promise<void> | void;
 	/** Run when the socket could not be brought back up. */
 	onFailure?: () => void;
+	/** Run when the backend refused to refresh the session, so only a new sign-in brings the socket back. */
+	onSessionEnded?: () => void;
 	/** Handshake timeout, in milliseconds. */
 	timeout?: number;
 	/** How long to wait after `connect` for a server side rejection, in milliseconds. */

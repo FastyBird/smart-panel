@@ -106,7 +106,12 @@ export const useSockets = (): IUseSockets => {
 
 		const result = response.results?.find((result) => result.handler === handler);
 
-		if (result && !result.success) {
+		// Nobody says that the command was carried out
+		if (!result) {
+			return 'err';
+		}
+
+		if (!result.success) {
 			return failureReason(result);
 		}
 
