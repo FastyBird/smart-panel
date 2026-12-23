@@ -1272,7 +1272,7 @@
   "@weather_detail_forecast": {
     "description": "Section heading for weather forecast"
   },
-  "weather_detail_not_configured": "Weather not configured",
+  "weather_detail_not_configured": "Weather is not set up",
   "@weather_detail_not_configured": {
     "description": "Message shown when weather is not configured"
   },
@@ -7008,5 +7008,57 @@
   "settings_maintenance_factory_reset_confirm": "Reset panel",
   "@settings_maintenance_factory_reset_confirm": {
     "description": "The confirm button of the factory reset question"
+  },
+  "weather_detail_title": "Weather",
+  "@weather_detail_title": {
+    "description": "The weather detail header before it has weather"
+  },
+  "weather_detail_not_configured_message": "Add a weather location in the admin app.",
+  "@weather_detail_not_configured_message": {
+    "description": "The weather detail without a weather location"
+  },
+  "weather_detail_error_title": "Weather did not load",
+  "@weather_detail_error_title": {
+    "description": "The weather detail when the locations did not load"
+  },
+  "weather_detail_error_message": "It could not be loaded. Try again.",
+  "@weather_detail_error_message": {
+    "description": "The weather detail when the locations did not load"
+  },
+  "weather_detail_no_data_message": "It shows here once the gateway sends it.",
+  "@weather_detail_no_data_message": {
+    "description": "The weather detail for a location with no weather yet"
+  },
+  "weather_detail_feels_like": "Feels like",
+  "@weather_detail_feels_like": {
+    "description": "A glass tile on the weather detail sky"
+  },
+  "weather_detail_wind": "Wind",
+  "@weather_detail_wind": {
+    "description": "A glass tile on the weather detail sky"
+  },
+  "weather_detail_humidity": "Humidity",
+  "@weather_detail_humidity": {
+    "description": "A glass tile on the weather detail sky"
+  },
+  "weather_detail_sunrise_at": "Sunrise {time}",
+  "@weather_detail_sunrise_at": {
+    "description": "The sunrise time on the weather detail",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "07:21"
+      }
+    }
+  },
+  "weather_detail_sunset_at": "Sunset {time}",
+  "@weather_detail_sunset_at": {
+    "description": "The sunset time on the weather detail",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "07:21"
+      }
+    }
   }
 }

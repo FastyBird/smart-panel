@@ -287,7 +287,7 @@
   "weather_detail_sunrise": "Sonnenaufgang",
   "weather_detail_sunset": "Sonnenuntergang",
   "weather_detail_forecast": "Vorhersage",
-  "weather_detail_not_configured": "Wetter nicht konfiguriert",
+  "weather_detail_not_configured": "Wetter ist nicht eingerichtet",
   "weather_detail_today": "Heute",
   "weather_detail_hourly_forecast": "Stündliche Vorhersage",
   "weather_condition_thunderstorm_with_light_rain": "Gewitter mit leichtem Regen",
@@ -1740,5 +1740,15 @@
   "settings_about_error_message": "Sie konnten nicht geladen werden. Das Panel selbst funktioniert weiter.",
   "settings_maintenance_restart_button": "Neu starten",
   "settings_maintenance_factory_reset_button": "Zurücksetzen",
-  "settings_maintenance_factory_reset_confirm": "Panel zurücksetzen"
+  "settings_maintenance_factory_reset_confirm": "Panel zurücksetzen",
+  "weather_detail_title": "Wetter",
+  "weather_detail_not_configured_message": "Fügen Sie in der Admin-App einen Wetterort hinzu.",
+  "weather_detail_error_title": "Wetter wurde nicht geladen",
+  "weather_detail_error_message": "Es konnte nicht geladen werden. Versuchen Sie es erneut.",
+  "weather_detail_no_data_message": "Es erscheint hier, sobald das Gateway es sendet.",
+  "weather_detail_feels_like": "Gefühlt",
+  "weather_detail_wind": "Wind",
+  "weather_detail_humidity": "Luftfeuchte",
+  "weather_detail_sunrise_at": "Sonnenaufgang {time}",
+  "weather_detail_sunset_at": "Sonnenuntergang {time}"
 }

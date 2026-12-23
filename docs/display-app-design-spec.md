@@ -908,6 +908,16 @@ Three button rows, under a **System** and a **Danger** section head:
 
 The action runs only after the confirm. Copy differs depending on whether the action targets **the display only** or **the whole system**. Failures raise an error toast.
 
+### 13.9 Weather detail
+
+Opened from the room overview's weather card and the weather tiles, for their location (the display's when they have none). It is drawn in the display's units.
+
+- **Sky** — the room overview's sky for the current condition and day part (§8.1), with a back button and the location's name; the temperature now with its icon, the condition and "High · low" when the provider sends them. In landscape (not square) it is a column on the left, 40 % of the width; otherwise a band on top, 36 % of the height (40 % on a square). Three glass tiles (feels like, wind, humidity) show when there is room: never on a square, from a 560 px wide panel in landscape, from a 170 px tall band in portrait.
+- **Hourly strip** — one card; each hour shows its time (`HH:00`), the condition icon (the night icon outside daylight) and the temperature. It scrolls sideways.
+- **Days** — one row per forecast day: "Today" or the short weekday, the icon, the low, a range bar and the high. All bars share one scale from the lowest low to the highest high; a day without both values has no range. The list scrolls.
+- **Sunrise and sunset** — one row, not on a square. On a narrow panel only the times stay; screen readers still hear "Sunrise 07:21".
+- **States** — until the locations load, the header ("Weather") and a skeleton of the strip and the days; when they did not load, the error state with Retry; with no location, the not-configured state; a location with no weather at all, the empty state "No weather data". A location with a forecast but no current report keeps the layout with a grey sky (no sun) that says "No weather data".
+
 ---
 
 ## 14. Buddy AI assistant and voice

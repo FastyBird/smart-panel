@@ -1033,7 +1033,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get weather_detail_forecast => 'Vorhersage';
 
   @override
-  String get weather_detail_not_configured => 'Wetter nicht konfiguriert';
+  String get weather_detail_not_configured => 'Wetter ist nicht eingerichtet';
 
   @override
   String get weather_detail_today => 'Heute';
@@ -5979,4 +5979,41 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settings_maintenance_factory_reset_confirm => 'Panel zurücksetzen';
+
+  @override
+  String get weather_detail_title => 'Wetter';
+
+  @override
+  String get weather_detail_not_configured_message =>
+      'Fügen Sie in der Admin-App einen Wetterort hinzu.';
+
+  @override
+  String get weather_detail_error_title => 'Wetter wurde nicht geladen';
+
+  @override
+  String get weather_detail_error_message =>
+      'Es konnte nicht geladen werden. Versuchen Sie es erneut.';
+
+  @override
+  String get weather_detail_no_data_message =>
+      'Es erscheint hier, sobald das Gateway es sendet.';
+
+  @override
+  String get weather_detail_feels_like => 'Gefühlt';
+
+  @override
+  String get weather_detail_wind => 'Wind';
+
+  @override
+  String get weather_detail_humidity => 'Luftfeuchte';
+
+  @override
+  String weather_detail_sunrise_at(String time) {
+    return 'Sonnenaufgang $time';
+  }
+
+  @override
+  String weather_detail_sunset_at(String time) {
+    return 'Sonnenuntergang $time';
+  }
 }

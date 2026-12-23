@@ -6047,4 +6047,41 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settings_maintenance_factory_reset_confirm => 'Zresetuj panel';
+
+  @override
+  String get weather_detail_title => 'Pogoda';
+
+  @override
+  String get weather_detail_not_configured_message =>
+      'Dodaj lokalizację pogody w aplikacji administracyjnej.';
+
+  @override
+  String get weather_detail_error_title => 'Pogoda się nie wczytała';
+
+  @override
+  String get weather_detail_error_message =>
+      'Nie udało się jej wczytać. Spróbuj ponownie.';
+
+  @override
+  String get weather_detail_no_data_message =>
+      'Pojawi się tutaj, gdy bramka ją wyśle.';
+
+  @override
+  String get weather_detail_feels_like => 'Odczuwalna';
+
+  @override
+  String get weather_detail_wind => 'Wiatr';
+
+  @override
+  String get weather_detail_humidity => 'Wilgotność';
+
+  @override
+  String weather_detail_sunrise_at(String time) {
+    return 'Wschód $time';
+  }
+
+  @override
+  String weather_detail_sunset_at(String time) {
+    return 'Zachód $time';
+  }
 }
