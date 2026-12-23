@@ -40,7 +40,14 @@ export type IShellyV1DevicePropertyData = IDevicePropertyData & {
 	property: ShellyV1ChannelPropertyEntity;
 };
 
-type CommandTarget = { peer: ShellyDevice; registration: RegisteredDevice; host: string; isCurrent: () => boolean };
+type CommandTarget = {
+	peer: ShellyDevice;
+	registration: RegisteredDevice;
+	host: string;
+	isCurrent: () => boolean;
+	/** Called right before each request to the device. */
+	onSend?: () => void;
+};
 
 /**
  * Device platform for Shelly V1 devices
@@ -167,14 +174,17 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 
 		// Process each channel's property updates
 		for (const { channel, props } of byChannel.values()) {
+			let sent = false;
+			const onSend = (): void => {
+				sent = true;
+				// It would store what the device did before this command.
+				this.reports.cancelReadBack(target.peer, channel.identifier);
+			};
+
 			try {
-				const success = await this.executeCommand(device, channel, Array.from(props.values()), target, requests);
-
-				results.push(success);
-
-				if (success) {
-					this.requestReadBack(device, channel, target);
-				}
+				results.push(
+					await this.executeCommand(device, channel, Array.from(props.values()), { ...target, onSend }, requests),
+				);
 			} catch (error) {
 				const err = error as Error;
 
@@ -186,6 +196,9 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 
 				results.push(false);
 			}
+
+			// Also after a failure: one of several requests, or one without an answer, may have changed the device.
+			if (sent) this.requestReadBack(device, channel, target);
 		}
 
 		// Return true only if all updates succeeded
@@ -340,6 +353,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 
 		if (!target.isCurrent()) return false;
 		return requests.send(async () => {
+			target.onSend?.();
 			await command();
 			return true;
 		});

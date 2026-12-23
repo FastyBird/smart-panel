@@ -221,6 +221,11 @@ export class ShellyV1PropertyReportsService {
 		return read.sent;
 	}
 
+	/** A read-back that is still running stores nothing any more. */
+	cancelReadBack(peer: ShellyDevice, channelIdentifier: string): void {
+		this.readBacks.get(peer)?.delete(channelIdentifier);
+	}
+
 	/**
 	 * Read a light or roller back after a command, because its CoIoT update can be lost or blocked. The values are
 	 * set on the SDK peer, so a difference is processed exactly like a CoIoT update.

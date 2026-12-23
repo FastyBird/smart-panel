@@ -535,6 +535,14 @@ export class HomeyService extends BaseManagedExtensionService {
 		});
 	}
 
+	/** Resolves once every event received so far was stored or refused. */
+	private async storeReceivedEvents(): Promise<void> {
+		// Their batch is queued by an immediate that was requested before this one.
+		if (this.liveEventFlush !== null) await new Promise<void>((resolve) => setImmediate(resolve));
+
+		await this.synchronizationTail;
+	}
+
 	private flushLiveEvents(connector: HomeyConnector, generation: number, events: readonly HomeyEvent[]): Promise<void> {
 		return this.enqueueSynchronization(async () => {
 			try {
@@ -1007,7 +1015,18 @@ export class HomeyService extends BaseManagedExtensionService {
 				return false;
 			}
 
-			// The confirmation stays registered: its event may still arrive during the readback.
+			// The confirmation stays registered: its event may still arrive during the readback, or be received already
+			// and wait to be stored. Then it decides, not a readback that failed or is older.
+			const isConfirmedByEvent = async (): Promise<boolean> => {
+				if ((this.capabilityObservationRevisions.get(key) ?? 0) !== pending.observationRevision) {
+					await this.settleWithin(
+						Promise.race([confirmation, this.storeReceivedEvents()]),
+						HOMEY_COMMAND_CONFIRMATION_TIMEOUT_MS,
+					);
+				}
+
+				return confirmedLate && this.isCurrentGeneration(connector, generation);
+			};
 			const observedRevision = this.capabilityObservationRevisions.get(key) ?? 0;
 			const inventoryRevision = this.deviceInventoryRevisions.get(deviceId) ?? 0;
 			const acceptedRevision = this.acceptedCapabilityStates.get(key)?.revision ?? 0;
@@ -1019,18 +1038,13 @@ export class HomeyService extends BaseManagedExtensionService {
 				!readback.value.available ||
 				!this.isCurrentGeneration(connector, generation)
 			) {
-				return confirmedLate && this.isCurrentGeneration(connector, generation);
+				return await isConfirmedByEvent();
 			}
 
 			const capability = readback.value.capabilities.find((candidate) => candidate.id === capabilityId);
 
 			if (capability === undefined || !homeyCapabilityValuesEqual(capability.value, value)) {
-				// The answer can be older than an event received meanwhile, which confirms the command once it is stored.
-				if ((this.capabilityObservationRevisions.get(key) ?? 0) !== observedRevision) {
-					await this.settleWithin(confirmation, HOMEY_COMMAND_CONFIRMATION_TIMEOUT_MS);
-				}
-
-				return confirmedLate && this.isCurrentGeneration(connector, generation);
+				return await isConfirmedByEvent();
 			}
 			const confirmedDevice = readback.value;
 			const readbackEvent: HomeyEvent = {
@@ -1101,11 +1115,10 @@ export class HomeyService extends BaseManagedExtensionService {
 			});
 			const synchronized = await this.settleWithin(synchronization, HOMEY_COMMAND_WRITE_TIMEOUT_MS);
 
-			if (synchronized.status !== 'fulfilled') {
-				return false;
-			}
-
-			return (readbackAccepted || confirmedLate) && this.isCurrentGeneration(connector, generation);
+			return (
+				((synchronized.status === 'fulfilled' && readbackAccepted) || confirmedLate) &&
+				this.isCurrentGeneration(connector, generation)
+			);
 		} finally {
 			this.removePendingCommandConfirmation(key, pending);
 		}

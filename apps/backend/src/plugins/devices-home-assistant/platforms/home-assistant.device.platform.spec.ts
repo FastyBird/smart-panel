@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import { v4 as uuid } from 'uuid';
 
 import { Test, TestingModule } from '@nestjs/testing';
@@ -170,8 +171,8 @@ describe('HomeAssistantDevicePlatform', () => {
 		it('should not start another service call after the time of one command is used up', async () => {
 			jest.spyOn(mapperService, 'mapToHA').mockResolvedValue([serviceCall(first), serviceCall(second)]);
 
-			const now = jest.spyOn(Date, 'now');
-			const startedAt = Date.now();
+			const now = jest.spyOn(performance, 'now');
+			const startedAt = performance.now();
 
 			sendCommandMock.mockImplementation(() => {
 				now.mockReturnValue(startedAt + HTTP_COMMAND_TIMEOUT_MS + 1_000);

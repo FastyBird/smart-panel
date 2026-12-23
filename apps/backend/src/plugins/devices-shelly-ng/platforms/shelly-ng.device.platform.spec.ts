@@ -498,16 +498,53 @@ describe('ShellyNgDevicePlatform', () => {
 		},
 	);
 
-	it('declares the configured time of one request, limited to what a client waits for', () => {
+	it.each(['batch', 'single'] as const)(
+		'sends no further %s request once it might not end within the time of the command',
+		async (kind) => {
+			let time = 0;
+			jest.spyOn(performance, 'now').mockImplementation(() => time);
+			const send = jest.fn().mockImplementation(() => {
+				time += 9_000;
+				return Promise.resolve(true);
+			});
+			const { platform } = makePlatform(
+				kind === 'batch'
+					? { setChannelValue: send }
+					: {
+							setChannelValue: jest.fn().mockRejectedValue(new DevicesShellyNgNotImplementedException('no batch')),
+							setPropertyValue: send,
+						},
+			);
+			const device = makeDevice();
+			const updates = ['1', '2', '3'].map((id) => ({
+				device,
+				channel: makeChannel(`ch-${id}`),
+				property: makeProp(`p-${id}`),
+				value: 'x',
+			}));
+
+			try {
+				await expect(platform.processBatch(updates)).resolves.toBe(false);
+			} finally {
+				jest.restoreAllMocks();
+			}
+
+			// The third one would start after 18 of the 20 seconds and can take 10.
+			expect(send).toHaveBeenCalledTimes(2);
+		},
+	);
+
+	it('declares the configured time of every request, limited to what a client waits for', () => {
 		const delegates = {} as DelegatesManagerService;
 		const withConfig = (getPluginConfig: () => unknown): ShellyNgDevicePlatform =>
 			new ShellyNgDevicePlatform(delegates, { getPluginConfig } as unknown as ConfigService);
 		const configured = withConfig(() => ({ websockets: { requestTimeout: 5 } }));
 
 		expect(configured.getCommandTimeoutMs(1)).toBe(5_000);
-		expect(configured.getCommandTimeoutMs(4)).toBe(5_000);
+		expect(configured.getCommandTimeoutMs(3)).toBe(15_000);
+		expect(configured.getCommandTimeoutMs(9)).toBe(20_000);
 		expect(configured.getCommandTimeoutMs(0)).toBe(0);
-		expect(withConfig(() => ({ websockets: { requestTimeout: 120 } })).getCommandTimeoutMs(1)).toBe(20_000);
+		expect(withConfig(() => ({ websockets: { requestTimeout: 120 } })).getCommandTimeoutMs(1)).toBe(15_000);
 		expect(
 			withConfig(() => {
 				throw new Error('not configured');

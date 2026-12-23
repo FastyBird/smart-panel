@@ -428,8 +428,6 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 		const evidence = this.evidence(outputs, snapshots);
 		if (this.isPublished(group, evidence)) return;
 		const state = this.report(group, snapshots);
-		this.states.set(config.groupChannelId, state);
-		this.stateRevisions.set(config.groupChannelId, config.revision);
 		this.published.delete(config.groupChannelId);
 		const versions = new Map<string, number | null>();
 		for (const output of outputs.filter((property) => property.isDerived)) {
@@ -448,6 +446,9 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 			this.allDirty = true;
 			return;
 		}
+		// Only now: until then readers would see a state whose outputs are not published, or whose structure is gone.
+		this.states.set(config.groupChannelId, state);
+		this.stateRevisions.set(config.groupChannelId, config.revision);
 		this.published.set(config.groupChannelId, { group, evidence, versions });
 		this.events.emit(LIGHT_GROUP_REPORTED_STATE_CHANGED, {
 			groupChannelId: config.groupChannelId,

@@ -51,6 +51,15 @@ export class VirtualStructureCache {
 		return () => guard !== null && this.isCurrent() && this.guard === guard;
 	}
 
+	/**
+	 * Like `pin`, for publishing what was computed from the rows read since then. Always true where no signal tells about
+	 * a change of the structure. A refused publication is computed again by the next tick of the runtime.
+	 */
+	pinPublication(): () => boolean {
+		if (!this.metadata || hasCurrentSqliteConnectionLease(this.dataSource)) return () => true;
+		return this.pin();
+	}
+
 	/** Everything is read again, also what is just being read: its rows may be older than the reason for this call. */
 	clear(): void {
 		this.clearances++;

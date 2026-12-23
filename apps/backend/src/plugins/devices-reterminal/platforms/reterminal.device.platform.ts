@@ -38,10 +38,11 @@ export class ReTerminalDevicePlatform implements IDevicePlatform {
 		const written = new Map<string, ReTerminalVariant | null>();
 
 		for (const { device, channel, property, value } of updates) {
+			const variant = (device as ReTerminalDeviceEntity).variant ?? null;
+
 			try {
 				const channelIdentifier = channel.identifier;
 				const propertyIdentifier = property.identifier;
-				const variant = (device as ReTerminalDeviceEntity).variant ?? null;
 				let handled = false;
 
 				if (
@@ -61,6 +62,8 @@ export class ReTerminalDevicePlatform implements IDevicePlatform {
 				}
 			} catch (error) {
 				this.logger.error(`Failed to process property update: ${error}`);
+				// The status LED is two files, and the first one may have been written.
+				written.set(device.id, variant);
 				allSucceeded = false;
 			}
 		}

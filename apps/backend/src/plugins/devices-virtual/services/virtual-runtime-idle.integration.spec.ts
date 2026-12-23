@@ -284,6 +284,35 @@ describe('virtual runtimes with the structure in memory', () => {
 			expect(runtime.getReportedState(channelOf(output).id)).toMatchObject({ onCount: 0, offCount: 2 });
 		});
 
+		it('shows the new state only once its outputs are published', async () => {
+			const seen: unknown[] = [];
+			const publish = values.publishDerived.bind(values) as PropertyValueService['publishDerived'];
+			jest.spyOn(values, 'publishDerived').mockImplementationOnce((...args) => {
+				seen.push(runtime.getReportedState(channelOf(output).id)?.onCount);
+				return publish(...args);
+			});
+			await write(members[0], false);
+			await tick(LIGHT_GROUP_COALESCE_MS);
+			expect(seen).toEqual([2]);
+			expect(runtime.getReportedState(channelOf(output).id)).toMatchObject({ onCount: 1, offCount: 1 });
+		});
+
+		it('keeps a state whose structure changed during its publication to itself', async () => {
+			const publish = values.publishDerived.bind(values) as PropertyValueService['publishDerived'];
+			const during: unknown[] = [];
+			jest.spyOn(values, 'publishDerived').mockImplementationOnce(async (...args) => {
+				await database.manager.update(DeviceEntity, deviceOf(members[1]).id, { enabled: false });
+				const result = await publish(...args);
+				during.push(result.accepted, runtime.getReportedState(channelOf(output).id)?.onCount);
+				return result;
+			});
+			await write(members[0], false);
+			await tick(LIGHT_GROUP_COALESCE_MS);
+			expect(during).toEqual([undefined, 2]);
+			await tick();
+			expect(runtime.getReportedState(channelOf(output).id)).toMatchObject({ offCount: 1, unknownCount: 1 });
+		});
+
 		it('starts the evaluation outside the lease of the value write', async () => {
 			const lease = new AsyncLocalStorage<string>();
 			const seen: (string | undefined)[] = [];
@@ -454,6 +483,23 @@ describe('virtual runtimes with the structure in memory', () => {
 			expect(producers.read(outputs[0].id)?.value).toBe(26);
 			expect(producers.read(outputs[1].id)?.value).toBe(61);
 			expect(queries).toEqual([]);
+		});
+
+		it.each([0, 1, 2])('does not publish output %i from a source whose structure changed meanwhile', async (index) => {
+			const publish = values.publishDerived.bind(values) as PropertyValueService['publishDerived'];
+			const accepted: unknown[] = [];
+			jest.spyOn(values, 'publishDerived').mockImplementation(async (...args) => {
+				if (args[0].id !== outputs[index].id) return publish(...args);
+				if (!accepted.length) await database.manager.update(DeviceEntity, deviceOf(sources[0]).id, { enabled: false });
+				const result = await publish(...args);
+				accepted.push(result.accepted);
+				return result;
+			});
+			await write(sources[0], 21);
+			await flush();
+			expect(accepted[0]).toBeUndefined();
+			await tick();
+			expect(qualities()[index]).toBe('unavailable');
 		});
 
 		it('withdraws the outputs when their inputs expire, and publishes again with fresh ones', async () => {

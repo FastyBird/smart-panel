@@ -5,6 +5,8 @@ eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbou
 Reason: The mocking and test setup requires dynamic assignment and
 handling of Jest mocks, which ESLint rules flag unnecessarily.
 */
+import { performance } from 'node:perf_hooks';
+
 import { Test, TestingModule } from '@nestjs/testing';
 
 import {
@@ -484,8 +486,8 @@ describe('WledDevicePlatform', () => {
 				enabled: true,
 			});
 
-			const now = jest.spyOn(Date, 'now');
-			let time = Date.now();
+			const now = jest.spyOn(performance, 'now');
+			let time = performance.now();
 
 			// Each request succeeds just before its own limit.
 			wledAdapter.updateStateExtended.mockImplementation(() => {
@@ -523,8 +525,8 @@ describe('WledDevicePlatform', () => {
 				enabled: true,
 			});
 
-			const now = jest.spyOn(Date, 'now');
-			const startedAt = Date.now();
+			const now = jest.spyOn(performance, 'now');
+			const startedAt = performance.now();
 
 			wledAdapter.updateStateExtended.mockImplementation(() => {
 				now.mockReturnValue(startedAt + DEFAULT_CONNECTION_TIMEOUT_MS + 1_000);

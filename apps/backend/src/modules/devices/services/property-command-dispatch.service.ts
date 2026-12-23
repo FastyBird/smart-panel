@@ -52,6 +52,10 @@ export const COMMAND_STRUCTURE_WAIT_MS = 30_000;
  */
 export const PLATFORM_ANSWER_LIMIT_MS = 25_000;
 
+/** How long a command can occupy the dispatcher: after this time it no longer waits for the platform. */
+export const platformAnswerLimitMs = (platform: IDevicePlatform | null, commandCount: number): number =>
+	Math.max(platform?.getCommandTimeoutMs?.(commandCount) || 0, PLATFORM_ANSWER_LIMIT_MS);
+
 /** A group without a new report rechecks its bindings in memory this often. */
 const COMPOSITE_RECHECK_MS = 250;
 
@@ -536,7 +540,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		commandCount: number,
 		onLateResult?: (result: T) => void,
 	): Promise<T> {
-		const limitMs = Math.max(platform.getCommandTimeoutMs?.(commandCount) || 0, PLATFORM_ANSWER_LIMIT_MS);
+		const limitMs = platformAnswerLimitMs(platform, commandCount);
 		let timer: NodeJS.Timeout;
 		let expired = false;
 

@@ -928,6 +928,76 @@ describe('qualified samples and producer state', () => {
 		expect((await values.readLatest(property))?.value).toBe(21);
 	});
 
+	describe('recovery of a report that a command held back', () => {
+		/** The device reports the previous value 20 while the command for 23 is open. */
+		const holdPreviousValue = async (): Promise<void> => {
+			await report(20);
+			jest.setSystemTime(base + 1_000);
+			open(23);
+			jest.setSystemTime(base + 2_000);
+			await report(20, evidence(base + 2_000, 'live', base + 2_000));
+			expect(windows.get(property.id)?.heldReceipt).toMatchObject({ value: 20, sampledAt: base + 2_000 });
+		};
+		const expire = async (): Promise<void> => {
+			jest.setSystemTime(base + 10_000);
+			await reports['recoverExpiredCommandWindows']();
+			expect(windows.get(property.id)).toBeNull();
+		};
+
+		it('restores when it was measured, so that an older report arriving later cannot replace it', async () => {
+			await holdPreviousValue();
+			await expire();
+			expect(values.readQualifiedSample(property, 20_000)).toMatchObject({
+				value: 20,
+				sampledAt: new Date(base + 2_000),
+			});
+
+			await report(22, evidence(base + 1_500, 'live', base + 1_500));
+			expect((await values.readLatest(property))?.value).toBe(20);
+			await report(22, evidence(base + 2_500, 'live', base + 2_500));
+			expect((await values.readLatest(property))?.value).toBe(22);
+		});
+
+		it('replaces the unconfirmed value of the command also in the history', async () => {
+			await holdPreviousValue();
+			jest.setSystemTime(base + 3_000);
+			await values.writeWithState(property, 23);
+			storage.writePoints.mockClear();
+			await expire();
+			expect(await values.readLatest(property)).toMatchObject({
+				value: 20,
+				lastUpdated: new Date(base + 3_001).toISOString(),
+			});
+			expect(storage.writePoints).toHaveBeenCalledTimes(1);
+			await report(22, evidence(base + 1_500, 'live', base + 1_500));
+			expect((await values.readLatest(property))?.value).toBe(20);
+		});
+
+		it('does not replace a report measured later that was stored meanwhile', async () => {
+			await holdPreviousValue();
+			jest.setSystemTime(base + 2_500);
+			await values.writeSampleWithState(property, 22, evidence(base + 2_500, 'live', base + 2_500));
+			await expire();
+			expect((await values.readLatest(property))?.value).toBe(22);
+		});
+
+		it('ignores an intermediate step measured before the held report', async () => {
+			await holdPreviousValue();
+			await report(22, evidence(base + 1_500, 'live', base + 1_500));
+			expect((await values.readLatest(property))?.value).toBe(20);
+			await expire();
+			expect((await values.readLatest(property))?.value).toBe(20);
+		});
+
+		it('keeps a change measured after the report that confirms the command', async () => {
+			await holdPreviousValue();
+			await report(23, evidence(base + 1_500, 'live', base + 1_500));
+			expect(windows.get(property.id)?.state).toBe('confirmed_grace');
+			await expire();
+			expect((await values.readLatest(property))?.value).toBe(20);
+		});
+	});
+
 	it('publishes exactly one unchanged command confirmation without adding an energy/history measurement', async () => {
 		await report(20);
 		open(20);

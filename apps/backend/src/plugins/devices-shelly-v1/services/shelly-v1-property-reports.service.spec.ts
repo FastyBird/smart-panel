@@ -584,7 +584,9 @@ describe('Shelly Gen1 read back after a command', () => {
 		const status = (value: Record<string, unknown>): ShellyStatusResponse =>
 			({ mac: 'AABBCCDDEEFF', ...value }) as unknown as ShellyStatusResponse;
 
-		return { peer, registration, expected, getStatus, readBack, status };
+		const cancel = (channel: string): void => service.cancelReadBack(peer as unknown as ShellyDevice, channel);
+
+		return { peer, registration, expected, getStatus, readBack, cancel, status };
 	};
 
 	const roller = () => arrange('SHSW-25', { mode: 'roller', rollerPosition: 0, rollerState: 'stop' });
@@ -654,6 +656,27 @@ describe('Shelly Gen1 read back after a command', () => {
 		await f.readBack('roller_0');
 
 		expect(f.peer.rollerPosition).toBe(80);
+	});
+
+	it('drops the answer to a read once a newer command is sent to the same channel', async () => {
+		const f = arrange('SH2LED-1', { switch0: false, brightness0: 10, switch1: false, brightness1: 10 });
+		const answers: ((status: ShellyStatusResponse) => void)[] = [];
+		f.getStatus.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+		const reads = [f.readBack('light_0'), f.readBack('light_1')];
+
+		f.cancel('light_0');
+		for (const answer of answers)
+			answer(
+				f.status({
+					lights: [
+						{ ison: true, brightness: 30 },
+						{ ison: true, brightness: 40 },
+					],
+				}),
+			);
+		await Promise.all(reads);
+
+		expect(f.peer).toMatchObject({ switch0: false, brightness0: 10, switch1: true, brightness1: 40 });
 	});
 
 	it('drops the answer to an older read once a newer command is read back', async () => {

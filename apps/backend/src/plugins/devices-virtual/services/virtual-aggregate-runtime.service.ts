@@ -308,6 +308,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 					relations: ['channel', 'channel.device'],
 				}),
 			);
+			const isPublishable = this.structures.pinPublication();
 			if (!this.current(generation)) return;
 			if (!property) continue;
 			let output = this.outputs.get(property.id);
@@ -438,6 +439,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 					result,
 					now,
 					lineage.filter((input) => !!input),
+					isPublishable,
 				),
 			);
 		}
@@ -552,6 +554,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 		result: AggregateEvaluation,
 		now: Date,
 		sourceSamples: import('../../../modules/devices/models/property-sample.model').IncorporatedPropertySample[],
+		isCurrent: () => boolean,
 	): Promise<boolean> {
 		if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) return false;
 		if (result.quality === 'unavailable') {
@@ -573,6 +576,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 				// Evaluation already bounds every admitted comparison by its original configured/inherited expiry.
 				expiresAt: result.expiresAt,
 				...(sourceSamples.length ? { sourceSamples } : {}),
+				isCurrent,
 			},
 			evaluation,
 		);

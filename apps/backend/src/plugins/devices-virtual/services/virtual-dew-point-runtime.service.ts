@@ -338,6 +338,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 					relations: ['channel', 'channel.device'],
 				}),
 			);
+			const isPublishable = this.structures.pinPublication();
 			if (generation !== this.generation || !this.active) return;
 			if (!property) continue;
 			let output = this.outputs.get(property.id);
@@ -492,6 +493,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 					evaluatedAt: now,
 					expiresAt: result.expiresAt,
 					sourceSamples: lineage,
+					isCurrent: isPublishable,
 				},
 				evaluation,
 			);

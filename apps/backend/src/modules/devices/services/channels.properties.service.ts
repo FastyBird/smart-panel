@@ -50,7 +50,12 @@ import { ControllerPublicationContext } from './controller-publication-context';
 import { captureCreation, creationMapping } from './creation-capture';
 import { DeviceCreationContext } from './device-creation-context';
 import { DeviceStructureLockService } from './device-structure-lock.service';
-import { PropertyCommandWindowHandle, PropertyCommandWindowService } from './property-command-window.service';
+import {
+	PropertyCommandReceipt,
+	PropertyCommandWindowHandle,
+	PropertyCommandWindowService,
+	isMeasuredLater,
+} from './property-command-window.service';
 import { PropertyMetadataService } from './property-metadata.service';
 import { nextSampleIngress } from './property-sample-ingress';
 import { PropertyStateCoordinatorService } from './property-state-coordinator.service';
@@ -1390,7 +1395,8 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 				return { changed: false, state: null, held: true, forceValueEvent: false };
 			const result = await writers.unwindowed();
 			// This stored report is newer than a held one, which must not overwrite it when the window expires.
-			if (result.state !== null) this.propertyCommandWindowService.discardHeld(canonicalPropertyId);
+			if (result.state !== null)
+				this.propertyCommandWindowService.discardHeld(canonicalPropertyId, evidence?.sampledAt.getTime());
 
 			return { ...result, held: false, forceValueEvent: false };
 		}
@@ -1440,7 +1446,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		const receipt = {
 			value: validation.value,
 			receivedAt: Date.now(),
-			...(evidence && { sampledAt: evidence.sampledAt.getTime() }),
+			...(evidence && { sampledAt: evidence.sampledAt.getTime(), evidence }),
 		};
 
 		// Sibling-observation actions can only be confirmed by the core-minted proof context.
@@ -1466,6 +1472,10 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 
 			return { changed: false, state: null, held: true, forceValueEvent: false };
 		}
+
+		// The held report was measured after this one, so this one is no longer the current value.
+		if (!isConfirmation && isMeasuredLater(window.heldReceipt, receipt.sampledAt))
+			return { changed: false, state: null, held: true, forceValueEvent: false };
 
 		// Unchanged confirmation still resolves optimistic client state; ordinary heartbeats emit no scalar event.
 		const firstConfirmation = isConfirmation && window.state === 'pending';
@@ -1550,7 +1560,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 
 					const result =
 						recovery.heldReceipt !== null
-							? await this.propertyValueService.writeWithState(property, recovery.heldReceipt.value)
+							? await this.recoverHeldReport(property, recovery.heldReceipt)
 							: recovery.patchReceipt !== null
 								? await this.propertyValueService.writeStrictIfPersistedDifferent(
 										property,
@@ -1575,6 +1585,31 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 				}),
 			);
 		}
+	}
+
+	/** Stores a held report as the current value and restores what it proves about the device. */
+	private async recoverHeldReport(
+		property: ChannelPropertyEntity,
+		{ value, sampledAt, evidence }: PropertyCommandReceipt,
+	): Promise<PropertyValueWriteResult> {
+		if (evidence === undefined) return this.propertyValueService.writeWithState(property, value);
+
+		const stored = await this.propertyValueService.readLatest(property);
+
+		// A report measured later was stored meanwhile.
+		if (this.propertyValueService.isSampleOutdated(property.id, evidence)) return { changed: false, state: stored };
+
+		// Kept at the time of the measurement, but behind the unconfirmed value it replaces: after a restart the latest
+		// stored value counts.
+		const storedAt = stored?.lastUpdated ? Date.parse(stored.lastUpdated) : NaN;
+		const timestamp = new Date(Number.isFinite(storedAt) ? Math.max(sampledAt, storedAt + 1) : sampledAt);
+		const result = await this.propertyValueService.writeWithState(property, value, timestamp);
+
+		// The value is stored already. This makes older reports lose against it and qualifies it for controllers, unless
+		// the source of the report is gone.
+		if (result.state !== null) await this.propertyValueService.writeSampleWithState(property, value, evidence);
+
+		return result;
 	}
 
 	async remove(id: string, manager: EntityManager = this.dataSource.manager): Promise<void> {

@@ -36,7 +36,7 @@ import { DeviceCommandGraphService } from './device-command-graph.service';
 import { DeviceStructureLockService } from './device-structure-lock.service';
 import { DevicesService } from './devices.service';
 import { PlatformRegistryService } from './platform.registry.service';
-import { PropertyCommandDispatchService } from './property-command-dispatch.service';
+import { PLATFORM_ANSWER_LIMIT_MS, PropertyCommandDispatchService } from './property-command-dispatch.service';
 import { PropertyCommandDispatchOptions } from './property-command-dispatch.service';
 import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot';
 import { PropertyCommandWindowService } from './property-command-window.service';
@@ -964,15 +964,20 @@ describe('PropertyCommandService', () => {
 		it('gives devices that wait for a free place time of their own', async () => {
 			const { payload } = setUp(Array.from({ length: 17 }, () => uuid()));
 			jest.spyOn(platformRegistryService, 'getCommandTtlMs').mockReturnValue(DEFAULT_TTL_DEVICE_COMMAND);
-			jest.spyOn(propertyCommandDispatchService, 'dispatchBatch').mockResolvedValue({ success: true });
+			const dispatch = jest.spyOn(propertyCommandDispatchService, 'dispatchBatch').mockResolvedValue({ success: true });
 
 			await service.handleInternal(mockWsUser, payload);
 
-			// Eight devices at a time: the last one starts in the third round.
+			// Eight devices at a time: the last one starts in the third round, at the latest when the dispatcher has given
+			// up on two platforms.
 			// eslint-disable-next-line @typescript-eslint/unbound-method
 			expect(intentsService.createIntent).toHaveBeenCalledWith(
-				expect.objectContaining({ ttlMs: 3 * DEFAULT_TTL_DEVICE_COMMAND }),
+				expect.objectContaining({ ttlMs: 2 * PLATFORM_ANSWER_LIMIT_MS + DEFAULT_TTL_DEVICE_COMMAND }),
 			);
+			// The wait is over once a device has its turn, so its own command stays pending no longer because of it.
+			expect(dispatch).toHaveBeenCalledTimes(17);
+			for (const [, options] of dispatch.mock.calls)
+				expect(options).toMatchObject({ ttlMs: DEFAULT_TTL_DEVICE_COMMAND });
 		});
 
 		it('keeps the order of devices that write the same property', async () => {
@@ -1021,7 +1026,7 @@ describe('PropertyCommandService', () => {
 
 			// eslint-disable-next-line @typescript-eslint/unbound-method
 			expect(intentsService.createIntent).toHaveBeenCalledWith(
-				expect.objectContaining({ ttlMs: 2 * DEFAULT_TTL_DEVICE_COMMAND }),
+				expect.objectContaining({ ttlMs: PLATFORM_ANSWER_LIMIT_MS + DEFAULT_TTL_DEVICE_COMMAND }),
 			);
 		});
 

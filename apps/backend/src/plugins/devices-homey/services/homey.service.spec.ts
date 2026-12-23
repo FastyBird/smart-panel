@@ -1403,6 +1403,48 @@ describe('HomeyService', () => {
 		await service.stop();
 	});
 
+	describe('with a confirmation that was received but is still being stored', () => {
+		/** The event arrives before the confirmation time is over; `store` lets its synchronization finish. */
+		const commandWithSlowEvent = async () => {
+			await service.start();
+			let store: () => void = () => undefined;
+			const original = synchronizer.synchronizeEvents.getMockImplementation();
+			synchronizer.synchronizeEvents.mockImplementationOnce(async (events, devices) => {
+				await new Promise<void>((resolve) => (store = resolve));
+				return original(events, devices);
+			});
+			const command = service.executeCapabilityCommand(staleDevice.id, 'onoff', true);
+			await flushMicrotasks();
+			void listener?.({
+				type: HomeyEventType.CAPABILITY_VALUE_CHANGED,
+				deviceId: staleDevice.id,
+				capabilityId: 'onoff',
+				value: true,
+				lastUpdatedAt: null,
+				occurredAt: null,
+				sequence: 1,
+			});
+			return { command, store: () => store() };
+		};
+
+		it.each([
+			['is older', () => Promise.resolve(staleDevice)],
+			['fails', () => Promise.reject(new Error('unreachable'))],
+		])('waits for it when the readback %s', async (_label, answer) => {
+			connector.getDevice.mockClear().mockImplementation(answer);
+			const { command, store } = await commandWithSlowEvent();
+			await jest.advanceTimersByTimeAsync(HOMEY_COMMAND_CONFIRMATION_TIMEOUT_MS);
+			expect(connector.getDevice.mock.calls.length).toBeGreaterThan(0);
+
+			store();
+			await jest.advanceTimersByTimeAsync(0);
+			await flushMicrotasks();
+
+			await expect(command).resolves.toBe(true);
+			await service.stop();
+		});
+	});
+
 	it('serializes concurrent writes to the same device capability', async () => {
 		await service.start();
 		connector.setCapabilityValue.mockClear();

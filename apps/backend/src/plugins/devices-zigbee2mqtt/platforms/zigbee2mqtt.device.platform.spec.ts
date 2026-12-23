@@ -1,3 +1,5 @@
+import { performance } from 'node:perf_hooks';
+
 import { ChannelCategory, PropertyCategory } from '../../../modules/devices/devices.constants';
 import { MAX_SEQUENTIAL_COMMAND_MS } from '../../../modules/devices/platforms/sequential-requests';
 import { Z2M_PUBLISH_TIMEOUT_MS } from '../devices-zigbee2mqtt.constants';
@@ -192,8 +194,8 @@ describe('Zigbee2mqttDevicePlatform commands', () => {
 
 	it('does not send another message after the broker did not answer in time', async () => {
 		const other = Object.assign(new Zigbee2mqttChannelEntity(), { id: 'c2', category: ChannelCategory.LIGHT });
-		const now = jest.spyOn(Date, 'now');
-		const startedAt = Date.now();
+		const now = jest.spyOn(performance, 'now');
+		const startedAt = performance.now();
 
 		publishCommand.mockImplementation(() => {
 			now.mockReturnValue(startedAt + Z2M_PUBLISH_TIMEOUT_MS + 1_000);
@@ -217,8 +219,8 @@ describe('Zigbee2mqttDevicePlatform commands', () => {
 
 	it('sends every message to a broker that answers slowly', async () => {
 		const other = Object.assign(new Zigbee2mqttChannelEntity(), { id: 'c2', category: ChannelCategory.LIGHT });
-		const now = jest.spyOn(Date, 'now');
-		let time = Date.now();
+		const now = jest.spyOn(performance, 'now');
+		let time = performance.now();
 
 		publishCommand.mockImplementation(() => {
 			now.mockReturnValue((time += Z2M_PUBLISH_TIMEOUT_MS - 1_000));

@@ -6,6 +6,8 @@ eslint-disable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-r
 Reason: The mocking and test setup requires dynamic assignment and
 handling of Jest mocks, which ESLint rules flag unnecessarily.
 */
+import { performance } from 'node:perf_hooks';
+
 import { Logger } from '@nestjs/common';
 
 import { PropertyCategory } from '../../../modules/devices/devices.constants';
@@ -79,6 +81,7 @@ describe('ShellyV1DevicePlatform', () => {
 			read: jest.fn(),
 			refresh: jest.fn().mockResolvedValue(true),
 			readBack: jest.fn().mockResolvedValue(undefined),
+			cancelReadBack: jest.fn(),
 		};
 		return {
 			platform: new ShellyV1DevicePlatform(
@@ -815,7 +818,19 @@ describe('ShellyV1DevicePlatform', () => {
 			);
 		});
 
-		it('should not read after a failed command', async () => {
+		it('should drop the read of an earlier command before the next one is sent', async () => {
+			const peer = makeShellyDevice();
+			const { platform, reports } = makePlatform({ getDevice: jest.fn().mockReturnValue(peer) });
+
+			await platform.process({ device: makeDevice(), channel: makeChannel(), property: makeProp(), value: true });
+
+			expect(reports.cancelReadBack).toHaveBeenCalledWith(peer, 'relay_0');
+			expect(reports.cancelReadBack.mock.invocationCallOrder[0]).toBeLessThan(
+				peer.setRelay.mock.invocationCallOrder[0],
+			);
+		});
+
+		it('should also read after a request without an answer, the device may have run it', async () => {
 			const peer = makeShellyDevice();
 			peer.setRelay.mockRejectedValue(new Error('no answer'));
 			const { platform, reports } = makePlatform({ getDevice: jest.fn().mockReturnValue(peer) });
@@ -828,7 +843,24 @@ describe('ShellyV1DevicePlatform', () => {
 			});
 
 			expect(ok).toBe(false);
+			expect(reports.refresh).toHaveBeenCalledTimes(1);
+		});
+
+		it('should not read when nothing was sent', async () => {
+			const peer = makeShellyDevice();
+			const { platform, reports } = makePlatform({ getDevice: jest.fn().mockReturnValue(peer) });
+
+			const ok = await platform.process({
+				device: makeDevice(),
+				channel: makeChannel(),
+				property: makeProp('p-1', 'unknown'),
+				value: true,
+			});
+
+			expect(ok).toBe(false);
+			expect(peer.setRelay).not.toHaveBeenCalled();
 			expect(reports.refresh).not.toHaveBeenCalled();
+			expect(reports.cancelReadBack).not.toHaveBeenCalled();
 		});
 	});
 
@@ -861,8 +893,8 @@ describe('ShellyV1DevicePlatform', () => {
 			const peer = makeShellyDevice();
 			const { platform } = makePlatform({ getDevice: jest.fn().mockReturnValue(peer) });
 			const device = makeDevice();
-			const now = jest.spyOn(Date, 'now');
-			const startedAt = Date.now();
+			const now = jest.spyOn(performance, 'now');
+			const startedAt = performance.now();
 
 			peer.setRelay.mockImplementation(() => {
 				now.mockReturnValue(startedAt + 10_000);
@@ -888,8 +920,8 @@ describe('ShellyV1DevicePlatform', () => {
 			const peer = makeShellyDevice();
 			const { platform } = makePlatform({ getDevice: jest.fn().mockReturnValue(peer) });
 			const device = makeDevice();
-			const now = jest.spyOn(Date, 'now');
-			const startedAt = Date.now();
+			const now = jest.spyOn(performance, 'now');
+			const startedAt = performance.now();
 
 			peer.setRelay.mockImplementation(() => {
 				now.mockReturnValue(startedAt + 11_000);

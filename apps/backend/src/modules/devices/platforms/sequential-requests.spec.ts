@@ -1,3 +1,5 @@
+import { performance } from 'node:perf_hooks';
+
 import { MAX_SEQUENTIAL_COMMAND_MS, SequentialRequests, sequentialCommandTimeoutMs } from './sequential-requests';
 
 describe('sequential requests of one command', () => {
@@ -15,7 +17,7 @@ describe('sequential requests of one command', () => {
 	beforeEach(() => {
 		time = 1_000_000;
 		limits.length = 0;
-		jest.spyOn(Date, 'now').mockImplementation(() => time);
+		jest.spyOn(performance, 'now').mockImplementation(() => time);
 	});
 	afterEach(() => jest.restoreAllMocks());
 
@@ -50,6 +52,17 @@ describe('sequential requests of one command', () => {
 		expect(limits).toHaveLength(1);
 	});
 
+	it('does not depend on the time of day, which can be set back during a command', async () => {
+		const requests = new SequentialRequests(5_000, 8_000);
+		await requests.send(take(4_000, succeed));
+		jest.spyOn(Date, 'now').mockReturnValue(0);
+
+		await requests.send(take(5_000, () => Promise.resolve(false)));
+
+		expect(limits).toEqual([5_000, 4_000]);
+		await expect(requests.send(take(1, succeed))).resolves.toBe(false);
+	});
+
 	it('does not take a success for a missing answer, however long it needed', async () => {
 		const requests = new SequentialRequests(5_000, 20_000);
 
@@ -68,19 +81,19 @@ describe('sequential requests of one command', () => {
 		expect(limits).toHaveLength(2);
 	});
 
-	it('sends a request that cannot be shortened only when it fits as a whole', async () => {
+	it('sends a request that cannot be shortened only when it fits as a whole, give or take a second', async () => {
 		const requests = new SequentialRequests(10_000, 20_000, true);
 
 		await requests.send(take(9_000, succeed));
-		await requests.send(take(2_000, succeed));
+		await requests.send(take(2_001, succeed));
 
 		await expect(requests.send(take(1, succeed))).resolves.toBe(false);
 		expect(limits).toEqual([10_000, 10_000]);
 	});
 
 	it.each([
-		['sends', 5_000, 1],
-		['does not send', 5_001, 0],
+		['sends', 6_000, 1],
+		['does not send', 6_001, 0],
 	])('%s a first request that cannot be shortened after %i ms of preparation', async (_label, preparation, sent) => {
 		const requests = new SequentialRequests(10_000, 15_000, true);
 		time += preparation;

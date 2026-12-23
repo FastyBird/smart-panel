@@ -66,4 +66,13 @@ describe('ReTerminalDevicePlatform', () => {
 
 		await expect(platform.processBatch([update('usr_led', 'on', true)])).resolves.toBe(false);
 	});
+
+	it('refreshes the stored state when only one file of the status LED was written', async () => {
+		writeFile.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('input/output error'));
+
+		await expect(platform.processBatch([update('sta_led', 'color', 'red')])).resolves.toBe(false);
+
+		expect(writeFile).toHaveBeenCalledTimes(2);
+		expect(updateOutputStates).toHaveBeenCalledWith('d', ReTerminalVariant.RETERMINAL);
+	});
 });

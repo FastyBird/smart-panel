@@ -14,6 +14,7 @@ import {
 	PreparedCompositeDeviceBatch,
 	PropertyReadRequest,
 } from '../../../modules/devices/platforms/device.platform';
+import { SequentialRequests, sequentialCommandTimeoutMs } from '../../../modules/devices/platforms/sequential-requests';
 import { permissionSatisfied } from '../../../modules/devices/utils/property-permissions.utils';
 import { guardScriptReadiness } from '../contracts/guard-script.contract';
 import {
@@ -23,7 +24,11 @@ import {
 	protectiveReadiness,
 } from '../contracts/protective-switch.contract';
 import { DelegatesManagerService } from '../delegates/delegates-manager.service';
-import { DEVICES_SHELLY_NG_PLUGIN_NAME, DEVICES_SHELLY_NG_TYPE } from '../devices-shelly-ng.constants';
+import {
+	DEVICES_SHELLY_NG_PLUGIN_NAME,
+	DEVICES_SHELLY_NG_TYPE,
+	shellyNgRequestTimeoutSeconds,
+} from '../devices-shelly-ng.constants';
 import { DevicesShellyNgNotImplementedException } from '../devices-shelly-ng.exceptions';
 import {
 	ShellyNgChannelEntity,
@@ -36,9 +41,6 @@ import { ShellyGuardFenceReadback, ShellyGuardRpcSession } from '../services/she
 export type IShellyNgDevicePropertyData = IDevicePropertyData & {
 	device: ShellyNgDeviceEntity;
 };
-
-/** A longer configured request timeout is not covered: clients stop waiting for a command after 30 seconds. */
-const MAX_COMMAND_TIMEOUT_MS = 20_000;
 
 @Injectable()
 export class ShellyNgDevicePlatform implements IDevicePlatform {
@@ -60,10 +62,12 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 		return DEVICES_SHELLY_NG_TYPE;
 	}
 
-	/** One RPC. A batch usually needs only one, and it stops at the first RPC that gets no answer. */
+	/** One RPC per channel, sent one after another. */
 	getCommandTimeoutMs(commandCount: number): number {
-		if (commandCount <= 0) return 0;
+		return sequentialCommandTimeoutMs(this.getRequestTimeoutMs(), commandCount);
+	}
 
+	private getRequestTimeoutMs(): number {
 		let config = new ShellyNgConfigModel();
 
 		try {
@@ -72,7 +76,7 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 			// A plugin without a stored configuration runs with the defaults.
 		}
 
-		return Math.min(config.websockets.requestTimeout * 1000, MAX_COMMAND_TIMEOUT_MS);
+		return shellyNgRequestTimeoutSeconds(config.websockets.requestTimeout) * 1000;
 	}
 
 	async requestPropertyRead({ device, channel, property, dispatching }: PropertyReadRequest): Promise<boolean> {
@@ -329,12 +333,20 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 		}
 
 		const result = new Map<ShellyNgChannelPropertyEntity['id'], boolean>();
+		const requests = new SequentialRequests(
+			this.getRequestTimeoutMs(),
+			this.getCommandTimeoutMs(updates.length),
+			// The websocket has one timeout for all its requests.
+			true,
+		);
 
 		for (const group of byDeviceChannel.values()) {
 			const { device, channel, props, order } = group;
 			try {
 				const ordered = order.map((id) => props.get(id)).filter(Boolean);
-				const response = await this.delegatesManagerService.setChannelValue(device, channel, ordered);
+				const response = await requests.send(() =>
+					this.delegatesManagerService.setChannelValue(device, channel, ordered),
+				);
 
 				for (const { property } of props.values()) {
 					result.set(property.id, response === true);
@@ -360,7 +372,9 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 
 			try {
 				for (const { property, value } of props.values()) {
-					const response = await this.delegatesManagerService.setPropertyValue(device, property, value);
+					const response = await requests.send(() =>
+						this.delegatesManagerService.setPropertyValue(device, property, value),
+					);
 
 					result.set(property.id, response === true);
 

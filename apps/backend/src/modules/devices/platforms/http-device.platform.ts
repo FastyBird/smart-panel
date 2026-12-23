@@ -30,6 +30,20 @@ const isNotConnectedError = (error: unknown): boolean => {
 	);
 };
 
+/** Resolves after the time, or as soon as the signal aborts. */
+const waitUnlessAborted = (ms: number, signal: AbortSignal): Promise<void> =>
+	new Promise((resolve) => {
+		const finish = (): void => {
+			clearTimeout(timer);
+			signal.removeEventListener('abort', finish);
+			resolve();
+		};
+		const timer = setTimeout(finish, ms);
+
+		signal.addEventListener('abort', finish);
+		if (signal.aborted) finish();
+	});
+
 /** `fetch` that follows redirects itself, because the first server has received the command by then. */
 const sendFollowingRedirects = async (
 	endpoint: string,
@@ -139,7 +153,7 @@ export abstract class HttpDevicePlatform implements IDevicePlatform {
 				this.innerLogger.warn(`Connection attempt ${attempt} to ${endpoint} failed`);
 
 				if (attempt < attempts) {
-					await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+					await waitUnlessAborted(RETRY_DELAY_MS, controller.signal);
 				}
 
 				if (controller.signal.aborted) {

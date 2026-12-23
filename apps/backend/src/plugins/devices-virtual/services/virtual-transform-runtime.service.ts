@@ -354,6 +354,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 					relations: ['channel', 'channel.device'],
 				}),
 			);
+			const isPublishable = this.structures.pinPublication();
 			if (!this.current(generation)) return;
 			if (!property) continue;
 			let output = this.outputs.get(property.id);
@@ -517,6 +518,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 				evaluation,
 				result,
 				now,
+				isPublishable,
 				source && sample ? (this.values.captureIncorporatedSample(source) ?? undefined) : undefined,
 			);
 			settled?.(accepted);
@@ -536,6 +538,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 		evaluation: PropertyProducerEvaluation,
 		result: TransformEvaluation,
 		now: Date,
+		isCurrent: () => boolean,
 		sourceSample?: IncorporatedPropertySample,
 	): Promise<boolean> {
 		if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) return false;
@@ -557,6 +560,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 				evaluatedAt: now,
 				expiresAt: result.expiresAt,
 				sourceSample,
+				isCurrent,
 			},
 			evaluation,
 		);

@@ -137,6 +137,18 @@ describe('HttpDevicePlatform', () => {
 			);
 		});
 
+		it('should not wait for the next connection attempt beyond its own timeout', async () => {
+			mockedFetch.mockRejectedValue(connectionRefused());
+			const startedAt = performance.now();
+
+			await expect(new ShortTimeoutHttpDevicePlatform()['sendCommand'](endpoint, payload)).resolves.toBe(false);
+
+			// The wait between two attempts alone is 500 ms.
+			expect(performance.now() - startedAt).toBeLessThan(400);
+			expect(mockedFetch).toHaveBeenCalledTimes(1);
+			mockedFetch.mockReset();
+		});
+
 		it('should also limit reading of the response body', async () => {
 			const server = createServer((_request, response) => {
 				response.writeHead(207);

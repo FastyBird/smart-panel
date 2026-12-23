@@ -94,6 +94,15 @@ export const DEVICES_SHELLY_NG_PLUGIN_NAME = 'devices-shelly-ng-plugin';
 
 export const DEVICES_SHELLY_NG_TYPE = 'devices-shelly-ng';
 
+/**
+ * A longer configured request timeout is cut to this, so that a command always ends while its sender still waits, and
+ * a second request of the same command can follow the first one.
+ */
+export const SHELLY_NG_MAX_REQUEST_TIMEOUT_SECONDS = 15;
+
+export const shellyNgRequestTimeoutSeconds = (configured: number): number =>
+	Math.min(configured, SHELLY_NG_MAX_REQUEST_TIMEOUT_SECONDS);
+
 export const DEVICES_SHELLY_NG_PLUGIN_API_TAG_NAME = 'Devices Shelly NG plugin';
 
 export const DEVICES_SHELLY_NG_PLUGIN_API_TAG_DESCRIPTION =

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 
+import { PropertySampleEvidence } from '../models/property-sample.model';
 import { PropertyValueState } from '../models/property-value-state.model';
 import { PropertyCommandValue } from '../utils/property-command-value.utils';
 
@@ -33,6 +34,8 @@ export interface PropertyCommandReceipt {
 	readonly receivedAt: number;
 	/** When the device measured it, if the report says so. */
 	readonly sampledAt?: number;
+	/** What the report proves. It is recovered with it, so that an older report cannot overwrite it later. */
+	readonly evidence?: PropertySampleEvidence;
 }
 
 /** Internal optimistic PATCH state. It never crosses a transport or event boundary. */
@@ -225,7 +228,6 @@ export class PropertyCommandWindowService {
 			current.confirmedAt = receipt.receivedAt;
 			current.confirmationExpiresAt = receipt.receivedAt + PROPERTY_COMMAND_CONFIRMATION_GRACE_MS;
 			current.lastReceipt = freezeReceipt(receipt);
-			current.heldReceipt = null;
 			current.rollbackBaseline = null;
 			current.patchReceipt = null;
 			for (const observer of this.confirmationObservers) {
@@ -235,8 +237,10 @@ export class PropertyCommandWindowService {
 					/* Observation cannot alter convergence. */
 				}
 			}
-		} else {
-			// The device repeated the commanded value, so the contradicting report before it was only an echo.
+		}
+
+		// The contradicting report before it was only an echo. One measured after it is a real change: it stays held.
+		if (!isMeasuredLater(current.heldReceipt, receipt.sampledAt)) {
 			current.heldReceipt = null;
 		}
 
@@ -272,27 +276,28 @@ export class PropertyCommandWindowService {
 			return null;
 		}
 
-		const heldAt = current.heldReceipt?.sampledAt;
-
 		// Reports can arrive out of order.
-		if (heldAt === undefined || receipt.sampledAt === undefined || receipt.sampledAt >= heldAt) {
+		if (!isMeasuredLater(current.heldReceipt, receipt.sampledAt)) {
 			current.heldReceipt = freezeReceipt(receipt);
 		}
 
 		return this.toSnapshot(current);
 	}
 
-	/** Forgets a held report because a newer one was stored; the window itself stays open. */
-	discardHeld(canonicalPropertyId: string): void {
+	/**
+	 * Forgets a held report because a newer one was stored; the window itself stays open. `sampledAt` is when the
+	 * stored one was measured, if it says so: a report held since then stays.
+	 */
+	discardHeld(canonicalPropertyId: string, sampledAt?: number): void {
 		const current = this.windows.get(canonicalPropertyId);
 
-		if (current !== undefined) {
+		if (current !== undefined && !isMeasuredLater(current.heldReceipt, sampledAt)) {
 			current.heldReceipt = null;
 		}
 
-		const recovery = this.recoveries.get(canonicalPropertyId);
+		const held = this.recoveries.get(canonicalPropertyId)?.window.heldReceipt ?? null;
 
-		if (recovery !== undefined && recovery.window.heldReceipt !== null) {
+		if (held !== null && !isMeasuredLater(held, sampledAt)) {
 			this.recoveries.delete(canonicalPropertyId);
 		}
 	}
@@ -458,6 +463,10 @@ export class PropertyCommandWindowService {
 		});
 	}
 }
+
+/** Whether the held report is known to be measured after the given time. Without both times the order of arrival counts. */
+export const isMeasuredLater = (held: PropertyCommandReceipt | null, sampledAt: number | undefined): boolean =>
+	held?.sampledAt !== undefined && sampledAt !== undefined && held.sampledAt > sampledAt;
 
 const freezeTarget = (target: PropertyCommandWindowTarget): PropertyCommandWindowTarget => Object.freeze({ ...target });
 

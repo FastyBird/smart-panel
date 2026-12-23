@@ -250,6 +250,37 @@ describe('PropertyCommandWindowService', () => {
 
 		expect(service.sweep()).toEqual([]);
 	});
+	it.each([
+		['the first', false],
+		['a repeated', true],
+	])('keeps a held report that was measured after %s confirmation', (_label, confirmed) => {
+		const handle = open({ ttlMs: 3_000 });
+		const at = Date.now();
+		if (confirmed) service.confirm(handle, { value: true, receivedAt: at, sampledAt: at - 2 });
+		service.hold(handle, { value: false, receivedAt: at, sampledAt: at });
+		service.confirm(handle, { value: true, receivedAt: at + 1, sampledAt: at - 1 });
+		expect(service.get(handle.canonicalPropertyId)).toMatchObject({
+			state: 'confirmed_grace',
+			heldReceipt: { value: false },
+		});
+
+		service.confirm(handle, { value: true, receivedAt: at + 2, sampledAt: at + 1 });
+		expect(service.get(handle.canonicalPropertyId)?.heldReceipt).toBeNull();
+	});
+	it('keeps a held report, pending or already in recovery, when an older one was stored', () => {
+		const handle = open({ ttlMs: 100 });
+		const at = Date.now();
+		service.hold(handle, { value: false, receivedAt: at, sampledAt: at });
+		service.discardHeld(handle.canonicalPropertyId, at - 1);
+		expect(service.get(handle.canonicalPropertyId)?.heldReceipt?.value).toBe(false);
+
+		jest.advanceTimersByTime(100);
+		expect(service.sweep()).toEqual([handle]);
+		service.discardHeld(handle.canonicalPropertyId, at - 1);
+		expect(service.sweep()).toEqual([handle]);
+		service.discardHeld(handle.canonicalPropertyId, at);
+		expect(service.sweep()).toEqual([]);
+	});
 	it('keeps the held report with the latest sample when reports arrive out of order', () => {
 		const handle = open({ ttlMs: 100 });
 		const at = Date.now();

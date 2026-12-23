@@ -47,6 +47,27 @@ describe('VirtualStructureCache', () => {
 		expect(isSameStructure()).toBe(false);
 	});
 
+	it('refuses to publish what was computed from a structure that changed since', async () => {
+		const { cache, structure } = setup();
+		await cache.read('output', () => Promise.resolve('row'));
+		const isPublishable = cache.pinPublication();
+		expect(isPublishable()).toBe(true);
+
+		structure.generation++;
+		expect(isPublishable()).toBe(false);
+	});
+
+	it('does not hold a publication back where nothing tells about changes', async () => {
+		const cache = new VirtualStructureCache(
+			{} as DataSource,
+			{ capturePublishGuard: () => () => true } as unknown as VirtualDependencyGraphService,
+			{ get: () => undefined } as unknown as NestConfigService,
+		);
+		await cache.read('output', () => Promise.resolve('row'));
+
+		expect(cache.pinPublication()()).toBe(true);
+	});
+
 	it('does not keep a row that was being read when the cache was cleared', async () => {
 		const { cache } = setup();
 		let finish: (row: string) => void = () => undefined;
