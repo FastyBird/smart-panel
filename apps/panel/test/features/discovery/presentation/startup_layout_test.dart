@@ -94,6 +94,19 @@ void main() {
       });
     }
 
+    testWidgets('keeps a long banner over a list to two lines', (tester) async {
+      final text =
+          'Could not connect to ${'a gateway with a very long name ' * 8}';
+      await pumpStartup(
+        tester,
+        _list(banner: StartupBanner(text: text)),
+        canvas: const Size(240, 240),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(tester.widget<Text>(find.text(text)).maxLines, 2);
+    });
+
     testWidgets('puts the list beside the head in landscape', (tester) async {
       await pumpStartup(tester, _list(), canvas: const Size(640, 400));
 

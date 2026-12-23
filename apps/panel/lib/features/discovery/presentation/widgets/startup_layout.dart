@@ -264,7 +264,13 @@ class StartupLayout extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (banner != null) ...[
-                        _Banner(banner: banner!, sizeClass: sizeClass),
+                        // Over a list the banner keeps to two lines, so
+                        // the list keeps its room.
+                        _Banner(
+                          banner: banner!,
+                          sizeClass: sizeClass,
+                          maxLines: 2,
+                        ),
                         SizedBox(height: gap),
                       ],
                       Expanded(child: list!),
@@ -538,10 +544,13 @@ class _Visual extends StatelessWidget {
 }
 
 class _Banner extends StatelessWidget {
-  const _Banner({required this.banner, required this.sizeClass});
+  const _Banner({required this.banner, required this.sizeClass, this.maxLines});
 
   final StartupBanner banner;
   final ScreenSizeClass sizeClass;
+
+  /// Cuts a long message (screen readers still get all of it).
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -574,6 +583,8 @@ class _Banner extends StatelessWidget {
             Expanded(
               child: Text(
                 banner.text,
+                maxLines: maxLines,
+                overflow: maxLines == null ? null : TextOverflow.ellipsis,
                 style: TextStyle(
                   color: theme.neutrals.textPrimary,
                   fontSize: AppSpacings.scale(StartupMetrics.banner(sizeClass)),
