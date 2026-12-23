@@ -2179,85 +2179,55 @@ abstract class AppLocalizations {
   /// Title displayed while searching for gateways
   ///
   /// In en, this message translates to:
-  /// **'Searching for Gateways'**
+  /// **'Looking for your gateway'**
   String get discovery_searching_title;
-
-  /// Description displayed while searching for gateways
-  ///
-  /// In en, this message translates to:
-  /// **'Looking for FastyBird Smart Panel gateways on your network...'**
-  String get discovery_searching_description;
 
   /// Message showing how many gateways were found during search
   ///
   /// In en, this message translates to:
-  /// **'Found {count} gateway(s)...'**
+  /// **'{count} found so far'**
   String discovery_found_count(int count);
 
   /// Title when gateways are found and user needs to select one
   ///
   /// In en, this message translates to:
-  /// **'Select a Gateway'**
+  /// **'Choose your gateway'**
   String get discovery_select_title;
-
-  /// Description showing how many gateways were found
-  ///
-  /// In en, this message translates to:
-  /// **'Found {count} gateway(s) on your network:'**
-  String discovery_select_description(int count);
 
   /// Title when no gateways are found
   ///
   /// In en, this message translates to:
-  /// **'No Gateway Found'**
+  /// **'No gateway found'**
   String get discovery_not_found_title;
 
   /// Description when no gateways are found
   ///
   /// In en, this message translates to:
-  /// **'Could not find any FastyBird Smart Panel gateway on your network.\n\nMake sure the gateway is running and connected to the same network as this device.'**
+  /// **'Check that the gateway is on and on the same network as this panel.'**
   String get discovery_not_found_description;
 
   /// Title when discovery fails with an error
   ///
   /// In en, this message translates to:
-  /// **'Discovery Error'**
+  /// **'The search did not finish'**
   String get discovery_error_title;
 
   /// Description when discovery fails with an error
   ///
   /// In en, this message translates to:
-  /// **'An error occurred while searching for gateways.\n\nPlease check your network connection and try again.'**
+  /// **'Check the panel\'s network connection, then try again.'**
   String get discovery_error_description;
-
-  /// Error message when discovery fails
-  ///
-  /// In en, this message translates to:
-  /// **'Discovery failed: {error}'**
-  String discovery_error_failed(String error);
 
   /// Title when connecting to a gateway
   ///
   /// In en, this message translates to:
-  /// **'Connecting to Gateway'**
+  /// **'Connecting'**
   String get discovery_connecting_title;
-
-  /// Description when connecting to a gateway
-  ///
-  /// In en, this message translates to:
-  /// **'Contacting {address}...'**
-  String discovery_connecting_description(String address);
-
-  /// Fallback name when gateway name is not available
-  ///
-  /// In en, this message translates to:
-  /// **'gateway'**
-  String get discovery_connecting_fallback;
 
   /// Title for manual gateway address entry
   ///
   /// In en, this message translates to:
-  /// **'Enter Gateway Address'**
+  /// **'Enter the gateway address'**
   String get discovery_manual_entry_title;
 
   /// Hint text for gateway address input field
@@ -2269,13 +2239,13 @@ abstract class AppLocalizations {
   /// Label for gateway address input field
   ///
   /// In en, this message translates to:
-  /// **'Gateway Address'**
+  /// **'Gateway address'**
   String get discovery_manual_entry_label;
 
   /// Help text for manual gateway address entry
   ///
   /// In en, this message translates to:
-  /// **'Enter IP address or hostname with optional port.\nExamples: 192.168.1.100:3000, gateway.local, 10.0.0.5'**
+  /// **'For example 192.168.1.100:3000 or gateway.local.'**
   String get discovery_manual_entry_help;
 
   /// Warning message when gateway address is empty
@@ -2302,28 +2272,22 @@ abstract class AppLocalizations {
   /// **'Connect'**
   String get discovery_button_connect;
 
-  /// Button text to connect to selected gateway
-  ///
-  /// In en, this message translates to:
-  /// **'Connect to Selected Gateway'**
-  String get discovery_button_connect_selected;
-
   /// Label for rescan button in discovery screen
   ///
   /// In en, this message translates to:
-  /// **'Rescan'**
+  /// **'Search again'**
   String get discovery_button_rescan;
 
   /// Rescan button text
   ///
   /// In en, this message translates to:
-  /// **'Try Again'**
+  /// **'Try again'**
   String get discovery_button_try_again;
 
   /// Manual entry button text
   ///
   /// In en, this message translates to:
-  /// **'Enter Manually'**
+  /// **'Enter address'**
   String get discovery_button_manual;
 
   /// Cancel search button text
@@ -2335,43 +2299,37 @@ abstract class AppLocalizations {
   /// Title for room selection screen during onboarding
   ///
   /// In en, this message translates to:
-  /// **'Select a Room'**
+  /// **'Which room is this panel in?'**
   String get room_selection_title;
-
-  /// Description for room selection screen
-  ///
-  /// In en, this message translates to:
-  /// **'Choose which room this display belongs to ({count} available):'**
-  String room_selection_description(int count);
 
   /// Confirm room selection button text
   ///
   /// In en, this message translates to:
-  /// **'Assign to This Room'**
+  /// **'Confirm'**
   String get room_selection_button_confirm;
 
   /// Loading text while saving room assignment
   ///
   /// In en, this message translates to:
-  /// **'Assigning Room...'**
+  /// **'Saving'**
   String get room_selection_saving;
 
   /// Error message when room assignment fails
   ///
   /// In en, this message translates to:
-  /// **'Failed to assign room. Please try again.'**
+  /// **'The room was not saved. Try again.'**
   String get room_selection_error;
 
   /// Title shown when no rooms exist in the backend
   ///
   /// In en, this message translates to:
-  /// **'No Rooms Available'**
+  /// **'No rooms yet'**
   String get room_selection_empty_title;
 
   /// Description shown when no rooms exist in the backend
   ///
   /// In en, this message translates to:
-  /// **'No rooms have been created yet. Please open the administration and add at least one room.'**
+  /// **'Create a room in the admin app, then check again.'**
   String get room_selection_empty_description;
 
   /// Success message when an action completes
@@ -6181,37 +6139,25 @@ abstract class AppLocalizations {
   /// Title for app startup error screen
   ///
   /// In en, this message translates to:
-  /// **'Failed to Start Application'**
+  /// **'The panel could not start'**
   String get app_error_failed_to_start;
-
-  /// Short title for app startup error screen
-  ///
-  /// In en, this message translates to:
-  /// **'Failed to Start'**
-  String get app_error_failed_to_start_short;
 
   /// Message for unexpected startup error
   ///
   /// In en, this message translates to:
-  /// **'An unexpected error occurred while starting the application.'**
+  /// **'Restarting usually fixes this. If it keeps happening, check the gateway.'**
   String get app_error_unexpected;
-
-  /// Message when error details are available
-  ///
-  /// In en, this message translates to:
-  /// **'An error occurred. See details below.'**
-  String get app_error_see_details;
 
   /// Button label to restart the application
   ///
   /// In en, this message translates to:
-  /// **'Restart Application'**
+  /// **'Restart'**
   String get app_error_restart_button;
 
   /// Hint for permit join error
   ///
   /// In en, this message translates to:
-  /// **'Please ask the administrator to activate \"Permit Join\" in the administration, then restart the application.'**
+  /// **'Ask the administrator to turn on \"Permit join\" in the admin app, then restart the panel.'**
   String get app_error_permit_join_hint;
 
   /// Error when stored backend connection fails
@@ -10485,6 +10431,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sunset {time}'**
   String weather_detail_sunset_at(String time);
+
+  /// The loading screen while the panel starts
+  ///
+  /// In en, this message translates to:
+  /// **'Starting'**
+  String get startup_loading_title;
+
+  /// Text above the list of found gateways
+  ///
+  /// In en, this message translates to:
+  /// **'These were found on your network.'**
+  String get discovery_select_found;
+
+  /// Accessibility label of the found gateway list
+  ///
+  /// In en, this message translates to:
+  /// **'Gateways'**
+  String get discovery_list_label;
+
+  /// Text on the room selection screen
+  ///
+  /// In en, this message translates to:
+  /// **'Zones and whole-home panels are assigned in the admin app.'**
+  String get room_selection_hint;
+
+  /// Accessibility label of the room list
+  ///
+  /// In en, this message translates to:
+  /// **'Rooms'**
+  String get room_selection_list_label;
+
+  /// Fetches the rooms again when there are none
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get room_selection_check_again;
 }
 
 class _AppLocalizationsDelegate

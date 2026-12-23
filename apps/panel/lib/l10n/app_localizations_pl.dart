@@ -1238,57 +1238,35 @@ class AppLocalizationsPl extends AppLocalizations {
   String get weather_condition_unknown => 'Nieznane';
 
   @override
-  String get discovery_searching_title => 'Wyszukiwanie bramek';
-
-  @override
-  String get discovery_searching_description =>
-      'Szukam bramek FastyBird Smart Panel w Twojej sieci...';
+  String get discovery_searching_title => 'Szukanie bramki';
 
   @override
   String discovery_found_count(int count) {
-    return 'Znaleziono $count bramek...';
+    return 'Znaleziono dotąd: $count';
   }
 
   @override
   String get discovery_select_title => 'Wybierz bramkę';
 
   @override
-  String discovery_select_description(int count) {
-    return 'Znaleziono $count bramek w Twojej sieci:';
-  }
-
-  @override
   String get discovery_not_found_title => 'Nie znaleziono bramki';
 
   @override
   String get discovery_not_found_description =>
-      'Nie udało się znaleźć żadnej bramki FastyBird Smart Panel w Twojej sieci.\n\nUpewnij się, że bramka jest uruchomiona i podłączona do tej samej sieci co to urządzenie.';
+      'Sprawdź, czy bramka jest włączona i w tej samej sieci co ten panel.';
 
   @override
-  String get discovery_error_title => 'Błąd wyszukiwania';
+  String get discovery_error_title => 'Wyszukiwanie nie zostało ukończone';
 
   @override
   String get discovery_error_description =>
-      'Podczas wyszukiwania bramek wystąpił błąd.\n\nSprawdź połączenie sieciowe i spróbuj ponownie.';
+      'Sprawdź połączenie sieciowe panelu i spróbuj ponownie.';
 
   @override
-  String discovery_error_failed(String error) {
-    return 'Wyszukiwanie nie powiodło się: $error';
-  }
+  String get discovery_connecting_title => 'Łączenie';
 
   @override
-  String get discovery_connecting_title => 'Łączenie z bramką';
-
-  @override
-  String discovery_connecting_description(String address) {
-    return 'Kontaktowanie z $address...';
-  }
-
-  @override
-  String get discovery_connecting_fallback => 'bramkę';
-
-  @override
-  String get discovery_manual_entry_title => 'Wprowadź adres bramki';
+  String get discovery_manual_entry_title => 'Wpisz adres bramki';
 
   @override
   String get discovery_manual_entry_hint => '192.168.1.100:3000';
@@ -1298,7 +1276,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get discovery_manual_entry_help =>
-      'Wprowadź adres IP lub nazwę hosta z opcjonalnym portem.\nPrzykłady: 192.168.1.100:3000, gateway.local, 10.0.0.5';
+      'Na przykład 192.168.1.100:3000 lub gateway.local.';
 
   @override
   String get discovery_validation_empty => 'Proszę wprowadzić adres bramki';
@@ -1314,44 +1292,36 @@ class AppLocalizationsPl extends AppLocalizations {
   String get discovery_button_connect => 'Połącz';
 
   @override
-  String get discovery_button_connect_selected => 'Połącz z wybraną bramką';
-
-  @override
-  String get discovery_button_rescan => 'Skanuj ponownie';
+  String get discovery_button_rescan => 'Szukaj ponownie';
 
   @override
   String get discovery_button_try_again => 'Spróbuj ponownie';
 
   @override
-  String get discovery_button_manual => 'Wprowadź ręcznie';
+  String get discovery_button_manual => 'Wpisz adres';
 
   @override
   String get discovery_button_cancel => 'Anuluj';
 
   @override
-  String get room_selection_title => 'Wybierz pokój';
+  String get room_selection_title => 'W którym pokoju jest ten panel?';
 
   @override
-  String room_selection_description(int count) {
-    return 'Wybierz, do którego pokoju należy ten wyświetlacz ($count dostępnych):';
-  }
+  String get room_selection_button_confirm => 'Potwierdź';
 
   @override
-  String get room_selection_button_confirm => 'Przypisz do tego pokoju';
-
-  @override
-  String get room_selection_saving => 'Przypisywanie pokoju...';
+  String get room_selection_saving => 'Zapisywanie';
 
   @override
   String get room_selection_error =>
-      'Nie udało się przypisać pokoju. Spróbuj ponownie.';
+      'Pokój nie został zapisany. Spróbuj ponownie.';
 
   @override
-  String get room_selection_empty_title => 'Brak dostępnych pokoi';
+  String get room_selection_empty_title => 'Brak pokojów';
 
   @override
   String get room_selection_empty_description =>
-      'Nie utworzono jeszcze żadnych pokoi. Otwórz administrację i dodaj co najmniej jeden pokój.';
+      'Utwórz pokój w aplikacji administracyjnej, a potem sprawdź ponownie.';
 
   @override
   String get action_success => 'Akcja zakończona pomyślnie';
@@ -3386,24 +3356,18 @@ class AppLocalizationsPl extends AppLocalizations {
   String get settings_save_failed => 'Nie udało się zapisać ustawień.';
 
   @override
-  String get app_error_failed_to_start => 'Nie udało się uruchomić aplikacji';
-
-  @override
-  String get app_error_failed_to_start_short => 'Błąd uruchomienia';
+  String get app_error_failed_to_start => 'Nie udało się uruchomić panelu';
 
   @override
   String get app_error_unexpected =>
-      'Podczas uruchamiania aplikacji wystąpił nieoczekiwany błąd.';
+      'Zwykle pomaga ponowne uruchomienie. Jeśli to się powtarza, sprawdź bramkę.';
 
   @override
-  String get app_error_see_details => 'Wystąpił błąd. Szczegóły poniżej.';
-
-  @override
-  String get app_error_restart_button => 'Uruchom ponownie aplikację';
+  String get app_error_restart_button => 'Uruchom ponownie';
 
   @override
   String get app_error_permit_join_hint =>
-      'Poproś administratora o aktywację \"Permit Join\" w administracji, a następnie uruchom ponownie aplikację.';
+      'Poproś administratora o włączenie \"Permit join\" w aplikacji administracyjnej, a potem uruchom panel ponownie.';
 
   @override
   String get app_error_connection_failed_stored =>
@@ -6084,4 +6048,23 @@ class AppLocalizationsPl extends AppLocalizations {
   String weather_detail_sunset_at(String time) {
     return 'Zachód $time';
   }
+
+  @override
+  String get startup_loading_title => 'Uruchamianie';
+
+  @override
+  String get discovery_select_found => 'Znaleziono je w Twojej sieci.';
+
+  @override
+  String get discovery_list_label => 'Bramki';
+
+  @override
+  String get room_selection_hint =>
+      'Strefy i panele dla całego domu przypisuje się w aplikacji administracyjnej.';
+
+  @override
+  String get room_selection_list_label => 'Pokoje';
+
+  @override
+  String get room_selection_check_again => 'Sprawdź ponownie';
 }

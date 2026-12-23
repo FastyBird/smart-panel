@@ -422,22 +422,32 @@ loading ──► ready                      (backend reachable, display has a s
    │    └─► error                      (initialization threw)
 ```
 
+Every state uses one **startup template** (`StartupLayout`, design canvas "12 · Startup"): the FastyBird logo, an
+optional icon in a circle, a title, a line, an optional detail box and the buttons, centred. A screen with a list or a
+field (the gateways, the rooms, the address) puts it in a second pane: beside the head in landscape, under it in
+portrait and on the square. The app colour is used only on the logo and the loading spinner; every button uses the
+accent. With more than two buttons, the ones with an icon show only the icon on Compact or when a labelled button
+would get less than 150 px.
+
 ### 7.1 Loading
 
-Centred circular progress indicator, 50×50 (scaled). Held for **at least 500 ms** so the transition never flickers. Language and dark-mode come from cached local preferences, so the first frame is already in the right locale and theme.
+The logo, a home icon inside the app-coloured spinner and "Starting". Held for **at least 500 ms** so the transition never flickers. Language and dark-mode come from cached local preferences, so the first frame is already in the right locale and theme.
 
 ### 7.2 Backend discovery
 
-A dedicated screen with **six** sub-states, each laid out separately for portrait and landscape:
+One screen with **six** sub-states on the startup template:
 
-1. **Searching** — animated **pulse rings** behind a spinner, title, description, live "N found" counter, and a Cancel button.
-2. **Found** — title + "N found", a selectable list of discovered gateways (name + address), and buttons: *Connect selected*, *Rescan*, *Manual*.
-3. **Not found** — explanatory copy + *Try again* / *Manual*.
-4. **Error** — error title/description + *Try again* / *Manual*.
-5. **Connecting** — spinner + the address being contacted.
-6. **Manual entry** — a single text field (hint + label + help text) with *Back* / *Connect*. The app normalises input: adds `http://` when no scheme is present, lowercases the scheme, appends `/api/v1` when the URL has no `/api/` segment.
+1. **Searching** — a Wi-Fi icon in two still rings, "Looking for your gateway", a live "N found so far" and *Cancel*.
+2. **Found** — "Choose your gateway", a list of the gateways (name and address, one chosen) and *Search again*,
+   *Enter address* and *Connect* (disabled until a gateway is chosen).
+3. **Not found** — what to check, *Enter address* / *Try again*.
+4. **Error** — "The search did not finish", *Enter address* / *Try again*.
+5. **Connecting** — the accent spinner and the gateway's name and address, or the entered address.
+6. **Manual entry** — one address field (label, example hint, example help text) with *Back* / *Connect*; the system
+   keyboard opens with it. The app normalises input: adds `http://` when no scheme is present, lowercases the scheme, appends `/api/v1` when the URL has no `/api/` segment.
 
-Behind all of this, a **background retry pings the known backend every 5 s** and automatically proceeds when it answers. If the panel was shipped with a compile-time backend URL (all-in-one image), discovery is skipped and that URL is retried directly.
+In retry mode the reason the gateway did not connect is a warning banner above the content. Behind all of this, a
+**background retry pings the known backend every 5 s** and automatically proceeds when it answers. If the panel was shipped with a compile-time backend URL (all-in-one image), discovery is skipped and that URL is retried directly.
 
 ### 7.3 Space selection
 
@@ -449,7 +459,10 @@ Shown when the display is registered but `spaceId == null`.
 - A display intended for a zone, master, entry or signage space **cannot be assigned from the panel at all** — that assignment has to be made in the Admin. Worth knowing before designing this screen as a general-purpose space chooser.
 - With exactly **one** room the screen pre-selects it, so the user only has to confirm.
 
-Content: title, "N rooms available", a selectable list of rooms (icon + name), and a *Confirm* button. Also has a **saving state** (spinner + "saving…").
+Content: "Which room is this panel in?", a line that zones and whole-home panels are assigned in the admin app, a
+list of rooms (icon and name, one chosen) and *Confirm* (disabled until a room is chosen). While the room is saved the
+button reads *Saving* and the list is locked; a failed save shows a danger banner above the list and the screen stays.
+With no rooms the screen says so and offers *Check again*, which fetches the rooms again.
 
 ### 7.4 Where failures actually surface
 
@@ -463,7 +476,9 @@ Connection failures and fatal errors go to **two different screens** — worth k
 | Initialization returned an error / needed discovery unexpectedly | `error` | **Fatal error screen** |
 | Initialization threw | `error` | **Fatal error screen** (raw exception text) |
 
-The **fatal error screen** is a full-screen error with a localized message and a **Restart** action. It is reserved for the last two rows: the three connection-failure messages are surfaced *within* the discovery flow instead, so the panel stays in a recoverable state that self-heals when the backend returns.
+The **fatal error screen** uses the startup template: a danger alert icon, "The panel could not start", a line (the
+Permit join hint when the gateway refused the panel, else that restarting usually helps), the raw message in the
+monospace detail box and a **Restart** action. On the square the icon is left out to make room for the detail. It is reserved for the last two rows: the three connection-failure messages are surfaced *within* the discovery flow instead, so the panel stays in a recoverable state that self-heals when the backend returns.
 
 ### 7.5 Deck empty state (defensive only)
 

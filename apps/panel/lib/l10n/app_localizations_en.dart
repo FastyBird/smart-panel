@@ -1211,67 +1211,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get weather_condition_unknown => 'Unknown';
 
   @override
-  String get discovery_searching_title => 'Searching for Gateways';
-
-  @override
-  String get discovery_searching_description =>
-      'Looking for FastyBird Smart Panel gateways on your network...';
+  String get discovery_searching_title => 'Looking for your gateway';
 
   @override
   String discovery_found_count(int count) {
-    return 'Found $count gateway(s)...';
+    return '$count found so far';
   }
 
   @override
-  String get discovery_select_title => 'Select a Gateway';
+  String get discovery_select_title => 'Choose your gateway';
 
   @override
-  String discovery_select_description(int count) {
-    return 'Found $count gateway(s) on your network:';
-  }
-
-  @override
-  String get discovery_not_found_title => 'No Gateway Found';
+  String get discovery_not_found_title => 'No gateway found';
 
   @override
   String get discovery_not_found_description =>
-      'Could not find any FastyBird Smart Panel gateway on your network.\n\nMake sure the gateway is running and connected to the same network as this device.';
+      'Check that the gateway is on and on the same network as this panel.';
 
   @override
-  String get discovery_error_title => 'Discovery Error';
+  String get discovery_error_title => 'The search did not finish';
 
   @override
   String get discovery_error_description =>
-      'An error occurred while searching for gateways.\n\nPlease check your network connection and try again.';
+      'Check the panel\'s network connection, then try again.';
 
   @override
-  String discovery_error_failed(String error) {
-    return 'Discovery failed: $error';
-  }
+  String get discovery_connecting_title => 'Connecting';
 
   @override
-  String get discovery_connecting_title => 'Connecting to Gateway';
-
-  @override
-  String discovery_connecting_description(String address) {
-    return 'Contacting $address...';
-  }
-
-  @override
-  String get discovery_connecting_fallback => 'gateway';
-
-  @override
-  String get discovery_manual_entry_title => 'Enter Gateway Address';
+  String get discovery_manual_entry_title => 'Enter the gateway address';
 
   @override
   String get discovery_manual_entry_hint => '192.168.1.100:3000';
 
   @override
-  String get discovery_manual_entry_label => 'Gateway Address';
+  String get discovery_manual_entry_label => 'Gateway address';
 
   @override
   String get discovery_manual_entry_help =>
-      'Enter IP address or hostname with optional port.\nExamples: 192.168.1.100:3000, gateway.local, 10.0.0.5';
+      'For example 192.168.1.100:3000 or gateway.local.';
 
   @override
   String get discovery_validation_empty => 'Please enter a gateway address';
@@ -1287,43 +1265,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discovery_button_connect => 'Connect';
 
   @override
-  String get discovery_button_connect_selected => 'Connect to Selected Gateway';
+  String get discovery_button_rescan => 'Search again';
 
   @override
-  String get discovery_button_rescan => 'Rescan';
+  String get discovery_button_try_again => 'Try again';
 
   @override
-  String get discovery_button_try_again => 'Try Again';
-
-  @override
-  String get discovery_button_manual => 'Enter Manually';
+  String get discovery_button_manual => 'Enter address';
 
   @override
   String get discovery_button_cancel => 'Cancel';
 
   @override
-  String get room_selection_title => 'Select a Room';
+  String get room_selection_title => 'Which room is this panel in?';
 
   @override
-  String room_selection_description(int count) {
-    return 'Choose which room this display belongs to ($count available):';
-  }
+  String get room_selection_button_confirm => 'Confirm';
 
   @override
-  String get room_selection_button_confirm => 'Assign to This Room';
+  String get room_selection_saving => 'Saving';
 
   @override
-  String get room_selection_saving => 'Assigning Room...';
+  String get room_selection_error => 'The room was not saved. Try again.';
 
   @override
-  String get room_selection_error => 'Failed to assign room. Please try again.';
-
-  @override
-  String get room_selection_empty_title => 'No Rooms Available';
+  String get room_selection_empty_title => 'No rooms yet';
 
   @override
   String get room_selection_empty_description =>
-      'No rooms have been created yet. Please open the administration and add at least one room.';
+      'Create a room in the admin app, then check again.';
 
   @override
   String get action_success => 'Action completed successfully';
@@ -3334,24 +3304,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settings_save_failed => 'Save settings failed.';
 
   @override
-  String get app_error_failed_to_start => 'Failed to Start Application';
-
-  @override
-  String get app_error_failed_to_start_short => 'Failed to Start';
+  String get app_error_failed_to_start => 'The panel could not start';
 
   @override
   String get app_error_unexpected =>
-      'An unexpected error occurred while starting the application.';
+      'Restarting usually fixes this. If it keeps happening, check the gateway.';
 
   @override
-  String get app_error_see_details => 'An error occurred. See details below.';
-
-  @override
-  String get app_error_restart_button => 'Restart Application';
+  String get app_error_restart_button => 'Restart';
 
   @override
   String get app_error_permit_join_hint =>
-      'Please ask the administrator to activate \"Permit Join\" in the administration, then restart the application.';
+      'Ask the administrator to turn on \"Permit join\" in the admin app, then restart the panel.';
 
   @override
   String get app_error_connection_failed_stored =>
@@ -5959,4 +5923,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String weather_detail_sunset_at(String time) {
     return 'Sunset $time';
   }
+
+  @override
+  String get startup_loading_title => 'Starting';
+
+  @override
+  String get discovery_select_found => 'These were found on your network.';
+
+  @override
+  String get discovery_list_label => 'Gateways';
+
+  @override
+  String get room_selection_hint =>
+      'Zones and whole-home panels are assigned in the admin app.';
+
+  @override
+  String get room_selection_list_label => 'Rooms';
+
+  @override
+  String get room_selection_check_again => 'Check again';
 }

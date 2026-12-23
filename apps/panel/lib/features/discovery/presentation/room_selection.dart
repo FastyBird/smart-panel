@@ -3,13 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
-import 'package:fastybird_smart_panel/core/services/screen.dart';
-import 'package:fastybird_smart_panel/core/utils/screen_layout.dart';
+import 'package:fastybird_smart_panel/core/utils/icon.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/icon_container.dart';
-import 'package:fastybird_smart_panel/core/widgets/toast.dart';
-import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/loading_spinner.dart';
-import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/room_list_item.dart';
+import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/spaces/models/spaces/space.dart';
@@ -20,22 +16,24 @@ class RoomSelectionScreen extends StatefulWidget {
   /// Callback when a room is selected and confirmed
   final void Function(String roomId) onRoomSelected;
 
-  const RoomSelectionScreen({
-    required this.onRoomSelected,
-    super.key,
-  });
+  const RoomSelectionScreen({required this.onRoomSelected, super.key});
 
   @override
   State<RoomSelectionScreen> createState() => _RoomSelectionScreenState();
 }
 
 class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
-  final ScreenService _screenService = locator<ScreenService>();
   final SpacesRepository _spacesRepo = locator<SpacesRepository>();
 
   late List<SpaceModel> _rooms;
   SpaceModel? _selectedRoom;
   bool _isSaving = false;
+
+  /// Whether the last save failed; the banner says so until the next try.
+  bool _saveFailed = false;
+
+  /// Whether "Check again" is fetching the rooms.
+  bool _checking = false;
 
   @override
   void initState() {
@@ -88,6 +86,7 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
 
     setState(() {
       _isSaving = true;
+      _saveFailed = false;
     });
 
     try {
@@ -101,351 +100,94 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
       } else {
         setState(() {
           _isSaving = false;
+          _saveFailed = true;
         });
-        final localizations = AppLocalizations.of(context)!;
-        Toast.showError(
-          context,
-          message: localizations.room_selection_error,
-        );
       }
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
         _isSaving = false;
+        _saveFailed = true;
       });
 
       if (kDebugMode) {
         debugPrint('[ROOM SELECTION] Failed to assign room: $e');
       }
-
-      final localizations = AppLocalizations.of(context)!;
-      Toast.showError(
-        context,
-        message: localizations.room_selection_error,
-      );
     }
+  }
+
+  Future<void> _checkAgain() async {
+    setState(() => _checking = true);
+
+    try {
+      await _spacesRepo.fetchAll();
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[ROOM SELECTION] Failed to fetch the rooms: $e');
+      }
+    }
+
+    if (mounted) setState(() => _checking = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final localizations = AppLocalizations.of(context)!;
 
     return Scaffold(
-      backgroundColor: isDark ? AppBgColorDark.base : AppBgColorLight.base,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isLandscape = constraints.maxWidth > constraints.maxHeight;
-
-            if (_isSaving) {
-              return _buildSavingState(context, isDark, isLandscape);
-            }
-
-            if (_rooms.isEmpty) {
-              return _buildEmptyState(context, isDark, isLandscape);
-            }
-
-            if (isLandscape) {
-              return _buildLandscapeLayout(context, isDark);
-            }
-
-            return _buildPortraitLayout(context, isDark);
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(
-    BuildContext context,
-    bool isDark,
-    bool isLandscape,
-  ) {
-    final localizations = AppLocalizations.of(context)!;
-    final accent = isDark ? AppColorsDark.primary : AppColorsLight.primary;
-
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(_screenService.systemPagePadding(isLandscape)),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconContainer(
-              screenService: _screenService,
-              icon: MdiIcons.homeCityOutline,
-              color: accent,
-              isLandscape: isLandscape,
-              useContainer: false,
-            ),
-            SizedBox(height: _screenService.iconBottomSpacing(isLandscape)),
-            Text(
-              localizations.room_selection_empty_title,
-              style: TextStyle(
-                color: isDark
-                    ? AppTextColorDark.primary
-                    : AppTextColorLight.primary,
-                fontSize: AppFontSize.extraLarge,
-                fontWeight: FontWeight.w500,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            AppSpacings.spacingSmVertical,
-            Text(
-              localizations.room_selection_empty_description,
-              style: TextStyle(
-                color: isDark
-                    ? AppTextColorDark.placeholder
-                    : AppTextColorLight.placeholder,
-                fontSize: AppFontSize.small,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSavingState(
-    BuildContext context,
-    bool isDark,
-    bool isLandscape,
-  ) {
-    final localizations = AppLocalizations.of(context)!;
-    final accent = isDark ? AppColorsDark.primary : AppColorsLight.primary;
-    final isCompact =
-        _screenService.isSmallScreen || _screenService.isMediumScreen;
-    final isCompactLandscape = isCompact && isLandscape;
-
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(_screenService.systemPagePadding(isLandscape)),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: AppSpacings.scale(isCompactLandscape ? 56 : 80),
-              height: AppSpacings.scale(isCompactLandscape ? 56 : 80),
-              child: LoadingSpinner(
-                size: AppSpacings.scale(isCompactLandscape ? 56 : 80),
-                color: accent,
-              ),
-            ),
-            SizedBox(
-              height: isCompactLandscape
-                  ? AppSpacings.pLg
-                  : AppSpacings.pLg + AppSpacings.pMd + AppSpacings.pSm,
-            ),
-            Text(
-              localizations.room_selection_saving,
-              style: TextStyle(
-                color: isDark
-                    ? AppTextColorDark.primary
-                    : AppTextColorLight.primary,
-                fontSize: AppFontSize.extraLarge,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPortraitLayout(BuildContext context, bool isDark) {
-    final localizations = AppLocalizations.of(context)!;
-    final accent = isDark ? AppColorsDark.primary : AppColorsLight.primary;
-
-    return Padding(
-      padding: EdgeInsets.all(_screenService.systemPagePadding(false)),
-      child: Column(
-        children: [
-          // Header
-          IconContainer(
-            screenService: _screenService,
-            icon: MdiIcons.homeCityOutline,
-            color: accent,
-            isLandscape: false,
-            useContainer: false,
-          ),
-          SizedBox(height: _screenService.iconBottomSpacing(false)),
-          Text(
-            localizations.room_selection_title,
-            style: TextStyle(
-              color:
-                  isDark ? AppTextColorDark.primary : AppTextColorLight.primary,
-              fontSize: AppFontSize.extraLarge,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          AppSpacings.spacingSmVertical,
-          Text(
-            localizations.room_selection_description(_rooms.length),
-            style: TextStyle(
-              color: isDark
-                  ? AppTextColorDark.placeholder
-                  : AppTextColorLight.placeholder,
-              fontSize: AppFontSize.small,
-            ),
-          ),
-          SizedBox(height: AppSpacings.pLg + AppSpacings.pMd),
-          // Room list
-          Expanded(
-            child: ListView.separated(
-              itemCount: _rooms.length,
-              separatorBuilder: (_, __) =>
-                  SizedBox(height: AppSpacings.pMd + AppSpacings.pSm),
-              itemBuilder: (context, index) {
-                final room = _rooms[index];
-                return RoomListItem(
-                  room: room,
-                  isSelected: _selectedRoom == room,
-                  onTap: () => _selectRoom(room),
-                  isDark: isDark,
-                );
-              },
-            ),
-          ),
-          SizedBox(height: AppSpacings.pLg + AppSpacings.pMd),
-          // Confirm button
-          SizedBox(
-            width: double.infinity,
-            child: Theme(
-              data: Theme.of(context).copyWith(
-                filledButtonTheme: AppAccentButtons.filled(Theme.of(context)),
-              ),
-              child: FilledButton.icon(
-                onPressed: _selectedRoom != null ? _confirmSelection : null,
-                icon: Icon(
-                  MdiIcons.check,
-                  size: AppFontSize.base,
-                  color: AppAccentButtons.filledForeground(Theme.of(context)),
-                ),
-                label: Text(localizations.room_selection_button_confirm),
-                style: FilledButton.styleFrom(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: AppSpacings.pMd,
-                    vertical: AppSpacings.pMd,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLandscapeLayout(BuildContext context, bool isDark) {
-    final localizations = AppLocalizations.of(context)!;
-    final accent = isDark ? AppColorsDark.primary : AppColorsLight.primary;
-    final isCompact =
-        _screenService.isSmallScreen || _screenService.isMediumScreen;
-
-    return Padding(
-      padding: EdgeInsets.all(_screenService.systemPagePadding(true)),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Left: Header
-          SizedBox(
-            width: AppSpacings.scale(isCompact ? 160 : 240),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                IconContainer(
-                  screenService: _screenService,
-                  icon: MdiIcons.homeCityOutline,
-                  color: accent,
-                  isLandscape: true,
-                  useContainer: false,
-                ),
-                SizedBox(height: _screenService.iconBottomSpacing(true)),
-                Text(
-                  localizations.room_selection_title,
-                  style: TextStyle(
-                    color: isDark
-                        ? AppTextColorDark.primary
-                        : AppTextColorLight.primary,
-                    fontSize: AppFontSize.extraLarge,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                AppSpacings.spacingSmVertical,
-                Text(
-                  localizations.room_selection_description(_rooms.length),
-                  style: TextStyle(
-                    color: isDark
-                        ? AppTextColorDark.placeholder
-                        : AppTextColorLight.placeholder,
-                    fontSize: AppFontSize.small,
-                  ),
+      backgroundColor: Theme.of(context).neutrals.surfacePage,
+      body: _rooms.isEmpty
+          ? StartupLayout(
+              title: localizations.room_selection_empty_title,
+              text: localizations.room_selection_empty_description,
+              visual: StartupVisual(icon: MdiIcons.homeOutline),
+              actions: [
+                StartupAction(
+                  label: localizations.room_selection_check_again,
+                  primary: !_checking,
+                  busy: _checking,
+                  onPressed: _checkAgain,
                 ),
               ],
-            ),
-          ),
-          SizedBox(
-            width: isCompact
-                ? AppSpacings.pLg + AppSpacings.pMd
-                : AppSpacings.pXl + AppSpacings.pLg,
-          ),
-          // Right: List and actions
-          Expanded(
-            child: Column(
-              children: [
-                // Room list
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: _rooms.length,
-                    separatorBuilder: (_, __) =>
-                        SizedBox(height: AppSpacings.pMd + AppSpacings.pSm),
-                    itemBuilder: (context, index) {
-                      final room = _rooms[index];
-                      return RoomListItem(
-                        room: room,
-                        isSelected: _selectedRoom == room,
-                        onTap: () => _selectRoom(room),
-                        isDark: isDark,
-                      );
-                    },
-                  ),
-                ),
-                SizedBox(height: AppSpacings.pLg + AppSpacings.pMd),
-                // Actions
-                SizedBox(
-                  width: double.infinity,
-                  child: Theme(
-                    data: Theme.of(context).copyWith(
-                      filledButtonTheme: AppAccentButtons.filled(Theme.of(context)),
+            )
+          : StartupLayout(
+              title: localizations.room_selection_title,
+              text: localizations.room_selection_hint,
+              banner: _saveFailed
+                  ? StartupBanner(
+                      text: localizations.room_selection_error,
+                      danger: true,
+                    )
+                  : null,
+              list: StartupChoiceList(
+                label: localizations.room_selection_list_label,
+                choices: [
+                  for (final room in _rooms)
+                    StartupChoice(
+                      label: room.name,
+                      icon: resolveSpaceIcon(room.icon, room.category),
+                      selected: room == _selectedRoom,
+                      onTap: _isSaving ? null : () => _selectRoom(room),
                     ),
-                    child: FilledButton.icon(
-                      onPressed:
-                          _selectedRoom != null ? _confirmSelection : null,
-                      icon: Icon(
-                        MdiIcons.check,
-                        size: AppFontSize.base,
-                        color: isDark
-                            ? AppAccentButtons.filledForeground(Theme.of(context))
-                            : AppFilledButtonsLightThemes
-                                .primaryForegroundColor,
+                ],
+              ),
+              actions: [
+                _isSaving
+                    ? StartupAction(
+                        label: localizations.room_selection_saving,
+                        icon: MdiIcons.refresh,
+                        busy: true,
+                      )
+                    : StartupAction(
+                        label: localizations.room_selection_button_confirm,
+                        primary: true,
+                        onPressed: _selectedRoom == null
+                            ? null
+                            : _confirmSelection,
                       ),
-                      label:
-                          Text(localizations.room_selection_button_confirm),
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: AppSpacings.pMd,
-                          vertical: AppSpacings.pMd,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

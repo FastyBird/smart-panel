@@ -1220,58 +1220,37 @@ class AppLocalizationsEs extends AppLocalizations {
   String get weather_condition_unknown => 'Desconocido';
 
   @override
-  String get discovery_searching_title => 'Buscando pasarelas';
-
-  @override
-  String get discovery_searching_description =>
-      'Buscando pasarelas FastyBird Smart Panel en su red...';
+  String get discovery_searching_title => 'Buscando tu pasarela';
 
   @override
   String discovery_found_count(int count) {
-    return 'Se encontraron $count pasarela(s)...';
+    return 'Encontradas hasta ahora: $count';
   }
 
   @override
-  String get discovery_select_title => 'Seleccione una pasarela';
+  String get discovery_select_title => 'Elige tu pasarela';
 
   @override
-  String discovery_select_description(int count) {
-    return 'Se encontraron $count pasarela(s) en su red:';
-  }
-
-  @override
-  String get discovery_not_found_title => 'Pasarela no encontrada';
+  String get discovery_not_found_title =>
+      'No se ha encontrado ninguna pasarela';
 
   @override
   String get discovery_not_found_description =>
-      'No se pudo encontrar ninguna pasarela FastyBird Smart Panel en su red.\n\nAsegúrese de que la pasarela esté en funcionamiento y conectada a la misma red que este dispositivo.';
+      'Comprueba que la pasarela está encendida y en la misma red que este panel.';
 
   @override
-  String get discovery_error_title => 'Error de descubrimiento';
+  String get discovery_error_title => 'La búsqueda no ha terminado';
 
   @override
   String get discovery_error_description =>
-      'Se produjo un error al buscar pasarelas.\n\nCompruebe su conexión de red e inténtelo de nuevo.';
+      'Comprueba la conexión de red del panel e inténtalo de nuevo.';
 
   @override
-  String discovery_error_failed(String error) {
-    return 'Descubrimiento fallido: $error';
-  }
-
-  @override
-  String get discovery_connecting_title => 'Conectando a la pasarela';
-
-  @override
-  String discovery_connecting_description(String address) {
-    return 'Contactando con $address...';
-  }
-
-  @override
-  String get discovery_connecting_fallback => 'pasarela';
+  String get discovery_connecting_title => 'Conectando';
 
   @override
   String get discovery_manual_entry_title =>
-      'Introduzca la dirección de la pasarela';
+      'Introduce la dirección de la pasarela';
 
   @override
   String get discovery_manual_entry_hint => '192.168.1.100:3000';
@@ -1281,7 +1260,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get discovery_manual_entry_help =>
-      'Introduzca la dirección IP o el nombre de host con puerto opcional.\nEjemplos: 192.168.1.100:3000, gateway.local, 10.0.0.5';
+      'Por ejemplo, 192.168.1.100:3000 o gateway.local.';
 
   @override
   String get discovery_validation_empty =>
@@ -1298,45 +1277,36 @@ class AppLocalizationsEs extends AppLocalizations {
   String get discovery_button_connect => 'Conectar';
 
   @override
-  String get discovery_button_connect_selected =>
-      'Conectar a la pasarela seleccionada';
-
-  @override
   String get discovery_button_rescan => 'Buscar de nuevo';
 
   @override
-  String get discovery_button_try_again => 'Intentar de nuevo';
+  String get discovery_button_try_again => 'Reintentar';
 
   @override
-  String get discovery_button_manual => 'Introducir manualmente';
+  String get discovery_button_manual => 'Introducir dirección';
 
   @override
   String get discovery_button_cancel => 'Cancelar';
 
   @override
-  String get room_selection_title => 'Seleccione una habitación';
+  String get room_selection_title => '¿En qué habitación está este panel?';
 
   @override
-  String room_selection_description(int count) {
-    return 'Elija a qué habitación pertenece esta pantalla ($count disponibles):';
-  }
+  String get room_selection_button_confirm => 'Confirmar';
 
   @override
-  String get room_selection_button_confirm => 'Asignar a esta habitación';
-
-  @override
-  String get room_selection_saving => 'Asignando habitación...';
+  String get room_selection_saving => 'Guardando';
 
   @override
   String get room_selection_error =>
-      'Error al asignar la habitación. Inténtelo de nuevo.';
+      'No se ha guardado la habitación. Inténtalo de nuevo.';
 
   @override
-  String get room_selection_empty_title => 'No hay habitaciones disponibles';
+  String get room_selection_empty_title => 'Aún no hay habitaciones';
 
   @override
   String get room_selection_empty_description =>
-      'Aún no se han creado habitaciones. Abra la administración y añada al menos una habitación.';
+      'Crea una habitación en la app de administración y vuelve a comprobarlo.';
 
   @override
   String get action_success => 'Acción completada correctamente';
@@ -3354,25 +3324,18 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settings_save_failed => 'Error al guardar los ajustes.';
 
   @override
-  String get app_error_failed_to_start => 'Error al iniciar la aplicación';
-
-  @override
-  String get app_error_failed_to_start_short => 'Error al iniciar';
+  String get app_error_failed_to_start => 'El panel no ha podido iniciarse';
 
   @override
   String get app_error_unexpected =>
-      'Se produjo un error inesperado al iniciar la aplicación.';
+      'Reiniciar suele solucionarlo. Si sigue pasando, revisa la pasarela.';
 
   @override
-  String get app_error_see_details =>
-      'Se produjo un error. Vea los detalles a continuación.';
-
-  @override
-  String get app_error_restart_button => 'Reiniciar aplicación';
+  String get app_error_restart_button => 'Reiniciar';
 
   @override
   String get app_error_permit_join_hint =>
-      'Solicite al administrador que active \"Permit Join\" en la administración y luego reinicie la aplicación.';
+      'Pide al administrador que active \"Permit join\" en la app de administración y luego reinicia el panel.';
 
   @override
   String get app_error_connection_failed_stored =>
@@ -6001,4 +5964,23 @@ class AppLocalizationsEs extends AppLocalizations {
   String weather_detail_sunset_at(String time) {
     return 'Atardecer $time';
   }
+
+  @override
+  String get startup_loading_title => 'Iniciando';
+
+  @override
+  String get discovery_select_found => 'Se han encontrado en tu red.';
+
+  @override
+  String get discovery_list_label => 'Pasarelas';
+
+  @override
+  String get room_selection_hint =>
+      'Las zonas y los paneles de toda la casa se asignan en la app de administración.';
+
+  @override
+  String get room_selection_list_label => 'Habitaciones';
+
+  @override
+  String get room_selection_check_again => 'Comprobar de nuevo';
 }
