@@ -5,6 +5,7 @@ import {
 	PermissionType,
 	PropertyCategory,
 } from '../../modules/devices/devices.constants';
+import { MAX_SEQUENTIAL_COMMAND_MS } from '../../modules/devices/platforms/sequential-requests';
 
 import {
 	ShellyInfoResponse,
@@ -23,6 +24,12 @@ export const DEVICES_SHELLY_V1_PLUGIN_API_TAG_NAME = 'Devices Shelly V1 plugin';
 
 export const DEVICES_SHELLY_V1_PLUGIN_API_TAG_DESCRIPTION =
 	'Endpoints for interacting with Shelly Generation 1 (V1) devices and their states. This plugin allows discovery, inspection, and potential adoption of Shelly Gen 1 devices into the Smart Panel ecosystem.';
+
+/** Longest check of the device identity before the first request of a command. */
+export const SHELLY_V1_IDENTITY_CHECK_MS = 5_000;
+
+/** A longer configured timeout is cut to this, so that a command always ends while its sender still waits. */
+export const SHELLY_V1_MAX_REQUEST_TIMEOUT_MS = MAX_SEQUENTIAL_COMMAND_MS - SHELLY_V1_IDENTITY_CHECK_MS;
 
 /**
  * Authentication constants

@@ -852,9 +852,31 @@ describe('useDevicesWizard', () => {
 				path: {
 					id: 'session-1',
 				},
+				query: {
+					keep_for_others: true,
+				},
 			},
 		});
 		expect(flashMessage.info).toHaveBeenCalledWith('devicesZigbee2mqttPlugin.wizard.steps.discovery.pairingDisabled');
+	});
+
+	it('does not report pairing as closed when another wizard keeps it open', async () => {
+		backendClient.POST.mockResolvedValue({
+			data: { data: pairingSession },
+			response: { status: 200 },
+		});
+		backendClient.DELETE.mockResolvedValue({
+			data: { data: pairingSession },
+			response: { status: 200 },
+		});
+
+		const adapter = useDevicesWizard();
+
+		await adapter.start();
+		await adapter.beforeLeaveDiscover?.();
+
+		expect(backendClient.DELETE).toHaveBeenCalledTimes(1);
+		expect(flashMessage.info).not.toHaveBeenCalled();
 	});
 
 	it('leaves the discover step untouched when pairing is already closed', async () => {

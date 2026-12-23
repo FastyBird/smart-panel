@@ -12,6 +12,7 @@ import { ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/en
 import { IDevicePlatform, IDevicePropertyData } from '../../../modules/devices/platforms/device.platform';
 import { HttpDevicePlatform } from '../../../modules/devices/platforms/http-device.platform';
 import { NativeClimateUnit } from '../../../modules/devices/platforms/native-climate.contract';
+import { SequentialRequests, sequentialCommandTimeoutMs } from '../../../modules/devices/platforms/sequential-requests';
 import { DEVICES_HOME_ASSISTANT_PLUGIN_NAME, DEVICES_HOME_ASSISTANT_TYPE } from '../devices-home-assistant.constants';
 import { HomeAssistantServiceRequestDto } from '../dto/home-assistant-service-request.dto';
 import {
@@ -103,6 +104,11 @@ export class HomeAssistantDevicePlatform extends HttpDevicePlatform implements I
 		this.pluginConfig = null;
 	}
 
+	/** One service call per property at most, sent one after another. */
+	getCommandTimeoutMs(commandCount: number): number {
+		return sequentialCommandTimeoutMs(this.commandTimeoutMs, commandCount);
+	}
+
 	async process({ device, channel, property, value }: IHomeAssistantDevicePropertyData): Promise<boolean> {
 		return this.processBatch([{ device, channel, property, value }]);
 	}
@@ -148,6 +154,7 @@ export class HomeAssistantDevicePlatform extends HttpDevicePlatform implements I
 		}
 
 		const result = new Map<ChannelPropertyEntity['id'], boolean>();
+		const requests = new SequentialRequests(this.commandTimeoutMs, this.getCommandTimeoutMs(updates.length));
 
 		for (const setState of setStates) {
 			const propsToUpdate = setState.properties;
@@ -164,12 +171,15 @@ export class HomeAssistantDevicePlatform extends HttpDevicePlatform implements I
 					return false;
 				}
 
-				const response = await this.sendCommand(endpoint, payload, 'POST', 3, {
+				const options = {
 					headers: {
 						Authorization: `Bearer ${this.apiKey}`,
 						'Content-Type': 'application/json',
 					},
-				});
+				};
+				const response = await requests.send((timeoutMs) =>
+					this.sendCommand(endpoint, payload, 'POST', 3, options, timeoutMs),
+				);
 
 				propsToUpdate.forEach((prop) => {
 					result.set(prop.id, response !== false);
@@ -192,6 +202,13 @@ export class HomeAssistantDevicePlatform extends HttpDevicePlatform implements I
 				});
 
 				return false;
+			}
+		}
+
+		// The mapper leaves out properties it cannot translate; those were never sent.
+		for (const { property } of updates) {
+			if (!result.has(property.id)) {
+				result.set(property.id, false);
 			}
 		}
 

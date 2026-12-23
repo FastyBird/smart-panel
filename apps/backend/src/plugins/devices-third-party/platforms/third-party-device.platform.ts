@@ -61,8 +61,11 @@ export class ThirdPartyDevicePlatform extends HttpDevicePlatform implements IDev
 				return true;
 			});
 
+			// Refused properties are never written, so a command containing one must not be reported as done.
+			const allAccepted = validUpdates.length === updates.length;
+
 			if (validUpdates.length === 0) {
-				return true;
+				return allAccepted;
 			}
 
 			const device = validUpdates[0].device;
@@ -90,7 +93,7 @@ export class ThirdPartyDevicePlatform extends HttpDevicePlatform implements IDev
 			} else if (response.status === 204) {
 				this.logger.log('Successfully updated properties', { resource: device.id });
 
-				return true;
+				return allAccepted;
 			} else if (response.status === 207) {
 				const responseBody = (await response.json()) as unknown;
 
@@ -117,7 +120,7 @@ export class ThirdPartyDevicePlatform extends HttpDevicePlatform implements IDev
 					resource: device.id,
 				});
 
-				return true;
+				return allAccepted;
 			}
 
 			this.logger.error(`Unexpected response status=${response.status} id=${device.id}`, { resource: device.id });

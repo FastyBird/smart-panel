@@ -2,10 +2,14 @@ import { randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 
+import { PropertySampleEvidence } from '../models/property-sample.model';
 import { PropertyValueState } from '../models/property-value-state.model';
 import { PropertyCommandValue } from '../utils/property-command-value.utils';
 
 export const PROPERTY_COMMAND_CONFIRMATION_GRACE_MS = 1_500;
+
+/** A held report stays recoverable at least this long, also when the store or a structure change is slow. */
+export const PROPERTY_COMMAND_RECOVERY_MIN_MS = 30_000;
 
 export type PropertyCommandWindowState = 'pending' | 'confirmed_grace';
 
@@ -28,6 +32,10 @@ export interface PropertyCommandWindowHandle {
 export interface PropertyCommandReceipt {
 	readonly value: PropertyCommandValue;
 	readonly receivedAt: number;
+	/** When the device measured it, if the report says so. */
+	readonly sampledAt?: number;
+	/** What the report proves. It is recovered with it, so that an older report cannot overwrite it later. */
+	readonly evidence?: PropertySampleEvidence;
 }
 
 /** Internal optimistic PATCH state. It never crosses a transport or event boundary. */
@@ -220,7 +228,6 @@ export class PropertyCommandWindowService {
 			current.confirmedAt = receipt.receivedAt;
 			current.confirmationExpiresAt = receipt.receivedAt + PROPERTY_COMMAND_CONFIRMATION_GRACE_MS;
 			current.lastReceipt = freezeReceipt(receipt);
-			current.heldReceipt = null;
 			current.rollbackBaseline = null;
 			current.patchReceipt = null;
 			for (const observer of this.confirmationObservers) {
@@ -230,6 +237,11 @@ export class PropertyCommandWindowService {
 					/* Observation cannot alter convergence. */
 				}
 			}
+		}
+
+		// The contradicting report before it was only an echo. One measured after it is a real change: it stays held.
+		if (!isMeasuredLater(current.heldReceipt, receipt.sampledAt)) {
+			current.heldReceipt = null;
 		}
 
 		return this.toSnapshot(current);
@@ -253,17 +265,41 @@ export class PropertyCommandWindowService {
 		return true;
 	}
 
-	/** Retains only the newest stale report while this generation is still awaiting confirmation. */
+	/**
+	 * Retains only the newest report that contradicts the command. A pending window keeps it until it expires, a
+	 * confirmed one until its grace ends: a late echo is then followed by the commanded value, a real change is not.
+	 */
 	hold(handle: PropertyCommandWindowHandle, receipt: PropertyCommandReceipt): PropertyCommandWindow | null {
 		const current = this.getCurrent(handle.canonicalPropertyId, Date.now());
 
-		if (current === undefined || current.generation !== handle.generation || current.state !== 'pending') {
+		if (current === undefined || current.generation !== handle.generation) {
 			return null;
 		}
 
-		current.heldReceipt = freezeReceipt(receipt);
+		// Reports can arrive out of order.
+		if (!isMeasuredLater(current.heldReceipt, receipt.sampledAt)) {
+			current.heldReceipt = freezeReceipt(receipt);
+		}
 
 		return this.toSnapshot(current);
+	}
+
+	/**
+	 * Forgets a held report because a newer one was stored; the window itself stays open. `sampledAt` is when the
+	 * stored one was measured, if it says so: a report held since then stays.
+	 */
+	discardHeld(canonicalPropertyId: string, sampledAt?: number): void {
+		const current = this.windows.get(canonicalPropertyId);
+
+		if (current !== undefined && !isMeasuredLater(current.heldReceipt, sampledAt)) {
+			current.heldReceipt = null;
+		}
+
+		const held = this.recoveries.get(canonicalPropertyId)?.window.heldReceipt ?? null;
+
+		if (held !== null && !isMeasuredLater(held, sampledAt)) {
+			this.recoveries.delete(canonicalPropertyId);
+		}
 	}
 
 	/** Removes a generation after a distinct external report becomes the source of truth. */
@@ -355,6 +391,14 @@ export class PropertyCommandWindowService {
 		return this.recoveries.has(canonicalPropertyId);
 	}
 
+	/** Whether the pending reconciliation will store a report measured after the given time, from a source still there. */
+	hasNewerRecovery(canonicalPropertyId: string, sampledAt: number | undefined): boolean {
+		this.pruneRecoveries(Date.now());
+		const held = this.recoveries.get(canonicalPropertyId)?.window.heldReceipt ?? null;
+
+		return isMeasuredLater(held, sampledAt) && isSourceCurrent(held);
+	}
+
 	/** Returns whether a fresh report supersedes a still-pending reconciliation. */
 	cancelRecovery(canonicalPropertyId: string): boolean {
 		const recovery = this.recoveries.get(canonicalPropertyId);
@@ -394,10 +438,10 @@ export class PropertyCommandWindowService {
 	private detach(canonicalPropertyId: string, window: MutablePropertyCommandWindow, now = Date.now()): void {
 		this.windows.delete(canonicalPropertyId);
 
-		if (window.state === 'pending' && (window.heldReceipt !== null || window.patchReceipt !== null)) {
+		if (window.heldReceipt !== null || (window.state === 'pending' && window.patchReceipt !== null)) {
 			this.recoveries.set(canonicalPropertyId, {
 				window,
-				deadlineAt: now + (window.expiresAt - window.openedAt),
+				deadlineAt: now + Math.max(window.expiresAt - window.openedAt, PROPERTY_COMMAND_RECOVERY_MIN_MS),
 			});
 		}
 	}
@@ -427,6 +471,17 @@ export class PropertyCommandWindowService {
 		});
 	}
 }
+
+/** Whether the held report is known to be measured after the given time. Without both times the order of arrival counts. */
+export const isMeasuredLater = (held: PropertyCommandReceipt | null, sampledAt: number | undefined): boolean =>
+	held?.sampledAt !== undefined && sampledAt !== undefined && held.sampledAt > sampledAt;
+
+/**
+ * Whether the source of a report still vouches for it: a device that went away or was replaced does not. `isCurrent`
+ * alone does not tell, because for some devices it ends as soon as a newer request starts.
+ */
+export const isSourceCurrent = ({ evidence }: PropertyCommandReceipt): boolean =>
+	(evidence?.sourceIsCurrent ?? evidence?.isCurrent)?.() !== false;
 
 const freezeTarget = (target: PropertyCommandWindowTarget): PropertyCommandWindowTarget => Object.freeze({ ...target });
 

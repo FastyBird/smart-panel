@@ -635,6 +635,7 @@ export class PropertyProducerRegistryService implements OnModuleInit, OnModuleDe
 			entry.lease !== lease ||
 			epoch !== entry.epoch ||
 			!['good', 'degraded'].includes(publication.quality) ||
+			publication.isCurrent?.() === false ||
 			!this.evidenceCurrent(publication) ||
 			(generation !== undefined && generation !== entry.generation)
 		)

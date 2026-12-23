@@ -112,6 +112,18 @@ describe('ShelliesAdapterService', () => {
 		}) as any;
 
 	describe('start', () => {
+		it('cuts a request timeout that is longer than the sender of a command waits', async () => {
+			configService.getPluginConfig.mockReturnValue({
+				timeouts: { requestTimeout: 60, staleTimeout: 60 },
+				discovery: { interface: null },
+			} as never);
+
+			await service.start();
+
+			expect(mockShelliesLibrary.request.timeout).toHaveBeenCalledWith(15_000);
+			expect(service.getRequestTimeoutMs()).toBe(15_000);
+		});
+
 		it('should initialize shellies library and start discovery', async () => {
 			await service.start();
 

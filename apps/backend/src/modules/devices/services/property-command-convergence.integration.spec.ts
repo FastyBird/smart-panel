@@ -179,6 +179,7 @@ describe('property command convergence integration', () => {
 			writeWithState,
 			writeLiveWithState: jest.fn(writeWithState),
 			writeSampleWithState: jest.fn(writeWithState),
+			isSampleAdmissible: () => true,
 			flushHistory: jest.fn().mockResolvedValue(undefined),
 		};
 		const structureLocks = new DeviceStructureLockService();
@@ -326,6 +327,66 @@ describe('property command convergence integration', () => {
 		]);
 		expect(writeWithState).toHaveBeenCalledTimes(2);
 		expect(windows.get(source.id)?.state).toBe('confirmed_grace');
+	});
+
+	const recover = () =>
+		(
+			channelsProperties as unknown as { recoverExpiredCommandWindows: () => Promise<void> }
+		).recoverExpiredCommandWindows();
+
+	it('stores and publishes a change that follows a confirmation at once and that nothing contradicts', async () => {
+		jest.useFakeTimers();
+		const published: unknown[] = [];
+		events.on(EventType.CHANNEL_PROPERTY_VALUE_SET, (property: ChannelPropertyEntity) => {
+			if (property.id === source.id) published.push(property.value?.value);
+		});
+
+		await commandDispatch.dispatchBatch([update(source, true)]);
+		await channelsProperties.update(source.id, { type: source.type, value: true });
+		// Somebody uses the wall switch within the grace period; a push-only device reports it once.
+		await channelsProperties.update(source.id, { type: source.type, value: false });
+		expect(published).toEqual([true]);
+
+		jest.advanceTimersByTime(1_500);
+		await recover();
+
+		expect(published).toEqual([true, false]);
+		expect(history).toEqual([true, false]);
+	});
+
+	it('does not put an older held value back over a newer report that is off the command step', async () => {
+		jest.useFakeTimers();
+		source.dataType = DataTypeType.FLOAT;
+		source.step = 0.5;
+		source.value = { value: 20, lastUpdated: null, trend: null };
+		await commandDispatch.dispatchBatch([{ ...update(source, true), value: 22.5 }], { ttlMs: 3_000 });
+		await channelsProperties.update(source.id, { type: source.type, value: 20 });
+		await channelsProperties.update(source.id, { type: source.type, value: 22.3 });
+
+		jest.advanceTimersByTime(3_000);
+		await recover();
+
+		expect(source.value?.value).toBe(22.3);
+	});
+
+	it('publishes a recovered value although storing it took longer than the recovery may wait', async () => {
+		jest.useFakeTimers();
+		const published: unknown[] = [];
+		events.on(EventType.CHANNEL_PROPERTY_VALUE_SET, (property: ChannelPropertyEntity) => {
+			if (property.id === source.id) published.push(property.value?.value);
+		});
+		await commandDispatch.dispatchBatch([update(source, true)], { ttlMs: 100 });
+		await channelsProperties.update(source.id, { type: source.type, value: false });
+		jest.advanceTimersByTime(100);
+		const write = writeWithState.getMockImplementation() as (...args: unknown[]) => unknown;
+		writeWithState.mockImplementationOnce((...args: unknown[]) => {
+			jest.advanceTimersByTime(60_000);
+			return write(...args);
+		});
+
+		await recover();
+
+		expect(published).toEqual([false]);
 	});
 
 	it('reconciles one held direct-source report after expiry without replaying it through projections before recovery', async () => {

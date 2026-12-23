@@ -10,7 +10,7 @@ import {
 import { HomeAssistantStateDto } from '../dto/home-assistant-state.dto';
 import { HomeAssistantChannelPropertyEntity } from '../entities/devices-home-assistant.entity';
 
-import { EntityMapper } from './entity.mapper';
+import { EntityMapper, EntityServiceCall } from './entity.mapper';
 
 @Injectable()
 export class SwitchEntityMapperService extends EntityMapper {
@@ -55,11 +55,7 @@ export class SwitchEntityMapperService extends EntityMapper {
 	async mapToHA(
 		properties: HomeAssistantChannelPropertyEntity[],
 		values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
-	): Promise<{
-		state: string;
-		service: string;
-		attributes?: Map<string, string | number | number[] | boolean | null>;
-	} | null> {
+	): Promise<EntityServiceCall[]> {
 		const onProp = await this.getValidProperty(properties, PropertyCategory.ON, ENTITY_MAIN_STATE_ATTRIBUTE, [
 			ChannelCategory.COOLER,
 			ChannelCategory.FAN,
@@ -76,15 +72,15 @@ export class SwitchEntityMapperService extends EntityMapper {
 
 		if (!onProp) {
 			this.logger.warn('Missing main state property');
-			return null;
+			return [];
 		}
 
-		const isOn = values.has(onProp.id) ? values.get(onProp.id) : onProp.value;
+		if (!values.has(onProp.id)) {
+			return [];
+		}
 
-		const state = isOn === true ? 'on' : 'off';
+		const isOn = this.isOn(values.get(onProp.id));
 
-		const service = isOn === true ? 'turn_on' : 'turn_off';
-
-		return { state, service };
+		return [{ state: isOn ? 'on' : 'off', service: isOn ? 'turn_on' : 'turn_off', properties: [onProp] }];
 	}
 }

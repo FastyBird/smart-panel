@@ -355,7 +355,8 @@ describe('light group actual feedback with real SQLite bindings', () => {
 			expect(await failedPlan.isCurrent()).toBe(false);
 			expect((await sendGroup()).success).toBe(false);
 			expect(physicalDispatch).toHaveBeenCalledTimes(4);
-			await graph.refreshQuarantine();
+			// Without the lock the runtime can publish meanwhile, which supersedes this validation.
+			await structure.runExclusive(() => graph.refreshQuarantine());
 			expect((await sendGroup()).composite.children.map((child) => child.status)).toEqual(['confirmed', 'confirmed']);
 			expect(physicalDispatch).toHaveBeenCalledTimes(6);
 		} finally {

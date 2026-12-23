@@ -30,6 +30,7 @@ jest.mock('../devices-shelly-ng.constants', () => ({
 	DeviceProfile: { SWITCH: 'switch', COVER: 'cover' },
 	AddressType: { ETHERNET: 'ethernet', WIFI: 'wifi' },
 	ADDRESS_PRIORITY: { ethernet: 0, wifi: 1 },
+	shellyNgRequestTimeoutSeconds: (configured: number) => configured,
 	DESCRIPTORS: {}, // avoid pulling in device model classes
 }));
 

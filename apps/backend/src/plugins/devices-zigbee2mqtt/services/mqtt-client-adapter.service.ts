@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Z2mMqttConfig, Z2mSetPayload } from '../interfaces/zigbee2mqtt.interface';
 
-import { Z2mBaseClientAdapter } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mPermitJoinRequest, Z2mSendOutcome } from './base-client-adapter';
 
 /**
  * Zigbee2MQTT MQTT Client Adapter Service
@@ -91,6 +91,9 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 				});
 
 				this.client.on('close', () => {
+					// Does nothing once connected. The broker may also close, or never answer, without an 'error'.
+					reject(new Error('Connection closed before the MQTT broker accepted it'));
+
 					if (this.client !== client) return;
 					const wasConnected = this.connected;
 					this.connected = false;
@@ -156,11 +159,12 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 		friendlyName: string,
 		payload: Z2mSetPayload,
 		isCurrent: () => boolean,
-	): Promise<boolean> {
-		if (!isCurrent()) return false;
+		timeoutMs: number,
+	): Promise<Z2mSendOutcome> {
+		if (!isCurrent()) return 'failed';
 		if (!this.client || !this.connected) {
 			this.logger.warn('Cannot publish: not connected to MQTT broker');
-			return false;
+			return 'failed';
 		}
 
 		const topic = `${this.baseTopic}/${friendlyName}/set`;
@@ -168,53 +172,23 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Publishing to ${topic}: ${message}`);
 
-		return new Promise((resolve) => {
-			if (!isCurrent()) {
-				resolve(false);
-				return;
-			}
-			this.client?.publish(topic, message, { qos: 1 }, (error) => {
-				if (error) {
-					this.logger.error(`Failed to publish to ${topic}`, {
-						message: error.message,
-					});
-					resolve(false);
-				} else {
-					resolve(true);
-				}
-			});
-		});
+		if (!isCurrent()) return 'failed';
+
+		return this.publishConfirmed(topic, message, timeoutMs);
 	}
 
-	/**
-	 * Toggle the bridge's permit_join state for a bounded number of seconds.
-	 * Returns true on successful publish, false otherwise.
-	 * Pass 0 to disable pairing immediately.
-	 */
-	async setPermitJoin(seconds: number): Promise<boolean> {
+	protected async sendPermitJoin(request: Z2mPermitJoinRequest): Promise<Z2mSendOutcome> {
 		if (!this.client?.connected) {
 			this.logger.warn('Cannot toggle permit_join: not connected to MQTT broker');
-			return false;
+			return 'failed';
 		}
 
 		const topic = `${this.baseTopic}/bridge/request/permit_join`;
-		const value = seconds > 0;
-		const message = JSON.stringify({ value, time: seconds });
+		const message = JSON.stringify(request);
 
 		this.logger.debug(`Publishing permit_join to ${topic}: ${message}`);
 
-		return new Promise<boolean>((resolve) => {
-			this.client?.publish(topic, message, { qos: 1 }, (error) => {
-				if (error) {
-					this.logger.error(`Failed to publish permit_join to ${topic}`, {
-						message: error.message,
-					});
-					resolve(false);
-					return;
-				}
-				resolve(true);
-			});
-		});
+		return this.publishConfirmed(topic, message);
 	}
 
 	/**
@@ -229,11 +203,21 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 		const payload = properties.length > 0 ? Object.fromEntries(properties.map((p) => [p, ''])) : { state: '' };
 		const message = JSON.stringify(payload);
 
-		return new Promise((resolve) => {
-			this.client?.publish(topic, message, { qos: 1 }, (error) => {
-				resolve(!error);
-			});
-		});
+		return (await this.publishConfirmed(topic, message)) === 'sent';
+	}
+
+	private publishConfirmed(topic: string, message: string, timeoutMs?: number): Promise<Z2mSendOutcome> {
+		const client = this.client;
+
+		if (!client) return Promise.resolve('failed');
+
+		return this.confirmSend(
+			topic,
+			(done) => {
+				client.publish(topic, message, { qos: 1 }, (error) => done(error));
+			},
+			timeoutMs,
+		);
 	}
 
 	/**

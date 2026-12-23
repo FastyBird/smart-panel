@@ -19,7 +19,11 @@ import {
 	ManagedServiceManagerService,
 } from '../../../modules/extensions/services/managed-service-manager.service';
 import { DelegatesManagerService } from '../delegates/delegates-manager.service';
-import { DEVICES_SHELLY_NG_PLUGIN_NAME, DEVICES_SHELLY_NG_TYPE } from '../devices-shelly-ng.constants';
+import {
+	DEVICES_SHELLY_NG_PLUGIN_NAME,
+	DEVICES_SHELLY_NG_TYPE,
+	shellyNgRequestTimeoutSeconds,
+} from '../devices-shelly-ng.constants';
 import { ShellyNgDeviceEntity } from '../entities/devices-shelly-ng.entity';
 import { ShellyNgConfigModel } from '../models/config.model';
 
@@ -300,7 +304,7 @@ export class ShellyNgService extends BaseManagedExtensionService {
 
 			this.shellies = new Shellies({
 				websocket: {
-					requestTimeout: this.config.websockets.requestTimeout,
+					requestTimeout: shellyNgRequestTimeoutSeconds(this.config.websockets.requestTimeout),
 					pingInterval: this.config.websockets.pingInterval,
 					reconnectInterval: this.config.websockets.reconnectInterval,
 					clientId: 'fb-smart-panel-' + randomUUID(),

@@ -35,12 +35,22 @@ export interface LogContext {
  */
 @Injectable({ scope: Scope.TRANSIENT })
 export class ExtensionLoggerService {
+	private static debugEnabled = true;
+
 	private logger: Logger;
 	private extensionType: string = '';
 	private componentName: string = '';
 
 	constructor() {
 		this.logger = new Logger();
+	}
+
+	/**
+	 * The application logger drops entries of a disabled type only after they were built. It reports here whether it
+	 * keeps debug entries.
+	 */
+	static setDebugEnabled(enabled: boolean): void {
+		ExtensionLoggerService.debugEnabled = enabled;
 	}
 
 	/**
@@ -81,6 +91,13 @@ export class ExtensionLoggerService {
 		const formattedMessage = this.formatMessageWithContext(message, context);
 		const logContext = this.buildLogContext(context);
 		this.logger.warn(formattedMessage, logContext);
+	}
+
+	/**
+	 * Whether debug entries are kept. Check it before building a debug message that is expensive to build.
+	 */
+	isDebugEnabled(): boolean {
+		return ExtensionLoggerService.debugEnabled;
 	}
 
 	/**

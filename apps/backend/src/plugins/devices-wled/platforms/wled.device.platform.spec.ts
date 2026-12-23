@@ -5,6 +5,8 @@ eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbou
 Reason: The mocking and test setup requires dynamic assignment and
 handling of Jest mocks, which ESLint rules flag unnecessarily.
 */
+import { performance } from 'node:perf_hooks';
+
 import { Test, TestingModule } from '@nestjs/testing';
 
 import {
@@ -14,11 +16,14 @@ import {
 	PermissionType,
 	PropertyCategory,
 } from '../../../modules/devices/devices.constants';
+import { MAX_SEQUENTIAL_COMMAND_MS } from '../../../modules/devices/platforms/sequential-requests';
 import {
+	DEFAULT_CONNECTION_TIMEOUT_MS,
 	DEVICES_WLED_TYPE,
 	WLED_CHANNEL_IDENTIFIERS,
 	WLED_LIGHT_PROPERTY_IDENTIFIERS,
 } from '../devices-wled.constants';
+import { WledWrongDeviceException } from '../devices-wled.exceptions';
 import { WledChannelEntity, WledChannelPropertyEntity, WledDeviceEntity } from '../entities/devices-wled.entity';
 import { WledClientAdapterService } from '../services/wled-client-adapter.service';
 
@@ -59,7 +64,6 @@ describe('WledDevicePlatform', () => {
 			updateStateExtended: jest.fn(),
 			setNightlight: jest.fn(),
 			setUdpSync: jest.fn(),
-			updateSegment: jest.fn(),
 		};
 
 		module = await Test.createTestingModule({
@@ -294,6 +298,8 @@ describe('WledDevicePlatform', () => {
 			expect(wledAdapter.updateStateExtended).toHaveBeenCalledWith(
 				'192.168.1.100',
 				expect.objectContaining({ on: true }),
+				undefined,
+				expect.any(Number),
 			);
 		});
 
@@ -328,6 +334,8 @@ describe('WledDevicePlatform', () => {
 			expect(wledAdapter.updateStateExtended).toHaveBeenCalledWith(
 				'192.168.1.100',
 				expect.objectContaining({ brightness: 204 }), // 80% of 255 = 204
+				undefined,
+				expect.any(Number),
 			);
 		});
 
@@ -375,6 +383,8 @@ describe('WledDevicePlatform', () => {
 						colors: [[255, 128, 64]],
 					}),
 				}),
+				undefined,
+				expect.any(Number),
 			);
 		});
 
@@ -421,6 +431,8 @@ describe('WledDevicePlatform', () => {
 			expect(wledAdapter.updateStateExtended).toHaveBeenCalledWith(
 				'192.168.1.100',
 				expect.objectContaining({ on: true }),
+				undefined,
+				expect.any(Number),
 			);
 		});
 
@@ -442,6 +454,8 @@ describe('WledDevicePlatform', () => {
 			expect(wledAdapter.updateStateExtended).toHaveBeenCalledWith(
 				'192.168.1.100',
 				expect.objectContaining({ on: true }),
+				undefined,
+				expect.any(Number),
 			);
 		});
 	});
@@ -450,5 +464,118 @@ describe('WledDevicePlatform', () => {
 		const moduleToClose = module;
 		module = undefined;
 		await moduleToClose?.close();
+	});
+
+	describe('command time limit', () => {
+		it('should declare the time of one request', () => {
+			expect(platform.getCommandTimeoutMs(1)).toBe(DEFAULT_CONNECTION_TIMEOUT_MS);
+			expect(platform.getCommandTimeoutMs(4)).toBe(MAX_SEQUENTIAL_COMMAND_MS);
+			expect(platform.getCommandTimeoutMs(0)).toBe(0);
+		});
+
+		it('should give a later request only the time the command has left', async () => {
+			const device = createMockDevice('wled-test');
+			const property = createMockProperty(WLED_LIGHT_PROPERTY_IDENTIFIERS.ON, PropertyCategory.ON, DataTypeType.BOOL);
+			const channels = ['light', 'segment_0', 'segment_1'].map((identifier) =>
+				Object.assign(createMockChannel(identifier), { id: identifier }),
+			);
+
+			wledAdapter.getDeviceByIdentifier.mockReturnValue({
+				host: '192.168.1.100',
+				identifier: 'wled-test',
+				connected: true,
+				enabled: true,
+			});
+
+			const now = jest.spyOn(performance, 'now');
+			let time = performance.now();
+
+			// Each request succeeds just before its own limit.
+			wledAdapter.updateStateExtended.mockImplementation(() => {
+				now.mockReturnValue((time += DEFAULT_CONNECTION_TIMEOUT_MS - 1_000));
+
+				return Promise.resolve(true);
+			});
+
+			try {
+				await expect(
+					platform.processBatch(channels.map((channel) => ({ device, channel, property, value: true }))),
+				).resolves.toBe(true);
+			} finally {
+				now.mockRestore();
+			}
+
+			expect(wledAdapter.updateStateExtended.mock.calls.map(([, , , timeoutMs]) => timeoutMs)).toEqual([
+				DEFAULT_CONNECTION_TIMEOUT_MS,
+				DEFAULT_CONNECTION_TIMEOUT_MS,
+				MAX_SEQUENTIAL_COMMAND_MS - 2 * (DEFAULT_CONNECTION_TIMEOUT_MS - 1_000),
+			]);
+		});
+
+		it.each(['the answer comes from another device', 'the device got another address'])(
+			'should not send the rest when %s',
+			async (reason) => {
+				const device = createMockDevice('wled-test');
+				const property = createMockProperty(WLED_LIGHT_PROPERTY_IDENTIFIERS.ON, PropertyCategory.ON, DataTypeType.BOOL);
+				const registered = { host: '192.168.1.100', identifier: 'wled-test', connected: true, enabled: true };
+				wledAdapter.getDeviceByIdentifier.mockReturnValue(registered);
+				wledAdapter.updateStateExtended.mockImplementation(() => {
+					if (reason === 'the device got another address') {
+						wledAdapter.getDeviceByIdentifier.mockReturnValue({ ...registered, host: '192.168.1.101' });
+						return Promise.resolve(true);
+					}
+					return Promise.reject(new WledWrongDeviceException('192.168.1.100'));
+				});
+
+				await expect(
+					platform.processBatch(
+						['segment_0', 'segment_1'].map((identifier) => ({
+							device,
+							channel: Object.assign(createMockChannel(identifier), { id: identifier }),
+							property,
+							value: true,
+						})),
+					),
+				).resolves.toBe(false);
+				expect(wledAdapter.updateStateExtended).toHaveBeenCalledTimes(1);
+			},
+		);
+
+		it('should not start another request after a device did not answer in time', async () => {
+			const device = createMockDevice('wled-test');
+			const property = createMockProperty(WLED_LIGHT_PROPERTY_IDENTIFIERS.ON, PropertyCategory.ON, DataTypeType.BOOL);
+			const light = createMockChannel(WLED_CHANNEL_IDENTIFIERS.LIGHT);
+			const other = createMockChannel(WLED_CHANNEL_IDENTIFIERS.LIGHT);
+			other.id = 'other-channel-uuid';
+
+			wledAdapter.getDeviceByIdentifier.mockReturnValue({
+				host: '192.168.1.100',
+				identifier: 'wled-test',
+				connected: true,
+				enabled: true,
+			});
+
+			const now = jest.spyOn(performance, 'now');
+			const startedAt = performance.now();
+
+			wledAdapter.updateStateExtended.mockImplementation(() => {
+				now.mockReturnValue(startedAt + DEFAULT_CONNECTION_TIMEOUT_MS + 1_000);
+
+				return Promise.resolve(false);
+			});
+
+			try {
+				const result = await platform.processBatch([
+					{ device, channel: light, property, value: true },
+					{ device, channel: other, property, value: true },
+				]);
+
+				expect(result).toBe(false);
+			} finally {
+				now.mockRestore();
+			}
+
+			expect(wledAdapter.updateStateExtended).toHaveBeenCalledTimes(1);
+		});
 	});
 });

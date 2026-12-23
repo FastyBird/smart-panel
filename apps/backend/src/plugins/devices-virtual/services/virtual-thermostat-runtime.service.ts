@@ -245,6 +245,8 @@ export class VirtualThermostatRuntimeService implements OnApplicationBootstrap, 
 	private readonly queues = new Map<string, Promise<void>>();
 	private readonly retiredQueues = new Set<Promise<void>>();
 	private readonly epochs = new Map<string, number>();
+	/** The stored revision lags while polls change nothing, so the last issued one is kept here. */
+	private readonly decisionRevisions = new Map<string, number>();
 	private readonly contexts = new Map<string, ControllerContext>();
 	private readonly diagnostics = new Map<string, ThermostatRuntimeDiagnostic>();
 	/** Settlement failures fence every loaded context until this exact member generation is qualified OFF/drained. */
@@ -493,7 +495,7 @@ export class VirtualThermostatRuntimeService implements OnApplicationBootstrap, 
 		assertCurrent();
 		lifecycle.timer = setInterval(() => {
 			if (!this.isCurrentLifecycle(lifecycle)) return;
-			for (const id of this.contexts.keys()) void this.request(id, false);
+			for (const id of this.contexts.keys()) void this.request(id, false, true);
 		}, 1000);
 		this.timer = lifecycle.timer;
 		lifecycle.timer.unref();
@@ -521,6 +523,7 @@ export class VirtualThermostatRuntimeService implements OnApplicationBootstrap, 
 		this.trends.clear();
 		this.reconciled.clear();
 		this.memberFaults.clear();
+		this.decisionRevisions.clear();
 		this.memberProtection.reset();
 		this.coolingService?.reset();
 		for (const id of this.epochs.keys()) this.epochs.set(id, (this.epochs.get(id) ?? 0) + 1);
@@ -583,14 +586,15 @@ export class VirtualThermostatRuntimeService implements OnApplicationBootstrap, 
 		await this.request(controllerId, false);
 		return this.readDiagnostics(controllerId);
 	}
-	request(controllerId: string, revoke = true): Promise<void> {
-		return this.requestOperation(controllerId, revoke, false);
+	/** `poll` marks the periodic evaluation, which nothing has asked for. */
+	request(controllerId: string, revoke = true, poll = false): Promise<void> {
+		return this.requestOperation(controllerId, revoke, false, poll);
 	}
 	/** One installation request and only its actual original commands/outcomes, never a global queue drain. */
 	requestInstalled(controllerId: string): Promise<void> {
 		return this.requestOperation(controllerId, true, true);
 	}
-	private requestOperation(controllerId: string, revoke: boolean, complete: boolean): Promise<void> {
+	private requestOperation(controllerId: string, revoke: boolean, complete: boolean, poll = false): Promise<void> {
 		const lifecycle = this.lifecycle;
 		if (!this.isCurrentLifecycle(lifecycle))
 			return complete ? Promise.reject(new Error('Original thermostat runtime unavailable')) : Promise.resolve();
@@ -606,7 +610,7 @@ export class VirtualThermostatRuntimeService implements OnApplicationBootstrap, 
 				.catch(() => undefined)
 				.then(() =>
 					ControllerPublicationContext.independent(() =>
-						this.ownership.run(owned, () => this.evaluate(controllerId, lifecycle)),
+						this.ownership.run(owned, () => this.evaluate(controllerId, lifecycle, poll)),
 					),
 				)
 				.catch(() => {
@@ -682,7 +686,7 @@ export class VirtualThermostatRuntimeService implements OnApplicationBootstrap, 
 		if (entity instanceof VirtualThermostatCommandEntity) {
 			await this.journal.write(entity, validate);
 		} else {
-			await this.journal.persistRuntimeRows([entity]);
+			await this.journal.persistBranch(entity);
 		}
 		publishOutcome();
 	}
@@ -1147,7 +1151,7 @@ export class VirtualThermostatRuntimeService implements OnApplicationBootstrap, 
 		const fresh = this.decide(current, this.inputs.read(current.bindings), Date.now(), false);
 		return claim.role === 'heating' ? fresh.desiredHeating : fresh.desiredCooling;
 	}
-	private async evaluate(controllerId: string, lifecycle = this.lifecycle): Promise<void> {
+	private async evaluate(controllerId: string, lifecycle = this.lifecycle, poll = false): Promise<void> {
 		if (!this.isCurrentLifecycle(lifecycle)) return;
 		const context = await this.load(controllerId);
 		if (!context || !this.isCurrentLifecycle(lifecycle)) return;
@@ -1159,7 +1163,9 @@ export class VirtualThermostatRuntimeService implements OnApplicationBootstrap, 
 		// all-leaf proof only in this freshly loaded scope, before issuing any further proof I/O.
 		this.acknowledgeMemberRelease(context);
 		this.acknowledgeCoolingRelease(context);
-		context.state.decisionRevision++;
+		context.state.decisionRevision =
+			Math.max(context.state.decisionRevision, this.decisionRevisions.get(controllerId) ?? 0) + 1;
+		this.decisionRevisions.set(controllerId, context.state.decisionRevision);
 		context.state.configurationRevision = context.config.revision;
 		context.state.floorLatched = context.decision.floorOverheatLatched;
 		context.state.previousDemand = context.decision.comfortDemand;
@@ -1170,7 +1176,10 @@ export class VirtualThermostatRuntimeService implements OnApplicationBootstrap, 
 			trend?.pausedAt !== null && trend?.pausedUntil !== null && trend
 				? { pausedAt: trend.pausedAt, pausedUntil: trend.pausedUntil, cooldownUntil: trend.cooldownUntil }
 				: null;
-		await this.journal.persistRuntimeRows([context.state, ...context.branches.values()]);
+		const branches = [...context.branches.values()];
+		// The poll repeats every second. When it changed nothing, it must not stop the whole house to store its time.
+		if (!poll || this.journal.hasMaterialChange(context.state, branches))
+			await this.journal.persistRuntimeRows([context.state, ...branches]);
 		if (!this.isCurrentLifecycle(lifecycle)) return;
 		// Every unwanted/unknown/pending branch gets release before any new energizing is considered.
 		for (const claim of context.claims) {
@@ -1349,8 +1358,11 @@ export class VirtualThermostatRuntimeService implements OnApplicationBootstrap, 
 				now + retryDelaysMs[Math.min(branch.releaseAttempts - 1, retryDelaysMs.length - 1)],
 			);
 		}
-		await this.journal.insert(command, branch, (manager) =>
-			this.validateNativeDecision(manager, context, claim, action, false),
+		await this.journal.insert(
+			command,
+			branch,
+			(manager) => this.validateNativeDecision(manager, context, claim, action, false),
+			context.state,
 		);
 		context.commands.push(command);
 		this.inFlightCommands.set(command.id, command);

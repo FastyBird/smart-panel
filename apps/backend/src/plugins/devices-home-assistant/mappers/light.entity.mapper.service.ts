@@ -11,7 +11,7 @@ import {
 import { HomeAssistantStateDto } from '../dto/home-assistant-state.dto';
 import { HomeAssistantChannelPropertyEntity } from '../entities/devices-home-assistant.entity';
 
-import { EntityMapper } from './entity.mapper';
+import { EntityMapper, EntityServiceCall } from './entity.mapper';
 
 @Injectable()
 export class LightEntityMapperService extends EntityMapper {
@@ -256,52 +256,43 @@ export class LightEntityMapperService extends EntityMapper {
 	async mapToHA(
 		properties: HomeAssistantChannelPropertyEntity[],
 		values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
-	): Promise<{
-		state: string;
-		service: string;
-		attributes?: Map<string, string | number | number[] | boolean | null>;
-	} | null> {
+	): Promise<EntityServiceCall[]> {
 		const onProp = await this.getValidProperty(properties, PropertyCategory.ON, ENTITY_MAIN_STATE_ATTRIBUTE, [
 			ChannelCategory.LIGHT,
 		]);
 
 		if (!onProp) {
 			this.logger.warn('[LIGHT ENTITY MAPPER] Missing main state property');
-			return null;
+			return [];
 		}
 
-		// Check if we're explicitly setting the ON state
-		const explicitlySettingOn = values.has(onProp.id);
-		const onValue = explicitlySettingOn ? values.get(onProp.id) : onProp.value;
-
-		// Check if we're setting any light attributes (brightness, color, temperature, etc.)
-		// These attributes can only be set via turn_on service in Home Assistant
-		const settingLightAttributes = Array.from(values.keys()).some((id) => id !== onProp.id);
-
-		// Determine the service to call:
-		// - If explicitly turning off (ON=false), use turn_off
-		// - If setting any light attributes (brightness, color, etc.), always use turn_on
-		//   because HA requires turn_on to set these attributes (turn_off ignores them)
-		// - Otherwise, use the current ON state
-		let service: string;
-		let state: string;
-
-		if (explicitlySettingOn && onValue === false) {
-			// Explicitly turning off - use turn_off
-			service = 'turn_off';
-			state = 'off';
-		} else if (settingLightAttributes || onValue === true) {
-			// Setting light attributes or turning on - use turn_on
-			// This ensures brightness/color/temp changes work even when light is currently off
-			service = 'turn_on';
-			state = 'on';
-		} else {
-			// No changes or maintaining off state
-			service = 'turn_off';
-			state = 'off';
+		// Home Assistant applies brightness and colour only through `turn_on`: it refuses a `turn_off` that carries
+		// them, and sending them in another call would switch the light on again.
+		if (values.has(onProp.id) && !this.isOn(values.get(onProp.id))) {
+			return [{ state: 'off', service: 'turn_off', attributes: new Map(), properties: [onProp] }];
 		}
+
+		const sent: HomeAssistantChannelPropertyEntity[] = [];
+		const include = (...candidates: HomeAssistantChannelPropertyEntity[]): void => {
+			sent.push(...candidates.filter((property) => values.has(property.id)));
+		};
+
+		include(onProp);
 
 		const attributes: Map<string, string | number | number[] | boolean | null> = new Map();
+		// A light has one colour mode at a time and Home Assistant refuses a call with two of them. The first commanded
+		// one is sent, the properties of the others are not acknowledged.
+		let hasColor = false;
+		const setColor = (
+			attribute: LightEntityAttribute,
+			value: string | number | number[] | boolean,
+			...candidates: HomeAssistantChannelPropertyEntity[]
+		): void => {
+			if (hasColor) return;
+			hasColor = true;
+			attributes.set(attribute, value);
+			include(...candidates);
+		};
 
 		const hueProp = await this.getValidProperty(properties, PropertyCategory.HUE, LightEntityAttribute.HS_COLOR, [
 			ChannelCategory.LIGHT,
@@ -321,7 +312,7 @@ export class LightEntityMapperService extends EntityMapper {
 			);
 
 			if (hue !== null && saturation !== null) {
-				attributes.set(LightEntityAttribute.HS_COLOR, [hue, saturation]);
+				setColor(LightEntityAttribute.HS_COLOR, [hue, saturation], hueProp, saturationProp);
 			}
 		}
 
@@ -355,7 +346,7 @@ export class LightEntityMapperService extends EntityMapper {
 			const rgbB = this.toNumber(values.has(rgbBProp.id) ? values.get(rgbBProp.id) : rgbBProp.value?.value);
 
 			if (rgbR !== null && rgbG !== null && rgbB !== null) {
-				attributes.set(LightEntityAttribute.RGB_COLOR, [rgbR, rgbG, rgbB]);
+				setColor(LightEntityAttribute.RGB_COLOR, [rgbR, rgbG, rgbB], rgbRProp, rgbGProp, rgbBProp);
 			}
 		}
 
@@ -397,7 +388,14 @@ export class LightEntityMapperService extends EntityMapper {
 			const rgbwW = this.toNumber(values.has(rgbwWProp.id) ? values.get(rgbwWProp.id) : rgbwWProp.value?.value);
 
 			if (rgbwR !== null && rgbwG !== null && rgbwB !== null && rgbwW !== null) {
-				attributes.set(LightEntityAttribute.RGBW_COLOR, [rgbwR, rgbwG, rgbwB, rgbwW]);
+				setColor(
+					LightEntityAttribute.RGBW_COLOR,
+					[rgbwR, rgbwG, rgbwB, rgbwW],
+					rgbwRProp,
+					rgbwGProp,
+					rgbwBProp,
+					rgbwWProp,
+				);
 			}
 		}
 
@@ -410,7 +408,7 @@ export class LightEntityMapperService extends EntityMapper {
 
 		if (colorWhiteProp && values.has(colorWhiteProp.id)) {
 			if (typeof values.get(colorWhiteProp.id) === 'number') {
-				attributes.set(LightEntityAttribute.WHITE, values.get(colorWhiteProp.id));
+				setColor(LightEntityAttribute.WHITE, values.get(colorWhiteProp.id), colorWhiteProp);
 			}
 		}
 
@@ -423,7 +421,7 @@ export class LightEntityMapperService extends EntityMapper {
 
 		if (colorTemperatureProp && values.has(colorTemperatureProp.id)) {
 			if (typeof values.get(colorTemperatureProp.id) === 'number') {
-				attributes.set(LightEntityAttribute.COLOR_TEMP_KELVIN, values.get(colorTemperatureProp.id));
+				setColor(LightEntityAttribute.COLOR_TEMP_KELVIN, values.get(colorTemperatureProp.id), colorTemperatureProp);
 			}
 		}
 
@@ -440,6 +438,7 @@ export class LightEntityMapperService extends EntityMapper {
 			// Otherwise, convert from percentage (0-100) to HA brightness (0-255)
 			const haValue = brightnessProp.haTransformer ? rawValue : Math.round((rawValue / 100) * 255);
 			attributes.set(LightEntityAttribute.BRIGHTNESS, haValue);
+			include(brightnessProp);
 		}
 
 		const brightnessPctProp = await this.getValidProperty(
@@ -451,11 +450,12 @@ export class LightEntityMapperService extends EntityMapper {
 
 		if (brightnessPctProp && values.has(brightnessPctProp.id) && typeof values.get(brightnessPctProp.id) === 'number') {
 			attributes.set(LightEntityAttribute.BRIGHTNESS_PCT, values.get(brightnessPctProp.id));
+			include(brightnessPctProp);
 		}
 
 		this.logger.debug('[LIGHT ENTITY MAPPER] Received properties were mapped to Home Assistant entity state');
 
-		return { state, service, attributes };
+		return sent.length > 0 ? [{ state: 'on', service: 'turn_on', attributes, properties: sent }] : [];
 	}
 
 	/**

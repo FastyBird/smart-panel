@@ -11,7 +11,7 @@ import {
 import { HomeAssistantStateDto } from '../dto/home-assistant-state.dto';
 import { HomeAssistantChannelPropertyEntity } from '../entities/devices-home-assistant.entity';
 
-import { EntityMapper } from './entity.mapper';
+import { EntityMapper, EntityServiceCall } from './entity.mapper';
 
 /**
  * HA cover states to Smart Panel STATUS mapping
@@ -97,11 +97,9 @@ export class CoverEntityMapperService extends EntityMapper {
 	async mapToHA(
 		properties: HomeAssistantChannelPropertyEntity[],
 		values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
-	): Promise<{
-		state: string;
-		service: string;
-		attributes?: Map<string, string | number | number[] | boolean | null>;
-	} | null> {
+	): Promise<EntityServiceCall[]> {
+		const calls: EntityServiceCall[] = [];
+
 		// Check for position change
 		const positionProp = await this.getValidProperty(
 			properties,
@@ -117,11 +115,12 @@ export class CoverEntityMapperService extends EntityMapper {
 				const attributes = new Map<string, string | number | number[] | boolean | null>();
 				attributes.set('position', position);
 
-				return {
+				calls.push({
 					state: position > 0 ? 'open' : 'closed',
 					service: 'set_cover_position',
 					attributes,
-				};
+					properties: [positionProp],
+				});
 			}
 		}
 
@@ -140,17 +139,20 @@ export class CoverEntityMapperService extends EntityMapper {
 				const attributes = new Map<string, string | number | number[] | boolean | null>();
 				attributes.set('tilt_position', tilt);
 
-				return {
+				calls.push({
 					state: 'open',
 					service: 'set_cover_tilt_position',
 					attributes,
-				};
+					properties: [tiltProp],
+				});
 			}
 		}
 
-		this.logger.warn('[COVER ENTITY MAPPER] No mappable properties found');
+		if (calls.length === 0) {
+			this.logger.warn('[COVER ENTITY MAPPER] No mappable properties found');
+		}
 
-		return null;
+		return calls;
 	}
 
 	/**

@@ -689,7 +689,7 @@ export class DelegatesManagerService {
 							`Dropping invalid numeric update for ${comp.key}.current_pos -> ${String(val)} (property=${coverPosition.id})`,
 						);
 
-						return;
+						return false;
 					}
 
 					await comp.goToPosition(Math.round(clampNumber(n, 0, 100)));
@@ -718,8 +718,9 @@ export class DelegatesManagerService {
 					}
 
 					if (val === 'open') await comp.open();
-					if (val === 'close') await comp.close();
-					if (val === 'stop') await comp.stop();
+					else if (val === 'close') await comp.close();
+					else if (val === 'stop') await comp.stop();
+					else return false;
 
 					return true;
 				},
@@ -815,7 +816,7 @@ export class DelegatesManagerService {
 								`Dropping invalid numeric update for ${comp.key}.brightness -> ${String(val)} (property=${brightness.id})`,
 							);
 
-							return;
+							return false;
 						}
 
 						await comp.set(true, Math.round(clampNumber(n, 0, 100)));
@@ -912,7 +913,7 @@ export class DelegatesManagerService {
 								`Dropping invalid numeric update for ${comp.key}.brightness -> ${String(val)} (property=${brightness.id})`,
 							);
 
-							return;
+							return false;
 						}
 
 						await comp.set(true, Math.round(clampNumber(n, 0, 100)));
@@ -987,7 +988,7 @@ export class DelegatesManagerService {
 									`Dropping invalid numeric update for ${comp.key}.rgb:red -> ${String(val)} (property=${colorRed.id})`,
 								);
 
-								return;
+								return false;
 							}
 
 							await comp.set(true, comp.brightness, [Math.round(clampNumber(n, 0, 255)), comp.rgb[1], comp.rgb[2]]);
@@ -1006,7 +1007,7 @@ export class DelegatesManagerService {
 									`Dropping invalid numeric update for ${comp.key}.rgb:green -> ${String(val)} (property=${colorGreen.id})`,
 								);
 
-								return;
+								return false;
 							}
 
 							await comp.set(true, comp.brightness, [comp.rgb[0], Math.round(clampNumber(n, 0, 255)), comp.rgb[2]]);
@@ -1025,7 +1026,7 @@ export class DelegatesManagerService {
 									`Dropping invalid numeric update for ${comp.key}.rgb:blue -> ${String(val)} (property=${colorBlue.id})`,
 								);
 
-								return;
+								return false;
 							}
 
 							await comp.set(true, comp.brightness, [comp.rgb[0], comp.rgb[1], Math.round(clampNumber(n, 0, 255))]);
@@ -1073,7 +1074,7 @@ export class DelegatesManagerService {
 				) {
 					this.logger.warn(`Dropping invalid batch update for ${comp.key} (channel=${rgb.id})`);
 
-					return;
+					return false;
 				}
 
 				await comp.set(outputValue, Math.round(clampNumber(brightnessValue, 0, 100)), [
@@ -1175,7 +1176,7 @@ export class DelegatesManagerService {
 								`Dropping invalid numeric update for ${comp.key}.brightness -> ${String(val)} (property=${brightness.id})`,
 							);
 
-							return;
+							return false;
 						}
 
 						await comp.set(true, Math.round(clampNumber(n, 0, 100)));
@@ -1250,7 +1251,7 @@ export class DelegatesManagerService {
 									`Dropping invalid numeric update for ${comp.key}.rgb:red -> ${String(val)} (property=${colorRed.id})`,
 								);
 
-								return;
+								return false;
 							}
 
 							await comp.set(true, comp.brightness, [Math.round(clampNumber(n, 0, 255)), comp.rgb[1], comp.rgb[2]]);
@@ -1269,7 +1270,7 @@ export class DelegatesManagerService {
 									`Dropping invalid numeric update for ${comp.key}.rgb:green -> ${String(val)} (property=${colorGreen.id})`,
 								);
 
-								return;
+								return false;
 							}
 
 							await comp.set(true, comp.brightness, [comp.rgb[0], Math.round(clampNumber(n, 0, 255)), comp.rgb[2]]);
@@ -1288,7 +1289,7 @@ export class DelegatesManagerService {
 									`Dropping invalid numeric update for ${comp.key}.rgb:blue -> ${String(val)} (property=${colorBlue.id})`,
 								);
 
-								return;
+								return false;
 							}
 
 							await comp.set(true, comp.brightness, [comp.rgb[0], comp.rgb[1], Math.round(clampNumber(n, 0, 255))]);
@@ -1328,7 +1329,7 @@ export class DelegatesManagerService {
 								`Dropping invalid numeric update for ${comp.key}.white -> ${String(val)} (property=${white.id})`,
 							);
 
-							return;
+							return false;
 						}
 
 						await comp.set(true, Math.round(clampNumber(n, 0, 255)));
@@ -1380,7 +1381,7 @@ export class DelegatesManagerService {
 				) {
 					this.logger.warn(`Dropping invalid batch update for ${comp.key} (channel=${rgbw.id})`);
 
-					return;
+					return false;
 				}
 
 				await comp.set(
@@ -1484,7 +1485,7 @@ export class DelegatesManagerService {
 								`Dropping invalid numeric update for ${comp.key}.brightness -> ${String(val)} (property=${brightness.id})`,
 							);
 
-							return;
+							return false;
 						}
 
 						await comp.set(true, Math.round(clampNumber(n, 0, 100)));
@@ -1523,7 +1524,7 @@ export class DelegatesManagerService {
 								`Dropping invalid numeric update for ${comp.key}.ct -> ${String(val)} (property=${ct.id})`,
 							);
 
-							return;
+							return false;
 						}
 
 						await comp.set(true, Math.round(clampNumber(n, 2_700, 6_500)));
@@ -1558,7 +1559,7 @@ export class DelegatesManagerService {
 				) {
 					this.logger.warn(`Dropping invalid batch update for ${comp.key} (channel=${cct.id})`);
 
-					return;
+					return false;
 				}
 
 				await comp.set(

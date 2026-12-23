@@ -19,6 +19,7 @@ import {
 	PermissionType,
 	PropertyCategory,
 } from '../devices.constants';
+import { DevicesValidationException } from '../devices.exceptions';
 import { PropertyCommandDto } from '../dto/property-command.dto';
 import { UpdateChannelPropertyDto } from '../dto/update-channel-property.dto';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../entities/devices.entity';
@@ -35,7 +36,7 @@ import { DeviceCommandGraphService } from './device-command-graph.service';
 import { DeviceStructureLockService } from './device-structure-lock.service';
 import { DevicesService } from './devices.service';
 import { PlatformRegistryService } from './platform.registry.service';
-import { PropertyCommandDispatchService } from './property-command-dispatch.service';
+import { PLATFORM_ANSWER_LIMIT_MS, PropertyCommandDispatchService } from './property-command-dispatch.service';
 import { PropertyCommandDispatchOptions } from './property-command-dispatch.service';
 import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot';
 import { PropertyCommandWindowService } from './property-command-window.service';
@@ -899,6 +900,150 @@ describe('PropertyCommandService', () => {
 			expect(result.success).toBe(true);
 			// eslint-disable-next-line @typescript-eslint/unbound-method
 			expect(mockPlatform.processBatch).toHaveBeenCalled();
+		});
+	});
+
+	describe('a request for several devices', () => {
+		const deviceA = uuid();
+		const deviceB = uuid();
+		const setUp = (deviceIds = [deviceA, deviceB]) => {
+			const entries = deviceIds.map((id) => {
+				const device = toInstance(MockDevice, { ...mockDevice, id });
+				const channel = toInstance(MockChannel, { ...mockChannel, id: uuid(), device: device.id });
+				const property = toInstance(MockChannelProperty, {
+					...mockChannelProperty,
+					id: uuid(),
+					channel: channel.id,
+				});
+				channel.properties = [property];
+				device.channels = [channel];
+				return { device, channel, property };
+			});
+			const find =
+				<T extends { id: string }>(items: T[]) =>
+				(id: string) =>
+					Promise.resolve(items.find((item) => item.id === id) ?? null);
+			jest.spyOn(devicesService, 'findOne').mockImplementation(find(entries.map(({ device }) => device)));
+			jest.spyOn(channelsPropertiesService, 'findOne').mockImplementation(find(entries.map((entry) => entry.property)));
+			jest.spyOn(platformRegistryService, 'get').mockReturnValue(mockPlatform);
+			return {
+				payload: {
+					request_id: validPayload.request_id,
+					properties: entries.map(({ device, channel, property }) => ({
+						device: device.id,
+						channel: channel.id,
+						property: property.id,
+						value: true,
+					})),
+				},
+			};
+		};
+
+		it('commands a device without waiting for a slow one before it', async () => {
+			const { payload } = setUp();
+			let finish: (result: { success: boolean }) => void = () => undefined;
+			const dispatch = jest
+				.spyOn(propertyCommandDispatchService, 'dispatchBatch')
+				.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+				.mockResolvedValue({ success: true });
+
+			const result = service.handleInternal(mockWsUser, payload);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			expect(dispatch).toHaveBeenCalledTimes(2);
+			finish({ success: false });
+
+			await expect(result).resolves.toMatchObject({
+				success: false,
+				results: [
+					{ device: deviceA, success: false },
+					{ device: deviceB, success: true },
+				],
+			});
+		});
+
+		it('gives devices that wait for a free place time of their own', async () => {
+			const { payload } = setUp(Array.from({ length: 17 }, () => uuid()));
+			jest.spyOn(platformRegistryService, 'getCommandTtlMs').mockReturnValue(DEFAULT_TTL_DEVICE_COMMAND);
+			const dispatch = jest.spyOn(propertyCommandDispatchService, 'dispatchBatch').mockResolvedValue({ success: true });
+
+			await service.handleInternal(mockWsUser, payload);
+
+			// Eight devices at a time: the last one starts in the third round, at the latest when the dispatcher has given
+			// up on two platforms.
+			// eslint-disable-next-line @typescript-eslint/unbound-method
+			expect(intentsService.createIntent).toHaveBeenCalledWith(
+				expect.objectContaining({ ttlMs: 2 * PLATFORM_ANSWER_LIMIT_MS + DEFAULT_TTL_DEVICE_COMMAND }),
+			);
+			// The wait is over once a device has its turn, so its own command stays pending no longer because of it.
+			expect(dispatch).toHaveBeenCalledTimes(17);
+			for (const [, options] of dispatch.mock.calls)
+				expect(options).toMatchObject({ ttlMs: DEFAULT_TTL_DEVICE_COMMAND });
+		});
+
+		it('keeps the order of devices that write the same property', async () => {
+			const { payload } = setUp();
+			jest.spyOn(propertyCommandDispatchService, 'canonicalPropertyId').mockReturnValue('shared-source');
+			const order: string[] = [];
+			jest.spyOn(propertyCommandDispatchService, 'dispatchBatch').mockImplementation(async ([{ device }]) => {
+				order.push(`start ${device.id}`);
+				await new Promise((resolve) => setTimeout(resolve, 5));
+				order.push(`end ${device.id}`);
+				return { success: true };
+			});
+
+			await service.handleInternal(mockWsUser, payload);
+
+			expect(order).toEqual([`start ${deviceA}`, `end ${deviceA}`, `start ${deviceB}`, `end ${deviceB}`]);
+		});
+
+		const lanes = (targets: Record<string, string[]>) => {
+			// Without metadata every property is its own target.
+			jest.spyOn(channelsPropertiesService, 'findOne').mockResolvedValue(null);
+			return service['deviceLanes'](
+				Object.fromEntries(
+					Object.entries(targets).map(([device, properties]) => [
+						device,
+						properties.map((property) => ({ device, channel: 'channel', property, value: true })),
+					]),
+				),
+			);
+		};
+
+		it('keeps the order of the request in lanes that one device joins', async () => {
+			await expect(lanes({ a: ['1'], b: ['2'], c: ['1'], d: ['1', '2'], e: ['3'] })).resolves.toEqual([
+				['a', 'b', 'c', 'd'],
+				['e'],
+			]);
+		});
+
+		it('gives devices that wait for each other time of their own', async () => {
+			const { payload } = setUp();
+			jest.spyOn(propertyCommandDispatchService, 'canonicalPropertyId').mockReturnValue('shared-source');
+			jest.spyOn(platformRegistryService, 'getCommandTtlMs').mockReturnValue(DEFAULT_TTL_DEVICE_COMMAND);
+			jest.spyOn(propertyCommandDispatchService, 'dispatchBatch').mockResolvedValue({ success: true });
+
+			await service.handleInternal(mockWsUser, payload);
+
+			// eslint-disable-next-line @typescript-eslint/unbound-method
+			expect(intentsService.createIntent).toHaveBeenCalledWith(
+				expect.objectContaining({ ttlMs: PLATFORM_ANSWER_LIMIT_MS + DEFAULT_TTL_DEVICE_COMMAND }),
+			);
+		});
+
+		it('reports each device on its own when one of them is refused', async () => {
+			const { payload } = setUp();
+			jest
+				.spyOn(propertyCommandDispatchService, 'dispatchBatch')
+				.mockRejectedValueOnce(new DevicesValidationException('Actuator is reserved by thermostat t1'))
+				.mockResolvedValue({ success: true });
+
+			await expect(service.handleInternal(mockWsUser, payload)).resolves.toMatchObject({
+				success: false,
+				results: [
+					{ device: deviceA, success: false, reason: 'Actuator is reserved by thermostat t1' },
+					{ device: deviceB, success: true },
+				],
+			});
 		});
 	});
 

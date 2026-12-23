@@ -1560,12 +1560,14 @@ describe('DelegatesManagerService', () => {
 			} as ShellyNgChannelPropertyEntity;
 
 			const coverPosition = {
+				id: uuid(),
 				channel: coverCh.id,
 				identifier: 'current_pos',
 				value: new PropertyValueState(0),
 			} as ShellyNgChannelPropertyEntity;
 
 			const coverCommand = {
+				id: uuid(),
 				channel: coverCh.id,
 				category: PropertyCategory.COMMAND,
 				identifier: 'command',
@@ -1586,7 +1588,7 @@ describe('DelegatesManagerService', () => {
 				.mockImplementationOnce(async () => consumptionProp as unknown as ShellyNgChannelPropertyEntity)
 				.mockImplementationOnce(async () => apowerProp as unknown as ShellyNgChannelPropertyEntity);
 
-			return { device, apowerProp, consumptionProp };
+			return { device, apowerProp, consumptionProp, positionProp: coverPosition, commandProp: coverCommand };
 		}
 
 		function arrangeOutputComponentWithElectricalEntities(channelIdentifier: string, channelCategory: ChannelCategory) {
@@ -1666,6 +1668,41 @@ describe('DelegatesManagerService', () => {
 
 			return { device, apowerProp };
 		}
+
+		test('cover: a value the device cannot take is reported as a failure and not sent', async () => {
+			const { device, positionProp, commandProp } = arrangeCoverWithElectricalEntities();
+			const goToPosition = jest.fn();
+			const open = jest.fn();
+
+			const shelly: FakeDevice = {
+				id: 'shelly-cover-invalid',
+				modelName: 'Pro Dual Cover PM',
+				system: { config: { device: { name: 'Cover PM', mac: 'AABBCCDDEE10' } } },
+				wifi: { key: 'wifi:0', rssi: -60, sta_ip: '192.168.1.50' },
+				cover: {
+					id: 0,
+					key: 'cover:0',
+					state: 'closed',
+					current_pos: 0,
+					apower: 0,
+					aenergy: { total: 1.0 },
+					goToPosition,
+					open,
+				} as FakeDevice['cover'],
+			};
+
+			const delegate = (await svc.insert(shelly as unknown as Device)) as any;
+			const target = { id: device.id, identifier: delegate.id } as unknown as ShellyNgDeviceEntity;
+
+			await expect(svc.setPropertyValue(target, positionProp, undefined)).resolves.toBe(false);
+			await expect(svc.setPropertyValue(target, commandProp, 'sideways')).resolves.toBe(false);
+			expect(goToPosition).not.toHaveBeenCalled();
+
+			await expect(svc.setPropertyValue(target, positionProp, 40)).resolves.toBe(true);
+			await expect(svc.setPropertyValue(target, commandProp, 'open')).resolves.toBe(true);
+			expect(goToPosition).toHaveBeenCalledWith(40);
+			expect(open).toHaveBeenCalledTimes(1);
+		});
 
 		test('cover: apower and aenergy.total reach the power:0 / energy:0 properties', async () => {
 			jest.useFakeTimers();

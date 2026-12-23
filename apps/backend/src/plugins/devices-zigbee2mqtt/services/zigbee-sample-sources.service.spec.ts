@@ -48,7 +48,7 @@ import { Z2mDevice } from '../interfaces/zigbee2mqtt.interface';
 import { BUILTIN_TRANSFORMERS, TransformerRegistry } from '../mappings/transformers';
 import { Zigbee2mqttDevicePlatform } from '../platforms/zigbee2mqtt.device.platform';
 
-import { Z2mBaseClientAdapter } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mSendOutcome } from './base-client-adapter';
 import { Z2mDeviceMapperService } from './device-mapper.service';
 import { Z2mMqttClientAdapterService } from './mqtt-client-adapter.service';
 import { Z2mWsClientAdapterService } from './ws-client-adapter.service';
@@ -91,14 +91,14 @@ class FixtureAdapter extends Z2mBaseClientAdapter {
 		this.resetState();
 		return Promise.resolve();
 	}
-	protected sendCommand(): Promise<boolean> {
-		return Promise.resolve(true);
+	protected sendCommand(): Promise<Z2mSendOutcome> {
+		return Promise.resolve('sent');
 	}
 	requestState(): Promise<boolean> {
 		return Promise.resolve(true);
 	}
-	setPermitJoin(): Promise<boolean> {
-		return Promise.resolve(true);
+	sendPermitJoin(): Promise<Z2mSendOutcome> {
+		return Promise.resolve('sent');
 	}
 	feed(topic: string, payload: unknown): void {
 		this.handleMessage(topic, JSON.stringify(payload), true);

@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger';
+import { ConfigService } from '../../../modules/config/services/config.service';
 import {
 	ChannelCategory,
 	DataTypeType,
@@ -13,6 +14,7 @@ import {
 	PreparedCompositeDeviceBatch,
 	PropertyReadRequest,
 } from '../../../modules/devices/platforms/device.platform';
+import { SequentialRequests, sequentialCommandTimeoutMs } from '../../../modules/devices/platforms/sequential-requests';
 import { permissionSatisfied } from '../../../modules/devices/utils/property-permissions.utils';
 import { guardScriptReadiness } from '../contracts/guard-script.contract';
 import {
@@ -22,13 +24,18 @@ import {
 	protectiveReadiness,
 } from '../contracts/protective-switch.contract';
 import { DelegatesManagerService } from '../delegates/delegates-manager.service';
-import { DEVICES_SHELLY_NG_PLUGIN_NAME, DEVICES_SHELLY_NG_TYPE } from '../devices-shelly-ng.constants';
+import {
+	DEVICES_SHELLY_NG_PLUGIN_NAME,
+	DEVICES_SHELLY_NG_TYPE,
+	shellyNgRequestTimeoutSeconds,
+} from '../devices-shelly-ng.constants';
 import { DevicesShellyNgNotImplementedException } from '../devices-shelly-ng.exceptions';
 import {
 	ShellyNgChannelEntity,
 	ShellyNgChannelPropertyEntity,
 	ShellyNgDeviceEntity,
 } from '../entities/devices-shelly-ng.entity';
+import { ShellyNgConfigModel } from '../models/config.model';
 import { ShellyGuardFenceReadback, ShellyGuardRpcSession } from '../services/shelly-guard-rpc-session';
 
 export type IShellyNgDevicePropertyData = IDevicePropertyData & {
@@ -42,7 +49,10 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 		'ShellyNgDevicePlatform',
 	);
 
-	constructor(private readonly delegatesManagerService: DelegatesManagerService) {}
+	constructor(
+		private readonly delegatesManagerService: DelegatesManagerService,
+		@Optional() private readonly configService?: ConfigService,
+	) {}
 
 	captureThermostatSetupMetadata(device: ShellyNgDeviceEntity, componentId: number) {
 		return this.delegatesManagerService.captureThermostatSetupMetadata(device, componentId);
@@ -50,6 +60,28 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 
 	getType(): string {
 		return DEVICES_SHELLY_NG_TYPE;
+	}
+
+	/** One RPC per channel, sent one after another. */
+	getCommandTimeoutMs(commandCount: number): number {
+		return sequentialCommandTimeoutMs(this.getRequestTimeoutMs(), commandCount);
+	}
+
+	private sequentialRequests(commandCount: number): SequentialRequests {
+		// The websocket has one timeout for all its requests.
+		return new SequentialRequests(this.getRequestTimeoutMs(), this.getCommandTimeoutMs(commandCount), true);
+	}
+
+	private getRequestTimeoutMs(): number {
+		let config = new ShellyNgConfigModel();
+
+		try {
+			config = this.configService?.getPluginConfig<ShellyNgConfigModel>(DEVICES_SHELLY_NG_PLUGIN_NAME) ?? config;
+		} catch {
+			// A plugin without a stored configuration runs with the defaults.
+		}
+
+		return shellyNgRequestTimeoutSeconds(config.websockets.requestTimeout) * 1000;
 	}
 
 	async requestPropertyRead({ device, channel, property, dispatching }: PropertyReadRequest): Promise<boolean> {
@@ -251,7 +283,9 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 			isCurrent,
 			dispatch: async (isAdmitted): Promise<boolean> => {
 				const guard = (): boolean => isCurrent() && isAdmitted();
-				for (const command of commands) if (!guard() || !(await command.dispatch(guard))) return false;
+				const requests = this.sequentialRequests(updates.length);
+				for (const command of commands)
+					if (!guard() || !(await requests.send(() => command.dispatch(guard)))) return false;
 				return true;
 			},
 		};
@@ -306,18 +340,21 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 		}
 
 		const result = new Map<ShellyNgChannelPropertyEntity['id'], boolean>();
+		const requests = this.sequentialRequests(updates.length);
 
 		for (const group of byDeviceChannel.values()) {
 			const { device, channel, props, order } = group;
 			try {
 				const ordered = order.map((id) => props.get(id)).filter(Boolean);
-				const response = await this.delegatesManagerService.setChannelValue(device, channel, ordered);
+				const response = await requests.send(() =>
+					this.delegatesManagerService.setChannelValue(device, channel, ordered),
+				);
 
 				for (const { property } of props.values()) {
-					result.set(property.id, response !== false);
+					result.set(property.id, response === true);
 				}
 
-				if (response === false) {
+				if (response !== true) {
 					this.logger.error('Failed to update device property');
 				}
 
@@ -337,11 +374,13 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 
 			try {
 				for (const { property, value } of props.values()) {
-					const response = await this.delegatesManagerService.setPropertyValue(device, property, value);
+					const response = await requests.send(() =>
+						this.delegatesManagerService.setPropertyValue(device, property, value),
+					);
 
-					result.set(property.id, response !== false);
+					result.set(property.id, response === true);
 
-					if (response === false) {
+					if (response !== true) {
 						this.logger.error('Failed to update device property');
 					}
 				}

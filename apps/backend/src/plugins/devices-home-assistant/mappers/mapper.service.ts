@@ -212,40 +212,7 @@ export class MapperService {
 		const transformedValues = new Map<string, string | number | boolean>();
 		for (const [propertyId, value] of values.entries()) {
 			const property = allWritableProperties.find((p) => p.id === propertyId);
-			if (property?.haTransformer) {
-				const transformer = this.transformerRegistry.getOrCreate(property.haTransformer);
-				if (transformer.canWrite()) {
-					try {
-						const transformed = transformer.write(value);
-						const isValidType =
-							typeof transformed === 'string' || typeof transformed === 'number' || typeof transformed === 'boolean';
-						if (isValidType) {
-							transformedValues.set(propertyId, transformed);
-						} else {
-							this.logger.warn(
-								`[MAP TO HA] Transformer ${property.haTransformer} returned unexpected type ` +
-									`for property ${property.id}: ${typeof transformed}`,
-							);
-							transformedValues.set(propertyId, value);
-						}
-					} catch (error) {
-						this.logger.error(
-							`[MAP TO HA] Transformer ${property.haTransformer} threw error for property ${property.id}: ` +
-								`${error instanceof Error ? error.message : String(error)}`,
-						);
-						// Fall back to original value on transformer error
-						transformedValues.set(propertyId, value);
-					}
-				} else {
-					transformedValues.set(propertyId, value);
-				}
-			} else if (property && property.dataType === DataTypeType.BOOL) {
-				// Fallback: Convert boolean values for properties with BOOL dataType when no transformer is configured.
-				// This maintains backward compatibility for existing devices in the database.
-				transformedValues.set(propertyId, this.convertFromBoolean(value));
-			} else {
-				transformedValues.set(propertyId, value);
-			}
+			transformedValues.set(propertyId, property ? this.toHaValue(property, value) : value);
 		}
 
 		const updates: MappedToHa[] = [];
@@ -254,6 +221,11 @@ export class MapperService {
 		const grouped = this.groupProperties(regularProps);
 
 		for (const [entityId, properties] of grouped.entries()) {
+			// The other entities of the device are left alone: a call without a commanded value would change them.
+			if (!properties.some((property) => transformedValues.has(property.id))) {
+				continue;
+			}
+
 			const domain = this.getDomain(entityId);
 
 			const mapper = this.mappers.get(domain);
@@ -264,15 +236,21 @@ export class MapperService {
 				continue;
 			}
 
-			const mapped = await mapper.mapToHA(properties, transformedValues);
+			const calls = await mapper.mapToHA(
+				properties,
+				new Map(
+					properties
+						.filter((property) => transformedValues.has(property.id))
+						.map((property) => [property.id, transformedValues.get(property.id)]),
+				),
+				(property) => {
+					const current = property.value?.value ?? null;
 
-			if (mapped === null) {
-				continue;
-			}
+					return current === null ? null : this.toHaValue(property, current);
+				},
+			);
 
-			const result = { domain, entityId, ...mapped, properties };
-
-			updates.push(result);
+			updates.push(...calls.map((call) => ({ domain, entityId, ...call })));
 		}
 
 		// Handle virtual command properties (also use transformed values)
@@ -280,6 +258,45 @@ export class MapperService {
 		updates.push(...virtualUpdates);
 
 		return updates;
+	}
+
+	/** Translates a Smart Panel value of the property to the Home Assistant one. */
+	private toHaValue(
+		property: HomeAssistantChannelPropertyEntity,
+		value: string | number | boolean,
+	): string | number | boolean {
+		if (property.haTransformer) {
+			const transformer = this.transformerRegistry.getOrCreate(property.haTransformer);
+
+			if (!transformer.canWrite()) {
+				return value;
+			}
+
+			try {
+				const transformed = transformer.write(value);
+
+				if (typeof transformed === 'string' || typeof transformed === 'number' || typeof transformed === 'boolean') {
+					return transformed;
+				}
+
+				this.logger.warn(
+					`[MAP TO HA] Transformer ${property.haTransformer} returned unexpected type ` +
+						`for property ${property.id}: ${typeof transformed}`,
+				);
+			} catch (error) {
+				this.logger.error(
+					`[MAP TO HA] Transformer ${property.haTransformer} threw error for property ${property.id}: ` +
+						`${error instanceof Error ? error.message : String(error)}`,
+				);
+			}
+
+			// Fall back to original value on transformer error
+			return value;
+		}
+
+		// Fallback: Convert boolean values for properties with BOOL dataType when no transformer is configured.
+		// This maintains backward compatibility for existing devices in the database.
+		return property.dataType === DataTypeType.BOOL ? this.convertFromBoolean(value) : value;
 	}
 
 	/**

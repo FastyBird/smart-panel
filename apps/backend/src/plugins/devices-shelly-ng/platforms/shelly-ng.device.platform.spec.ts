@@ -7,6 +7,7 @@ handling of Jest mocks, which ESLint rules flag unnecessarily.
 */
 import { Logger } from '@nestjs/common';
 
+import { ConfigService } from '../../../modules/config/services/config.service';
 import {
 	ChannelCategory,
 	DataTypeType,
@@ -478,5 +479,114 @@ describe('ShellyNgDevicePlatform', () => {
 		expect(dispatch).not.toHaveBeenCalled();
 		expect(await prepared.dispatch(() => true)).toBe(true);
 		expect(dispatch).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(['batch', 'single'] as const)(
+		'reports failure when the %s handler did not confirm the write',
+		async (kind) => {
+			const { platform } = makePlatform({
+				setChannelValue:
+					kind === 'batch'
+						? jest.fn().mockResolvedValue(undefined)
+						: jest.fn().mockRejectedValue(new DevicesShellyNgNotImplementedException('no batch')),
+				setPropertyValue: jest.fn().mockResolvedValue(undefined),
+			});
+
+			await expect(
+				platform.process({ device: makeDevice(), channel: makeChannel(), property: makeProp(), value: 'x' }),
+			).resolves.toBe(false);
+		},
+	);
+
+	it.each(['batch', 'single'] as const)(
+		'sends no further %s request once it might not end within the time of the command',
+		async (kind) => {
+			let time = 0;
+			jest.spyOn(performance, 'now').mockImplementation(() => time);
+			const send = jest.fn().mockImplementation(() => {
+				time += 9_000;
+				return Promise.resolve(true);
+			});
+			const { platform } = makePlatform(
+				kind === 'batch'
+					? { setChannelValue: send }
+					: {
+							setChannelValue: jest.fn().mockRejectedValue(new DevicesShellyNgNotImplementedException('no batch')),
+							setPropertyValue: send,
+						},
+			);
+			const device = makeDevice();
+			const updates = ['1', '2', '3'].map((id) => ({
+				device,
+				channel: makeChannel(`ch-${id}`),
+				property: makeProp(`p-${id}`),
+				value: 'x',
+			}));
+
+			try {
+				await expect(platform.processBatch(updates)).resolves.toBe(false);
+			} finally {
+				jest.restoreAllMocks();
+			}
+
+			// The third one would start after 18 of the 20 seconds and can take 10.
+			expect(send).toHaveBeenCalledTimes(2);
+		},
+	);
+
+	it('sends no further prepared request once it might not end within the time of the command', async () => {
+		let time = 0;
+		jest.spyOn(performance, 'now').mockImplementation(() => time);
+		const dispatch = jest.fn(() => {
+			time += 9_000;
+			return Promise.resolve(true);
+		});
+		const platform = new ShellyNgDevicePlatform({
+			prepareLightingCommand: jest.fn().mockResolvedValue({ isCurrent: () => true, dispatch }),
+		} as unknown as DelegatesManagerService);
+		const device = Object.assign(makeDevice(), { identifier: 'dimmer', enabled: true });
+		const updates = [0, 1, 2].map((index) => {
+			const channel = Object.assign(makeChannel(`ch-${index}`), { identifier: `light:${index}`, device });
+			return {
+				device,
+				channel,
+				property: Object.assign(makeProp(`on-${index}`), {
+					identifier: 'output',
+					channel,
+					category: PropertyCategory.ON,
+					dataType: DataTypeType.BOOL,
+					permissions: [PermissionType.READ_WRITE],
+				}),
+				value: true,
+			};
+		});
+
+		try {
+			const prepared = await platform.prepareCompositeBatch(updates);
+			await expect(prepared.dispatch(() => true)).resolves.toBe(false);
+		} finally {
+			jest.restoreAllMocks();
+		}
+
+		expect(dispatch).toHaveBeenCalledTimes(2);
+	});
+
+	it('declares the configured time of every request, limited to what a client waits for', () => {
+		const delegates = {} as DelegatesManagerService;
+		const withConfig = (getPluginConfig: () => unknown): ShellyNgDevicePlatform =>
+			new ShellyNgDevicePlatform(delegates, { getPluginConfig } as unknown as ConfigService);
+		const configured = withConfig(() => ({ websockets: { requestTimeout: 5 } }));
+
+		expect(configured.getCommandTimeoutMs(1)).toBe(5_000);
+		expect(configured.getCommandTimeoutMs(3)).toBe(15_000);
+		expect(configured.getCommandTimeoutMs(9)).toBe(20_000);
+		expect(configured.getCommandTimeoutMs(0)).toBe(0);
+		expect(withConfig(() => ({ websockets: { requestTimeout: 120 } })).getCommandTimeoutMs(1)).toBe(15_000);
+		expect(
+			withConfig(() => {
+				throw new Error('not configured');
+			}).getCommandTimeoutMs(1),
+		).toBe(10_000);
+		expect(new ShellyNgDevicePlatform(delegates).getCommandTimeoutMs(1)).toBe(10_000);
 	});
 });

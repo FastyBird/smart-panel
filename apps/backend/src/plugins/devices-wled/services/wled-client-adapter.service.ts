@@ -9,7 +9,7 @@ import {
 	DEFAULT_CONNECTION_TIMEOUT_MS,
 	DEVICES_WLED_PLUGIN_NAME,
 } from '../devices-wled.constants';
-import { WledConnectionException } from '../devices-wled.exceptions';
+import { WledConnectionException, WledWrongDeviceException } from '../devices-wled.exceptions';
 import {
 	RegisteredWledDevice,
 	WledAdapterCallbacks,
@@ -433,30 +433,7 @@ export class WledClientAdapterService {
 
 			this.logger.debug(`Sending state update to ${host}: ${JSON.stringify(apiPayload)}`);
 
-			const response = await this.post<WledApiState & { success?: boolean }>(`http://${host}/json/state`, apiPayload);
-
-			// An acceptance-only response is not reported state and cannot confirm physical convergence.
-			if (response.success === true) return true;
-
-			if (!capture.isIdentityCurrent()) return false;
-			if (!capture.isCurrent()) return true;
-			// Update local state with the response
-
-			if (device?.context) {
-				const newState = this.convertApiStateToState(response);
-
-				device.context.state = newState;
-				device.lastSeen = new Date();
-
-				// Invoke state changed callback
-				void this.callbacks.onDeviceStateChanged?.({
-					host,
-					state: newState,
-					observation: capture.observation(newState, true),
-				});
-			}
-
-			return true;
+			return await this.sendState(device, capture, apiPayload);
 		} catch (error) {
 			this.logger.error(`Failed to update state for device ${host}`, {
 				message: error instanceof Error ? error.message : String(error),
@@ -576,42 +553,15 @@ export class WledClientAdapterService {
 	}
 
 	/**
-	 * Update segment state
-	 */
-	async updateSegment(
-		host: string,
-		segmentId: number,
-		update: Partial<{
-			on: boolean;
-			brightness: number;
-			colors: number[][];
-			effect: number;
-			effectSpeed: number;
-			effectIntensity: number;
-			palette: number;
-			reverse: boolean;
-			mirror: boolean;
-		}>,
-	): Promise<boolean> {
-		return this.updateState(
-			host,
-			{
-				segment: {
-					id: segmentId,
-					...update,
-				},
-			},
-			0,
-		);
-	}
-
-	/**
 	 * Update state with extended options (nightlight, sync, live override)
+	 *
+	 * @throws WledWrongDeviceException when another device answered: nothing more may be sent to this address
 	 */
 	async updateStateExtended(
 		host: string,
 		update: WledStateUpdateExtended,
 		canDispatch: () => boolean = () => true,
+		timeoutMs: number = DEFAULT_CONNECTION_TIMEOUT_MS,
 	): Promise<boolean> {
 		const device = this.devices.get(host);
 
@@ -627,31 +577,13 @@ export class WledClientAdapterService {
 			this.logger.debug(`Sending extended state update to ${host}: ${JSON.stringify(apiPayload)}`);
 
 			if (!canDispatch() || !capture.isCurrent()) return false;
-			const response = await this.post<WledApiState & { success?: boolean }>(`http://${host}/json/state`, apiPayload);
-
-			// An acceptance-only response is not reported state and cannot confirm physical convergence.
-			if (response.success === true) return true;
-
-			if (!capture.isIdentityCurrent()) return false;
-			if (!capture.isCurrent()) return true;
-			if (device.context) {
-				const newState = this.convertApiStateToState(response);
-				device.context.state = newState;
-				device.lastSeen = new Date();
-
-				// Invoke state changed callback
-				void this.callbacks.onDeviceStateChanged?.({
-					host,
-					state: newState,
-					observation: capture.observation(newState, true),
-				});
-			}
-
-			return true;
+			return await this.sendState(device, capture, apiPayload, timeoutMs);
 		} catch (error) {
 			this.logger.error(`Failed to update extended state for device ${host}`, {
 				message: error instanceof Error ? error.message : String(error),
 			});
+
+			if (error instanceof WledWrongDeviceException) throw error;
 
 			// Invoke error callback
 			void this.callbacks.onDeviceError?.({
@@ -661,6 +593,46 @@ export class WledClientAdapterService {
 
 			return false;
 		}
+	}
+
+	/** Posts a state change and says whether the registered device itself, not only its address, has run it. */
+	private async sendState(
+		device: RegisteredWledDevice,
+		capture: ReturnType<WledClientAdapterService['captureObservation']>,
+		apiPayload: Record<string, unknown>,
+		timeoutMs?: number,
+	): Promise<boolean> {
+		const { host } = device;
+		// With `v` set, this path answers with the new state and the identity of the device that applied it.
+		const response = await this.post<{ state?: WledApiState; info?: Pick<WledApiInfo, 'mac'> }>(
+			`http://${host}/json/si`,
+			apiPayload,
+			timeoutMs,
+		);
+
+		// The address can belong to another device before discovery notices it.
+		if (!capture.isAnsweredBy(response.info?.mac)) {
+			throw new WledWrongDeviceException(host);
+		}
+
+		// The device applied the update; its answer is only too old to be used as the current state.
+		if (!capture.isCurrent() || !response.state) return true;
+
+		if (device.context) {
+			const newState = this.convertApiStateToState(response.state);
+
+			device.context.state = newState;
+			device.lastSeen = new Date();
+
+			// Invoke state changed callback
+			void this.callbacks.onDeviceStateChanged?.({
+				host,
+				state: newState,
+				observation: capture.observation(newState, true),
+			});
+		}
+
+		return true;
 	}
 
 	/**
@@ -1080,8 +1052,8 @@ export class WledClientAdapterService {
 			device.context?.info.mac.replace(/:/g, '').toLowerCase() === mac;
 		const isCurrent = () => identityCurrent() && this.sampleSequences.get(device) === sequence;
 		return {
-			isIdentityCurrent: identityCurrent,
 			isCurrent,
+			isAnsweredBy: (reportedMac?: string) => !!mac && reportedMac?.replace(/:/g, '').toLowerCase() === mac,
 			observation: (state: WledState, fullSnapshot: boolean): WledStateObservation => {
 				const contract = (value: WledState) =>
 					JSON.stringify([value.mainSegment, value.segments.map(({ id, start, stop }) => [id, start, stop])]);

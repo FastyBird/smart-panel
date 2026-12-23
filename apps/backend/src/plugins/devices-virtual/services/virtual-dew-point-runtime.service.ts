@@ -12,6 +12,7 @@ import {
 	QualifiedPropertySample,
 } from '../../../modules/devices/models/property-sample.model';
 import { DeviceConnectionStateService } from '../../../modules/devices/services/device-connection-state.service';
+import { PropertyMetadataService } from '../../../modules/devices/services/property-metadata.service';
 import {
 	PropertyProducerLease,
 	PropertyProducerRegistryService,
@@ -34,6 +35,8 @@ import {
 	dewPointInputDomain,
 } from './virtual-dew-point.utils';
 import { hydrateMeasurementContract } from './virtual-measurement-metadata.utils';
+import { VirtualSettledOutputs, describeSampleEvidence, isAlreadyUnavailable } from './virtual-settled-outputs';
+import { VirtualStructureCache } from './virtual-structure-cache';
 
 export interface DewPointDiagnostic {
 	value: number | null;
@@ -69,6 +72,9 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 	// Only structural/owner events change this token; it is not a publication identity.
 	private structuralChange: object = {};
 	private readonly diagnostics = new Map<string, DewPointDiagnostic>();
+	private readonly structures: VirtualStructureCache;
+	private readonly settled: VirtualSettledOutputs;
+	private configured: readonly string[] = [];
 
 	constructor(
 		private readonly dataSource: DataSource,
@@ -78,7 +84,11 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 		private readonly connectivity: DeviceConnectionStateService,
 		private readonly events: EventEmitter2,
 		@Optional() private readonly config: ConfigService = new ConfigService(),
-	) {}
+		@Optional() metadata?: PropertyMetadataService,
+	) {
+		this.structures = new VirtualStructureCache(dataSource, graph, config, metadata);
+		this.settled = new VirtualSettledOutputs(producers, connectivity);
+	}
 
 	async onApplicationBootstrap(): Promise<void> {
 		if (getEnvValue<string>(this.config, 'FB_CLI', null) === 'on' || this.active) return;
@@ -146,9 +156,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 				{ requiresActivation: true },
 			),
 		);
-		this.timer = setInterval(() => {
-			if (this.running === undefined) this.requestRecompute();
-		}, 1000);
+		this.timer = setInterval(() => void this.tick().catch(() => undefined), 1000);
 		this.timer.unref();
 		this.requestRecompute();
 		await this.flush();
@@ -168,6 +176,8 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 		this.outputSources.clear();
 		this.sourceLineages.clear();
 		this.sourceOwners.clear();
+		this.settled.clear();
+		this.structures.clear();
 	}
 
 	activate(property: VirtualChannelPropertyEntity, revision: number): void {
@@ -204,9 +214,12 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 		const result = this.diagnostics.get(id);
 		if (!result) return null;
 		const state = this.producers.read(id);
+		const sources = structuredClone(result.sources);
+		for (const source of Object.values(sources))
+			source.ageSeconds = source.sampledAt === null ? null : (Date.now() - Date.parse(source.sampledAt)) / 1000;
 		return {
 			...result,
-			sources: structuredClone(result.sources),
+			sources,
 			value: state?.producer.quality === 'good' ? (state.value as number) : null,
 			quality: state?.producer.quality === 'good' ? 'good' : 'unavailable',
 			errors: [...(state?.producer.reasons ?? result.errors)],
@@ -218,6 +231,15 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 		this.generation++;
 		for (const id of this.outputs.keys()) this.markDirty(id);
 		this.startDrain();
+	}
+
+	/** While the structure is current, only outputs whose result can have changed are evaluated again. */
+	private async tick(): Promise<void> {
+		if (!this.active || this.running !== undefined) return;
+		if (!this.structures.isCurrent()) return this.requestRecompute();
+		const due: string[] = [];
+		for (const id of this.configured) if (!(await this.settled.isSettled(id))) due.push(id);
+		if (this.running === undefined) for (const id of due) this.requestOutput(id);
 	}
 
 	private markDirty(id: string): void {
@@ -278,6 +300,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 				await this.evaluate(generation);
 			} catch {
 				for (const output of this.outputs.values()) this.producers.invalidate(output.lease, ['runtime_error']);
+				this.settled.clear();
 			} finally {
 				this.completed = generation;
 			}
@@ -285,8 +308,13 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 	}
 
 	private async evaluate(generation: number): Promise<void> {
-		const configs = await this.dataSource.manager.find(VirtualDewPointConfigEntity);
+		const configs = await this.structures.read('configs', () =>
+			this.dataSource.manager.find(VirtualDewPointConfigEntity),
+		);
+		const isSameStructure = this.structures.pin();
+		const isPublishable = this.structures.pinPublication();
 		if (generation !== this.generation || !this.active) return;
+		this.configured = configs.map((config) => config.outputPropertyId);
 		if (this.completed !== generation) for (const config of configs) this.dirty.add(config.outputPropertyId);
 		for (const [id, output] of this.outputs)
 			if (!configs.some((c) => c.outputPropertyId === id)) {
@@ -294,6 +322,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 				this.outputs.delete(id);
 				this.barriers.delete(id);
 				this.diagnostics.delete(id);
+				this.settled.delete(id);
 				this.pruneSources(id, new Set());
 				this.outputSources.delete(id);
 				this.sourceLineages.delete(id);
@@ -302,11 +331,14 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 			}
 		for (const config of configs) {
 			if (!this.dirty.delete(config.outputPropertyId)) continue;
+			this.settled.delete(config.outputPropertyId);
 			const discovery = this.structuralChange;
-			const property = await this.dataSource.manager.findOne(VirtualChannelPropertyEntity, {
-				where: { id: config.outputPropertyId },
-				relations: ['channel', 'channel.device'],
-			});
+			const property = await this.structures.read(`output:${config.outputPropertyId}`, () =>
+				this.dataSource.manager.findOne(VirtualChannelPropertyEntity, {
+					where: { id: config.outputPropertyId },
+					relations: ['channel', 'channel.device'],
+				}),
+			);
 			if (generation !== this.generation || !this.active) return;
 			if (!property) continue;
 			let output = this.outputs.get(property.id);
@@ -339,7 +371,9 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 			}
 			output.property = property;
 			const evaluation = this.producers.beginEvaluation(output.lease);
-			const rows = await this.dataSource.manager.findBy(VirtualDewPointSourceEntity, { outputPropertyId: property.id });
+			const rows = await this.structures.read(`rows:${property.id}`, () =>
+				this.dataSource.manager.findBy(VirtualDewPointSourceEntity, { outputPropertyId: property.id }),
+			);
 			const retained = new Set<string>();
 			let uncertainOwner = false;
 			const observe = (id: string, source?: ChannelPropertyEntity): void => {
@@ -366,7 +400,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 			};
 			observe(property.id, property);
 			for (const row of rows) observe(row.sourcePropertyId ?? row.sourcePropertyIdentity);
-			const { result, samples, lineage, observedEvidence } = await this.snapshot(
+			const { result, samples, lineage, observedEvidence, inputs, evaluatedAt, deadlines } = await this.snapshot(
 				config,
 				property,
 				rows,
@@ -394,10 +428,12 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 			const ancestors = new Set(Array.from(lineages.values()).flatMap((ids) => [...ids]));
 			for (const id of ancestors) {
 				observe(id);
-				const ancestor = await this.dataSource.manager.findOne(ChannelPropertyEntity, {
-					where: { id },
-					relations: ['channel', 'channel.device'],
-				});
+				const ancestor = await this.structures.read(`ancestor:${id}`, () =>
+					this.dataSource.manager.findOne(ChannelPropertyEntity, {
+						where: { id },
+						relations: ['channel', 'channel.device'],
+					}),
+				);
 				observe(id, ancestor ?? undefined);
 			}
 			if (generation !== this.generation || !this.active) return;
@@ -415,13 +451,38 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 				rh = samples.get('relative_humidity');
 			if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) continue;
 			this.diagnostics.set(property.id, result);
+			const current = output;
+			const settled = this.settled.capture(
+				output.lease,
+				{
+					quality: result.quality,
+					now: evaluatedAt,
+					deadlines,
+					statuses: new Map(
+						inputs
+							.filter(({ source }) => !!source)
+							.map(({ source, status }) => [((source.channel as ChannelEntity).device as DeviceEntity).id, status]),
+					),
+					evidence: (at) =>
+						JSON.stringify([
+							current.barrier,
+							...inputs.map(({ source }) =>
+								describeSampleEvidence(this.values, source, config.maximumAgeSeconds * 1000, at),
+							),
+						]),
+				},
+				isSameStructure,
+			);
 			if (result.quality !== 'good') {
-				this.producers.invalidate(output.lease, result.errors);
+				const accepted =
+					isAlreadyUnavailable(this.producers, output.lease, result.errors) ||
+					this.producers.invalidate(output.lease, result.errors);
+				settled?.(accepted);
 				continue;
 			}
 			property.unit = '°C';
 			property.measurementQuantity = 'dew_point';
-			await this.values.publishDerived(
+			const { accepted } = await this.values.publishDerived(
 				property,
 				output.lease,
 				result.value,
@@ -432,9 +493,11 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 					evaluatedAt: now,
 					expiresAt: result.expiresAt,
 					sourceSamples: lineage,
+					isCurrent: isPublishable,
 				},
 				evaluation,
 			);
+			settled?.(accepted === true);
 		}
 	}
 	/** Detached inspection explains current blockers without installing a lease or consuming a freshness barrier. */
@@ -468,15 +531,19 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 		for (const row of rows) {
 			observe?.(row.sourcePropertyId ?? row.sourcePropertyIdentity);
 			const source = row.sourcePropertyId
-				? await this.dataSource.manager.findOne(ChannelPropertyEntity, {
-						where: { id: row.sourcePropertyId },
-						relations: ['channel', 'channel.device'],
+				? await this.structures.read(`source:${row.sourcePropertyId}`, async () => {
+						const property = await this.dataSource.manager.findOne(ChannelPropertyEntity, {
+							where: { id: row.sourcePropertyId },
+							relations: ['channel', 'channel.device'],
+						});
+						if (property) {
+							observe?.(property.id, property);
+							await hydrateMeasurementContract(this.dataSource.manager, property);
+						}
+						return property;
 					})
 				: null;
-			if (source) {
-				observe?.(source.id, source);
-				await hydrateMeasurementContract(this.dataSource.manager, source);
-			}
+			if (source) observe?.(source.id, source);
 			const device = (source?.channel as ChannelEntity)?.device as DeviceEntity;
 			inputs.push({
 				row,
@@ -513,9 +580,11 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 		const lineage: IncorporatedPropertySample[] = [];
 		const observedEvidence: IncorporatedPropertySample[] = [];
 		const expiries: number[] = [];
+		const deadlines: number[] = [];
 		for (const { row, source, status } of inputs) {
 			const errors: string[] = [];
 			const sample = source ? this.values.readQualifiedSample(source, config.maximumAgeSeconds * 1000, now) : null;
+			if (sample) deadlines.push(sample.sampledAt.getTime() + config.maximumAgeSeconds * 1000);
 			const evidence = sample ? this.values.captureIncorporatedSample(source) : null;
 			if (evidence && this.values.incorporatedEvidenceCurrent([evidence])) observedEvidence.push(evidence);
 			if (!source) errors.push('missing');
@@ -568,6 +637,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 				}
 			}
 		}
-		return { result, samples, lineage, observedEvidence };
+		deadlines.push(...expiries);
+		return { result, samples, lineage, observedEvidence, inputs, evaluatedAt: now, deadlines };
 	}
 }

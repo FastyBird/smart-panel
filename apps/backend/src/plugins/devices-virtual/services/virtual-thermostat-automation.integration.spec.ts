@@ -177,6 +177,7 @@ describe('configured activity through the native thermostat participant', () => 
 			holdRecoveryFence: jest.fn(() => () => undefined),
 			revokeAllQualifications: jest.fn(),
 			invalidate: jest.fn(),
+			assertNoOrdinaryDispatch: jest.fn(),
 			refresh: jest.fn().mockResolvedValue(undefined),
 		} as unknown as VirtualThermostatClaimsService;
 		new VirtualThermostatOwnershipSubscriber(database, claims);
@@ -1182,6 +1183,7 @@ describe('configured activity through the native thermostat participant', () => 
 				graph,
 				{
 					invalidate: jest.fn(),
+					assertNoOrdinaryDispatch: jest.fn(),
 					refresh: jest.fn().mockResolvedValue(undefined),
 				} as unknown as VirtualThermostatClaimsService,
 				events,

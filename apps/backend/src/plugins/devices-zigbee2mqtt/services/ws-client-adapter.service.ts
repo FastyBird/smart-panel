@@ -5,7 +5,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Z2mSetPayload, Z2mWsConfig } from '../interfaces/zigbee2mqtt.interface';
 
-import { Z2mBaseClientAdapter } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mPermitJoinRequest, Z2mSendOutcome } from './base-client-adapter';
 
 /**
  * Zigbee2MQTT WebSocket message format.
@@ -208,11 +208,12 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 		friendlyName: string,
 		payload: Z2mSetPayload,
 		isCurrent: () => boolean,
-	): Promise<boolean> {
-		if (!isCurrent()) return false;
+		timeoutMs: number,
+	): Promise<Z2mSendOutcome> {
+		if (!isCurrent()) return 'failed';
 		if (!this.ws || !this.connected) {
 			this.logger.warn('Cannot publish: not connected to Zigbee2MQTT WebSocket');
-			return false;
+			return 'failed';
 		}
 
 		const topic = `${friendlyName}/set`;
@@ -220,56 +221,24 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 
 		this.logger.debug(`Sending WS command to ${topic}: ${JSON.stringify(payload)}`);
 
-		return new Promise((resolve) => {
-			if (!isCurrent()) {
-				resolve(false);
-				return;
-			}
-			this.ws?.send(JSON.stringify(message), (error) => {
-				if (error) {
-					this.logger.error(`Failed to send WS command to ${topic}`, {
-						message: error.message,
-					});
-					resolve(false);
-				} else {
-					resolve(true);
-				}
-			});
-		});
+		if (!isCurrent()) return 'failed';
+
+		return this.sendMessage(message, timeoutMs);
 	}
 
-	/**
-	 * Toggle the bridge's permit_join state for a bounded number of seconds.
-	 * Returns true on successful send, false otherwise.
-	 * Pass 0 to disable pairing immediately.
-	 *
-	 * Note: Topics are sent without the baseTopic prefix (see publishCommand).
-	 */
-	async setPermitJoin(seconds: number): Promise<boolean> {
+	/** Topics are sent without the baseTopic prefix (see publishCommand). */
+	protected async sendPermitJoin(request: Z2mPermitJoinRequest): Promise<Z2mSendOutcome> {
 		if (!this.ws || !this.connected) {
 			this.logger.warn('Cannot toggle permit_join: not connected to Zigbee2MQTT WebSocket');
-			return false;
+			return 'failed';
 		}
 
 		const topic = 'bridge/request/permit_join';
-		const value = seconds > 0;
-		const payload = { value, time: seconds };
-		const message: Z2mWsMessage = { topic, payload };
+		const message: Z2mWsMessage = { topic, payload: request };
 
-		this.logger.debug(`Sending WS permit_join to ${topic}: ${JSON.stringify(payload)}`);
+		this.logger.debug(`Sending WS permit_join to ${topic}: ${JSON.stringify(request)}`);
 
-		return new Promise<boolean>((resolve) => {
-			this.ws?.send(JSON.stringify(message), (error) => {
-				if (error) {
-					this.logger.error(`Failed to send WS permit_join to ${topic}`, {
-						message: error.message,
-					});
-					resolve(false);
-					return;
-				}
-				resolve(true);
-			});
-		});
+		return this.sendMessage(message);
 	}
 
 	/**
@@ -286,11 +255,15 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 		const payload = properties.length > 0 ? Object.fromEntries(properties.map((p) => [p, ''])) : { state: '' };
 		const message: Z2mWsMessage = { topic, payload };
 
-		return new Promise((resolve) => {
-			this.ws?.send(JSON.stringify(message), (error) => {
-				resolve(!error);
-			});
-		});
+		return (await this.sendMessage(message)) === 'sent';
+	}
+
+	private sendMessage(message: Z2mWsMessage, timeoutMs?: number): Promise<Z2mSendOutcome> {
+		const ws = this.ws;
+
+		if (!ws) return Promise.resolve('failed');
+
+		return this.confirmSend(message.topic, (done) => ws.send(JSON.stringify(message), done), timeoutMs);
 	}
 
 	/**

@@ -32,6 +32,8 @@ export interface ShellyStatusUpdateInfo {
 
 export interface ShellyStatusResponse {
 	relays?: { ison: boolean }[];
+	lights?: Record<string, unknown>[];
+	rollers?: Record<string, unknown>[];
 	wifi_sta: ShellyStatusWifiSta;
 	cloud: ShellyStatusCloud;
 	mqtt: ShellyStatusMqtt;

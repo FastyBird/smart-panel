@@ -8,6 +8,7 @@ handling of Jest mocks, which ESLint rules flag unnecessarily.
 import WebSocket from 'ws';
 
 import { currentSampleIngress } from '../../../modules/devices/services/property-sample-ingress';
+import { WledWrongDeviceException } from '../devices-wled.exceptions';
 import { WledAdapterCallbacks, WledDeviceContext, WledDeviceStateChangedEvent } from '../interfaces/wled.interface';
 
 import { WledClientAdapterService } from './wled-client-adapter.service';
@@ -103,6 +104,12 @@ describe('WledClientAdapterService', () => {
 		mac: 'AA:BB:CC:DD:EE:FF',
 		ip: '192.168.1.100',
 	};
+
+	/** What a device answers to a state change: its new state and its own identity. */
+	const commandAnswer = (state: object = {}, mac = mockWledInfo.mac) => ({
+		state: { ...mockWledState, ...state },
+		info: { ...mockWledInfo, mac },
+	});
 
 	const mockFetchSuccess = <T>(data: T): void => {
 		(global.fetch as jest.Mock).mockResolvedValue({
@@ -311,13 +318,13 @@ describe('WledClientAdapterService', () => {
 			jest.clearAllMocks();
 
 			// Mock the POST response
-			mockFetchSuccess(mockWledState);
+			mockFetchSuccess(commandAnswer());
 
 			const result = await service.updateState('192.168.1.100', { on: false }, 0);
 
 			expect(result).toBe(true);
 			expect(global.fetch).toHaveBeenCalledWith(
-				'http://192.168.1.100/json/state',
+				'http://192.168.1.100/json/si',
 				expect.objectContaining({
 					method: 'POST',
 					body: JSON.stringify({ on: false, v: true }),
@@ -341,13 +348,13 @@ describe('WledClientAdapterService', () => {
 		});
 
 		it('should turn on the device', async () => {
-			mockFetchSuccess(mockWledState);
+			mockFetchSuccess(commandAnswer());
 
 			const result = await service.turnOn('192.168.1.100');
 
 			expect(result).toBe(true);
 			expect(global.fetch).toHaveBeenCalledWith(
-				'http://192.168.1.100/json/state',
+				'http://192.168.1.100/json/si',
 				expect.objectContaining({
 					body: JSON.stringify({ on: true, v: true }),
 				}),
@@ -355,13 +362,13 @@ describe('WledClientAdapterService', () => {
 		});
 
 		it('should turn off the device', async () => {
-			mockFetchSuccess(mockWledState);
+			mockFetchSuccess(commandAnswer());
 
 			const result = await service.turnOff('192.168.1.100');
 
 			expect(result).toBe(true);
 			expect(global.fetch).toHaveBeenCalledWith(
-				'http://192.168.1.100/json/state',
+				'http://192.168.1.100/json/si',
 				expect.objectContaining({
 					body: JSON.stringify({ on: false, v: true }),
 				}),
@@ -378,13 +385,13 @@ describe('WledClientAdapterService', () => {
 		});
 
 		it('should set brightness', async () => {
-			mockFetchSuccess(mockWledState);
+			mockFetchSuccess(commandAnswer());
 
 			const result = await service.setBrightness('192.168.1.100', 200);
 
 			expect(result).toBe(true);
 			expect(global.fetch).toHaveBeenCalledWith(
-				'http://192.168.1.100/json/state',
+				'http://192.168.1.100/json/si',
 				expect.objectContaining({
 					body: JSON.stringify({ bri: 200, v: true }),
 				}),
@@ -392,12 +399,12 @@ describe('WledClientAdapterService', () => {
 		});
 
 		it('should clamp brightness to valid range', async () => {
-			mockFetchSuccess(mockWledState);
+			mockFetchSuccess(commandAnswer());
 
 			await service.setBrightness('192.168.1.100', 300);
 
 			expect(global.fetch).toHaveBeenCalledWith(
-				'http://192.168.1.100/json/state',
+				'http://192.168.1.100/json/si',
 				expect.objectContaining({
 					body: JSON.stringify({ bri: 255, v: true }),
 				}),
@@ -414,13 +421,13 @@ describe('WledClientAdapterService', () => {
 		});
 
 		it('should set RGB color', async () => {
-			mockFetchSuccess(mockWledState);
+			mockFetchSuccess(commandAnswer());
 
 			const result = await service.setColor('192.168.1.100', 255, 128, 64);
 
 			expect(result).toBe(true);
 			expect(global.fetch).toHaveBeenCalledWith(
-				'http://192.168.1.100/json/state',
+				'http://192.168.1.100/json/si',
 				expect.objectContaining({
 					body: JSON.stringify({
 						seg: [{ id: 0, col: [[255, 128, 64]] }],
@@ -431,13 +438,13 @@ describe('WledClientAdapterService', () => {
 		});
 
 		it('should set RGBW color', async () => {
-			mockFetchSuccess(mockWledState);
+			mockFetchSuccess(commandAnswer());
 
 			const result = await service.setColor('192.168.1.100', 255, 128, 64, 32);
 
 			expect(result).toBe(true);
 			expect(global.fetch).toHaveBeenCalledWith(
-				'http://192.168.1.100/json/state',
+				'http://192.168.1.100/json/si',
 				expect.objectContaining({
 					body: JSON.stringify({
 						seg: [{ id: 0, col: [[255, 128, 64, 32]] }],
@@ -457,13 +464,13 @@ describe('WledClientAdapterService', () => {
 		});
 
 		it('should set effect', async () => {
-			mockFetchSuccess(mockWledState);
+			mockFetchSuccess(commandAnswer());
 
 			const result = await service.setEffect('192.168.1.100', 5);
 
 			expect(result).toBe(true);
 			expect(global.fetch).toHaveBeenCalledWith(
-				'http://192.168.1.100/json/state',
+				'http://192.168.1.100/json/si',
 				expect.objectContaining({
 					body: JSON.stringify({
 						seg: [{ id: 0, fx: 5 }],
@@ -474,13 +481,13 @@ describe('WledClientAdapterService', () => {
 		});
 
 		it('should set effect with speed and intensity', async () => {
-			mockFetchSuccess(mockWledState);
+			mockFetchSuccess(commandAnswer());
 
 			const result = await service.setEffect('192.168.1.100', 5, 200, 150);
 
 			expect(result).toBe(true);
 			expect(global.fetch).toHaveBeenCalledWith(
-				'http://192.168.1.100/json/state',
+				'http://192.168.1.100/json/si',
 				expect.objectContaining({
 					body: JSON.stringify({
 						seg: [{ id: 0, fx: 5, sx: 200, ix: 150 }],
@@ -528,28 +535,41 @@ describe('WledClientAdapterService', () => {
 			jest.clearAllMocks();
 		});
 
+		const send = {
+			ordinary: () => service.updateState('192.168.1.100', { on: true }, 0),
+			extended: () => service.updateStateExtended('192.168.1.100', { on: true }),
+		};
+
 		it.each(['ordinary', 'extended'] as const)(
-			'requests full state for %s POST and never treats a bare acceptance as feedback',
+			'publishes the state reported in the answer of an %s POST',
 			async (kind) => {
-				mockFetchSuccess({ success: true });
-				const result =
-					kind === 'ordinary'
-						? await service.updateState('192.168.1.100', { on: true }, 0)
-						: await service.updateStateExtended('192.168.1.100', { on: true });
-				expect(result).toBe(true);
-				const call = (global.fetch as jest.Mock).mock.calls[0] as [string, { body: string }];
-				const options = call[1];
+				mockFetchSuccess(commandAnswer({ on: false }, 'aabbccddeeff'));
+
+				expect(await send[kind]()).toBe(true);
+
+				const [url, options] = (global.fetch as jest.Mock).mock.calls[0] as [string, { body: string }];
+				expect(url).toBe('http://192.168.1.100/json/si');
 				expect(JSON.parse(options.body)).toMatchObject({ on: true, v: true });
-				expect(callbacks.onDeviceStateChanged).not.toHaveBeenCalled();
+				const [[event]] = callbacks.onDeviceStateChanged.mock.calls as [WledDeviceStateChangedEvent][];
+				expect(event.state.on).toBe(false);
 			},
 		);
 
-		it('publishes actual reported state from a verbose response', async () => {
-			mockFetchSuccess({ ...mockWledState, on: false });
-			expect(await service.updateState('192.168.1.100', { on: true }, 0)).toBe(true);
-			const callback = callbacks.onDeviceStateChanged;
-			const event = callback.mock.calls[0] as [{ state: { on: boolean } }];
-			expect(event[0].state.on).toBe(false);
+		it.each([
+			['another device that discovery has not noticed yet', () => commandAnswer({}, '11:22:33:44:55:66')],
+			['a device that only acknowledges the command', () => ({ success: true })],
+			['a device that does not say which one it is', () => mockWledState],
+		])('does not count a command as done when it is answered by %s', async (_label, answer) => {
+			for (const kind of ['ordinary', 'extended'] as const) {
+				mockFetchSuccess(answer());
+
+				// A command that is a part of several has to know that the rest must not be sent there.
+				if (kind === 'extended') await expect(send[kind]()).rejects.toBeInstanceOf(WledWrongDeviceException);
+				else expect(await send[kind]()).toBe(false);
+			}
+
+			expect(callbacks.onDeviceStateChanged).not.toHaveBeenCalled();
+			expect(service.getDevice('192.168.1.100')?.context?.state.on).toBe(true);
 		});
 	});
 
@@ -625,10 +645,34 @@ describe('WledClientAdapterService', () => {
 				await service.refreshState('192.168.1.100');
 				const publishedEvents = callbacks.onDeviceStateChanged.mock.calls.length;
 
-				resolvePost({ ok: true, status: 200, json: async () => ({ ...mockWledState, on: true }) });
+				resolvePost({ ok: true, status: 200, json: async () => commandAnswer({ on: true }) });
 				expect(await command).toBe(true);
 				expect(callbacks.onDeviceStateChanged).toHaveBeenCalledTimes(publishedEvents);
 				expect(service.getDevice('192.168.1.100')?.context?.state.on).toBe(false);
+			},
+		);
+
+		it.each(['ordinary', 'extended'] as const)(
+			'accepts a successful %s POST when the connection was lost meanwhile, without publishing its response',
+			async (kind) => {
+				let resolvePost!: (response: { ok: boolean; status: number; json: () => Promise<unknown> }) => void;
+				(global.fetch as jest.Mock).mockImplementationOnce(
+					() =>
+						new Promise((resolve) => {
+							resolvePost = resolve;
+						}),
+				);
+
+				const command =
+					kind === 'ordinary'
+						? service.updateState('192.168.1.100', { on: true }, 0)
+						: service.updateStateExtended('192.168.1.100', { on: true });
+				// What the 'close' handler of the WebSocket does with the source of the samples.
+				service['revokeSource'](service.getDevice('192.168.1.100'));
+				resolvePost({ ok: true, status: 200, json: async () => commandAnswer() });
+
+				expect(await command).toBe(true);
+				expect(callbacks.onDeviceStateChanged).not.toHaveBeenCalled();
 			},
 		);
 
@@ -658,9 +702,10 @@ describe('WledClientAdapterService', () => {
 				const context = service.getDevice('192.168.1.100')?.context;
 				expect(context).toBeDefined();
 				service.connectWithContext('192.168.1.100', 'replacement', context);
-				resolvePost({ ok: true, status: 200, json: async () => mockWledState });
+				resolvePost({ ok: true, status: 200, json: async () => commandAnswer({}, '11:22:33:44:55:66') });
 
-				expect(await command).toBe(false);
+				if (kind === 'extended') await expect(command).rejects.toBeInstanceOf(WledWrongDeviceException);
+				else expect(await command).toBe(false);
 				expect(callbacks.onDeviceStateChanged).not.toHaveBeenCalled();
 			},
 		);

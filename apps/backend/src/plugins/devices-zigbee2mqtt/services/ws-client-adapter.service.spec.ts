@@ -35,6 +35,23 @@ describe('Zigbee frontend websocket sample evidence', () => {
 		jest.useRealTimers();
 	});
 
+	it('takes the answer of the bridge to permit join from the socket', async () => {
+		const socket = { send: jest.fn((_data: string, done: () => void) => done()) };
+		(adapter as unknown as { ws: unknown }).ws = socket;
+
+		const outcome = adapter.setPermitJoin(60);
+		const { topic, payload } = JSON.parse(socket.send.mock.calls[0][0]) as {
+			topic: string;
+			payload: { transaction: string };
+		};
+		expect(topic).toBe('bridge/request/permit_join');
+		expect(payload).toMatchObject({ value: true, time: 60 });
+		send('bridge/response/permit_join', { status: 'ok', data: {}, transaction: payload.transaction });
+
+		await expect(outcome).resolves.toBe('confirmed');
+		(adapter as unknown as { ws: unknown }).ws = null;
+	});
+
 	it('shows the connect snapshot without last_seen but does not count it as fresh', () => {
 		feed({ temperature: 25 });
 		expect(lastMetadata()).toMatchObject({

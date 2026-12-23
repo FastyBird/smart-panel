@@ -13,6 +13,7 @@ import { UserRole } from '../../users/users.constants';
 import { ClientUserDto } from '../../websocket/dto/client-user.dto';
 import { WebsocketNotAllowedException } from '../../websocket/websocket.exceptions';
 import { ConnectionState, DEVICES_MODULE_NAME, PermissionType } from '../devices.constants';
+import { DevicesValidationException } from '../devices.exceptions';
 import { PropertyCommandDto, PropertyCommandValueDto } from '../dto/property-command.dto';
 import { UpdateChannelPropertyDto } from '../dto/update-channel-property.dto';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../entities/devices.entity';
@@ -27,12 +28,13 @@ import {
 	CompositePropertyCommandRegistryService,
 } from './composite-property-command.registry.service';
 import { DeviceCommandGraphService } from './device-command-graph.service';
-import { PlatformRegistryService } from './platform.registry.service';
+import { DevicePlatformCommandBudget, PlatformRegistryService } from './platform.registry.service';
 import { PropertyCommandAdmissionRegistryService } from './property-command-admission.registry.service';
 import {
 	COMPOSITE_INTENT_FINISH_MARGIN_MS,
 	PropertyCommandDispatchOptions,
 	PropertyCommandDispatchService,
+	platformAnswerLimitMs,
 } from './property-command-dispatch.service';
 import { PropertyCommandEntrySnapshot } from './property-command-entry-snapshot';
 import {
@@ -86,6 +88,9 @@ export interface PropertyBatchCommandResult {
 	success: boolean;
 	results: SinglePropertyCommandResult[];
 }
+
+/** Devices of one request that are commanded at the same time. */
+const MAX_PARALLEL_DEVICES = 8;
 
 const isTargetSuccessful = (result: DevicePropertyCommandResult | undefined, propertyId: string): boolean =>
 	!!result &&
@@ -542,8 +547,9 @@ export class PropertyCommandService implements OnModuleDestroy {
 		});
 
 		// Create the intent with the value map and optional requestId for tracking
-		const ttlMs =
-			options.apiReceipt?.ttlMs ?? (await this.resolveCommandIntentTtlMs(groupedProperties, options.commandEntry));
+		const { ttlMs, deviceTtlMs } = options.apiReceipt
+			? { ttlMs: options.apiReceipt.ttlMs }
+			: await this.resolveCommandBudget(groupedProperties, options.commandEntry);
 		const intent = this.intentsService.createIntent({
 			requestId: options.requestId,
 			type: IntentType.DEVICE_SET_PROPERTY,
@@ -606,20 +612,35 @@ export class PropertyCommandService implements OnModuleDestroy {
 					order,
 				});
 				for (const device of Object.keys(groupedProperties)) results.push({ device, ...dispatch });
-			} else
-				for (const deviceId of Object.keys(groupedProperties)) {
-					const deadlineAt = intent.expiresAt.getTime() - COMPOSITE_INTENT_FINISH_MARGIN_MS;
-					const result = await this.processDeviceCommands(deviceId, groupedProperties[deviceId], {
-						intentId: intent.id,
-						ttlMs,
-						deadlineAt,
-						commandEntry: options.commandEntry,
-						order,
-						windowHandles: options.apiReceipt === undefined ? undefined : [options.apiReceipt.handle],
-					});
+			} else {
+				const deadlineAt = intent.expiresAt.getTime() - COMPOSITE_INTENT_FINISH_MARGIN_MS;
+				const byDevice = new Map<string, DevicePropertyCommandResult>();
+				const lanes = await this.deviceLanes(groupedProperties);
+				let next = 0;
 
-					results.push(result);
-				}
+				// Devices are commanded side by side: one that answers slowly must not use up the time of the others.
+				await Promise.all(
+					Array.from({ length: Math.min(MAX_PARALLEL_DEVICES, lanes.length) }, async () => {
+						while (next < lanes.length) {
+							for (const deviceId of lanes[next++]) {
+								byDevice.set(
+									deviceId,
+									await this.processDeviceCommandsSafely(deviceId, groupedProperties[deviceId], {
+										intentId: intent.id,
+										ttlMs: deviceTtlMs?.get(deviceId) ?? ttlMs,
+										deadlineAt,
+										commandEntry: options.commandEntry,
+										order,
+										windowHandles: options.apiReceipt === undefined ? undefined : [options.apiReceipt.handle],
+									}),
+								);
+							}
+						}
+					}),
+				);
+
+				for (const deviceId of Object.keys(groupedProperties)) results.push(byDevice.get(deviceId));
+			}
 
 			// Map results to IntentTargetResult format - create a result for each property
 			const intentResults: IntentTargetResult[] = [];
@@ -684,10 +705,73 @@ export class PropertyCommandService implements OnModuleDestroy {
 		}
 	}
 
-	private async resolveCommandIntentTtlMs(
+	/**
+	 * Devices of one request that can be commanded at the same time. Devices that write the same property, such as a
+	 * virtual device and its source, stay in one lane and keep the order of the request.
+	 */
+	private async deviceLanes(
+		groupedProperties: Readonly<Record<string, readonly PropertyCommandValueDto[]>>,
+	): Promise<string[][]> {
+		const deviceIds = Object.keys(groupedProperties);
+
+		if (deviceIds.length < 2) return deviceIds.map((deviceId) => [deviceId]);
+
+		const lanes: Array<{ devices: string[]; targets: Set<string> }> = [];
+
+		for (const deviceId of deviceIds) {
+			const targets = new Set<string>();
+
+			for (const command of groupedProperties[deviceId]) {
+				const property = await this.propertyMetadata.findOne(command.property);
+
+				targets.add(property ? this.propertyCommandDispatchService.canonicalPropertyId(property) : command.property);
+			}
+
+			const lane = { devices: [] as string[], targets };
+
+			// One device can join lanes that were separate so far.
+			for (const other of lanes.filter((candidate) => [...targets].some((id) => candidate.targets.has(id)))) {
+				lanes.splice(lanes.indexOf(other), 1);
+				lane.devices.push(...other.devices);
+				for (const id of other.targets) lane.targets.add(id);
+			}
+
+			lane.devices.push(deviceId);
+			// The joined lanes may be interleaved in the request.
+			lane.devices.sort((left, right) => deviceIds.indexOf(left) - deviceIds.indexOf(right));
+			lanes.push(lane);
+		}
+
+		return lanes.map((lane) => lane.devices);
+	}
+
+	/** A failure of one device must not hide what happened to the others of the request. */
+	private async processDeviceCommandsSafely(
+		deviceId: string,
+		commands: PropertyCommandValueDto[],
+		dispatchOptions: PropertyCommandDispatchOptions & { intentId: string },
+	): Promise<DevicePropertyCommandResult> {
+		try {
+			return await this.processDeviceCommands(deviceId, commands, dispatchOptions);
+		} catch (error) {
+			this.logger.error(
+				`Unexpected error processing commands of deviceId=${deviceId}: ${error instanceof Error ? error.message : String(error)}`,
+			);
+
+			return {
+				device: deviceId,
+				success: false,
+				// A refusal is written for the user, e.g. an output a thermostat owns.
+				reason: error instanceof DevicesValidationException ? error.message : 'Internal error',
+			};
+		}
+	}
+
+	/** The time of the whole request, and of each device once its own turn has come. */
+	private async resolveCommandBudget(
 		groupedProperties: Readonly<Record<string, readonly PropertyCommandValueDto[]>>,
 		entry?: PropertyCommandEntrySnapshot,
-	): Promise<number> {
+	): Promise<{ ttlMs: number; deviceTtlMs?: ReadonlyMap<string, number> }> {
 		if (this.composites?.hasPlanners()) {
 			try {
 				const updates: IDevicePropertyData[] = [];
@@ -707,13 +791,13 @@ export class PropertyCommandService implements OnModuleDestroy {
 							updates.push({ property, channel, device, value: command.value });
 					}
 				const compositeBudget = await this.composites.estimateTimeoutMs(updates, entry);
-				if (compositeBudget !== null) return compositeBudget;
+				if (compositeBudget !== null) return { ttlMs: compositeBudget };
 			} catch {
-				return DEFAULT_TTL_DEVICE_COMMAND;
+				return { ttlMs: DEFAULT_TTL_DEVICE_COMMAND };
 			}
 		}
 
-		const executions = [];
+		const executions = new Map<string, DevicePlatformCommandBudget>();
 
 		for (const [deviceId, commands] of Object.entries(groupedProperties)) {
 			try {
@@ -723,6 +807,10 @@ export class PropertyCommandService implements OnModuleDestroy {
 				const property = command ? await this.propertyMetadata.findOne(command.property) : null;
 				const channel = property?.channel;
 				const device = channel && typeof channel !== 'string' ? channel.device : null;
+				// A virtual device answers when the device behind it does, so it gets that device's budget.
+				const sourceId = property ? this.propertyCommandDispatchService.canonicalPropertyId(property) : null;
+				const source = sourceId && sourceId !== property.id ? await this.propertyMetadata.findOne(sourceId) : property;
+				const sourceDevice = source?.channel && typeof source.channel !== 'string' ? source.channel.device : null;
 
 				if (
 					channel &&
@@ -732,14 +820,44 @@ export class PropertyCommandService implements OnModuleDestroy {
 					typeof device !== 'string' &&
 					device.id === deviceId
 				) {
-					executions.push({ device: { id: device.id, type: device.type }, commandCount: commands.length });
+					const target = sourceDevice && typeof sourceDevice !== 'string' ? sourceDevice : device;
+
+					executions.set(deviceId, {
+						device: { id: target.id, type: target.type },
+						commandCount: commands.length,
+					});
 				}
 			} catch {
-				return DEFAULT_TTL_DEVICE_COMMAND;
+				return { ttlMs: DEFAULT_TTL_DEVICE_COMMAND };
 			}
 		}
 
-		return this.platformRegistryService.getCommandTtlMs(executions, DEFAULT_TTL_DEVICE_COMMAND);
+		// A device that waits for a free place or for another device of its lane must not lose its time by that. Every
+		// device before it can take as long as the dispatcher waits for its platform.
+		const deviceTtlMs = new Map<string, number>();
+		const places = Array.from({ length: MAX_PARALLEL_DEVICES }, () => 0);
+		let ttlMs = this.platformRegistryService.getCommandTtlMs([...executions.values()], DEFAULT_TTL_DEVICE_COMMAND);
+
+		for (const lane of await this.deviceLanes(groupedProperties)) {
+			const place = places.indexOf(Math.min(...places));
+
+			for (const deviceId of lane) {
+				const execution = executions.get(deviceId);
+				const ownTtlMs = this.platformRegistryService.getCommandTtlMs(
+					execution ? [execution] : [],
+					DEFAULT_TTL_DEVICE_COMMAND,
+				);
+
+				deviceTtlMs.set(deviceId, ownTtlMs);
+				ttlMs = Math.max(ttlMs, places[place] + ownTtlMs);
+				places[place] += platformAnswerLimitMs(
+					execution ? this.platformRegistryService.get(execution.device) : null,
+					execution?.commandCount ?? 0,
+				);
+			}
+		}
+
+		return { ttlMs, deviceTtlMs };
 	}
 
 	private async processDeviceCommands(
@@ -937,7 +1055,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 				return null;
 			}
 			if (this.composites?.get(property)) return null;
-			const ttlMs = await this.resolveCommandIntentTtlMs({
+			const { ttlMs } = await this.resolveCommandBudget({
 				[resolvedDevice.id]: [{ device: resolvedDevice.id, channel: channel.id, property: property.id, value }],
 			});
 			const prepared = await this.propertyCommandDispatchService.prepareApiCommand(

@@ -6,7 +6,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger';
 import { ConfigService } from '../../../modules/config/services/config.service';
 import { nextSampleIngress } from '../../../modules/devices/services/property-sample-ingress';
-import { DEVICES_SHELLY_V1_PLUGIN_NAME } from '../devices-shelly-v1.constants';
+import { DEVICES_SHELLY_V1_PLUGIN_NAME, SHELLY_V1_MAX_REQUEST_TIMEOUT_MS } from '../devices-shelly-v1.constants';
 import {
 	NormalizedDeviceChangeEvent,
 	NormalizedDeviceEvent,
@@ -101,6 +101,13 @@ export class ShelliesAdapterService {
 		this.callbacks = callbacks;
 	}
 
+	/** Time limit of one HTTP request the SDK sends, as applied at the last start. */
+	getRequestTimeoutMs(): number {
+		const { requestTimeout } = (this.pluginConfig ?? new ShellyV1ConfigModel()).timeouts;
+
+		return Math.min(requestTimeout * 1000, SHELLY_V1_MAX_REQUEST_TIMEOUT_MS);
+	}
+
 	isRunning(): boolean {
 		return this.isStarted && this.shellies !== null;
 	}
@@ -121,9 +128,9 @@ export class ShelliesAdapterService {
 			// Initialize the shellies library
 			this.shellies = shellies;
 
-			shellies.request.timeout(this.config.timeouts.requestTimeout * 1000);
-			shellies.request.redirects(0);
 			shellies.staleTimeout = this.config.timeouts.staleTimeout * 1000;
+			shellies.request.timeout(this.getRequestTimeoutMs());
+			shellies.request.redirects(0);
 
 			// Register event handlers
 			const deviceDiscoveredHandler = (device: ShellyDevice): void => this.handleDeviceDiscovered(device);

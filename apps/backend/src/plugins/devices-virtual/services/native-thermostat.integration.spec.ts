@@ -1459,6 +1459,68 @@ describe('native thermostat durable request lifecycle', () => {
 		expect(dispatch).toHaveBeenCalledTimes(2);
 	});
 
+	it('closes a unit to ordinary commands before it creates its first reservation', async () => {
+		const other = await database.manager.save(DeviceEntity, {
+			id: uuid(),
+			name: 'Unreserved unit',
+			category: DeviceCategory.THERMOSTAT,
+			enabled: true,
+		});
+		extraUnits.set(other.id, {
+			...unit,
+			deviceId: other.id,
+			physicalIdentity: 'z2m:other',
+			ownedPropertyIds: ['other-mode'],
+		});
+		await database.manager.delete(NativeThermostatEntity, { controllerId: controller });
+		const hooks: { creating?: () => Promise<void> } = {};
+		await service.onModuleDestroy();
+		graphOverride = {
+			withStructuralWrite: async () => {
+				await hooks.creating?.();
+				throw new Error('creation stops here');
+			},
+		} as unknown as VirtualDependencyGraphService;
+		await start();
+		const update: IDevicePropertyData = {
+			device: other,
+			channel: Object.assign(new ChannelEntity(), { id: uuid(), category: ChannelCategory.THERMOSTAT }),
+			property: Object.assign(new ChannelPropertyEntity(), { id: 'other-mode', category: PropertyCategory.MODE }),
+			value: 'heat',
+		};
+		const create = () => service.create({ name: 'Native', sourceDevice: other.id, expectedGraphRevision: 0 } as never);
+
+		// A command that is already on its way could change the unit after the controller took it over.
+		const endDispatch = registry.beginDispatch([update]);
+		await expect(create()).rejects.toThrow('still being sent');
+		endDispatch();
+
+		// Another entry of the same unit, which nobody has read yet.
+		const alias = Object.assign(new DeviceEntity(), { id: uuid(), enabled: true });
+		extraUnits.set(alias.id, { ...extraUnits.get(other.id), deviceId: alias.id });
+		const endAliasDispatch = registry.beginDispatch([
+			{
+				...update,
+				device: alias,
+				property: Object.assign(new ChannelPropertyEntity(), { id: 'alias-mode', category: PropertyCategory.MODE }),
+			},
+		]);
+		await expect(create()).rejects.toThrow('still being sent');
+		endAliasDispatch();
+
+		// A command admitted before the creation, but not sent yet, must not be sent during it.
+		const admitted = registry.capture();
+		await expect(admitted.assertAllowed(update)).resolves.toBeUndefined();
+		expect(admitted.isCurrent(update)).toBe(true);
+		hooks.creating = async () => {
+			expect(admitted.isCurrent(update)).toBe(false);
+			await expect(registry.capture().assertAllowed(update)).rejects.toThrow('reserved');
+		};
+		await expect(create()).rejects.toThrow('creation stops here');
+
+		await expect(registry.capture().assertAllowed(update)).resolves.toBeUndefined();
+	});
+
 	it('ordinary alias commands require guarded dispatch and canonical admission rejects a newly adopted property id', async () => {
 		const sourceDevice = await database.manager.findOneByOrFail(DeviceEntity, { id: source });
 		const update: IDevicePropertyData = {

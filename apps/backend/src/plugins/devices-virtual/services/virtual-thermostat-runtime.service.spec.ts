@@ -406,6 +406,7 @@ describe('virtual thermostat durable runtime', () => {
 			capture: () => ({ isCurrent: () => true }),
 			registerRuntimeAdmission: () => () => undefined,
 			invalidate: jest.fn(),
+			assertNoOrdinaryDispatch: jest.fn(),
 			refresh: jest.fn().mockResolvedValue(undefined),
 			isQualifiedReleaseWrite: () => false,
 			qualification: (claim: VirtualThermostatActuatorClaimEntity) => {
@@ -1052,6 +1053,70 @@ describe('virtual thermostat durable runtime', () => {
 		expect(runtime.readDiagnostics(controllerId)).toMatchObject({
 			requested_mode: 'off',
 			effective_comfort: { source: 'user_off' },
+		});
+	});
+
+	describe('polling', () => {
+		const poll = () => runtime.request(controllerId, false, true);
+		const stored = () => database.manager.findOneByOrFail(VirtualThermostatRuntimeEntity, { controllerId });
+		let exclusive: jest.SpyInstance;
+		beforeEach(async () => {
+			clearInterval(runtime['timer']);
+			await runtime.request(controllerId);
+			await settle();
+			await poll();
+			exclusive = jest.spyOn(runtime['structure'], 'runExclusive');
+		});
+
+		it('takes no exclusive structure lock and writes nothing while nothing changes', async () => {
+			const before = await stored(),
+				revision = runtime.readDiagnostics(controllerId).decision_revision;
+			for (let index = 0; index < 5; index++) await poll();
+			expect(exclusive).not.toHaveBeenCalled();
+			expect(await stored()).toEqual(before);
+			expect(runtime.readDiagnostics(controllerId).decision_revision).toBe(revision + 5);
+			await runtime.request(controllerId);
+			expect(exclusive).toHaveBeenCalledTimes(1);
+			expect((await stored()).decisionRevision).toBe(revision + 6);
+		});
+
+		it('stores a changed decision before it acts on it', async () => {
+			await poll();
+			sample(sensorId, 18);
+			await poll();
+			await settle();
+			expect(await stored()).toMatchObject({ previousDemand: 'heat' });
+			expect(sends).toContain(true);
+			const [on] = await database.manager.findBy(VirtualThermostatCommandEntity, { controllerId, action: 'on' });
+			expect(on.decisionRevision).toBeLessThanOrEqual((await stored()).decisionRevision);
+		});
+
+		it('stores the revision of a command together with the command when nothing else changed', async () => {
+			sample(sensorId, 18);
+			await runtime.request(controllerId);
+			await settle();
+			expect(sends.filter(Boolean)).toHaveLength(1);
+			sample(sensorId, 18);
+			await poll();
+			await poll();
+			const before = await stored();
+			// Past half of its lease the ON is renewed, which changes neither the decision nor the branch.
+			const [first] = await database.manager.findBy(VirtualThermostatCommandEntity, { controllerId, action: 'on' });
+			await database.manager.update(VirtualThermostatCommandEntity, first.id, {
+				preparedAt: new Date(first.preparedAt.getTime() - 20_000),
+			});
+			const persisted = jest.spyOn(runtime['journal'], 'persistRuntimeRows');
+			let storedWithCommand: VirtualThermostatRuntimeEntity;
+			onSent = () => void stored().then((row) => (storedWithCommand = row));
+			await poll();
+			expect(persisted).not.toHaveBeenCalled();
+			await settle();
+			const renewed = (
+				await database.manager.findBy(VirtualThermostatCommandEntity, { controllerId, action: 'on' })
+			).find((command) => command.id !== first.id);
+			expect(renewed.decisionRevision).toBeGreaterThan(before.decisionRevision + 1);
+			expect(storedWithCommand.decisionRevision).toBeGreaterThanOrEqual(renewed.decisionRevision);
+			expect(storedWithCommand).toMatchObject({ previousDemand: 'heat', floorLatched: before.floorLatched });
 		});
 	});
 

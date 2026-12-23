@@ -50,7 +50,13 @@ import { ControllerPublicationContext } from './controller-publication-context';
 import { captureCreation, creationMapping } from './creation-capture';
 import { DeviceCreationContext } from './device-creation-context';
 import { DeviceStructureLockService } from './device-structure-lock.service';
-import { PropertyCommandWindowHandle, PropertyCommandWindowService } from './property-command-window.service';
+import {
+	PropertyCommandReceipt,
+	PropertyCommandWindowHandle,
+	PropertyCommandWindowService,
+	isMeasuredLater,
+	isSourceCurrent,
+} from './property-command-window.service';
 import { PropertyMetadataService } from './property-metadata.service';
 import { nextSampleIngress } from './property-sample-ingress';
 import { PropertyStateCoordinatorService } from './property-state-coordinator.service';
@@ -1051,6 +1057,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 					options.sampleEvidence,
 					valueIsCurrent,
 					options.precondition,
+					options.resolveValueTimestamp ?? (() => options.valueTimestamp),
 				);
 
 				if ('property' in result) {
@@ -1274,6 +1281,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		evidence?: PropertySampleEvidence,
 		valueIsCurrent?: () => boolean,
 		precondition?: ChannelPropertyUpdateOptions['precondition'],
+		resolveValueTimestamp?: () => Date | undefined,
 	): Promise<{ property: TProperty } | { type: string }> {
 		return this.structureLock.runShared(() =>
 			this.propertyStateCoordinator.run(id, async (): Promise<{ property: TProperty } | { type: string }> => {
@@ -1309,11 +1317,14 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 				// Under shared admission, which a structural PATCH cannot hold at the same time.
 				this.assertPrecondition(current, precondition);
 				const commit = async (): Promise<{ property: TProperty }> => {
+					const valueTimestamp = resolveValueTimestamp?.();
 					const write = (): Promise<PropertyValueWriteResult> => {
 						if (evidence) return this.propertyValueService.writeSampleWithState(current, value, evidence);
 						if (valueIsCurrent)
-							return this.propertyValueService.writeLiveWithState(current, value, undefined, valueIsCurrent);
-						return this.propertyValueService.writeLiveWithState(current, value);
+							return this.propertyValueService.writeLiveWithState(current, value, valueTimestamp, valueIsCurrent);
+						return valueTimestamp
+							? this.propertyValueService.writeLiveWithState(current, value, valueTimestamp)
+							: this.propertyValueService.writeLiveWithState(current, value);
 					};
 					const result = await this.commitWindowedProviderValue(
 						current,
@@ -1384,9 +1395,15 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			)
 				return { changed: false, state: null, held: true, forceValueEvent: false };
 			const result = await writers.unwindowed();
+			// This stored report is newer than a held one, which must not overwrite it when the window expires.
+			if (result.state !== null)
+				this.propertyCommandWindowService.discardHeld(canonicalPropertyId, evidence?.sampledAt.getTime());
 
 			return { ...result, held: false, forceValueEvent: false };
 		}
+		// The same for a report with an impossible time or meaning. Held, it would keep out the ones that are right.
+		if (evidence && !this.propertyValueService.isSampleAdmissible(property, value, evidence))
+			return { ...(await writers.unwindowed()), held: false, forceValueEvent: false };
 		const activeWindow = this.propertyCommandWindowService.get(canonicalPropertyId);
 		if (
 			activeWindow &&
@@ -1420,6 +1437,9 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			// (including a rollback) runs first.
 			if (evidence?.replay === true && this.propertyCommandWindowService.hasRecovery(canonicalPropertyId))
 				return { changed: false, state: null, held: true, forceValueEvent: false };
+			// Reports can arrive out of order: the one waiting for its recovery was measured after this one.
+			if (this.propertyCommandWindowService.hasNewerRecovery(canonicalPropertyId, evidence?.sampledAt.getTime()))
+				return { changed: false, state: null, held: true, forceValueEvent: false };
 			const reconcilesCommand = this.propertyCommandWindowService.cancelRecovery(canonicalPropertyId);
 			const result = await (reconcilesCommand ? writers.windowed() : writers.unwindowed());
 
@@ -1430,7 +1450,11 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		}
 
 		const handle = { canonicalPropertyId, generation: window.generation };
-		const receipt = { value: validation.value, receivedAt: Date.now() };
+		const receipt = {
+			value: validation.value,
+			receivedAt: Date.now(),
+			...(evidence && { sampledAt: evidence.sampledAt.getTime(), evidence }),
+		};
 
 		// Sibling-observation actions can only be confirmed by the core-minted proof context.
 		if (window.proofKind === 'cover_action') {
@@ -1449,12 +1473,16 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		// previous and commanded value. A valid matching report still confirms that generation; holding it
 		// would make a received read-back invisible until expiry.
 		if (!isConfirmation && window.previousValue !== null && validation.value === window.previousValue) {
-			if (window.state === 'pending') {
+			// A delayed report must not come back later as the current value.
+			if (!evidence || !this.propertyValueService.isSampleOutdated(canonicalPropertyId, evidence))
 				this.propertyCommandWindowService.hold(handle, receipt);
-			}
 
 			return { changed: false, state: null, held: true, forceValueEvent: false };
 		}
+
+		// The held report was measured after this one, so this one is no longer the current value.
+		if (!isConfirmation && isMeasuredLater(window.heldReceipt, receipt.sampledAt))
+			return { changed: false, state: null, held: true, forceValueEvent: false };
 
 		// Unchanged confirmation still resolves optimistic client state; ordinary heartbeats emit no scalar event.
 		const firstConfirmation = isConfirmation && window.state === 'pending';
@@ -1466,6 +1494,9 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 
 		if (isConfirmation) {
 			this.propertyCommandWindowService.confirm(handle, receipt);
+		} else if (window.requiresLiveEvidence && window.state === 'pending') {
+			// A dimmer that fades reports steps on its way. The group keeps waiting for the commanded value.
+			this.propertyCommandWindowService.discardHeld(canonicalPropertyId);
 		} else {
 			this.propertyCommandWindowService.close(handle);
 		}
@@ -1534,22 +1565,26 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 						return;
 					}
 
+					const held =
+						recovery.heldReceipt !== null ? await this.recoverHeldReport(property, recovery.heldReceipt) : null;
+					// A report whose source is gone proves nothing any more. The command stays unconfirmed all the same, so its
+					// optimistic value is taken back and clients get the value that remains.
 					const result =
-						recovery.heldReceipt !== null
-							? await this.propertyValueService.writeWithState(property, recovery.heldReceipt.value)
+						held?.state != null
+							? held
 							: recovery.patchReceipt !== null
 								? await this.propertyValueService.writeStrictIfPersistedDifferent(
 										property,
 										recovery.patchReceipt.baseline.value,
 										recovery.patchReceipt.optimisticState,
 									)
-								: null;
+								: recovery.heldReceipt !== null
+									? { changed: false, state: await this.propertyValueService.readLatest(property) }
+									: null;
 
-					if (
-						result === null ||
-						result.state === null ||
-						this.propertyCommandWindowService.getRecovery(handle) === null
-					) {
+					// The value is stored now, so publish it even when the recovery ran past its deadline meanwhile:
+					// the next equal report counts as unchanged and would never correct the clients.
+					if (result === null || result.state === null) {
 						return;
 					}
 
@@ -1563,6 +1598,43 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 				}),
 			);
 		}
+	}
+
+	/**
+	 * Stores a held report as the current value and restores what it proves about the device. Stores nothing and returns
+	 * no state when the source of the report is gone.
+	 */
+	private async recoverHeldReport(
+		property: ChannelPropertyEntity,
+		receipt: PropertyCommandReceipt,
+	): Promise<PropertyValueWriteResult> {
+		const { value, sampledAt, evidence } = receipt;
+
+		if (evidence === undefined) return this.propertyValueService.writeWithState(property, value);
+
+		// The property changed while the report was held, so it means nothing any more. This stores no value.
+		if (!this.propertyValueService.isSampleAdmissible(property, value, evidence))
+			return this.propertyValueService.writeSampleWithState(property, value, evidence);
+
+		const stored = await this.propertyValueService.readLatest(property);
+
+		// A report measured later was stored meanwhile.
+		if (this.propertyValueService.isSampleOutdated(property.id, evidence)) return { changed: false, state: stored };
+
+		// Kept at the time of the measurement, but behind the unconfirmed value it replaces: after a restart the latest
+		// stored value counts.
+		const storedAt = stored?.lastUpdated ? Date.parse(stored.lastUpdated) : NaN;
+		const timestamp = new Date(Number.isFinite(storedAt) ? Math.max(sampledAt, storedAt + 1) : sampledAt);
+		// The source is checked in the same step that stores the value, after all waiting.
+		const result = await this.propertyValueService.writeLiveWithState(property, value, timestamp, () =>
+			isSourceCurrent(receipt),
+		);
+
+		// The value is stored already. This makes older reports lose against it and qualifies it for controllers, unless
+		// a newer request has started meanwhile.
+		if (result.state !== null) await this.propertyValueService.writeSampleWithState(property, value, evidence);
+
+		return result;
 	}
 
 	async remove(id: string, manager: EntityManager = this.dataSource.manager): Promise<void> {
@@ -1662,8 +1734,6 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		return (
 			!options.strictValuePersistence &&
 			options.commandOrigin === undefined &&
-			!options.resolveValueTimestamp &&
-			!options.valueTimestamp &&
 			updateDto.value !== undefined &&
 			Object.prototype.hasOwnProperty.call(updateDto, 'value') &&
 			(options.skipUnchangedMetadata || keys.every((key) => key === 'type' || key === 'value'))

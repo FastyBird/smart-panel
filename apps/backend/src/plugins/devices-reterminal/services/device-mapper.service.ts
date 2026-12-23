@@ -38,6 +38,8 @@ export class ReTerminalDeviceMapperService {
 	private cachedLightDevicePath: string | null | undefined = undefined;
 	private cachedAccelDevicePath: string | null | undefined = undefined;
 
+	private readonly outputRefreshes = new Map<string, { running: Promise<void>; next?: Promise<void> }>();
+
 	constructor(
 		private readonly devicesService: DevicesService,
 		private readonly channelsService: ChannelsService,
@@ -174,11 +176,40 @@ export class ReTerminalDeviceMapperService {
 			}
 		}
 
-		// Read LED states
-		await this.updateLedStates(deviceId, variant);
+		// Read LED and buzzer states
+		await this.updateOutputStates(deviceId, variant);
 	}
 
-	private async updateLedStates(deviceId: string, variant: ReTerminalVariant): Promise<void> {
+	/**
+	 * Store the current state of the LEDs and the buzzer, the outputs a command can change. One run at a time per
+	 * device: of two overlapping ones the slower could store what it read before the last command. A call during a run
+	 * waits for the next run, which reads everything again.
+	 */
+	updateOutputStates(deviceId: string, variant: ReTerminalVariant): Promise<void> {
+		const refresh = this.outputRefreshes.get(deviceId);
+
+		if (refresh) {
+			return (refresh.next ??= refresh.running
+				.catch(() => undefined)
+				.then(() => this.runOutputRefresh(deviceId, variant)));
+		}
+
+		return this.runOutputRefresh(deviceId, variant);
+	}
+
+	private runOutputRefresh(deviceId: string, variant: ReTerminalVariant): Promise<void> {
+		const refresh: { running: Promise<void>; next?: Promise<void> } = {
+			running: this.storeOutputStates(deviceId, variant).finally(() => {
+				if (refresh.next === undefined) this.outputRefreshes.delete(deviceId);
+			}),
+		};
+
+		this.outputRefreshes.set(deviceId, refresh);
+
+		return refresh.running;
+	}
+
+	private async storeOutputStates(deviceId: string, variant: ReTerminalVariant): Promise<void> {
 		if (variant === ReTerminalVariant.RETERMINAL) {
 			// CM4: USR LED
 			const usrBrightness = await this.sysfsService.readLedBrightness(RETERMINAL_SYSFS.USR_LED);
@@ -205,6 +236,12 @@ export class ReTerminalDeviceMapperService {
 				} else if (!isOn) {
 					await this.setPropertyValue(deviceId, 'sta_led', 'color', 'off');
 				}
+			}
+
+			const buzzer = await this.sysfsService.readLedBrightness(RETERMINAL_SYSFS.BUZZER);
+
+			if (buzzer !== null) {
+				await this.setPropertyValue(deviceId, 'buzzer', 'on', buzzer > 0);
 			}
 		} else {
 			// DM: single status LED at a different sysfs path, only 'on' property

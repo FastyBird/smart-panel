@@ -5,6 +5,16 @@ import { DevicesHomeAssistantException } from '../devices-home-assistant.excepti
 import { HomeAssistantStateDto } from '../dto/home-assistant-state.dto';
 import { HomeAssistantChannelPropertyEntity } from '../entities/devices-home-assistant.entity';
 
+/** One Home Assistant service call. `properties` are the commanded properties whose values it really carries. */
+export interface EntityServiceCall {
+	state: string;
+	service: string;
+	attributes?: Map<string, string | number | number[] | boolean | null>;
+	properties: HomeAssistantChannelPropertyEntity[];
+}
+
+export type ReadCurrentHaValue = (property: HomeAssistantChannelPropertyEntity) => string | number | boolean | null;
+
 export interface IEntityMapper {
 	get domain(): HomeAssistantDomain;
 
@@ -13,14 +23,15 @@ export interface IEntityMapper {
 		state: HomeAssistantStateDto,
 	): Promise<Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean | null>>;
 
+	/**
+	 * The calls, in order, that apply `values`. A property no call lists cannot be sent and counts as failed.
+	 * `readCurrent` gives the value a property has now, translated to Home Assistant like the commanded ones.
+	 */
 	mapToHA(
 		properties: HomeAssistantChannelPropertyEntity[],
 		values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
-	): Promise<{
-		state: string;
-		service: string;
-		attributes?: Map<string, string | number | number[] | boolean | null>;
-	} | null>;
+		readCurrent: ReadCurrentHaValue,
+	): Promise<EntityServiceCall[]>;
 }
 
 export abstract class EntityMapper implements IEntityMapper {
@@ -38,12 +49,14 @@ export abstract class EntityMapper implements IEntityMapper {
 	mapToHA(
 		_properties: HomeAssistantChannelPropertyEntity[],
 		_values: Map<HomeAssistantChannelPropertyEntity['id'], string | number | boolean>,
-	): Promise<{
-		state: string;
-		service: string;
-		attributes?: Map<string, string | number | number[] | boolean | null>;
-	} | null> {
-		return Promise.resolve(null);
+		_readCurrent: ReadCurrentHaValue,
+	): Promise<EntityServiceCall[]> {
+		return Promise.resolve<EntityServiceCall[]>([]);
+	}
+
+	/** A commanded ON value arrives here already translated to Home Assistant's `on` / `off`. */
+	protected isOn(value: unknown): boolean {
+		return value === true || value === 'on';
 	}
 
 	protected async getValidProperty(
@@ -52,22 +65,18 @@ export abstract class EntityMapper implements IEntityMapper {
 		haAttribute: string,
 		expectedChannelCategories: ChannelCategory[],
 	): Promise<HomeAssistantChannelPropertyEntity | undefined> {
-		const prop = properties.find(
-			(property) => property.category === expectedPropertyCategory && property.haAttribute === haAttribute,
-		);
+		// A heater and a cooler of one entity carry the same category and attribute; only the channel tells them apart.
+		for (const property of properties) {
+			if (property.category !== expectedPropertyCategory || property.haAttribute !== haAttribute) continue;
 
-		if (!prop) {
-			return undefined;
+			const channel =
+				typeof property.channel === 'string' ? await this.channelsService.findOne(property.channel) : property.channel;
+
+			if (channel && expectedChannelCategories.includes(channel.category)) {
+				return property;
+			}
 		}
 
-		const channel = typeof prop.channel === 'string' ? await this.channelsService.findOne(prop.channel) : prop.channel;
-
-		const allowed = new Set(expectedChannelCategories);
-
-		if (!channel || !allowed.has(channel.category)) {
-			return undefined;
-		}
-
-		return prop;
+		return undefined;
 	}
 }

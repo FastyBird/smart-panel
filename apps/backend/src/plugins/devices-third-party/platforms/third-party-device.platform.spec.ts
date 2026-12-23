@@ -221,11 +221,28 @@ describe('ThirdPartyDevicePlatform', () => {
 			},
 		]);
 
-		expect(result).toBe(true);
+		expect(result).toBe(false);
 		expect(mockSendCommand).not.toHaveBeenCalled();
 		expect(loggerWarnSpy).toHaveBeenCalledWith(
 			expect.stringContaining('Refusing to dispatch actuator command for non-actuator/event-only property'),
 			expect.objectContaining({ resource: mockDevice.id }),
 		);
+	});
+
+	it('should send the accepted properties but report failure when others were refused', async () => {
+		mockSendCommand.mockResolvedValue(new Response(null, { status: 204 }));
+
+		const result = await platform.processBatch([
+			{ device: mockDevice, channel: mockChannel, property: mockChannelProperty, value: 50 },
+			{
+				device: mockDevice,
+				channel: { id: uuid().toString(), category: ChannelCategory.BUTTON } as ChannelEntity,
+				property: { id: uuid().toString(), permissions: [PermissionType.EVENT_ONLY] } as ChannelPropertyEntity,
+				value: 'press',
+			},
+		]);
+
+		expect(result).toBe(false);
+		expect(mockSendCommand).toHaveBeenCalledTimes(1);
 	});
 });

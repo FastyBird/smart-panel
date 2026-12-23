@@ -65,6 +65,38 @@ export class Zigbee2mqttBridgeOfflineException extends HttpException {
 }
 
 /**
+ * Exception thrown when the bridge answered that it could not open pairing
+ */
+export class Zigbee2mqttPairingRefusedException extends HttpException {
+	constructor() {
+		super(
+			{
+				statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+				message: 'Zigbee2MQTT refused to open pairing, its log shows the reason',
+				error: 'Pairing Refused',
+			},
+			HttpStatus.SERVICE_UNAVAILABLE,
+		);
+	}
+}
+
+/**
+ * Exception thrown when the bridge did not confirm that pairing was closed
+ */
+export class Zigbee2mqttPairingNotClosedException extends HttpException {
+	constructor() {
+		super(
+			{
+				statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+				message: 'Zigbee2MQTT did not confirm that pairing was closed, new devices may still be able to join',
+				error: 'Pairing Not Closed',
+			},
+			HttpStatus.SERVICE_UNAVAILABLE,
+		);
+	}
+}
+
+/**
  * Base exception for Zigbee2MQTT plugin errors
  */
 export class DevicesZigbee2mqttException extends HttpException {

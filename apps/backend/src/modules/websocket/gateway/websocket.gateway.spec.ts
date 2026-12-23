@@ -13,6 +13,7 @@ import { Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 
+import { ExtensionLoggerService } from '../../../common/logger';
 import { AllowedOriginService } from '../../api/services/allowed-origin.service';
 import { ClientAddressService } from '../../api/services/client-address.service';
 import { TrustedProxyRegistryService } from '../../api/services/trusted-proxy-registry.service';
@@ -1013,6 +1014,33 @@ describe('WebsocketGateway', () => {
 			expect(loggedMessage).not.toContain('031-45-154');
 			expect(loggedMessage).not.toContain('X-HM://0024R932WSP01');
 			expect(loggedMessage).not.toContain('PHN2Zz48L3N2Zz4=');
+		});
+
+		it('does not serialize an event for a debug entry that is not kept', () => {
+			const debug = jest.spyOn((gateway as any).logger, 'debug');
+			const serialize = jest.spyOn(gateway as any, 'formatMessageForLogging');
+			const toJSON = jest.fn(() => ({}));
+
+			ExtensionLoggerService.setDebugEnabled(false);
+
+			try {
+				emitBusEvent('DevicesModule.ChannelProperty.ValueSet', { toJSON });
+				emitBusEvent('DevicesHomeKitPlugin.Bridge.StatusChanged', { running: true });
+				emitBusEvent('SystemModule.System.Update.Progress', { progress: 50 });
+				gateway.sendMessage('event', { toJSON });
+			} finally {
+				ExtensionLoggerService.setDebugEnabled(true);
+			}
+
+			expect(serialize).not.toHaveBeenCalled();
+			expect(toJSON).not.toHaveBeenCalled();
+			expect(debug).not.toHaveBeenCalled();
+			expect(displaySocket.emit).toHaveBeenCalledTimes(1);
+
+			emitBusEvent('SystemModule.System.Update.Progress', { progress: 60 });
+
+			expect(serialize).toHaveBeenCalledTimes(1);
+			expect(debug).toHaveBeenCalledTimes(1);
 		});
 
 		it('still delivers a SystemModule.System.Update event to every exchange-subscribed socket', () => {

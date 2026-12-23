@@ -92,6 +92,16 @@ describe('Zigbee2mqttWizardController', () => {
 		wizardService.disablePermitJoin.mockResolvedValueOnce(updated as any);
 		const res = await controller.disablePermitJoin('a');
 		expect(res.data).toEqual(updated);
+		expect(wizardService.disablePermitJoin.mock.calls).toEqual([['a', false]]);
+	});
+
+	it.each([
+		['true', true],
+		['false', false],
+	])('DELETE /wizard/:id/permit-join passes keep_for_others=%s on', async (query, expected) => {
+		wizardService.disablePermitJoin.mockResolvedValueOnce({} as any);
+		await controller.disablePermitJoin('a', query);
+		expect(wizardService.disablePermitJoin.mock.calls).toEqual([['a', expected]]);
 	});
 
 	it('POST /wizard/:id/adopt returns adoption results', async () => {

@@ -122,6 +122,7 @@ describe('thermostat durable comfort lifecycle', () => {
 		events = new EventEmitter2();
 		const claims = {
 			invalidate: jest.fn(),
+			assertNoOrdinaryDispatch: jest.fn(),
 			refresh: jest.fn().mockResolvedValue(undefined),
 		} as unknown as VirtualThermostatClaimsService;
 		makeService = () => new VirtualThermostatComfortService(database, structure, graph, claims, events);
@@ -826,6 +827,7 @@ describe('thermostat durable comfort lifecycle', () => {
 			const automation = new VirtualThermostatAutomationService(database, registry, ledger, graph, structure);
 			const claims = {
 				invalidate: jest.fn(),
+				assertNoOrdinaryDispatch: jest.fn(),
 				refresh: jest.fn().mockResolvedValue(undefined),
 			} as unknown as VirtualThermostatClaimsService;
 			const service = new VirtualThermostatComfortService(database, structure, graph, claims, events, automation);

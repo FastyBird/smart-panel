@@ -91,6 +91,8 @@ export interface DerivedPropertyPublication {
 	readonly sourceSample?: IncorporatedPropertySample;
 	/** Additive multi-input contract; supplying both forms is ambiguous and rejected. */
 	readonly sourceSamples?: readonly IncorporatedPropertySample[];
+	/** Checked again at the commit: whether what the value was derived from, such as the structure, still applies. */
+	readonly isCurrent?: () => boolean;
 }
 
 export interface QualifiedPropertySample extends AcceptedPropertySample {

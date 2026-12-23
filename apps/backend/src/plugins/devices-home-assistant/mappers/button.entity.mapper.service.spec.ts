@@ -43,9 +43,6 @@ describe('ButtonEntityMapperService', () => {
 		const values = new Map([[property.id, true]]);
 
 		const result = await service.mapToHA([property], values);
-		expect(result).toEqual({
-			state: 'press',
-			service: 'press',
-		});
+		expect(result).toEqual([{ state: 'press', service: 'press', properties: [property] }]);
 	});
 });

@@ -516,6 +516,37 @@ describe('qualified samples and producer state', () => {
 		expect(values.readQualifiedSample(property, 20_000)?.sampledAt).toEqual(new Date(base - 10_000));
 	});
 
+	it.each([
+		{ label: 'drops a delayed report of the previous value', sampledAt: base + 500, stored: 23 },
+		{ label: 'recovers a later report of the previous value', sampledAt: base + 1_500, stored: 20 },
+	])('$label that arrives after the confirmation', async ({ sampledAt, stored }) => {
+		open();
+		jest.setSystemTime(base + 1_000);
+		await report(23, evidence(base + 1_000, 'live', base + 1_000));
+		jest.setSystemTime(base + 1_600);
+		await report(20, evidence(sampledAt, 'live', base + 1_600));
+
+		jest.setSystemTime(base + 10_000);
+		await (reports as unknown as { recoverExpiredCommandWindows: () => Promise<void> }).recoverExpiredCommandWindows();
+
+		expect((await values.readLatest(property))?.value).toBe(stored);
+	});
+
+	it('refuses a derived sample whose structure changed while it was being stored', async () => {
+		const lease = producers.register(property, 1);
+		await values.publishDerived(property, lease, 20, publication());
+		let current = true;
+		storage.writePoints.mockImplementationOnce(() => {
+			current = false;
+			return Promise.resolve();
+		});
+
+		const result = await values.publishDerived(property, lease, 21, { ...publication(), isCurrent: () => current });
+
+		expect(result.accepted).toBeUndefined();
+		expect(producers.read(property.id)?.value).toBe(20);
+	});
+
 	it('holds the previous command value without qualifying it or replaying it as fresh evidence', async () => {
 		open();
 		await report(20);
@@ -895,6 +926,191 @@ describe('qualified samples and producer state', () => {
 		expect(values.invalidateDerived(property, lease, ['late_error'], new Date(base - 1))).toBe(false);
 		expect(values.invalidateDerived(property, lease, ['clock_error'], new Date(base + 1))).toBe(false);
 		expect((await values.readLatest(property))?.value).toBe(21);
+	});
+
+	describe('recovery of a report that a command held back', () => {
+		/** The device reports the previous value 20 while the command for 23 is open. */
+		const holdPreviousValue = async (): Promise<void> => {
+			await report(20);
+			jest.setSystemTime(base + 1_000);
+			open(23);
+			jest.setSystemTime(base + 2_000);
+			await report(20, evidence(base + 2_000, 'live', base + 2_000));
+			expect(windows.get(property.id)?.heldReceipt).toMatchObject({ value: 20, sampledAt: base + 2_000 });
+		};
+		const expire = async (): Promise<void> => {
+			jest.setSystemTime(base + 10_000);
+			await reports['recoverExpiredCommandWindows']();
+			expect(windows.get(property.id)).toBeNull();
+		};
+
+		it('restores when it was measured, so that an older report arriving later cannot replace it', async () => {
+			await holdPreviousValue();
+			await expire();
+			expect(values.readQualifiedSample(property, 20_000)).toMatchObject({
+				value: 20,
+				sampledAt: new Date(base + 2_000),
+			});
+
+			await report(22, evidence(base + 1_500, 'live', base + 1_500));
+			expect((await values.readLatest(property))?.value).toBe(20);
+			await report(22, evidence(base + 2_500, 'live', base + 2_500));
+			expect((await values.readLatest(property))?.value).toBe(22);
+		});
+
+		it('replaces the unconfirmed value of the command also in the history', async () => {
+			await holdPreviousValue();
+			jest.setSystemTime(base + 3_000);
+			await values.writeWithState(property, 23);
+			storage.enqueueWritePoint.mockClear();
+			await expire();
+			expect(await values.readLatest(property)).toMatchObject({
+				value: 20,
+				lastUpdated: new Date(base + 3_001).toISOString(),
+			});
+			expect(storage.enqueueWritePoint).toHaveBeenCalledTimes(1);
+			await report(22, evidence(base + 1_500, 'live', base + 1_500));
+			expect((await values.readLatest(property))?.value).toBe(20);
+		});
+
+		it('does not replace a report measured later that was stored meanwhile', async () => {
+			await holdPreviousValue();
+			jest.setSystemTime(base + 2_500);
+			await values.writeSampleWithState(property, 22, evidence(base + 2_500, 'live', base + 2_500));
+			await expire();
+			expect((await values.readLatest(property))?.value).toBe(22);
+		});
+
+		it('ignores an intermediate step measured before the held report', async () => {
+			await holdPreviousValue();
+			await report(22, evidence(base + 1_500, 'live', base + 1_500));
+			expect((await values.readLatest(property))?.value).toBe(20);
+			await expire();
+			expect((await values.readLatest(property))?.value).toBe(20);
+		});
+
+		it('keeps a change measured after the report that confirms the command', async () => {
+			await holdPreviousValue();
+			await report(23, evidence(base + 1_500, 'live', base + 1_500));
+			expect(windows.get(property.id)?.state).toBe('confirmed_grace');
+			await expire();
+			expect((await values.readLatest(property))?.value).toBe(20);
+		});
+
+		it('is not cancelled by an older report that arrives once the command has expired', async () => {
+			await holdPreviousValue();
+			jest.setSystemTime(base + 10_000);
+			await report(22, evidence(base + 1_500, 'live', base + 1_500));
+			expect((await values.readLatest(property))?.value).toBe(20);
+			await expire();
+			expect(values.readQualifiedSample(property, 20_000)).toMatchObject({
+				value: 20,
+				sampledAt: new Date(base + 2_000),
+			});
+		});
+
+		it('is not taken from a report with a time in the future', async () => {
+			await report(20);
+			windows.open({
+				canonicalTarget: { deviceId: 'device', channelId: 'channel', propertyId: property.id },
+				requestedTargets: [],
+				commandedValue: 23,
+				previousValue: 24,
+				ttlMs: 3_000,
+			});
+			jest.setSystemTime(base + 1_000);
+			await report(24, evidence(base + 3_600_000, 'live', base + 1_000));
+			expect(windows.get(property.id)?.heldReceipt).toBeNull();
+
+			// The next right one is held and restored.
+			jest.setSystemTime(base + 2_000);
+			await report(24, evidence(base + 2_000, 'live', base + 2_000));
+			await expire();
+			expect(await values.readLatest(property)).toMatchObject({
+				value: 24,
+				lastUpdated: new Date(base + 2_000).toISOString(),
+			});
+		});
+
+		it('is not restored when its value became invalid for the property meanwhile', async () => {
+			await holdPreviousValue();
+			const { format } = property;
+			property.format = [21, 30];
+			try {
+				await expire();
+				expect(await values.readLatest(property)).not.toMatchObject({
+					lastUpdated: new Date(base + 2_000).toISOString(),
+				});
+				expect(values.readQualifiedSample(property, 20_000)).toBeNull();
+			} finally {
+				property.format = format;
+			}
+		});
+
+		describe('from a source that can end', () => {
+			let sourceIsCurrent: boolean;
+			let isCurrent: boolean;
+
+			/** 24 is held as the previous value; the client still sees 23 of the unconfirmed command. */
+			const holdFromSource = async (): Promise<void> => {
+				sourceIsCurrent = isCurrent = true;
+				await report(20);
+				windows.open({
+					canonicalTarget: { deviceId: 'device', channelId: 'channel', propertyId: property.id },
+					requestedTargets: [],
+					commandedValue: 23,
+					previousValue: 24,
+					ttlMs: 3_000,
+				});
+				jest.setSystemTime(base + 1_000);
+				await report(24, {
+					...evidence(base + 1_000, 'live', base + 1_000),
+					isCurrent: () => isCurrent,
+					sourceIsCurrent: () => sourceIsCurrent,
+				});
+				expect(windows.get(property.id)?.heldReceipt?.value).toBe(24);
+				scalar.mockClear();
+			};
+
+			it('is not stored when the source is gone, and clients get the value that remains', async () => {
+				await holdFromSource();
+				sourceIsCurrent = false;
+				await expire();
+				expect((await values.readLatest(property))?.value).toBe(20);
+				expect(scalar).toHaveBeenCalledTimes(1);
+				expect(scalar.mock.calls).toEqual([
+					[expect.objectContaining({ value: expect.objectContaining({ value: 20 }) as unknown })],
+				]);
+				expect(windows.sweep()).toEqual([]);
+			});
+
+			it('is not stored when the source ends while the stored value is read', async () => {
+				await holdFromSource();
+				const read = values.readLatest.bind(values) as PropertyValueService['readLatest'];
+				jest.spyOn(values, 'readLatest').mockImplementationOnce(async (target) => {
+					const state = await read(target);
+					sourceIsCurrent = false;
+					return state;
+				});
+				await expire();
+				expect((await values.readLatest(property))?.value).toBe(20);
+			});
+
+			it('is stored when only a newer request of the same source has started', async () => {
+				await holdFromSource();
+				isCurrent = false;
+				await expire();
+				expect((await values.readLatest(property))?.value).toBe(24);
+			});
+
+			it('does not outlive its source: an older report then counts', async () => {
+				await holdFromSource();
+				sourceIsCurrent = false;
+				jest.setSystemTime(base + 10_000);
+				await report(22, evidence(base + 500, 'live', base + 500));
+				expect((await values.readLatest(property))?.value).toBe(22);
+			});
+		});
 	});
 
 	it('publishes exactly one unchanged command confirmation without adding an energy/history measurement', async () => {

@@ -7,10 +7,12 @@ import {
 	IDevicePropertyData,
 	PropertyReadRequest,
 } from '../../../modules/devices/platforms/device.platform';
+import { SequentialRequests, sequentialCommandTimeoutMs } from '../../../modules/devices/platforms/sequential-requests';
 import {
 	DEVICES_SHELLY_V1_PLUGIN_NAME,
 	DEVICES_SHELLY_V1_TYPE,
 	DeviceDescriptor,
+	SHELLY_V1_IDENTITY_CHECK_MS,
 } from '../devices-shelly-v1.constants';
 import { DevicesShellyV1Exception } from '../devices-shelly-v1.exceptions';
 import {
@@ -38,7 +40,14 @@ export type IShellyV1DevicePropertyData = IDevicePropertyData & {
 	property: ShellyV1ChannelPropertyEntity;
 };
 
-type CommandTarget = { peer: ShellyDevice; registration: RegisteredDevice; host: string; isCurrent: () => boolean };
+type CommandTarget = {
+	peer: ShellyDevice;
+	registration: RegisteredDevice;
+	host: string;
+	isCurrent: () => boolean;
+	/** Called right before each request to the device. */
+	onSend?: () => void;
+};
 
 /**
  * Device platform for Shelly V1 devices
@@ -62,6 +71,15 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		private readonly identities: ShellyV1AdoptedIdentityService,
 		private readonly http: ShellyV1HttpClientService,
 	) {}
+
+	/** One request per channel, sent one after another. The first may have to wait for the check of the device identity. */
+	getCommandTimeoutMs(commandCount: number): number {
+		return sequentialCommandTimeoutMs(
+			this.shelliesAdapter.getRequestTimeoutMs(),
+			commandCount,
+			SHELLY_V1_IDENTITY_CHECK_MS,
+		);
+	}
 
 	requestPropertyRead(request: PropertyReadRequest): Promise<boolean> {
 		if (!(request.device instanceof ShellyV1DeviceEntity)) return Promise.resolve(false);
@@ -147,13 +165,26 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		}
 
 		const results: boolean[] = [];
+		const requests = new SequentialRequests(
+			this.shelliesAdapter.getRequestTimeoutMs(),
+			this.getCommandTimeoutMs(updates.length),
+			// The SDK has one timeout for all its requests.
+			true,
+		);
 
 		// Process each channel's property updates
 		for (const { channel, props } of byChannel.values()) {
-			try {
-				const success = await this.executeCommand(device, channel, Array.from(props.values()), target);
+			let sent = false;
+			const onSend = (): void => {
+				sent = true;
+				// It would store what the device did before this command.
+				this.reports.cancelReadBack(target.peer, channel.identifier);
+			};
 
-				results.push(success);
+			try {
+				results.push(
+					await this.executeCommand(device, channel, Array.from(props.values()), { ...target, onSend }, requests),
+				);
 			} catch (error) {
 				const err = error as Error;
 
@@ -165,6 +196,9 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 
 				results.push(false);
 			}
+
+			// Also after a failure: one of several requests, or one without an answer, may have changed the device.
+			if (sent) this.requestReadBack(device, channel, target);
 		}
 
 		// Return true only if all updates succeeded
@@ -181,6 +215,20 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		return allSucceeded;
 	}
 
+	/** The state normally arrives over CoIoT, which can be lost or blocked. The command does not wait for this read. */
+	private requestReadBack(device: ShellyV1DeviceEntity, channel: ShellyV1ChannelEntity, target: CommandTarget): void {
+		const read: Promise<unknown> = channel.identifier.startsWith('relay_')
+			? this.reports.refresh(device, target.isCurrent)
+			: this.reports.readBack(device, target.registration, target.peer, channel.identifier, target.isCurrent);
+
+		read.catch((error: Error) => {
+			this.logger.warn(`Failed to read ${channel.identifier} back after a command`, {
+				resource: device.id,
+				message: error.message,
+			});
+		});
+	}
+
 	/**
 	 * Execute command on a Shelly device based on a channel and properties
 	 */
@@ -189,6 +237,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		channel: ShellyV1ChannelEntity,
 		propertyUpdates: Array<{ property: ShellyV1ChannelPropertyEntity; value: string | number | boolean }>,
 		target: CommandTarget,
+		requests: SequentialRequests,
 	): Promise<boolean> {
 		// Find the device descriptor
 		const shellyDevice = target.peer;
@@ -224,13 +273,20 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		try {
 			if (relayMatch) {
 				// Relay command
-				return await this.executeRelayCommand(device, target, parseInt(relayMatch[1], 10), propertyUpdates);
+				return await this.executeRelayCommand(device, target, requests, parseInt(relayMatch[1], 10), propertyUpdates);
 			} else if (lightMatch) {
 				// Light command
-				return await this.executeLightCommand(device, target, parseInt(lightMatch[1], 10), propertyUpdates, descriptor);
+				return await this.executeLightCommand(
+					device,
+					target,
+					requests,
+					parseInt(lightMatch[1], 10),
+					propertyUpdates,
+					descriptor,
+				);
 			} else if (rollerMatch) {
 				// Roller command
-				return await this.executeRollerCommand(device, target, parseInt(rollerMatch[1], 10), propertyUpdates);
+				return await this.executeRollerCommand(device, target, requests, parseInt(rollerMatch[1], 10), propertyUpdates);
 			} else {
 				return false;
 			}
@@ -247,6 +303,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 	private async executeRelayCommand(
 		device: ShellyV1DeviceEntity,
 		target: CommandTarget,
+		requests: SequentialRequests,
 		index: number,
 		propertyUpdates: Array<{ property: ShellyV1ChannelPropertyEntity; value: string | number | boolean }>,
 	): Promise<boolean> {
@@ -269,12 +326,13 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 			resource: device.id,
 		});
 
-		return this.dispatch(device, target, () => shellyDevice.setRelay(index, boolValue));
+		return this.dispatch(device, target, requests, () => shellyDevice.setRelay(index, boolValue));
 	}
 
 	private async dispatch(
 		device: ShellyV1DeviceEntity,
 		target: CommandTarget,
+		requests: SequentialRequests,
 		command: () => Promise<void>,
 	): Promise<boolean> {
 		if (!target.isCurrent()) return false;
@@ -288,14 +346,17 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 			// Upgrade a legacy pin only at the configured host or for a matching full-address peer.
 			const confirmationHost = device.hostname ?? (address?.length === 12 ? target.host : null);
 			if (pin.verifiedHost !== null || confirmationHost !== target.host) return false;
-			const info = await this.http.getDeviceInfo(target.host);
+			const info = await this.http.getDeviceInfo(target.host, SHELLY_V1_IDENTITY_CHECK_MS);
 			if (!target.isCurrent() || shellyV1ReportedMac(address, target.peer.type, info) !== pin.mac) return false;
 			if (!(await this.identities.confirmHost(device.id, pin.mac, target.host, null, pin.revision))) return false;
 		}
 
 		if (!target.isCurrent()) return false;
-		await command();
-		return true;
+		return requests.send(async () => {
+			target.onSend?.();
+			await command();
+			return true;
+		});
 	}
 
 	/**
@@ -304,6 +365,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 	private async executeLightCommand(
 		device: ShellyV1DeviceEntity,
 		target: CommandTarget,
+		requests: SequentialRequests,
 		index: number,
 		propertyUpdates: Array<{ property: ShellyV1ChannelPropertyEntity; value: string | number | boolean }>,
 		descriptor: DeviceDescriptor,
@@ -416,7 +478,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 					{ resource: device.id },
 				);
 
-				if (!(await this.dispatch(device, target, () => shellyDevice.setColor(colorOpts)))) return false;
+				if (!(await this.dispatch(device, target, requests, () => shellyDevice.setColor(colorOpts)))) return false;
 				executed = true;
 			}
 		}
@@ -424,7 +486,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		const stateOnly = !executed && values.state !== undefined;
 		if (shellyDevice.setWhite && (hasWhiteProperties || (stateOnly && !shellyDevice.setColor))) {
 			this.logger.log(`Setting white light ${index} on device ${device.identifier}`, { resource: device.id });
-			return this.dispatch(device, target, () => {
+			return this.dispatch(device, target, requests, () => {
 				// The SDK can receive new state while dispatch verifies the peer. Preserve the latest omitted values.
 				const rawBrightness = values.brightness ?? shellyDevice[`brightness${index}`] ?? shellyDevice.brightness;
 				const rawSwitch = values.state ?? shellyDevice[`switch${index}`] ?? shellyDevice.switch;
@@ -453,7 +515,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 			this.logger.log(`Setting light ${index} state to ${values.state ? 'ON' : 'OFF'} on device ${device.identifier}`, {
 				resource: device.id,
 			});
-			return this.dispatch(device, target, () => shellyDevice.setColor({ switch: values.state }));
+			return this.dispatch(device, target, requests, () => shellyDevice.setColor({ switch: values.state }));
 		}
 
 		if (!executed) {
@@ -474,12 +536,13 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 	private async executeRollerCommand(
 		device: ShellyV1DeviceEntity,
 		target: CommandTarget,
+		requests: SequentialRequests,
 		index: number,
 		propertyUpdates: Array<{ property: ShellyV1ChannelPropertyEntity; value: string | number | boolean }>,
 	): Promise<boolean> {
 		const shellyDevice = target.peer;
-		if (!shellyDevice.setRoller) {
-			this.logger.warn(`Device ${device.identifier} does not support setRoller method`, { resource: device.id });
+		if (!shellyDevice.setRollerPosition || !shellyDevice.setRollerState) {
+			this.logger.warn(`Device ${device.identifier} does not support roller commands`, { resource: device.id });
 
 			return false;
 		}
@@ -494,7 +557,8 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 					resource: device.id,
 				});
 
-				if (!(await this.dispatch(device, target, () => shellyDevice.setRollerPosition(position)))) return false;
+				if (!(await this.dispatch(device, target, requests, () => shellyDevice.setRollerPosition(position))))
+					return false;
 			} else if (property.identifier === 'command') {
 				// Execute command (open/close/stop)
 				const command = String(value).toLowerCase();
@@ -516,9 +580,13 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 
 				// For roller commands, canonical values match raw values (open/close/stop)
 				// No reverse mapping needed
-				if (!(await this.dispatch(device, target, () => shellyDevice.setRollerState(command)))) return false;
+				if (!(await this.dispatch(device, target, requests, () => shellyDevice.setRollerState(command)))) return false;
 			} else {
-				// Intentionally empty - unsupported command type
+				this.logger.warn(`Unsupported roller property ${property.identifier} on device ${device.identifier}`, {
+					resource: device.id,
+				});
+
+				return false;
 			}
 		}
 
