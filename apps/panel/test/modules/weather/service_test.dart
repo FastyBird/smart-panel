@@ -315,11 +315,59 @@ void main() {
     expect(brno.forecast.single.temperatureMax, 18);
     expect(brno.hourly, isEmpty);
 
-    // Zlín has nothing: all of it is the display's Prague.
+    // Zlín has nothing, and an empty forecast is nothing too: all of it is
+    // the display's Prague.
+    await forecast.insertForecast([], locationId: 'c');
+    await hourly.insertHourlyForecast([], locationId: 'c');
+    await tester.pump(settle);
     final zlin = service.weatherShownFor('c');
     expect(zlin.location?.name, 'Prague');
     expect(zlin.currentDay?.temperature, 6.4);
     expect(zlin.forecast.single.temperatureMax, 3);
+  });
+
+  testWidgets('a kept report has no name once its location is gone', (
+    tester,
+  ) async {
+    final client = WeatherModuleClient(Dio());
+    final current = CurrentWeatherRepository(apiClient: client);
+    final locations = LocationsRepository(apiClient: client);
+    var shown = 'a';
+    current.setPrimaryLocationIdProvider(() => shown);
+    locations.setPrimaryLocationIdProvider(() => shown);
+    final service = WeatherService(
+      currentDayRepository: current,
+      forecastRepository: ForecastWeatherRepository(apiClient: client),
+      hourlyForecastRepository: HourlyForecastWeatherRepository(
+        apiClient: client,
+      ),
+      locationsRepository: locations,
+      configurationRepository: _Config(WeatherConfigModel()),
+    );
+    addTearDown(service.dispose);
+    await service.initialize();
+
+    locations.insertLocations([
+      for (final (id, name) in [('a', 'Prague'), ('b', 'Brno')])
+        {
+          'id': id,
+          'name': name,
+          'type': 'test',
+          'created_at': '2026-12-21T12:00:00Z',
+        },
+    ]);
+    await current.insertWeather(_report, locationId: 'a');
+    shown = 'b';
+    current.reresolvePrimary();
+    await tester.pump(settle);
+
+    // Prague is deleted; its report stays but is not Brno's.
+    locations.removeLocation('a');
+    current.removeLocation('a');
+    await tester.pump(settle);
+    final display = service.weatherShownFor(null);
+    expect(display.currentDay?.temperature, 6.4);
+    expect(display.location, isNull);
   });
 
   testWidgets('a first list it cannot read counts as failed', (tester) async {

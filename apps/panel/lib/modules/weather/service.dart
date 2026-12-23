@@ -165,12 +165,14 @@ class WeatherService extends ChangeNotifier {
   /// are for: that location while it has any weather of its own, else the
   /// display's (its own choice, then the primary), else the one the
   /// display's report came from (still the previous choice while the new
-  /// one has none). Weather sent without a location is the display's.
+  /// one has none). An empty forecast does not count as weather. Weather
+  /// sent without a location is the display's.
   WeatherShown weatherShownFor(String? locationId) {
+    // An empty forecast is no weather: it must not win over the display's.
     bool hasWeather(String id) =>
         _currentDayRepository.getByLocation(id) != null ||
-        _forecastRepository.getByLocation(id) != null ||
-        _hourlyForecastRepository.getByLocation(id) != null;
+        (_forecastRepository.getByLocation(id)?.isNotEmpty ?? false) ||
+        (_hourlyForecastRepository.getByLocation(id)?.isNotEmpty ?? false);
 
     String? sourceId;
 
@@ -189,7 +191,11 @@ class WeatherService extends ChangeNotifier {
     final configuration = _configurationRepository.data;
 
     if (sourceId == null || configuration == null) {
-      final shownId = _locationsRepository.primaryLocationId;
+      // A kept report is named after the location it came from, and has no
+      // name once that location is gone. Only weather sent without a
+      // location is the display's.
+      final reportId = _currentDayRepository.dataLocationId;
+      final shownId = reportId ?? _locationsRepository.primaryLocationId;
 
       return WeatherShown(
         location: shownId == null ? null : getLocation(shownId),
