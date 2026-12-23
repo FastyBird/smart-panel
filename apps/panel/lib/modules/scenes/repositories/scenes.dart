@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
-import 'package:fastybird_smart_panel/api/models/scenes_module_req_trigger_scene.dart';
-import 'package:fastybird_smart_panel/api/models/scenes_module_trigger_scene.dart';
+import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/composite_command.dart';
@@ -146,7 +145,7 @@ class ScenesRepository extends Repository<SceneModel> {
               event: ScenesModuleConstants.triggerSceneEvent,
               handler: ScenesModuleEventHandlerName.triggerScene,
               payload: {'sceneId': sceneId},
-              apiFallback: () => _triggerCompositeSceneViaApi(sceneId),
+              apiFallback: () => _triggerSceneViaApi(sceneId),
             )
           : await _commandDispatch.dispatch(
               event: ScenesModuleConstants.triggerSceneEvent,
@@ -236,31 +235,23 @@ class ScenesRepository extends Repository<SceneModel> {
   }
 
   /// Trigger scene via API (used as fallback)
+  ///
+  /// The generated client cannot turn off the retry of failed requests, and a
+  /// scene must not run again because its first answer was lost.
   Future<Map<String, dynamic>?> _triggerSceneViaApi(String sceneId) async {
     try {
-      final response = await apiClient.triggerScenesModuleScene(
-        id: sceneId,
-        body: const ScenesModuleReqTriggerScene(
-          data: ScenesModuleTriggerScene(source: 'panel'),
+      final response = await locator<Dio>().post<Map<String, dynamic>>(
+        '/modules/scenes/scenes/$sceneId/trigger',
+        data: {
+          'data': {'source': 'panel'},
+        },
+        options: Options(
+          receiveTimeout: kWebSocketCommandTimeout,
+          extra: {RetryInterceptor.noRetryKey: true},
         ),
       );
 
-      final code = response.response.statusCode ?? 0;
-      if (code >= 200 && code < 300) {
-        final result = response.data.data;
-
-        return {
-          'sceneId': sceneId,
-          'status': result.status.name,
-          'totalActions': result.totalActions,
-          'successfulActions': result.successfulActions,
-          'failedActions': result.failedActions,
-          'error': result.error,
-          'action_results':
-              (response.response.data['data']
-                  as Map<String, dynamic>?)?['action_results'],
-        };
-      }
+      return response.data?['data'] as Map<String, dynamic>?;
     } on DioException catch (e) {
       if (kDebugMode) {
         debugPrint(
@@ -269,7 +260,7 @@ class ScenesRepository extends Repository<SceneModel> {
       }
 
       // The scene may be running, so this is not a plain failure.
-      if (e.type == DioExceptionType.receiveTimeout) rethrow;
+      if (mayHaveReachedServer(e)) rethrow;
 
       final statusCode = e.response?.statusCode;
       if (statusCode == 404) {
@@ -294,22 +285,6 @@ class ScenesRepository extends Repository<SceneModel> {
       if (device == null) return true;
       return device.isCompositeGroup;
     });
-  }
-
-  Future<Map<String, dynamic>?> _triggerCompositeSceneViaApi(
-    String sceneId,
-  ) async {
-    final response = await locator<Dio>().post<Map<String, dynamic>>(
-      '/modules/scenes/scenes/$sceneId/trigger',
-      data: {
-        'data': {'source': 'panel'},
-      },
-      options: Options(
-        receiveTimeout: const Duration(seconds: 35),
-        extra: {'retryExhausted': true},
-      ),
-    );
-    return response.data?['data'] as Map<String, dynamic>?;
   }
 }
 

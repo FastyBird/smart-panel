@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
@@ -40,6 +41,26 @@ enum CommandDispatchChannel {
 
 /// Callback type for API fallback execution
 typedef ApiFallbackCallback<T> = Future<T?> Function();
+
+/// Whether the server may have run a request that ended with [error].
+///
+/// It may when the connection was open and no answer of the server itself came
+/// back. A connection that could not be opened carried nothing.
+bool mayHaveReachedServer(Object error) {
+  if (error is! DioException) return false;
+
+  return switch (error.type) {
+    DioExceptionType.connectionTimeout => false,
+    DioExceptionType.connectionError => error.error is! SocketException,
+    // A proxy in front of the server, which lost it or stopped waiting for it.
+    DioExceptionType.badResponse =>
+      error.response?.statusCode == HttpStatus.badGateway ||
+          error.response?.statusCode == HttpStatus.gatewayTimeout,
+    // Dio does not name a connection that was lost after the request was sent.
+    DioExceptionType.unknown => error.error is! HandshakeException,
+    _ => true,
+  };
+}
 
 /// Service for dispatching commands with WebSocket primary and API fallback.
 ///
@@ -261,9 +282,7 @@ class CommandDispatchService {
         success: false,
         reason: e.toString(),
         channel: CommandDispatchChannel.api,
-        // The server has the request but its answer did not come in time.
-        answered:
-            !(e is DioException && e.type == DioExceptionType.receiveTimeout),
+        answered: !mayHaveReachedServer(e),
       );
     }
   }

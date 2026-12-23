@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
@@ -167,22 +168,42 @@ void main() {
   });
 
   test('tells an API request without an answer from a failed one', () {
-    for (final (type, answered) in [
-      (DioExceptionType.receiveTimeout, false),
-      (DioExceptionType.connectionTimeout, true),
+    for (final (type, cause, status, answered) in [
+      (DioExceptionType.receiveTimeout, null, null, false),
+      (DioExceptionType.sendTimeout, null, null, false),
+      (DioExceptionType.unknown, const HttpException('closed'), null, false),
+      (DioExceptionType.unknown, const SocketException('reset'), null, false),
+      (DioExceptionType.badResponse, null, 502, false),
+      (DioExceptionType.badResponse, null, 504, false),
+      (DioExceptionType.badResponse, null, 500, true),
+      (DioExceptionType.badResponse, null, 404, true),
+      (DioExceptionType.connectionTimeout, null, null, true),
+      (
+        DioExceptionType.connectionError,
+        const SocketException('refused'),
+        null,
+        true,
+      ),
     ]) {
       fakeAsync((async) {
         dispatchComposite(
           () => throw DioException(
             requestOptions: RequestOptions(path: ''),
             type: type,
+            error: cause,
+            response: status == null
+                ? null
+                : Response(
+                    requestOptions: RequestOptions(path: ''),
+                    statusCode: status,
+                  ),
           ),
         );
         socket.ack!(notSent);
         async.flushMicrotasks();
 
         expect(result?.success, isFalse);
-        expect(result?.answered, answered);
+        expect(result?.answered, answered, reason: '$type $cause $status');
       });
     }
   });
