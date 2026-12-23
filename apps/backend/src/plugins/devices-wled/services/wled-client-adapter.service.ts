@@ -124,8 +124,6 @@ export class WledClientAdapterService {
 	private readonly logger: ExtensionLoggerService = createExtensionLogger(DEVICES_WLED_PLUGIN_NAME, 'ClientAdapter');
 
 	private readonly devices = new Map<string, RegisteredWledDevice>();
-	/** Kept after a disconnect: how often each host changed its device, and which one it had last. */
-	private readonly hostOwners = new Map<string, { owner: string; changes: number }>();
 	private readonly sampleSequences = new WeakMap<RegisteredWledDevice, number>();
 	private readonly sourceEpochs = new WeakMap<RegisteredWledDevice, number>();
 	private readonly debounceTimers = new Map<string, NodeJS.Timeout>();
@@ -191,11 +189,6 @@ export class WledClientAdapterService {
 			lastSeen: new Date(),
 		};
 
-		const owner = JSON.stringify([identifier, context.info.mac]);
-		const changes = this.hostOwners.get(host)?.changes ?? 0;
-		const isSameOwner = (this.hostOwners.get(host)?.owner ?? owner) === owner;
-
-		this.hostOwners.set(host, { owner, changes: isSameOwner ? changes : changes + 1 });
 		this.devices.set(host, device);
 		this.logger.log(`Successfully connected to WLED device at ${host} (${context.info.name})`);
 		void this.callbacks.onDeviceConnected?.({ host, info: context.info });
@@ -440,33 +433,7 @@ export class WledClientAdapterService {
 
 			this.logger.debug(`Sending state update to ${host}: ${JSON.stringify(apiPayload)}`);
 
-			const response = await this.post<WledApiState & { success?: boolean }>(`http://${host}/json/state`, apiPayload);
-
-			// Another device had the host meanwhile, so the answer may be from that one.
-			if (capture.isReplaced()) return false;
-
-			// An acceptance-only response is not reported state and cannot confirm physical convergence.
-			if (response.success === true) return true;
-
-			// The device applied the update; its answer is only too old to be used as the current state.
-			if (!capture.isCurrent()) return true;
-			// Update local state with the response
-
-			if (device?.context) {
-				const newState = this.convertApiStateToState(response);
-
-				device.context.state = newState;
-				device.lastSeen = new Date();
-
-				// Invoke state changed callback
-				void this.callbacks.onDeviceStateChanged?.({
-					host,
-					state: newState,
-					observation: capture.observation(newState, true),
-				});
-			}
-
-			return true;
+			return await this.sendState(device, capture, apiPayload);
 		} catch (error) {
 			this.logger.error(`Failed to update state for device ${host}`, {
 				message: error instanceof Error ? error.message : String(error),
@@ -608,34 +575,7 @@ export class WledClientAdapterService {
 			this.logger.debug(`Sending extended state update to ${host}: ${JSON.stringify(apiPayload)}`);
 
 			if (!canDispatch() || !capture.isCurrent()) return false;
-			const response = await this.post<WledApiState & { success?: boolean }>(
-				`http://${host}/json/state`,
-				apiPayload,
-				timeoutMs,
-			);
-
-			// Another device had the host meanwhile, so the answer may be from that one.
-			if (capture.isReplaced()) return false;
-
-			// An acceptance-only response is not reported state and cannot confirm physical convergence.
-			if (response.success === true) return true;
-
-			// The device applied the update; its answer is only too old to be used as the current state.
-			if (!capture.isCurrent()) return true;
-			if (device.context) {
-				const newState = this.convertApiStateToState(response);
-				device.context.state = newState;
-				device.lastSeen = new Date();
-
-				// Invoke state changed callback
-				void this.callbacks.onDeviceStateChanged?.({
-					host,
-					state: newState,
-					observation: capture.observation(newState, true),
-				});
-			}
-
-			return true;
+			return await this.sendState(device, capture, apiPayload, timeoutMs);
 		} catch (error) {
 			this.logger.error(`Failed to update extended state for device ${host}`, {
 				message: error instanceof Error ? error.message : String(error),
@@ -649,6 +589,48 @@ export class WledClientAdapterService {
 
 			return false;
 		}
+	}
+
+	/** Posts a state change and says whether the registered device itself, not only its address, has run it. */
+	private async sendState(
+		device: RegisteredWledDevice,
+		capture: ReturnType<WledClientAdapterService['captureObservation']>,
+		apiPayload: Record<string, unknown>,
+		timeoutMs?: number,
+	): Promise<boolean> {
+		const { host } = device;
+		// With `v` set, this path answers with the new state and the identity of the device that applied it.
+		const response = await this.post<{ state?: WledApiState; info?: Pick<WledApiInfo, 'mac'> }>(
+			`http://${host}/json/si`,
+			apiPayload,
+			timeoutMs,
+		);
+
+		// The address can belong to another device before discovery notices it.
+		if (!capture.isAnsweredBy(response.info?.mac)) {
+			this.logger.warn(`The answer from ${host} does not come from the device registered there`);
+
+			return false;
+		}
+
+		// The device applied the update; its answer is only too old to be used as the current state.
+		if (!capture.isCurrent() || !response.state) return true;
+
+		if (device.context) {
+			const newState = this.convertApiStateToState(response.state);
+
+			device.context.state = newState;
+			device.lastSeen = new Date();
+
+			// Invoke state changed callback
+			void this.callbacks.onDeviceStateChanged?.({
+				host,
+				state: newState,
+				observation: capture.observation(newState, true),
+			});
+		}
+
+		return true;
 	}
 
 	/**
@@ -1067,11 +1049,9 @@ export class WledClientAdapterService {
 			(this.sourceEpochs.get(device) ?? 0) === epoch &&
 			device.context?.info.mac.replace(/:/g, '').toLowerCase() === mac;
 		const isCurrent = () => identityCurrent() && this.sampleSequences.get(device) === sequence;
-		const hostChanges = this.hostOwners.get(device.host)?.changes;
 		return {
 			isCurrent,
-			/** Whether another device was registered at the host; a dropped connection of the same one does not count. */
-			isReplaced: () => this.hostOwners.get(device.host)?.changes !== hostChanges,
+			isAnsweredBy: (reportedMac?: string) => !!mac && reportedMac?.replace(/:/g, '').toLowerCase() === mac,
 			observation: (state: WledState, fullSnapshot: boolean): WledStateObservation => {
 				const contract = (value: WledState) =>
 					JSON.stringify([value.mainSegment, value.segments.map(({ id, start, stop }) => [id, start, stop])]);

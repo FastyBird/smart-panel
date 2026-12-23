@@ -12,6 +12,7 @@ import {
 	DEVICES_SHELLY_V1_PLUGIN_NAME,
 	DEVICES_SHELLY_V1_TYPE,
 	DeviceDescriptor,
+	SHELLY_V1_IDENTITY_CHECK_MS,
 } from '../devices-shelly-v1.constants';
 import { DevicesShellyV1Exception } from '../devices-shelly-v1.exceptions';
 import {
@@ -64,9 +65,13 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 		private readonly http: ShellyV1HttpClientService,
 	) {}
 
-	/** One request per channel, sent one after another. */
+	/** One request per channel, sent one after another. The first may have to wait for the check of the device identity. */
 	getCommandTimeoutMs(commandCount: number): number {
-		return sequentialCommandTimeoutMs(this.shelliesAdapter.getRequestTimeoutMs(), commandCount);
+		return sequentialCommandTimeoutMs(
+			this.shelliesAdapter.getRequestTimeoutMs(),
+			commandCount,
+			SHELLY_V1_IDENTITY_CHECK_MS,
+		);
 	}
 
 	requestPropertyRead(request: PropertyReadRequest): Promise<boolean> {
@@ -328,7 +333,7 @@ export class ShellyV1DevicePlatform implements IDevicePlatform {
 			// Upgrade a legacy pin only at the configured host or for a matching full-address peer.
 			const confirmationHost = device.hostname ?? (address?.length === 12 ? target.host : null);
 			if (pin.verifiedHost !== null || confirmationHost !== target.host) return false;
-			const info = await this.http.getDeviceInfo(target.host);
+			const info = await this.http.getDeviceInfo(target.host, SHELLY_V1_IDENTITY_CHECK_MS);
 			if (!target.isCurrent() || shellyV1ReportedMac(address, target.peer.type, info) !== pin.mac) return false;
 			if (!(await this.identities.confirmHost(device.id, pin.mac, target.host, null, pin.revision))) return false;
 		}

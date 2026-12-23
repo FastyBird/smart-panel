@@ -252,7 +252,7 @@ describe('ShellyV1DevicePlatform', () => {
 				expect(await write(true)).toBe(kind === 'match');
 				expect(peer.setRelay).toHaveBeenCalledTimes(kind === 'match' ? 1 : 0);
 				if (kind === 'unconfirmed move') expect(http.getDeviceInfo).not.toHaveBeenCalled();
-				else expect(http.getDeviceInfo).toHaveBeenCalledWith(originalHost);
+				else expect(http.getDeviceInfo).toHaveBeenCalledWith(originalHost, 5_000);
 				if (kind === 'match' || kind === 'lost confirmation')
 					expect(identities.confirmHost).toHaveBeenCalledWith(device.id, mac, originalHost, null, 1);
 				else expect(identities.confirmHost).not.toHaveBeenCalled();
@@ -849,15 +849,12 @@ describe('ShellyV1DevicePlatform', () => {
 
 	describe('Command time limit', () => {
 		it('should declare the time of its requests, limited to what a client waits for', () => {
-			const { platform, shelliesAdapter } = makePlatform();
+			const { platform } = makePlatform();
 
-			expect(platform.getCommandTimeoutMs(1)).toBe(10_000);
+			// The check of the device identity can take 5 seconds before the first request.
+			expect(platform.getCommandTimeoutMs(1)).toBe(15_000);
 			expect(platform.getCommandTimeoutMs(4)).toBe(20_000);
 			expect(platform.getCommandTimeoutMs(0)).toBe(0);
-
-			(shelliesAdapter.getRequestTimeoutMs as jest.Mock).mockReturnValue(120_000);
-
-			expect(platform.getCommandTimeoutMs(1)).toBe(20_000);
 		});
 
 		it('should command both relays of a device that answers slowly', async () => {

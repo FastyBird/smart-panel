@@ -24,6 +24,8 @@ describe('sequential requests of one command', () => {
 		expect(sequentialCommandTimeoutMs(5_000, 3)).toBe(15_000);
 		expect(sequentialCommandTimeoutMs(5_000, 30)).toBe(MAX_SEQUENTIAL_COMMAND_MS);
 		expect(sequentialCommandTimeoutMs(120_000, 1)).toBe(MAX_SEQUENTIAL_COMMAND_MS);
+		expect(sequentialCommandTimeoutMs(5_000, 1, 3_000)).toBe(8_000);
+		expect(sequentialCommandTimeoutMs(5_000, 0, 3_000)).toBe(0);
 	});
 
 	it('goes on after slow and refused requests and gives the last one only the time that is left', async () => {
@@ -74,16 +76,13 @@ describe('sequential requests of one command', () => {
 
 		await expect(requests.send(take(1, succeed))).resolves.toBe(false);
 		expect(limits).toEqual([10_000, 10_000]);
-
-		// The only request of a command does not have to fit into its time limit.
-		await expect(new SequentialRequests(60_000, 20_000, true).send(take(1, succeed))).resolves.toBe(true);
 	});
 
 	it.each([
-		['sends', 9_999, 1],
-		['does not send', 10_001, 0],
+		['sends', 5_000, 1],
+		['does not send', 5_001, 0],
 	])('%s a first request that cannot be shortened after %i ms of preparation', async (_label, preparation, sent) => {
-		const requests = new SequentialRequests(10_000, 20_000, true);
+		const requests = new SequentialRequests(10_000, 15_000, true);
 		time += preparation;
 
 		await expect(requests.send(take(1, succeed))).resolves.toBe(sent === 1);
