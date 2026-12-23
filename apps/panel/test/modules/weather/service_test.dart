@@ -526,6 +526,24 @@ void main() {
       expect(display.hourly, isEmpty);
     });
 
+    testWidgets('moving to a location with the same report renames it', (
+      tester,
+    ) async {
+      await start(tester);
+      await current.insertWeather(_report, locationId: 'a');
+      await current.insertWeather(_report, locationId: 'b');
+      await tester.pump(settle);
+      var changes = 0;
+      service.addListener(() => changes++);
+
+      shown = 'b';
+      current.reresolvePrimary();
+      await tester.pump(settle);
+      expect(current.dataLocationId, 'b');
+      expect(changes, 1);
+      expect(service.weatherShownFor(null).location?.name, 'Brno');
+    });
+
     testWidgets("tells its listeners about another location's weather", (
       tester,
     ) async {

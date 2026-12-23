@@ -173,8 +173,9 @@ class HourlyForecastWeatherRepository extends Repository<List<ForecastHourModel>
       changed = true;
     }
 
-    if (isPrimary) {
+    if (isPrimary && _dataLocationId != storeId) {
       _dataLocationId = storeId;
+      changed = true;
     }
 
     if (changed) {
@@ -189,7 +190,8 @@ class HourlyForecastWeatherRepository extends Repository<List<ForecastHourModel>
     if (primaryId != null && _locationData.containsKey(primaryId)) {
       final primaryData = _locationData[primaryId]!;
 
-      if (data != primaryData) {
+      // A new source with equal weather still renames what is shown.
+      if (data != primaryData || _dataLocationId != primaryId) {
         if (kDebugMode) {
           debugPrint(
             '[WEATHER MODULE][HOURLY] Re-resolved primary location to $primaryId',
@@ -197,19 +199,17 @@ class HourlyForecastWeatherRepository extends Repository<List<ForecastHourModel>
         }
 
         data = primaryData;
+        _dataLocationId = primaryId;
         notifyListeners();
       }
-
-      _dataLocationId = primaryId;
     } else if (primaryId == null && _locationData.isNotEmpty) {
       final first = _locationData.entries.first;
 
-      if (data != first.value) {
+      if (data != first.value || _dataLocationId != first.key) {
         data = first.value;
+        _dataLocationId = first.key;
         notifyListeners();
       }
-
-      _dataLocationId = first.key;
     }
   }
 

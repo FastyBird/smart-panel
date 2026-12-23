@@ -170,8 +170,9 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
       changed = true;
     }
 
-    if (isPrimary) {
+    if (isPrimary && _dataLocationId != storeId) {
       _dataLocationId = storeId;
+      changed = true;
     }
 
     if (changed) {
@@ -187,7 +188,8 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
     if (primaryId != null && _locationData.containsKey(primaryId)) {
       final primaryData = _locationData[primaryId]!;
 
-      if (data != primaryData) {
+      // A new source with equal weather still renames what is shown.
+      if (data != primaryData || _dataLocationId != primaryId) {
         if (kDebugMode) {
           debugPrint(
             '[WEATHER MODULE][DAY] Re-resolved primary location to $primaryId',
@@ -195,20 +197,18 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
         }
 
         data = primaryData;
+        _dataLocationId = primaryId;
         notifyListeners();
       }
-
-      _dataLocationId = primaryId;
     } else if (primaryId == null && _locationData.isNotEmpty) {
       // No primary set, use first available
       final first = _locationData.entries.first;
 
-      if (data != first.value) {
+      if (data != first.value || _dataLocationId != first.key) {
         data = first.value;
+        _dataLocationId = first.key;
         notifyListeners();
       }
-
-      _dataLocationId = first.key;
     }
   }
 

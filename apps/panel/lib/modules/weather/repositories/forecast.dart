@@ -110,8 +110,9 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
       changed = true;
     }
 
-    if (isPrimary) {
+    if (isPrimary && _dataLocationId != storeId) {
       _dataLocationId = storeId;
+      changed = true;
     }
 
     if (changed) {
@@ -236,8 +237,9 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
       changed = true;
     }
 
-    if (isPrimary) {
+    if (isPrimary && _dataLocationId != storeId) {
       _dataLocationId = storeId;
+      changed = true;
     }
 
     if (changed) {
@@ -253,7 +255,8 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
     if (primaryId != null && _locationData.containsKey(primaryId)) {
       final primaryData = _locationData[primaryId]!;
 
-      if (data != primaryData) {
+      // A new source with equal weather still renames what is shown.
+      if (data != primaryData || _dataLocationId != primaryId) {
         if (kDebugMode) {
           debugPrint(
             '[WEATHER MODULE][FORECAST] Re-resolved primary location to $primaryId',
@@ -261,20 +264,18 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
         }
 
         data = primaryData;
+        _dataLocationId = primaryId;
         notifyListeners();
       }
-
-      _dataLocationId = primaryId;
     } else if (primaryId == null && _locationData.isNotEmpty) {
       // No primary set, use first available
       final first = _locationData.entries.first;
 
-      if (data != first.value) {
+      if (data != first.value || _dataLocationId != first.key) {
         data = first.value;
+        _dataLocationId = first.key;
         notifyListeners();
       }
-
-      _dataLocationId = first.key;
     }
   }
 
