@@ -29,7 +29,7 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
   /// changes: the display's at the time for a report sent without one, null
   /// when there was none. It can differ from the primary location:
   /// [reresolvePrimary] keeps the last report while the new primary has
-  /// none, and a later report for that location still does not replace it.
+  /// none, and a later report for that location updates the kept one.
   String? get dataLocationId => data == null ? null : _dataLocationId;
 
   String? _dataLocationId;
@@ -132,9 +132,14 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
   }) async {
     bool changed = false;
 
-    // Store by location if locationId provided
-    if (locationId != null) {
-      final existingData = _locationData[locationId];
+    final primaryId = _primaryLocationIdProvider?.call();
+    // Weather sent without a location is the display's at the time it
+    // arrives: stored for that location, so a later choice can't take it.
+    final storeId = locationId ?? primaryId;
+
+    // Store by location
+    if (storeId != null) {
+      final existingData = _locationData[storeId];
       if (existingData != newData) {
         if (kDebugMode) {
           debugPrint(
@@ -142,16 +147,19 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
           );
         }
 
-        _locationData[locationId] = newData;
+        _locationData[storeId] = newData;
         changed = true;
       }
     }
 
-    // Update global data only for the primary location (or if no location specified)
-    final primaryId = _primaryLocationIdProvider?.call();
+    // Update global data for the primary location (or if no location
+    // specified), and keep a kept copy in step with the location it came
+    // from, so its newer or withdrawn weather is not shown stale.
     final isPrimary = locationId == null || locationId == primaryId || primaryId == null;
+    final isKeptSource =
+        data != null && storeId != null && storeId == _dataLocationId;
 
-    if (isPrimary && data != newData) {
+    if ((isPrimary || isKeptSource) && data != newData) {
       if (kDebugMode) {
         debugPrint(
           '[WEATHER MODULE][DAY] Current day weather was successfully updated (primary: $locationId)',
@@ -162,10 +170,8 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
       changed = true;
     }
 
-    // Weather sent without a location is the display's at the time it
-    // arrives, so a later choice can't take it over.
     if (isPrimary) {
-      _dataLocationId = locationId ?? primaryId;
+      _dataLocationId = storeId;
     }
 
     if (changed) {

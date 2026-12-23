@@ -258,16 +258,17 @@ void main() {
     expect(service.weatherShownFor(null).currentDay, isNotNull);
     expect(service.weatherShownFor('b').location?.name, 'Prague');
 
-    // A newer report for Prague does not replace the kept one, which still
-    // came from Prague.
+    // A newer report for Prague updates the kept one, which still came from
+    // Prague.
     await current.insertWeather({
       ..._report,
       'temperature': 7.1,
     }, locationId: 'a');
     await tester.pump(settle);
-    expect(current.data?.temperature, 6.4);
+    expect(current.data?.temperature, 7.1);
     expect(current.dataLocationId, 'a');
     expect(service.weatherShownFor(null).location?.name, 'Prague');
+    expect(service.weatherShownFor(null).currentDay?.temperature, 7.1);
   });
 
   testWidgets('shows the weather of one location only', (tester) async {
@@ -482,16 +483,47 @@ void main() {
       expect(service.weatherShownFor('a').forecast, hasLength(1));
       expect(service.weatherShownFor('a').hourly, hasLength(1));
 
-      // Prague then has no forecast any more.
+      // Prague then has no forecast any more: the kept copies follow.
       await forecast.insertForecast([], locationId: 'a');
       await hourly.insertHourlyForecast([], locationId: 'a');
       await tester.pump(settle);
-      expect(forecast.data, hasLength(1));
-      expect(hourly.data, hasLength(1));
+      expect(forecast.data, isEmpty);
+      expect(hourly.data, isEmpty);
 
       final prague = service.weatherShownFor('a');
       expect(prague.forecast, isEmpty);
       expect(prague.hourly, isEmpty);
+
+      // Nor does it come back once Prague is deleted.
+      locations.removeLocation('a');
+      forecast.removeLocation('a');
+      hourly.removeLocation('a');
+      await tester.pump(settle);
+      expect(service.weatherShownFor(null).forecast, isEmpty);
+      expect(service.weatherShownFor(null).hourly, isEmpty);
+    });
+
+    testWidgets('weather without a location updates the display location', (
+      tester,
+    ) async {
+      await start(tester);
+      await current.insertWeather(_report, locationId: 'a');
+      await forecast.insertForecast([_forecastDay(-2, 3)], locationId: 'a');
+      await hourly.insertHourlyForecast([_forecastHour()], locationId: 'a');
+      await tester.pump(settle);
+
+      // Newer weather for the display arrives without a location.
+      await current.insertWeather({..._report, 'temperature': 10.0});
+      await forecast.insertForecast([]);
+      await hourly.insertHourlyForecast([]);
+      await tester.pump(settle);
+
+      expect(current.getByLocation('a')?.temperature, 10);
+      final display = service.weatherShownFor(null);
+      expect(display.location?.name, 'Prague');
+      expect(display.currentDay?.temperature, 10);
+      expect(display.forecast, isEmpty);
+      expect(display.hourly, isEmpty);
     });
 
     testWidgets("tells its listeners about another location's weather", (

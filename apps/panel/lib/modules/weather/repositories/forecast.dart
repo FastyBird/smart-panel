@@ -72,9 +72,14 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
 
     bool changed = false;
 
-    // Store by location if locationId provided
-    if (locationId != null) {
-      final existingData = _locationData[locationId];
+    final primaryId = _primaryLocationIdProvider?.call();
+    // Weather sent without a location is the display's at the time it
+    // arrives: stored for that location, so a later choice can't take it.
+    final storeId = locationId ?? primaryId;
+
+    // Store by location
+    if (storeId != null) {
+      final existingData = _locationData[storeId];
       if (existingData != insertData) {
         if (kDebugMode) {
           debugPrint(
@@ -82,16 +87,19 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
           );
         }
 
-        _locationData[locationId] = insertData;
+        _locationData[storeId] = insertData;
         changed = true;
       }
     }
 
-    // Update global data only for the primary location (or if no location specified)
-    final primaryId = _primaryLocationIdProvider?.call();
+    // Update global data for the primary location (or if no location
+    // specified), and keep a kept copy in step with the location it came
+    // from, so its newer or withdrawn weather is not shown stale.
     final isPrimary = locationId == null || locationId == primaryId || primaryId == null;
+    final isKeptSource =
+        data != null && storeId != null && storeId == _dataLocationId;
 
-    if (isPrimary && data != insertData) {
+    if ((isPrimary || isKeptSource) && data != insertData) {
       if (kDebugMode) {
         debugPrint(
           '[WEATHER MODULE][FORECAST] Weather forecast was successfully updated (primary: $locationId)',
@@ -102,10 +110,8 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
       changed = true;
     }
 
-    // Weather sent without a location is the display's at the time it
-    // arrives, so a later choice can't take it over.
     if (isPrimary) {
-      _dataLocationId = locationId ?? primaryId;
+      _dataLocationId = storeId;
     }
 
     if (changed) {
@@ -192,9 +198,14 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
   }) async {
     bool changed = false;
 
-    // Store by location if locationId provided
-    if (locationId != null) {
-      final existingData = _locationData[locationId];
+    final primaryId = _primaryLocationIdProvider?.call();
+    // Weather sent without a location is the display's at the time it
+    // arrives: stored for that location, so a later choice can't take it.
+    final storeId = locationId ?? primaryId;
+
+    // Store by location
+    if (storeId != null) {
+      final existingData = _locationData[storeId];
       if (existingData != insertData) {
         if (kDebugMode) {
           debugPrint(
@@ -202,16 +213,19 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
           );
         }
 
-        _locationData[locationId] = insertData;
+        _locationData[storeId] = insertData;
         changed = true;
       }
     }
 
-    // Update global data only for the primary location (or if no location specified)
-    final primaryId = _primaryLocationIdProvider?.call();
+    // Update global data for the primary location (or if no location
+    // specified), and keep a kept copy in step with the location it came
+    // from, so its newer or withdrawn weather is not shown stale.
     final isPrimary = locationId == null || locationId == primaryId || primaryId == null;
+    final isKeptSource =
+        data != null && storeId != null && storeId == _dataLocationId;
 
-    if (isPrimary && data != insertData) {
+    if ((isPrimary || isKeptSource) && data != insertData) {
       if (kDebugMode) {
         debugPrint(
           '[WEATHER MODULE][FORECAST] Weather forecast was successfully updated (primary: $locationId)',
@@ -222,10 +236,8 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
       changed = true;
     }
 
-    // Weather sent without a location is the display's at the time it
-    // arrives, so a later choice can't take it over.
     if (isPrimary) {
-      _dataLocationId = locationId ?? primaryId;
+      _dataLocationId = storeId;
     }
 
     if (changed) {
