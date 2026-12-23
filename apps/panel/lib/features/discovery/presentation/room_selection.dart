@@ -124,6 +124,7 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
     setState(() {
       _checking = true;
       _checkFailed = false;
+      _saveFailed = false;
     });
 
     var loaded = false;
@@ -155,7 +156,13 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
               title: localizations.room_selection_empty_title,
               text: localizations.room_selection_empty_description,
               visual: StartupVisual(icon: MdiIcons.homeOutline),
-              banner: _checkFailed
+              // A save can fail after the last room was removed meanwhile.
+              banner: _saveFailed
+                  ? StartupBanner(
+                      text: localizations.room_selection_error,
+                      danger: true,
+                    )
+                  : _checkFailed
                   ? StartupBanner(
                       text: localizations.room_selection_check_failed,
                     )

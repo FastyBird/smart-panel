@@ -16,6 +16,7 @@ const _sizes = {
   'M+': Size(640, 400),
   'M portrait': Size(360, 640),
   'L': Size(960, 540),
+  'nearly square Expanded': Size(512, 480),
 };
 
 List<StartupChoice> _choices(int count) => [

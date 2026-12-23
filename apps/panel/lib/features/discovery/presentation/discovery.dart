@@ -50,6 +50,10 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
       widget.discoveryService ?? MdnsDiscoveryService();
   final TextEditingController _manualUrlController = TextEditingController();
 
+  /// Keeps the address field (and its focus and keyboard) when the layout
+  /// switches as the keyboard opens.
+  final GlobalKey _addressFieldKey = GlobalKey();
+
   DiscoveryState _state = DiscoveryState.initial;
   List<DiscoveredBackend> _backends = [];
   DiscoveredBackend? _selectedBackend;
@@ -322,6 +326,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         banner: banner,
         form: true,
         list: _AddressField(
+          key: _addressFieldKey,
           controller: _manualUrlController,
           label: localizations.discovery_manual_entry_label,
           hint: localizations.discovery_manual_entry_hint,
@@ -429,6 +434,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
 /// The gateway address, typed on the on-screen keyboard.
 class _AddressField extends StatelessWidget {
   const _AddressField({
+    super.key,
     required this.controller,
     required this.label,
     required this.hint,

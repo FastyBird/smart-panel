@@ -343,11 +343,18 @@ class _Head extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: align,
       children: [
-        AppLogo(
-          height: AppSpacings.scale(
-            StartupMetrics.logo(sizeClass, square: square),
+        // Scales down when a narrow head pane can't hold the wordmark.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: centred
+              ? Alignment.center
+              : AlignmentDirectional.centerStart,
+          child: AppLogo(
+            height: AppSpacings.scale(
+              StartupMetrics.logo(sizeClass, square: square),
+            ),
+            wordmark: wordmark,
           ),
-          wordmark: wordmark,
         ),
         if (visual != null) ...[
           SizedBox(

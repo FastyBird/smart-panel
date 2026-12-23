@@ -245,6 +245,35 @@ void main() {
       );
     }
 
+    testWidgets(
+      'keeps the address field focused when the keyboard changes the layout',
+      (tester) async {
+        await pumpStartup(
+          tester,
+          _discovery(() => Future.value([])),
+          canvas: const Size(640, 400),
+        );
+
+        await tester.tap(find.text('Enter address'));
+        await tester.pump();
+        await tester.showKeyboard(find.byType(TextField));
+        final field = tester.state<EditableTextState>(
+          find.byType(EditableText),
+        );
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 400);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.state<EditableTextState>(find.byType(EditableText)),
+          same(field),
+        );
+        expect(field.widget.focusNode.hasFocus, isTrue);
+      },
+    );
+
     testWidgets('opens the address field', (tester) async {
       await pumpStartup(tester, _discovery(() => Future.value([])));
 
@@ -355,6 +384,27 @@ void main() {
 
       expect(find.text('The room was not saved. Try again.'), findsNothing);
       answers = [];
+    });
+
+    testWidgets('says the save failed when the last room went away meanwhile', (
+      tester,
+    ) async {
+      final answer = Completer<bool>();
+      final spaces = _Spaces([_room(1, 'Living room')]);
+      register(spaces, _Display(() => answer.future));
+      await pumpStartup(tester, RoomSelectionScreen(onRoomSelected: (_) {}));
+
+      await tester.tap(find.text('Confirm'));
+      await tester.pump();
+      spaces
+        ..rooms = []
+        ..notifyListeners();
+      answer.complete(false);
+      await tester.pump();
+
+      expect(find.text('No rooms yet'), findsOneWidget);
+      expect(find.text('The room was not saved. Try again.'), findsOneWidget);
+      expect(find.text('Check again'), findsOneWidget);
     });
 
     testWidgets('fetches the rooms again when there are none', (tester) async {
