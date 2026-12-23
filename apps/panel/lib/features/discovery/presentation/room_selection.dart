@@ -94,12 +94,15 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
 
     try {
       final displayRepo = locator<DisplayRepository>();
-      final success = await displayRepo.setDisplaySpace(_selectedRoom!.id);
+      // The selection can change while the save runs (a live update or a
+      // refresh); the saved room is the one confirmed.
+      final roomId = _selectedRoom!.id;
+      final success = await displayRepo.setDisplaySpace(roomId);
 
       if (!mounted) return;
 
       if (success) {
-        widget.onRoomSelected(_selectedRoom!.id);
+        widget.onRoomSelected(roomId);
       } else {
         setState(() {
           _isSaving = false;

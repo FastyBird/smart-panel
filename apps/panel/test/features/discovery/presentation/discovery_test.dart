@@ -386,6 +386,32 @@ void main() {
       answers = [];
     });
 
+    testWidgets('finishes a save even when the rooms changed meanwhile', (
+      tester,
+    ) async {
+      final answer = Completer<bool>();
+      final spaces = _Spaces([_room(1, 'Living room'), _room(2, 'Kitchen')]);
+      register(spaces, _Display(() => answer.future));
+      String? saved;
+      await pumpStartup(
+        tester,
+        RoomSelectionScreen(onRoomSelected: (id) => saved = id),
+      );
+
+      await tester.tap(find.text('Kitchen'));
+      await tester.pump();
+      await tester.tap(find.text('Confirm'));
+      await tester.pump();
+      spaces
+        ..rooms = [_room(1, 'Living room')]
+        ..notifyListeners();
+      answer.complete(true);
+      await tester.pump();
+
+      expect(saved, _room(2, 'Kitchen').id);
+      expect(find.text('The room was not saved. Try again.'), findsNothing);
+    });
+
     testWidgets('says the save failed when the last room went away meanwhile', (
       tester,
     ) async {
