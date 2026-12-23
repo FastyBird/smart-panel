@@ -568,6 +568,8 @@ void main() {
         ..registerSingleton<ConfigModuleService>(config);
       // A day the gateway sends in UTC that falls on another date on the
       // panel's clock: just after midnight east of UTC, just before it west.
+      // On a UTC machine both dates are the same, so only the first check
+      // runs there; the zone can't be set from inside the test.
       final east = !DateTime.now().timeZoneOffset.isNegative;
       final local = _at(east ? 0 : 23, 30, 3);
       final weather = _Weather(
