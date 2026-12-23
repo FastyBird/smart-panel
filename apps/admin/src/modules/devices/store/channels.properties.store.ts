@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { ref, toRaw } from 'vue';
 
 import { type Pinia, type Store, defineStore } from 'pinia';
 
@@ -497,8 +497,29 @@ export const useChannelsProperties = defineStore<'devices_module-channels_proper
 
 			semaphore.value.updating.push(payload.id);
 
+			const previousItem = data.value[payload.id];
+
 			commit(parsedEditedItem.data);
 			const requestedAt = mutationToken;
+
+			// Shows the last known record again and asks the server for the current one. Not when something newer
+			// than this edit has replaced the unsaved record already.
+			const rollBack = async (): Promise<void> => {
+				if (toRaw(data.value[payload.id]) !== parsedEditedItem.data) {
+					return;
+				}
+
+				// Not a commit: a read requested after the edit is still allowed to replace it
+				data.value[payload.id] = previousItem;
+
+				// Drain an older coalesced GET before asking for recovery state.
+				await pendingGetPromises[payload.id]?.catch(() => undefined);
+
+				if (unchangedSince(parsedEditedItem.data, requestedAt)) {
+					// Without an answer the last known record stays
+					await get({ id: payload.id, channelId: payload.channelId }).catch(() => undefined);
+				}
+			};
 
 			if (parsedEditedItem.data.draft) {
 				semaphore.value.updating = semaphore.value.updating.filter((item) => item !== parsedEditedItem.data.id);
@@ -506,21 +527,29 @@ export const useChannelsProperties = defineStore<'devices_module-channels_proper
 				return parsedEditedItem.data;
 			} else {
 				try {
-					const {
-						data: responseData,
-						error,
-						response,
-					} = await backend.client.PATCH(`/${MODULES_PREFIX}/${DEVICES_MODULE_PREFIX}/channels/{channelId}/properties/{id}`, {
-						params: {
-							path: { channelId: payload.channelId, id: payload.id },
-						},
-						body: {
-							data: transformChannelPropertyUpdateRequest<IChannelPropertyUpdateReq>(
-								{ ...payload.data, ...parsedPayload.data.data },
-								element?.schemas?.channelPropertyUpdateReqSchema || ChannelPropertyUpdateReqSchema
-							),
-						},
-					});
+					let apiResponse;
+
+					try {
+						apiResponse = await backend.client.PATCH(`/${MODULES_PREFIX}/${DEVICES_MODULE_PREFIX}/channels/{channelId}/properties/{id}`, {
+							params: {
+								path: { channelId: payload.channelId, id: payload.id },
+							},
+							body: {
+								data: transformChannelPropertyUpdateRequest<IChannelPropertyUpdateReq>(
+									{ ...payload.data, ...parsedPayload.data.data },
+									element?.schemas?.channelPropertyUpdateReqSchema || ChannelPropertyUpdateReqSchema
+								),
+							},
+						});
+					} catch (error) {
+						// No answer (offline, timed out): the server may or may not have saved it. Not awaited, as this
+						// read can take just as long to fail and the caller has to learn about the failure now
+						void rollBack();
+
+						throw error;
+					}
+
+					const { data: responseData, error, response } = apiResponse;
 
 					if (typeof responseData !== 'undefined') {
 						const element = getPluginElement(responseData.data.type);
@@ -537,13 +566,7 @@ export const useChannelsProperties = defineStore<'devices_module-channels_proper
 					}
 
 					// Updating the record on api failed, we need to refresh the record
-					if (unchangedSince(parsedEditedItem.data, requestedAt)) {
-						// Drain an older coalesced GET before asking for recovery state.
-						await pendingGetPromises[payload.id]?.catch(() => undefined);
-						if (unchangedSince(parsedEditedItem.data, requestedAt)) {
-							await get({ id: payload.id, channelId: payload.channelId });
-						}
-					}
+					await rollBack();
 
 					let errorReason: string | null = 'Failed to update channel property.';
 

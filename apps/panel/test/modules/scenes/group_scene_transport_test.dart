@@ -158,7 +158,9 @@ void main() {
           status: true,
           message: 'ACK',
         );
-        expect((await repository.triggerScene(sceneId)).success, isFalse);
+        final acknowledged = await repository.triggerScene(sceneId);
+        expect(acknowledged.success, isFalse);
+        expect(acknowledged.unconfirmed, isTrue);
         expect(socket.sent, 2);
         repository.dispose();
         actions.dispose();

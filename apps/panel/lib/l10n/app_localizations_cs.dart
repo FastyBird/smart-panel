@@ -1467,6 +1467,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get space_scene_partial_success => 'Scéna částečně aktivována';
 
   @override
+  String get space_scene_unconfirmed =>
+      'Aktivace scény není potvrzena. Může ještě probíhat, před dalším pokusem ji zkontrolujte.';
+
+  @override
   String get window_covering_status_open => 'Otevřeno';
 
   @override

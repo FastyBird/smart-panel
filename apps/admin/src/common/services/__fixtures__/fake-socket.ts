@@ -9,7 +9,13 @@ type Listener = (...args: unknown[]) => void;
 export class FakeSocket implements IAuthenticatedSocket {
 	public connected = false;
 
-	public auth: Record<string, unknown> = {};
+	/** `true` from `connect()` until the server refuses or ends the connection, or `disconnect()`. */
+	public active = false;
+
+	public auth: IAuthenticatedSocket['auth'] = {};
+
+	/** What each handshake authenticated with, in order. */
+	public handshakes: object[] = [];
 
 	public connectCalls = 0;
 
@@ -20,20 +26,34 @@ export class FakeSocket implements IAuthenticatedSocket {
 	 *
 	 * `silent` never settles, for the timeout case. `rejected_after_connect` reproduces the real
 	 * server behaviour for an unauthorised token: the namespace sends CONNECT before the gateway
-	 * authorises the client, so the client sees `connect` and only then `disconnect`.
+	 * authorises the client, so the client sees `connect` and only then `disconnect`. `refused` is a
+	 * CONNECT_ERROR packet, after which socket.io gives up; on `connect_error` it goes on by itself.
 	 */
-	public handshake: 'connect' | 'connect_error' | 'rejected_after_connect' | 'silent' = 'connect';
+	public handshake: 'connect' | 'connect_error' | 'refused' | 'rejected_after_connect' | 'silent' = 'connect';
 
 	private listeners: Map<string, Set<Listener>> = new Map();
 
 	public connect(): void {
 		this.connectCalls += 1;
+		this.active = true;
+
+		if (typeof this.auth === 'function') {
+			this.auth((data) => this.handshakes.push(data));
+		} else {
+			this.handshakes.push(this.auth);
+		}
 
 		if (this.handshake === 'silent') {
 			return;
 		}
 
 		queueMicrotask(() => {
+			if (this.handshake === 'refused') {
+				this.refuse();
+
+				return;
+			}
+
 			if (this.handshake === 'connect_error') {
 				this.emit('connect_error', new Error('backend unreachable'));
 
@@ -46,17 +66,31 @@ export class FakeSocket implements IAuthenticatedSocket {
 
 			if (this.handshake === 'rejected_after_connect') {
 				queueMicrotask(() => {
-					this.connected = false;
-
-					this.emit('disconnect', 'io server disconnect');
+					this.end();
 				});
 			}
 		});
 	}
 
+	/** The server answers a handshake with a CONNECT_ERROR packet. */
+	public refuse(message = 'Unauthorized'): void {
+		this.active = false;
+
+		this.emit('connect_error', new Error(message));
+	}
+
+	/** The server ends the connection. */
+	public end(): void {
+		this.connected = false;
+		this.active = false;
+
+		this.emit('disconnect', 'io server disconnect');
+	}
+
 	public disconnect(): void {
 		this.disconnectCalls += 1;
 		this.connected = false;
+		this.active = false;
 	}
 
 	public on(event: string, listener: Listener): void {

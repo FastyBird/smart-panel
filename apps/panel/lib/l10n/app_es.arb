@@ -419,6 +419,7 @@
   "space_scenes_title": "Escenas rápidas",
   "space_scene_triggered": "Escena activada",
   "space_scene_partial_success": "Escena parcialmente activada",
+  "space_scene_unconfirmed": "Escena sin confirmar. Puede seguir en curso; compruébela antes de reintentarlo.",
   "window_covering_status_open": "Abierto",
   "window_covering_status_closed": "Cerrado",
   "window_covering_status_opening": "Abriendo",

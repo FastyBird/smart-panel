@@ -63,6 +63,20 @@ class IntentResult {
     );
   }
 
+  /// Creates a result of an intent that was sent and whose outcome is not known.
+  factory IntentResult.unconfirmed(
+    IntentType type, {
+    String? message,
+    Map<String, dynamic>? data,
+  }) {
+    return IntentResult(
+      intentType: type,
+      status: IntentResultStatus.unconfirmed,
+      message: message,
+      data: data,
+    );
+  }
+
   /// Creates an invalid intent result.
   factory IntentResult.invalid(
     IntentType type, {
@@ -83,6 +97,9 @@ class IntentResult {
 
   /// Whether the intent was partially successful.
   bool get isPartialSuccess => status == IntentResultStatus.partialSuccess;
+
+  /// Whether the intent was sent and nobody said how it ended.
+  bool get isUnconfirmed => status == IntentResultStatus.unconfirmed;
 
   @override
   String toString() {

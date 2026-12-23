@@ -108,7 +108,7 @@ import { useSpaces } from '../../spaces/composables';
 import { ListScenes } from '../components/components';
 import { useScenes, useScenesActions, useScenesDataSource } from '../composables/composables';
 import { RouteNames } from '../scenes.constants';
-import { ScenesException } from '../scenes.exceptions';
+import { ScenesException, ScenesUnconfirmedException } from '../scenes.exceptions';
 import type { IScene } from '../store/scenes.store.types';
 
 import type { IViewScenesProps } from './view-scenes.types';
@@ -285,8 +285,12 @@ const onSceneTrigger = async (id: IScene['id']): Promise<void> => {
 	try {
 		await triggerScene(id, 'admin');
 		flashMessage.success(t('scenes.messages.triggered', { name: scene.name }));
-	} catch {
-		flashMessage.error(t('scenes.messages.triggerFailed'));
+	} catch (error: unknown) {
+		if (error instanceof ScenesUnconfirmedException) {
+			flashMessage.warning(t('scenes.messages.triggerUnconfirmed', { name: scene.name }));
+		} else {
+			flashMessage.error(t('scenes.messages.triggerFailed'));
+		}
 	} finally {
 		triggering.value = triggering.value.filter((triggerId) => triggerId !== id);
 	}

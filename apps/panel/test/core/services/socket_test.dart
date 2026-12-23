@@ -8,8 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 /// Speaks just enough of the Socket.IO protocol to admit or refuse a client by its token.
 Future<HttpServer> _startBackend(
   Set<String> validTokens,
-  List<String> failures,
-) async {
+  List<String> failures, {
+  Map<String, dynamic>? commandAnswer,
+}) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
 
   server.listen((request) async {
@@ -25,6 +26,16 @@ Future<HttpServer> _startBackend(
           })}',
     );
     socket.listen((packet) {
+      final command = packet is String
+          ? RegExp(r'^42(\d+)\["command"').firstMatch(packet)
+          : null;
+
+      if (command != null) {
+        socket.add('43${command.group(1)}${jsonEncode([commandAnswer])}');
+
+        return;
+      }
+
       if (packet is! String || !packet.startsWith('40')) return;
 
       if (failures.isNotEmpty) {
@@ -47,6 +58,56 @@ Future<HttpServer> _startBackend(
 }
 
 void main() {
+  group('SocketService command answer', () {
+    Future<SocketCommandResponseModel?> answerTo(
+      List<Map<String, dynamic>> results,
+    ) async {
+      final backend = await _startBackend(
+        {'token'},
+        [],
+        commandAnswer: {'status': 'ok', 'message': 'done', 'results': results},
+      );
+      final service = SocketService();
+      final connected = Completer<void>();
+      final answer = Completer<SocketCommandResponseModel?>();
+
+      try {
+        service.addConnectionListener((isConnected) {
+          if (isConnected && !connected.isCompleted) connected.complete();
+        });
+        service.initialize('token', 'http://127.0.0.1:${backend.port}/api/v1');
+        await connected.future.timeout(const Duration(seconds: 10));
+        unawaited(
+          service.sendCommand('event', {}, 'handler', onAck: answer.complete),
+        );
+
+        return await answer.future.timeout(const Duration(seconds: 10));
+      } finally {
+        service.dispose();
+        await backend.close(force: true);
+      }
+    }
+
+    test('is a failure when the handler says so', () async {
+      final answer = await answerTo([
+        {'handler': 'handler', 'success': false, 'reason': 'Refused'},
+      ]);
+
+      expect(answer?.status, isFalse);
+      expect(answer?.message, 'Refused');
+    });
+
+    test('is unknown when it says nothing about the handler', () async {
+      expect(await answerTo([]), isNull);
+      expect(
+        await answerTo([
+          {'handler': 'other', 'success': true},
+        ]),
+        isNull,
+      );
+    });
+  });
+
   group('SocketService token refusal', () {
     const timeout = Duration(seconds: 10);
 

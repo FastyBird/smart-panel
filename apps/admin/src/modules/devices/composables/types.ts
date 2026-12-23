@@ -293,6 +293,22 @@ export interface IUseDevicesPlugins {
 	getElement: (type: IPluginElement['type']) => IPluginElement<IDevicePluginsComponents, IDevicePluginsSchemas> | undefined;
 }
 
+/**
+ * How a property command ended:
+ *  - `replaced`: never sent, a newer value of the same property took its place
+ *  - `superseded`: the server dropped it for a newer command
+ *  - `disconnected`: never sent, there is no connection to the server
+ *  - `unconfirmed`: sent, but no answer came; the device may still have applied it
+ *  - `failed`: the server or the device did not carry it out
+ */
+export type PropertyCommandStatus = 'confirmed' | 'replaced' | 'superseded' | 'offline' | 'disconnected' | 'unconfirmed' | 'failed';
+
+export interface IPropertyCommandResult {
+	status: PropertyCommandStatus;
+	/** The server's own words, untranslated. */
+	reason?: string;
+}
+
 export interface IUseDeviceControl {
 	device: ComputedRef<IDevice | null>;
 	channels: ComputedRef<IChannel[]>;
@@ -309,7 +325,11 @@ export interface IUseDeviceControl {
 	isPropertyWritable: (property: IChannelProperty) => boolean;
 	getPropertyValue: (propertyId: IChannelProperty['id']) => string | number | boolean | null;
 	isPropertyLoading: (propertyId: IChannelProperty['id']) => boolean;
-	setPropertyValue: (channelId: IChannel['id'], propertyId: IChannelProperty['id'], value: string | number | boolean | null) => Promise<boolean>;
+	setPropertyValue: (
+		channelId: IChannel['id'],
+		propertyId: IChannelProperty['id'],
+		value: string | number | boolean | null
+	) => Promise<IPropertyCommandResult>;
 }
 
 export interface IUseDeviceControls {

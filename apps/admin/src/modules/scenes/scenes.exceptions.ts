@@ -22,6 +22,14 @@ export class ScenesApiException extends ScenesException {
 	}
 }
 
+/** The scene was triggered, but its result did not arrive in time: it may still be running. */
+export class ScenesUnconfirmedException extends ScenesException {
+	constructor(message: string, exception: Error | null = null) {
+		super(message, exception);
+		this.name = 'ScenesUnconfirmedException';
+	}
+}
+
 export class ScenesValidationException extends ScenesException {
 	constructor(message: string, exception: Error | null = null) {
 		super(message, exception);

@@ -419,6 +419,7 @@
   "space_scenes_title": "Rýchle scény",
   "space_scene_triggered": "Scéna aktivovaná",
   "space_scene_partial_success": "Scéna čiastočne aktivovaná",
+  "space_scene_unconfirmed": "Aktivácia scény nie je potvrdená. Môže ešte prebiehať, pred ďalším pokusom ju skontrolujte.",
   "window_covering_status_open": "Otvorené",
   "window_covering_status_closed": "Zatvorené",
   "window_covering_status_opening": "Otváranie",

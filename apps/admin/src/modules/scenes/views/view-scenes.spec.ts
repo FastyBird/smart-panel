@@ -7,10 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
 import { RouteNames } from '../scenes.constants';
+import { ScenesApiException, ScenesUnconfirmedException } from '../scenes.exceptions';
 
 import ViewScenes from './view-scenes.vue';
 
 const confirm = vi.fn();
+const triggerScene = vi.fn();
+const flash = { success: vi.fn(), warning: vi.fn(), error: vi.fn() };
 
 vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key }),
@@ -35,7 +38,7 @@ vi.mock('../../../common', () => ({
 	ViewError: { name: 'ViewError', template: '<div><slot /></div>' },
 	EditDrawerLayout: { name: 'EditDrawerLayout', template: '<div><slot /><slot name="form" /></div>' },
 	provideEditDrawer: () => ({ inDrawer: computed<boolean>(() => true) }),
-	useFlashMessage: () => ({ success: vi.fn(), error: vi.fn() }),
+	useFlashMessage: () => flash,
 }));
 
 vi.mock('../../spaces/composables', () => ({
@@ -43,11 +46,11 @@ vi.mock('../../spaces/composables', () => ({
 }));
 
 vi.mock('../composables/composables', () => ({
-	useScenes: () => ({ triggerScene: vi.fn(), removeScene: vi.fn() }),
+	useScenes: () => ({ triggerScene: (...args: unknown[]) => triggerScene(...args), removeScene: vi.fn() }),
 	useScenesActions: () => ({ bulkRemove: vi.fn(), bulkEnable: vi.fn(), bulkDisable: vi.fn() }),
 	useScenesDataSource: () => ({
 		fetchScenes: vi.fn().mockResolvedValue(undefined),
-		scenes: ref([]),
+		scenes: ref([{ id: 'scene-a', name: 'Scene A' }]),
 		scenesPaginated: ref([]),
 		totalRows: ref(0),
 		filters: ref({}),
@@ -62,7 +65,7 @@ vi.mock('../composables/composables', () => ({
 }));
 
 vi.mock('../components/components', () => ({
-	ListScenes: { name: 'ListScenes', emits: ['edit'], template: '<div />' },
+	ListScenes: { name: 'ListScenes', emits: ['edit', 'trigger'], template: '<div />' },
 }));
 
 // The routed form: records the dirty state it was mounted with, so a test can tell what the host handed it
@@ -113,6 +116,28 @@ describe('ViewScenes', () => {
 	beforeEach(() => {
 		mountedWith.length = 0;
 		confirm.mockReset();
+		triggerScene.mockReset();
+		Object.values(flash).forEach((show) => show.mockReset());
+	});
+
+	it('does not call a scene failed when only its answer is missing', async () => {
+		const { wrapper } = await mountAt('/scenes');
+		const trigger = async (): Promise<void> => {
+			wrapper.findComponent({ name: 'ListScenes' }).vm.$emit('trigger', 'scene-a');
+			await flushPromises();
+		};
+
+		triggerScene.mockRejectedValueOnce(new ScenesUnconfirmedException('No answer'));
+		await trigger();
+
+		expect(flash.warning).toHaveBeenCalledWith('scenes.messages.triggerUnconfirmed');
+		expect(flash.error).not.toHaveBeenCalled();
+
+		triggerScene.mockRejectedValueOnce(new ScenesApiException('Refused'));
+		await trigger();
+
+		expect(flash.warning).toHaveBeenCalledTimes(1);
+		expect(flash.error).toHaveBeenCalledWith('scenes.messages.triggerFailed');
 	});
 
 	it('opens the next scene clean after a changed form is discarded', async () => {

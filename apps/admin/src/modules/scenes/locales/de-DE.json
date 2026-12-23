@@ -186,6 +186,7 @@
 			},
 			"triggered": "Szene \"{name}\" erfolgreich ausgelöst",
 			"triggerFailed": "Auslösen der Szene fehlgeschlagen",
+			"triggerUnconfirmed": "Die Szene „{name}“ läuft noch oder hat ihr Ergebnis nicht bestätigt. Prüfen Sie die Geräte, bevor Sie sie erneut auslösen.",
 			"confirmDelete": "Sind Sie sicher, dass Sie die Szene \"{name}\" löschen möchten?",
 			"deleted": "Szene erfolgreich gelöscht",
 			"deleteFailed": "Löschen der Szene fehlgeschlagen",

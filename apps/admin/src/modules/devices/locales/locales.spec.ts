@@ -16,6 +16,15 @@ const CATEGORY_GROUPS: { group: CategoryGroup; values: string[] }[] = [
 const WIZARD_STATUSES: IWizardRowStatus[] = ['checking', 'ready', 'needs_credentials', 'already_registered', 'unsupported', 'failed'];
 const WIZARD_RESULT_STATUSES = ['created', 'updated', 'skipped', 'failed'] as const;
 
+const PROPERTY_COMMAND_MESSAGES = [
+	'commandFailed',
+	'commandFailedReason',
+	'commandDeviceOffline',
+	'commandDisconnected',
+	'commandSuperseded',
+	'commandNotConfirmed',
+];
+
 const readGroup = (messages: Record<string, unknown>, group: CategoryGroup): Record<string, unknown> => {
 	const categories = messages.categories as Record<string, unknown> | undefined;
 
@@ -49,6 +58,18 @@ describe('Devices module locales', () => {
 			const missing = WIZARD_RESULT_STATUSES.filter((status) => typeof statuses[status] !== 'string' || statuses[status] === '');
 
 			expect(missing, `Missing wizard result status translations in ${locale}: ${missing.join(', ')}`).toEqual([]);
+		});
+	});
+
+	describe.each(Object.keys(locales))('%s property commands', (locale: string): void => {
+		it('has a message for every way a command can end without being confirmed', (): void => {
+			const messages = (locales[locale].messages as Record<string, Record<string, unknown> | undefined>).channelsProperties ?? {};
+
+			for (const key of PROPERTY_COMMAND_MESSAGES) {
+				expect(messages[key], `${key} in ${locale}`).toContain('{property}');
+			}
+
+			expect(messages.commandFailedReason).toContain('{reason}');
 		});
 	});
 });

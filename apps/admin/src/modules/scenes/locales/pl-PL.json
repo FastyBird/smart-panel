@@ -186,6 +186,7 @@
 			},
 			"triggered": "Scena \"{name}\" została pomyślnie uruchomiona",
 			"triggerFailed": "Nie udało się uruchomić sceny",
+			"triggerUnconfirmed": "Scena „{name}” nadal działa lub nie potwierdziła wyniku. Sprawdź urządzenia, zanim uruchomisz ją ponownie.",
 			"confirmDelete": "Czy na pewno chcesz usunąć scenę \"{name}\"?",
 			"deleted": "Scena została pomyślnie usunięta",
 			"deleteFailed": "Nie udało się usunąć sceny",

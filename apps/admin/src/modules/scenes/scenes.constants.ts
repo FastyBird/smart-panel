@@ -12,6 +12,10 @@ export enum CommandHandlerName {
 	TRIGGER_SCENE = 'ScenesModule.TriggerSceneHandler',
 }
 
+// The server answers a trigger only once every action has finished, and a slow integration takes up to 24 s for each. A
+// long scene can need more than this: it is then reported as not confirmed yet, never as failed
+export const SCENE_TRIGGER_ANSWER_TIMEOUT = 120_000;
+
 export enum EventType {
 	SCENE_CREATED = 'ScenesModule.Scene.Created',
 	SCENE_UPDATED = 'ScenesModule.Scene.Updated',

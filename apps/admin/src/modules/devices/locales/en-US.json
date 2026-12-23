@@ -170,7 +170,13 @@
 			"removeCanceled": "Channel property: {property} removal has been canceled.",
 			"notRemoved": "Something went wrong, and the channel property: {property} was not removed.",
 			"noMoreAllowed": "All required and optional properties are assigned to the channel. No others can be added.",
-			"deletedWhileEditing": "This channel property was deleted and is no longer available."
+			"deletedWhileEditing": "This channel property was deleted and is no longer available.",
+			"commandFailed": "The command for {property} failed.",
+			"commandFailedReason": "The command for {property} failed: {reason}",
+			"commandDeviceOffline": "{property} was not changed: the device is offline.",
+			"commandDisconnected": "{property} was not changed: there is no connection to the server. Try again once it is back.",
+			"commandSuperseded": "{property} was not changed: a newer command replaced this one.",
+			"commandNotConfirmed": "The device did not confirm the change of {property}. It may still have been applied."
 		},
 		"misc": {
 			"requestError": "Something went wrong, please try again later."

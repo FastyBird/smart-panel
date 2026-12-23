@@ -1,9 +1,12 @@
-import { ref } from 'vue';
+import { defineComponent, ref } from 'vue';
 
 import { createPinia, defineStore, setActivePinia } from 'pinia';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { mount } from '@vue/test-utils';
+
+import { SocketDisconnectedError } from '../../../common';
 import { DevicesModuleChannelCategory, DevicesModuleChannelPropertyPermissions } from '../../../openapi.constants';
 import type { IChannelProperty } from '../store/channels.properties.store.types';
 import type { IChannel } from '../store/channels.store.types';
@@ -124,6 +127,9 @@ const sendCommand = vi.hoisted(() => vi.fn());
 const propertiesStoreState = {
 	firstLoad: [] as string[],
 	fetch: vi.fn(),
+	get: vi.fn(),
+	getting: vi.fn(),
+	values: {} as Record<string, unknown>,
 };
 
 const useMockChannelsPropertiesStore = defineStore('channels-properties-mock-store', () => ({
@@ -134,7 +140,15 @@ const useMockChannelsPropertiesStore = defineStore('channels-properties-mock-sto
 	}),
 	firstLoad: ref<string[]>([...propertiesStoreState.firstLoad]),
 	findForChannel: (channelId: string) => mockProperties[channelId] ?? [],
-	findById: (propertyId: string) => Object.values(mockProperties).flat().find((property) => property.id === propertyId) ?? null,
+	findById: (propertyId: string) => {
+		const property = Object.values(mockProperties)
+			.flat()
+			.find((item) => item.id === propertyId);
+
+		return property ? { ...property, value: { value: propertiesStoreState.values[propertyId] ?? null } } : null;
+	},
+	get: propertiesStoreState.get,
+	getting: propertiesStoreState.getting,
 	fetch: propertiesStoreState.fetch,
 }));
 
@@ -169,6 +183,9 @@ describe('useDeviceControl', () => {
 
 		propertiesStoreState.firstLoad = [];
 		propertiesStoreState.fetch = vi.fn().mockResolvedValue([]);
+		propertiesStoreState.get = vi.fn().mockResolvedValue({});
+		propertiesStoreState.getting = vi.fn().mockReturnValue(false);
+		propertiesStoreState.values = {};
 	});
 
 	it('excludes hardware input channels (button, binary_input, analog_input) from controllable channels', () => {
@@ -190,7 +207,7 @@ describe('useDeviceControl', () => {
 
 			await vi.runOnlyPendingTimersAsync();
 
-			expect(await result).toBe(true);
+			expect(await result).toEqual({ status: 'confirmed' });
 			expect(sendCommand).toHaveBeenCalledTimes(1);
 			// UniFi Protect confirms a command within 24 s; the answer must not be given up on before.
 			expect(sendCommand.mock.calls[0][3]).toBeGreaterThanOrEqual(24_000);
@@ -299,5 +316,227 @@ describe('useDeviceControl', () => {
 		useMockChannelsPropertiesStore().firstLoad.push('ch-bin');
 
 		expect(propertiesLoadFailed.value).toBe(false);
+	});
+
+	describe('property commands', () => {
+		const CHANNEL = 'ch-light';
+		const PROPERTY = 'prop-light-brightness';
+		const DEBOUNCE = 300;
+
+		// The commands sent, each answered by the test
+		let commands: { value: unknown; answer: (result: true | string) => void; fail: (error: Error) => void }[] = [];
+
+		const sentValues = (): unknown[] => commands.map(({ value }) => value);
+
+		beforeEach(() => {
+			vi.useFakeTimers();
+
+			commands = [];
+			propertiesStoreState.values[PROPERTY] = 10;
+
+			sendCommand
+				.mockReset()
+				.mockImplementation(
+					(_event: string, payload: { properties: { value: unknown }[] }) =>
+						new Promise((answer, fail) => commands.push({ value: payload.properties[0]?.value, answer, fail }))
+				);
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it('shows the value the device confirmed when it differs from the requested one', async () => {
+			const { getPropertyValue, setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+
+			propertiesStoreState.get.mockImplementation(async () => {
+				propertiesStoreState.values[PROPERTY] = 49;
+			});
+
+			const result = setPropertyValue(CHANNEL, PROPERTY, 50);
+
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			expect(getPropertyValue(PROPERTY)).toBe(50);
+
+			commands[0]?.answer(true);
+
+			expect(await result).toEqual({ status: 'confirmed' });
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(propertiesStoreState.get).toHaveBeenCalledWith({ id: PROPERTY, channelId: CHANNEL });
+			expect(getPropertyValue(PROPERTY)).toBe(49);
+		});
+
+		it('asks again when a read from before the answer is still running', async () => {
+			const { setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+
+			propertiesStoreState.getting.mockReturnValue(true);
+
+			void setPropertyValue(CHANNEL, PROPERTY, 50);
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+			commands[0]?.answer(true);
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(propertiesStoreState.get).toHaveBeenCalledTimes(2);
+		});
+
+		it('does not hold the requested value back while the property cannot be read', async () => {
+			const { getPropertyValue, setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+
+			propertiesStoreState.get.mockReturnValue(new Promise(() => undefined));
+
+			void setPropertyValue(CHANNEL, PROPERTY, 50);
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+			commands[0]?.answer('Execution failed');
+			await vi.advanceTimersByTimeAsync(10_000);
+
+			expect(getPropertyValue(PROPERTY)).toBe(10);
+		});
+
+		it.each([
+			['Device is offline', { status: 'offline' }],
+			['Superseded by a newer command', { status: 'superseded' }],
+			['Property is not writable', { status: 'failed', reason: 'Property is not writable' }],
+			['err', { status: 'failed' }],
+		])('reports a command answered with "%s" and shows the stored value again', async (reason, expected) => {
+			const { getPropertyValue, setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+
+			const result = setPropertyValue(CHANNEL, PROPERTY, 50);
+
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+			commands[0]?.answer(reason);
+
+			expect(await result).toEqual(expected);
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(getPropertyValue(PROPERTY)).toBe(10);
+		});
+
+		it('tells a command that was not sent from one that got no answer', async () => {
+			const { getPropertyValue, setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+
+			const notSent = setPropertyValue(CHANNEL, PROPERTY, 50);
+
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+			commands[0]?.fail(new SocketDisconnectedError());
+
+			expect(await notSent).toEqual({ status: 'disconnected' });
+			expect(propertiesStoreState.get).not.toHaveBeenCalled();
+			expect(getPropertyValue(PROPERTY)).toBe(10);
+
+			const unanswered = setPropertyValue(CHANNEL, PROPERTY, 60);
+
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+			commands[1]?.fail(new Error('operation has timed out'));
+
+			expect(await unanswered).toEqual({ status: 'unconfirmed' });
+			expect(propertiesStoreState.get).toHaveBeenCalledTimes(1);
+		});
+
+		it('keeps one command in flight and sends only the newest value after it', async () => {
+			const { getPropertyValue, isPropertyLoading, setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+
+			const first = setPropertyValue(CHANNEL, PROPERTY, 20);
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			// The user goes on dragging, with another pause in between
+			const second = setPropertyValue(CHANNEL, PROPERTY, 30);
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+			const third = setPropertyValue(CHANNEL, PROPERTY, 40);
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			expect(sentValues()).toEqual([20]);
+			expect(await second).toEqual({ status: 'replaced' });
+
+			commands[0]?.answer(true);
+
+			expect(await first).toEqual({ status: 'confirmed' });
+
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(sentValues()).toEqual([20, 40]);
+			expect(isPropertyLoading(PROPERTY)).toBe(true);
+			expect(getPropertyValue(PROPERTY)).toBe(40);
+
+			propertiesStoreState.values[PROPERTY] = 40;
+			commands[1]?.answer(true);
+
+			expect(await third).toEqual({ status: 'confirmed' });
+			expect(isPropertyLoading(PROPERTY)).toBe(false);
+
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			expect(sentValues()).toEqual([20, 40]);
+		});
+
+		it('sends the newest value also after the one before it got no answer', async () => {
+			const { setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+
+			void setPropertyValue(CHANNEL, PROPERTY, 20);
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+			void setPropertyValue(CHANNEL, PROPERTY, 30);
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			commands[0]?.fail(new Error('operation has timed out'));
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(sentValues()).toEqual([20, 30]);
+
+			// The server may still hold the unanswered one: the numbers tell it which of them is out of date
+			const [older, newer] = sendCommand.mock.calls.map((call) => (call[1] as { order: { session: string; sequence: number } }).order);
+
+			expect(newer?.session).toBe(older?.session);
+			expect(newer?.sequence).toBeGreaterThan(older?.sequence ?? Infinity);
+		});
+
+		it('keeps a value the user is still changing when the command before it is answered', async () => {
+			const { getPropertyValue, setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+
+			void setPropertyValue(CHANNEL, PROPERTY, 20);
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+			void setPropertyValue(CHANNEL, PROPERTY, 30);
+
+			commands[0]?.answer(true);
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(getPropertyValue(PROPERTY)).toBe(30);
+			// Its debounce is still running
+			expect(sentValues()).toEqual([20]);
+
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			expect(sentValues()).toEqual([20, 30]);
+		});
+
+		it('sends the last change at once when the user leaves the page', async () => {
+			let control!: ReturnType<typeof useDeviceControl>;
+
+			const wrapper = mount(
+				defineComponent({
+					setup() {
+						control = useDeviceControl({ id: 'dev-1' });
+
+						return () => null;
+					},
+				})
+			);
+
+			const result = control.setPropertyValue(CHANNEL, PROPERTY, 50);
+
+			wrapper.unmount();
+
+			expect(sentValues()).toEqual([50]);
+
+			commands[0]?.answer(true);
+
+			expect(await result).toEqual({ status: 'confirmed' });
+
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			expect(sentValues()).toEqual([50]);
+		});
 	});
 });

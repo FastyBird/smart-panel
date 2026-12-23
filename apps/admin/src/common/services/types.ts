@@ -44,6 +44,8 @@ export interface IStoresManager {
  */
 export interface IAuthenticatedSocket {
 	connected: boolean;
+	/** Whether socket.io itself is keeping the connection up; `false` once the server refused or ended it. */
+	active: boolean;
 	auth: Record<string, unknown> | ((cb: (data: object) => void) => void);
 	connect(): unknown;
 	disconnect(): unknown;
@@ -58,9 +60,23 @@ export interface IAuthenticatedSocket {
  * The slice of the session store the connection helper needs.
  */
 export interface ISocketSession {
+	/** Changes whenever the session is replaced or ended, but not when its tokens are refreshed. */
+	sessionGeneration: number;
 	isExpired(): boolean;
 	refresh(): Promise<boolean>;
 	accessToken(): string | null;
+}
+
+/** `session_ended` is final: there is no session, or the backend refused to refresh it. */
+export type SocketConnectionResult = 'connected' | 'failed' | 'session_ended';
+
+export interface ISocketConnectionOptions {
+	/** Handshake timeout, in milliseconds. */
+	timeout?: number;
+	/** How long to wait after `connect` for the server to end the connection again, in milliseconds. */
+	authGrace?: number;
+	/** Refresh the session although its token has not expired by the clock of this browser. */
+	refresh?: boolean;
 }
 
 export interface IConnectionRecovery {
@@ -75,6 +91,8 @@ export interface IConnectionRecoveryOptions {
 	onReconnected?: () => Promise<void> | void;
 	/** Run when the socket could not be brought back up. */
 	onFailure?: () => void;
+	/** Run when the backend refused to refresh the session, so only a new sign-in brings the socket back. */
+	onSessionEnded?: () => void;
 	/** Handshake timeout, in milliseconds. */
 	timeout?: number;
 	/** How long to wait after `connect` for a server side rejection, in milliseconds. */

@@ -186,6 +186,7 @@
 			},
 			"triggered": "Escena \"{name}\" activada correctamente",
 			"triggerFailed": "Error al activar la escena",
+			"triggerUnconfirmed": "La escena «{name}» sigue en ejecución o no ha confirmado su resultado. Compruebe los dispositivos antes de activarla de nuevo.",
 			"confirmDelete": "¿Estás seguro de que deseas eliminar la escena \"{name}\"?",
 			"deleted": "Escena eliminada correctamente",
 			"deleteFailed": "Error al eliminar la escena",

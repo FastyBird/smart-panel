@@ -1835,6 +1835,10 @@
   "@space_scene_partial_success": {
     "description": "Message when a scene is partially activated (some actions failed)"
   },
+  "space_scene_unconfirmed": "Scene not confirmed. It may still be running, check before trying again.",
+  "@space_scene_unconfirmed": {
+    "description": "Warning when the server got the request to run a scene but did not answer in time"
+  },
   "window_covering_status_open": "Open",
   "@window_covering_status_open": {
     "description": "Status when the window covering is fully open"

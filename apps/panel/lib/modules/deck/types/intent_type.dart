@@ -33,6 +33,9 @@ enum IntentResultStatus {
   /// Intent was partially successful (e.g., scene with some failures).
   partialSuccess,
 
+  /// Intent was sent, but nobody said how it ended. It may still be running.
+  unconfirmed,
+
   /// Intent was not executed because it was invalid.
   invalid,
 }

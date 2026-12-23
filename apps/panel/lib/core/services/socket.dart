@@ -128,10 +128,15 @@ class SocketCommandResponseModel {
   final String _message;
   final Map<String, dynamic>? _data;
 
+  /// False when the command never left the panel, so it is safe to send it
+  /// another way.
+  final bool sent;
+
   SocketCommandResponseModel({
     required bool status,
     required String message,
     Map<String, dynamic>? data,
+    this.sent = true,
   })  : _status = status,
         _message = message,
         _data = data;
@@ -385,6 +390,7 @@ class SocketService {
           SocketCommandResponseModel(
             status: false,
             message: 'Socket not connected',
+            sent: false,
           ),
         );
       }
@@ -427,12 +433,20 @@ class SocketService {
               (r) => r.handler == handler,
             );
 
-            if (result == null || result.success != true) {
+            // The gateway leaves out a handler that ran and returned nothing,
+            // so this does not tell whether the command was carried out.
+            if (result == null) {
+              onAck(null);
+
+              return;
+            }
+
+            if (result.success != true) {
               onAck(
                 SocketCommandResponseModel.fromJson({
                   "status": false,
-                  "message": result?.reason ?? 'Unknown error',
-                  "data": result?.data,
+                  "message": result.reason ?? 'Unknown error',
+                  "data": result.data,
                 }),
               );
 
