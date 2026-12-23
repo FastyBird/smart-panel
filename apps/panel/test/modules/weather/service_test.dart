@@ -370,6 +370,103 @@ void main() {
     expect(display.location, isNull);
   });
 
+  group('the weather of one location', () {
+    late CurrentWeatherRepository current;
+    late ForecastWeatherRepository forecast;
+    late HourlyForecastWeatherRepository hourly;
+    late LocationsRepository locations;
+    late WeatherService service;
+    late String shown;
+
+    Future<void> start(WidgetTester tester) async {
+      final client = WeatherModuleClient(Dio());
+      current = CurrentWeatherRepository(apiClient: client);
+      forecast = ForecastWeatherRepository(apiClient: client);
+      hourly = HourlyForecastWeatherRepository(apiClient: client);
+      locations = LocationsRepository(apiClient: client);
+      shown = 'a';
+      current.setPrimaryLocationIdProvider(() => shown);
+      forecast.setPrimaryLocationIdProvider(() => shown);
+      hourly.setPrimaryLocationIdProvider(() => shown);
+      locations.setPrimaryLocationIdProvider(() => shown);
+      service = WeatherService(
+        currentDayRepository: current,
+        forecastRepository: forecast,
+        hourlyForecastRepository: hourly,
+        locationsRepository: locations,
+        configurationRepository: _Config(WeatherConfigModel()),
+      );
+      addTearDown(service.dispose);
+      await service.initialize();
+
+      locations.insertLocations([
+        for (final (id, name) in [('a', 'Prague'), ('b', 'Brno')])
+          {
+            'id': id,
+            'name': name,
+            'type': 'test',
+            'created_at': '2026-12-21T12:00:00Z',
+          },
+      ]);
+      await tester.pump(settle);
+    }
+
+    testWidgets('kept weather of two deleted locations is not mixed', (
+      tester,
+    ) async {
+      await start(tester);
+      await current.insertWeather(_report, locationId: 'a');
+      // The display moves to Brno, which has only a forecast.
+      shown = 'b';
+      current.reresolvePrimary();
+      forecast.reresolvePrimary();
+      await forecast.insertForecast([_forecastDay(10, 18)], locationId: 'b');
+      // Both are deleted; Prague's report and Brno's forecast stay kept.
+      for (final id in ['a', 'b']) {
+        locations.removeLocation(id);
+        current.removeLocation(id);
+        forecast.removeLocation(id);
+      }
+      await tester.pump(settle);
+      expect(current.data?.temperature, 6.4);
+      expect(forecast.data, hasLength(1));
+
+      final display = service.weatherShownFor(null);
+      expect(display.forecast.single.temperatureMax, 18);
+      expect(display.currentDay, isNull);
+      expect(display.location, isNull);
+    });
+
+    testWidgets("a report sent without a location is the display's", (
+      tester,
+    ) async {
+      await start(tester);
+      await current.insertWeather(_report);
+      await forecast.insertForecast([_forecastDay(-2, 3)], locationId: 'a');
+      await tester.pump(settle);
+
+      final display = service.weatherShownFor(null);
+      expect(display.location?.name, 'Prague');
+      expect(display.currentDay?.temperature, 6.4);
+      expect(display.forecast.single.temperatureMax, 3);
+    });
+
+    testWidgets("tells its listeners about another location's weather", (
+      tester,
+    ) async {
+      await start(tester);
+      var changes = 0;
+      service.addListener(() => changes++);
+
+      // Brno is not the display's: its report changes no display weather.
+      await current.insertWeather(_report, locationId: 'b');
+      await tester.pump(settle);
+      expect(current.data, isNull);
+      expect(changes, 1);
+      expect(service.weatherShownFor('b').currentDay?.temperature, 6.4);
+    });
+  });
+
   testWidgets('a first list it cannot read counts as failed', (tester) async {
     final client = WeatherModuleClient(Dio());
     final locations = LocationsRepository(apiClient: client);

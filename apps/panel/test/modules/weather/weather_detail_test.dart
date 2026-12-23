@@ -22,6 +22,7 @@ import 'package:fastybird_smart_panel/modules/weather/service.dart';
 import 'package:fastybird_smart_panel/modules/weather/views/current_day.dart';
 import 'package:fastybird_smart_panel/modules/weather/views/forecast_day.dart';
 import 'package:fastybird_smart_panel/modules/weather/views/forecast_hour.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -319,6 +320,61 @@ void main() {
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('Sunrise 07:21'), findsOneWidget);
       expect(find.text('Sunset 16:08'), findsOneWidget);
+    });
+
+    testWidgets('a day at either end of the scale keeps a visible range', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        WeatherDetailView(
+          data: WeatherDetailData(
+            location: 'Prague',
+            days: [
+              WeatherDay(
+                name: 'Fri',
+                icon: MdiIcons.weatherSunny,
+                low: '9°',
+                high: '9°',
+                start: 1,
+                end: 1,
+              ),
+              WeatherDay(
+                name: 'Sat',
+                icon: MdiIcons.weatherSunny,
+                low: '1°',
+                high: '1°',
+                start: 0,
+                end: 0,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final ranges = find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is BoxDecoration &&
+            listEquals(
+              (widget.decoration as BoxDecoration).gradient?.colors,
+              AppHeroTracks.weatherRange,
+            ),
+      );
+      expect(ranges, findsNWidgets(2));
+      for (final range in ranges.evaluate()) {
+        final box = range.renderObject! as RenderBox;
+        final track = range.findAncestorRenderObjectOfType<RenderStack>()!;
+        final left = box.localToGlobal(Offset.zero).dx;
+        final trackLeft = track.localToGlobal(Offset.zero).dx;
+
+        expect(box.size.width, greaterThan(0));
+        expect(left, greaterThanOrEqualTo(trackLeft - 0.01));
+        expect(
+          left + box.size.width,
+          lessThanOrEqualTo(trackLeft + track.size.width + 0.01),
+        );
+      }
     });
 
     testWidgets('a glass value shrinks to its tile and keeps its unit', (

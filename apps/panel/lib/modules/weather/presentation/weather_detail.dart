@@ -1132,16 +1132,23 @@ class _DayRow extends StatelessWidget {
                       : LayoutBuilder(
                           builder: (context, constraints) {
                             final width = constraints.maxWidth;
+                            // At least a dot wide, moved back from the end
+                            // so a day at the top of the scale still shows.
+                            final length = math.min(
+                              math.max(width * (end - start), barHeight),
+                              width,
+                            );
 
                             return Stack(
                               children: [
                                 PositionedDirectional(
-                                  start: width * start,
+                                  start: math.min(
+                                    width * start,
+                                    width - length,
+                                  ),
                                   top: 0,
                                   bottom: 0,
-                                  width: math
-                                      .max(width * (end - start), barHeight)
-                                      .clamp(0.0, width - width * start),
+                                  width: length,
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
                                       borderRadius: pill,

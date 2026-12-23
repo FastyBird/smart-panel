@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
+import 'package:fastybird_smart_panel/modules/weather/models/current_day.dart';
+import 'package:fastybird_smart_panel/modules/weather/models/forecast_day.dart';
+import 'package:fastybird_smart_panel/modules/weather/models/forecast_hour.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/location.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/weather.dart';
 import 'package:fastybird_smart_panel/modules/weather/repositories/current.dart';
@@ -34,6 +37,9 @@ class WeatherService extends ChangeNotifier {
 
   Timer? _updateDebounce;
 
+  /// Whether a weather repository changed since the last update.
+  bool _weatherChanged = false;
+
   WeatherService({
     required CurrentWeatherRepository currentDayRepository,
     required ForecastWeatherRepository forecastRepository,
@@ -47,9 +53,9 @@ class WeatherService extends ChangeNotifier {
         _configurationRepository = configurationRepository;
 
   Future<void> initialize() async {
-    _currentDayRepository.addListener(_scheduleUpdate);
-    _forecastRepository.addListener(_scheduleUpdate);
-    _hourlyForecastRepository.addListener(_scheduleUpdate);
+    _currentDayRepository.addListener(_scheduleWeatherUpdate);
+    _forecastRepository.addListener(_scheduleWeatherUpdate);
+    _hourlyForecastRepository.addListener(_scheduleWeatherUpdate);
     _locationsRepository.addListener(_scheduleUpdate);
     _configurationRepository.addListener(_scheduleUpdate);
 
@@ -164,62 +170,96 @@ class WeatherService extends ChangeNotifier {
   /// location, so the header names the place the report and the forecasts
   /// are for: that location while it has any weather of its own, else the
   /// display's (its own choice, then the primary), else the one the
-  /// display's report came from (still the previous choice while the new
-  /// one has none). An empty forecast does not count as weather. Weather
-  /// sent without a location is the display's.
+  /// display's kept weather came from (still the previous choice while the
+  /// new one has none). A location's weather is what was sent for it, or
+  /// the kept display weather when that came from it; weather sent without
+  /// a location is the display's. An empty forecast is no weather.
   WeatherShown weatherShownFor(String? locationId) {
-    // An empty forecast is no weather: it must not win over the display's.
-    bool hasWeather(String id) =>
-        _currentDayRepository.getByLocation(id) != null ||
-        (_forecastRepository.getByLocation(id)?.isNotEmpty ?? false) ||
-        (_hourlyForecastRepository.getByLocation(id)?.isNotEmpty ?? false);
+    final configuration = _configurationRepository.data;
 
-    String? sourceId;
+    if (configuration == null) return const WeatherShown();
+
+    final displayId = _locationsRepository.primaryLocationId;
+
+    List<T>? nonEmpty<T>(List<T>? list) =>
+        list == null || list.isEmpty ? null : list;
+
+    // The kept display weather counts for [id] when it came from there.
+    T? partFor<T>(String id, T? own, T? kept, String? keptFrom) =>
+        own ?? ((keptFrom ?? displayId) == id ? kept : null);
+
+    CurrentDayModel? currentFor(String id) => partFor(
+          id,
+          _currentDayRepository.getByLocation(id),
+          _currentDayRepository.data,
+          _currentDayRepository.dataLocationId,
+        );
+
+    List<ForecastDayModel>? forecastFor(String id) => partFor(
+          id,
+          nonEmpty(_forecastRepository.getByLocation(id)),
+          nonEmpty(_forecastRepository.data),
+          _forecastRepository.dataLocationId,
+        );
+
+    List<ForecastHourModel>? hourlyFor(String id) => partFor(
+          id,
+          nonEmpty(_hourlyForecastRepository.getByLocation(id)),
+          nonEmpty(_hourlyForecastRepository.data),
+          _hourlyForecastRepository.dataLocationId,
+        );
+
+    WeatherShown shown(
+      WeatherLocationModel? location,
+      CurrentDayModel? current,
+      List<ForecastDayModel>? forecast,
+      List<ForecastHourModel>? hourly,
+    ) =>
+        WeatherShown(
+          location: location,
+          currentDay: current == null
+              ? null
+              : CurrentDayView(weatherModel: current, configModel: configuration),
+          forecast: [
+            for (final day in forecast ?? const <ForecastDayModel>[])
+              ForecastDayView(weatherModel: day, configModel: configuration),
+          ],
+          hourly: [
+            for (final hour in hourly ?? const <ForecastHourModel>[])
+              ForecastHourView(weatherModel: hour, configModel: configuration),
+          ],
+        );
 
     for (final id in [
       locationId,
-      _locationsRepository.primaryLocationId,
+      displayId,
       _currentDayRepository.dataLocationId,
+      _forecastRepository.dataLocationId,
+      _hourlyForecastRepository.dataLocationId,
     ]) {
-      if (id != null && hasWeather(id)) {
-        sourceId = id;
+      if (id == null) continue;
 
-        break;
+      final current = currentFor(id);
+      final forecast = forecastFor(id);
+      final hourly = hourlyFor(id);
+
+      if (current != null || forecast != null || hourly != null) {
+        return shown(getLocation(id), current, forecast, hourly);
       }
     }
 
-    final configuration = _configurationRepository.data;
-
-    if (sourceId == null || configuration == null) {
-      // A kept report is named after the location it came from, and has no
-      // name once that location is gone. Only weather sent without a
-      // location is the display's.
-      final reportId = _currentDayRepository.dataLocationId;
-      final shownId = reportId ?? _locationsRepository.primaryLocationId;
-
-      return WeatherShown(
-        location: shownId == null ? null : getLocation(shownId),
-        currentDay: configuration == null ? null : _currentDay,
-        forecast: configuration == null ? const [] : _forecast,
-        hourly: configuration == null ? const [] : _hourlyForecast,
-      );
-    }
-
-    final current = _currentDayRepository.getByLocation(sourceId);
-
-    return WeatherShown(
-      location: getLocation(sourceId),
-      currentDay: current == null
-          ? null
-          : CurrentDayView(weatherModel: current, configModel: configuration),
-      forecast: [
-        for (final day in _forecastRepository.getByLocation(sourceId) ?? [])
-          ForecastDayView(weatherModel: day, configModel: configuration),
-      ],
-      hourly: [
-        for (final hour in _hourlyForecastRepository.getByLocation(sourceId) ?? [])
-          ForecastHourView(weatherModel: hour, configModel: configuration),
-      ],
+    // No location at all: only weather sent without one.
+    return shown(
+      null,
+      _currentDayRepository.dataLocationId == null
+          ? _currentDayRepository.data
+          : null,
+      _forecastRepository.dataLocationId == null
+          ? nonEmpty(_forecastRepository.data)
+          : null,
+      _hourlyForecastRepository.dataLocationId == null
+          ? nonEmpty(_hourlyForecastRepository.data)
+          : null,
     );
   }
 
@@ -242,6 +282,14 @@ class WeatherService extends ChangeNotifier {
   /// Check if there are multiple locations
   bool get hasMultipleLocations => _locationsRepository.locations.length > 1;
 
+  /// Weather of any location changed, not only the display's: pages that
+  /// show another location ([weatherShownFor]) rebuild too.
+  void _scheduleWeatherUpdate() {
+    _weatherChanged = true;
+
+    _scheduleUpdate();
+  }
+
   void _scheduleUpdate() {
     _updateDebounce?.cancel();
     _updateDebounce = Timer(const Duration(milliseconds: 50), _updateData);
@@ -252,7 +300,10 @@ class WeatherService extends ChangeNotifier {
     final forecast = _forecastRepository.getItem();
     final configuration = _configurationRepository.data;
 
-    late bool triggerNotifyListeners = false;
+    // Not late: it must read the flag before it is cleared.
+    bool triggerNotifyListeners = _weatherChanged;
+
+    _weatherChanged = false;
 
     CurrentDayView? newCurrentDay;
 
@@ -349,9 +400,9 @@ class WeatherService extends ChangeNotifier {
   void dispose() {
     _updateDebounce?.cancel();
 
-    _currentDayRepository.removeListener(_scheduleUpdate);
-    _forecastRepository.removeListener(_scheduleUpdate);
-    _hourlyForecastRepository.removeListener(_scheduleUpdate);
+    _currentDayRepository.removeListener(_scheduleWeatherUpdate);
+    _forecastRepository.removeListener(_scheduleWeatherUpdate);
+    _hourlyForecastRepository.removeListener(_scheduleWeatherUpdate);
     _locationsRepository.removeListener(_scheduleUpdate);
     _configurationRepository.removeListener(_scheduleUpdate);
 

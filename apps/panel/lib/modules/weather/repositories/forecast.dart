@@ -27,6 +27,12 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
     return _locationData[locationId];
   }
 
+  /// The location the global [data] came from, kept with it whenever it
+  /// changes; null for a forecast sent without one.
+  String? get dataLocationId => data == null ? null : _dataLocationId;
+
+  String? _dataLocationId;
+
   /// Get all stored location forecast data
   Map<String, List<ForecastDayModel>> get allLocationData =>
       Map.unmodifiable(_locationData);
@@ -93,6 +99,10 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
 
       data = insertData;
       changed = true;
+    }
+
+    if (isPrimary) {
+      _dataLocationId = locationId;
     }
 
     if (changed) {
@@ -209,6 +219,10 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
       changed = true;
     }
 
+    if (isPrimary) {
+      _dataLocationId = locationId;
+    }
+
     if (changed) {
       notifyListeners();
     }
@@ -232,14 +246,18 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
         data = primaryData;
         notifyListeners();
       }
+
+      _dataLocationId = primaryId;
     } else if (primaryId == null && _locationData.isNotEmpty) {
       // No primary set, use first available
-      final firstData = _locationData.values.first;
+      final first = _locationData.entries.first;
 
-      if (data != firstData) {
-        data = firstData;
+      if (data != first.value) {
+        data = first.value;
         notifyListeners();
       }
+
+      _dataLocationId = first.key;
     }
   }
 
