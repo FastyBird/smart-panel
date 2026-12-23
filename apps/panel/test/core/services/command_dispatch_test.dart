@@ -168,19 +168,36 @@ void main() {
   });
 
   test('tells an API request without an answer from a failed one', () {
-    for (final (type, cause, status, answered) in [
-      (DioExceptionType.receiveTimeout, null, null, false),
-      (DioExceptionType.sendTimeout, null, null, false),
-      (DioExceptionType.unknown, const HttpException('closed'), null, false),
-      (DioExceptionType.unknown, const SocketException('reset'), null, false),
-      (DioExceptionType.badResponse, null, 502, false),
-      (DioExceptionType.badResponse, null, 504, false),
-      (DioExceptionType.badResponse, null, 500, true),
-      (DioExceptionType.badResponse, null, 404, true),
-      (DioExceptionType.connectionTimeout, null, null, true),
+    const ownError = {'status': 'error', 'request_id': 'b27b7c58'};
+
+    for (final (type, cause, status, body, answered) in [
+      (DioExceptionType.receiveTimeout, null, null, null, false),
+      (DioExceptionType.sendTimeout, null, null, null, false),
+      (
+        DioExceptionType.unknown,
+        const HttpException('closed'),
+        null,
+        null,
+        false,
+      ),
+      (
+        DioExceptionType.unknown,
+        const SocketException('reset'),
+        null,
+        null,
+        false,
+      ),
+      (DioExceptionType.badResponse, null, 502, null, false),
+      (DioExceptionType.badResponse, null, 503, '<html></html>', false),
+      (DioExceptionType.badResponse, null, 504, null, false),
+      (DioExceptionType.badResponse, null, 500, ownError, true),
+      (DioExceptionType.badResponse, null, 503, ownError, true),
+      (DioExceptionType.badResponse, null, 404, null, true),
+      (DioExceptionType.connectionTimeout, null, null, null, true),
       (
         DioExceptionType.connectionError,
         const SocketException('refused'),
+        null,
         null,
         true,
       ),
@@ -196,6 +213,7 @@ void main() {
                 : Response(
                     requestOptions: RequestOptions(path: ''),
                     statusCode: status,
+                    data: body,
                   ),
           ),
         );
@@ -203,7 +221,7 @@ void main() {
         async.flushMicrotasks();
 
         expect(result?.success, isFalse);
-        expect(result?.answered, answered, reason: '$type $cause $status');
+        expect(result?.answered, answered, reason: '$type $cause $status $body');
       });
     }
   });

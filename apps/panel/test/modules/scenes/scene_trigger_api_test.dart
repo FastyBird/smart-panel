@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -35,11 +36,21 @@ void main() {
   /// What the server sends back before it closes the connection.
   String answer = '';
 
+  /// Closing with unread data resets the connection.
+  bool isReset = false;
+
   setUp(() async {
     requests = 0;
     answer = '';
+    isReset = false;
     server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((connection) {
+      if (isReset) {
+        requests++;
+        Timer(const Duration(milliseconds: 100), connection.destroy);
+        return;
+      }
+
       var isRead = false;
       connection.listen((_) async {
         if (isRead) return;
@@ -104,6 +115,42 @@ void main() {
         expect(requests, 1);
       },
     );
+
+    test('$kind: a connection reset after sending is not a failure', () async {
+      addScene(isComposite: isComposite);
+      isReset = true;
+
+      final result = await repository.triggerScene(_sceneId);
+
+      expect(result.unconfirmed, isTrue);
+      expect(requests, 1);
+    });
+
+    test('$kind: an error of a proxy does not tell how it ended', () async {
+      addScene(isComposite: isComposite);
+
+      for (final (status, body) in [
+        ('502 Bad Gateway', ''),
+        ('503 Service Unavailable', '<html>no healthy upstream</html>'),
+        ('503 Service Unavailable', '{"status":"error"}'),
+        ('504 Gateway Timeout', ''),
+      ]) {
+        answer = _http(status, body);
+        final result = await repository.triggerScene(_sceneId);
+
+        expect(result.unconfirmed, isTrue, reason: '$status $body');
+      }
+      expect(requests, 4);
+
+      answer = _http(
+        '503 Service Unavailable',
+        '{"status":"error","request_id":"b27b7c58-76f6-407a-bc78-4068e4cfd082"}',
+      );
+      final refused = await repository.triggerScene(_sceneId);
+
+      expect(refused.unconfirmed, isFalse);
+      expect(refused.errorMessage, isNotNull);
+    });
 
     test('$kind: an unreachable server is a failure', () async {
       addScene(isComposite: isComposite);

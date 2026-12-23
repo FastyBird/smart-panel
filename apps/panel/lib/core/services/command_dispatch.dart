@@ -51,16 +51,21 @@ bool mayHaveReachedServer(Object error) {
 
   return switch (error.type) {
     DioExceptionType.connectionTimeout => false,
+    // Dio uses this type with a socket error only while it opens the connection.
     DioExceptionType.connectionError => error.error is! SocketException,
-    // A proxy in front of the server, which lost it or stopped waiting for it.
+    // A proxy in front of the server may have lost it after passing the request.
     DioExceptionType.badResponse =>
-      error.response?.statusCode == HttpStatus.badGateway ||
-          error.response?.statusCode == HttpStatus.gatewayTimeout,
+      (error.response?.statusCode ?? 0) >= HttpStatus.internalServerError &&
+          !_isServerAnswer(error.response?.data),
     // Dio does not name a connection that was lost after the request was sent.
     DioExceptionType.unknown => error.error is! HandshakeException,
     _ => true,
   };
 }
+
+/// Whether an error body was written by the server itself and not by a proxy.
+bool _isServerAnswer(Object? body) =>
+    body is Map && body['status'] == 'error' && body['request_id'] is String;
 
 /// Service for dispatching commands with WebSocket primary and API fallback.
 ///
