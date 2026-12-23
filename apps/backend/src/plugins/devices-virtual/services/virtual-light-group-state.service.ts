@@ -430,12 +430,16 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 		const state = this.report(group, snapshots);
 		this.published.delete(config.groupChannelId);
 		const versions = new Map<string, number | null>();
+		let isComplete = true;
 		for (const output of outputs.filter((property) => property.isDerived)) {
 			if (!isCurrent()) {
 				this.allDirty = true;
 				return;
 			}
-			if (!(await this.publishOutput(group, output, state, isCurrent))) continue;
+			if (!(await this.publishOutput(group, output, state, isCurrent))) {
+				isComplete = false;
+				continue;
+			}
 			const lease = this.leases.get(output.id);
 			versions.set(output.id, lease ? this.producers.version(lease) : null);
 			if (this.disposed) return;
@@ -446,6 +450,8 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 			this.allDirty = true;
 			return;
 		}
+		// The timer tries again. Until every output carries the new state, readers keep the previous one.
+		if (!isComplete) return;
 		// Only now: until then readers would see a state whose outputs are not published, or whose structure is gone.
 		this.states.set(config.groupChannelId, state);
 		this.stateRevisions.set(config.groupChannelId, config.revision);
@@ -572,6 +578,9 @@ export class VirtualLightGroupStateService implements OnModuleInit, OnModuleDest
 		}
 		reported.representativeValue = representative;
 		reported.rounded = representative !== reported.value;
+		// No later attempt can publish it, so the output is settled as unavailable.
+		if (!validatePropertyCommandValue({ ...output, step: null }, representative).valid)
+			return this.producers.invalidate(lease, ['invalid_value']);
 		const unavailable = [VirtualLightGroupProfile.FAN, VirtualLightGroupProfile.COVER].includes(config.profile)
 			? reported.samples.length < members.length
 			: state.unknownCount > 0;

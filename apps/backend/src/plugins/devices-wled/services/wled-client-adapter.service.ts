@@ -9,7 +9,7 @@ import {
 	DEFAULT_CONNECTION_TIMEOUT_MS,
 	DEVICES_WLED_PLUGIN_NAME,
 } from '../devices-wled.constants';
-import { WledConnectionException } from '../devices-wled.exceptions';
+import { WledConnectionException, WledWrongDeviceException } from '../devices-wled.exceptions';
 import {
 	RegisteredWledDevice,
 	WledAdapterCallbacks,
@@ -554,6 +554,8 @@ export class WledClientAdapterService {
 
 	/**
 	 * Update state with extended options (nightlight, sync, live override)
+	 *
+	 * @throws WledWrongDeviceException when another device answered: nothing more may be sent to this address
 	 */
 	async updateStateExtended(
 		host: string,
@@ -580,6 +582,8 @@ export class WledClientAdapterService {
 			this.logger.error(`Failed to update extended state for device ${host}`, {
 				message: error instanceof Error ? error.message : String(error),
 			});
+
+			if (error instanceof WledWrongDeviceException) throw error;
 
 			// Invoke error callback
 			void this.callbacks.onDeviceError?.({
@@ -608,9 +612,7 @@ export class WledClientAdapterService {
 
 		// The address can belong to another device before discovery notices it.
 		if (!capture.isAnsweredBy(response.info?.mac)) {
-			this.logger.warn(`The answer from ${host} does not come from the device registered there`);
-
-			return false;
+			throw new WledWrongDeviceException(host);
 		}
 
 		// The device applied the update; its answer is only too old to be used as the current state.

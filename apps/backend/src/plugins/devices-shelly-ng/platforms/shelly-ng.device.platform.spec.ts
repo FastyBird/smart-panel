@@ -534,6 +534,43 @@ describe('ShellyNgDevicePlatform', () => {
 		},
 	);
 
+	it('sends no further prepared request once it might not end within the time of the command', async () => {
+		let time = 0;
+		jest.spyOn(performance, 'now').mockImplementation(() => time);
+		const dispatch = jest.fn(() => {
+			time += 9_000;
+			return Promise.resolve(true);
+		});
+		const platform = new ShellyNgDevicePlatform({
+			prepareLightingCommand: jest.fn().mockResolvedValue({ isCurrent: () => true, dispatch }),
+		} as unknown as DelegatesManagerService);
+		const device = Object.assign(makeDevice(), { identifier: 'dimmer', enabled: true });
+		const updates = [0, 1, 2].map((index) => {
+			const channel = Object.assign(makeChannel(`ch-${index}`), { identifier: `light:${index}`, device });
+			return {
+				device,
+				channel,
+				property: Object.assign(makeProp(`on-${index}`), {
+					identifier: 'output',
+					channel,
+					category: PropertyCategory.ON,
+					dataType: DataTypeType.BOOL,
+					permissions: [PermissionType.READ_WRITE],
+				}),
+				value: true,
+			};
+		});
+
+		try {
+			const prepared = await platform.prepareCompositeBatch(updates);
+			await expect(prepared.dispatch(() => true)).resolves.toBe(false);
+		} finally {
+			jest.restoreAllMocks();
+		}
+
+		expect(dispatch).toHaveBeenCalledTimes(2);
+	});
+
 	it('declares the configured time of every request, limited to what a client waits for', () => {
 		const delegates = {} as DelegatesManagerService;
 		const withConfig = (getPluginConfig: () => unknown): ShellyNgDevicePlatform =>

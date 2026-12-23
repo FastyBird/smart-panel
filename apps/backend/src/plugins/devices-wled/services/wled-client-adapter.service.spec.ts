@@ -8,6 +8,7 @@ handling of Jest mocks, which ESLint rules flag unnecessarily.
 import WebSocket from 'ws';
 
 import { currentSampleIngress } from '../../../modules/devices/services/property-sample-ingress';
+import { WledWrongDeviceException } from '../devices-wled.exceptions';
 import { WledAdapterCallbacks, WledDeviceContext, WledDeviceStateChangedEvent } from '../interfaces/wled.interface';
 
 import { WledClientAdapterService } from './wled-client-adapter.service';
@@ -562,7 +563,9 @@ describe('WledClientAdapterService', () => {
 			for (const kind of ['ordinary', 'extended'] as const) {
 				mockFetchSuccess(answer());
 
-				expect(await send[kind]()).toBe(false);
+				// A command that is a part of several has to know that the rest must not be sent there.
+				if (kind === 'extended') await expect(send[kind]()).rejects.toBeInstanceOf(WledWrongDeviceException);
+				else expect(await send[kind]()).toBe(false);
 			}
 
 			expect(callbacks.onDeviceStateChanged).not.toHaveBeenCalled();
@@ -701,7 +704,8 @@ describe('WledClientAdapterService', () => {
 				service.connectWithContext('192.168.1.100', 'replacement', context);
 				resolvePost({ ok: true, status: 200, json: async () => commandAnswer({}, '11:22:33:44:55:66') });
 
-				expect(await command).toBe(false);
+				if (kind === 'extended') await expect(command).rejects.toBeInstanceOf(WledWrongDeviceException);
+				else expect(await command).toBe(false);
 				expect(callbacks.onDeviceStateChanged).not.toHaveBeenCalled();
 			},
 		);

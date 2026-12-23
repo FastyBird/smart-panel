@@ -67,6 +67,11 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 		return sequentialCommandTimeoutMs(this.getRequestTimeoutMs(), commandCount);
 	}
 
+	private sequentialRequests(commandCount: number): SequentialRequests {
+		// The websocket has one timeout for all its requests.
+		return new SequentialRequests(this.getRequestTimeoutMs(), this.getCommandTimeoutMs(commandCount), true);
+	}
+
 	private getRequestTimeoutMs(): number {
 		let config = new ShellyNgConfigModel();
 
@@ -278,7 +283,9 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 			isCurrent,
 			dispatch: async (isAdmitted): Promise<boolean> => {
 				const guard = (): boolean => isCurrent() && isAdmitted();
-				for (const command of commands) if (!guard() || !(await command.dispatch(guard))) return false;
+				const requests = this.sequentialRequests(updates.length);
+				for (const command of commands)
+					if (!guard() || !(await requests.send(() => command.dispatch(guard)))) return false;
 				return true;
 			},
 		};
@@ -333,12 +340,7 @@ export class ShellyNgDevicePlatform implements IDevicePlatform {
 		}
 
 		const result = new Map<ShellyNgChannelPropertyEntity['id'], boolean>();
-		const requests = new SequentialRequests(
-			this.getRequestTimeoutMs(),
-			this.getCommandTimeoutMs(updates.length),
-			// The websocket has one timeout for all its requests.
-			true,
-		);
+		const requests = this.sequentialRequests(updates.length);
 
 		for (const group of byDeviceChannel.values()) {
 			const { device, channel, props, order } = group;

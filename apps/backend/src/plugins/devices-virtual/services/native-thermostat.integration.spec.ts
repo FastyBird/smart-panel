@@ -1495,6 +1495,19 @@ describe('native thermostat durable request lifecycle', () => {
 		await expect(create()).rejects.toThrow('still being sent');
 		endDispatch();
 
+		// Another entry of the same unit, which nobody has read yet.
+		const alias = Object.assign(new DeviceEntity(), { id: uuid(), enabled: true });
+		extraUnits.set(alias.id, { ...extraUnits.get(other.id), deviceId: alias.id });
+		const endAliasDispatch = registry.beginDispatch([
+			{
+				...update,
+				device: alias,
+				property: Object.assign(new ChannelPropertyEntity(), { id: 'alias-mode', category: PropertyCategory.MODE }),
+			},
+		]);
+		await expect(create()).rejects.toThrow('still being sent');
+		endAliasDispatch();
+
 		// A command admitted before the creation, but not sent yet, must not be sent during it.
 		const admitted = registry.capture();
 		await expect(admitted.assertAllowed(update)).resolves.toBeUndefined();

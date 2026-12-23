@@ -44,7 +44,7 @@ import { LIGHT_GROUP_MAXIMUM_AGE_MS } from './virtual-light-group.utils';
 import { VirtualNumericTransformOperator } from './virtual-numeric-transform.utils';
 import { VirtualProducerConfigService } from './virtual-producer-config.service';
 import { VirtualProducerStateService } from './virtual-producer-state.service';
-import { VIRTUAL_STRUCTURE_RELOAD_MS } from './virtual-structure-cache';
+import { VIRTUAL_STRUCTURE_RELOAD_MS, VirtualStructureCache } from './virtual-structure-cache';
 import { VirtualTransformConfigService } from './virtual-transform-config.service';
 import { VirtualTransformResolver } from './virtual-transform-resolver';
 import { VirtualTransformRuntimeService } from './virtual-transform-runtime.service';
@@ -297,6 +297,18 @@ describe('virtual runtimes with the structure in memory', () => {
 			expect(runtime.getReportedState(channelOf(output).id)).toMatchObject({ onCount: 1, offCount: 1 });
 		});
 
+		it('keeps the previous state while an output refuses the new one, and tries again', async () => {
+			const refuse = jest.spyOn(values, 'publishDerived').mockResolvedValue({ changed: false, state: null });
+			await write(members[0], false);
+			await tick(LIGHT_GROUP_COALESCE_MS);
+			expect(refuse).toHaveBeenCalledTimes(1);
+			expect(runtime.getReportedState(channelOf(output).id)).toMatchObject({ onCount: 2 });
+			refuse.mockRestore();
+			await tick();
+			expect(runtime.getReportedState(channelOf(output).id)).toMatchObject({ onCount: 1, offCount: 1 });
+			expect(producers.read(output.id)).toMatchObject({ producer: { reasons: ['mixed'] } });
+		});
+
 		it('keeps a state whose structure changed during its publication to itself', async () => {
 			const publish = values.publishDerived.bind(values) as PropertyValueService['publishDerived'];
 			const during: unknown[] = [];
@@ -357,8 +369,10 @@ describe('virtual runtimes with the structure in memory', () => {
 		let sources: ChannelPropertyEntity[];
 		let outputs: ChannelPropertyEntity[];
 		let runtimes: { flush(): Promise<void> }[];
+		let unrelated: ChannelPropertyEntity;
 
 		beforeEach(async () => {
+			unrelated = await temperature();
 			const humidity = await property(PropertyCategory.HUMIDITY, ChannelCategory.HUMIDITY, {
 				dataType: DataTypeType.UCHAR,
 			});
@@ -501,6 +515,36 @@ describe('virtual runtimes with the structure in memory', () => {
 			await tick();
 			expect(qualities()[index]).toBe('unavailable');
 		});
+
+		it.each([0, 1, 2])(
+			'does not publish output %i when its configuration was read before the change',
+			async (index) => {
+				const structures = (runtimes[index] as unknown as { structures: VirtualStructureCache }).structures;
+				const read = structures.read.bind(structures) as VirtualStructureCache['read'];
+				let changed = false;
+				jest.spyOn(structures, 'read').mockImplementation(async (key, load) => {
+					if (!changed && key.startsWith('output:')) {
+						changed = true;
+						await database.manager.update(DeviceEntity, deviceOf(unrelated).id, { name: 'Renamed' });
+					}
+					return read(key, load);
+				});
+				const publish = values.publishDerived.bind(values) as PropertyValueService['publishDerived'];
+				const accepted: unknown[] = [];
+				jest.spyOn(values, 'publishDerived').mockImplementation(async (...args) => {
+					const result = await publish(...args);
+					if (args[0].id === outputs[index].id) accepted.push(result.accepted);
+					return result;
+				});
+				await write(sources[0], 21);
+				await flush();
+				expect(changed).toBe(true);
+				expect(accepted[0]).toBeUndefined();
+				await tick();
+				expect(accepted.at(-1)).toBe(true);
+				expect(qualities()[index]).toBe('good');
+			},
+		);
 
 		it('withdraws the outputs when their inputs expire, and publishes again with fresh ones', async () => {
 			for (let second = 0; second < 11; second++) await tick();

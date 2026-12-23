@@ -391,6 +391,14 @@ export class PropertyCommandWindowService {
 		return this.recoveries.has(canonicalPropertyId);
 	}
 
+	/** Whether the pending reconciliation will store a report measured after the given time, from a source still there. */
+	hasNewerRecovery(canonicalPropertyId: string, sampledAt: number | undefined): boolean {
+		this.pruneRecoveries(Date.now());
+		const held = this.recoveries.get(canonicalPropertyId)?.window.heldReceipt ?? null;
+
+		return isMeasuredLater(held, sampledAt) && isSourceCurrent(held);
+	}
+
 	/** Returns whether a fresh report supersedes a still-pending reconciliation. */
 	cancelRecovery(canonicalPropertyId: string): boolean {
 		const recovery = this.recoveries.get(canonicalPropertyId);
@@ -467,6 +475,13 @@ export class PropertyCommandWindowService {
 /** Whether the held report is known to be measured after the given time. Without both times the order of arrival counts. */
 export const isMeasuredLater = (held: PropertyCommandReceipt | null, sampledAt: number | undefined): boolean =>
 	held?.sampledAt !== undefined && sampledAt !== undefined && held.sampledAt > sampledAt;
+
+/**
+ * Whether the source of a report still vouches for it: a device that went away or was replaced does not. `isCurrent`
+ * alone does not tell, because for some devices it ends as soon as a newer request starts.
+ */
+export const isSourceCurrent = ({ evidence }: PropertyCommandReceipt): boolean =>
+	(evidence?.sourceIsCurrent ?? evidence?.isCurrent)?.() !== false;
 
 const freezeTarget = (target: PropertyCommandWindowTarget): PropertyCommandWindowTarget => Object.freeze({ ...target });
 

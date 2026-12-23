@@ -308,6 +308,7 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 			this.dataSource.manager.find(VirtualTransformConfigEntity),
 		);
 		const isSameStructure = this.structures.pin();
+		const isPublishable = this.structures.pinPublication();
 		if (this.completed !== generation) {
 			for (const config of configs) this.dirty.add(config.outputPropertyId);
 		}
@@ -354,7 +355,6 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 					relations: ['channel', 'channel.device'],
 				}),
 			);
-			const isPublishable = this.structures.pinPublication();
 			if (!this.current(generation)) return;
 			if (!property) continue;
 			let output = this.outputs.get(property.id);

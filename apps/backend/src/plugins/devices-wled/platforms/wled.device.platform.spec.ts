@@ -23,6 +23,7 @@ import {
 	WLED_CHANNEL_IDENTIFIERS,
 	WLED_LIGHT_PROPERTY_IDENTIFIERS,
 } from '../devices-wled.constants';
+import { WledWrongDeviceException } from '../devices-wled.exceptions';
 import { WledChannelEntity, WledChannelPropertyEntity, WledDeviceEntity } from '../entities/devices-wled.entity';
 import { WledClientAdapterService } from '../services/wled-client-adapter.service';
 
@@ -510,6 +511,35 @@ describe('WledDevicePlatform', () => {
 				MAX_SEQUENTIAL_COMMAND_MS - 2 * (DEFAULT_CONNECTION_TIMEOUT_MS - 1_000),
 			]);
 		});
+
+		it.each(['the answer comes from another device', 'the device got another address'])(
+			'should not send the rest when %s',
+			async (reason) => {
+				const device = createMockDevice('wled-test');
+				const property = createMockProperty(WLED_LIGHT_PROPERTY_IDENTIFIERS.ON, PropertyCategory.ON, DataTypeType.BOOL);
+				const registered = { host: '192.168.1.100', identifier: 'wled-test', connected: true, enabled: true };
+				wledAdapter.getDeviceByIdentifier.mockReturnValue(registered);
+				wledAdapter.updateStateExtended.mockImplementation(() => {
+					if (reason === 'the device got another address') {
+						wledAdapter.getDeviceByIdentifier.mockReturnValue({ ...registered, host: '192.168.1.101' });
+						return Promise.resolve(true);
+					}
+					return Promise.reject(new WledWrongDeviceException('192.168.1.100'));
+				});
+
+				await expect(
+					platform.processBatch(
+						['segment_0', 'segment_1'].map((identifier) => ({
+							device,
+							channel: Object.assign(createMockChannel(identifier), { id: identifier }),
+							property,
+							value: true,
+						})),
+					),
+				).resolves.toBe(false);
+				expect(wledAdapter.updateStateExtended).toHaveBeenCalledTimes(1);
+			},
+		);
 
 		it('should not start another request after a device did not answer in time', async () => {
 			const device = createMockDevice('wled-test');

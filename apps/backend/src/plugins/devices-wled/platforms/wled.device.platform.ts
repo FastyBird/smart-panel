@@ -16,7 +16,7 @@ import {
 	WLED_SEGMENT_PROPERTY_IDENTIFIERS,
 	specBrightnessToWled,
 } from '../devices-wled.constants';
-import { WledCommandException } from '../devices-wled.exceptions';
+import { WledCommandException, WledWrongDeviceException } from '../devices-wled.exceptions';
 import { WledChannelEntity, WledChannelPropertyEntity, WledDeviceEntity } from '../entities/devices-wled.entity';
 import { WledStateUpdateExtended } from '../interfaces/wled.interface';
 import { WledClientAdapterService } from '../services/wled-client-adapter.service';
@@ -157,6 +157,12 @@ export class WledDevicePlatform implements IDevicePlatform {
 		for (const { channel, props } of byChannel.values()) {
 			try {
 				if (canDispatch?.() === false) return false;
+				// The address may have been given to another device while the previous request was on its way.
+				if (this.wledAdapter.getDeviceByIdentifier(device.identifier)?.host !== registeredDevice.host) {
+					this.logger.warn(`WLED device moved during the command: ${device.identifier}`, { resource: device.id });
+
+					return false;
+				}
 				const success = await requests.send((timeoutMs) =>
 					this.executeCommand(
 						device,
@@ -178,6 +184,9 @@ export class WledDevicePlatform implements IDevicePlatform {
 				});
 
 				results.push(false);
+
+				// The rest would change that other device too.
+				if (error instanceof WledWrongDeviceException) break;
 			}
 		}
 
@@ -248,6 +257,8 @@ export class WledDevicePlatform implements IDevicePlatform {
 
 			return await this.wledAdapter.updateStateExtended(host, stateUpdate, canDispatch, timeoutMs);
 		} catch (error) {
+			if (error instanceof WledWrongDeviceException) throw error;
+
 			throw new WledCommandException(
 				device.identifier,
 				'main light update',
@@ -328,6 +339,8 @@ export class WledDevicePlatform implements IDevicePlatform {
 				timeoutMs,
 			);
 		} catch (error) {
+			if (error instanceof WledWrongDeviceException) throw error;
+
 			throw new WledCommandException(
 				device.identifier,
 				`segment ${segmentId} update`,

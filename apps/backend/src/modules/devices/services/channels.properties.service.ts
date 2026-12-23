@@ -55,6 +55,7 @@ import {
 	PropertyCommandWindowHandle,
 	PropertyCommandWindowService,
 	isMeasuredLater,
+	isSourceCurrent,
 } from './property-command-window.service';
 import { PropertyMetadataService } from './property-metadata.service';
 import { nextSampleIngress } from './property-sample-ingress';
@@ -1433,6 +1434,9 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			// (including a rollback) runs first.
 			if (evidence?.replay === true && this.propertyCommandWindowService.hasRecovery(canonicalPropertyId))
 				return { changed: false, state: null, held: true, forceValueEvent: false };
+			// Reports can arrive out of order: the one waiting for its recovery was measured after this one.
+			if (this.propertyCommandWindowService.hasNewerRecovery(canonicalPropertyId, evidence?.sampledAt.getTime()))
+				return { changed: false, state: null, held: true, forceValueEvent: false };
 			const reconcilesCommand = this.propertyCommandWindowService.cancelRecovery(canonicalPropertyId);
 			const result = await (reconcilesCommand ? writers.windowed() : writers.unwindowed());
 
@@ -1558,16 +1562,22 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 						return;
 					}
 
+					const held =
+						recovery.heldReceipt !== null ? await this.recoverHeldReport(property, recovery.heldReceipt) : null;
+					// A report whose source is gone proves nothing any more. The command stays unconfirmed all the same, so its
+					// optimistic value is taken back and clients get the value that remains.
 					const result =
-						recovery.heldReceipt !== null
-							? await this.recoverHeldReport(property, recovery.heldReceipt)
+						held?.state != null
+							? held
 							: recovery.patchReceipt !== null
 								? await this.propertyValueService.writeStrictIfPersistedDifferent(
 										property,
 										recovery.patchReceipt.baseline.value,
 										recovery.patchReceipt.optimisticState,
 									)
-								: null;
+								: recovery.heldReceipt !== null
+									? { changed: false, state: await this.propertyValueService.readLatest(property) }
+									: null;
 
 					// The value is stored now, so publish it even when the recovery ran past its deadline meanwhile:
 					// the next equal report counts as unchanged and would never correct the clients.
@@ -1587,11 +1597,16 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		}
 	}
 
-	/** Stores a held report as the current value and restores what it proves about the device. */
+	/**
+	 * Stores a held report as the current value and restores what it proves about the device. Stores nothing and returns
+	 * no state when the source of the report is gone.
+	 */
 	private async recoverHeldReport(
 		property: ChannelPropertyEntity,
-		{ value, sampledAt, evidence }: PropertyCommandReceipt,
+		receipt: PropertyCommandReceipt,
 	): Promise<PropertyValueWriteResult> {
+		const { value, sampledAt, evidence } = receipt;
+
 		if (evidence === undefined) return this.propertyValueService.writeWithState(property, value);
 
 		const stored = await this.propertyValueService.readLatest(property);
@@ -1603,10 +1618,13 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		// stored value counts.
 		const storedAt = stored?.lastUpdated ? Date.parse(stored.lastUpdated) : NaN;
 		const timestamp = new Date(Number.isFinite(storedAt) ? Math.max(sampledAt, storedAt + 1) : sampledAt);
-		const result = await this.propertyValueService.writeWithState(property, value, timestamp);
+		// The source is checked in the same step that stores the value, after all waiting.
+		const result = await this.propertyValueService.writeLiveWithState(property, value, timestamp, () =>
+			isSourceCurrent(receipt),
+		);
 
 		// The value is stored already. This makes older reports lose against it and qualifies it for controllers, unless
-		// the source of the report is gone.
+		// a newer request has started meanwhile.
 		if (result.state !== null) await this.propertyValueService.writeSampleWithState(property, value, evidence);
 
 		return result;

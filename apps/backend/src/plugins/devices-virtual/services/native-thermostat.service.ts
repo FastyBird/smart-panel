@@ -243,7 +243,14 @@ export class NativeThermostatService implements OnApplicationBootstrap, OnModule
 		this.reserving = unit;
 		this.epoch++;
 		try {
-			if (this.admission.isDispatching((update) => this.requiresGuardedDispatch(update)))
+			if (
+				this.admission.isDispatching(
+					(update) =>
+						this.requiresGuardedDispatch(update) ||
+						// Another device entry can stand for the same unit. Until it was read, nothing rules that out.
+						(this.isModeOrSetpoint(update) && !this.units.get(update.device.id)?.isCurrent()),
+				)
+			)
 				fail('A command to this unit is still being sent; retry in a moment.');
 			return await create();
 		} finally {

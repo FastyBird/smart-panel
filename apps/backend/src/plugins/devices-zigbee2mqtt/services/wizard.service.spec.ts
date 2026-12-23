@@ -254,6 +254,54 @@ describe('Z2mWizardService', () => {
 			expect(zigbee2mqttService.setPermitJoin.mock.calls).toEqual([[254], [0]]);
 		});
 
+		it('keeps pairing open for another session that still uses it', async () => {
+			const [first, second] = [await service.start(), await service.start()];
+			await service.enablePermitJoin(first.id);
+			// The bridge is open, whoever opened it.
+			expect(service.get(second.id)?.permitJoin.active).toBe(true);
+			await service.enablePermitJoin(second.id);
+
+			await service.end(first.id);
+			expect(service.get(second.id)?.permitJoin.active).toBe(true);
+			expect(zigbee2mqttService.setPermitJoin.mock.calls).toEqual([[254], [254]]);
+
+			await service.end(second.id);
+			expect(zigbee2mqttService.setPermitJoin).toHaveBeenLastCalledWith(0);
+		});
+
+		it('runs the requests of all sessions one after another', async () => {
+			const [first, second] = [await service.start(), await service.start()];
+			let answer: (outcome: 'confirmed') => void = () => undefined;
+			zigbee2mqttService.setPermitJoin.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+			const opening = service.enablePermitJoin(first.id);
+			const closing = service.disablePermitJoin(second.id);
+			await jest.advanceTimersByTimeAsync(0);
+			expect(zigbee2mqttService.setPermitJoin.mock.calls).toEqual([[254]]);
+
+			answer('confirmed');
+			await Promise.all([opening, closing]);
+			expect(zigbee2mqttService.setPermitJoin.mock.calls).toEqual([[254], [0]]);
+			for (const { id } of [first, second]) expect(service.get(id)?.permitJoin.active).toBe(false);
+		});
+
+		it('counts the time that is left from the request, but closes pairing that may still be open', async () => {
+			const started = await service.start();
+			zigbee2mqttService.setPermitJoin.mockImplementationOnce(async () => {
+				await jest.advanceTimersByTimeAsync(10_000);
+				return 'unconfirmed';
+			});
+
+			const opened = await service.enablePermitJoin(started.id);
+			expect(opened?.permitJoin.remainingSeconds).toBe(244);
+
+			await jest.advanceTimersByTimeAsync(245_000);
+			expect(service.get(started.id)?.permitJoin).toMatchObject({ active: true, remainingSeconds: 0 });
+
+			await service.end(started.id);
+			expect(zigbee2mqttService.setPermitJoin).toHaveBeenLastCalledWith(0);
+		});
+
 		it('keeps pairing open in the session until the bridge confirms the close', async () => {
 			const started = await service.start();
 			await service.enablePermitJoin(started.id);

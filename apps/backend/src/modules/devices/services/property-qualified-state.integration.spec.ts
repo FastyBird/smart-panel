@@ -962,13 +962,13 @@ describe('qualified samples and producer state', () => {
 			await holdPreviousValue();
 			jest.setSystemTime(base + 3_000);
 			await values.writeWithState(property, 23);
-			storage.writePoints.mockClear();
+			storage.enqueueWritePoint.mockClear();
 			await expire();
 			expect(await values.readLatest(property)).toMatchObject({
 				value: 20,
 				lastUpdated: new Date(base + 3_001).toISOString(),
 			});
-			expect(storage.writePoints).toHaveBeenCalledTimes(1);
+			expect(storage.enqueueWritePoint).toHaveBeenCalledTimes(1);
 			await report(22, evidence(base + 1_500, 'live', base + 1_500));
 			expect((await values.readLatest(property))?.value).toBe(20);
 		});
@@ -995,6 +995,83 @@ describe('qualified samples and producer state', () => {
 			expect(windows.get(property.id)?.state).toBe('confirmed_grace');
 			await expire();
 			expect((await values.readLatest(property))?.value).toBe(20);
+		});
+
+		it('is not cancelled by an older report that arrives once the command has expired', async () => {
+			await holdPreviousValue();
+			jest.setSystemTime(base + 10_000);
+			await report(22, evidence(base + 1_500, 'live', base + 1_500));
+			expect((await values.readLatest(property))?.value).toBe(20);
+			await expire();
+			expect(values.readQualifiedSample(property, 20_000)).toMatchObject({
+				value: 20,
+				sampledAt: new Date(base + 2_000),
+			});
+		});
+
+		describe('from a source that can end', () => {
+			let sourceIsCurrent: boolean;
+			let isCurrent: boolean;
+
+			/** 24 is held as the previous value; the client still sees 23 of the unconfirmed command. */
+			const holdFromSource = async (): Promise<void> => {
+				sourceIsCurrent = isCurrent = true;
+				await report(20);
+				windows.open({
+					canonicalTarget: { deviceId: 'device', channelId: 'channel', propertyId: property.id },
+					requestedTargets: [],
+					commandedValue: 23,
+					previousValue: 24,
+					ttlMs: 3_000,
+				});
+				jest.setSystemTime(base + 1_000);
+				await report(24, {
+					...evidence(base + 1_000, 'live', base + 1_000),
+					isCurrent: () => isCurrent,
+					sourceIsCurrent: () => sourceIsCurrent,
+				});
+				expect(windows.get(property.id)?.heldReceipt?.value).toBe(24);
+				scalar.mockClear();
+			};
+
+			it('is not stored when the source is gone, and clients get the value that remains', async () => {
+				await holdFromSource();
+				sourceIsCurrent = false;
+				await expire();
+				expect((await values.readLatest(property))?.value).toBe(20);
+				expect(scalar).toHaveBeenCalledTimes(1);
+				expect(scalar.mock.calls).toEqual([
+					[expect.objectContaining({ value: expect.objectContaining({ value: 20 }) as unknown })],
+				]);
+				expect(windows.sweep()).toEqual([]);
+			});
+
+			it('is not stored when the source ends while the stored value is read', async () => {
+				await holdFromSource();
+				const read = values.readLatest.bind(values) as PropertyValueService['readLatest'];
+				jest.spyOn(values, 'readLatest').mockImplementationOnce(async (target) => {
+					const state = await read(target);
+					sourceIsCurrent = false;
+					return state;
+				});
+				await expire();
+				expect((await values.readLatest(property))?.value).toBe(20);
+			});
+
+			it('is stored when only a newer request of the same source has started', async () => {
+				await holdFromSource();
+				isCurrent = false;
+				await expire();
+				expect((await values.readLatest(property))?.value).toBe(24);
+			});
+
+			it('does not outlive its source: an older report then counts', async () => {
+				await holdFromSource();
+				sourceIsCurrent = false;
+				jest.setSystemTime(base + 10_000);
+				await report(22, evidence(base + 500, 'live', base + 500));
+				expect((await values.readLatest(property))?.value).toBe(22);
+			});
 		});
 	});
 

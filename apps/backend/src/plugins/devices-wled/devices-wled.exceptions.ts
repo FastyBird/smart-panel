@@ -21,6 +21,13 @@ export class WledCommandException extends DevicesWledException {
 	}
 }
 
+/** The address of the device belongs to another one now. */
+export class WledWrongDeviceException extends DevicesWledException {
+	constructor(host: string) {
+		super(`The answer from ${host} does not come from the device registered there`, HttpStatus.CONFLICT);
+	}
+}
+
 export class WledDeviceNotFoundException extends DevicesWledException {
 	constructor(identifier: string) {
 		super(`WLED device not found: ${identifier}`, HttpStatus.NOT_FOUND);

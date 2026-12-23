@@ -312,6 +312,7 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 			this.dataSource.manager.find(VirtualDewPointConfigEntity),
 		);
 		const isSameStructure = this.structures.pin();
+		const isPublishable = this.structures.pinPublication();
 		if (generation !== this.generation || !this.active) return;
 		this.configured = configs.map((config) => config.outputPropertyId);
 		if (this.completed !== generation) for (const config of configs) this.dirty.add(config.outputPropertyId);
@@ -338,7 +339,6 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 					relations: ['channel', 'channel.device'],
 				}),
 			);
-			const isPublishable = this.structures.pinPublication();
 			if (generation !== this.generation || !this.active) return;
 			if (!property) continue;
 			let output = this.outputs.get(property.id);
