@@ -433,12 +433,20 @@ class SocketService {
               (r) => r.handler == handler,
             );
 
-            if (result == null || result.success != true) {
+            // The gateway leaves out a handler that ran and returned nothing,
+            // so this does not tell whether the command was carried out.
+            if (result == null) {
+              onAck(null);
+
+              return;
+            }
+
+            if (result.success != true) {
               onAck(
                 SocketCommandResponseModel.fromJson({
                   "status": false,
-                  "message": result?.reason ?? 'Unknown error',
-                  "data": result?.data,
+                  "message": result.reason ?? 'Unknown error',
+                  "data": result.data,
                 }),
               );
 

@@ -2,7 +2,7 @@ import { effectScope } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { SocketDisconnectedError, useSockets } from './useSockets';
+import { CommandUnconfirmedError, SocketDisconnectedError, useSockets } from './useSockets';
 
 const mockEmitWithAck = vi.fn();
 
@@ -147,12 +147,12 @@ describe('useSockets', () => {
 		['no results', undefined],
 		['empty results', []],
 		['only the result of another handler', [{ handler: 'another-handler', success: true }]],
-	])('does not take %s for a success', async (_answer, results) => {
+	])('takes %s for an unknown outcome, neither a success nor a failure', async (_answer, results) => {
 		mockEmitWithAck.mockResolvedValue({ status: 'ok', message: 'Event handled successfully', results });
 
 		const { sendCommand } = useSockets();
 
-		expect(await sendCommand('EVENT', {}, 'test-handler')).toBe('err');
+		await expect(sendCommand('EVENT', {}, 'test-handler')).rejects.toBeInstanceOf(CommandUnconfirmedError);
 	});
 
 	it('fails at once while disconnected instead of buffering the command', async () => {

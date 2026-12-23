@@ -17,6 +17,15 @@ export class SocketDisconnectedError extends Error {
 	}
 }
 
+/** The server took the command, but does not say what became of it: it may have been carried out. */
+export class CommandUnconfirmedError extends Error {
+	constructor() {
+		super('The server did not say whether the command was carried out.');
+
+		this.name = 'CommandUnconfirmedError';
+	}
+}
+
 interface ICommandHandlerResult {
 	handler: string;
 	success: boolean;
@@ -106,9 +115,9 @@ export const useSockets = (): IUseSockets => {
 
 		const result = response.results?.find((result) => result.handler === handler);
 
-		// Nobody says that the command was carried out
+		// The gateway leaves out a handler that ran and returned nothing, so this is no proof that nothing was done
 		if (!result) {
-			return 'err';
+			throw new CommandUnconfirmedError();
 		}
 
 		if (!result.success) {

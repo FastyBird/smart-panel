@@ -40,7 +40,7 @@ import {
 	profileGuard,
 	sessionGuard,
 } from './router';
-import { routeRequiresAuthentication } from './router/guards/authenticated.guard';
+import { pageRequiresSession } from './router/guards/authenticated.guard';
 import { sessionStoreKey } from './store/keys';
 import { registerSessionStore } from './store/session.store';
 import { clearSessionPreferences, readLockScreenState, writeLockScreenState } from './utils/lock-screen';
@@ -107,6 +107,8 @@ export default {
 			return true;
 		});
 
+		const locked = ref<boolean>(readLockScreenState());
+
 		// Bring the socket back after the machine wakes up, and reconcile what was missed.
 		//
 		// Without this the only thing that ever reconnects is the guard above, because a rejected
@@ -122,10 +124,14 @@ export default {
 			onSessionEnded: (): void => {
 				sessionStore.clear();
 
+				// There is nothing left to unlock, and the next session must not start locked
+				locked.value = false;
+				writeLockScreenState(false);
+
 				flashMessage.error(i18n.global.t('authModule.messages.sessionExpired'));
 
 				// Nothing else leaves the page: the guards run only on a navigation, and there may be none for hours
-				if (options.router.currentRoute.value.matched.some(routeRequiresAuthentication)) {
+				if (pageRequiresSession(options.router.currentRoute.value)) {
 					void options.router.push({ name: RouteNames.SIGN_IN });
 				}
 			},
@@ -153,8 +159,6 @@ export default {
 				options.router.addRoute(AppRouteNames.ROOT, route);
 			});
 		}
-
-		const locked = ref<boolean>(readLockScreenState());
 
 		const accountManager = {
 			isSignedIn: computed<boolean>((): boolean => {
