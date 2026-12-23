@@ -13,6 +13,7 @@ import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_s
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/sky/sky_backdrop.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/sky/sky_look.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/sky/sky_panel.dart';
+import 'package:fastybird_smart_panel/modules/weather/models/location.dart';
 import 'package:fastybird_smart_panel/modules/weather/service.dart';
 import 'package:fastybird_smart_panel/modules/weather/utils/openweather.dart';
 import 'package:fastybird_smart_panel/modules/weather/views/current_day.dart';
@@ -328,9 +329,10 @@ class WeatherDetailPage extends StatelessWidget {
   Widget build(BuildContext context) => Consumer<WeatherService>(
     builder: (context, weatherService, _) {
       final localizations = AppLocalizations.of(context)!;
-      final currentDay = weatherService.getCurrentDayByLocation(locationId);
-      final forecast = weatherService.getForecastByLocation(locationId);
-      final hourly = weatherService.getHourlyForecastByLocation(locationId);
+      final shown = weatherService.weatherShownFor(locationId);
+      final currentDay = shown.currentDay;
+      final forecast = shown.forecast;
+      final hourly = shown.hourly;
 
       if (currentDay == null && forecast.isEmpty && hourly.isEmpty) {
         if (weatherService.hasLocationsLoadFailed) {
@@ -371,7 +373,7 @@ class WeatherDetailPage extends StatelessWidget {
       return WeatherDetailView(
         data: _data(
           context,
-          weatherService,
+          shown.location,
           currentDay,
           forecast,
           hourly,
@@ -383,7 +385,7 @@ class WeatherDetailPage extends StatelessWidget {
 
   WeatherDetailData _data(
     BuildContext context,
-    WeatherService weatherService,
+    WeatherLocationModel? location,
     CurrentDayView? currentDay,
     List<ForecastDayView> forecast,
     List<ForecastHourView> hourly,
@@ -466,8 +468,6 @@ class WeatherDetailPage extends StatelessWidget {
         ),
     ]);
 
-    final location = weatherService.locationShownFor(locationId);
-
     return WeatherDetailData(
       location: location?.name ?? localizations.weather_detail_title,
       look: look,
@@ -496,7 +496,7 @@ class WeatherDetailPage extends StatelessWidget {
           WeatherDay(
             name: isToday(day.dayTime)
                 ? localizations.weather_detail_today
-                : DatetimeUtils.getShortDayName(day.dayTime),
+                : DatetimeUtils.getShortDayName(day.dayTime.toLocal()),
             icon: skyWeatherIcon(
               skyWeatherForCode(day.weatherCode),
               SkyDayPart.day,

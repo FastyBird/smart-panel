@@ -25,20 +25,14 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
     return _locationData[locationId];
   }
 
-  /// The location the global [data] is for, when it came from one. It can
-  /// differ from the primary location: [reresolvePrimary] keeps the last
-  /// report while the new primary has none.
-  String? get dataLocationId {
-    final current = data;
+  /// The location the global [data] came from, kept with it whenever it
+  /// changes; null for a report sent without one. It can differ from the
+  /// primary location: [reresolvePrimary] keeps the last report while the
+  /// new primary has none, and a later report for that location still does
+  /// not replace it.
+  String? get dataLocationId => data == null ? null : _dataLocationId;
 
-    if (current == null) return null;
-
-    for (final entry in _locationData.entries) {
-      if (identical(entry.value, current)) return entry.key;
-    }
-
-    return null;
-  }
+  String? _dataLocationId;
 
   /// Get all stored location weather data
   Map<String, CurrentDayModel> get allLocationData =>
@@ -168,6 +162,10 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
       changed = true;
     }
 
+    if (isPrimary) {
+      _dataLocationId = locationId;
+    }
+
     if (changed) {
       notifyListeners();
     }
@@ -191,14 +189,18 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
         data = primaryData;
         notifyListeners();
       }
+
+      _dataLocationId = primaryId;
     } else if (primaryId == null && _locationData.isNotEmpty) {
       // No primary set, use first available
-      final firstData = _locationData.values.first;
+      final first = _locationData.entries.first;
 
-      if (data != firstData) {
-        data = firstData;
+      if (data != first.value) {
+        data = first.value;
         notifyListeners();
       }
+
+      _dataLocationId = first.key;
     }
   }
 

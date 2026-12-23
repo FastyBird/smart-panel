@@ -245,33 +245,81 @@ void main() {
           'created_at': '2026-12-21T12:00:00Z',
         },
     ]);
-    await current.insertWeather({
-      'temperature': 6.4,
-      'feels_like': 4.0,
-      'pressure': 1013,
-      'humidity': 71,
-      'weather': {
-        'code': 801,
-        'main': 'Clouds',
-        'description': 'few clouds',
-        'icon': '02d',
-      },
-      'wind': {'speed': 3.4, 'deg': 120, 'gust': null},
-      'clouds': 20,
-      'sunrise': '2026-12-23T06:21:00Z',
-      'sunset': '2026-12-23T15:08:00Z',
-      'day_time': '2026-12-23T12:00:00Z',
-    }, locationId: 'a');
+    await current.insertWeather(_report, locationId: 'a');
     await tester.pump(settle);
-    expect(service.locationShownFor(null)?.name, 'Prague');
+    expect(service.weatherShownFor(null).location?.name, 'Prague');
 
     // The display moves to Brno, which has no report yet: Prague's stays.
     shown = 'b';
     current.reresolvePrimary();
     await tester.pump(settle);
     expect(service.getCurrentDayByLocation(null), isNotNull);
-    expect(service.locationShownFor(null)?.name, 'Prague');
-    expect(service.locationShownFor('b')?.name, 'Prague');
+    expect(service.weatherShownFor(null).location?.name, 'Prague');
+    expect(service.weatherShownFor(null).currentDay, isNotNull);
+    expect(service.weatherShownFor('b').location?.name, 'Prague');
+
+    // A newer report for Prague does not replace the kept one, which still
+    // came from Prague.
+    await current.insertWeather({
+      ..._report,
+      'temperature': 7.1,
+    }, locationId: 'a');
+    await tester.pump(settle);
+    expect(current.data?.temperature, 6.4);
+    expect(current.dataLocationId, 'a');
+    expect(service.weatherShownFor(null).location?.name, 'Prague');
+  });
+
+  testWidgets('shows the weather of one location only', (tester) async {
+    final client = WeatherModuleClient(Dio());
+    final current = CurrentWeatherRepository(apiClient: client);
+    final forecast = ForecastWeatherRepository(apiClient: client);
+    final hourly = HourlyForecastWeatherRepository(apiClient: client);
+    final locations = LocationsRepository(apiClient: client);
+    current.setPrimaryLocationIdProvider(() => 'a');
+    forecast.setPrimaryLocationIdProvider(() => 'a');
+    hourly.setPrimaryLocationIdProvider(() => 'a');
+    locations.setPrimaryLocationIdProvider(() => 'a');
+    final service = WeatherService(
+      currentDayRepository: current,
+      forecastRepository: forecast,
+      hourlyForecastRepository: hourly,
+      locationsRepository: locations,
+      configurationRepository: _Config(WeatherConfigModel()),
+    );
+    addTearDown(service.dispose);
+    await service.initialize();
+
+    locations.insertLocations([
+      for (final (id, name) in [('a', 'Prague'), ('b', 'Brno'), ('c', 'Zlín')])
+        {
+          'id': id,
+          'name': name,
+          'type': 'test',
+          'created_at': '2026-12-21T12:00:00Z',
+        },
+    ]);
+    // The display's Prague has a report and a forecast; Brno only a forecast.
+    await current.insertWeather(_report, locationId: 'a');
+    await forecast.insertForecast([_forecastDay(-2, 3)], locationId: 'a');
+    await forecast.insertForecast([_forecastDay(10, 18)], locationId: 'b');
+    await tester.pump(settle);
+
+    // The old lookups mix them: Prague's report with Brno's forecast.
+    expect(service.getCurrentDayByLocation('b'), isNotNull);
+    expect(service.getForecastByLocation('b').single.temperatureMax, 18);
+
+    final brno = service.weatherShownFor('b');
+    expect(brno.location?.name, 'Brno');
+    expect(brno.currentDay, isNull);
+    expect(brno.forecast.single.temperatureMax, 18);
+    expect(brno.hourly, isEmpty);
+
+    // Zlín has nothing: all of it is the display's Prague.
+    final zlin = service.weatherShownFor('c');
+    expect(zlin.location?.name, 'Prague');
+    expect(zlin.currentDay?.temperature, 6.4);
+    expect(zlin.forecast.single.temperatureMax, 3);
   });
 
   testWidgets('a first list it cannot read counts as failed', (tester) async {
@@ -306,3 +354,39 @@ void main() {
     expect(service.locations.map((l) => l.name), ['Home']);
   });
 }
+
+/// A report as the gateway sends it, 6.4 °C.
+const _report = <String, dynamic>{
+  'temperature': 6.4,
+  'feels_like': 4.0,
+  'pressure': 1013,
+  'humidity': 71,
+  'weather': {
+    'code': 801,
+    'main': 'Clouds',
+    'description': 'few clouds',
+    'icon': '02d',
+  },
+  'wind': {'speed': 3.4, 'deg': 120, 'gust': null},
+  'clouds': 20,
+  'sunrise': '2026-12-23T06:21:00Z',
+  'sunset': '2026-12-23T15:08:00Z',
+  'day_time': '2026-12-23T12:00:00Z',
+};
+
+/// A forecast day from [min] to [max] °C.
+Map<String, dynamic> _forecastDay(double min, double max) => {
+  'temperature': {'min': min, 'max': max, 'day': max},
+  'feels_like': {'day': max},
+  'pressure': 1013,
+  'humidity': 71,
+  'weather': {
+    'code': 801,
+    'main': 'Clouds',
+    'description': 'few clouds',
+    'icon': '02d',
+  },
+  'wind': {'speed': 3.4, 'deg': 120, 'gust': null},
+  'clouds': 20,
+  'day_time': '2026-12-24T12:00:00Z',
+};

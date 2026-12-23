@@ -160,21 +160,61 @@ class WeatherService extends ChangeNotifier {
     return id == null ? null : getLocation(id);
   }
 
-  /// The location whose weather [getCurrentDayByLocation] shows for
-  /// [locationId]: that location while it has weather of its own, else the
-  /// one the display's report came from (which can still be the previous
-  /// choice while the new one has none), else the display's (its own
-  /// choice, then the primary).
-  WeatherLocationModel? locationShownFor(String? locationId) {
-    if (locationId != null &&
-        _currentDayRepository.getByLocation(locationId) != null) {
-      return getLocation(locationId);
+  /// The weather the detail page shows for [locationId], all of it from one
+  /// location, so the header names the place the report and the forecasts
+  /// are for: that location while it has any weather of its own, else the
+  /// display's (its own choice, then the primary), else the one the
+  /// display's report came from (still the previous choice while the new
+  /// one has none). Weather sent without a location is the display's.
+  WeatherShown weatherShownFor(String? locationId) {
+    bool hasWeather(String id) =>
+        _currentDayRepository.getByLocation(id) != null ||
+        _forecastRepository.getByLocation(id) != null ||
+        _hourlyForecastRepository.getByLocation(id) != null;
+
+    String? sourceId;
+
+    for (final id in [
+      locationId,
+      _locationsRepository.primaryLocationId,
+      _currentDayRepository.dataLocationId,
+    ]) {
+      if (id != null && hasWeather(id)) {
+        sourceId = id;
+
+        break;
+      }
     }
 
-    final shownId = _currentDayRepository.dataLocationId ??
-        _locationsRepository.primaryLocationId;
+    final configuration = _configurationRepository.data;
 
-    return shownId == null ? null : getLocation(shownId);
+    if (sourceId == null || configuration == null) {
+      final shownId = _locationsRepository.primaryLocationId;
+
+      return WeatherShown(
+        location: shownId == null ? null : getLocation(shownId),
+        currentDay: configuration == null ? null : _currentDay,
+        forecast: configuration == null ? const [] : _forecast,
+        hourly: configuration == null ? const [] : _hourlyForecast,
+      );
+    }
+
+    final current = _currentDayRepository.getByLocation(sourceId);
+
+    return WeatherShown(
+      location: getLocation(sourceId),
+      currentDay: current == null
+          ? null
+          : CurrentDayView(weatherModel: current, configModel: configuration),
+      forecast: [
+        for (final day in _forecastRepository.getByLocation(sourceId) ?? [])
+          ForecastDayView(weatherModel: day, configModel: configuration),
+      ],
+      hourly: [
+        for (final hour in _hourlyForecastRepository.getByLocation(sourceId) ?? [])
+          ForecastHourView(weatherModel: hour, configModel: configuration),
+      ],
+    );
   }
 
   /// Get location by ID
@@ -311,4 +351,21 @@ class WeatherService extends ChangeNotifier {
 
     super.dispose();
   }
+}
+
+/// The weather of one location, as [WeatherService.weatherShownFor] picks it.
+class WeatherShown {
+  const WeatherShown({
+    this.location,
+    this.currentDay,
+    this.forecast = const [],
+    this.hourly = const [],
+  });
+
+  /// The location it is for; null when it is not known.
+  final WeatherLocationModel? location;
+
+  final CurrentDayView? currentDay;
+  final List<ForecastDayView> forecast;
+  final List<ForecastHourView> hourly;
 }

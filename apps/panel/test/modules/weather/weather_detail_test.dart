@@ -1,6 +1,7 @@
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
@@ -47,14 +48,19 @@ class _Weather extends ChangeNotifier implements WeatherService {
   final List<String?> asked = [];
 
   @override
-  WeatherLocationModel? locationShownFor(String? locationId) {
+  WeatherShown weatherShownFor(String? locationId) {
     asked.add(locationId);
 
-    return WeatherLocationModel(
-      id: 'cottage',
-      name: 'Mountain cottage',
-      type: 'weather',
-      createdAt: DateTime(2026),
+    return WeatherShown(
+      location: WeatherLocationModel(
+        id: 'cottage',
+        name: 'Mountain cottage',
+        type: 'weather',
+        createdAt: DateTime(2026),
+      ),
+      currentDay: current,
+      forecast: days,
+      hourly: hours,
     );
   }
 
@@ -75,16 +81,6 @@ class _Weather extends ChangeNotifier implements WeatherService {
 
     return true;
   }
-
-  @override
-  CurrentDayView? getCurrentDayByLocation(String? locationId) => current;
-
-  @override
-  List<ForecastDayView> getForecastByLocation(String? locationId) => days;
-
-  @override
-  List<ForecastHourView> getHourlyForecastByLocation(String? locationId) =>
-      hours;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -560,6 +556,54 @@ void main() {
         find.byIcon(skyWeatherIcon(SkyWeather.clear, SkyDayPart.night)),
         findsOneWidget,
       );
+    });
+
+    testWidgets("names a day by the panel's date", (tester) async {
+      final config = _Config();
+      when(
+        () => config.getModuleRepository<SystemConfigModel>('system-module'),
+      ).thenThrow(StateError('not loaded'));
+      locator
+        ..registerSingleton<DisplayRepository>(_Display())
+        ..registerSingleton<ConfigModuleService>(config);
+      // A day the gateway sends in UTC that falls on another date on the
+      // panel's clock: just after midnight east of UTC, just before it west.
+      final east = !DateTime.now().timeZoneOffset.isNegative;
+      final local = _at(east ? 0 : 23, 30, 3);
+      final weather = _Weather(
+        current: _current(),
+        days: [
+          ForecastDayView(
+            weatherModel: ForecastDayModel.fromJson({
+              'temperature': {'min': 1.0, 'max': 5.0},
+              'feels_like': <String, dynamic>{},
+              'pressure': 1013,
+              'humidity': 60,
+              'weather': _condition(500),
+              'wind': _calm,
+              'clouds': 20,
+              'day_time': local.toUtc().toIso8601String(),
+            }),
+            configModel: _config,
+          ),
+        ],
+      );
+
+      await mount(
+        tester,
+        ChangeNotifierProvider<WeatherService>.value(
+          value: weather,
+          child: const WeatherDetailPage(),
+        ),
+      );
+
+      expect(find.text(DatetimeUtils.getShortDayName(local)), findsOneWidget);
+      if (DateTime.now().timeZoneOffset != Duration.zero) {
+        expect(
+          find.text(DatetimeUtils.getShortDayName(local.toUtc())),
+          findsNothing,
+        );
+      }
     });
 
     testWidgets('loads with a skeleton under the header', (tester) async {
