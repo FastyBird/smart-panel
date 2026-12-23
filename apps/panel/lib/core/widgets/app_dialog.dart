@@ -208,9 +208,14 @@ class AppDialogButton extends StatelessWidget {
     this.primary = false,
     this.danger = false,
     this.sizeClass,
+    this.height,
   });
 
   final String label;
+
+  /// The height in design px; defaults to the dialog action's
+  /// ([AppDialogMetrics.actionFor]). A settings row passes 36.
+  final double? height;
 
   /// Null disables it.
   final VoidCallback? onTap;
@@ -248,7 +253,9 @@ class AppDialogButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: radius,
           child: SizedBox(
-            height: AppSpacings.scale(AppDialogMetrics.actionFor(resolvedClass)),
+            height: AppSpacings.scale(
+              height ?? AppDialogMetrics.actionFor(resolvedClass),
+            ),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: AppSpacings.pSm),
               child: Row(

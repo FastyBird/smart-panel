@@ -1,14 +1,9 @@
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/device_control.dart';
-import 'package:fastybird_smart_panel/core/services/screen.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
-import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/setting_saver.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
-import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_slider.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_toggle.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_page.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:flutter/material.dart';
@@ -63,182 +58,61 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 	Widget build(BuildContext context) {
 		final localizations = AppLocalizations.of(context)!;
 
-		final isDark = Theme.of(context).brightness == Brightness.dark;
-
-		return ListenableBuilder(
-			listenable: locator<ScreenService>(),
-			builder: (context, _) {
-				final isLandscape = locator<ScreenService>().isLandscape;
-
-				return Scaffold(
-					backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-					body: Column(
-						children: [
-							PageHeader(
-								title: localizations.settings_audio_settings_title,
-								leading: HeaderBackButton(onTap: () => Navigator.of(context).pop()),
-							),
-							Expanded(
-								child: !_audioOutputSupported && !_audioInputSupported
-										? _buildNoAudioSupportMessage(localizations)
-										: isLandscape
-												? VerticalScrollWithGradient(
-														itemCount: 1,
-														padding: EdgeInsets.only(left: AppSpacings.pMd, right: AppSpacings.pMd, bottom: AppSpacings.pMd),
-														itemBuilder: (context, index) => Row(
-															crossAxisAlignment: CrossAxisAlignment.start,
-															children: [
-																if (_audioOutputSupported)
-																	Expanded(child: _buildSpeakerColumn(localizations)),
-																if (_audioOutputSupported && _audioInputSupported)
-																	SizedBox(width: AppSpacings.pMd),
-																if (_audioInputSupported)
-																	Expanded(child: _buildMicColumn(localizations)),
-															],
-														),
-													)
-												: VerticalScrollWithGradient(
-														itemCount: 1,
-														padding: EdgeInsets.only(left: AppSpacings.pMd, right: AppSpacings.pMd, bottom: AppSpacings.pMd),
-														itemBuilder: (context, index) => Column(
-															crossAxisAlignment: CrossAxisAlignment.start,
-															children: [
-																if (_audioOutputSupported) ...[
-																	..._buildSpeakerCards(localizations),
-																	SizedBox(height: AppSpacings.pLg),
-																],
-																if (_audioInputSupported)
-																	..._buildMicCards(localizations),
-															],
-														),
-													),
-							),
-						],
+		// Only the rows the hardware has (design canvas, "Settings").
+		if (!_audioOutputSupported && !_audioInputSupported) {
+			return SettingsPage(
+				title: localizations.settings_audio_settings_title,
+				body: SettingsStateBody(
+					child: StateTemplate(
+						state: AppScreenState.empty,
+						icon: MdiIcons.volumeOff,
+						title: localizations.settings_audio_settings_no_support,
 					),
-				);
-			},
-		);
-	}
+				),
+			);
+		}
 
-	Widget _buildNoAudioSupportMessage(AppLocalizations localizations) {
-		return Center(
-			child: Padding(
-				padding: AppSpacings.paddingLg,
-				child: Column(
-					mainAxisAlignment: MainAxisAlignment.center,
-					spacing: AppSpacings.pMd,
-					children: [
-						Icon(
-							MdiIcons.volumeOff,
-							size: AppSpacings.scale(48),
-							color: Theme.of(context).disabledColor,
+		return SettingsPage(
+			title: localizations.settings_audio_settings_title,
+			entries: [
+				if (_audioOutputSupported) ...[
+					SettingsSection(localizations.settings_audio_settings_speaker_title),
+					SettingsItem(
+						SettingsSwitchRow(
+							label: localizations.settings_audio_settings_speaker_title,
+							value: _hasSpeakerEnabled,
+							onChanged: _handleSpeakerStateChange,
 						),
-						Text(
-							localizations.settings_audio_settings_no_support,
-							textAlign: TextAlign.center,
-							style: TextStyle(
-								fontSize: AppFontSize.small,
-								color: Theme.of(context).disabledColor,
-							),
+					),
+					SettingsItem(
+						SettingsSliderRow(
+							label: localizations.settings_audio_settings_speaker_volume_title,
+							value: _speakerVolume / 100.0,
+							enabled: _hasSpeakerEnabled,
+							onChanged: (v) => _handleSpeakerVolumeChange(v * 100),
 						),
-					],
-				),
-			),
+					),
+				],
+				if (_audioInputSupported) ...[
+					SettingsSection(localizations.settings_audio_settings_microphone_title),
+					SettingsItem(
+						SettingsSwitchRow(
+							label: localizations.settings_audio_settings_microphone_title,
+							value: _hasMicrophoneEnabled,
+							onChanged: _handleMicrophoneStateChange,
+						),
+					),
+					SettingsItem(
+						SettingsSliderRow(
+							label: localizations.settings_audio_settings_microphone_volume_title,
+							value: _microphoneVolume / 100.0,
+							enabled: _hasMicrophoneEnabled,
+							onChanged: (v) => _handleMicrophoneVolumeChange(v * 100),
+						),
+					),
+				],
+			],
 		);
-	}
-
-	Widget _buildSpeakerColumn(AppLocalizations localizations) {
-		return Column(
-			crossAxisAlignment: CrossAxisAlignment.start,
-			mainAxisSize: MainAxisSize.min,
-			children: _buildSpeakerCards(localizations),
-		);
-	}
-
-	Widget _buildMicColumn(AppLocalizations localizations) {
-		return Column(
-			crossAxisAlignment: CrossAxisAlignment.start,
-			mainAxisSize: MainAxisSize.min,
-			children: _buildMicCards(localizations),
-		);
-	}
-
-	List<Widget> _buildSpeakerCards(AppLocalizations localizations) {
-		final isDark = Theme.of(context).brightness == Brightness.dark;
-		final warningColor = isDark ? AppColorsDark.warning : AppColorsLight.warning;
-		final warningBg = isDark ? AppColorsDark.warningLight5 : AppColorsLight.warningLight9;
-
-		return [
-			SectionTitle(title: localizations.settings_audio_settings_speaker_title, icon: MdiIcons.volumeHigh),
-			AppSpacings.spacingSmVertical,
-			SettingsCard(
-				icon: MdiIcons.volumeHigh,
-				iconColor: warningColor,
-				iconBgColor: warningBg,
-				label: localizations.settings_audio_settings_speaker_title,
-				description: localizations.settings_audio_settings_speaker_description,
-				trailing: SettingsToggle(
-					value: _hasSpeakerEnabled,
-					onChanged: (v) => _handleSpeakerStateChange(v),
-				),
-			),
-			SizedBox(height: AppSpacings.pMd),
-			SettingsCard(
-				icon: MdiIcons.volumeMute,
-				iconColor: warningColor,
-				iconBgColor: warningBg,
-				label: localizations.settings_audio_settings_speaker_volume_title,
-				description: localizations.settings_audio_settings_speaker_volume_description,
-				opacity: _hasSpeakerEnabled ? 1.0 : 0.4,
-				bottom: SettingsSlider(
-					value: _speakerVolume / 100.0,
-					iconSmall: MdiIcons.volumeMute,
-					iconLarge: MdiIcons.volumeHigh,
-					onChanged: _hasSpeakerEnabled
-							? (v) => _handleSpeakerVolumeChange(v * 100)
-							: null,
-				),
-			),
-		];
-	}
-
-	List<Widget> _buildMicCards(AppLocalizations localizations) {
-		final isDark = Theme.of(context).brightness == Brightness.dark;
-		final warningColor = isDark ? AppColorsDark.warning : AppColorsLight.warning;
-		final warningBg = isDark ? AppColorsDark.warningLight5 : AppColorsLight.warningLight9;
-
-		return [
-			SectionTitle(title: localizations.settings_audio_settings_microphone_title, icon: MdiIcons.microphoneOutline),
-			AppSpacings.spacingSmVertical,
-			SettingsCard(
-				icon: MdiIcons.microphoneOutline,
-				iconColor: warningColor,
-				iconBgColor: warningBg,
-				label: localizations.settings_audio_settings_microphone_title,
-				description: localizations.settings_audio_settings_microphone_description,
-				trailing: SettingsToggle(
-					value: _hasMicrophoneEnabled,
-					onChanged: (v) => _handleMicrophoneStateChange(v),
-				),
-			),
-			SizedBox(height: AppSpacings.pMd),
-			SettingsCard(
-				icon: MdiIcons.microphoneOutline,
-				iconColor: warningColor,
-				iconBgColor: warningBg,
-				label: localizations.settings_audio_settings_microphone_volume_title,
-				description: localizations.settings_audio_settings_microphone_volume_description,
-				opacity: _hasMicrophoneEnabled ? 1.0 : 0.4,
-				bottom: SettingsSlider(
-					value: _microphoneVolume / 100.0,
-					iconSmall: MdiIcons.microphoneOutline,
-					iconLarge: MdiIcons.microphone,
-					onChanged: _hasMicrophoneEnabled
-							? (v) => _handleMicrophoneVolumeChange(v * 100)
-							: null,
-				),
-			),
-		];
 	}
 
 	Future<void> _handleSpeakerStateChange(bool state) async {

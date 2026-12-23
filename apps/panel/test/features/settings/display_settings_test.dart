@@ -6,7 +6,7 @@ import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/pages/display_settings.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_slider.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_toggle.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -136,7 +136,7 @@ void main() {
   final toggle = find.descendant(
     of: find.ancestor(
       of: find.text('Show doorbell rings'),
-      matching: find.byType(SettingsCard),
+      matching: find.byType(SettingsSwitchRow),
     ),
     matching: find.byType(SettingsToggle),
   );

@@ -154,6 +154,10 @@ class PageHeader extends StatelessWidget {
   /// The class to render at; defaults to the screen's.
   final ScreenSizeClass? sizeClass;
 
+  /// A grab handle in the middle of the row, for a layer that a swipe
+  /// closes (Settings). The title then keeps the left half.
+  final bool showHandle;
+
   const PageHeader({
     super.key,
     required this.title,
@@ -169,7 +173,12 @@ class PageHeader extends StatelessWidget {
     this.backgroundColor,
     this.subtitleColor,
     this.sizeClass,
+    this.showHandle = false,
   });
+
+  /// The grab handle: 28 by 4 (design canvas, "Settings").
+  static const double handleWidth = 28;
+  static const double handleHeight = 4;
 
   /// The class a header part renders at: [explicit], else the enclosing
   /// header's, else the screen's.
@@ -245,6 +254,76 @@ class PageHeader extends StatelessWidget {
     double gap,
     Widget? action,
   ) {
+    if (showHandle) {
+      // The handle sits in the middle: the leading button with the title,
+      // and the actions, each get the same share of the row beside it.
+      final centred = Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                if (leadingWidget != null) ...[
+                  leadingWidget,
+                  SizedBox(width: gap),
+                ],
+                Expanded(child: _buildTitle(metrics, neutrals)),
+              ],
+            ),
+          ),
+          SizedBox(width: gap),
+          const _HeaderHandle(),
+          SizedBox(width: gap),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (trailing != null) Flexible(child: trailing!),
+                if (action != null) Flexible(child: action),
+              ],
+            ),
+          ),
+        ],
+      );
+
+      if (trailing != null || action != null) return centred;
+
+      // Nothing on the right: a title too long for its half (a narrow
+      // panel) takes the empty half too, and the handle moves to the end.
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final leadingWidth = leadingWidget != null
+              ? AppSpacings.scale(PageHeaderMetrics.buttonSize) + gap
+              : 0.0;
+          final half = (constraints.maxWidth -
+                  AppSpacings.scale(PageHeader.handleWidth) -
+                  2 * gap) /
+              2;
+          final painter = TextPainter(
+            text: TextSpan(text: title, style: _titleStyle(metrics, neutrals)),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          final fits = painter.width <= half - leadingWidth;
+          painter.dispose();
+
+          if (fits) return centred;
+
+          return Row(
+            children: [
+              if (leadingWidget != null) ...[
+                leadingWidget,
+                SizedBox(width: gap),
+              ],
+              Expanded(child: _buildTitle(metrics, neutrals)),
+              SizedBox(width: gap),
+              const _HeaderHandle(),
+            ],
+          );
+        },
+      );
+    }
+
     return Row(
       children: [
         if (leadingWidget != null) ...[
@@ -261,6 +340,17 @@ class PageHeader extends StatelessWidget {
     );
   }
 
+  TextStyle _titleStyle(
+    PageHeaderMetrics metrics,
+    AppNeutralPalette neutrals,
+  ) =>
+      TextStyle(
+        color: neutrals.textPrimary,
+        fontSize: metrics.titleFontSize,
+        fontWeight: FontWeight.w500,
+        height: 1.15,
+      );
+
   Widget _buildTitle(PageHeaderMetrics metrics, AppNeutralPalette neutrals) {
     final stateColor = subtitleColor ?? neutrals.textSecondary;
 
@@ -270,12 +360,7 @@ class PageHeader extends StatelessWidget {
       children: [
         Text(
           title,
-          style: TextStyle(
-            color: neutrals.textPrimary,
-            fontSize: metrics.titleFontSize,
-            fontWeight: FontWeight.w500,
-            height: 1.15,
-          ),
+          style: _titleStyle(metrics, neutrals),
           overflow: TextOverflow.ellipsis,
           maxLines: 1,
         ),
@@ -331,6 +416,23 @@ class PageHeader extends StatelessWidget {
 
     return tile;
   }
+}
+
+/// The grab handle of a [PageHeader]: the bottom sheet's handle colour.
+class _HeaderHandle extends StatelessWidget {
+  const _HeaderHandle();
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      width: AppSpacings.scale(PageHeader.handleWidth),
+      height: AppSpacings.scale(PageHeader.handleHeight),
+      decoration: BoxDecoration(
+        color: AppControlColors.handle(Theme.of(context).brightness),
+        borderRadius: BorderRadius.circular(AppBorderRadius.round),
+      ),
+    ),
+  );
 }
 
 /// A 36 design px square header action.

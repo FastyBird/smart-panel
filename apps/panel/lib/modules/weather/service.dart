@@ -26,6 +26,12 @@ class WeatherService extends ChangeNotifier {
 
   bool _isConfigured = true;
 
+  /// The locations as last told to listeners, and whether they had loaded.
+  List<WeatherLocationModel> _locations = const [];
+  bool _locationsLoaded = false;
+  bool _locationsFailed = false;
+  String? _primaryLocationId;
+
   Timer? _updateDebounce;
 
   WeatherService({
@@ -135,6 +141,25 @@ class WeatherService extends ChangeNotifier {
   /// Get all weather locations
   List<WeatherLocationModel> get locations => _locationsRepository.locations;
 
+  /// Whether the locations have been loaded once, empty or not.
+  bool get hasLoadedLocations => _locationsRepository.isLoaded;
+
+  /// Whether the list of locations has never loaded because its fetch failed.
+  bool get hasLocationsLoadFailed =>
+      !_locationsRepository.isLoaded && _locationsRepository.hasLoadFailed;
+
+  /// Fetches the list of locations again. False when the gateway did not answer.
+  Future<bool> reloadLocations() => _locationsRepository.refresh();
+
+  /// The primary location from the weather configuration, which a display
+  /// without its own choice follows. Not the display's own choice: the
+  /// locations repository resolves that one first.
+  WeatherLocationModel? get primaryLocation {
+    final id = _configurationRepository.data?.primaryLocationId;
+
+    return id == null ? null : getLocation(id);
+  }
+
   /// Get location by ID
   WeatherLocationModel? getLocation(String locationId) {
     return _locationsRepository.locations.where((l) => l.id == locationId).firstOrNull;
@@ -226,6 +251,28 @@ class WeatherService extends ChangeNotifier {
 
     if (_isConfigured != isConfigured) {
       _isConfigured = isConfigured;
+
+      triggerNotifyListeners = true;
+    }
+
+    // Settings › Weather lists the locations.
+    final locations = _locationsRepository.locations;
+
+    if (_locationsLoaded != _locationsRepository.isLoaded ||
+        _locationsFailed != hasLocationsLoadFailed ||
+        !listEquals(_locations, locations)) {
+      _locationsLoaded = _locationsRepository.isLoaded;
+      _locationsFailed = hasLocationsLoadFailed;
+      _locations = List.unmodifiable(locations);
+
+      triggerNotifyListeners = true;
+    }
+
+    // Its "System default" row names the primary location.
+    final primaryLocationId = configuration?.primaryLocationId;
+
+    if (_primaryLocationId != primaryLocationId) {
+      _primaryLocationId = primaryLocationId;
 
       triggerNotifyListeners = true;
     }

@@ -3,12 +3,12 @@ import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// The slider of a settings row: the one [AppSlider], in the accent, between
-/// a small and a large icon. Value range is 0.0 to 1.0.
+/// The slider of a settings row: the one [AppSlider], in the accent,
+/// optionally between a small and a large icon. Value range is 0.0 to 1.0.
 class SettingsSlider extends StatelessWidget {
 	final double value;
-	final IconData iconSmall;
-	final IconData iconLarge;
+	final IconData? iconSmall;
+	final IconData? iconLarge;
 	final ValueChanged<double>? onChanged;
 
 	/// Called when a drag or tap ends, with the final value.
@@ -20,8 +20,8 @@ class SettingsSlider extends StatelessWidget {
 	const SettingsSlider({
 		super.key,
 		required this.value,
-		required this.iconSmall,
-		required this.iconLarge,
+		this.iconSmall,
+		this.iconLarge,
 		this.onChanged,
 		this.onChangeEnd,
 		this.semanticLabel,
@@ -34,7 +34,8 @@ class SettingsSlider extends StatelessWidget {
 		return Row(
 			spacing: AppSpacings.pMd,
 			children: [
-				Icon(iconSmall, size: AppSpacings.scale(14), color: hintColor),
+				if (iconSmall != null)
+					Icon(iconSmall, size: AppSpacings.scale(14), color: hintColor),
 				Expanded(
 					child: AppSlider(
 						value: value,
@@ -44,7 +45,8 @@ class SettingsSlider extends StatelessWidget {
 						semanticLabel: semanticLabel,
 					),
 				),
-				Icon(iconLarge, size: AppSpacings.scale(18), color: hintColor),
+				if (iconLarge != null)
+					Icon(iconLarge, size: AppSpacings.scale(18), color: hintColor),
 			],
 		);
 	}
