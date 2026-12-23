@@ -135,6 +135,7 @@ class StartupLayout extends StatelessWidget {
     this.detail,
     this.banner,
     this.list,
+    this.form = false,
     this.actions = const [],
   });
 
@@ -144,8 +145,13 @@ class StartupLayout extends StatelessWidget {
   final String? detail;
   final StartupBanner? banner;
 
-  /// The gateways, the rooms or the address field; it fills the space left.
+  /// The gateways, the rooms or the address field; a list fills the space
+  /// left.
   final Widget? list;
+
+  /// The [list] is a form (the address field): it keeps its own height and
+  /// its pane scrolls, so a banner and the keyboard never squeeze it.
+  final bool form;
 
   final List<StartupAction> actions;
 
@@ -215,7 +221,7 @@ class StartupLayout extends StatelessWidget {
               );
             }
 
-            if (keyboard) {
+            if (keyboard || (form && !row)) {
               return SingleChildScrollView(
                 padding: EdgeInsets.all(pad),
                 child: Column(
@@ -237,20 +243,37 @@ class StartupLayout extends StatelessWidget {
               );
             }
 
-            final pane = Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (banner != null) ...[
-                  _Banner(banner: banner!, sizeClass: sizeClass),
-                  SizedBox(height: gap),
-                ],
-                Expanded(child: list!),
-                if (actions.isNotEmpty) ...[
-                  SizedBox(height: gap),
-                  _ActionRow(actions: actions, sizeClass: sizeClass),
-                ],
-              ],
-            );
+            final Widget pane = form
+                ? SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (banner != null) ...[
+                          _Banner(banner: banner!, sizeClass: sizeClass),
+                          SizedBox(height: gap),
+                        ],
+                        list!,
+                        if (actions.isNotEmpty) ...[
+                          SizedBox(height: gap),
+                          _ActionRow(actions: actions, sizeClass: sizeClass),
+                        ],
+                      ],
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (banner != null) ...[
+                        _Banner(banner: banner!, sizeClass: sizeClass),
+                        SizedBox(height: gap),
+                      ],
+                      Expanded(child: list!),
+                      if (actions.isNotEmpty) ...[
+                        SizedBox(height: gap),
+                        _ActionRow(actions: actions, sizeClass: sizeClass),
+                      ],
+                    ],
+                  );
 
             return Padding(
               padding: EdgeInsets.all(pad),

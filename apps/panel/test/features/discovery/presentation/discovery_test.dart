@@ -214,6 +214,37 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
     });
 
+    for (final (name, canvas, inset) in [
+      ('240 wide', const Size(240, 400), 340.0),
+      ('L', const Size(960, 540), 600.0),
+    ]) {
+      testWidgets(
+        'fits the address field and a retry banner over the keyboard at $name',
+        (tester) async {
+          await pumpStartup(
+            tester,
+            _discovery(
+              () => Future.value([]),
+              errorInfo: const AppErrorConnectionFailedBackend(
+                'Home gateway with a long name',
+                '192.168.1.20:3000',
+              ),
+            ),
+            canvas: canvas,
+          );
+          tester.view.viewInsets = FakeViewPadding(bottom: inset);
+          addTearDown(tester.view.resetViewInsets);
+
+          await tester.tap(find.text('Enter address'));
+          await tester.pump();
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(TextField), findsOneWidget);
+          expect(find.textContaining('Could not connect'), findsOneWidget);
+        },
+      );
+    }
+
     testWidgets('opens the address field', (tester) async {
       await pumpStartup(tester, _discovery(() => Future.value([])));
 

@@ -320,6 +320,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         title: localizations.discovery_manual_entry_title,
         text: localizations.discovery_manual_entry_help,
         banner: banner,
+        form: true,
         list: _AddressField(
           controller: _manualUrlController,
           label: localizations.discovery_manual_entry_label,

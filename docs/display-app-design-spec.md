@@ -428,7 +428,8 @@ field (the gateways, the rooms, the address) puts it in a second pane: beside th
 portrait and on the square. The app colour is used only on the logo and the loading spinner; every button uses the
 accent. With more than two buttons, the ones with an icon show only the icon on Compact or when a labelled button
 would get less than 150 px. A button that can't be used yet (nothing chosen) has the disabled look. When the keyboard
-leaves less than 220 px of height, the screen becomes one scrolling column.
+leaves less than 220 px of height, the screen becomes one scrolling column. The address field never stretches: its
+pane scrolls (one scrolling column when stacked), so a retry banner and the keyboard always fit.
 
 ### 7.1 Loading
 
