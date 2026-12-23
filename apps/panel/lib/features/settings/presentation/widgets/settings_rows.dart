@@ -34,6 +34,34 @@ class SettingsRowMetrics {
   static const double panelGap = 6;
 }
 
+/// The size class a settings page draws its rows for, so a mounted row
+/// rebuilds when it changes: the page hands the same row instances down
+/// again, and those only rebuild through a dependency.
+class SettingsSizeClass extends InheritedWidget {
+  const SettingsSizeClass({
+    super.key,
+    required this.sizeClass,
+    required super.child,
+  });
+
+  final ScreenSizeClass sizeClass;
+
+  /// The row's own [sizeClass] if it has one, else the page's, else null
+  /// (the screen's).
+  static ScreenSizeClass? resolve(
+    BuildContext context,
+    ScreenSizeClass? sizeClass,
+  ) =>
+      sizeClass ??
+      context
+          .dependOnInheritedWidgetOfExactType<SettingsSizeClass>()
+          ?.sizeClass;
+
+  @override
+  bool updateShouldNotify(SettingsSizeClass oldWidget) =>
+      sizeClass != oldWidget.sizeClass;
+}
+
 /// A row's subtitle: Compact rows drop it (design canvas, "Settings") unless
 /// it says why the control looks as it does. [sizeClass] defaults to the
 /// screen's.
@@ -76,12 +104,12 @@ class SettingsSwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppListRow(
-    sizeClass: sizeClass,
+    sizeClass: SettingsSizeClass.resolve(context, sizeClass),
     title: label,
     subtitle: _subtitleFor(
       subtitle,
       essential: essentialSubtitle,
-      sizeClass: sizeClass,
+      sizeClass: SettingsSizeClass.resolve(context, sizeClass),
     ),
     trailing: SettingsToggle(
       value: value,
@@ -116,9 +144,13 @@ class SettingsValueRow extends StatelessWidget {
     final color = Theme.of(context).neutrals.textSecondary;
 
     return AppListRow(
-      sizeClass: sizeClass,
+      sizeClass: SettingsSizeClass.resolve(context, sizeClass),
       title: label,
-      subtitle: _subtitleFor(subtitle, essential: false, sizeClass: sizeClass),
+      subtitle: _subtitleFor(
+        subtitle,
+        essential: false,
+        sizeClass: SettingsSizeClass.resolve(context, sizeClass),
+      ),
       onTap: onTap,
       trailingTakesFreeWidth: true,
       trailing: Padding(
@@ -168,9 +200,13 @@ class SettingsInfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppListRow(
-    sizeClass: sizeClass,
+    sizeClass: SettingsSizeClass.resolve(context, sizeClass),
     title: label,
-    subtitle: _subtitleFor(subtitle, essential: false, sizeClass: sizeClass),
+    subtitle: _subtitleFor(
+      subtitle,
+      essential: false,
+      sizeClass: SettingsSizeClass.resolve(context, sizeClass),
+    ),
     trailingTakesFreeWidth: true,
     trailing: Padding(
       padding: EdgeInsetsDirectional.only(end: AppSpacings.scale(8)),
@@ -213,7 +249,7 @@ class SettingsSliderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppListRow(
-    sizeClass: sizeClass,
+    sizeClass: SettingsSizeClass.resolve(context, sizeClass),
     title: label,
     enabled: enabled,
     trailing: Padding(
@@ -256,9 +292,13 @@ class SettingsButtonRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppListRow(
-    sizeClass: sizeClass,
+    sizeClass: SettingsSizeClass.resolve(context, sizeClass),
     title: label,
-    subtitle: _subtitleFor(subtitle, essential: false, sizeClass: sizeClass),
+    subtitle: _subtitleFor(
+      subtitle,
+      essential: false,
+      sizeClass: SettingsSizeClass.resolve(context, sizeClass),
+    ),
     trailing: IntrinsicWidth(
       child: AppDialogButton(
         label: buttonLabel,
@@ -298,10 +338,14 @@ class SettingsRadioRow extends StatelessWidget {
       inMutuallyExclusiveGroup: true,
       checked: selected,
       child: AppListRow(
-        sizeClass: sizeClass,
+        sizeClass: SettingsSizeClass.resolve(context, sizeClass),
         title: label,
         // A choice's subtitle names what it stands for, so Compact keeps it.
-        subtitle: _subtitleFor(subtitle, essential: true, sizeClass: sizeClass),
+        subtitle: _subtitleFor(
+          subtitle,
+          essential: true,
+          sizeClass: SettingsSizeClass.resolve(context, sizeClass),
+        ),
         selected: selected,
         onTap: onTap,
         trailing: SizedBox.square(
@@ -348,6 +392,7 @@ class SettingsSegmentRow<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppListRow(
+    sizeClass: SettingsSizeClass.resolve(context, null),
     title: label,
     trailing: ModeSelector<T>(
       modes: options,
@@ -377,7 +422,9 @@ class SettingsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final neutrals = Theme.of(context).neutrals;
-    final sizeClass = locator<ScreenService>().sizeClass;
+    final sizeClass =
+        SettingsSizeClass.resolve(context, null) ??
+        locator<ScreenService>().sizeClass;
 
     return Container(
       padding: EdgeInsets.all(

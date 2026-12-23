@@ -110,6 +110,31 @@ void main() {
       expect(find.text('This panel has no microphone'), findsOneWidget);
     });
 
+    testWidgets('a mounted page follows a change of size class in one column', (
+      tester,
+    ) async {
+      // Portrait keeps one column, so only the class changes; the rows are
+      // the same instances.
+      await mount(tester, const Size(400, 640), page(entries));
+      expect(locator<ScreenService>().sizeClass, ScreenSizeClass.regular);
+      expect(find.text('Flip clock after the lock delay'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(330, 640) * 2;
+      locator<ScreenService>().didChangeMetrics();
+      await tester.pump();
+
+      expect(locator<ScreenService>().sizeClass, ScreenSizeClass.compact);
+      expect(find.text('Flip clock after the lock delay'), findsNothing);
+      expect(find.text('This panel has no microphone'), findsOneWidget);
+
+      // And back.
+      tester.view.physicalSize = const Size(400, 640) * 2;
+      locator<ScreenService>().didChangeMetrics();
+      await tester.pump();
+
+      expect(find.text('Flip clock after the lock delay'), findsOneWidget);
+    });
+
     testWidgets('a row drawn for another size class follows that class', (
       tester,
     ) async {

@@ -37,9 +37,9 @@ class _Display extends ChangeNotifier implements DisplayRepository {
   _Display({
     this.audioOutputSupported = true,
     this.audioInputSupported = true,
-    this.hasMicrophoneEnabled = true,
+    bool hasMicrophoneEnabled = true,
     this.weatherLocationId,
-  });
+  }) : _microphone = hasMicrophoneEnabled;
 
   @override
   final SettingChoices choices = SettingChoices();
@@ -50,8 +50,16 @@ class _Display extends ChangeNotifier implements DisplayRepository {
   @override
   final bool audioInputSupported;
 
+  bool _microphone;
+
   @override
-  final bool hasMicrophoneEnabled;
+  bool get hasMicrophoneEnabled => _microphone;
+
+  /// Turns the microphone on or off, as Audio does.
+  set microphone(bool on) {
+    _microphone = on;
+    notifyListeners();
+  }
 
   @override
   final String? weatherLocationId;
@@ -126,7 +134,7 @@ class _Voice extends ChangeNotifier implements VoiceActivationService {
   _Voice([this.state = VoiceActivationState.listening, this.enabled = true]);
 
   /// Whether the wake word is configured on.
-  final bool enabled;
+  bool enabled;
 
   @override
   final VoiceActivationState state;
@@ -135,8 +143,11 @@ class _Voice extends ChangeNotifier implements VoiceActivationService {
   final List<VoiceActivationConfig> updates = [];
 
   @override
-  Future<void> updateConfig(VoiceActivationConfig newConfig) async =>
-      updates.add(newConfig);
+  Future<void> updateConfig(VoiceActivationConfig newConfig) async {
+    updates.add(newConfig);
+    enabled = newConfig.enabled;
+    notifyListeners();
+  }
 
   @override
   VoiceActivationConfig get config =>
@@ -517,6 +528,51 @@ void main() {
       wakeWord(tester).onChanged!(false);
       await tester.pump();
       expect(voice.updates.single.enabled, isFalse);
+    });
+
+    testWidgets('follows the microphone while open', (tester) async {
+      register(VoiceActivationState.stopped);
+      final display = _Display();
+      locator.registerSingleton<DisplayRepository>(display);
+      await mount(tester, const VoiceActivationSettingsPage());
+
+      expect(find.byType(SettingsSliderRow), findsOneWidget);
+      expect(find.text('Stopped'), findsOneWidget);
+
+      display.microphone = false;
+      await tester.pump();
+      expect(find.byType(SettingsSliderRow), findsNothing);
+      expect(find.text('Paused'), findsOneWidget);
+      expect(
+        find.text('The microphone is off. Turn it on in Audio'),
+        findsOneWidget,
+      );
+
+      display.microphone = true;
+      await tester.pump();
+      expect(find.byType(SettingsSliderRow), findsOneWidget);
+      expect(find.text('Stopped'), findsOneWidget);
+    });
+
+    testWidgets('the switch follows the saved wake word', (tester) async {
+      register();
+      locator.registerSingleton<DisplayRepository>(_Display());
+      await mount(tester, const VoiceActivationSettingsPage());
+      expect(wakeWord(tester).value, isTrue);
+
+      wakeWord(tester).onChanged!(false);
+      await tester.pump();
+      expect(wakeWord(tester).value, isFalse);
+      expect(
+        tester
+            .widget<SettingsSliderRow>(find.byType(SettingsSliderRow))
+            .enabled,
+        isFalse,
+      );
+
+      wakeWord(tester).onChanged!(true);
+      await tester.pump();
+      expect(wakeWord(tester).value, isTrue);
     });
 
     testWidgets('with the microphone on it listens', (tester) async {

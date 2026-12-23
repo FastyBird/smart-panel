@@ -886,11 +886,11 @@ A slider is disabled while its switch is off. With **neither** capability the pa
 
 - **Wake word** — switch; its subtitle names the current wake word. Without a microphone, or with the microphone off in Audio, the subtitle says why (also on Compact) and the wake word cannot be turned on. Without a microphone the switch is off and disabled; with the microphone off a wake word that is on stays on and can be turned off, whatever the engine is doing.
 - **Sensitivity** — slider, only while the microphone is on; disabled while the wake word is off.
-- **Status** — Unavailable (no microphone) / Paused (microphone off) / Stopped / Listening / Recording / Processing.
+- **Status** — Unavailable (no microphone) / Paused (microphone off and the engine stopped) / Stopped / Listening / Recording / Processing. With the microphone off an engine still running shows its own state, not Paused.
 
 ### 13.6 Weather settings
 
-One radio row per configured weather location, after **"System default"** (= the primary location, named in its subtitle). A stored location that has since been removed matches no row. Until the locations have loaded the page shows the loading skeleton; with none it shows the not-configured state.
+One radio row per configured weather location, after **"System default"** (= the primary location, named in its subtitle). A stored location that has since been removed matches no row. Until the locations have loaded the page shows the loading skeleton; when the first load fails (or its answer cannot be read) it shows the error state with Retry, and with none it shows the not-configured state.
 
 ### 13.7 About
 

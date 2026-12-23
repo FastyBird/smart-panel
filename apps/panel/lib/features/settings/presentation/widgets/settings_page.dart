@@ -5,6 +5,7 @@ import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
@@ -113,23 +114,26 @@ class SettingsPage extends StatelessWidget {
                       ),
               ),
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) => Padding(
-                    padding: EdgeInsets.only(
-                      left: padding,
-                      right: padding,
-                      bottom: padding,
+                child: SettingsSizeClass(
+                  sizeClass: sizeClass,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => Padding(
+                      padding: EdgeInsets.only(
+                        left: padding,
+                        right: padding,
+                        bottom: padding,
+                      ),
+                      child:
+                          body ??
+                          SettingsRows(
+                            entries: entries,
+                            sizeClass: sizeClass,
+                            twoColumns:
+                                screen.isLandscape &&
+                                AppSpacings.unscale(constraints.maxWidth) >=
+                                    SettingsPageMetrics.twoColumnWidth,
+                          ),
                     ),
-                    child:
-                        body ??
-                        SettingsRows(
-                          entries: entries,
-                          sizeClass: sizeClass,
-                          twoColumns:
-                              screen.isLandscape &&
-                              AppSpacings.unscale(constraints.maxWidth) >=
-                                  SettingsPageMetrics.twoColumnWidth,
-                        ),
                   ),
                 ),
               ),
