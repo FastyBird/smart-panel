@@ -11,9 +11,10 @@ import 'package:flutter/services.dart';
 /// Settings page for voice activation: the wake word switch, its sensitivity
 /// and what the engine is doing.
 ///
-/// Without a microphone, or with the microphone off in Audio, the switch
-/// stays visible, off and disabled, with the reason under it; an engine
-/// still running with the microphone off keeps it on, to turn it off.
+/// Without a microphone the switch stays visible, off and disabled, with the
+/// reason under it. With the microphone off in Audio a wake word that is off
+/// cannot be turned on, but one that is on stays on and can be turned off,
+/// whatever the engine is doing.
 class VoiceActivationSettingsPage extends StatefulWidget {
   const VoiceActivationSettingsPage({super.key});
 
@@ -100,13 +101,10 @@ class _VoiceActivationSettingsPageState
     // once the engine has stopped, so a recorder still running shows.
     final engineState = _voiceActivationService.state;
 
-    // The microphone off does not stop a running engine by itself, so the
-    // switch stays on and can still turn it off.
-    final stillRunning =
-        hasMicrophone &&
-        !microphoneOn &&
-        _enabled &&
-        engineState != VoiceActivationState.stopped;
+    // With the microphone off an enabled wake word stays on and can still be
+    // turned off: a running engine is not stopped by the microphone alone,
+    // and a stopped one keeps its configuration.
+    final canTurnOff = hasMicrophone && !microphoneOn && _enabled;
     final (String status, Color? statusColor) = !hasMicrophone
         ? (localizations.settings_voice_activation_status_unavailable, null)
         : !microphoneOn && engineState == VoiceActivationState.stopped
@@ -142,8 +140,8 @@ class _VoiceActivationSettingsPageState
                   _voiceActivationService.config.wakeWord,
                 ),
             essentialSubtitle: reason != null,
-            value: _enabled && (microphoneOn || stillRunning),
-            onChanged: microphoneOn || stillRunning
+            value: _enabled && (microphoneOn || canTurnOff),
+            onChanged: microphoneOn || canTurnOff
                 ? _handleEnabledChanged
                 : null,
           ),

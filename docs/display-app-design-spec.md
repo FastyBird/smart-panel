@@ -884,7 +884,7 @@ A slider is disabled while its switch is off. With **neither** capability the pa
 
 ### 13.5 Voice activation
 
-- **Wake word** — switch; its subtitle names the current wake word. Without a microphone, or with the microphone off in Audio, the switch is off and disabled and the subtitle says why (also on Compact).
+- **Wake word** — switch; its subtitle names the current wake word. Without a microphone, or with the microphone off in Audio, the subtitle says why (also on Compact) and the wake word cannot be turned on. Without a microphone the switch is off and disabled; with the microphone off a wake word that is on stays on and can be turned off, whatever the engine is doing.
 - **Sensitivity** — slider, only while the microphone is on; disabled while the wake word is off.
 - **Status** — Unavailable (no microphone) / Paused (microphone off) / Stopped / Listening / Recording / Processing.
 

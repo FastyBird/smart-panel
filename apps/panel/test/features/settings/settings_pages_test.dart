@@ -123,7 +123,10 @@ class _System extends ChangeNotifier implements SystemService {
 }
 
 class _Voice extends ChangeNotifier implements VoiceActivationService {
-  _Voice([this.state = VoiceActivationState.listening]);
+  _Voice([this.state = VoiceActivationState.listening, this.enabled = true]);
+
+  /// Whether the wake word is configured on.
+  final bool enabled;
 
   @override
   final VoiceActivationState state;
@@ -137,7 +140,7 @@ class _Voice extends ChangeNotifier implements VoiceActivationService {
 
   @override
   VoiceActivationConfig get config =>
-      const VoiceActivationConfig(enabled: true, wakeWord: 'Hey panel');
+      VoiceActivationConfig(enabled: enabled, wakeWord: 'Hey panel');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -424,8 +427,9 @@ void main() {
   group('voice activation', () {
     _Voice register([
       VoiceActivationState state = VoiceActivationState.listening,
+      bool enabled = true,
     ]) {
-      final voice = _Voice(state);
+      final voice = _Voice(state, enabled);
       locator.registerSingleton<VoiceActivationService>(voice);
 
       return voice;
@@ -456,7 +460,7 @@ void main() {
     });
 
     testWidgets('with the microphone off it points to Audio', (tester) async {
-      register(VoiceActivationState.stopped);
+      register(VoiceActivationState.stopped, false);
       locator.registerSingleton<DisplayRepository>(
         _Display(hasMicrophoneEnabled: false),
       );
@@ -470,6 +474,28 @@ void main() {
       );
       expect(find.byType(SettingsSliderRow), findsNothing);
       expect(find.text('Paused'), findsOneWidget);
+    });
+
+    testWidgets('with the microphone off an enabled wake word can be '
+        'turned off', (tester) async {
+      // The engine stopped, e.g. it failed to resume, but the wake word
+      // stays configured on.
+      final voice = register(VoiceActivationState.stopped);
+      locator.registerSingleton<DisplayRepository>(
+        _Display(hasMicrophoneEnabled: false),
+      );
+      await mount(tester, const VoiceActivationSettingsPage());
+
+      expect(find.text('Paused'), findsOneWidget);
+      expect(
+        find.text('The microphone is off. Turn it on in Audio'),
+        findsOneWidget,
+      );
+      expect(wakeWord(tester).value, isTrue);
+      expect(wakeWord(tester).onChanged, isNotNull);
+      wakeWord(tester).onChanged!(false);
+      await tester.pump();
+      expect(voice.updates.single.enabled, isFalse);
     });
 
     testWidgets('with the microphone off a running engine still shows', (
