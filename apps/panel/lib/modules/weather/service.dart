@@ -162,14 +162,17 @@ class WeatherService extends ChangeNotifier {
 
   /// The location whose weather [getCurrentDayByLocation] shows for
   /// [locationId]: that location while it has weather of its own, else the
-  /// display's (its own choice, then the primary).
+  /// one the display's report came from (which can still be the previous
+  /// choice while the new one has none), else the display's (its own
+  /// choice, then the primary).
   WeatherLocationModel? locationShownFor(String? locationId) {
     if (locationId != null &&
         _currentDayRepository.getByLocation(locationId) != null) {
       return getLocation(locationId);
     }
 
-    final shownId = _locationsRepository.primaryLocationId;
+    final shownId = _currentDayRepository.dataLocationId ??
+        _locationsRepository.primaryLocationId;
 
     return shownId == null ? null : getLocation(shownId);
   }

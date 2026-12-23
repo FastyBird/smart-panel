@@ -217,6 +217,63 @@ void main() {
     expect(changes, 1);
   });
 
+  testWidgets('names the location its shown report came from', (tester) async {
+    final client = WeatherModuleClient(Dio());
+    final current = CurrentWeatherRepository(apiClient: client);
+    final locations = LocationsRepository(apiClient: client);
+    var shown = 'a';
+    current.setPrimaryLocationIdProvider(() => shown);
+    locations.setPrimaryLocationIdProvider(() => shown);
+    final service = WeatherService(
+      currentDayRepository: current,
+      forecastRepository: ForecastWeatherRepository(apiClient: client),
+      hourlyForecastRepository: HourlyForecastWeatherRepository(
+        apiClient: client,
+      ),
+      locationsRepository: locations,
+      configurationRepository: _Config(WeatherConfigModel()),
+    );
+    addTearDown(service.dispose);
+    await service.initialize();
+
+    locations.insertLocations([
+      for (final (id, name) in [('a', 'Prague'), ('b', 'Brno')])
+        {
+          'id': id,
+          'name': name,
+          'type': 'test',
+          'created_at': '2026-12-21T12:00:00Z',
+        },
+    ]);
+    await current.insertWeather({
+      'temperature': 6.4,
+      'feels_like': 4.0,
+      'pressure': 1013,
+      'humidity': 71,
+      'weather': {
+        'code': 801,
+        'main': 'Clouds',
+        'description': 'few clouds',
+        'icon': '02d',
+      },
+      'wind': {'speed': 3.4, 'deg': 120, 'gust': null},
+      'clouds': 20,
+      'sunrise': '2026-12-23T06:21:00Z',
+      'sunset': '2026-12-23T15:08:00Z',
+      'day_time': '2026-12-23T12:00:00Z',
+    }, locationId: 'a');
+    await tester.pump(settle);
+    expect(service.locationShownFor(null)?.name, 'Prague');
+
+    // The display moves to Brno, which has no report yet: Prague's stays.
+    shown = 'b';
+    current.reresolvePrimary();
+    await tester.pump(settle);
+    expect(service.getCurrentDayByLocation(null), isNotNull);
+    expect(service.locationShownFor(null)?.name, 'Prague');
+    expect(service.locationShownFor('b')?.name, 'Prague');
+  });
+
   testWidgets('a first list it cannot read counts as failed', (tester) async {
     final client = WeatherModuleClient(Dio());
     final locations = LocationsRepository(apiClient: client);

@@ -293,7 +293,9 @@ List<(double, double)?> weatherDayRanges(List<(double?, double?)> days) {
 }
 
 /// Whether [time] falls outside the daylight between [sunrise] and [sunset],
-/// by the time of day, so it also holds for tomorrow's hours.
+/// by the time of day, so it also holds for tomorrow's hours. Daylight that
+/// crosses midnight on the panel's clock (sunrise 15:00, sunset 03:00) puts
+/// the night between sunset and sunrise.
 bool weatherIsNight(DateTime time, DateTime sunrise, DateTime sunset) {
   int minutes(DateTime t) {
     final local = t.toLocal();
@@ -302,8 +304,12 @@ bool weatherIsNight(DateTime time, DateTime sunrise, DateTime sunset) {
   }
 
   final now = minutes(time);
+  final rise = minutes(sunrise);
+  final set = minutes(sunset);
 
-  return now < minutes(sunrise) || now >= minutes(sunset);
+  if (rise <= set) return now < rise || now >= set;
+
+  return now >= set && now < rise;
 }
 
 /// The weather detail (spec §2, design canvas "Settings and weather"): the

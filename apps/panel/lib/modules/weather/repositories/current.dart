@@ -25,6 +25,21 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
     return _locationData[locationId];
   }
 
+  /// The location the global [data] is for, when it came from one. It can
+  /// differ from the primary location: [reresolvePrimary] keeps the last
+  /// report while the new primary has none.
+  String? get dataLocationId {
+    final current = data;
+
+    if (current == null) return null;
+
+    for (final entry in _locationData.entries) {
+      if (identical(entry.value, current)) return entry.key;
+    }
+
+    return null;
+  }
+
   /// Get all stored location weather data
   Map<String, CurrentDayModel> get allLocationData =>
       Map.unmodifiable(_locationData);

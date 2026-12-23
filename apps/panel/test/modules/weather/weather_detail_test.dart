@@ -287,6 +287,19 @@ void main() {
     expect(weatherIsNight(DateTime(2026, 12, 23, 6), sunrise, sunset), true);
     // Tomorrow's noon is still day.
     expect(weatherIsNight(DateTime(2026, 12, 24, 12), sunrise, sunset), false);
+
+    // Daylight across midnight on the panel's clock: night is between.
+    final lateRise = DateTime(2026, 12, 23, 15);
+    final earlySet = DateTime(2026, 12, 24, 3);
+    expect(
+      weatherIsNight(DateTime(2026, 12, 23, 20), lateRise, earlySet),
+      false,
+    );
+    expect(
+      weatherIsNight(DateTime(2026, 12, 24, 1), lateRise, earlySet),
+      false,
+    );
+    expect(weatherIsNight(DateTime(2026, 12, 24, 9), lateRise, earlySet), true);
   });
 
   group('layout', () {
