@@ -453,7 +453,7 @@ export class VirtualAggregateRuntimeService implements OnApplicationBootstrap, O
 		lease: PropertyProducerLease,
 		evaluation: SettledEvaluation,
 	): SettledRecord {
-		return isSameStructure() ? this.settled.capture(lease, evaluation) : () => undefined;
+		return this.settled.capture(lease, evaluation, isSameStructure);
 	}
 
 	/**

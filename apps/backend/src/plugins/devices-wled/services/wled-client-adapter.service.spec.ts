@@ -666,6 +666,34 @@ describe('WledClientAdapterService', () => {
 			expect(callbacks.onDeviceStateChanged).not.toHaveBeenCalled();
 		});
 
+		it.each([
+			['left again', false, () => undefined],
+			['only acknowledged the command', true, () => undefined],
+			[
+				'gave the host back',
+				false,
+				(context: WledDeviceContext) => service.connectWithContext('192.168.1.100', 'wled-test', context),
+			],
+		])('rejects a response when another device took the host meanwhile and %s', async (_label, isShort, afterwards) => {
+			for (const send of [
+				() => service.updateState('192.168.1.100', { on: true }, 0),
+				() => service.updateStateExtended('192.168.1.100', { on: true }),
+			]) {
+				let resolvePost!: (response: { ok: boolean; status: number; json: () => Promise<unknown> }) => void;
+				(global.fetch as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => (resolvePost = resolve)));
+				const { context, identifier } = service.getDevice('192.168.1.100');
+
+				const command = send();
+				service.connectWithContext('192.168.1.100', 'replacement', context);
+				service.disconnect('192.168.1.100');
+				afterwards(context);
+				resolvePost({ ok: true, status: 200, json: async () => (isShort ? { success: true } : mockWledState) });
+
+				expect(await command).toBe(false);
+				service.connectWithContext('192.168.1.100', identifier, context);
+			}
+		});
+
 		it.each(['ordinary', 'extended'] as const)(
 			'rejects a verbose %s response after device replacement',
 			async (kind) => {

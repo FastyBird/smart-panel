@@ -38,7 +38,7 @@ class FixtureAdapter extends Z2mBaseClientAdapter {
 	requestState(): Promise<boolean> {
 		return Promise.resolve(true);
 	}
-	setPermitJoin(): Promise<Z2mSendOutcome> {
+	sendPermitJoin(): Promise<Z2mSendOutcome> {
 		return Promise.resolve('sent');
 	}
 	feed(topic: string, payload: unknown, retained = false, isDup = false): void {

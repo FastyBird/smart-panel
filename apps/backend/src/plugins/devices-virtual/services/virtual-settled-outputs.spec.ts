@@ -21,13 +21,22 @@ describe('VirtualSettledOutputs', () => {
 
 	it('settles an accepted publication', async () => {
 		const outputs = settled();
-		outputs.capture(lease, { quality: 'good', now: new Date() })(true);
+		outputs.capture(lease, { quality: 'good', now: new Date() }, () => true)(true);
 		await expect(outputs.isSettled('output')).resolves.toBe(true);
 	});
 
 	it('evaluates again after a refused publication, although an earlier one has the same quality', async () => {
 		const outputs = settled();
-		outputs.capture(lease, { quality: 'good', now: new Date() })(false);
+		outputs.capture(lease, { quality: 'good', now: new Date() }, () => true)(false);
+		await expect(outputs.isSettled('output')).resolves.toBe(false);
+	});
+
+	it('evaluates again when the structure changed during the publication', async () => {
+		const outputs = settled();
+		let isSame = true;
+		const record = outputs.capture(lease, { quality: 'good', now: new Date() }, () => isSame);
+		isSame = false;
+		record(true);
 		await expect(outputs.isSettled('output')).resolves.toBe(false);
 	});
 });

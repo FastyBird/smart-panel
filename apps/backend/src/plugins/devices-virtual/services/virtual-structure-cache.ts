@@ -23,6 +23,7 @@ export const VIRTUAL_STRUCTURE_RELOAD_MS = 60_000;
 export class VirtualStructureCache {
 	private readonly entries = new Map<string, unknown>();
 	private guard: (() => boolean) | null = null;
+	private clearances = 0;
 	private readonly metadata?: PropertyMetadataService;
 
 	constructor(
@@ -37,7 +38,7 @@ export class VirtualStructureCache {
 	/** Whether what was read before still describes the stored structure. */
 	isCurrent(): boolean {
 		if (this.guard?.()) return true;
-		this.clear();
+		this.drop();
 		return false;
 	}
 
@@ -50,9 +51,10 @@ export class VirtualStructureCache {
 		return () => guard !== null && this.isCurrent() && this.guard === guard;
 	}
 
+	/** Everything is read again, also what is just being read: its rows may be older than the reason for this call. */
 	clear(): void {
-		this.guard = null;
-		this.entries.clear();
+		this.clearances++;
+		this.drop();
 	}
 
 	/** The kept result for the key, or a fresh one. A result the structure changed under is returned but not kept. */
@@ -61,12 +63,18 @@ export class VirtualStructureCache {
 		if (!this.metadata || hasCurrentSqliteConnectionLease(this.dataSource)) return load();
 		if (this.isCurrent() && this.entries.has(key)) return this.entries.get(key) as T;
 		const guard = this.guard ?? this.capture();
+		const { clearances } = this;
 		const value = await load();
-		if (guard?.()) {
+		if (guard?.() && this.clearances === clearances) {
 			if (!this.isCurrent()) this.guard = guard;
 			this.entries.set(key, value);
 		}
 		return value;
+	}
+
+	private drop(): void {
+		this.guard = null;
+		this.entries.clear();
 	}
 
 	private capture(): (() => boolean) | null {

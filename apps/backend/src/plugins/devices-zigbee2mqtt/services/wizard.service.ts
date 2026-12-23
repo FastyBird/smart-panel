@@ -9,6 +9,7 @@ import { DEVICES_ZIGBEE2MQTT_PLUGIN_NAME, DEVICES_ZIGBEE2MQTT_TYPE } from '../de
 import {
 	Zigbee2mqttBridgeOfflineException,
 	Zigbee2mqttPairingNotClosedException,
+	Zigbee2mqttPairingRefusedException,
 } from '../devices-zigbee2mqtt.exceptions';
 import { AdoptChannelDefinitionDto, AdoptDeviceRequestDto } from '../dto/mapping-preview.dto';
 import { Zigbee2mqttDeviceEntity } from '../entities/devices-zigbee2mqtt.entity';
@@ -57,6 +58,9 @@ interface Z2mWizardSession {
 	id: string;
 	startedAt: Date;
 	permitJoin: { active: boolean; expiresAt: Date | null; timer?: NodeJS.Timeout };
+	/** The last pairing request, settled once the bridge answered it. */
+	pairingRequest: Promise<unknown>;
+	ended: boolean;
 	devices: Map<string, Z2mWizardDeviceSnapshot>;
 	unsubscribeJoined?: () => void;
 	idleTimer?: NodeJS.Timeout;
@@ -87,6 +91,8 @@ export class Z2mWizardService implements OnModuleDestroy {
 			id,
 			startedAt: new Date(),
 			permitJoin: { active: false, expiresAt: null },
+			pairingRequest: Promise.resolve(),
+			ended: false,
 			devices: new Map(),
 		};
 
@@ -149,10 +155,30 @@ export class Z2mWizardService implements OnModuleDestroy {
 
 		this.refreshIdleTimer(session);
 
+		return this.inPairingOrder(session, async () => {
+			// Nobody would close it any more.
+			if (session.ended) return null;
+
+			await this.openPairing(session);
+
+			return this.toSnapshot(session);
+		});
+	}
+
+	/** Requests of a session run one after another: a close must not overlook an open that is still on its way. */
+	private inPairingOrder<T>(session: Z2mWizardSession, request: () => Promise<T>): Promise<T> {
+		const result = session.pairingRequest.then(request);
+
+		session.pairingRequest = result.catch(() => undefined);
+
+		return result;
+	}
+
+	private async openPairing(session: Z2mWizardSession): Promise<void> {
 		const outcome = await this.zigbee2mqttService.setPermitJoin(Z2mWizardService.PERMIT_JOIN_DURATION_S);
 
 		if (outcome === 'failed') {
-			this.logger.warn('Failed to enable permit_join', { session: id });
+			this.logger.warn('Failed to enable permit_join', { session: session.id });
 
 			// Surface the failure so the frontend can show an error instead of silently
 			// rendering a "still off" snapshot (which the user reads as "click had no effect").
@@ -161,7 +187,7 @@ export class Z2mWizardService implements OnModuleDestroy {
 
 		if (outcome === 'unconfirmed') {
 			// The bridge may accept new devices now, so the session has to show it and close it again.
-			this.logger.warn('Zigbee2MQTT did not confirm permit_join, pairing is treated as open', { session: id });
+			this.logger.warn('Zigbee2MQTT did not confirm permit_join, pairing is treated as open', { session: session.id });
 		}
 
 		if (session.permitJoin.timer) {
@@ -176,7 +202,12 @@ export class Z2mWizardService implements OnModuleDestroy {
 			}, Z2mWizardService.PERMIT_JOIN_DURATION_S * 1_000),
 		};
 
-		return this.toSnapshot(session);
+		if (outcome === 'refused') {
+			// The bridge can fail after a part of the network has opened already.
+			await this.closePairing(session);
+
+			throw new Zigbee2mqttPairingRefusedException();
+		}
 	}
 
 	async disablePermitJoin(id: string): Promise<Z2mWizardSessionSnapshot | null> {
@@ -188,7 +219,7 @@ export class Z2mWizardService implements OnModuleDestroy {
 
 		this.refreshIdleTimer(session);
 
-		if (!(await this.closePairing(session))) {
+		if (!(await this.inPairingOrder(session, () => this.closePairing(session)))) {
 			throw new Zigbee2mqttPairingNotClosedException();
 		}
 
@@ -196,8 +227,15 @@ export class Z2mWizardService implements OnModuleDestroy {
 	}
 
 	private async cleanupSession(session: Z2mWizardSession): Promise<void> {
+		session.ended = true;
+
 		// The session ends either way, so an unconfirmed close is tried once more.
-		if (!(await this.closePairing(session)) && !(await this.closePairing(session))) {
+		const isClosed = await this.inPairingOrder(
+			session,
+			async () => (await this.closePairing(session)) || (await this.closePairing(session)),
+		);
+
+		if (!isClosed) {
 			this.logger.warn('Pairing could not be closed, Zigbee2MQTT ends it by itself', {
 				session: session.id,
 				expiresAt: session.permitJoin.expiresAt?.toISOString(),
@@ -250,7 +288,7 @@ export class Z2mWizardService implements OnModuleDestroy {
 		try {
 			const outcome = await this.zigbee2mqttService.setPermitJoin(0);
 
-			if (outcome !== 'sent') {
+			if (outcome !== 'confirmed') {
 				this.logger.warn('Failed to disable permit_join', { session: session.id, outcome });
 
 				return false;

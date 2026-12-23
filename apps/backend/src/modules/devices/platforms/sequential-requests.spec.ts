@@ -75,7 +75,18 @@ describe('sequential requests of one command', () => {
 		await expect(requests.send(take(1, succeed))).resolves.toBe(false);
 		expect(limits).toEqual([10_000, 10_000]);
 
-		// The only request of a command is never held back.
+		// The only request of a command does not have to fit into its time limit.
 		await expect(new SequentialRequests(60_000, 20_000, true).send(take(1, succeed))).resolves.toBe(true);
+	});
+
+	it.each([
+		['sends', 9_999, 1],
+		['does not send', 10_001, 0],
+	])('%s a first request that cannot be shortened after %i ms of preparation', async (_label, preparation, sent) => {
+		const requests = new SequentialRequests(10_000, 20_000, true);
+		time += preparation;
+
+		await expect(requests.send(take(1, succeed))).resolves.toBe(sent === 1);
+		expect(limits).toHaveLength(sent);
 	});
 });

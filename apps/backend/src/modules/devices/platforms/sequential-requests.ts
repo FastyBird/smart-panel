@@ -55,9 +55,17 @@ export class SequentialRequests {
 	private nextTimeoutMs(): number | null {
 		if (this.unanswered) return null;
 
-		const remainingMs = this.startedAt + this.totalMs - Date.now();
+		const elapsedMs = Date.now() - this.startedAt;
+		const remainingMs = this.totalMs - elapsedMs;
 
-		if (this.fixedTimeout) return !this.sent || remainingMs >= this.requestTimeoutMs ? this.requestTimeoutMs : null;
+		if (this.fixedTimeout) {
+			// Preparation may take some of the time of the first request, as long as the client still gets the answer.
+			const fits = this.sent
+				? remainingMs >= this.requestTimeoutMs
+				: remainingMs > 0 && elapsedMs <= Math.max(MAX_SEQUENTIAL_COMMAND_MS - this.requestTimeoutMs, MIN_REQUEST_MS);
+
+			return fits ? this.requestTimeoutMs : null;
+		}
 
 		return remainingMs >= Math.min(MIN_REQUEST_MS, this.requestTimeoutMs)
 			? Math.min(this.requestTimeoutMs, remainingMs)

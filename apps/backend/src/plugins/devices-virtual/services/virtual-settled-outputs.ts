@@ -92,14 +92,16 @@ export class VirtualSettledOutputs {
 
 	/**
 	 * Captured before the result is published. The returned call records it when told that exactly this publication
-	 * was accepted: an earlier one of the same quality says nothing about a refused successor.
+	 * was accepted: an earlier one of the same quality says nothing about a refused successor. A structure that changed
+	 * before or during the publication leaves the output unsettled.
 	 */
-	capture(lease: PropertyProducerLease, evaluation: SettledEvaluation): SettledRecord {
+	capture(lease: PropertyProducerLease, evaluation: SettledEvaluation, isSameStructure: () => boolean): SettledRecord {
+		if (!isSameStructure()) return () => undefined;
 		const read = evaluation.evidence ?? (() => '');
 		const evidence = read(evaluation.now);
 		const settledAt = evaluation.now.getTime();
 		return (accepted) => {
-			if (!accepted) return;
+			if (!accepted || !isSameStructure()) return;
 			if (this.producers.readDiagnosticState(lease.propertyId)?.producer.quality !== evaluation.quality) return;
 			this.entries.set(lease.propertyId, {
 				lease,

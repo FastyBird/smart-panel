@@ -1,7 +1,7 @@
 import * as mqtt from 'mqtt';
 import { EventEmitter } from 'node:events';
 
-import { Z2M_PUBLISH_TIMEOUT_MS } from '../devices-zigbee2mqtt.constants';
+import { Z2M_BRIDGE_ANSWER_TIMEOUT_MS, Z2M_PUBLISH_TIMEOUT_MS } from '../devices-zigbee2mqtt.constants';
 import { Z2mMqttConfig } from '../interfaces/zigbee2mqtt.interface';
 
 import { Z2mMqttClientAdapterService } from './mqtt-client-adapter.service';
@@ -52,7 +52,6 @@ describe('Z2mMqttClientAdapterService', () => {
 	it.each([
 		['a command', false, () => adapter.publishCommand('plug', { state: 'ON' })],
 		['a state request', false, () => adapter.requestState('plug')],
-		['permit join', 'unconfirmed', () => adapter.setPermitJoin(60)],
 	])('ends %s as %s when the broker never acknowledges it', async (label, outcome, send) => {
 		await connect();
 
@@ -67,6 +66,59 @@ describe('Z2mMqttClientAdapterService', () => {
 		expect(settled).toHaveBeenCalledWith(outcome);
 		// Only a command is acknowledged by the device, and this one may have been delivered.
 		expect(adapter.hasPendingCommands('plug')).toBe(label === 'a command');
+	});
+
+	describe('permit join', () => {
+		const request = () => {
+			const outcome = jest.fn();
+			void adapter.setPermitJoin(0).then(outcome);
+			const [topic, message] = broker.publish.mock.calls.at(-1);
+			expect(topic).toBe('zigbee2mqtt/bridge/request/permit_join');
+			const { transaction, ...body } = JSON.parse(message) as { transaction: string };
+			expect(body).toEqual({ value: false, time: 0 });
+			const answer = (payload: object) =>
+				broker.emit('message', 'zigbee2mqtt/bridge/response/permit_join', Buffer.from(JSON.stringify(payload)), {});
+			return { outcome, transaction, answer };
+		};
+
+		beforeEach(async () => {
+			await connect();
+			broker.publish.mockImplementation((_topic, _message, _options, callback) => callback());
+		});
+
+		it.each([
+			['confirmed', { status: 'ok', data: { time: 0 } }],
+			['refused', { status: 'error', error: 'Adapter failed', data: {} }],
+		])('is %s by the answer of the bridge, not by the delivery', async (expected, payload) => {
+			const { outcome, transaction, answer } = request();
+
+			answer({ ...payload, transaction: 'of another client' });
+			await jest.advanceTimersByTimeAsync(1_000);
+			expect(outcome).not.toHaveBeenCalled();
+
+			answer({ ...payload, transaction });
+			await jest.advanceTimersByTimeAsync(0);
+			expect(outcome).toHaveBeenCalledWith(expected);
+		});
+
+		it('stays unconfirmed without an answer or after a lost connection', async () => {
+			const { outcome } = request();
+			await jest.advanceTimersByTimeAsync(Z2M_BRIDGE_ANSWER_TIMEOUT_MS - 1);
+			expect(outcome).not.toHaveBeenCalled();
+			await jest.advanceTimersByTimeAsync(1);
+			expect(outcome).toHaveBeenCalledWith('unconfirmed');
+
+			const { outcome: interrupted } = request();
+			broker.emit('close');
+			await jest.advanceTimersByTimeAsync(0);
+			expect(interrupted).toHaveBeenCalledWith('unconfirmed');
+		});
+
+		it('fails when the broker did not take it', async () => {
+			broker.publish.mockImplementation((_topic, _message, _options, callback) => callback(new Error('refused')));
+
+			await expect(adapter.setPermitJoin(60)).resolves.toBe('failed');
+		});
 	});
 
 	it('waits for the broker only as long as the command allows', async () => {

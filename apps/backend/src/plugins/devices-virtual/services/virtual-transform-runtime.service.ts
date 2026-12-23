@@ -491,22 +491,26 @@ export class VirtualTransformRuntimeService implements OnApplicationBootstrap, O
 			this.diagnostics.set(property.id, result);
 			const settled =
 				// An extension operator decides by itself whether the same input fails again.
-				isSameStructure() && !(operatorId && result.quality !== 'good')
-					? this.settled.capture(output.lease, {
-							quality: result.quality,
-							now,
-							deadlines: [
-								result.expiresAt?.getTime(),
-								sample && sample.sampledAt.getTime() + config.maximumAgeSeconds * 1000,
-							],
-							statuses: device ? new Map([[device.id, status]]) : undefined,
-							evidence: (at) =>
-								JSON.stringify([
-									this.freshBarriers.get(property.id) ?? null,
-									source ? (this.sourceSequences.get(source.id) ?? 0) > (barrier?.sequence ?? 0) : null,
-									describeSampleEvidence(this.values, source, config.maximumAgeSeconds * 1000, at),
-								]),
-						})
+				!(operatorId && result.quality !== 'good')
+					? this.settled.capture(
+							output.lease,
+							{
+								quality: result.quality,
+								now,
+								deadlines: [
+									result.expiresAt?.getTime(),
+									sample && sample.sampledAt.getTime() + config.maximumAgeSeconds * 1000,
+								],
+								statuses: device ? new Map([[device.id, status]]) : undefined,
+								evidence: (at) =>
+									JSON.stringify([
+										this.freshBarriers.get(property.id) ?? null,
+										source ? (this.sourceSequences.get(source.id) ?? 0) > (barrier?.sequence ?? 0) : null,
+										describeSampleEvidence(this.values, source, config.maximumAgeSeconds * 1000, at),
+									]),
+							},
+							isSameStructure,
+						)
 					: undefined;
 			const accepted = await this.publish(
 				output,

@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Z2mMqttConfig, Z2mSetPayload } from '../interfaces/zigbee2mqtt.interface';
 
-import { Z2mBaseClientAdapter, Z2mSendOutcome } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mPermitJoinRequest, Z2mSendOutcome } from './base-client-adapter';
 
 /**
  * Zigbee2MQTT MQTT Client Adapter Service
@@ -177,19 +177,14 @@ export class Z2mMqttClientAdapterService extends Z2mBaseClientAdapter {
 		return this.publishConfirmed(topic, message, timeoutMs);
 	}
 
-	/**
-	 * Toggle the bridge's permit_join state for a bounded number of seconds.
-	 * Pass 0 to disable pairing immediately.
-	 */
-	async setPermitJoin(seconds: number): Promise<Z2mSendOutcome> {
+	protected async sendPermitJoin(request: Z2mPermitJoinRequest): Promise<Z2mSendOutcome> {
 		if (!this.client?.connected) {
 			this.logger.warn('Cannot toggle permit_join: not connected to MQTT broker');
 			return 'failed';
 		}
 
 		const topic = `${this.baseTopic}/bridge/request/permit_join`;
-		const value = seconds > 0;
-		const message = JSON.stringify({ value, time: seconds });
+		const message = JSON.stringify(request);
 
 		this.logger.debug(`Publishing permit_join to ${topic}: ${message}`);
 

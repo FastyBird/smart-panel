@@ -47,6 +47,28 @@ describe('VirtualStructureCache', () => {
 		expect(isSameStructure()).toBe(false);
 	});
 
+	it('does not keep a row that was being read when the cache was cleared', async () => {
+		const { cache } = setup();
+		let finish: (row: string) => void = () => undefined;
+		const reading = cache.read('configs', () => new Promise<string>((resolve) => (finish = resolve)));
+
+		cache.clear();
+		finish('old');
+
+		await expect(reading).resolves.toBe('old');
+		await expect(cache.read('configs', () => Promise.resolve('new'))).resolves.toBe('new');
+	});
+
+	it('keeps all rows read at the same time', async () => {
+		const { cache } = setup();
+		await Promise.all(['configs', 'inputs'].map((key) => cache.read(key, () => Promise.resolve(key))));
+
+		const load = jest.fn(() => Promise.resolve('again'));
+		await cache.read('configs', load);
+		await cache.read('inputs', load);
+		expect(load).not.toHaveBeenCalled();
+	});
+
 	it('pins nothing that was not kept', () => {
 		const { cache } = setup();
 

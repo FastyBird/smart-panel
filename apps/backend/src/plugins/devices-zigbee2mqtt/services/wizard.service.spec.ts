@@ -34,7 +34,7 @@ describe('Z2mWizardService', () => {
 					useValue: {
 						isBridgeOnline: jest.fn().mockReturnValue(true),
 						getRegisteredDevices: jest.fn().mockReturnValue([]),
-						setPermitJoin: jest.fn().mockResolvedValue('sent'),
+						setPermitJoin: jest.fn().mockResolvedValue('confirmed'),
 						subscribeToDeviceJoined: jest.fn().mockReturnValue(() => {}),
 					},
 				},
@@ -219,6 +219,39 @@ describe('Z2mWizardService', () => {
 			zigbee2mqttService.setPermitJoin.mockResolvedValueOnce('unconfirmed');
 			await service.end(started.id);
 			expect(zigbee2mqttService.setPermitJoin.mock.calls).toEqual([[0], [0]]);
+		});
+
+		it('closes what a refused request may have opened and reports the refusal', async () => {
+			const started = await service.start();
+			zigbee2mqttService.setPermitJoin.mockResolvedValueOnce('refused').mockResolvedValueOnce('refused');
+
+			await expect(service.enablePermitJoin(started.id)).rejects.toThrow('refused');
+			expect(zigbee2mqttService.setPermitJoin.mock.calls).toEqual([[254], [0]]);
+			// The close was refused as well, so the session still has it to do.
+			expect(service.get(started.id)?.permitJoin.active).toBe(true);
+
+			zigbee2mqttService.setPermitJoin.mockResolvedValueOnce('refused');
+			await expect(service.enablePermitJoin(started.id)).rejects.toThrow('refused');
+			expect(service.get(started.id)?.permitJoin.active).toBe(false);
+		});
+
+		it.each(['disablePermitJoin', 'end'] as const)('%s closes pairing that is still being opened', async (close) => {
+			const started = await service.start();
+			let answer: (outcome: 'confirmed') => void = () => undefined;
+			zigbee2mqttService.setPermitJoin.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+			const opening = service.enablePermitJoin(started.id);
+			await jest.advanceTimersByTimeAsync(0);
+			const closing = service[close](started.id);
+			// Asked for only after the session has ended, so nothing may open it again.
+			const late = close === 'end' ? service.enablePermitJoin(started.id) : null;
+			await jest.advanceTimersByTimeAsync(0);
+			expect(zigbee2mqttService.setPermitJoin.mock.calls).toEqual([[254]]);
+
+			answer('confirmed');
+			await Promise.all([opening, closing]);
+			expect(await late).toBeNull();
+			expect(zigbee2mqttService.setPermitJoin.mock.calls).toEqual([[254], [0]]);
 		});
 
 		it('keeps pairing open in the session until the bridge confirms the close', async () => {

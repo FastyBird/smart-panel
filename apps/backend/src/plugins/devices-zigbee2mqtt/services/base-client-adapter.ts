@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger';
 import { nextSampleIngress } from '../../../modules/devices/services/property-sample-ingress';
 import { ZigbeeSourceIdentity, zigbeeSourceIdentity } from '../contracts/sample-source.contract';
@@ -7,6 +9,7 @@ import {
 	DEVICES_ZIGBEE2MQTT_PLUGIN_NAME,
 	STARTUP_REPLAY_WINDOW_MAX_MS,
 	STARTUP_REPLAY_WINDOW_MS,
+	Z2M_BRIDGE_ANSWER_TIMEOUT_MS,
 	Z2M_IGNORED_DEVICE_TYPES,
 	Z2M_PUBLISH_TIMEOUT_MS,
 } from '../devices-zigbee2mqtt.constants';
@@ -29,6 +32,11 @@ import { parseSourceTimestamp } from './source-timestamp';
 /** `failed` was certainly not sent; `unconfirmed` may or may not have reached Zigbee2MQTT. */
 export type Z2mSendOutcome = 'sent' | 'failed' | 'unconfirmed';
 
+/** `confirmed` and `refused` are answers of the bridge; delivery alone does not tell whether it did anything. */
+export type Z2mPermitJoinOutcome = 'confirmed' | 'refused' | 'failed' | 'unconfirmed';
+
+export type Z2mPermitJoinRequest = { value: boolean; time: number; transaction: string };
+
 /**
  * Abstract base class for Zigbee2MQTT client adapters.
  *
@@ -49,6 +57,8 @@ export abstract class Z2mBaseClientAdapter {
 	 * that already carried the same values.
 	 */
 	private readonly commandEchoWindows = new Map<string, CommandEchoWindow[]>();
+	/** Requests the bridge has not answered yet, by their transaction. */
+	private readonly permitJoinRequests = new Map<string, (outcome: Z2mPermitJoinOutcome) => void>();
 	private readonly nativeEpochs = new Map<string, object>();
 	/** Native capability/availability changes expire only this unit, without invalidating unrelated measurements. */
 	getNativeClimateGuard(friendlyName: string): () => boolean {
@@ -112,6 +122,7 @@ export abstract class Z2mBaseClientAdapter {
 		}
 		this.connectedState = value;
 		if (!value) {
+			for (const finish of [...this.permitJoinRequests.values()]) finish('unconfirmed');
 			this.sourceIdentities.clear();
 			// A reconnect may reach a different bridge: its settings arrive with its own bridge/info.
 			this.bridgeSettings = null;
@@ -514,11 +525,47 @@ export abstract class Z2mBaseClientAdapter {
 	abstract requestState(friendlyName: string, properties?: string[]): Promise<boolean>;
 
 	/**
-	 * Toggle the bridge's permit_join state for a bounded number of seconds.
+	 * Toggle the bridge's permit_join state for a bounded number of seconds and wait for its answer.
 	 * After `unconfirmed` the bridge may or may not have changed its state.
 	 * Pass 0 to disable pairing immediately.
 	 */
-	abstract setPermitJoin(seconds: number): Promise<Z2mSendOutcome>;
+	setPermitJoin(seconds: number): Promise<Z2mPermitJoinOutcome> {
+		const transaction = randomUUID();
+
+		return new Promise((resolve) => {
+			const finish = (outcome: Z2mPermitJoinOutcome): void => {
+				clearTimeout(timer);
+				this.permitJoinRequests.delete(transaction);
+				resolve(outcome);
+			};
+			const timer = setTimeout(() => {
+				this.logger.error(`Zigbee2MQTT did not answer permit_join within ${Z2M_BRIDGE_ANSWER_TIMEOUT_MS}ms`);
+				finish('unconfirmed');
+			}, Z2M_BRIDGE_ANSWER_TIMEOUT_MS);
+
+			// Registered before sending: the answer can be here before the confirmation of the delivery.
+			this.permitJoinRequests.set(transaction, finish);
+
+			void this.sendPermitJoin({ value: seconds > 0, time: seconds, transaction }).then((outcome) => {
+				if (outcome === 'failed') finish('failed');
+			});
+		});
+	}
+
+	protected abstract sendPermitJoin(request: Z2mPermitJoinRequest): Promise<Z2mSendOutcome>;
+
+	private handlePermitJoinAnswer(message: string): void {
+		const answer = JSON.parse(message) as { status?: string; error?: string; transaction?: string } | null;
+		const finish = this.permitJoinRequests.get(answer?.transaction);
+
+		if (!finish) return;
+
+		if (answer.status !== 'ok') {
+			this.logger.error('Zigbee2MQTT refused permit_join', { message: answer.error });
+		}
+
+		finish(answer.status === 'ok' ? 'confirmed' : 'refused');
+	}
 
 	// =========================================================================
 	// Shared message handling logic
@@ -560,6 +607,7 @@ export abstract class Z2mBaseClientAdapter {
 
 			// Now safe to check for bridge messages (no known device matches this path)
 			if (topicParts[0] === 'bridge') {
+				if (relativePath === 'bridge/response/permit_join') this.handlePermitJoinAnswer(message);
 				if (topicParts.length === 2)
 					this.handleBridgeMessage(topicParts[1], message, isRetained || options?.isDup === true);
 				return;

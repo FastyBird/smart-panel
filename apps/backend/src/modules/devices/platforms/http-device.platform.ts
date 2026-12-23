@@ -8,6 +8,8 @@ export const HTTP_COMMAND_TIMEOUT_MS = 10_000;
 
 const RETRY_DELAY_MS = 500;
 
+const MAX_REDIRECTS = 5;
+
 const NOT_CONNECTED_CODES = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'];
 
 type NetworkError = { code?: unknown; syscall?: unknown; cause?: unknown; errors?: unknown };
@@ -28,27 +30,34 @@ const isNotConnectedError = (error: unknown): boolean => {
 	);
 };
 
-/** `fetch` that follows a redirect itself, because the first server has received the command by then. */
-const sendFollowingRedirect = async (
+/** `fetch` that follows redirects itself, because the first server has received the command by then. */
+const sendFollowingRedirects = async (
 	endpoint: string,
 	init: RequestInit,
 	onReceived: () => void,
 ): Promise<Response> => {
-	const response = await fetch(endpoint, { ...init, redirect: 'manual' });
-	// Only these two repeat the method and the body; after the others the command would never be run.
-	const location = [307, 308].includes(response.status) ? response.headers.get('location') : null;
-
-	if (location === null) return response;
-
-	onReceived();
-
-	const target = new URL(location, endpoint);
 	const headers = new Headers(init.headers);
+	let target = new URL(endpoint);
 
-	// Credentials belong to the configured server only.
-	if (target.origin !== new URL(endpoint).origin) headers.delete('authorization');
+	for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+		const response = await fetch(target, { ...init, headers, redirect: 'manual' });
+		// Only these two repeat the method and the body; after the others the command would never be run.
+		const location = [307, 308].includes(response.status) ? response.headers.get('location') : null;
 
-	return fetch(target, { ...init, headers });
+		if (location === null) return response;
+
+		onReceived();
+		await response.body?.cancel();
+
+		const next = new URL(location, target);
+
+		// Credentials belong to the configured server only.
+		if (next.origin !== target.origin) headers.delete('authorization');
+
+		target = next;
+	}
+
+	throw new Error(`More than ${MAX_REDIRECTS} redirects`);
 };
 
 export abstract class HttpDevicePlatform implements IDevicePlatform {
@@ -91,7 +100,7 @@ export abstract class HttpDevicePlatform implements IDevicePlatform {
 
 		for (let attempt = 1; attempt <= attempts; attempt++) {
 			try {
-				const response = await sendFollowingRedirect(
+				const response = await sendFollowingRedirects(
 					endpoint,
 					{
 						method,

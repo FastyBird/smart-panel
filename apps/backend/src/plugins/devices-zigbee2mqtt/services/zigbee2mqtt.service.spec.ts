@@ -114,7 +114,7 @@ describe('Zigbee2mqttService', () => {
 		getCachedStateReplays: jest.fn().mockReturnValue([]),
 		publishCommand: jest.fn().mockResolvedValue(true),
 		requestState: jest.fn().mockResolvedValue(true),
-		setPermitJoin: jest.fn().mockResolvedValue('sent'),
+		setPermitJoin: jest.fn().mockResolvedValue('confirmed'),
 		getDevice: jest.fn(),
 		getDeviceByIeeeAddress: jest.fn(),
 		setCallbacks: jest.fn().mockImplementation((callbacks: Z2mAdapterCallbacks) => {
@@ -652,11 +652,11 @@ describe('Zigbee2mqttService', () => {
 
 		it('should proxy through to the active adapter when bridge is online', async () => {
 			mqttAdapter.isBridgeOnline.mockReturnValue(true);
-			mqttAdapter.setPermitJoin.mockResolvedValue('sent');
+			mqttAdapter.setPermitJoin.mockResolvedValue('confirmed');
 
 			const result = await service.setPermitJoin(120);
 
-			expect(result).toBe('sent');
+			expect(result).toBe('confirmed');
 			expect(mqttAdapter.setPermitJoin).toHaveBeenCalledWith(120);
 		});
 

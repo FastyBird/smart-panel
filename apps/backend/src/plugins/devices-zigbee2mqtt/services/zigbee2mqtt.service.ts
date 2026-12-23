@@ -28,7 +28,7 @@ import {
 } from '../interfaces/zigbee2mqtt.interface';
 import { Zigbee2mqttConfigModel } from '../models/config.model';
 
-import { Z2mBaseClientAdapter, Z2mSendOutcome } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mPermitJoinOutcome } from './base-client-adapter';
 import { Z2mDeviceMapperService } from './device-mapper.service';
 import { Z2mMqttClientAdapterService } from './mqtt-client-adapter.service';
 import { Z2mWsClientAdapterService } from './ws-client-adapter.service';
@@ -269,10 +269,10 @@ export class Zigbee2mqttService extends BaseManagedExtensionService {
 	 * Toggle the bridge's permit_join state for a bounded number of seconds.
 	 * Pass 0 to disable pairing immediately.
 	 *
-	 * Resolves `failed` if the bridge is offline or no adapter is active, and `unconfirmed` when the
-	 * bridge may have received the request.
+	 * Resolves with the answer of the bridge, `failed` if it is offline or no adapter is active, and
+	 * `unconfirmed` when it may have received the request.
 	 */
-	async setPermitJoin(seconds: number): Promise<Z2mSendOutcome> {
+	async setPermitJoin(seconds: number): Promise<Z2mPermitJoinOutcome> {
 		if (!this.isBridgeOnline()) {
 			return 'failed';
 		}

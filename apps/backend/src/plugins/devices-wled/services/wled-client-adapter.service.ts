@@ -124,6 +124,8 @@ export class WledClientAdapterService {
 	private readonly logger: ExtensionLoggerService = createExtensionLogger(DEVICES_WLED_PLUGIN_NAME, 'ClientAdapter');
 
 	private readonly devices = new Map<string, RegisteredWledDevice>();
+	/** Kept after a disconnect: how often each host changed its device, and which one it had last. */
+	private readonly hostOwners = new Map<string, { owner: string; changes: number }>();
 	private readonly sampleSequences = new WeakMap<RegisteredWledDevice, number>();
 	private readonly sourceEpochs = new WeakMap<RegisteredWledDevice, number>();
 	private readonly debounceTimers = new Map<string, NodeJS.Timeout>();
@@ -189,6 +191,11 @@ export class WledClientAdapterService {
 			lastSeen: new Date(),
 		};
 
+		const owner = JSON.stringify([identifier, context.info.mac]);
+		const changes = this.hostOwners.get(host)?.changes ?? 0;
+		const isSameOwner = (this.hostOwners.get(host)?.owner ?? owner) === owner;
+
+		this.hostOwners.set(host, { owner, changes: isSameOwner ? changes : changes + 1 });
 		this.devices.set(host, device);
 		this.logger.log(`Successfully connected to WLED device at ${host} (${context.info.name})`);
 		void this.callbacks.onDeviceConnected?.({ host, info: context.info });
@@ -435,11 +442,14 @@ export class WledClientAdapterService {
 
 			const response = await this.post<WledApiState & { success?: boolean }>(`http://${host}/json/state`, apiPayload);
 
+			// Another device had the host meanwhile, so the answer may be from that one.
+			if (capture.isReplaced()) return false;
+
 			// An acceptance-only response is not reported state and cannot confirm physical convergence.
 			if (response.success === true) return true;
 
 			// The device applied the update; its answer is only too old to be used as the current state.
-			if (!capture.isCurrent()) return !this.isReplaced(device);
+			if (!capture.isCurrent()) return true;
 			// Update local state with the response
 
 			if (device?.context) {
@@ -604,11 +614,14 @@ export class WledClientAdapterService {
 				timeoutMs,
 			);
 
+			// Another device had the host meanwhile, so the answer may be from that one.
+			if (capture.isReplaced()) return false;
+
 			// An acceptance-only response is not reported state and cannot confirm physical convergence.
 			if (response.success === true) return true;
 
 			// The device applied the update; its answer is only too old to be used as the current state.
-			if (!capture.isCurrent()) return !this.isReplaced(device);
+			if (!capture.isCurrent()) return true;
 			if (device.context) {
 				const newState = this.convertApiStateToState(response);
 				device.context.state = newState;
@@ -1035,16 +1048,6 @@ export class WledClientAdapterService {
 		return apiPayload;
 	}
 
-	/** Whether another device took over the host; a dropped connection of the same device does not count. */
-	private isReplaced(device: RegisteredWledDevice): boolean {
-		const current = this.devices.get(device.host);
-
-		return (
-			current !== undefined &&
-			(current.identifier !== device.identifier || current.context?.info.mac !== device.context?.info.mac)
-		);
-	}
-
 	private revokeSource(device: RegisteredWledDevice): void {
 		this.sourceEpochs.set(device, (this.sourceEpochs.get(device) ?? 0) + 1);
 	}
@@ -1064,8 +1067,11 @@ export class WledClientAdapterService {
 			(this.sourceEpochs.get(device) ?? 0) === epoch &&
 			device.context?.info.mac.replace(/:/g, '').toLowerCase() === mac;
 		const isCurrent = () => identityCurrent() && this.sampleSequences.get(device) === sequence;
+		const hostChanges = this.hostOwners.get(device.host)?.changes;
 		return {
 			isCurrent,
+			/** Whether another device was registered at the host; a dropped connection of the same one does not count. */
+			isReplaced: () => this.hostOwners.get(device.host)?.changes !== hostChanges,
 			observation: (state: WledState, fullSnapshot: boolean): WledStateObservation => {
 				const contract = (value: WledState) =>
 					JSON.stringify([value.mainSegment, value.segments.map(({ id, start, stop }) => [id, start, stop])]);

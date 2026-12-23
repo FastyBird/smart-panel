@@ -451,25 +451,27 @@ export class VirtualDewPointRuntimeService implements OnApplicationBootstrap, On
 			if (!this.producers.isEvaluationCurrent(output.lease, evaluation)) continue;
 			this.diagnostics.set(property.id, result);
 			const current = output;
-			const settled = isSameStructure()
-				? this.settled.capture(output.lease, {
-						quality: result.quality,
-						now: evaluatedAt,
-						deadlines,
-						statuses: new Map(
-							inputs
-								.filter(({ source }) => !!source)
-								.map(({ source, status }) => [((source.channel as ChannelEntity).device as DeviceEntity).id, status]),
-						),
-						evidence: (at) =>
-							JSON.stringify([
-								current.barrier,
-								...inputs.map(({ source }) =>
-									describeSampleEvidence(this.values, source, config.maximumAgeSeconds * 1000, at),
-								),
-							]),
-					})
-				: undefined;
+			const settled = this.settled.capture(
+				output.lease,
+				{
+					quality: result.quality,
+					now: evaluatedAt,
+					deadlines,
+					statuses: new Map(
+						inputs
+							.filter(({ source }) => !!source)
+							.map(({ source, status }) => [((source.channel as ChannelEntity).device as DeviceEntity).id, status]),
+					),
+					evidence: (at) =>
+						JSON.stringify([
+							current.barrier,
+							...inputs.map(({ source }) =>
+								describeSampleEvidence(this.values, source, config.maximumAgeSeconds * 1000, at),
+							),
+						]),
+				},
+				isSameStructure,
+			);
 			if (result.quality !== 'good') {
 				const accepted =
 					isAlreadyUnavailable(this.producers, output.lease, result.errors) ||

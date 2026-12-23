@@ -197,6 +197,31 @@ describe('HttpDevicePlatform', () => {
 			expect(mockedFetch).toHaveBeenCalledTimes(2);
 		});
 
+		it('should apply the same rules to every further redirect', async () => {
+			mockedFetch
+				.mockResolvedValueOnce(redirect(307, 'http://other.example.com/api'))
+				.mockResolvedValueOnce(redirect(308, 'http://example.com/moved'))
+				.mockResolvedValueOnce(redirect(303, '/done'));
+
+			await expect(
+				platform['sendCommand'](endpoint, payload, 'POST', 3, { headers: { Authorization: 'Bearer secret' } }),
+			).resolves.toBe(false);
+
+			expect(mockedFetch).toHaveBeenCalledTimes(3);
+			for (const [, init] of mockedFetch.mock.calls) expect(init?.redirect).toBe('manual');
+			// Not even for the first server: another one chose this address.
+			expect(new Headers(mockedFetch.mock.calls[2][1]?.headers).has('authorization')).toBe(false);
+		});
+
+		it('should give up on endless redirects', async () => {
+			mockedFetch.mockImplementation(() => Promise.resolve(redirect(307, '/loop')));
+
+			await expect(platform['sendCommand'](endpoint, payload)).resolves.toBe(false);
+
+			expect(mockedFetch).toHaveBeenCalledTimes(6);
+			mockedFetch.mockReset();
+		});
+
 		it('should fail on a redirect that would drop the command', async () => {
 			mockedFetch.mockResolvedValueOnce(redirect(302, '/elsewhere'));
 

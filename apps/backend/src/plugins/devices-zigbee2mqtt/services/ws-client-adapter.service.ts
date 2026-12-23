@@ -5,7 +5,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Z2mSetPayload, Z2mWsConfig } from '../interfaces/zigbee2mqtt.interface';
 
-import { Z2mBaseClientAdapter, Z2mSendOutcome } from './base-client-adapter';
+import { Z2mBaseClientAdapter, Z2mPermitJoinRequest, Z2mSendOutcome } from './base-client-adapter';
 
 /**
  * Zigbee2MQTT WebSocket message format.
@@ -226,24 +226,17 @@ export class Z2mWsClientAdapterService extends Z2mBaseClientAdapter {
 		return this.sendMessage(message, timeoutMs);
 	}
 
-	/**
-	 * Toggle the bridge's permit_join state for a bounded number of seconds.
-	 * Pass 0 to disable pairing immediately.
-	 *
-	 * Note: Topics are sent without the baseTopic prefix (see publishCommand).
-	 */
-	async setPermitJoin(seconds: number): Promise<Z2mSendOutcome> {
+	/** Topics are sent without the baseTopic prefix (see publishCommand). */
+	protected async sendPermitJoin(request: Z2mPermitJoinRequest): Promise<Z2mSendOutcome> {
 		if (!this.ws || !this.connected) {
 			this.logger.warn('Cannot toggle permit_join: not connected to Zigbee2MQTT WebSocket');
 			return 'failed';
 		}
 
 		const topic = 'bridge/request/permit_join';
-		const value = seconds > 0;
-		const payload = { value, time: seconds };
-		const message: Z2mWsMessage = { topic, payload };
+		const message: Z2mWsMessage = { topic, payload: request };
 
-		this.logger.debug(`Sending WS permit_join to ${topic}: ${JSON.stringify(payload)}`);
+		this.logger.debug(`Sending WS permit_join to ${topic}: ${JSON.stringify(request)}`);
 
 		return this.sendMessage(message);
 	}
