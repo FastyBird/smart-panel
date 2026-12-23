@@ -196,6 +196,24 @@ void main() {
       expect(find.text('Connect'), findsOneWidget);
     });
 
+    testWidgets('fits the address field over the keyboard at 240 wide', (
+      tester,
+    ) async {
+      await pumpStartup(
+        tester,
+        _discovery(() => Future.value([])),
+        canvas: const Size(240, 400),
+      );
+      tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+      addTearDown(tester.view.resetViewInsets);
+
+      await tester.tap(find.text('Enter address'));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
     testWidgets('opens the address field', (tester) async {
       await pumpStartup(tester, _discovery(() => Future.value([])));
 

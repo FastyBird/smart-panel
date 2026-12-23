@@ -49,6 +49,10 @@ class StartupMetrics {
   static double banner(ScreenSizeClass c) => _by(c, 10, 10, 12);
   static const double detail = 10;
 
+  /// Two panes side by side need at least this body width; the narrowest
+  /// landscape panel (XS) is 400 wide.
+  static const double minRowWidth = 360;
+
   /// Under this body height (the keyboard is up) a list or field screen is
   /// one scrolling column; the smallest panel is 240 high.
   static const double minPaneHeight = 220;
@@ -164,8 +168,12 @@ class StartupLayout extends StatelessWidget {
             final keyboard =
                 constraints.maxHeight <
                 AppSpacings.scale(StartupMetrics.minPaneHeight);
+            // Two panes need a landscape body wide enough for both; a narrow
+            // portrait panel squeezed by the keyboard is not one.
             final row =
                 constraints.maxWidth > constraints.maxHeight &&
+                constraints.maxWidth >=
+                    AppSpacings.scale(StartupMetrics.minRowWidth) &&
                 !square &&
                 hasList &&
                 !keyboard;
