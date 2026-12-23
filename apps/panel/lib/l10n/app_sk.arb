@@ -287,7 +287,7 @@
   "weather_detail_sunrise": "Východ slnka",
   "weather_detail_sunset": "Západ slnka",
   "weather_detail_forecast": "Predpoveď",
-  "weather_detail_not_configured": "Počasie nie je nakonfigurované",
+  "weather_detail_not_configured": "Počasie nie je nastavené",
   "weather_detail_today": "Dnes",
   "weather_detail_hourly_forecast": "Hodinová predpoveď",
   "weather_condition_thunderstorm_with_light_rain": "Búrka s ľahkým dažďom",
@@ -1740,5 +1740,15 @@
   "settings_about_error_message": "Nepodarilo sa ich načítať. Panel sám funguje ďalej.",
   "settings_maintenance_restart_button": "Reštartovať",
   "settings_maintenance_factory_reset_button": "Obnoviť",
-  "settings_maintenance_factory_reset_confirm": "Obnoviť panel"
+  "settings_maintenance_factory_reset_confirm": "Obnoviť panel",
+  "weather_detail_title": "Počasie",
+  "weather_detail_not_configured_message": "Pridajte miesto pre počasie v administrácii.",
+  "weather_detail_error_title": "Počasie sa nenačítalo",
+  "weather_detail_error_message": "Nepodarilo sa ho načítať. Skúste to znova.",
+  "weather_detail_no_data_message": "Zobrazí sa tu, keď ho brána pošle.",
+  "weather_detail_feels_like": "Pocitovo",
+  "weather_detail_wind": "Vietor",
+  "weather_detail_humidity": "Vlhkosť",
+  "weather_detail_sunrise_at": "Východ {time}",
+  "weather_detail_sunset_at": "Západ {time}"
 }

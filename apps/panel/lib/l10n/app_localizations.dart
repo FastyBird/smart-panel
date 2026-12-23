@@ -1831,7 +1831,7 @@ abstract class AppLocalizations {
   /// Message shown when weather is not configured
   ///
   /// In en, this message translates to:
-  /// **'Weather not configured'**
+  /// **'Weather is not set up'**
   String get weather_detail_not_configured;
 
   /// Label for today in forecast
@@ -10425,6 +10425,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reset panel'**
   String get settings_maintenance_factory_reset_confirm;
+
+  /// The weather detail header before it has weather
+  ///
+  /// In en, this message translates to:
+  /// **'Weather'**
+  String get weather_detail_title;
+
+  /// The weather detail without a weather location
+  ///
+  /// In en, this message translates to:
+  /// **'Add a weather location in the admin app.'**
+  String get weather_detail_not_configured_message;
+
+  /// The weather detail when the locations did not load
+  ///
+  /// In en, this message translates to:
+  /// **'Weather did not load'**
+  String get weather_detail_error_title;
+
+  /// The weather detail when the locations did not load
+  ///
+  /// In en, this message translates to:
+  /// **'It could not be loaded. Try again.'**
+  String get weather_detail_error_message;
+
+  /// The weather detail for a location with no weather yet
+  ///
+  /// In en, this message translates to:
+  /// **'It shows here once the gateway sends it.'**
+  String get weather_detail_no_data_message;
+
+  /// A glass tile on the weather detail sky
+  ///
+  /// In en, this message translates to:
+  /// **'Feels like'**
+  String get weather_detail_feels_like;
+
+  /// A glass tile on the weather detail sky
+  ///
+  /// In en, this message translates to:
+  /// **'Wind'**
+  String get weather_detail_wind;
+
+  /// A glass tile on the weather detail sky
+  ///
+  /// In en, this message translates to:
+  /// **'Humidity'**
+  String get weather_detail_humidity;
+
+  /// The sunrise time on the weather detail
+  ///
+  /// In en, this message translates to:
+  /// **'Sunrise {time}'**
+  String weather_detail_sunrise_at(String time);
+
+  /// The sunset time on the weather detail
+  ///
+  /// In en, this message translates to:
+  /// **'Sunset {time}'**
+  String weather_detail_sunset_at(String time);
 }
 
 class _AppLocalizationsDelegate

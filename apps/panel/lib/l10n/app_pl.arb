@@ -1740,5 +1740,15 @@
   "settings_about_error_message": "Nie udało się ich wczytać. Sam panel działa dalej.",
   "settings_maintenance_restart_button": "Uruchom ponownie",
   "settings_maintenance_factory_reset_button": "Resetuj",
-  "settings_maintenance_factory_reset_confirm": "Zresetuj panel"
+  "settings_maintenance_factory_reset_confirm": "Zresetuj panel",
+  "weather_detail_title": "Pogoda",
+  "weather_detail_not_configured_message": "Dodaj lokalizację pogody w aplikacji administracyjnej.",
+  "weather_detail_error_title": "Pogoda się nie wczytała",
+  "weather_detail_error_message": "Nie udało się jej wczytać. Spróbuj ponownie.",
+  "weather_detail_no_data_message": "Pojawi się tutaj, gdy bramka ją wyśle.",
+  "weather_detail_feels_like": "Odczuwalna",
+  "weather_detail_wind": "Wiatr",
+  "weather_detail_humidity": "Wilgotność",
+  "weather_detail_sunrise_at": "Wschód {time}",
+  "weather_detail_sunset_at": "Zachód {time}"
 }

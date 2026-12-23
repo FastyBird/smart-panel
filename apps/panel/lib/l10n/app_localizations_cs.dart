@@ -1033,7 +1033,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get weather_detail_forecast => 'Předpověď';
 
   @override
-  String get weather_detail_not_configured => 'Počasí není nakonfigurováno';
+  String get weather_detail_not_configured => 'Počasí není nastavené';
 
   @override
   String get weather_detail_today => 'Dnes';
@@ -5955,4 +5955,41 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get settings_maintenance_factory_reset_confirm => 'Obnovit panel';
+
+  @override
+  String get weather_detail_title => 'Počasí';
+
+  @override
+  String get weather_detail_not_configured_message =>
+      'Přidejte místo pro počasí v administraci.';
+
+  @override
+  String get weather_detail_error_title => 'Počasí se nenačetlo';
+
+  @override
+  String get weather_detail_error_message =>
+      'Nepodařilo se ho načíst. Zkuste to znovu.';
+
+  @override
+  String get weather_detail_no_data_message =>
+      'Zobrazí se tu, až ho brána pošle.';
+
+  @override
+  String get weather_detail_feels_like => 'Pocitově';
+
+  @override
+  String get weather_detail_wind => 'Vítr';
+
+  @override
+  String get weather_detail_humidity => 'Vlhkost';
+
+  @override
+  String weather_detail_sunrise_at(String time) {
+    return 'Východ $time';
+  }
+
+  @override
+  String weather_detail_sunset_at(String time) {
+    return 'Západ $time';
+  }
 }

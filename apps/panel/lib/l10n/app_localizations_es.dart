@@ -1032,7 +1032,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get weather_detail_forecast => 'Previsión';
 
   @override
-  String get weather_detail_not_configured => 'Tiempo no configurado';
+  String get weather_detail_not_configured => 'El tiempo no está configurado';
 
   @override
   String get weather_detail_today => 'Hoy';
@@ -5964,4 +5964,41 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settings_maintenance_factory_reset_confirm => 'Restablecer panel';
+
+  @override
+  String get weather_detail_title => 'Tiempo';
+
+  @override
+  String get weather_detail_not_configured_message =>
+      'Añade una ubicación del tiempo en la app de administración.';
+
+  @override
+  String get weather_detail_error_title => 'El tiempo no se ha cargado';
+
+  @override
+  String get weather_detail_error_message =>
+      'No se ha podido cargar. Inténtalo de nuevo.';
+
+  @override
+  String get weather_detail_no_data_message =>
+      'Aparecerá aquí cuando la pasarela lo envíe.';
+
+  @override
+  String get weather_detail_feels_like => 'Sensación';
+
+  @override
+  String get weather_detail_wind => 'Viento';
+
+  @override
+  String get weather_detail_humidity => 'Humedad';
+
+  @override
+  String weather_detail_sunrise_at(String time) {
+    return 'Amanecer $time';
+  }
+
+  @override
+  String weather_detail_sunset_at(String time) {
+    return 'Atardecer $time';
+  }
 }

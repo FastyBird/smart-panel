@@ -910,6 +910,12 @@ class AppHeroTracks {
   /// The white channel: dark grey to warm white.
   static const List<Color> white = [Color(0xFF4A4A4A), Color(0xFFFFFAF0)];
 
+  /// A day's range on the weather detail: cool to warm.
+  static const List<Color> weatherRange = [
+    Color(0xFF4FB3E8),
+    Color(0xFFE9C46A),
+  ];
+
   /// The climate target: cool to warm.
   static const List<Color> climate = [
     Color(0xFF4FB3E8),
@@ -1048,6 +1054,14 @@ class AppSkyColors {
     Color(0xFFFFD9A0),
     Color(0xFFF0A070),
     Color.fromRGBO(240, 160, 112, 0),
+  ];
+
+  /// The sky without a weather report (the weather detail's "No weather
+  /// data"): grey, with no sun. Its text and glass are the day's.
+  static const List<Color> unknown = [
+    Color(0xFFCFD5DC),
+    Color(0xFFDFE3E8),
+    Color(0xFFECEEF1),
   ];
 
   static const Color moon = Color(0xFFF3EED8);

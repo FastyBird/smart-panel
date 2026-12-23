@@ -1023,7 +1023,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get weather_detail_forecast => 'Forecast';
 
   @override
-  String get weather_detail_not_configured => 'Weather not configured';
+  String get weather_detail_not_configured => 'Weather is not set up';
 
   @override
   String get weather_detail_today => 'Today';
@@ -5922,4 +5922,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings_maintenance_factory_reset_confirm => 'Reset panel';
+
+  @override
+  String get weather_detail_title => 'Weather';
+
+  @override
+  String get weather_detail_not_configured_message =>
+      'Add a weather location in the admin app.';
+
+  @override
+  String get weather_detail_error_title => 'Weather did not load';
+
+  @override
+  String get weather_detail_error_message =>
+      'It could not be loaded. Try again.';
+
+  @override
+  String get weather_detail_no_data_message =>
+      'It shows here once the gateway sends it.';
+
+  @override
+  String get weather_detail_feels_like => 'Feels like';
+
+  @override
+  String get weather_detail_wind => 'Wind';
+
+  @override
+  String get weather_detail_humidity => 'Humidity';
+
+  @override
+  String weather_detail_sunrise_at(String time) {
+    return 'Sunrise $time';
+  }
+
+  @override
+  String weather_detail_sunset_at(String time) {
+    return 'Sunset $time';
+  }
 }

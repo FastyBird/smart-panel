@@ -287,7 +287,7 @@
   "weather_detail_sunrise": "Amanecer",
   "weather_detail_sunset": "Atardecer",
   "weather_detail_forecast": "Previsión",
-  "weather_detail_not_configured": "Tiempo no configurado",
+  "weather_detail_not_configured": "El tiempo no está configurado",
   "weather_detail_today": "Hoy",
   "weather_detail_hourly_forecast": "Previsión por horas",
   "weather_condition_thunderstorm_with_light_rain": "Tormenta con lluvia ligera",
@@ -1740,5 +1740,15 @@
   "settings_about_error_message": "No se pudieron cargar. El panel sigue funcionando.",
   "settings_maintenance_restart_button": "Reiniciar",
   "settings_maintenance_factory_reset_button": "Restablecer",
-  "settings_maintenance_factory_reset_confirm": "Restablecer panel"
+  "settings_maintenance_factory_reset_confirm": "Restablecer panel",
+  "weather_detail_title": "Tiempo",
+  "weather_detail_not_configured_message": "Añade una ubicación del tiempo en la app de administración.",
+  "weather_detail_error_title": "El tiempo no se ha cargado",
+  "weather_detail_error_message": "No se ha podido cargar. Inténtalo de nuevo.",
+  "weather_detail_no_data_message": "Aparecerá aquí cuando la pasarela lo envíe.",
+  "weather_detail_feels_like": "Sensación",
+  "weather_detail_wind": "Viento",
+  "weather_detail_humidity": "Humedad",
+  "weather_detail_sunrise_at": "Amanecer {time}",
+  "weather_detail_sunset_at": "Atardecer {time}"
 }
