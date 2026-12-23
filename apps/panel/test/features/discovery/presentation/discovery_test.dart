@@ -49,9 +49,14 @@ class _Spaces extends ChangeNotifier implements SpacesRepository {
 
   int fetches = 0;
 
+  /// What the next fetches answer.
+  bool loads = true;
+
   @override
-  Future<void> fetchAll() async {
+  Future<bool> fetchAll() async {
     fetches++;
+
+    return loads;
   }
 
   @override
@@ -170,6 +175,25 @@ void main() {
       );
 
       expect(find.text('The search did not finish'), findsOneWidget);
+    });
+
+    testWidgets('fits the address field over the keyboard at 208 wide', (
+      tester,
+    ) async {
+      await pumpStartup(
+        tester,
+        _discovery(() => Future.value([])),
+        canvas: const Size(208, 348),
+      );
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      addTearDown(tester.view.resetViewInsets);
+
+      await tester.tap(find.text('Enter address'));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.text('Connect'), findsOneWidget);
     });
 
     testWidgets('opens the address field', (tester) async {
@@ -295,6 +319,25 @@ void main() {
       await tester.pump();
 
       expect(spaces.fetches, 1);
+      expect(find.text('The rooms did not load. Try again.'), findsNothing);
+    });
+
+    testWidgets('says when Check again did not load the rooms', (tester) async {
+      final spaces = _Spaces([])..loads = false;
+      register(spaces, _Display(() => Future.value(true)));
+      await pumpStartup(tester, RoomSelectionScreen(onRoomSelected: (_) {}));
+
+      await tester.tap(find.text('Check again'));
+      await tester.pump();
+
+      expect(find.text('The rooms did not load. Try again.'), findsOneWidget);
+      expect(find.text('Check again'), findsOneWidget);
+
+      spaces.loads = true;
+      await tester.tap(find.text('Check again'));
+      await tester.pump();
+
+      expect(find.text('The rooms did not load. Try again.'), findsNothing);
     });
   });
 

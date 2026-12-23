@@ -7025,5 +7025,9 @@
   "room_selection_check_again": "Check again",
   "@room_selection_check_again": {
     "description": "Fetches the rooms again when there are none"
+  },
+  "room_selection_check_failed": "The rooms did not load. Try again.",
+  "@room_selection_check_failed": {
+    "description": "Banner when Check again could not load the rooms"
   }
 }

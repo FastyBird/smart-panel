@@ -48,10 +48,12 @@ class FakeSpacesRepository extends ChangeNotifier implements SpacesRepository {
   @override
   List<SpaceModel> get spaces => loaded;
   @override
-  Future<void> fetchAll() async {
+  Future<bool> fetchAll() async {
     fetches++;
     loading = true;
     notifyListeners();
+
+    return true;
   }
 
   void changed() => notifyListeners();

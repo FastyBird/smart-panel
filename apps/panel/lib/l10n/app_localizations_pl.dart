@@ -6067,4 +6067,8 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get room_selection_check_again => 'Sprawdź ponownie';
+
+  @override
+  String get room_selection_check_failed =>
+      'Nie udało się wczytać pokojów. Spróbuj ponownie.';
 }

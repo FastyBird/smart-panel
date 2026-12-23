@@ -49,6 +49,10 @@ class StartupMetrics {
   static double banner(ScreenSizeClass c) => _by(c, 10, 10, 12);
   static const double detail = 10;
 
+  /// Under this body height (the keyboard is up) a list or field screen is
+  /// one scrolling column; the smallest panel is 240 high.
+  static const double minPaneHeight = 220;
+
   /// With more than two buttons, a labelled one needs about this much room;
   /// with less, the buttons with an icon show only the icon.
   static const double labelledButtonMinWidth = 150;
@@ -154,10 +158,17 @@ class StartupLayout extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final hasList = list != null;
+            // Shorter than the smallest panel only when the keyboard is up
+            // (the address field): too little room for either pane layout,
+            // so everything goes in one scrolling column instead.
+            final keyboard =
+                constraints.maxHeight <
+                AppSpacings.scale(StartupMetrics.minPaneHeight);
             final row =
                 constraints.maxWidth > constraints.maxHeight &&
                 !square &&
-                hasList;
+                hasList &&
+                !keyboard;
             final pad = AppSpacings.scale(
               StartupMetrics.padding(sizeClass, square: square),
             );
@@ -192,6 +203,28 @@ class StartupLayout extends StatelessWidget {
                     ),
                   ),
                   child: Center(child: head),
+                ),
+              );
+            }
+
+            if (keyboard) {
+              return SingleChildScrollView(
+                padding: EdgeInsets.all(pad),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    head,
+                    SizedBox(height: paneGap),
+                    if (banner != null) ...[
+                      _Banner(banner: banner!, sizeClass: sizeClass),
+                      SizedBox(height: gap),
+                    ],
+                    list!,
+                    if (actions.isNotEmpty) ...[
+                      SizedBox(height: gap),
+                      _ActionRow(actions: actions, sizeClass: sizeClass),
+                    ],
+                  ],
                 ),
               );
             }
@@ -580,7 +613,12 @@ class _Button extends StatelessWidget {
     final neutrals = theme.neutrals;
     final accent = theme.accent;
     final radius = BorderRadius.circular(AppBorderRadius.base);
-    final (background, foreground, border) = action.busy
+    // Busy, or disabled until something is chosen: the same quiet look.
+    final (
+      background,
+      foreground,
+      border,
+    ) = action.busy || action.onPressed == null
         ? (neutrals.fillBase, neutrals.textDisabled, neutrals.borderLight)
         : action.primary
         ? (accent.fill, accent.onFill, accent.fill)
@@ -680,7 +718,9 @@ class StartupChoiceList extends StatelessWidget {
     return Semantics(
       label: label,
       container: true,
+      // Shrink-wrapped, so it also fits the keyboard's scrolling column.
       child: ListView.separated(
+        shrinkWrap: true,
         padding: EdgeInsets.zero,
         itemCount: choices.length,
         separatorBuilder: (_, _) => SizedBox(height: AppSpacings.scale(4)),

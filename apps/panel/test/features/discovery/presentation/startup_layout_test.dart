@@ -1,4 +1,5 @@
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/app_logo.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
 import 'package:flutter/material.dart';
@@ -149,6 +150,33 @@ void main() {
         expect(find.bySemanticsLabel('Search again'), findsOneWidget);
       },
     );
+
+    testWidgets('a button without an action looks disabled', (tester) async {
+      await pumpStartup(
+        tester,
+        Scaffold(
+          body: StartupLayout(
+            title: 'Choose',
+            actions: [
+              const StartupAction(label: 'Off', primary: true),
+              StartupAction(label: 'On', primary: true, onPressed: () {}),
+            ],
+          ),
+        ),
+      );
+
+      Color fill(String label) => tester
+          .widget<Material>(
+            find
+                .ancestor(of: find.text(label), matching: find.byType(Material))
+                .first,
+          )
+          .color!;
+      final theme = Theme.of(tester.element(find.text('Off')));
+
+      expect(fill('Off'), theme.neutrals.fillBase);
+      expect(fill('On'), theme.accent.fill);
+    });
 
     testWidgets('a busy or disabled button does not react', (tester) async {
       var taps = 0;

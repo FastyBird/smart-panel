@@ -81,10 +81,12 @@ class SpacesRepository extends ChangeNotifier {
     }
   }
 
-  /// Fetch all spaces from the API
-  Future<void> fetchAll() async {
+  /// Fetch all spaces from the API. Returns whether the spaces were loaded.
+  Future<bool> fetchAll() async {
     _isLoading = true;
     notifyListeners();
+
+    var loaded = false;
 
     try {
       final response = await _apiClient.getSpacesModuleSpaces();
@@ -92,6 +94,7 @@ class SpacesRepository extends ChangeNotifier {
       if (response.response.statusCode == 200) {
         final raw = response.response.data['data'] as List;
         insert(raw.cast<Map<String, dynamic>>());
+        loaded = true;
       }
     } on DioException catch (e) {
       if (kDebugMode) {
@@ -109,6 +112,8 @@ class SpacesRepository extends ChangeNotifier {
 
     _isLoading = false;
     notifyListeners();
+
+    return loaded;
   }
 
   /// Fetch a single space by ID

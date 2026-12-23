@@ -6015,4 +6015,8 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get room_selection_check_again => 'Skontrolovať znova';
+
+  @override
+  String get room_selection_check_failed =>
+      'Miestnosti sa nenačítali. Skúste to znova.';
 }

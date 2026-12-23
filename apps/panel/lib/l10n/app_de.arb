@@ -1747,5 +1747,6 @@
   "discovery_list_label": "Gateways",
   "room_selection_hint": "Zonen und Panels für das ganze Zuhause werden in der Admin-App zugewiesen.",
   "room_selection_list_label": "Räume",
-  "room_selection_check_again": "Erneut prüfen"
+  "room_selection_check_again": "Erneut prüfen",
+  "room_selection_check_failed": "Die Räume wurden nicht geladen. Versuchen Sie es erneut."
 }

@@ -5997,4 +5997,8 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get room_selection_check_again => 'Erneut prüfen';
+
+  @override
+  String get room_selection_check_failed =>
+      'Die Räume wurden nicht geladen. Versuchen Sie es erneut.';
 }

@@ -427,7 +427,8 @@ optional icon in a circle, a title, a line, an optional detail box and the butto
 field (the gateways, the rooms, the address) puts it in a second pane: beside the head in landscape, under it in
 portrait and on the square. The app colour is used only on the logo and the loading spinner; every button uses the
 accent. With more than two buttons, the ones with an icon show only the icon on Compact or when a labelled button
-would get less than 150 px.
+would get less than 150 px. A button that can't be used yet (nothing chosen) has the disabled look. When the keyboard
+leaves less than 220 px of height, the screen becomes one scrolling column.
 
 ### 7.1 Loading
 
@@ -462,7 +463,8 @@ Shown when the display is registered but `spaceId == null`.
 Content: "Which room is this panel in?", a line that zones and whole-home panels are assigned in the admin app, a
 list of rooms (icon and name, one chosen) and *Confirm* (disabled until a room is chosen). While the room is saved the
 button reads *Saving* and the list is locked; a failed save shows a danger banner above the list and the screen stays.
-With no rooms the screen says so and offers *Check again*, which fetches the rooms again.
+With no rooms the screen says so and offers *Check again*, which fetches the rooms again; if that fetch fails, a
+warning banner says the rooms did not load.
 
 ### 7.4 Where failures actually surface
 

@@ -1747,5 +1747,6 @@
   "discovery_list_label": "Bramki",
   "room_selection_hint": "Strefy i panele dla całego domu przypisuje się w aplikacji administracyjnej.",
   "room_selection_list_label": "Pokoje",
-  "room_selection_check_again": "Sprawdź ponownie"
+  "room_selection_check_again": "Sprawdź ponownie",
+  "room_selection_check_failed": "Nie udało się wczytać pokojów. Spróbuj ponownie."
 }

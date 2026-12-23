@@ -5974,4 +5974,8 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get room_selection_check_again => 'Zkontrolovat znovu';
+
+  @override
+  String get room_selection_check_failed =>
+      'Místnosti se nenačetly. Zkuste to znovu.';
 }

@@ -5942,4 +5942,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get room_selection_check_again => 'Check again';
+
+  @override
+  String get room_selection_check_failed =>
+      'The rooms did not load. Try again.';
 }

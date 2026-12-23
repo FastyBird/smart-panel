@@ -1747,5 +1747,6 @@
   "discovery_list_label": "Pasarelas",
   "room_selection_hint": "Las zonas y los paneles de toda la casa se asignan en la app de administración.",
   "room_selection_list_label": "Habitaciones",
-  "room_selection_check_again": "Comprobar de nuevo"
+  "room_selection_check_again": "Comprobar de nuevo",
+  "room_selection_check_failed": "No se han cargado las habitaciones. Inténtalo de nuevo."
 }

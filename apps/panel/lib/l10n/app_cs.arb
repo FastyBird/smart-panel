@@ -1798,5 +1798,6 @@
   "discovery_list_label": "Brány",
   "room_selection_hint": "Zóny a panely pro celou domácnost se přiřazují v administraci.",
   "room_selection_list_label": "Místnosti",
-  "room_selection_check_again": "Zkontrolovat znovu"
+  "room_selection_check_again": "Zkontrolovat znovu",
+  "room_selection_check_failed": "Místnosti se nenačetly. Zkuste to znovu."
 }

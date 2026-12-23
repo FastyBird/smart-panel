@@ -10467,6 +10467,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check again'**
   String get room_selection_check_again;
+
+  /// Banner when Check again could not load the rooms
+  ///
+  /// In en, this message translates to:
+  /// **'The rooms did not load. Try again.'**
+  String get room_selection_check_failed;
 }
 
 class _AppLocalizationsDelegate

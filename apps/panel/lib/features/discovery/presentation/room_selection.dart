@@ -35,6 +35,9 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
   /// Whether "Check again" is fetching the rooms.
   bool _checking = false;
 
+  /// Whether the last "Check again" did not load the rooms.
+  bool _checkFailed = false;
+
   @override
   void initState() {
     super.initState();
@@ -118,17 +121,27 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
   }
 
   Future<void> _checkAgain() async {
-    setState(() => _checking = true);
+    setState(() {
+      _checking = true;
+      _checkFailed = false;
+    });
+
+    var loaded = false;
 
     try {
-      await _spacesRepo.fetchAll();
+      loaded = await _spacesRepo.fetchAll();
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[ROOM SELECTION] Failed to fetch the rooms: $e');
       }
     }
 
-    if (mounted) setState(() => _checking = false);
+    if (mounted) {
+      setState(() {
+        _checking = false;
+        _checkFailed = !loaded;
+      });
+    }
   }
 
   @override
@@ -142,6 +155,11 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
               title: localizations.room_selection_empty_title,
               text: localizations.room_selection_empty_description,
               visual: StartupVisual(icon: MdiIcons.homeOutline),
+              banner: _checkFailed
+                  ? StartupBanner(
+                      text: localizations.room_selection_check_failed,
+                    )
+                  : null,
               actions: [
                 StartupAction(
                   label: localizations.room_selection_check_again,

@@ -175,6 +175,7 @@ strict:
   # DR-22: loading, discovery, room selection and the fatal error.
   - lib/features/discovery/
   - lib/app/app/
+  - lib/app/app.dart
 
 # Generated code is never checked.
 exclude:
