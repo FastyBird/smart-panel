@@ -171,22 +171,23 @@ class WeatherService extends ChangeNotifier {
   /// are for: that location while it has any weather of its own, else the
   /// display's (its own choice, then the primary), else the one the
   /// display's kept weather came from (still the previous choice while the
-  /// new one has none). A location's weather is what was sent for it, or
-  /// the kept display weather when that came from it; weather sent without
-  /// a location is the display's. An empty forecast is no weather.
+  /// new one has none). A location's weather is what was last sent for it,
+  /// or the kept display weather when that came from it; weather sent
+  /// without a location belongs to the display's location at the time it
+  /// arrived. An empty forecast is no weather, and withdraws a kept one.
   WeatherShown weatherShownFor(String? locationId) {
     final configuration = _configurationRepository.data;
 
     if (configuration == null) return const WeatherShown();
 
-    final displayId = _locationsRepository.primaryLocationId;
-
     List<T>? nonEmpty<T>(List<T>? list) =>
         list == null || list.isEmpty ? null : list;
 
-    // The kept display weather counts for [id] when it came from there.
+    // A location's own weather, as last sent for it even when empty (an
+    // empty forecast withdraws the old one); else the kept display weather
+    // when it came from there.
     T? partFor<T>(String id, T? own, T? kept, String? keptFrom) =>
-        own ?? ((keptFrom ?? displayId) == id ? kept : null);
+        own ?? (keptFrom == id ? kept : null);
 
     CurrentDayModel? currentFor(String id) => partFor(
           id,
@@ -195,19 +196,19 @@ class WeatherService extends ChangeNotifier {
           _currentDayRepository.dataLocationId,
         );
 
-    List<ForecastDayModel>? forecastFor(String id) => partFor(
+    List<ForecastDayModel>? forecastFor(String id) => nonEmpty(partFor(
           id,
-          nonEmpty(_forecastRepository.getByLocation(id)),
-          nonEmpty(_forecastRepository.data),
+          _forecastRepository.getByLocation(id),
+          _forecastRepository.data,
           _forecastRepository.dataLocationId,
-        );
+        ));
 
-    List<ForecastHourModel>? hourlyFor(String id) => partFor(
+    List<ForecastHourModel>? hourlyFor(String id) => nonEmpty(partFor(
           id,
-          nonEmpty(_hourlyForecastRepository.getByLocation(id)),
-          nonEmpty(_hourlyForecastRepository.data),
+          _hourlyForecastRepository.getByLocation(id),
+          _hourlyForecastRepository.data,
           _hourlyForecastRepository.dataLocationId,
-        );
+        ));
 
     WeatherShown shown(
       WeatherLocationModel? location,
@@ -232,7 +233,7 @@ class WeatherService extends ChangeNotifier {
 
     for (final id in [
       locationId,
-      displayId,
+      _locationsRepository.primaryLocationId,
       _currentDayRepository.dataLocationId,
       _forecastRepository.dataLocationId,
       _hourlyForecastRepository.dataLocationId,
@@ -248,7 +249,7 @@ class WeatherService extends ChangeNotifier {
       }
     }
 
-    // No location at all: only weather sent without one.
+    // No location at all: only weather sent while the display had none.
     return shown(
       null,
       _currentDayRepository.dataLocationId == null

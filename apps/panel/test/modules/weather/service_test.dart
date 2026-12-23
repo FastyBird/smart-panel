@@ -451,6 +451,49 @@ void main() {
       expect(display.forecast.single.temperatureMax, 3);
     });
 
+    testWidgets('a report sent without a location stays where it arrived', (
+      tester,
+    ) async {
+      await start(tester);
+      await current.insertWeather(_report);
+      // The display moves to Brno, which has only a forecast.
+      shown = 'b';
+      current.reresolvePrimary();
+      await forecast.insertForecast([_forecastDay(10, 18)], locationId: 'b');
+      await tester.pump(settle);
+      expect(current.data?.temperature, 6.4);
+
+      final display = service.weatherShownFor(null);
+      expect(display.location?.name, 'Brno');
+      expect(display.forecast.single.temperatureMax, 18);
+      expect(display.currentDay, isNull);
+      expect(service.weatherShownFor('a').currentDay?.temperature, 6.4);
+    });
+
+    testWidgets('an empty forecast withdraws the kept one', (tester) async {
+      await start(tester);
+      await forecast.insertForecast([_forecastDay(-2, 3)], locationId: 'a');
+      await hourly.insertHourlyForecast([_forecastHour()], locationId: 'a');
+      // The display moves to Brno, which has nothing: Prague's stay kept.
+      shown = 'b';
+      forecast.reresolvePrimary();
+      hourly.reresolvePrimary();
+      await tester.pump(settle);
+      expect(service.weatherShownFor('a').forecast, hasLength(1));
+      expect(service.weatherShownFor('a').hourly, hasLength(1));
+
+      // Prague then has no forecast any more.
+      await forecast.insertForecast([], locationId: 'a');
+      await hourly.insertHourlyForecast([], locationId: 'a');
+      await tester.pump(settle);
+      expect(forecast.data, hasLength(1));
+      expect(hourly.data, hasLength(1));
+
+      final prague = service.weatherShownFor('a');
+      expect(prague.forecast, isEmpty);
+      expect(prague.hourly, isEmpty);
+    });
+
     testWidgets("tells its listeners about another location's weather", (
       tester,
     ) async {
@@ -534,4 +577,21 @@ Map<String, dynamic> _forecastDay(double min, double max) => {
   'wind': {'speed': 3.4, 'deg': 120, 'gust': null},
   'clouds': 20,
   'day_time': '2026-12-24T12:00:00Z',
+};
+
+/// An hour of the forecast as the gateway sends it.
+Map<String, dynamic> _forecastHour() => {
+  'temperature': 4.0,
+  'feels_like': 2.0,
+  'pressure': 1013,
+  'humidity': 71,
+  'weather': {
+    'code': 801,
+    'main': 'Clouds',
+    'description': 'few clouds',
+    'icon': '02d',
+  },
+  'wind': {'speed': 3.4, 'deg': 120, 'gust': null},
+  'clouds': 20,
+  'date_time': '2026-12-23T13:00:00Z',
 };

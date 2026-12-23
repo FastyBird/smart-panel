@@ -28,7 +28,8 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
   }
 
   /// The location the global [data] came from, kept with it whenever it
-  /// changes; null for a forecast sent without one.
+  /// changes: the display's at the time for a forecast sent without one, null
+  /// when there was none.
   String? get dataLocationId => data == null ? null : _dataLocationId;
 
   String? _dataLocationId;
@@ -101,8 +102,10 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
       changed = true;
     }
 
+    // Weather sent without a location is the display's at the time it
+    // arrives, so a later choice can't take it over.
     if (isPrimary) {
-      _dataLocationId = locationId;
+      _dataLocationId = locationId ?? primaryId;
     }
 
     if (changed) {
@@ -219,8 +222,10 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
       changed = true;
     }
 
+    // Weather sent without a location is the display's at the time it
+    // arrives, so a later choice can't take it over.
     if (isPrimary) {
-      _dataLocationId = locationId;
+      _dataLocationId = locationId ?? primaryId;
     }
 
     if (changed) {

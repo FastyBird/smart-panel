@@ -26,10 +26,10 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
   }
 
   /// The location the global [data] came from, kept with it whenever it
-  /// changes; null for a report sent without one. It can differ from the
-  /// primary location: [reresolvePrimary] keeps the last report while the
-  /// new primary has none, and a later report for that location still does
-  /// not replace it.
+  /// changes: the display's at the time for a report sent without one, null
+  /// when there was none. It can differ from the primary location:
+  /// [reresolvePrimary] keeps the last report while the new primary has
+  /// none, and a later report for that location still does not replace it.
   String? get dataLocationId => data == null ? null : _dataLocationId;
 
   String? _dataLocationId;
@@ -162,8 +162,10 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
       changed = true;
     }
 
+    // Weather sent without a location is the display's at the time it
+    // arrives, so a later choice can't take it over.
     if (isPrimary) {
-      _dataLocationId = locationId;
+      _dataLocationId = locationId ?? primaryId;
     }
 
     if (changed) {
