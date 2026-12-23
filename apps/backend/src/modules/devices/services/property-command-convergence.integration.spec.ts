@@ -179,6 +179,7 @@ describe('property command convergence integration', () => {
 			writeWithState,
 			writeLiveWithState: jest.fn(writeWithState),
 			writeSampleWithState: jest.fn(writeWithState),
+			isSampleAdmissible: () => true,
 			flushHistory: jest.fn().mockResolvedValue(undefined),
 		};
 		const structureLocks = new DeviceStructureLockService();

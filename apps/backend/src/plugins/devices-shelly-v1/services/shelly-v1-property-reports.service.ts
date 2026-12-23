@@ -247,6 +247,10 @@ export class ShellyV1PropertyReportsService {
 		);
 		const deadline = Date.now() + ROLLER_MAX_TRAVEL_MS;
 		let restarts = 0;
+		const waitForRoller = () =>
+			new Promise<void>((resolve) => {
+				setTimeout(resolve, ROLLER_READ_INTERVAL_MS).unref();
+			});
 		const token = {};
 		const channels = this.readBacks.get(peer) ?? new Map<string, object>();
 		this.readBacks.set(peer, channels.set(channelIdentifier, token));
@@ -263,8 +267,13 @@ export class ShellyV1PropertyReportsService {
 			// the same as before the read, so ask again.
 			if (peer.lastSeen !== seen) {
 				if (restarts++ < READ_BACK_RESTARTS) continue;
-				return;
+				if (kind === 'light' || Date.now() >= deadline) return;
+				// A moving roller reports often, and the report of its final position can still be lost.
+				restarts = 0;
+				await waitForRoller();
+				continue;
 			}
+			restarts = 0;
 			const actual = (kind === 'light' ? status.lights : status.rollers)?.[Number(match[2])];
 			if (!actual) return;
 			bindings.forEach(({ propertyIdentifier, shelliesProperty }, index) => {
@@ -277,9 +286,7 @@ export class ShellyV1PropertyReportsService {
 					peer[shelliesProperty] = value;
 			});
 			if (kind === 'light' || actual.state === 'stop' || Date.now() >= deadline) return;
-			await new Promise<void>((resolve) => {
-				setTimeout(resolve, ROLLER_READ_INTERVAL_MS).unref();
-			});
+			await waitForRoller();
 		}
 	}
 

@@ -1401,6 +1401,9 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 
 			return { ...result, held: false, forceValueEvent: false };
 		}
+		// The same for a report with an impossible time or meaning. Held, it would keep out the ones that are right.
+		if (evidence && !this.propertyValueService.isSampleAdmissible(property, value, evidence))
+			return { ...(await writers.unwindowed()), held: false, forceValueEvent: false };
 		const activeWindow = this.propertyCommandWindowService.get(canonicalPropertyId);
 		if (
 			activeWindow &&
@@ -1608,6 +1611,10 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		const { value, sampledAt, evidence } = receipt;
 
 		if (evidence === undefined) return this.propertyValueService.writeWithState(property, value);
+
+		// The property changed while the report was held, so it means nothing any more. This stores no value.
+		if (!this.propertyValueService.isSampleAdmissible(property, value, evidence))
+			return this.propertyValueService.writeSampleWithState(property, value, evidence);
 
 		const stored = await this.propertyValueService.readLatest(property);
 

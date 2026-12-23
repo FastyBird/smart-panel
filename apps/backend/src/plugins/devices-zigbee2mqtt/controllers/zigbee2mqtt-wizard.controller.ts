@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
-import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { ApiBody, ApiNoContentResponse, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 
 import { ExtensionLoggerService, createExtensionLogger } from '../../../common/logger';
 import {
@@ -111,16 +111,26 @@ export class Zigbee2mqttWizardController {
 	@ApiOperation({
 		tags: [DEVICES_ZIGBEE2MQTT_API_TAG_NAME],
 		summary: 'Disable Zigbee2MQTT pairing mode (permit_join)',
-		description: 'Disables permit_join on the bridge.',
+		description:
+			'Disables permit_join on the bridge, for every wizard session. With `keep_for_others` it stays enabled while another session uses it.',
 		operationId: 'disable-devices-zigbee2mqtt-plugin-wizard-permit-join',
 	})
 	@ApiParam({ name: 'id', type: 'string' })
+	@ApiQuery({
+		name: 'keep_for_others',
+		type: 'boolean',
+		required: false,
+		description: 'Leave pairing enabled while another wizard session uses it',
+	})
 	@ApiSuccessResponse(Z2mWizardSessionResponseModel, 'Pairing mode disabled')
 	@ApiNotFoundResponse('Wizard session could not be found')
 	@ApiInternalServerErrorResponse('Internal server error')
 	@Delete(':id/permit-join')
-	async disablePermitJoin(@Param('id') id: string): Promise<Z2mWizardSessionResponseModel> {
-		const session = await this.wizardService.disablePermitJoin(id);
+	async disablePermitJoin(
+		@Param('id') id: string,
+		@Query('keep_for_others') keepForOthers?: string,
+	): Promise<Z2mWizardSessionResponseModel> {
+		const session = await this.wizardService.disablePermitJoin(id, keepForOthers === 'true');
 
 		if (!session) {
 			throw new NotFoundException('Wizard session could not be found');

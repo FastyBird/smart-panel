@@ -47,6 +47,20 @@ describe('VirtualStructureCache', () => {
 		expect(isSameStructure()).toBe(false);
 	});
 
+	it('does not let old rows be pinned to a newer structure that another read has kept meanwhile', async () => {
+		const { cache, structure } = setup();
+		let finish: (row: string) => void = () => undefined;
+		const reading = cache.read('configs', () => new Promise<string>((resolve) => (finish = resolve)));
+		structure.generation++;
+		await cache.read('other', () => Promise.resolve('new'));
+
+		finish('old');
+		await expect(reading).resolves.toBe('old');
+
+		expect(cache.pin()()).toBe(false);
+		expect(cache.pinPublication()()).toBe(false);
+	});
+
 	it('refuses to publish what was computed from a structure that changed since', async () => {
 		const { cache, structure } = setup();
 		await cache.read('output', () => Promise.resolve('row'));

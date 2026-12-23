@@ -184,6 +184,8 @@ export class Z2mWizardService implements OnModuleDestroy {
 	private async openPairing(session: Z2mWizardSession): Promise<void> {
 		const durationMs = Z2mWizardService.PERMIT_JOIN_DURATION_S * 1_000;
 		const requestedAt = Date.now();
+		// The previous pairing can run out while the bridge answers; its users stay the same.
+		const users = this.pairing?.users ?? new Set<string>();
 		const outcome = await this.zigbee2mqttService.setPermitJoin(Z2mWizardService.PERMIT_JOIN_DURATION_S);
 
 		if (outcome === 'failed') {
@@ -198,8 +200,6 @@ export class Z2mWizardService implements OnModuleDestroy {
 			// The bridge may accept new devices now, so the session has to show it and close it again.
 			this.logger.warn('Zigbee2MQTT did not confirm permit_join, pairing is treated as open', { session: session.id });
 		}
-
-		const users = this.pairing?.users ?? new Set<string>();
 
 		this.setPairingClosed();
 
@@ -225,7 +225,8 @@ export class Z2mWizardService implements OnModuleDestroy {
 		this.pairing = null;
 	}
 
-	async disablePermitJoin(id: string): Promise<Z2mWizardSessionSnapshot | null> {
+	/** With `keepForOthers` the session only stops using pairing: it stays open while another session needs it. */
+	async disablePermitJoin(id: string, keepForOthers = false): Promise<Z2mWizardSessionSnapshot | null> {
 		const session = this.sessions.get(id);
 
 		if (!session) {
@@ -234,7 +235,11 @@ export class Z2mWizardService implements OnModuleDestroy {
 
 		this.refreshIdleTimer(session);
 
-		if (!(await this.inPairingOrder(() => this.closePairing(session)))) {
+		const isDone = await this.inPairingOrder(
+			async () => (keepForOthers && this.releasePairing(session)) || this.closePairing(session),
+		);
+
+		if (!isDone) {
 			throw new Zigbee2mqttPairingNotClosedException();
 		}
 
@@ -245,10 +250,7 @@ export class Z2mWizardService implements OnModuleDestroy {
 		session.ended = true;
 
 		await this.inPairingOrder(async () => {
-			this.pairing?.users.delete(session.id);
-
-			// Another session opened it as well and still waits for its devices.
-			if (this.pairing === null || this.pairing.users.size > 0) return;
+			if (this.releasePairing(session)) return;
 
 			// The session ends either way, so an unconfirmed close is tried once more.
 			if ((await this.closePairing(session)) || (await this.closePairing(session))) return;
@@ -290,6 +292,13 @@ export class Z2mWizardService implements OnModuleDestroy {
 		session.idleTimer = setTimeout(() => {
 			void this.end(session.id);
 		}, Z2mWizardService.IDLE_TTL_MS);
+	}
+
+	/** Returns whether nothing is left to close: another session opened pairing as well and still waits for its devices. */
+	private releasePairing(session: Z2mWizardSession): boolean {
+		this.pairing?.users.delete(session.id);
+
+		return this.pairing === null || this.pairing.users.size > 0;
 	}
 
 	/** Returns whether pairing is closed. Until the bridge confirms it, it counts as open. */

@@ -414,11 +414,14 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 							(handle) => this.commandWindowService.peekGeneration(handle.canonicalPropertyId) === handle.generation,
 						);
 					let endDispatch: (() => void) | undefined;
+					// Preparing and sending share one limit: later devices of the request wait only that long for this one.
+					const preparedFrom = performance.now();
 					const prepared = owner?.prepareCompositeBatch
 						? await this.withPlatformLimit(owner.prepareCompositeBatch(batch), owner, batch.length, (late) =>
 								late?.dispose?.(),
 							)
 						: undefined;
+					const preparationMs = performance.now() - preparedFrom;
 					if (
 						!prepared &&
 						!options.isRequestCurrent &&
@@ -437,7 +440,13 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								return true;
 							});
 							if (success)
-								success = await this.runPlatform(owner, batch.length, () => owner.processBatch(batch), endDispatch);
+								success = await this.runPlatform(
+									owner,
+									batch.length,
+									() => owner.processBatch(batch),
+									endDispatch,
+									preparationMs,
+								);
 						} catch (error) {
 							if (!(error instanceof DeviceStructureLockWaitTimeoutError)) throw error;
 							// Not sent: the loop fails the command like any other unsent batch.
@@ -461,6 +470,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 											return admitted;
 										}),
 									() => endDispatch?.(),
+									preparationMs,
 								));
 						} finally {
 							prepared?.dispose?.();
@@ -526,11 +536,12 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		commandCount: number,
 		send: () => Promise<boolean>,
 		onSettled?: () => void,
+		spentMs = 0,
 	): Promise<boolean> {
 		// The executor turns a synchronous throw into a rejection, so `onSettled` always runs.
 		const operation = new Promise<boolean>((resolve) => resolve(send())).finally(() => onSettled?.());
 
-		return this.withPlatformLimit(operation, platform, commandCount);
+		return this.withPlatformLimit(operation, platform, commandCount, undefined, spentMs);
 	}
 
 	/** The limit is the platform's own. The deadline of the request only decides whether the write still starts. */
@@ -539,8 +550,9 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		platform: IDevicePlatform,
 		commandCount: number,
 		onLateResult?: (result: T) => void,
+		spentMs = 0,
 	): Promise<T> {
-		const limitMs = platformAnswerLimitMs(platform, commandCount);
+		const limitMs = Math.max(0, platformAnswerLimitMs(platform, commandCount) - spentMs);
 		let timer: NodeJS.Timeout;
 		let expired = false;
 

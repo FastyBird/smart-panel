@@ -269,6 +269,33 @@ describe('Z2mWizardService', () => {
 			expect(zigbee2mqttService.setPermitJoin).toHaveBeenLastCalledWith(0);
 		});
 
+		it('remembers the other sessions when pairing runs out while it is renewed', async () => {
+			const [first, second] = [await service.start(), await service.start()];
+			await service.enablePermitJoin(first.id);
+			await jest.advanceTimersByTimeAsync(250_000);
+			zigbee2mqttService.setPermitJoin.mockImplementationOnce(async () => {
+				await jest.advanceTimersByTimeAsync(5_000);
+				return 'confirmed';
+			});
+			await service.enablePermitJoin(second.id);
+
+			await service.end(second.id);
+			expect(service.get(first.id)?.permitJoin.active).toBe(true);
+			expect(zigbee2mqttService.setPermitJoin).not.toHaveBeenCalledWith(0);
+		});
+
+		it('leaves pairing open for others when a session only stops using it', async () => {
+			const [first, second] = [await service.start(), await service.start()];
+			await service.enablePermitJoin(first.id);
+			await service.enablePermitJoin(second.id);
+
+			await expect(service.disablePermitJoin(second.id, true)).resolves.toMatchObject({ permitJoin: { active: true } });
+			expect(zigbee2mqttService.setPermitJoin).not.toHaveBeenCalledWith(0);
+
+			await expect(service.disablePermitJoin(first.id, true)).resolves.toMatchObject({ permitJoin: { active: false } });
+			expect(zigbee2mqttService.setPermitJoin).toHaveBeenLastCalledWith(0);
+		});
+
 		it('runs the requests of all sessions one after another', async () => {
 			const [first, second] = [await service.start(), await service.start()];
 			let answer: (outcome: 'confirmed') => void = () => undefined;

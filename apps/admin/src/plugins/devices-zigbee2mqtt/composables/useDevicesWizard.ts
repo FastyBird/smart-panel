@@ -403,7 +403,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		throw new DevicesZigbee2mqttApiException(errorReason, response.status);
 	};
 
-	const disablePermitJoin = async (): Promise<void> => {
+	const disablePermitJoin = async (keepForOthers = false): Promise<void> => {
 		if (session.value === null) {
 			return;
 		}
@@ -419,6 +419,7 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 					path: {
 						id: session.value.id,
 					},
+					...(keepForOthers ? { query: { keep_for_others: true } } : {}),
 				},
 			});
 		} catch (transportError: unknown) {
@@ -632,11 +633,14 @@ export const useDevicesWizard = (): IDeviceWizardAdapter => {
 		adopt,
 		beforeLeaveDiscover: async (): Promise<void> => {
 			// Pairing must never stay open once the user moves on — silently turn it off so the
-			// gateway stops accepting new joins while the confirm step is in focus.
+			// gateway stops accepting new joins while the confirm step is in focus. Another wizard
+			// that is still pairing keeps it open.
 			if (permitJoin.value.active) {
-				await disablePermitJoin();
+				await disablePermitJoin(true);
 
-				flashMessage.info(t('devicesZigbee2mqttPlugin.wizard.steps.discovery.pairingDisabled'));
+				if (!permitJoin.value.active) {
+					flashMessage.info(t('devicesZigbee2mqttPlugin.wizard.steps.discovery.pairingDisabled'));
+				}
 			}
 		},
 		// "Add more" wipes the previous session so the next round of pairings starts clean.

@@ -1115,10 +1115,12 @@ export class HomeyService extends BaseManagedExtensionService {
 			});
 			const synchronized = await this.settleWithin(synchronization, HOMEY_COMMAND_WRITE_TIMEOUT_MS);
 
-			return (
-				((synchronized.status === 'fulfilled' && readbackAccepted) || confirmedLate) &&
-				this.isCurrentGeneration(connector, generation)
-			);
+			if (synchronized.status === 'fulfilled' && readbackAccepted) {
+				return this.isCurrentGeneration(connector, generation);
+			}
+
+			// An event that arrived during the readback makes it outdated, and then decides itself.
+			return await isConfirmedByEvent();
 		} finally {
 			this.removePendingCommandConfirmation(key, pending);
 		}

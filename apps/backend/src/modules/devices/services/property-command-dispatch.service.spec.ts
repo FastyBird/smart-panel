@@ -550,6 +550,28 @@ describe('PropertyCommandDispatchService', () => {
 		expect(platform.processBatch).not.toHaveBeenCalled();
 	});
 
+	it('gives preparing and sending one limit together', async () => {
+		ownershipGuard();
+		jest.useFakeTimers();
+		try {
+			const sent = jest.fn(() => new Promise<boolean>(() => undefined));
+			platform.prepareCompositeBatch = jest.fn(async (updates) => {
+				await new Promise((resolve) => setTimeout(resolve, 20_000));
+				return { updates, isCurrent: () => true, dispatch: sent };
+			});
+			let settled = false;
+			const result = service.dispatchBatch([update()], { ttlMs: 120_000 }).finally(() => (settled = true));
+
+			await jest.advanceTimersByTimeAsync(PLATFORM_ANSWER_LIMIT_MS - 100);
+			expect(sent).toHaveBeenCalledTimes(1);
+			expect(settled).toBe(false);
+			await jest.advanceTimersByTimeAsync(200);
+			await expect(result).resolves.toEqual({ success: false, reason: 'The device did not answer in time' });
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
 	it('blocks a queued ordinary ON after a new exclusive reservation appears', async () => {
 		const claim = ownershipGuard();
 		let release: () => void;

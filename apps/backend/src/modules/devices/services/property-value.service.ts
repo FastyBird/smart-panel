@@ -305,18 +305,8 @@ export class PropertyValueService {
 				// displayed like a replay, but never qualifies, never moves the live watermark and withdraws a
 				// qualified value it contradicts until an ordinary report restores it.
 				const live = evidence.provenance === 'live' && evidence.commandEcho !== true;
-				const validClock =
-					Number.isFinite(sampledAt) &&
-					Number.isFinite(receivedAt) &&
-					sampledAt <= receivedAt &&
-					receivedAt <= Date.now();
-				// A delayed native slat sample cannot acquire angular meaning after a metadata change.
-				const validSemantic =
-					evidence.semanticOrigin !== 'native_cover_tilt_percentage' ||
-					(property.category === PropertyCategory.TILT &&
-						property.identifier === 'slat_pos' &&
-						property.dataType === DataTypeType.UCHAR &&
-						resolvePropertyUnit(property) === '%');
+				const validClock = this.isClockValid(evidence);
+				const validSemantic = this.isSemanticValid(property, evidence);
 				// A live report at the same time wins over a replay: a replay must be strictly newer.
 				if (
 					watermark &&
@@ -856,6 +846,39 @@ export class PropertyValueService {
 			receivedAt: new Date(sample.receivedAt),
 			reasons: Object.freeze([...sample.reasons]),
 		}) as T;
+	}
+
+	/** Whether a report can become the current value at all: its clock, its meaning and its value make sense. */
+	isSampleAdmissible(
+		property: ChannelPropertyEntity,
+		value: string | boolean | number | null,
+		evidence: PropertySampleEvidence,
+	): boolean {
+		return (
+			this.isClockValid(evidence) &&
+			this.isSemanticValid(property, evidence) &&
+			this.isSampleValueValid(property, value)
+		);
+	}
+
+	private isClockValid({ sampledAt, receivedAt }: PropertySampleEvidence): boolean {
+		return (
+			Number.isFinite(sampledAt.getTime()) &&
+			Number.isFinite(receivedAt.getTime()) &&
+			sampledAt.getTime() <= receivedAt.getTime() &&
+			receivedAt.getTime() <= Date.now()
+		);
+	}
+
+	/** A delayed native slat sample cannot acquire angular meaning after a metadata change. */
+	private isSemanticValid(property: ChannelPropertyEntity, evidence: PropertySampleEvidence): boolean {
+		return (
+			evidence.semanticOrigin !== 'native_cover_tilt_percentage' ||
+			(property.category === PropertyCategory.TILT &&
+				property.identifier === 'slat_pos' &&
+				property.dataType === DataTypeType.UCHAR &&
+				resolvePropertyUnit(property) === '%')
+		);
 	}
 
 	private isSampleValueValid(property: ChannelPropertyEntity, value: string | boolean | number | null): boolean {

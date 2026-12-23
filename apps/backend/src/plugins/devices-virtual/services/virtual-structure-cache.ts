@@ -77,6 +77,9 @@ export class VirtualStructureCache {
 		if (guard?.() && this.clearances === clearances) {
 			if (!this.isCurrent()) this.guard = guard;
 			this.entries.set(key, value);
+		} else if (this.guard !== guard) {
+			// Another read has kept rows of a newer structure meanwhile. The caller must not pin that one for older rows.
+			this.drop();
 		}
 		return value;
 	}

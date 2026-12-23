@@ -1009,6 +1009,44 @@ describe('qualified samples and producer state', () => {
 			});
 		});
 
+		it('is not taken from a report with a time in the future', async () => {
+			await report(20);
+			windows.open({
+				canonicalTarget: { deviceId: 'device', channelId: 'channel', propertyId: property.id },
+				requestedTargets: [],
+				commandedValue: 23,
+				previousValue: 24,
+				ttlMs: 3_000,
+			});
+			jest.setSystemTime(base + 1_000);
+			await report(24, evidence(base + 3_600_000, 'live', base + 1_000));
+			expect(windows.get(property.id)?.heldReceipt).toBeNull();
+
+			// The next right one is held and restored.
+			jest.setSystemTime(base + 2_000);
+			await report(24, evidence(base + 2_000, 'live', base + 2_000));
+			await expire();
+			expect(await values.readLatest(property)).toMatchObject({
+				value: 24,
+				lastUpdated: new Date(base + 2_000).toISOString(),
+			});
+		});
+
+		it('is not restored when its value became invalid for the property meanwhile', async () => {
+			await holdPreviousValue();
+			const { format } = property;
+			property.format = [21, 30];
+			try {
+				await expire();
+				expect(await values.readLatest(property)).not.toMatchObject({
+					lastUpdated: new Date(base + 2_000).toISOString(),
+				});
+				expect(values.readQualifiedSample(property, 20_000)).toBeNull();
+			} finally {
+				property.format = format;
+			}
+		});
+
 		describe('from a source that can end', () => {
 			let sourceIsCurrent: boolean;
 			let isCurrent: boolean;

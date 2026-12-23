@@ -733,17 +733,56 @@ describe('Shelly Gen1 read back after a command', () => {
 		expect(f.peer.rollerPosition).toBe(0);
 	});
 
-	it('gives up when the device reports by itself during every read', async () => {
+	it('gives up when the light reports by itself during every read', async () => {
+		const f = arrange('SH2LED-1', { switch0: false, brightness0: 10, switch1: false, brightness1: 10 });
+		f.getStatus.mockImplementation(() => {
+			f.peer.lastSeen = new Date();
+
+			return Promise.resolve(f.status({ lights: [{ ison: true, brightness: 30 }] }));
+		});
+
+		await f.readBack('light_0');
+
+		expect(f.getStatus).toHaveBeenCalledTimes(4);
+		expect(f.peer.brightness0).toBe(10);
+	});
+
+	it.each([
+		['one after another', [1, 2, 3, 4, 5]],
+		['between reads that succeed', [1, 3, 5, 7, 9]],
+	])('reads a roller until it stops when it reports by itself during reads, %s', async (_label, overlapped) => {
+		jest.useFakeTimers();
+		const f = roller();
+		let reads = 0;
+		f.getStatus.mockImplementation(() => {
+			reads++;
+			if (overlapped.includes(reads)) f.peer.lastSeen = new Date();
+
+			return Promise.resolve(
+				f.status({ rollers: [{ state: reads > 9 ? 'stop' : 'open', current_pos: reads * 5, positioning: true }] }),
+			);
+		});
+
+		const reading = f.readBack('roller_0');
+		await jest.advanceTimersByTimeAsync(30_000);
+		await reading;
+
+		expect(f.peer).toMatchObject({ rollerPosition: 50, rollerState: 'stop' });
+	});
+
+	it('stops reading a roller that reports by itself during every read', async () => {
+		jest.useFakeTimers();
 		const f = roller();
 		f.getStatus.mockImplementation(() => {
 			f.peer.lastSeen = new Date();
 
-			return Promise.resolve(f.status({ rollers: [{ state: 'stop', current_pos: 50, positioning: true }] }));
+			return Promise.resolve(f.status({ rollers: [{ state: 'open', current_pos: 50, positioning: true }] }));
 		});
 
-		await f.readBack('roller_0');
+		const reading = f.readBack('roller_0');
+		await jest.advanceTimersByTimeAsync(60_000);
 
-		expect(f.getStatus).toHaveBeenCalledTimes(4);
+		await expect(reading).resolves.toBeUndefined();
 		expect(f.peer.rollerPosition).toBe(0);
 	});
 
