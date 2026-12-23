@@ -251,8 +251,8 @@ Shelly 1 / 1PM, Shelly 2 / 2.5, Shelly Dimmer / Dimmer 2, Shelly EM / 3EM, Shell
 |--------|-------------|---------|
 | \`discovery.enabled\` | Run mDNS discovery for Shelly devices | \`true\` |
 | \`discovery.interface\` | Network interface to bind discovery to | system default |
-| \`timeouts.request_timeout\` | HTTP request timeout (ms) | \`5000\` |
-| \`timeouts.stale_timeout\` | Mark a device stale after no updates for (ms) | \`30000\` |`,
+| \`timeouts.request_timeout\` | HTTP request timeout (s) | \`10\` |
+| \`timeouts.stale_timeout\` | Mark a device stale after no updates for (s) | \`30\` |`,
 			links: {
 				documentation: 'https://smart-panel.fastybird.com/docs',
 				repository: 'https://github.com/FastyBird/smart-panel',
