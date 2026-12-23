@@ -74,6 +74,7 @@ export class VirtualSettledOutputs {
 			statuses: ReadonlyMap<string, ConnectionState>;
 			read: (now: Date) => string;
 			evidence: string;
+			isSameStructure: () => boolean;
 		}
 	>();
 
@@ -111,6 +112,7 @@ export class VirtualSettledOutputs {
 				statuses: evaluation.statuses ?? new Map(),
 				read,
 				evidence,
+				isSameStructure,
 			});
 		};
 	}
@@ -122,6 +124,8 @@ export class VirtualSettledOutputs {
 			if ((await this.connectivity.readLatest({ id })).status !== status) return false;
 		const now = new Date();
 		return (
+			// Others can read a structure again meanwhile, and the result was made from the previous one.
+			entry.isSameStructure() &&
 			this.producers.isAvailable(entry.lease) &&
 			this.producers.version(entry.lease) === entry.version &&
 			// A clock that moved backwards changes the age of everything.

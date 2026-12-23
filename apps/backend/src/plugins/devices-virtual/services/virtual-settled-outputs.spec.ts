@@ -39,4 +39,13 @@ describe('VirtualSettledOutputs', () => {
 		record(true);
 		await expect(outputs.isSettled('output')).resolves.toBe(false);
 	});
+
+	it('evaluates again once the structure it was made from is no longer the kept one', async () => {
+		const outputs = settled();
+		let isSame = true;
+		outputs.capture(lease, { quality: 'good', now: new Date() }, () => isSame)(true);
+		await expect(outputs.isSettled('output')).resolves.toBe(true);
+		isSame = false;
+		await expect(outputs.isSettled('output')).resolves.toBe(false);
+	});
 });
