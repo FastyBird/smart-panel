@@ -186,6 +186,7 @@
 			},
 			"triggered": "Scéna \"{name}\" bola úspešne spustená",
 			"triggerFailed": "Nepodarilo sa spustiť scénu",
+			"triggerUnconfirmed": "Scéna „{name}“ stále beží alebo nepotvrdila výsledok. Pred ďalším spustením skontrolujte zariadenia.",
 			"confirmDelete": "Naozaj chcete odstrániť scénu \"{name}\"?",
 			"deleted": "Scéna bola úspešne odstránená",
 			"deleteFailed": "Nepodarilo sa odstrániť scénu",

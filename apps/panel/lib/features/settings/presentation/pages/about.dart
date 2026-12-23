@@ -1,388 +1,194 @@
 import 'package:fastybird_smart_panel/app/locator.dart';
-import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/number.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
-import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
-import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_page.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/modules/system/export.dart';
 import 'package:flutter/material.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:provider/provider.dart';
 
+/// The project's name, licence and its text: names, not translated.
+const String _developer = 'FastyBird';
+const String _licenseName = 'Apache License 2.0';
+const String _licenseText =
+    'Copyright 2025 Studio81 Labs s.r.o.\n\n'
+    'Licensed under the Apache License, Version 2.0 (the "License"); '
+    'you may not use this file except in compliance with the License. '
+    'You may obtain a copy of the License at\n\n'
+    '    http://www.apache.org/licenses/LICENSE-2.0\n\n'
+    'Unless required by applicable law or agreed to in writing, software '
+    'distributed under the License is distributed on an "AS IS" BASIS, '
+    'WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. '
+    'See the License for the specific language governing permissions and '
+    'limitations under the License.';
+
+/// The panel's version, its network and load, who makes it and the licence
+/// (design canvas, "Settings").
+///
+/// The details come from the gateway. Until they have loaded the page shows
+/// the skeleton; when the gateway does not answer, the error template with
+/// Retry.
 class AboutPage extends StatefulWidget {
-	const AboutPage({super.key});
+  const AboutPage({super.key});
 
-	@override
-	State<AboutPage> createState() => _AboutPageState();
+  @override
+  State<AboutPage> createState() => _AboutPageState();
 }
 
 class _AboutPageState extends State<AboutPage> {
-	String? _appVersion;
-	bool _versionError = false;
+  final SystemService _systemService = locator<SystemService>();
 
-	@override
-	void initState() {
-		super.initState();
+  String? _appVersion;
+  bool _versionError = false;
 
-		_fetchDeviceInfo();
-	}
+  /// Whether asking the gateway for the details failed, and whether it is
+  /// being asked.
+  bool _infoFailed = false;
+  bool _infoLoading = false;
 
-	Future<void> _fetchDeviceInfo() async {
-		try {
-			final packageInfo = await PackageInfo.fromPlatform();
+  @override
+  void initState() {
+    super.initState();
 
-			setState(() {
-				_appVersion = packageInfo.version;
-				_versionError = false;
-			});
-		} catch (e) {
-			setState(() {
-				_appVersion = null;
-				_versionError = true;
-			});
-		}
-	}
+    _systemService.addListener(_onSystemInfo);
+    _fetchVersion();
 
-	@override
-	Widget build(BuildContext context) {
-		final localizations = AppLocalizations.of(context)!;
-		final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (_systemService.systemInfo == null) _fetchSystemInfo();
+  }
 
-		final successColor = isDark ? AppColorsDark.success : AppColorsLight.success;
-		final successBg = isDark ? AppColorsDark.successLight5 : AppColorsLight.successLight9;
-		final infoColor = isDark ? AppColorsDark.info : AppColorsLight.info;
-		final infoBg = isDark ? AppColorsDark.infoLight5 : AppColorsLight.infoLight9;
-		final textColor = isDark ? AppTextColorDark.primary : AppTextColorLight.primary;
-		final subColor = isDark ? AppTextColorDark.secondary : AppTextColorLight.secondary;
+  @override
+  void dispose() {
+    _systemService.removeListener(_onSystemInfo);
 
-		return ListenableBuilder(
-			listenable: locator<ScreenService>(),
-			builder: (context, _) {
-				final isLandscape = locator<ScreenService>().isLandscape;
+    super.dispose();
+  }
 
-				return Scaffold(
-					backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-					body: Column(
-						children: [
-							PageHeader(
-								title: localizations.settings_about_title,
-								leading: HeaderBackButton(onTap: () => Navigator.of(context).pop()),
-							),
-							Expanded(
-								child: isLandscape
-										? _buildLandscapeBody(
-												localizations, isDark, successColor, successBg, infoColor, infoBg, textColor, subColor)
-										: _buildPortraitBody(
-												localizations, isDark, successColor, successBg, infoColor, infoBg, textColor, subColor),
-							),
-						],
-					),
-				);
-			},
-		);
-	}
+  void _onSystemInfo() => setState(() {});
 
-	Widget _buildPortraitBody(
-		AppLocalizations localizations,
-		bool isDark,
-		Color successColor,
-		Color successBg,
-		Color infoColor,
-		Color infoBg,
-		Color textColor,
-		Color subColor,
-	) {
-		return VerticalScrollWithGradient(
-			itemCount: 1,
-			padding: EdgeInsets.only(left: AppSpacings.pMd, right: AppSpacings.pMd, bottom: AppSpacings.pMd),
-			itemBuilder: (context, index) => Column(
-				crossAxisAlignment: CrossAxisAlignment.start,
-				children: [
-					_buildBrandingSection(localizations, isDark, textColor, subColor),
-					SizedBox(height: AppSpacings.pLg),
-					_buildAboutSection(localizations, isDark, successColor, successBg),
-					SizedBox(height: AppSpacings.pLg),
-					_buildDeviceInfoSection(localizations, isDark, infoColor, infoBg),
-				],
-			),
-		);
-	}
+  Future<void> _fetchVersion() async {
+    try {
+      final packageInfo = await PackageInfo.fromPlatform();
+      if (!mounted) return;
 
-	Widget _buildLandscapeBody(
-		AppLocalizations localizations,
-		bool isDark,
-		Color successColor,
-		Color successBg,
-		Color infoColor,
-		Color infoBg,
-		Color textColor,
-		Color subColor,
-	) {
-		return VerticalScrollWithGradient(
-			itemCount: 1,
-			padding: EdgeInsets.only(left: AppSpacings.pMd, right: AppSpacings.pMd, bottom: AppSpacings.pMd),
-			itemBuilder: (context, index) => Row(
-				crossAxisAlignment: CrossAxisAlignment.start,
-				children: [
-					Expanded(
-						child: Column(
-								crossAxisAlignment: CrossAxisAlignment.start,
-								children: [
-									_buildBrandingSection(localizations, isDark, textColor, subColor),
-									SizedBox(height: AppSpacings.pLg),
-									_buildAboutSection(localizations, isDark, successColor, successBg),
-								],
-							),
-					),
-					SizedBox(width: AppSpacings.pMd),
-					Expanded(
-						child: _buildDeviceInfoSection(localizations, isDark, infoColor, infoBg),
-					),
-				],
-			),
-		);
-	}
+      setState(() {
+        _appVersion = packageInfo.version;
+        _versionError = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
 
-	Widget _buildBrandingSection(
-		AppLocalizations localizations,
-		bool isDark,
-		Color textColor,
-		Color subColor,
-	) {
-		return Center(
-			child: Column(
-				spacing: AppSpacings.pMd,
-				children: [
-					Icon(
-						MdiIcons.cogOutline,
-						size: AppSpacings.scale(60),
-						color: isDark ? AppColorsDark.primary : AppColorsLight.primary,
-					),
-					Text(
-						'FastyBird! Smart Panel',
-						style: TextStyle(
-							fontSize: AppFontSize.large,
-							fontWeight: FontWeight.bold,
-							color: textColor,
-						),
-					),
-					Text(
-						'Version ${_appVersion ?? (_versionError ? localizations.error : localizations.settings_about_version_loading)}',
-						style: TextStyle(
-							fontSize: AppFontSize.extraSmall,
-							color: subColor,
-						),
-					),
-				],
-			),
-		);
-	}
+      setState(() {
+        _appVersion = null;
+        _versionError = true;
+      });
+    }
+  }
 
-	Widget _buildAboutSection(
-		AppLocalizations localizations,
-		bool isDark,
-		Color successColor,
-		Color successBg,
-	) {
-		return Column(
-			crossAxisAlignment: CrossAxisAlignment.start,
-			children: [
-				SettingsCard(
-					icon: MdiIcons.informationOutline,
-					iconColor: successColor,
-					iconBgColor: successBg,
-					label: localizations.settings_about_about_heading,
-					description: localizations.settings_about_about_info,
-				),
-				SizedBox(height: AppSpacings.pMd),
-				SettingsCard(
-					icon: MdiIcons.codeTags,
-					iconColor: successColor,
-					iconBgColor: successBg,
-					label: localizations.settings_about_developed_by_heading,
-					description: 'FastyBird Team',
-				),
-				SizedBox(height: AppSpacings.pMd),
-				GestureDetector(
-					onTap: () => _showLicenseDialog(context, localizations, isDark),
-					child: SettingsCard(
-						icon: MdiIcons.fileDocumentOutline,
-						iconColor: successColor,
-						iconBgColor: successBg,
-						label: localizations.settings_about_license_heading,
-						description: 'Apache License 2.0',
-					),
-				),
-			],
-		);
-	}
+  Future<void> _fetchSystemInfo() async {
+    if (_infoLoading) return;
 
-	void _showLicenseDialog(
-		BuildContext context,
-		AppLocalizations localizations,
-		bool isDark,
-	) {
-		final bgColor = isDark ? AppFillColorDark.light : AppFillColorLight.blank;
-		final borderColor = isDark ? AppFillColorDark.light : AppBorderColorLight.light;
-		final titleColor = isDark ? AppTextColorDark.primary : AppTextColorLight.primary;
-		final textColor = isDark ? AppTextColorDark.secondary : AppTextColorLight.secondary;
-		final dividerColor = isDark ? AppBorderColorDark.light : AppBorderColorLight.light;
+    setState(() {
+      _infoLoading = true;
+      _infoFailed = false;
+    });
 
-		showDialog(
-			context: context,
-			builder: (context) {
-				return Dialog(
-					backgroundColor: bgColor,
-					shape: RoundedRectangleBorder(
-						borderRadius: BorderRadius.circular(AppBorderRadius.base),
-						side: BorderSide(color: borderColor, width: AppSpacings.scale(1)),
-					),
-					child: ConstrainedBox(
-						constraints: BoxConstraints(
-							maxWidth: AppSpacings.scale(400),
-							maxHeight: locator<ScreenService>().logicalHeight * 0.7,
-						),
-						child: Column(
-							mainAxisSize: MainAxisSize.min,
-							crossAxisAlignment: CrossAxisAlignment.stretch,
-							children: [
-								Padding(
-									padding: EdgeInsets.symmetric(
-										horizontal: AppSpacings.pLg,
-										vertical: AppSpacings.pMd,
-									),
-									child: Text(
-										'Apache License 2.0',
-										style: TextStyle(
-											fontSize: AppFontSize.base,
-											fontWeight: FontWeight.w600,
-											color: titleColor,
-										),
-									),
-								),
-								Divider(height: 1, color: dividerColor),
-								Flexible(
-									child: SingleChildScrollView(
-										padding: EdgeInsets.all(AppSpacings.pLg),
-										child: Text(
-											'Copyright 2025 Studio81 Labs s.r.o.\n\n'
-											'Licensed under the Apache License, Version 2.0 (the "License"); '
-											'you may not use this file except in compliance with the License. '
-											'You may obtain a copy of the License at\n\n'
-											'    http://www.apache.org/licenses/LICENSE-2.0\n\n'
-											'Unless required by applicable law or agreed to in writing, software '
-											'distributed under the License is distributed on an "AS IS" BASIS, '
-											'WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. '
-											'See the License for the specific language governing permissions and '
-											'limitations under the License.',
-											style: TextStyle(
-												fontSize: AppFontSize.extraSmall,
-												color: textColor,
-												height: 1.5,
-											),
-										),
-									),
-								),
-							],
-						),
-					),
-				);
-			},
-		);
-	}
+    final loaded = await locator<SystemInfoRepository>().refresh();
+    if (!mounted) return;
 
-	Widget _buildDeviceInfoSection(
-		AppLocalizations localizations,
-		bool isDark,
-		Color infoColor,
-		Color infoBg,
-	) {
-		final infoCards = [
-			_buildDeviceInfoCard(
-				isDark: isDark,
-				infoColor: infoColor,
-				infoBg: infoBg,
-				icon: MdiIcons.lan,
-				title: localizations.settings_about_ip_address_title,
-				valueBuilder: (systemService) {
-					final ip = systemService.getSystemInfo()?.ipAddress;
-					return ip ?? localizations.value_not_available;
-				},
-			),
-			_buildDeviceInfoCard(
-				isDark: isDark,
-				infoColor: infoColor,
-				infoBg: infoBg,
-				icon: MdiIcons.server,
-				title: localizations.settings_about_mac_address_title,
-				valueBuilder: (systemService) {
-					final mac = systemService.getSystemInfo()?.macAddress;
-					return mac ?? localizations.value_not_available;
-				},
-			),
-			_buildDeviceInfoCard(
-				isDark: isDark,
-				infoColor: infoColor,
-				infoBg: infoBg,
-				icon: MdiIcons.gauge,
-				title: localizations.settings_about_cpu_usage_title,
-				valueBuilder: (systemService) {
-					final cpuLoad = systemService.getSystemInfo()?.cpuLoad;
-					return cpuLoad != null
-							? '${NumberUtils.formatNumber(cpuLoad, 2)} %'
-							: NumberUtils.formatUnavailableNumber(2);
-				},
-			),
-			_buildDeviceInfoCard(
-				isDark: isDark,
-				infoColor: infoColor,
-				infoBg: infoBg,
-				icon: MdiIcons.memory,
-				title: localizations.settings_about_memory_usage_title,
-				valueBuilder: (systemService) {
-					final memoryUsed = systemService.getSystemInfo()?.memoryUsed.toDouble();
-					return memoryUsed != null
-							? '${NumberUtils.formatNumber(memoryUsed / 1024 / 1024, 0)} MB'
-							: NumberUtils.formatUnavailableNumber(0);
-				},
-			),
-		];
+    setState(() {
+      _infoLoading = false;
+      _infoFailed = !loaded;
+    });
+  }
 
-		return Column(
-			crossAxisAlignment: CrossAxisAlignment.start,
-			children: [
-				SectionTitle(title: localizations.settings_about_device_information_heading, icon: MdiIcons.informationOutline),
-				AppSpacings.spacingSmVertical,
-				for (int i = 0; i < infoCards.length; i++) ...[
-					infoCards[i],
-					if (i < infoCards.length - 1) SizedBox(height: AppSpacings.pMd),
-				],
-			],
-		);
-	}
+  @override
+  Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
+    final title = localizations.settings_about_title;
+    final info = _systemService.systemInfo;
 
-	Widget _buildDeviceInfoCard({
-		required bool isDark,
-		required Color infoColor,
-		required Color infoBg,
-		required IconData icon,
-		required String title,
-		required String Function(SystemService) valueBuilder,
-	}) {
-		return Consumer<SystemService>(
-			builder: (context, systemService, _) {
-				return SettingsCard(
-					icon: icon,
-					iconColor: infoColor,
-					iconBgColor: infoBg,
-					label: title,
-					description: valueBuilder(systemService),
-				);
-			},
-		);
-	}
+    if (info == null) {
+      return SettingsPage(
+        title: title,
+        body: _infoFailed && !_infoLoading
+            ? SettingsStateBody(
+                child: StateTemplate(
+                  state: AppScreenState.error,
+                  title: localizations.settings_about_error_title,
+                  message: localizations.settings_about_error_message,
+                  onAction: _fetchSystemInfo,
+                ),
+              )
+            : const SettingsSkeleton(),
+      );
+    }
+
+    final notAvailable = localizations.value_not_available;
+    final cpuLoad = info.cpuLoad;
+    final memoryUsed = info.memoryUsed;
+    final memoryTotal = info.memoryTotal;
+
+    return SettingsPage(
+      title: title,
+      entries: [
+        SettingsItem(
+          SettingsInfoRow(
+            label: localizations.settings_about_version,
+            value:
+                _appVersion ??
+                (_versionError ? notAvailable : localizations.value_loading),
+          ),
+        ),
+        SettingsItem(
+          SettingsInfoRow(
+            label: localizations.settings_about_ip_address_title,
+            value: info.ipAddress.isEmpty ? notAvailable : info.ipAddress,
+          ),
+        ),
+        SettingsItem(
+          SettingsInfoRow(
+            label: localizations.settings_about_mac_address_title,
+            value: info.macAddress.isEmpty ? notAvailable : info.macAddress,
+          ),
+        ),
+        SettingsItem(
+          SettingsInfoRow(
+            label: localizations.settings_about_cpu_usage_title,
+            value: '${NumberUtils.formatNumber(cpuLoad, 0)} %',
+          ),
+        ),
+        SettingsItem(
+          SettingsInfoRow(
+            label: localizations.settings_about_memory_usage_title,
+            value: localizations.settings_about_memory_value(
+              NumberUtils.formatNumber(memoryUsed / 1024 / 1024, 0),
+              NumberUtils.formatNumber(memoryTotal / 1024 / 1024, 0),
+            ),
+          ),
+        ),
+        SettingsItem(
+          SettingsInfoRow(
+            label: localizations.settings_about_developed_by_heading,
+            value: _developer,
+          ),
+        ),
+        SettingsItem(
+          SettingsValueRow(
+            label: localizations.settings_about_license_heading,
+            value: localizations.settings_about_show_license_button,
+            onTap: () => showAppDialog<void>(
+              context: context,
+              builder: (_) => const AppDialog(
+                title: _licenseName,
+                message: _licenseText,
+                showCloseButton: true,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:flutter/foundation.dart';
 
-/// WebSocket command timeout duration
-const Duration kWebSocketCommandTimeout = Duration(seconds: 10);
+/// How long a command waits for its answer. It is longer than the gateway may
+/// work on one command (30 seconds), so a slow device is not reported as failed.
+const Duration kWebSocketCommandTimeout = Duration(seconds: 35);
 
 /// Result of a command dispatch operation
 class CommandDispatchResult {
@@ -13,11 +16,20 @@ class CommandDispatchResult {
   final Map<String, dynamic>? data;
   final CommandDispatchChannel channel;
 
+  /// False when the command was sent and no usable answer came back. The
+  /// gateway may have run it, so it must not be sent again.
+  final bool answered;
+
+  /// False when the command certainly never reached the gateway.
+  final bool sent;
+
   CommandDispatchResult({
     required this.success,
     this.reason,
     this.data,
     required this.channel,
+    this.answered = true,
+    this.sent = true,
   });
 }
 
@@ -30,11 +42,38 @@ enum CommandDispatchChannel {
 /// Callback type for API fallback execution
 typedef ApiFallbackCallback<T> = Future<T?> Function();
 
+/// Whether the server may have run a request that ended with [error].
+///
+/// It may when the connection was open and no answer of the server itself came
+/// back. A connection that could not be opened carried nothing.
+bool mayHaveReachedServer(Object error) {
+  if (error is! DioException) return false;
+
+  return switch (error.type) {
+    DioExceptionType.connectionTimeout => false,
+    // Dio uses this type with a socket error only while it opens the connection.
+    DioExceptionType.connectionError => error.error is! SocketException,
+    // A proxy in front of the server may have lost it after passing the request.
+    DioExceptionType.badResponse =>
+      (error.response?.statusCode ?? 0) >= HttpStatus.internalServerError &&
+          !_isServerAnswer(error.response?.data),
+    // Dio does not name a connection that was lost after the request was sent.
+    DioExceptionType.unknown => error.error is! HandshakeException,
+    _ => true,
+  };
+}
+
+/// Whether an error body was written by the server itself and not by a proxy.
+bool _isServerAnswer(Object? body) =>
+    body is Map && body['status'] == 'error' && body['request_id'] is String;
+
 /// Service for dispatching commands with WebSocket primary and API fallback.
 ///
 /// This service provides a unified interface for sending commands to the backend,
 /// automatically routing through WebSocket when available and falling back to
-/// REST API when WebSocket is disconnected.
+/// REST API when WebSocket is disconnected. A command the gateway has received is
+/// never repeated through the API, whatever its answer says: a failed one may
+/// have changed some of its devices already.
 ///
 /// Usage example:
 /// ```dart
@@ -79,22 +118,27 @@ class CommandDispatchService {
           payload: payload,
         );
 
-        if (result.success) {
+        if (result.sent) {
           return result;
         }
 
-        // If WebSocket command failed, try API fallback
         if (kDebugMode) {
           debugPrint(
-            '[COMMAND DISPATCH] WebSocket command failed (${result.reason}), trying API fallback',
+            '[COMMAND DISPATCH] WebSocket command not sent (${result.reason}), trying API fallback',
           );
         }
       } catch (e) {
         if (kDebugMode) {
-          debugPrint(
-            '[COMMAND DISPATCH] WebSocket error: $e, trying API fallback',
-          );
+          debugPrint('[COMMAND DISPATCH] WebSocket error: $e');
         }
+
+        // The error does not tell whether the command was sent.
+        return CommandDispatchResult(
+          success: false,
+          reason: e.toString(),
+          channel: CommandDispatchChannel.websocket,
+          answered: false,
+        );
       }
     } else {
       if (kDebugMode) {
@@ -113,20 +157,23 @@ class CommandDispatchService {
     required String event,
     required String handler,
     required Map<String, dynamic> payload,
-    Duration timeout = kWebSocketCommandTimeout,
-  }) async {
+  }) {
     final completer = Completer<CommandDispatchResult>();
 
-    await _socketService.sendCommand(
+    // Not awaited: the call returns only with the acknowledgement, which never
+    // comes when the connection drops. The time limit has to run meanwhile.
+    final sending = _socketService.sendCommand(
       event,
       payload,
       handler,
       onAck: (SocketCommandResponseModel? response) {
+        if (completer.isCompleted) return;
         if (response == null) {
           completer.complete(CommandDispatchResult(
             success: false,
             reason: 'No response received',
             channel: CommandDispatchChannel.websocket,
+            answered: false,
           ));
         } else if (response.status == false) {
           completer.complete(CommandDispatchResult(
@@ -134,6 +181,7 @@ class CommandDispatchService {
             reason: response.message,
             data: response.data,
             channel: CommandDispatchChannel.websocket,
+            sent: response.sent,
           ));
         } else {
           completer.complete(CommandDispatchResult(
@@ -146,9 +194,15 @@ class CommandDispatchService {
       },
     );
 
+    unawaited(
+      sending.catchError((Object error, StackTrace stackTrace) {
+        if (!completer.isCompleted) completer.completeError(error, stackTrace);
+      }),
+    );
+
     // Add timeout for WebSocket response
     return completer.future.timeout(
-      timeout,
+      kWebSocketCommandTimeout,
       onTimeout: () {
         if (kDebugMode) {
           debugPrint('[COMMAND DISPATCH] WebSocket command timed out');
@@ -157,6 +211,7 @@ class CommandDispatchService {
           success: false,
           reason: 'WebSocket command timed out',
           channel: CommandDispatchChannel.websocket,
+          answered: false,
         );
       },
     );
@@ -172,17 +227,22 @@ class CommandDispatchService {
   }) async {
     if (_socketService.isConnected) {
       try {
-        return await _dispatchViaWebSocket(
+        final result = await _dispatchViaWebSocket(
           event: event,
           handler: handler,
           payload: payload,
-          timeout: const Duration(seconds: 35),
-        ).timeout(const Duration(seconds: 35));
+        );
+
+        // The connection was lost before sending, so nothing is replayed.
+        if (result.sent) {
+          return result;
+        }
       } catch (error) {
         return CommandDispatchResult(
           success: false,
           reason: error.toString(),
           channel: CommandDispatchChannel.websocket,
+          answered: false,
         );
       }
     }
@@ -194,6 +254,7 @@ class CommandDispatchService {
         success: false,
         reason: error.toString(),
         channel: CommandDispatchChannel.api,
+        answered: false,
       );
     }
   }
@@ -226,6 +287,7 @@ class CommandDispatchService {
         success: false,
         reason: e.toString(),
         channel: CommandDispatchChannel.api,
+        answered: !mayHaveReachedServer(e),
       );
     }
   }

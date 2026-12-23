@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { v4 as uuid } from 'uuid';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiRequestTimeoutError } from '../../../common';
 import {
 	DevicesModuleChannelPropertyCategory,
 	DevicesModuleChannelPropertyDataType,
@@ -523,6 +524,55 @@ describe('property mutation confirmations and recovery', () => {
 		await rejected;
 		expect(backendClient.GET).toHaveBeenCalledTimes(2);
 		expect(store.findById(propertyId)?.name).toBe('Fresh recovery');
+	});
+	it('drops an unsaved edit when the update gets no answer and reads what the server holds', async () => {
+		const recovery = deferred();
+		backendClient.PATCH.mockRejectedValue(new ApiRequestTimeoutError(30_000));
+		backendClient.GET.mockReturnValueOnce(recovery.promise);
+		await expect(store.edit({ id: propertyId, channelId, data: { type: 'some-property', name: 'Optimistic', step: null } })).rejects.toThrow(
+			ApiRequestTimeoutError
+		);
+		expect(store.findById(propertyId)?.name).toBe('Some channel property');
+		// The server had saved it after all
+		recovery.resolve(response(rawResponse({ name: 'Optimistic' })));
+		await vi.waitFor(() => expect(store.findById(propertyId)?.name).toBe('Optimistic'));
+	});
+	it.each([
+		['a network error', () => backendClient.PATCH.mockRejectedValue(new TypeError('Failed to fetch')), 'Failed to fetch'],
+		['an error response', () => backendClient.PATCH.mockResolvedValue({ data: undefined, error: {}, response: { status: 400 } }), 'Some error'],
+	])('keeps the last known record after %s when the recovery read fails too', async (_failure, fail, message) => {
+		fail();
+		backendClient.GET.mockRejectedValue(new TypeError('Failed to fetch'));
+		await expect(store.edit({ id: propertyId, channelId, data: { type: 'some-property', name: 'Optimistic', step: null } })).rejects.toThrow(message);
+		await vi.waitFor(() => expect(store.getting(propertyId)).toBe(false));
+		expect(store.findById(propertyId)?.name).toBe('Some channel property');
+		expect(store.semaphore.updating).toEqual([]);
+	});
+	it('refuses an edit while another one is unanswered, and rolls the next one back to the confirmed record', async () => {
+		const edit = (name: string) => store.edit({ id: propertyId, channelId, data: { type: 'some-property', name, step: null } });
+		let fail!: (error: Error) => void;
+		backendClient.PATCH.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+		backendClient.GET.mockRejectedValue(new TypeError('Failed to fetch'));
+		const first = expect(edit('First')).rejects.toThrow('Failed to fetch');
+		await expect(edit('Second')).rejects.toThrow('already being updated');
+		fail(new TypeError('Failed to fetch'));
+		await first;
+		backendClient.PATCH.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+		await expect(edit('Third')).rejects.toThrow('Failed to fetch');
+		await vi.waitFor(() => expect(store.getting(propertyId)).toBe(false));
+		expect(store.findById(propertyId)?.name).toBe('Some channel property');
+	});
+	it('does not roll a failed edit back over a newer socket update', async () => {
+		let fail!: (error: Error) => void;
+		backendClient.PATCH.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+		const edited = expect(
+			store.edit({ id: propertyId, channelId, data: { type: 'some-property', name: 'Optimistic', step: null } })
+		).rejects.toThrow();
+		store.onEvent({ id: propertyId, type: 'some-property', data: rawResponse({ name: 'Newest socket' }) });
+		fail(new TypeError('Failed to fetch'));
+		await edited;
+		expect(backendClient.GET).not.toHaveBeenCalled();
+		expect(store.findById(propertyId)?.name).toBe('Newest socket');
 	});
 });
 

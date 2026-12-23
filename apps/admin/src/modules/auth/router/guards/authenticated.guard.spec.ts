@@ -1,4 +1,4 @@
-import type { RouteRecordRaw } from 'vue-router';
+import { type RouteRecordRaw, createMemoryHistory, createRouter } from 'vue-router';
 
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,7 +6,24 @@ import type { IStoresManager } from '../../../../common';
 import { RouteNames } from '../../auth.constants';
 import type { SessionStore } from '../../store/session.store.types';
 
-import authenticatedGuard from './authenticated.guard';
+import { ModuleAccountRoutes, ModuleAnonymousRoutes, ModuleLockRoutes } from '../index';
+
+import authenticatedGuard, { pageRequiresSession } from './authenticated.guard';
+
+describe('pageRequiresSession', (): void => {
+	it.each([
+		['the lock screen', RouteNames.LOCK_SCREEN, true],
+		['a page of the signed-in user', RouteNames.PROFILE_GENERAL, true],
+		['the sign-in page', RouteNames.SIGN_IN, false],
+	])('knows whether %s can be used without a session', (_page, name, expected): void => {
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [...ModuleAnonymousRoutes, ...ModuleLockRoutes, ...ModuleAccountRoutes.map((route) => ({ ...route, path: `/${route.path}` }))],
+		});
+
+		expect(pageRequiresSession(router.resolve({ name }))).toBe(expected);
+	});
+});
 
 describe('authenticatedGuard', (): void => {
 	let mockStoresManager: IStoresManager;

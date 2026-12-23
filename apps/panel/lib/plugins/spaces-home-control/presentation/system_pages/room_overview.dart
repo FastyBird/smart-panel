@@ -683,6 +683,11 @@ class _RoomOverviewPageState extends State<RoomOverviewPage> {
           context,
           message: result.message ?? localizations.space_scene_partial_success,
         );
+      } else if (result.isUnconfirmed) {
+        Toast.showWarning(
+          context,
+          message: result.message ?? localizations.space_scene_unconfirmed,
+        );
       } else {
         Toast.showError(
           context,

@@ -95,8 +95,8 @@ behaviour in `display-app-design-spec.md`, and updates all six locales.
 | DR-17 | #1727 | 3 | `feat(panel): move lighting, cover, media and sensor device details onto the redesign` | DR-5 … DR-9 | done |
 | DR-18 | #1728 | 3 | `feat(panel): move the remaining device details onto the redesign` | DR-17 | done |
 | DR-19 | #1729 | 3 | `feat(panel): unlock doors from the panel with a confirmation` | DR-8, DR-14, DR-18 | done |
-| DR-20 | #1730 | 3 | `feat(panel): move the master overview and dashboard pages onto the redesign` | DR-6, DR-9, DR-10 | in review (part 1, the Master overview, done; part 2, the dashboard pages) |
-| DR-21 | #1731 | 3 | `feat(panel): move settings and the weather detail onto the redesign` | DR-3, DR-7, DR-8, DR-9 | open |
+| DR-20 | #1730 | 3 | `feat(panel): move the master overview and dashboard pages onto the redesign` | DR-6, DR-9, DR-10 | done |
+| DR-21 | #1731 | 3 | `feat(panel): move settings and the weather detail onto the redesign` | DR-3, DR-7, DR-8, DR-9 | in review (part 1, the settings pages; part 2, the weather detail) |
 | DR-22 | #1732 | 3 | `feat(panel): move startup, discovery and room selection onto the redesign` | DR-1, DR-2, DR-9 | open |
 | DR-23 | #1733 | 3 | `feat(panel): move buddy, the screen saver, the lock screen and signage onto the redesign` | DR-3, DR-9, DR-13 | open |
 | DR-24 | #1734 | 4 | `chore(panel): remove the legacy theme, DIN 1451 and the old size getters` | DR-11 … DR-23 | open |

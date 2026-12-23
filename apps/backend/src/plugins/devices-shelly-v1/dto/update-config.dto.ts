@@ -35,8 +35,8 @@ export class ShellyV1UpdatePluginConfigDiscoveryDto {
 @ApiSchema({ name: 'DevicesShellyV1PluginUpdateConfigTimeouts' })
 export class ShellyV1UpdatePluginConfigTimeoutsDto {
 	@ApiPropertyOptional({
-		description: 'Request timeout in milliseconds',
-		example: 5000,
+		description: 'Request timeout in seconds',
+		example: 10,
 		minimum: 1,
 		name: 'request_timeout',
 	})
@@ -50,8 +50,8 @@ export class ShellyV1UpdatePluginConfigTimeoutsDto {
 	request_timeout?: number;
 
 	@ApiPropertyOptional({
-		description: 'Stale timeout interval in milliseconds',
-		example: 30000,
+		description: 'Stale timeout interval in seconds',
+		example: 30,
 		minimum: 1,
 		name: 'stale_timeout',
 	})

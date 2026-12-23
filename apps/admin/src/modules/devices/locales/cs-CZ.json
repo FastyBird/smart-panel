@@ -170,7 +170,13 @@
 			"removeCanceled": "Odebrání vlastnosti kanálu: {property} bylo zrušeno.",
 			"notRemoved": "Něco se pokazilo a vlastnost kanálu: {property} nebyla odebrána.",
 			"noMoreAllowed": "Všechny povinné a volitelné vlastnosti jsou přiřazeny ke kanálu. Žádné další nelze přidat.",
-			"deletedWhileEditing": "Tato vlastnost kanálu byla smazána a již není dostupná."
+			"deletedWhileEditing": "Tato vlastnost kanálu byla smazána a již není dostupná.",
+			"commandFailed": "Příkaz pro vlastnost {property} selhal.",
+			"commandFailedReason": "Příkaz pro vlastnost {property} selhal: {reason}",
+			"commandDeviceOffline": "Vlastnost {property} nebyla změněna: zařízení je offline.",
+			"commandDisconnected": "Vlastnost {property} nebyla změněna: není spojení se serverem. Zkuste to znovu, až se obnoví.",
+			"commandSuperseded": "Vlastnost {property} nebyla změněna: tento příkaz nahradil novější.",
+			"commandNotConfirmed": "Zařízení nepotvrdilo změnu vlastnosti {property}. Přesto ji mohlo provést."
 		},
 		"misc": {
 			"requestError": "Něco se pokazilo, zkuste to prosím později."

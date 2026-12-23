@@ -2,7 +2,7 @@ import { effectScope } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useSockets } from './useSockets';
+import { CommandUnconfirmedError, SocketDisconnectedError, useSockets } from './useSockets';
 
 const mockEmitWithAck = vi.fn();
 
@@ -133,17 +133,51 @@ describe('useSockets', () => {
 		expect(result).toBe(true);
 	});
 
-	it('returns error message on response error', async () => {
-		mockEmitWithAck.mockResolvedValue({
-			status: 'err',
-			message: 'Something went wrong',
-			results: [],
-		});
+	it('returns the message of an answer without handler results', async () => {
+		// What the gateway answers when no handler ran, see `WebsocketGateway.handleCommand`
+		mockEmitWithAck.mockResolvedValue({ status: 'error', message: "Event 'EVENT' is not supported." });
 
 		const { sendCommand } = useSockets();
 
 		const result = await sendCommand('EVENT', {}, 'test-handler');
-		expect(result).toBe('Something went wrong');
+		expect(result).toBe("Event 'EVENT' is not supported.");
+	});
+
+	it.each([
+		['no results', undefined],
+		['empty results', []],
+		['only the result of another handler', [{ handler: 'another-handler', success: true }]],
+	])('takes %s for an unknown outcome, neither a success nor a failure', async (_answer, results) => {
+		mockEmitWithAck.mockResolvedValue({ status: 'ok', message: 'Event handled successfully', results });
+
+		const { sendCommand } = useSockets();
+
+		await expect(sendCommand('EVENT', {}, 'test-handler')).rejects.toBeInstanceOf(CommandUnconfirmedError);
+	});
+
+	it('fails at once while disconnected instead of buffering the command', async () => {
+		socketInstanceMock.connected = false;
+
+		const { sendCommand } = useSockets();
+
+		await expect(sendCommand('EVENT', {}, 'test-handler')).rejects.toBeInstanceOf(SocketDisconnectedError);
+		expect(mockEmitWithAck).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['a property command', { results: [{ device: 'dev-1', success: false, reason: 'Device is offline' }] }, 'Device is offline'],
+		['a scene', { success: false, error: 'All actions failed' }, 'All actions failed'],
+		['a handler that gives none', {}, 'err'],
+	])('finds the reason in the data of %s', async (_handler, data, reason) => {
+		mockEmitWithAck.mockResolvedValue({
+			status: 'ok',
+			message: 'Event handled successfully',
+			results: [{ handler: 'test-handler', success: false, data }],
+		});
+
+		const { sendCommand } = useSockets();
+
+		expect(await sendCommand('EVENT', {}, 'test-handler')).toBe(reason);
 	});
 
 	it('returns handler reason on failed command result', async () => {

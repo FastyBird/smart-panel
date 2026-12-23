@@ -8,8 +8,7 @@ import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/pages/display_settings.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/pages/language_settings.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/pages/weather_settings.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_dropdown_value.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
@@ -56,6 +55,12 @@ class _Weather extends ChangeNotifier implements WeatherService {
         createdAt: DateTime(2026),
       ),
   ];
+
+  @override
+  bool get hasLoadedLocations => true;
+
+  @override
+  WeatherLocationModel? get primaryLocation => locations.first;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -158,45 +163,54 @@ void main() {
       ..unregister<WeatherService>();
   });
 
-  for (final (page, setting, first, last, message) in const [
+  // A value row shows the choice and opens a dialog; Weather picks a radio row.
+  String valueShown(WidgetTester tester, String setting) =>
+      tester.widget<SettingsValueRow>(find.widgetWithText(SettingsValueRow, setting)).value;
+  Future<void> valueChoose(WidgetTester tester, String setting, String option) async {
+    final row = find.widgetWithText(SettingsValueRow, setting);
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(option).last);
+    await tester.pumpAndSettle();
+  }
+
+  String radioShown(WidgetTester tester, String _) =>
+      tester.widgetList<SettingsRadioRow>(find.byType(SettingsRadioRow)).firstWhere((row) => row.selected).label;
+  Future<void> radioChoose(WidgetTester tester, String _, String option) async {
+    await tester.tap(find.widgetWithText(SettingsRadioRow, option));
+    await tester.pumpAndSettle();
+  }
+
+  for (final (page, setting, first, last, message, radio) in const [
     (
       DisplaySettingsPage() as Widget,
-      'Temperature Unit',
+      'Temperature',
       'Celsius (°C)',
       'Fahrenheit (°F)',
       'Save settings failed.',
+      false,
     ),
     (
       LanguageSettingsPage() as Widget,
-      'Number Format',
+      'Number format',
       '1,234.56',
       '1.234,56',
       'Save settings failed.',
+      false,
     ),
     (
       WeatherSettingsPage() as Widget,
-      'Weather Location',
-      'Prague',
+      'Weather location',
       'Brno',
+      'Ostrava',
       'Action could not be processed',
+      true,
     ),
   ]) {
-    final value = find.descendant(
-      of: find.ancestor(
-        of: find.text(setting),
-        matching: find.byType(SettingsCard),
-      ),
-      matching: find.byType(SettingsDropdownValue),
-    );
-    String shown(WidgetTester tester) =>
-        tester.widget<SettingsDropdownValue>(value).value;
-    Future<void> choose(WidgetTester tester, String option) async {
-      await tester.ensureVisible(value);
-      await tester.tap(value);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(option).last);
-      await tester.pumpAndSettle();
-    }
+    String shown(WidgetTester tester) => radio ? radioShown(tester, setting) : valueShown(tester, setting);
+    Future<void> choose(WidgetTester tester, String option) =>
+        radio ? radioChoose(tester, setting, option) : valueChoose(tester, setting, option);
 
     testWidgets('only the last choice counts: $setting', (tester) async {
       tester.view.physicalSize = const Size(1280, 1600);
@@ -210,7 +224,7 @@ void main() {
           home: page,
         ),
       );
-      expect(shown(tester), 'Default');
+      expect(shown(tester), 'System default');
 
       // The first one fails while the second one is on its way.
       await choose(tester, first);

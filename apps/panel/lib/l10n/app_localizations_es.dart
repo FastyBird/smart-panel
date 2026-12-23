@@ -63,7 +63,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get button_done => 'Hecho';
 
   @override
-  String get unit_system_default => 'Predeterminado';
+  String get unit_system_default => 'Predeterminado del sistema';
 
   @override
   String get unit_celsius => 'Celsius (°C)';
@@ -697,27 +697,22 @@ class AppLocalizationsEs extends AppLocalizations {
   String get power_hint_tap_to_turn_off => 'Toque para apagar';
 
   @override
-  String get settings_general_settings_title => 'Ajustes generales';
+  String get settings_general_settings_title => 'Ajustes';
 
   @override
-  String get settings_general_settings_button_display_settings =>
-      'Ajustes de pantalla';
+  String get settings_general_settings_button_display_settings => 'Pantalla';
 
   @override
-  String get settings_general_settings_button_language_settings =>
-      'Ajustes de idioma';
+  String get settings_general_settings_button_language_settings => 'Idioma';
 
   @override
-  String get settings_general_settings_button_audio_settings =>
-      'Ajustes de audio';
+  String get settings_general_settings_button_audio_settings => 'Audio';
 
   @override
-  String get settings_general_settings_button_weather_settings =>
-      'Ajustes del tiempo';
+  String get settings_general_settings_button_weather_settings => 'Tiempo';
 
   @override
-  String get settings_general_settings_button_about =>
-      'Acerca de la aplicación';
+  String get settings_general_settings_button_about => 'Acerca de';
 
   @override
   String get settings_general_settings_button_maintenance => 'Mantenimiento';
@@ -727,202 +722,143 @@ class AppLocalizationsEs extends AppLocalizations {
       'Activación por voz';
 
   @override
-  String get settings_voice_activation_settings_title =>
-      'Ajustes de activación por voz';
+  String get settings_voice_activation_settings_title => 'Activación por voz';
 
   @override
-  String get settings_voice_activation_section_detection =>
-      'Detección de activación por voz';
-
-  @override
-  String get settings_voice_activation_enable_label =>
-      'Activar activación por voz';
+  String get settings_voice_activation_enable_label => 'Palabra de activación';
 
   @override
   String settings_voice_activation_enable_description(String wakeWord) {
-    return 'Diga \"$wakeWord\" para activar los comandos de voz sin tocar el panel.';
+    return 'Escucha «$wakeWord»';
   }
 
   @override
-  String get settings_voice_activation_microphone_unavailable =>
-      'El micrófono no está disponible o está desactivado en esta pantalla.';
+  String get settings_voice_activation_sensitivity_label => 'Sensibilidad';
 
   @override
-  String get settings_voice_activation_section_sensitivity => 'Sensibilidad';
-
-  @override
-  String get settings_voice_activation_sensitivity_label =>
-      'Sensibilidad de detección';
-
-  @override
-  String get settings_voice_activation_sensitivity_description =>
-      'Una sensibilidad mayor detecta el habla más baja, pero puede activarse con el ruido ambiental.';
-
-  @override
-  String get settings_voice_activation_section_status => 'Estado';
-
-  @override
-  String get settings_voice_activation_status_label => 'Estado del motor';
+  String get settings_voice_activation_status_label => 'Estado';
 
   @override
   String get settings_voice_activation_status_stopped => 'Detenido';
 
   @override
-  String get settings_voice_activation_status_listening =>
-      'Escuchando activación por voz...';
+  String get settings_voice_activation_status_listening => 'Escuchando';
 
   @override
-  String get settings_voice_activation_status_recording => 'Grabando voz...';
+  String get settings_voice_activation_status_recording => 'Grabando';
 
   @override
-  String get settings_voice_activation_status_processing =>
-      'Procesando audio...';
+  String get settings_voice_activation_status_processing => 'Procesando';
 
   @override
-  String get settings_weather_settings_title => 'Ajustes del tiempo';
-
-  @override
-  String get settings_weather_settings_temperature_unit_title =>
-      'Unidad de temperatura';
-
-  @override
-  String get settings_weather_settings_temperature_unit_description =>
-      'Configure la unidad de temperatura preferida para la visualización del tiempo.';
-
-  @override
-  String get settings_weather_settings_temperature_location_title =>
-      'Ubicación meteorológica';
-
-  @override
-  String get settings_weather_settings_temperature_location_description =>
-      'Seleccione la fuente de datos meteorológicos.';
-
-  @override
-  String get settings_weather_settings_temperature_location_single =>
-      'Solo hay una ubicación disponible.';
+  String get settings_weather_settings_title => 'Tiempo';
 
   @override
   String get settings_maintenance_title => 'Mantenimiento';
 
   @override
-  String get settings_maintenance_restart_title => 'Reiniciar';
+  String get settings_maintenance_restart_title => 'Reiniciar panel';
 
   @override
   String get settings_maintenance_restart_description =>
-      'Reinicie el dispositivo para aplicar los cambios.';
+      'También se reinicia su pasarela';
 
   @override
   String get settings_maintenance_restart_confirm_title =>
-      'Reiniciar dispositivo';
+      '¿Reiniciar este panel?';
 
   @override
   String get settings_maintenance_restart_confirm_description =>
-      '¿Está seguro de que desea reiniciar el dispositivo? Esta acción interrumpirá temporalmente la funcionalidad.';
+      'También se reinicia su pasarela, así que la casa no se podrá controlar durante un minuto aproximadamente.';
 
   @override
   String get settings_maintenance_power_off_title => 'Apagar';
 
   @override
   String get settings_maintenance_power_off_description =>
-      'Apagar completamente el dispositivo.';
+      'La pasarela también se detiene. Necesita un ciclo de alimentación para volver a arrancar';
 
   @override
   String get settings_maintenance_power_off_confirm_title =>
-      'Apagar dispositivo';
+      '¿Apagar este panel?';
 
   @override
   String get settings_maintenance_power_off_confirm_description =>
-      '¿Está seguro de que desea apagar el dispositivo? Será necesario encenderlo manualmente de nuevo.';
+      'Su pasarela también se detiene, así que la casa no se podrá controlar hasta que vuelva a encenderse. Necesita un ciclo de alimentación para volver a arrancar.';
 
   @override
   String get settings_maintenance_factory_reset_title =>
-      'Restablecimiento de fábrica';
+      'Restablecer de fábrica';
 
   @override
   String get settings_maintenance_factory_reset_description =>
-      'Restaurar el dispositivo a su configuración original de fábrica.';
+      'Borra el panel y su pasarela';
 
   @override
   String get settings_maintenance_factory_reset_confirm_title =>
-      'Restablecer dispositivo de fábrica';
+      '¿Restablecer este panel?';
 
   @override
   String get settings_maintenance_factory_reset_confirm_description =>
-      '¿Está seguro de que desea borrar todos los datos y restaurar la configuración de fábrica del dispositivo? Esta acción es irreversible.';
+      'Borra todos los datos de este panel y de su pasarela. No se puede deshacer.';
 
   @override
   String get settings_maintenance_system_heading => 'Sistema';
 
   @override
-  String get settings_maintenance_danger_heading => 'Zona de peligro';
+  String get settings_maintenance_danger_heading => 'Peligro';
 
   @override
   String get settings_maintenance_restart_display_description =>
-      'Reinicie esta pantalla para aplicar los cambios.';
+      'Solo se reinicia esta pantalla';
 
   @override
   String get settings_maintenance_restart_display_confirm_title =>
-      'Reiniciar pantalla';
+      '¿Reiniciar este panel?';
 
   @override
   String get settings_maintenance_restart_display_confirm_description =>
-      '¿Está seguro de que desea reiniciar esta pantalla? La pasarela y otras pantallas no se verán afectadas.';
+      'Solo se reinicia esta pantalla. Tarda alrededor de un minuto.';
 
   @override
   String get settings_maintenance_power_off_display_description =>
-      'Apagar completamente esta pantalla.';
+      'Necesita un ciclo de alimentación para volver a arrancar';
 
   @override
   String get settings_maintenance_power_off_display_confirm_title =>
-      'Apagar pantalla';
+      '¿Apagar este panel?';
 
   @override
   String get settings_maintenance_power_off_display_confirm_description =>
-      '¿Está seguro de que desea apagar esta pantalla? Será necesario encenderla manualmente de nuevo. La pasarela no se verá afectada.';
+      'Necesita un ciclo de alimentación para volver a arrancar. El resto de la casa sigue funcionando.';
 
   @override
   String get settings_maintenance_factory_reset_display_description =>
-      'Eliminar esta pantalla de la pasarela y restaurar la configuración de fábrica.';
+      'Deja la pasarela y olvida la habitación';
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_title =>
-      'Restablecimiento de fábrica de pantalla';
+      '¿Restablecer este panel?';
 
   @override
   String get settings_maintenance_factory_reset_display_confirm_description =>
-      '¿Está seguro de que desea restablecer de fábrica esta pantalla? Se eliminará de la pasarela y se borrarán todos los datos locales. Esta acción es irreversible.';
+      'Deja la pasarela, olvida su habitación y borra todos los datos de este panel. Los dispositivos no cambian. No se puede deshacer.';
 
   @override
-  String get settings_language_settings_title => 'Ajustes de idioma';
+  String get settings_language_settings_title => 'Idioma';
 
   @override
   String get settings_language_settings_language_title => 'Idioma';
 
   @override
-  String get settings_language_settings_language_description =>
-      'Seleccione su idioma preferido.';
-
-  @override
   String get settings_language_settings_timezone_title => 'Zona horaria';
-
-  @override
-  String get settings_language_settings_timezone_description =>
-      'Zona horaria local.';
 
   @override
   String get settings_language_settings_time_format_title => 'Formato de hora';
 
   @override
-  String get settings_language_settings_time_format_description =>
-      'Formato de 12 o 24 horas.';
-
-  @override
   String get settings_language_settings_number_format_title =>
       'Formato de números';
-
-  @override
-  String get settings_language_settings_number_format_description =>
-      'Cómo se muestran los números (separadores de miles y decimales).';
 
   @override
   String get number_format_comma_dot => '1,234.56';
@@ -937,21 +873,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get number_format_none => '1234.56';
 
   @override
-  String get settings_display_settings_title => 'Ajustes de pantalla';
+  String get settings_display_settings_title => 'Pantalla';
 
   @override
-  String get settings_display_settings_theme_mode_title => 'Modo de tema';
-
-  @override
-  String get settings_display_settings_theme_mode_description =>
-      'Cambiar entre tema claro y oscuro.';
+  String get settings_display_settings_theme_mode_title => 'Tema';
 
   @override
   String get settings_display_settings_accent_title => 'Color de acento';
-
-  @override
-  String get settings_display_settings_accent_description =>
-      'Color de los botones, interruptores y la pestaña activa en este panel.';
 
   @override
   String get settings_display_settings_accent_preview => 'Vista previa';
@@ -990,23 +918,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settings_display_settings_brightness_title => 'Brillo';
 
   @override
-  String get settings_display_settings_brightness_description =>
-      'Ajustar el nivel de brillo de la pantalla.';
-
-  @override
   String get settings_display_settings_screen_lock_title =>
-      'Bloqueo de pantalla';
-
-  @override
-  String get settings_display_settings_screen_lock_description =>
-      'Bloqueo automático tras inactividad.';
+      'Retardo de bloqueo';
 
   @override
   String get settings_display_settings_screen_saver_title => 'Salvapantallas';
 
   @override
   String get settings_display_settings_screen_saver_description =>
-      'Mostrar salvapantallas en reposo.';
+      'Reloj de tarjetas tras el retardo de bloqueo';
 
   @override
   String get settings_display_settings_doorbell_overlay_title =>
@@ -1025,108 +945,55 @@ class AppLocalizationsEs extends AppLocalizations {
       'Apaga la pantalla cuando la pantalla está bloqueada.';
 
   @override
-  String get settings_display_settings_unit_overrides_section =>
-      'Anulación de unidades';
+  String get settings_display_settings_unit_overrides_section => 'Unidades';
 
   @override
-  String get settings_display_settings_temperature_unit_title =>
-      'Unidad de temperatura';
+  String get settings_display_settings_temperature_unit_title => 'Temperatura';
 
   @override
-  String get settings_display_settings_temperature_unit_description =>
-      'Anular la unidad de temperatura del sistema para esta pantalla.';
+  String get settings_display_settings_wind_speed_unit_title => 'Viento';
 
   @override
-  String get settings_display_settings_wind_speed_unit_title =>
-      'Unidad de velocidad del viento';
-
-  @override
-  String get settings_display_settings_wind_speed_unit_description =>
-      'Anular la unidad de velocidad del viento del sistema para esta pantalla.';
-
-  @override
-  String get settings_display_settings_pressure_unit_title =>
-      'Unidad de presión';
-
-  @override
-  String get settings_display_settings_pressure_unit_description =>
-      'Anular la unidad de presión del sistema para esta pantalla.';
+  String get settings_display_settings_pressure_unit_title => 'Presión';
 
   @override
   String get settings_display_settings_precipitation_unit_title =>
-      'Unidad de precipitación';
+      'Precipitación';
 
   @override
-  String get settings_display_settings_precipitation_unit_description =>
-      'Anular la unidad de precipitación del sistema para esta pantalla.';
+  String get settings_display_settings_distance_unit_title => 'Distancia';
 
   @override
-  String get settings_display_settings_distance_unit_title =>
-      'Unidad de distancia';
-
-  @override
-  String get settings_display_settings_distance_unit_description =>
-      'Anular la unidad de distancia del sistema para esta pantalla.';
-
-  @override
-  String get settings_audio_settings_title => 'Ajustes de audio';
+  String get settings_audio_settings_title => 'Audio';
 
   @override
   String get settings_audio_settings_speaker_title => 'Altavoz';
 
   @override
-  String get settings_audio_settings_speaker_description =>
-      'Activar o desactivar el altavoz.';
-
-  @override
-  String get settings_audio_settings_speaker_volume_title =>
-      'Volumen del altavoz';
-
-  @override
-  String get settings_audio_settings_speaker_volume_description =>
-      'Ajustar el nivel de salida del altavoz.';
+  String get settings_audio_settings_speaker_volume_title => 'Volumen';
 
   @override
   String get settings_audio_settings_microphone_title => 'Micrófono';
 
   @override
-  String get settings_audio_settings_microphone_description =>
-      'Activar o desactivar el micrófono.';
-
-  @override
   String get settings_audio_settings_microphone_volume_title =>
-      'Volumen del micrófono';
-
-  @override
-  String get settings_audio_settings_microphone_volume_description =>
-      'Ajustar la sensibilidad de entrada.';
+      'Nivel de entrada';
 
   @override
   String get settings_audio_settings_no_support =>
       'Esta pantalla no admite entrada ni salida de audio.';
 
   @override
-  String get settings_about_title => 'Acerca de la aplicación';
+  String get settings_about_title => 'Acerca de';
 
   @override
-  String get settings_about_about_heading => 'Acerca de';
-
-  @override
-  String get settings_about_about_info =>
-      'FastyBird Smart Panel es una aplicación de domótica que permite la integración perfecta con sus dispositivos inteligentes, ofreciendo un control y monitorización mejorados.';
-
-  @override
-  String get settings_about_developed_by_heading => 'Desarrollado por';
+  String get settings_about_developed_by_heading => 'Desarrollador';
 
   @override
   String get settings_about_license_heading => 'Licencia';
 
   @override
-  String get settings_about_device_information_heading =>
-      'Información del dispositivo';
-
-  @override
-  String get settings_about_show_license_button => 'Ver licencia';
+  String get settings_about_show_license_button => 'Ver';
 
   @override
   String get settings_about_ip_address_title => 'Dirección IP';
@@ -1135,10 +1002,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settings_about_mac_address_title => 'Dirección MAC';
 
   @override
-  String get settings_about_cpu_usage_title => 'Uso de CPU';
+  String get settings_about_cpu_usage_title => 'CPU';
 
   @override
-  String get settings_about_memory_usage_title => 'Uso de memoria';
+  String get settings_about_memory_usage_title => 'Memoria';
 
   @override
   String get weather_forecast_title => 'Previsión meteorológica';
@@ -1165,7 +1032,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get weather_detail_forecast => 'Previsión';
 
   @override
-  String get weather_detail_not_configured => 'Tiempo no configurado';
+  String get weather_detail_not_configured => 'El tiempo no está configurado';
 
   @override
   String get weather_detail_today => 'Hoy';
@@ -1601,6 +1468,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get space_scene_partial_success => 'Escena parcialmente activada';
+
+  @override
+  String get space_scene_unconfirmed =>
+      'Escena sin confirmar. Puede seguir en curso; compruébela antes de reintentarlo.';
 
   @override
   String get window_covering_status_open => 'Abierto';
@@ -3485,9 +3356,6 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settings_save_failed => 'Error al guardar los ajustes.';
-
-  @override
-  String get settings_about_version_loading => 'Cargando...';
 
   @override
   String get app_error_failed_to_start => 'Error al iniciar la aplicación';
@@ -6015,4 +5883,126 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get tile_forecast_open => 'Pronóstico. Abrir el pronóstico';
+
+  @override
+  String get settings_close => 'Cerrar ajustes';
+
+  @override
+  String get settings_display_settings_theme_light => 'Claro';
+
+  @override
+  String get settings_display_settings_theme_dark => 'Oscuro';
+
+  @override
+  String settings_duration_seconds(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count segundos',
+      one: '1 segundo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settings_duration_minutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minutos',
+      one: '1 minuto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get settings_voice_activation_no_microphone =>
+      'Este panel no tiene micrófono';
+
+  @override
+  String get settings_voice_activation_microphone_off =>
+      'El micrófono está apagado. Actívalo en Audio';
+
+  @override
+  String get settings_voice_activation_status_unavailable => 'No disponible';
+
+  @override
+  String get settings_voice_activation_status_paused => 'En pausa';
+
+  @override
+  String get settings_weather_settings_no_locations_title =>
+      'Sin ubicaciones del tiempo';
+
+  @override
+  String get settings_weather_settings_no_locations_message =>
+      'Añade una ubicación en la app de administración para elegirla aquí.';
+
+  @override
+  String get settings_weather_settings_error_title =>
+      'No se cargaron las ubicaciones del tiempo';
+
+  @override
+  String get settings_weather_settings_error_message =>
+      'No se pudo cargar la lista. Inténtalo de nuevo.';
+
+  @override
+  String get settings_about_version => 'Versión';
+
+  @override
+  String settings_about_memory_value(String used, String total) {
+    return '$used de $total MB';
+  }
+
+  @override
+  String get settings_about_error_title => 'No se cargaron los datos del panel';
+
+  @override
+  String get settings_about_error_message =>
+      'No se pudieron cargar. El panel sigue funcionando.';
+
+  @override
+  String get settings_maintenance_restart_button => 'Reiniciar';
+
+  @override
+  String get settings_maintenance_factory_reset_button => 'Restablecer';
+
+  @override
+  String get settings_maintenance_factory_reset_confirm => 'Restablecer panel';
+
+  @override
+  String get weather_detail_title => 'Tiempo';
+
+  @override
+  String get weather_detail_not_configured_message =>
+      'Añade una ubicación del tiempo en la app de administración.';
+
+  @override
+  String get weather_detail_error_title => 'El tiempo no se ha cargado';
+
+  @override
+  String get weather_detail_error_message =>
+      'No se ha podido cargar. Inténtalo de nuevo.';
+
+  @override
+  String get weather_detail_no_data_message =>
+      'Aparecerá aquí cuando la pasarela lo envíe.';
+
+  @override
+  String get weather_detail_feels_like => 'Sensación';
+
+  @override
+  String get weather_detail_wind => 'Viento';
+
+  @override
+  String get weather_detail_humidity => 'Humedad';
+
+  @override
+  String weather_detail_sunrise_at(String time) {
+    return 'Amanecer $time';
+  }
+
+  @override
+  String weather_detail_sunset_at(String time) {
+    return 'Atardecer $time';
+  }
 }

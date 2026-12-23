@@ -1,156 +1,143 @@
 import 'package:fastybird_smart_panel/app/locator.dart';
-import 'package:fastybird_smart_panel/core/services/screen.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
-import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
-import 'package:fastybird_smart_panel/core/widgets/vertical_scroll_with_gradient.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/setting_saver.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_dropdown_value.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_selection_dialog.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_two_column_layout.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_page.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
-import 'package:fastybird_smart_panel/modules/weather/models/location.dart';
 import 'package:fastybird_smart_panel/modules/weather/service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
+/// Picks the weather location this display shows: "System default" (the
+/// primary location) or one of the others, as one radio row each.
 class WeatherSettingsPage extends StatefulWidget {
-	const WeatherSettingsPage({super.key});
+  const WeatherSettingsPage({super.key});
 
-	@override
-	State<WeatherSettingsPage> createState() => _WeatherSettingsPageState();
+  @override
+  State<WeatherSettingsPage> createState() => _WeatherSettingsPageState();
 }
 
-class _WeatherSettingsPageState extends State<WeatherSettingsPage> with SettingSaver {
-	final WeatherService _weatherService = locator<WeatherService>();
-	final DisplayRepository _displayRepository = locator<DisplayRepository>();
+class _WeatherSettingsPageState extends State<WeatherSettingsPage>
+    with SettingSaver {
+  final WeatherService _weatherService = locator<WeatherService>();
+  final DisplayRepository _displayRepository = locator<DisplayRepository>();
 
-	static const _weatherLocation = 'weather_location';
+  static const _weatherLocation = 'weather_location';
 
-	String? get _weatherLocationId =>
-			shown(_weatherLocation, _displayRepository.weatherLocationId);
-	List<WeatherLocationModel> _locations = [];
+  String? get _weatherLocationId =>
+      shown(_weatherLocation, _displayRepository.weatherLocationId);
 
-	@override
-	void initState() {
-		super.initState();
+  @override
+  void initState() {
+    super.initState();
 
-		_syncState();
+    _weatherService.addListener(_syncState);
+    _displayRepository.addListener(_syncState);
+  }
 
-		_weatherService.addListener(_syncState);
-		_displayRepository.addListener(_syncState);
-	}
+  @override
+  void dispose() {
+    _weatherService.removeListener(_syncState);
+    _displayRepository.removeListener(_syncState);
 
-	@override
-	void dispose() {
-		_weatherService.removeListener(_syncState);
-		_displayRepository.removeListener(_syncState);
+    super.dispose();
+  }
 
-		super.dispose();
-	}
+  /// Whether Retry is fetching the locations again.
+  bool _retrying = false;
 
-	void _syncState() {
-		setState(() {
-			_locations = _weatherService.locations;
-		});
-	}
+  void _syncState() => setState(() {});
 
-	@override
-	Widget build(BuildContext context) {
-		final localizations = AppLocalizations.of(context)!;
-		final isDark = Theme.of(context).brightness == Brightness.dark;
+  Future<void> _retry() async {
+    if (_retrying) return;
 
-		final infoColor = isDark ? AppColorsDark.info : AppColorsLight.info;
-		final infoBg = isDark ? AppColorsDark.infoLight5 : AppColorsLight.infoLight9;
+    setState(() => _retrying = true);
 
-		final systemDefaultLabel = localizations.unit_system_default;
+    await _weatherService.reloadLocations();
 
-		// Sentinel value for "System default" (primary from weather config)
-		const systemDefaultValue = '';
+    if (!mounted) return;
 
-		final selectedName = _weatherLocationId != null
-				? _locations
-						.where((l) => l.id == _weatherLocationId)
-						.map((l) => l.name)
-						.firstOrNull ?? _weatherLocationId!
-				: systemDefaultLabel;
+    setState(() => _retrying = false);
+  }
 
-		final cards = <Widget>[
-			SettingsCard(
-				icon: MdiIcons.mapMarkerOutline,
-				iconColor: infoColor,
-				iconBgColor: infoBg,
-				label: localizations.settings_weather_settings_temperature_location_title,
-				description: localizations.settings_weather_settings_temperature_location_description,
-				trailing: _locations.length > 1
-						? GestureDetector(
-								onTap: () async {
-									final result = await showSettingsSelectionDialog<String>(
-										context: context,
-										title: localizations.settings_weather_settings_temperature_location_title,
-										currentValue: _weatherLocationId ?? systemDefaultValue,
-										options: [
-											SelectionOption(value: systemDefaultValue, label: systemDefaultLabel),
-											..._locations
-													.map((l) => SelectionOption(value: l.id, label: l.name)),
-										],
-									);
-									if (result != null && context.mounted) {
-										_handleLocationChange(result.isEmpty ? null : result);
-									}
-								},
-								child: SettingsDropdownValue(
-									value: selectedName,
-								),
-							)
-						: null,
-			),
-		];
+  @override
+  Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
+    final title = localizations.settings_weather_settings_title;
+    final locations = _weatherService.locations;
 
-		return ListenableBuilder(
-			listenable: locator<ScreenService>(),
-			builder: (context, _) {
-				final isLandscape = locator<ScreenService>().isLandscape;
+    if (!_weatherService.hasLoadedLocations) {
+      // Without Retry the list waits for the next refresh, minutes away.
+      if (_weatherService.hasLocationsLoadFailed && !_retrying) {
+        return SettingsPage(
+          title: title,
+          body: SettingsStateBody(
+            child: StateTemplate(
+              state: AppScreenState.error,
+              title: localizations.settings_weather_settings_error_title,
+              message: localizations.settings_weather_settings_error_message,
+              onAction: _retry,
+            ),
+          ),
+        );
+      }
 
-				return Scaffold(
-					backgroundColor: isDark ? AppBgColorDark.page : AppBgColorLight.page,
-					body: Column(
-						children: [
-							PageHeader(
-								title: localizations.settings_weather_settings_title,
-								leading: HeaderBackButton(onTap: () => Navigator.of(context).pop()),
-							),
-							Expanded(
-								child: isLandscape
-										? VerticalScrollWithGradient(
-												itemCount: 1,
-												padding: EdgeInsets.only(left: AppSpacings.pMd, right: AppSpacings.pMd, bottom: AppSpacings.pMd),
-												itemBuilder: (context, index) => SettingsTwoColumnLayout(cards: cards),
-											)
-										: VerticalScrollWithGradient(
-												itemCount: cards.length,
-												separatorHeight: AppSpacings.pMd,
-												padding: EdgeInsets.only(left: AppSpacings.pMd, right: AppSpacings.pMd, bottom: AppSpacings.pMd),
-												itemBuilder: (context, index) => cards[index],
-											),
-							),
-						],
-					),
-				);
-			},
-		);
-	}
+      return SettingsPage(title: title, body: const SettingsSkeleton());
+    }
 
-	Future<void> _handleLocationChange(String? locationId) async {
-		HapticFeedback.lightImpact();
+    if (locations.isEmpty) {
+      return SettingsPage(
+        title: title,
+        body: SettingsStateBody(
+          child: StateTemplate(
+            state: AppScreenState.notConfigured,
+            icon: MdiIcons.mapMarkerOffOutline,
+            title: localizations.settings_weather_settings_no_locations_title,
+            message:
+                localizations.settings_weather_settings_no_locations_message,
+          ),
+        ),
+      );
+    }
 
-		await saveSetting(
-			_weatherLocation,
-			locationId,
-			save: _displayRepository.setWeatherLocationId,
-			failureMessage: (localizations) => localizations.action_failed,
-		);
-	}
+    // A stored location that was removed since matches no row.
+    final selectedId = _weatherLocationId;
+
+    return SettingsPage(
+      title: title,
+      entries: [
+        SettingsItem(
+          SettingsRadioRow(
+            label: localizations.unit_system_default,
+            subtitle: _weatherService.primaryLocation?.name,
+            selected: selectedId == null,
+            onTap: () => _handleLocationChange(null),
+          ),
+        ),
+        for (final location in locations)
+          SettingsItem(
+            SettingsRadioRow(
+              label: location.name,
+              selected: selectedId == location.id,
+              onTap: () => _handleLocationChange(location.id),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _handleLocationChange(String? locationId) async {
+    if (locationId == _weatherLocationId) return;
+
+    HapticFeedback.lightImpact();
+
+    await saveSetting(
+      _weatherLocation,
+      locationId,
+      save: _displayRepository.setWeatherLocationId,
+      failureMessage: (localizations) => localizations.action_failed,
+    );
+  }
 }

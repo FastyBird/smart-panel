@@ -170,7 +170,13 @@
 			"removeCanceled": "Usunięcie właściwości kanału: {property} zostało anulowane.",
 			"notRemoved": "Coś poszło nie tak i właściwość kanału: {property} nie została usunięta.",
 			"noMoreAllowed": "Wszystkie wymagane i opcjonalne właściwości są przypisane do kanału. Nie można dodać więcej.",
-			"deletedWhileEditing": "Ta właściwość kanału została usunięta i nie jest już dostępna."
+			"deletedWhileEditing": "Ta właściwość kanału została usunięta i nie jest już dostępna.",
+			"commandFailed": "Polecenie dla właściwości {property} nie powiodło się.",
+			"commandFailedReason": "Polecenie dla właściwości {property} nie powiodło się: {reason}",
+			"commandDeviceOffline": "Właściwość {property} nie została zmieniona: urządzenie jest offline.",
+			"commandDisconnected": "Właściwość {property} nie została zmieniona: brak połączenia z serwerem. Spróbuj ponownie, gdy zostanie przywrócone.",
+			"commandSuperseded": "Właściwość {property} nie została zmieniona: to polecenie zastąpiło nowsze.",
+			"commandNotConfirmed": "Urządzenie nie potwierdziło zmiany właściwości {property}. Mimo to mogła zostać wprowadzona."
 		},
 		"misc": {
 			"requestError": "Coś poszło nie tak, spróbuj ponownie później."

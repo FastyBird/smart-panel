@@ -50,7 +50,7 @@
 									<el-switch
 										:model-value="isTruthyValue(getPropertyValue(property.id))"
 										:loading="isPropertyLoading(property.id)"
-										@change="(val: string | number | boolean) => onPropertyChange(channel.id, property.id, Boolean(val))"
+										@change="(val: string | number | boolean) => onPropertyChange(channel.id, property, Boolean(val))"
 									/>
 								</template>
 
@@ -60,7 +60,7 @@
 										:model-value="String(getPropertyValue(property.id) ?? '')"
 										:loading="isPropertyLoading(property.id)"
 										class="w-full"
-										@change="(val: string) => onPropertyChange(channel.id, property.id, val)"
+										@change="(val: string) => onPropertyChange(channel.id, property, val)"
 									>
 										<el-option
 											v-for="option in getEnumOptions(property)"
@@ -75,13 +75,13 @@
 								<template v-else-if="isNumericType(property.dataType) && hasMinMax(property)">
 									<div class="w-full flex items-center gap-4">
 										<el-slider
-											:model-value="Number(getPropertyValue(property.id) ?? getMinValue(property))"
+											:model-value="getSliderValue(property)"
 											:min="getMinValue(property)"
 											:max="getMaxValue(property)"
 											:step="property.step ?? 1"
 											:disabled="isPropertyLoading(property.id)"
 											class="flex-grow touch-action-none"
-											@input="(val: number | number[]) => onPropertyChange(channel.id, property.id, Array.isArray(val) ? (val[0] ?? 0) : val)"
+											@input="(val: number | number[]) => onPropertyChange(channel.id, property, Array.isArray(val) ? (val[0] ?? 0) : val)"
 										/>
 										<el-text class="min-w-[60px] text-right">
 											{{ getPropertyValue(property.id) ?? '-' }}{{ property.unit ? ` ${property.unit}` : '' }}
@@ -92,11 +92,12 @@
 								<!-- Number without min/max: Input Number -->
 								<template v-else-if="isNumericType(property.dataType)">
 									<el-input-number
+										:key="`${property.id}-${clearedInputs[property.id] ?? 0}`"
 										:model-value="Number(getPropertyValue(property.id) ?? 0)"
 										:step="property.step ?? 1"
 										:disabled="isPropertyLoading(property.id)"
 										controls-position="right"
-										@change="(val: number | undefined) => onPropertyChange(channel.id, property.id, val ?? 0)"
+										@change="(val: number | null | undefined) => onNumberChange(channel.id, property, val)"
 									/>
 									<el-text
 										v-if="property.unit"
@@ -111,7 +112,7 @@
 									<el-input
 										:model-value="String(getPropertyValue(property.id) ?? '')"
 										:disabled="isPropertyLoading(property.id)"
-										@change="(val: string) => onPropertyChange(channel.id, property.id, val)"
+										@change="(val: string) => onPropertyChange(channel.id, property, val)"
 									/>
 								</template>
 							</el-form-item>
@@ -131,6 +132,7 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
@@ -151,9 +153,10 @@ import {
 
 import { Icon } from '@iconify/vue';
 
-import { StateView } from '../../../../common';
+import { StateView, useFlashMessage } from '../../../../common';
 import { DevicesModuleChannelPropertyDataType } from '../../../../openapi.constants';
 import { useChannelPropertyLabel } from '../../composables/composables';
+import type { IPropertyCommandResult } from '../../composables/types';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
 
@@ -167,6 +170,7 @@ const props = defineProps<IDeviceControlFormProps>();
 
 const { t } = useI18n();
 const { propertyLabel } = useChannelPropertyLabel();
+const flashMessage = useFlashMessage();
 
 const {
 	controllableChannels,
@@ -265,6 +269,13 @@ const getMaxValue = (property: IChannelProperty): number => {
 	return 100;
 };
 
+// The slider emits `input` by itself when its value is outside of its limits, which would send a command
+const getSliderValue = (property: IChannelProperty): number => {
+	const min = getMinValue(property);
+
+	return Math.min(Math.max(Number(getPropertyValue(property.id) ?? min), min), getMaxValue(property));
+};
+
 const getEnumOptions = (property: IChannelProperty): string[] => {
 	if (!property.format || !Array.isArray(property.format)) {
 		return [];
@@ -273,7 +284,51 @@ const getEnumOptions = (property: IChannelProperty): string[] => {
 	return property.format.filter((item): item is string => typeof item === 'string');
 };
 
-const onPropertyChange = (channelId: IChannel['id'], propertyId: IChannelProperty['id'], value: string | number | boolean): void => {
-	setPropertyValue(channelId, propertyId, value);
+const reportResult = (property: IChannelProperty, { status, reason }: IPropertyCommandResult): void => {
+	const label = propertyLabel(property);
+
+	switch (status) {
+		case 'offline':
+			flashMessage.error(t('devicesModule.messages.channelsProperties.commandDeviceOffline', { property: label }));
+			break;
+
+		case 'disconnected':
+			flashMessage.error(t('devicesModule.messages.channelsProperties.commandDisconnected', { property: label }));
+			break;
+
+		case 'superseded':
+			flashMessage.info(t('devicesModule.messages.channelsProperties.commandSuperseded', { property: label }));
+			break;
+
+		case 'unconfirmed':
+			flashMessage.warning(t('devicesModule.messages.channelsProperties.commandNotConfirmed', { property: label }));
+			break;
+
+		case 'failed':
+			flashMessage.error(
+				reason
+					? t('devicesModule.messages.channelsProperties.commandFailedReason', { property: label, reason })
+					: t('devicesModule.messages.channelsProperties.commandFailed', { property: label })
+			);
+			break;
+	}
+};
+
+const onPropertyChange = async (channelId: IChannel['id'], property: IChannelProperty, value: string | number | boolean): Promise<void> => {
+	reportResult(property, await setPropertyValue(channelId, property.id, value));
+};
+
+// How many times each number field was cleared
+const clearedInputs = ref<Record<IChannelProperty['id'], number>>({});
+
+const onNumberChange = async (channelId: IChannel['id'], property: IChannelProperty, value: number | null | undefined): Promise<void> => {
+	if (typeof value !== 'number') {
+		// An empty field is no command. A new key renders the field again with the current value.
+		clearedInputs.value[property.id] = (clearedInputs.value[property.id] ?? 0) + 1;
+
+		return;
+	}
+
+	await onPropertyChange(channelId, property, value);
 };
 </script>

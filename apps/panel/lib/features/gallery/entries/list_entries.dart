@@ -2,7 +2,6 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/alert_banner.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
-import 'package:fastybird_smart_panel/core/widgets/app_slider.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_switch.dart';
 import 'package:fastybird_smart_panel/core/widgets/bottom_sheet_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
@@ -11,7 +10,7 @@ import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_scope.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_sections.dart';
-import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_card.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
@@ -186,13 +185,40 @@ Widget _settings(BuildContext context) {
             ),
         ],
       ),
-      SettingsCard(
-        icon: MdiIcons.microphone,
-        iconColor: accent.text,
-        iconBgColor: accent.soft,
-        label: 'Sensitivity',
-        description: 'How easily the wake word is heard',
-        bottom: AppSlider(value: 0.5, onChanged: (_) {}),
+      SettingsSwitchRow(
+        label: 'Screen saver',
+        sizeClass: sizeClass,
+        subtitle: 'Flip clock after the lock delay',
+        value: true,
+        onChanged: (_) {},
+      ),
+      SettingsValueRow(
+        label: 'Screen lock delay',
+        value: '5 minutes',
+        sizeClass: sizeClass,
+        onTap: () {},
+      ),
+      SettingsSliderRow(
+        label: 'Brightness',
+        value: 0.7,
+        sizeClass: sizeClass,
+        onChanged: (_) {},
+      ),
+      SettingsInfoRow(label: 'Version', value: '1.0.0', sizeClass: sizeClass),
+      SettingsRadioRow(
+        label: 'System default',
+        subtitle: 'Prague',
+        selected: true,
+        sizeClass: sizeClass,
+        onTap: () {},
+      ),
+      SettingsButtonRow(
+        label: 'Factory reset',
+        sizeClass: sizeClass,
+        subtitle: 'Leaves the gateway and forgets the room',
+        buttonLabel: 'Reset',
+        danger: true,
+        onTap: () {},
       ),
     ]),
   );

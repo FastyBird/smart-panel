@@ -186,6 +186,7 @@
 			},
 			"triggered": "Scene \"{name}\" triggered successfully",
 			"triggerFailed": "Failed to trigger scene",
+			"triggerUnconfirmed": "Scene \"{name}\" is still running or did not confirm its result. Check the devices before you start it again.",
 			"confirmDelete": "Are you sure you want to delete scene \"{name}\"?",
 			"deleted": "Scene deleted successfully",
 			"deleteFailed": "Failed to delete scene",
