@@ -3497,7 +3497,7 @@ class AppLocalizationsSk extends AppLocalizations {
   String get buddy_loading_conversation => 'Načítavam konverzáciu';
 
   @override
-  String get buddy_not_sent => 'Správu sa nepodarilo odoslať.';
+  String get buddy_not_sent => 'Buddy neodpovedal.';
 
   @override
   String get buddy_conversation_label => 'Konverzácia';

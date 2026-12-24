@@ -46,6 +46,9 @@ class _FakeBuddyService extends ChangeNotifier implements BuddyService {
   bool hasActiveConversation = true;
 
   @override
+  String? activeConversationId = 'c1';
+
+  @override
   bool isProviderNotConfigured = false;
 
   @override
@@ -332,7 +335,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('Turn them off.'), findsOneWidget);
-      expect(find.text('That did not send.'), findsOneWidget);
+      expect(find.text('Buddy did not answer.'), findsOneWidget);
       expect(find.text('Connection problem'), findsOneWidget);
       // No toast with the long error.
       expect(
@@ -346,7 +349,52 @@ void main() {
       await tester.pump();
 
       expect(buddy.sent, ['Turn them off.', 'Turn them off.']);
-      expect(find.text('That did not send.'), findsNothing);
+      expect(find.text('Buddy did not answer.'), findsNothing);
+    });
+
+    testWidgets(
+      'does not bring a failed send into a conversation opened meanwhile',
+      (tester) async {
+        buddy.onSend = (_) async {
+          buddy.activeConversationId = 'c2';
+          buddy.errorType = BuddyErrorType.connectionError;
+
+          return null;
+        };
+
+        await pump(tester, chat());
+
+        await tester.enterText(find.byType(TextField), 'Turn them off.');
+        await tester.tap(find.bySemanticsLabel('Send'));
+        await tester.pump();
+
+        expect(find.text('Buddy did not answer.'), findsNothing);
+        expect(find.text('Retry'), findsNothing);
+      },
+    );
+
+    testWidgets('drops a failed send when another conversation opens', (
+      tester,
+    ) async {
+      buddy.onSend = (_) async {
+        buddy.errorType = BuddyErrorType.requestTimeout;
+
+        return null;
+      };
+
+      await pump(tester, chat());
+
+      await tester.enterText(find.byType(TextField), 'Turn them off.');
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await tester.pump();
+      expect(find.text('Buddy did not answer.'), findsOneWidget);
+
+      buddy.activeConversationId = 'c2';
+      buddy.notifyListeners();
+      await tester.pump();
+
+      expect(find.text('Buddy did not answer.'), findsNothing);
+      expect(find.text('Retry'), findsNothing);
     });
 
     testWidgets('keeps the toast for an answer that may have run actions', (
@@ -365,7 +413,7 @@ void main() {
       await tester.pump();
 
       // No Retry: sending again might repeat what already ran.
-      expect(find.text('That did not send.'), findsNothing);
+      expect(find.text('Buddy did not answer.'), findsNothing);
       expect(buddy.errorType, BuddyErrorType.actionsMayHaveRun);
     });
 

@@ -729,6 +729,31 @@ void main() {
       });
     }
 
+    test('reuses the key after a reply that did not parse', () async {
+      // The post went through, but the reply cannot be read: the backend may
+      // have run the message, so the same text must carry the same key.
+      final adapter = _FakeAdapter([200, 201])
+        ..errorBodies = {
+          200: {
+            'data': {
+              'id': 'a1',
+              'conversation_id': 'c1',
+              'role': 'assistant',
+              'content': 'hello',
+              'created_at': 'not a time',
+            },
+          },
+        };
+      final repository = BuddyRepository(dio: _dio(adapter));
+
+      expect(await repository.sendMessage('c1', 'hi'), isNull);
+      expect(repository.errorType, BuddyErrorType.sendMessage);
+
+      await repository.sendMessage('c1', 'hi');
+
+      expect(keyOf(adapter, 1), keyOf(adapter, 0));
+    });
+
     test('does not retry an answer that the send has ended', () async {
       for (final audio in [false, true]) {
         final adapter = _FakeAdapter([500, _dropped])

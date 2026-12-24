@@ -1053,7 +1053,7 @@
   "buddy_state_connection_problem": "Problém s pripojením",
   "buddy_new_conversation": "Nová konverzácia",
   "buddy_loading_conversation": "Načítavam konverzáciu",
-  "buddy_not_sent": "Správu sa nepodarilo odoslať.",
+  "buddy_not_sent": "Buddy neodpovedal.",
   "buddy_conversation_label": "Konverzácia",
   "buddy_hint_unavailable": "Nedostupné",
   "buddy_speak": "Hovoriť",

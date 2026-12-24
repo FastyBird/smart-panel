@@ -3494,7 +3494,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get buddy_loading_conversation => 'Načítám konverzaci';
 
   @override
-  String get buddy_not_sent => 'Zprávu se nepodařilo odeslat.';
+  String get buddy_not_sent => 'Buddy neodpověděl.';
 
   @override
   String get buddy_conversation_label => 'Konverzace';

@@ -1104,7 +1104,7 @@
   "buddy_state_connection_problem": "Potíže s připojením",
   "buddy_new_conversation": "Nová konverzace",
   "buddy_loading_conversation": "Načítám konverzaci",
-  "buddy_not_sent": "Zprávu se nepodařilo odeslat.",
+  "buddy_not_sent": "Buddy neodpověděl.",
   "buddy_conversation_label": "Konverzace",
   "buddy_hint_unavailable": "Nedostupné",
   "buddy_speak": "Mluvit",

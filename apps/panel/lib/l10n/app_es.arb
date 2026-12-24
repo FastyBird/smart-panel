@@ -1053,7 +1053,7 @@
   "buddy_state_connection_problem": "Problema de conexión",
   "buddy_new_conversation": "Nueva conversación",
   "buddy_loading_conversation": "Cargando la conversación",
-  "buddy_not_sent": "No se envió.",
+  "buddy_not_sent": "Buddy no respondió.",
   "buddy_conversation_label": "Conversación",
   "buddy_hint_unavailable": "No disponible",
   "buddy_speak": "Hablar",

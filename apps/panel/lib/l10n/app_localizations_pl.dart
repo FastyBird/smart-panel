@@ -3522,7 +3522,7 @@ class AppLocalizationsPl extends AppLocalizations {
   String get buddy_loading_conversation => 'Wczytywanie rozmowy';
 
   @override
-  String get buddy_not_sent => 'Nie udało się wysłać.';
+  String get buddy_not_sent => 'Buddy nie odpowiedział.';
 
   @override
   String get buddy_conversation_label => 'Rozmowa';

@@ -3471,7 +3471,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get buddy_loading_conversation => 'Loading the conversation';
 
   @override
-  String get buddy_not_sent => 'That did not send.';
+  String get buddy_not_sent => 'Buddy did not answer.';
 
   @override
   String get buddy_conversation_label => 'Conversation';

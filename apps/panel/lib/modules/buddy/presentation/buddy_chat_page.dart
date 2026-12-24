@@ -63,9 +63,11 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 	bool _initFailed = false;
 	bool _initProviderMissing = false;
 
-	/// The text of the last send when it failed, and when; shown with Retry.
+	/// The text of the last send when it failed, when, and in which
+	/// conversation; shown with Retry.
 	String? _failedText;
 	DateTime? _failedAt;
+	String? _failedConversationId;
 
 	/// Track message count so _scrollToBottom fires only on new messages.
 	int _lastMessageCount = 0;
@@ -159,17 +161,23 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 		setState(() => _failedText = null);
 		_voiceModeActive = false;
 
+		final conversationId = buddyService.activeConversationId;
 		final result = await buddyService.sendMessage(text);
 
 		if (!mounted) return;
 
 		// The service tells its listeners after a short debounce, so the error
-		// is still there: it is shown in the thread instead of as a toast.
-		if (result == null && _retryableSendErrors.contains(buddyService.errorType)) {
+		// is still there: it is shown in the thread instead of as a toast. Only
+		// in the conversation it was sent to; another one opened meanwhile
+		// keeps the toast.
+		if (result == null &&
+				_retryableSendErrors.contains(buddyService.errorType) &&
+				buddyService.activeConversationId == conversationId) {
 			buddyService.clearError();
 			setState(() {
 				_failedText = text;
 				_failedAt = DateTime.now();
+				_failedConversationId = conversationId;
 			});
 		}
 
@@ -419,13 +427,15 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 			}
 
 			final failedText = _failedText;
-			if (failedText != null) {
+			if (failedText != null && buddyService.activeConversationId == _failedConversationId) {
 				items.add(BuddyNoteBubble(
 					label: localizations.buddy_not_sent,
 					icon: MdiIcons.alertCircleOutline,
 					sizeClass: sizeClass,
 					danger: true,
-					onRetry: buddyService.isSendingMessage ? null : () => _send(failedText),
+					onRetry: buddyService.isSendingMessage || !_canRetry(buddyService)
+						? null
+						: () => _send(failedText),
 				));
 				items.add(_FailedMessage(
 					text: failedText,
@@ -475,6 +485,17 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 				itemBuilder: (_, index) => items[index],
 			),
 		);
+	}
+
+	/// Retry sends the same text with the same key, so the gateway runs it at
+	/// most once. The key is kept for [BuddyModuleConstants.unsettledSendReuse];
+	/// after that a resend would be a new message, so Retry goes.
+	bool _canRetry(BuddyService buddyService) {
+		final at = _failedAt;
+
+		return at != null &&
+			buddyService.activeConversationId == _failedConversationId &&
+			DateTime.now().difference(at) < BuddyModuleConstants.unsettledSendReuse;
 	}
 
 	Future<void> _retryInitialization() async {

@@ -4004,9 +4004,9 @@
   "@buddy_loading_conversation": {
     "description": "Buddy chat thread while the conversation loads"
   },
-  "buddy_not_sent": "That did not send.",
+  "buddy_not_sent": "Buddy did not answer.",
   "@buddy_not_sent": {
-    "description": "Buddy chat thread under a message that failed to send, with Retry"
+    "description": "Buddy chat thread under a message that got no answer (it may or may not have arrived), with Retry"
   },
   "buddy_conversation_label": "Conversation",
   "@buddy_conversation_label": {

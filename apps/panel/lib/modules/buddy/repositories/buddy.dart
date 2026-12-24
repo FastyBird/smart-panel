@@ -426,6 +426,9 @@ class BuddyRepository extends ChangeNotifier {
 				);
 			}
 		} catch (e) {
+			// Not a network error: the post may have gone through (a reply that
+			// does not parse), so the same text keeps its key.
+			_unsettledSends[unsettledId] = sendKey;
 			_sendErrorType = BuddyErrorType.sendMessage;
 
 			// Remove the optimistic user message on error

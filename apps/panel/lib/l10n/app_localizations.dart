@@ -6424,10 +6424,10 @@ abstract class AppLocalizations {
   /// **'Loading the conversation'**
   String get buddy_loading_conversation;
 
-  /// Buddy chat thread under a message that failed to send, with Retry
+  /// Buddy chat thread under a message that got no answer (it may or may not have arrived), with Retry
   ///
   /// In en, this message translates to:
-  /// **'That did not send.'**
+  /// **'Buddy did not answer.'**
   String get buddy_not_sent;
 
   /// Screen reader label of the Buddy chat thread
