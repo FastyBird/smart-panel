@@ -3,6 +3,7 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:provider/provider.dart';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
@@ -11,6 +12,7 @@ import 'package:fastybird_smart_panel/modules/buddy/constants.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/buddy_config.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/message.dart';
 import 'package:fastybird_smart_panel/modules/buddy/repositories/buddy.dart';
+import 'package:fastybird_smart_panel/modules/buddy/presentation/widgets/buddy_parts.dart';
 import 'package:fastybird_smart_panel/modules/buddy/presentation/widgets/message_bubble.dart';
 import 'package:fastybird_smart_panel/modules/buddy/presentation/widgets/voice_input_overlay.dart';
 import 'package:fastybird_smart_panel/modules/buddy/service.dart';
@@ -19,23 +21,32 @@ import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 
-/// Full-screen chat page for the buddy module.
+/// The Buddy chat, a pushed page (canvas "14 · Buddy, idle, signage").
 ///
-/// Provides:
-/// - Header with title and back button
-/// - Scrollable message list (newest at bottom)
-/// - Suggestion cards section
-/// - Text input with send button
-/// - Microphone button that opens full-screen voice input overlay
-/// - Loading indicator while waiting for AI response
-/// - Empty state when no messages
-/// - Disabled state when AI provider is not configured
+/// The header names Buddy and what it is doing; the thread has the newest
+/// messages at the bottom; the input row (message, Speak, Send) is pinned
+/// under it. Loading, a failed start and a failed send appear in the thread,
+/// where the answer would be. A failed send keeps its text there with Retry.
+/// When no provider is set up a banner says where to fix it and the input is
+/// off.
 class BuddyChatPage extends StatefulWidget {
-	const BuddyChatPage({super.key});
+	/// Plays answers aloud; made here when not given (tests pass a fake).
+	final AudioPlaybackService? audioPlaybackService;
+
+	const BuddyChatPage({super.key, this.audioPlaybackService});
 
 	@override
 	State<BuddyChatPage> createState() => _BuddyChatPageState();
 }
+
+/// Sends that failed this way can be sent again from the thread. The rest
+/// (already answered, actions may have run, no provider) keep their toast.
+const Set<BuddyErrorType> _retryableSendErrors = {
+	BuddyErrorType.sendMessage,
+	BuddyErrorType.requestTimeout,
+	BuddyErrorType.connectionError,
+	BuddyErrorType.generic,
+};
 
 class _BuddyChatPageState extends State<BuddyChatPage> {
 	final TextEditingController _inputController = TextEditingController();
@@ -51,6 +62,12 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 	bool _initialized = false;
 	bool _initFailed = false;
 	bool _initProviderMissing = false;
+
+	/// The text of the last send when it failed, when, and in which
+	/// conversation; shown with Retry.
+	String? _failedText;
+	DateTime? _failedAt;
+	String? _failedConversationId;
 
 	/// Track message count so _scrollToBottom fires only on new messages.
 	int _lastMessageCount = 0;
@@ -75,9 +92,10 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 		_buddyName = _buddyConfigRepo.data?.name ?? 'Buddy';
 		_buddyConfigRepo.addListener(_onBuddyConfigChanged);
 
-		_audioPlaybackService = AudioPlaybackService(
-			getToken: () => _buddyService.getCurrentToken(),
-		);
+		_audioPlaybackService = widget.audioPlaybackService ??
+			AudioPlaybackService(
+				getToken: () => _buddyService.getCurrentToken(),
+			);
 
 		WidgetsBinding.instance.addPostFrameCallback((_) {
 			_initializeConversation();
@@ -128,18 +146,50 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 
 		if (text.isEmpty) return;
 
-		final buddyService = context.read<BuddyService>();
+		if (!_buddyService.hasActiveConversation) return;
+
+		_inputController.clear();
+
+		await _send(text);
+	}
+
+	/// Sends [text]. A [retry] goes out only under the key of the failed
+	/// send; once that key is gone, Retry goes and nothing is sent.
+	Future<void> _send(String text, {bool retry = false}) async {
+		final buddyService = _buddyService;
 
 		if (!buddyService.hasActiveConversation) return;
 
-		_inputController.clear();
+		if (retry && !buddyService.canRetrySend(text)) {
+			setState(() {});
+
+			return;
+		}
+
+		setState(() => _failedText = null);
 		_voiceModeActive = false;
 
-		await buddyService.sendMessage(text);
+		final conversationId = buddyService.activeConversationId;
+		final result = await buddyService.sendMessage(text, onlyIfKept: retry);
 
-		if (mounted) {
-			_scrollToBottom();
+		if (!mounted) return;
+
+		// The service tells its listeners after a short debounce, so the error
+		// is still there: it is shown in the thread instead of as a toast. Only
+		// in the conversation it was sent to; another one opened meanwhile
+		// keeps the toast.
+		if (result == null &&
+				_retryableSendErrors.contains(buddyService.errorType) &&
+				buddyService.activeConversationId == conversationId) {
+			buddyService.clearError();
+			setState(() {
+				_failedText = text;
+				_failedAt = DateTime.now();
+				_failedConversationId = conversationId;
+			});
 		}
+
+		_scrollToBottom();
 	}
 
 	Future<void> _openVoiceOverlay() async {
@@ -221,7 +271,9 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 	void dispose() {
 		_buddyService.removeListener(_onBuddyServiceChanged);
 		_buddyConfigRepo.removeListener(_onBuddyConfigChanged);
-		_audioPlaybackService.dispose();
+		if (widget.audioPlaybackService == null) {
+			_audioPlaybackService.dispose();
+		}
 		_inputController.dispose();
 		_scrollController.dispose();
 		_inputFocusNode.dispose();
@@ -230,52 +282,106 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 
 	@override
 	Widget build(BuildContext context) {
-		final isDark = Theme.of(context).brightness == Brightness.dark;
+		final screen = locator<ScreenService>();
 
-		final bgColor = isDark ? AppBgColorDark.page : AppBgColorLight.page;
+		// Rebuilt on the screen's metrics, so a rotation picks the new class.
+		return ListenableBuilder(
+			listenable: screen,
+			builder: (context, _) {
+				final sizeClass = screen.sizeClass;
+				final metrics = BuddyMetrics.of(sizeClass);
+				final neutrals = Theme.of(context).neutrals;
+				final gap = AppSpacings.scale(metrics.gap);
+				final padding = AppSpacings.scale(metrics.padding);
 
-		return Scaffold(
-			backgroundColor: bgColor,
-			body: SafeArea(
-				child: Column(
-					children: [
-						PageHeader(
-							title: _buddyName,
-							leading: Row(
-								mainAxisSize: MainAxisSize.min,
-								spacing: AppSpacings.pMd,
-								children: [
-									HeaderBackButton(onTap: () => Navigator.of(context).pop()),
-									HeaderMainIcon(
-										icon: MdiIcons.robotOutline,
-									),
-								],
-							),
-							trailing: HeaderIconButton(
-								icon: MdiIcons.chatPlusOutline,
-								onTap: _startNewConversation,
-							),
+				return Scaffold(
+					backgroundColor: neutrals.surfacePage,
+					body: SafeArea(
+						child: Consumer<BuddyService>(
+							builder: (context, buddyService, _) {
+								final notSetUp = _initProviderMissing ||
+									(_initialized && buddyService.isProviderNotConfigured);
+
+								return Column(
+									children: [
+										_buildHeader(context, buddyService, sizeClass),
+										Expanded(
+											child: Padding(
+												padding: EdgeInsets.fromLTRB(padding, 0, padding, padding),
+												child: Column(
+													spacing: gap,
+													children: [
+														if (notSetUp)
+															_NotSetUpBanner(sizeClass: sizeClass),
+														Expanded(
+															child: _buildThread(
+																context,
+																buddyService,
+																sizeClass,
+																notSetUp: notSetUp,
+															),
+														),
+														_buildInput(context, buddyService, metrics, notSetUp: notSetUp),
+													],
+												),
+											),
+										),
+									],
+								);
+							},
 						),
-						Expanded(
-							child: _initialized
-								? _initFailed
-									? _initProviderMissing
-										? _buildProviderNotConfiguredState(context, isDark)
-										: _buildInitFailedState(context, isDark)
-									: Consumer<BuddyService>(
-										builder: (context, buddyService, _) {
-											return _buildBody(context, isDark, buddyService);
-										},
-									)
-								: Center(
-									child: CircularProgressIndicator(
-										color: Theme.of(context).accent.text,
-									),
-								),
-						),
-						_buildInput(context, isDark),
-					],
-				),
+					),
+				);
+			},
+		);
+	}
+
+	Widget _buildHeader(
+		BuildContext context,
+		BuddyService buddyService,
+		ScreenSizeClass sizeClass,
+	) {
+		final localizations = AppLocalizations.of(context)!;
+		final headerMetrics = PageHeaderMetrics.of(sizeClass);
+		final failed = _failedText != null;
+
+		final String state;
+		if (!_initialized) {
+			state = localizations.buddy_state_loading;
+		} else if (_initProviderMissing || buddyService.isProviderNotConfigured) {
+			state = localizations.buddy_state_not_set_up;
+		} else if (_initFailed) {
+			state = localizations.buddy_state_not_available;
+		} else if (buddyService.isSendingMessage) {
+			state = localizations.buddy_state_thinking;
+		} else if (failed) {
+			state = localizations.buddy_state_connection_problem;
+		} else {
+			state = localizations.buddy_state_ready;
+		}
+
+		return PageHeader(
+			title: _buddyName,
+			subtitle: state,
+			subtitleColor: failed && !buddyService.isSendingMessage
+				? Theme.of(context).status(AppStatus.warning).text
+				: null,
+			sizeClass: sizeClass,
+			leading: Row(
+				mainAxisSize: MainAxisSize.min,
+				spacing: AppSpacings.scale(PageHeaderMetrics.gap),
+				children: [
+					const HeaderBackButton(),
+					BuddyMark(
+						size: headerMetrics.iconTile,
+						iconSize: headerMetrics.iconSize,
+					),
+				],
+			),
+			trailing: HeaderIconButton(
+				icon: MdiIcons.chatPlusOutline,
+				semanticLabel: localizations.buddy_new_conversation,
+				onTap: _initialized && !_initFailed ? _startNewConversation : null,
 			),
 		);
 	}
@@ -284,168 +390,107 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 		final buddyService = context.read<BuddyService>();
 		final spaceId = locator<DisplayRepository>().display?.spaceId;
 
+		setState(() => _failedText = null);
+
 		await buddyService.createNewConversation(spaceId: spaceId);
 	}
 
-	Widget _buildBody(BuildContext context, bool isDark, BuddyService buddyService) {
-		final messages = buddyService.messages;
-		final hasMessages = messages.isNotEmpty;
+	Widget _buildThread(
+		BuildContext context,
+		BuddyService buddyService,
+		ScreenSizeClass sizeClass, {
+		required bool notSetUp,
+	}) {
+		final localizations = AppLocalizations.of(context)!;
+		final gap = AppSpacings.scale(BuddyMetrics.of(sizeClass).gap);
 
-		if (!hasMessages && !buddyService.isLoadingMessages) {
-			return _buildEmptyState(context, isDark);
+		// Newest first: the list is reversed so it starts at the bottom.
+		final items = <Widget>[];
+
+		if (!_initialized) {
+			items.add(BuddyNoteBubble(
+				label: localizations.buddy_loading_conversation,
+				icon: MdiIcons.refresh,
+				sizeClass: sizeClass,
+			));
+		} else if (notSetUp) {
+			// The banner says it; the thread stays empty.
+		} else if (_initFailed) {
+			items.add(BuddyNoteBubble(
+				label: localizations.buddy_init_failed_message,
+				icon: MdiIcons.alertCircleOutline,
+				sizeClass: sizeClass,
+				danger: true,
+				onRetry: _retryInitialization,
+			));
+		} else {
+			final messages = buddyService.messages;
+
+			if (buddyService.isSendingMessage) {
+				items.add(BuddyNoteBubble(
+					label: localizations.buddy_thinking,
+					icon: MdiIcons.dotsHorizontal,
+					sizeClass: sizeClass,
+				));
+			}
+
+			final failedText = _failedText;
+			if (failedText != null && buddyService.activeConversationId == _failedConversationId) {
+				items.add(BuddyNoteBubble(
+					label: localizations.buddy_not_sent,
+					icon: MdiIcons.alertCircleOutline,
+					sizeClass: sizeClass,
+					danger: true,
+					onRetry: buddyService.isSendingMessage || !buddyService.canRetrySend(failedText)
+						? null
+						: () => _send(failedText, retry: true),
+				));
+				items.add(_FailedMessage(
+					text: failedText,
+					at: _failedAt ?? DateTime.now(),
+					sizeClass: sizeClass,
+				));
+			}
+
+			if (messages.isEmpty && buddyService.isLoadingMessages) {
+				items.add(BuddyNoteBubble(
+					label: localizations.buddy_loading_conversation,
+					icon: MdiIcons.refresh,
+					sizeClass: sizeClass,
+				));
+			}
+
+			if (messages.isEmpty && items.isEmpty) {
+				return _Invitation(sizeClass: sizeClass, onAsk: _send);
+			}
+
+			final displayRepo = locator<DisplayRepository>();
+			final canPlayAudio = displayRepo.audioOutputSupported && displayRepo.hasSpeakerEnabled;
+
+			items.addAll(messages.reversed.map(
+				(message) => MessageBubble(
+					key: ValueKey(message.id),
+					message: message,
+					sizeClass: sizeClass,
+					showSpeakerIcon: canPlayAudio && buddyService.isTtsConfigured,
+					audioPlaybackService: _audioPlaybackService,
+					audioUrl: message.role == BuddyMessageRole.assistant
+						? buddyService.getMessageAudioUrl(message.id)
+						: null,
+				),
+			));
 		}
 
-		final displayRepo = locator<DisplayRepository>();
-		final canPlayAudio = displayRepo.audioOutputSupported && displayRepo.hasSpeakerEnabled;
-
-		return ListView(
-			controller: _scrollController,
-			reverse: true,
-			padding: EdgeInsets.symmetric(vertical: AppSpacings.pMd),
-			children: [
-				// Loading indicator while waiting for AI response
-				if (buddyService.isSendingMessage)
-					_buildTypingIndicator(context, isDark),
-
-				// Messages in reverse order (newest first for reverse ListView)
-				...messages.reversed.map(
-					(message) => MessageBubble(
-						key: ValueKey(message.id),
-						message: message,
-						showSpeakerIcon: canPlayAudio && buddyService.isTtsConfigured,
-						audioPlaybackService: _audioPlaybackService,
-						audioUrl: message.role == BuddyMessageRole.assistant
-							? buddyService.getMessageAudioUrl(message.id)
-							: null,
-					),
-				),
-			],
-		);
-	}
-
-	Widget _buildEmptyState(BuildContext context, bool isDark) {
-		final localizations = AppLocalizations.of(context)!;
-		final secondaryColor = isDark
-			? AppTextColorDark.secondary
-			: AppTextColorLight.secondary;
-		final placeholderColor = isDark
-			? AppTextColorDark.placeholder
-			: AppTextColorLight.placeholder;
-
-		return Center(
-			child: Padding(
-				padding: AppSpacings.paddingXl,
-				child: Column(
-					mainAxisAlignment: MainAxisAlignment.center,
-					children: [
-						Icon(
-							MdiIcons.chatOutline,
-							size: AppSpacings.scale(48),
-							color: placeholderColor,
-						),
-						SizedBox(height: AppSpacings.pLg),
-						Text(
-							localizations.buddy_empty_state_message,
-							style: TextStyle(
-								fontSize: AppFontSize.base,
-								color: secondaryColor,
-							),
-							textAlign: TextAlign.center,
-						),
-					],
-				),
-			),
-		);
-	}
-
-	Widget _buildInitFailedState(BuildContext context, bool isDark) {
-		final localizations = AppLocalizations.of(context)!;
-		final warningColor = isDark ? AppColorsDark.warning : AppColorsLight.warning;
-		final secondaryColor = isDark
-			? AppTextColorDark.secondary
-			: AppTextColorLight.secondary;
-
-		return Center(
-			child: Padding(
-				padding: AppSpacings.paddingXl,
-				child: Column(
-					mainAxisAlignment: MainAxisAlignment.center,
-					children: [
-						Icon(
-							MdiIcons.cloudOffOutline,
-							size: AppSpacings.scale(48),
-							color: warningColor,
-						),
-						SizedBox(height: AppSpacings.pLg),
-						Text(
-							localizations.buddy_init_failed_message,
-							style: TextStyle(
-								fontSize: AppFontSize.base,
-								color: secondaryColor,
-							),
-							textAlign: TextAlign.center,
-						),
-						SizedBox(height: AppSpacings.pMd),
-						TextButton.icon(
-							onPressed: _retryInitialization,
-							icon: Icon(
-								MdiIcons.refresh,
-								size: AppSpacings.scale(16),
-							),
-							label: Text(
-								localizations.action_retry,
-								style: TextStyle(
-									fontSize: AppFontSize.base,
-								),
-							),
-						),
-					],
-				),
-			),
-		);
-	}
-
-	Widget _buildProviderNotConfiguredState(BuildContext context, bool isDark) {
-		final localizations = AppLocalizations.of(context)!;
-		final secondaryColor = isDark
-			? AppTextColorDark.secondary
-			: AppTextColorLight.secondary;
-		final placeholderColor = isDark
-			? AppTextColorDark.placeholder
-			: AppTextColorLight.placeholder;
-
-		return Center(
-			child: Padding(
-				padding: AppSpacings.paddingXl,
-				child: Column(
-					mainAxisAlignment: MainAxisAlignment.center,
-					children: [
-						Icon(
-							MdiIcons.robotOutline,
-							size: AppSpacings.scale(48),
-							color: placeholderColor,
-						),
-						SizedBox(height: AppSpacings.pLg),
-						Text(
-							localizations.buddy_provider_not_configured_title,
-							style: TextStyle(
-								fontSize: AppFontSize.base,
-								fontWeight: FontWeight.w600,
-								color: secondaryColor,
-							),
-							textAlign: TextAlign.center,
-						),
-						SizedBox(height: AppSpacings.pSm),
-						Text(
-							localizations.buddy_provider_not_configured_description,
-							style: TextStyle(
-								fontSize: AppFontSize.small,
-								color: placeholderColor,
-							),
-							textAlign: TextAlign.center,
-						),
-					],
-				),
+		return Semantics(
+			label: localizations.buddy_conversation_label,
+			container: true,
+			child: ListView.separated(
+				controller: _scrollController,
+				reverse: true,
+				padding: EdgeInsets.zero,
+				itemCount: items.length,
+				separatorBuilder: (_, __) => SizedBox(height: gap),
+				itemBuilder: (_, index) => items[index],
 			),
 		);
 	}
@@ -457,60 +502,6 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 			_initProviderMissing = false;
 		});
 		await _initializeConversation();
-	}
-
-	Widget _buildTypingIndicator(BuildContext context, bool isDark) {
-		final localizations = AppLocalizations.of(context)!;
-		final overlayColor = isDark ? AppBgColorDark.overlay : AppBgColorLight.overlay;
-
-		return Padding(
-			padding: EdgeInsets.symmetric(
-				horizontal: AppSpacings.pMd,
-				vertical: AppSpacings.pXs,
-			),
-			child: Row(
-				mainAxisAlignment: MainAxisAlignment.start,
-				children: [
-					SizedBox(width: AppSpacings.pXl),
-					Container(
-						padding: EdgeInsets.symmetric(
-							horizontal: AppSpacings.pLg,
-							vertical: AppSpacings.pMd,
-						),
-						decoration: BoxDecoration(
-							color: overlayColor,
-							borderRadius: BorderRadius.circular(AppBorderRadius.medium),
-						),
-						child: Row(
-							mainAxisSize: MainAxisSize.min,
-							children: [
-								SizedBox(
-									width: AppSpacings.scale(16),
-									height: AppSpacings.scale(16),
-									child: CircularProgressIndicator(
-										strokeWidth: 2,
-										color: isDark
-											? AppTextColorDark.placeholder
-											: AppTextColorLight.placeholder,
-									),
-								),
-								SizedBox(width: AppSpacings.pMd),
-								Text(
-									localizations.buddy_thinking,
-									style: TextStyle(
-										fontSize: AppFontSize.small,
-										color: isDark
-											? AppTextColorDark.placeholder
-											: AppTextColorLight.placeholder,
-										fontStyle: FontStyle.italic,
-									),
-								),
-							],
-						),
-					),
-				],
-			),
-		);
 	}
 
 	String _localizedBuddyError(AppLocalizations localizations, BuddyErrorType? errorType) {
@@ -541,128 +532,329 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 		}
 	}
 
-	Widget _buildInput(BuildContext context, bool isDark) {
+	Widget _buildInput(
+		BuildContext context,
+		BuddyService buddyService,
+		BuddyMetrics metrics, {
+		required bool notSetUp,
+	}) {
 		final localizations = AppLocalizations.of(context)!;
-		final borderColor = isDark ? AppBorderColorDark.light : AppBorderColorLight.light;
-		final inputBg = isDark ? AppBgColorDark.overlay : AppBgColorLight.overlay;
-		final textColor = isDark ? AppTextColorDark.primary : AppTextColorLight.primary;
-		final hintColor = isDark
-			? AppTextColorDark.placeholder
-			: AppTextColorLight.placeholder;
+		final theme = Theme.of(context);
+		final neutrals = theme.neutrals;
 
 		final displayRepo = locator<DisplayRepository>();
 		final canRecordAudio = displayRepo.audioInputSupported && displayRepo.hasMicrophoneEnabled;
 
-		return Consumer<BuddyService>(
-			builder: (context, buddyService, _) {
-				final isDisabled = !_initialized || buddyService.isProviderNotConfigured || _initFailed;
-				final isMicDisabled = isDisabled || buddyService.isSttNotConfigured || !canRecordAudio;
-				final isSending = buddyService.isSendingMessage;
+		final off = notSetUp || (_initialized && _initFailed);
+		final isDisabled = !_initialized || off;
+		final isSending = buddyService.isSendingMessage;
+		final isMicDisabled = isDisabled || isSending || buddyService.isSttNotConfigured || !canRecordAudio;
+		final isSendDisabled = isDisabled || isSending;
+		final height = AppSpacings.scale(metrics.input);
 
-				return Container(
-					padding: EdgeInsets.symmetric(
-						horizontal: AppSpacings.pMd,
-						vertical: AppSpacings.pMd,
-					),
-					decoration: BoxDecoration(
-						border: Border(
-							top: BorderSide(color: borderColor),
-						),
-					),
-					child: Row(
-						children: [
-							Expanded(
-								child: Container(
-									decoration: BoxDecoration(
-										color: inputBg,
-										borderRadius:
-											BorderRadius.circular(AppBorderRadius.round),
-									),
-									child: TextField(
-										controller: _inputController,
-										focusNode: _inputFocusNode,
-										enabled: !isDisabled && !isSending,
-										style: TextStyle(
-											fontSize: AppFontSize.base,
-											color: textColor,
-										),
-										decoration: InputDecoration(
-											hintText: _initProviderMissing
-													? localizations.buddy_provider_not_configured_title
-													: _initFailed
-														? localizations.buddy_hint_init_failed
-														: !_initialized
-															? localizations.buddy_hint_starting_conversation
-															: buddyService.isProviderNotConfigured
-																? localizations.buddy_provider_not_configured_title
-																: localizations.buddy_hint_default,
-											hintStyle: TextStyle(
-												fontSize: AppFontSize.base,
-												color: hintColor,
-											),
-											border: InputBorder.none,
-											contentPadding: EdgeInsets.symmetric(
-												horizontal: AppSpacings.pLg,
-												vertical: AppSpacings.pMd,
-											),
-										),
-										onSubmitted: (_) => _sendMessage(),
-										textInputAction: TextInputAction.send,
+		return SizedBox(
+			height: height,
+			child: Row(
+				spacing: AppSpacings.scale(6),
+				children: [
+					Expanded(
+						child: Container(
+							height: height,
+							alignment: Alignment.centerLeft,
+							padding: EdgeInsets.symmetric(horizontal: AppSpacings.scale(12)),
+							decoration: BoxDecoration(
+								color: off ? neutrals.fillBase : neutrals.surfaceCard,
+								borderRadius: BorderRadius.circular(height / 2),
+								border: Border.all(color: neutrals.borderBase),
+							),
+							child: TextField(
+								controller: _inputController,
+								focusNode: _inputFocusNode,
+								enabled: !isDisabled && !isSending,
+								cursorColor: theme.accent.text,
+								style: TextStyle(
+									fontSize: AppFontSize.base,
+									color: neutrals.textPrimary,
+								),
+								decoration: InputDecoration.collapsed(
+									hintText: off
+										? localizations.buddy_hint_unavailable
+										: localizations.buddy_hint_default,
+									hintStyle: TextStyle(
+										fontSize: AppFontSize.base,
+										color: off ? neutrals.textDisabled : neutrals.textMuted,
 									),
 								),
+								onSubmitted: (_) => _sendMessage(),
+								textInputAction: TextInputAction.send,
 							),
-							SizedBox(width: AppSpacings.pSm),
-							_buildMicButton(context, isDark, isSending || isMicDisabled),
-							SizedBox(width: AppSpacings.pSm),
-							_buildSendButton(context, isDark, isSending || isDisabled),
-						],
+						),
 					),
-				);
-			},
+					_RoundButton(
+						icon: MdiIcons.microphone,
+						label: localizations.buddy_speak,
+						side: height,
+						onTap: isMicDisabled ? null : _openVoiceOverlay,
+					),
+					_RoundButton(
+						icon: MdiIcons.arrowUp,
+						label: localizations.buddy_send,
+						side: height,
+						filled: true,
+						onTap: isSendDisabled ? null : _sendMessage,
+					),
+				],
+			),
 		);
 	}
+}
 
-	Widget _buildMicButton(BuildContext context, bool isDark, bool disabled) {
-		final accentColor = Theme.of(context).accent.fill;
+/// Says chat is off until a provider is set up in the admin app.
+class _NotSetUpBanner extends StatelessWidget {
+	final ScreenSizeClass sizeClass;
 
-		return GestureDetector(
-			onTap: disabled ? null : _openVoiceOverlay,
+	const _NotSetUpBanner({required this.sizeClass});
+
+	@override
+	Widget build(BuildContext context) {
+		final theme = Theme.of(context);
+		final info = theme.status(AppStatus.info);
+
+		return Semantics(
+			liveRegion: true,
 			child: Container(
-				width: AppSpacings.scale(36),
-				height: AppSpacings.scale(36),
-				decoration: BoxDecoration(
-					color: disabled
-						? accentColor.withValues(alpha: 0.3)
-						: accentColor,
-					shape: BoxShape.circle,
+				width: double.infinity,
+				constraints: BoxConstraints(minHeight: AppSpacings.scale(36)),
+				padding: EdgeInsets.symmetric(
+					horizontal: AppSpacings.scale(8),
+					vertical: AppSpacings.scale(6),
 				),
-				child: Icon(
-					MdiIcons.microphone,
-					size: AppSpacings.scale(18),
-					color: Colors.white,
+				decoration: BoxDecoration(
+					color: info.soft,
+					border: Border.all(color: info.border),
+					borderRadius: BorderRadius.circular(AppBorderRadius.base),
+				),
+				child: Row(
+					spacing: AppSpacings.scale(6),
+					children: [
+						Icon(
+							MdiIcons.informationOutline,
+							size: AppSpacings.scale(14),
+							color: info.text,
+						),
+						Expanded(
+							child: Text(
+								AppLocalizations.of(context)!.buddy_provider_not_configured_description,
+								style: TextStyle(
+									fontSize: sizeClass == ScreenSizeClass.expanded
+										? AppFontSize.small
+										: AppFontSize.extraSmall,
+									color: theme.neutrals.textPrimary,
+								),
+							),
+						),
+					],
 				),
 			),
 		);
 	}
+}
 
-	Widget _buildSendButton(BuildContext context, bool isDark, bool disabled) {
-		final accentColor = Theme.of(context).accent.fill;
+/// The text of a send that failed, kept in the thread on your side.
+class _FailedMessage extends StatelessWidget {
+	final String text;
+	final DateTime at;
+	final ScreenSizeClass sizeClass;
 
-		return GestureDetector(
-			onTap: disabled ? null : _sendMessage,
-			child: Container(
-				width: AppSpacings.scale(36),
-				height: AppSpacings.scale(36),
-				decoration: BoxDecoration(
-					color: disabled
-						? accentColor.withValues(alpha: 0.3)
-						: accentColor,
-					shape: BoxShape.circle,
+	const _FailedMessage({
+		required this.text,
+		required this.at,
+		required this.sizeClass,
+	});
+
+	@override
+	Widget build(BuildContext context) {
+		return MessageBubble(
+			message: BuddyMessageModel(
+				id: 'failed',
+				conversationId: '',
+				role: BuddyMessageRole.user,
+				content: text,
+				createdAt: at,
+			),
+			sizeClass: sizeClass,
+		);
+	}
+}
+
+/// Speak and Send: round, the input row's height. Send is filled with the
+/// accent; off, both take the disabled colours.
+class _RoundButton extends StatelessWidget {
+	final IconData icon;
+	final String label;
+	final double side;
+	final bool filled;
+	final VoidCallback? onTap;
+
+	const _RoundButton({
+		required this.icon,
+		required this.label,
+		required this.side,
+		this.filled = false,
+		this.onTap,
+	});
+
+	@override
+	Widget build(BuildContext context) {
+		final theme = Theme.of(context);
+		final neutrals = theme.neutrals;
+		final accent = theme.accent;
+		final enabled = onTap != null;
+
+		final Color background;
+		final Color border;
+		final Color foreground;
+
+		if (filled) {
+			background = enabled ? accent.fill : neutrals.fillBase;
+			border = background;
+			foreground = enabled ? accent.onFill : neutrals.textDisabled;
+		} else {
+			background = neutrals.surfaceCard;
+			border = neutrals.borderBase;
+			foreground = enabled ? neutrals.textPrimary : neutrals.textDisabled;
+		}
+
+		return Semantics(
+			button: true,
+			enabled: enabled,
+			label: label,
+			excludeSemantics: true,
+			onTap: onTap,
+			child: GestureDetector(
+				behavior: HitTestBehavior.opaque,
+				onTap: onTap,
+				child: Container(
+					width: side,
+					height: side,
+					decoration: BoxDecoration(
+						color: background,
+						shape: BoxShape.circle,
+						border: Border.all(color: border),
+					),
+					child: Icon(icon, size: AppSpacings.scale(18), color: foreground),
 				),
-				child: Icon(
-					MdiIcons.send,
-					size: AppSpacings.scale(18),
-					color: Colors.white,
+			),
+		);
+	}
+}
+
+/// The empty thread: an invitation and a few questions to start with.
+class _Invitation extends StatelessWidget {
+	final ScreenSizeClass sizeClass;
+	final ValueChanged<String> onAsk;
+
+	const _Invitation({required this.sizeClass, required this.onAsk});
+
+	@override
+	Widget build(BuildContext context) {
+		final localizations = AppLocalizations.of(context)!;
+		final neutrals = Theme.of(context).neutrals;
+		final metrics = BuddyMetrics.of(sizeClass);
+		final starters = [
+			localizations.buddy_starter_whats_on,
+			localizations.buddy_starter_windows,
+			localizations.buddy_starter_temperature,
+		].take(sizeClass == ScreenSizeClass.compact ? 2 : 3);
+
+		return LayoutBuilder(
+			builder: (context, constraints) => SingleChildScrollView(
+				child: ConstrainedBox(
+					constraints: BoxConstraints(minHeight: constraints.maxHeight),
+					child: Center(
+						child: Padding(
+							padding: EdgeInsets.symmetric(horizontal: AppSpacings.scale(8)),
+							child: Column(
+								mainAxisSize: MainAxisSize.min,
+								spacing: AppSpacings.scale(8),
+								children: [
+									Text(
+										localizations.buddy_empty_title,
+										textAlign: TextAlign.center,
+										style: TextStyle(
+											fontSize: AppSpacings.scale(metrics.title),
+											fontWeight: FontWeight.w500,
+											color: neutrals.textPrimary,
+										),
+									),
+									ConstrainedBox(
+										constraints: BoxConstraints(maxWidth: AppSpacings.scale(280)),
+										child: Text(
+											localizations.buddy_empty_state_message,
+											textAlign: TextAlign.center,
+											style: TextStyle(
+												fontSize: AppFontSize.small,
+												color: neutrals.textSecondary,
+											),
+										),
+									),
+									Wrap(
+										alignment: WrapAlignment.center,
+										spacing: AppSpacings.scale(6),
+										runSpacing: AppSpacings.scale(6),
+										children: [
+											for (final starter in starters)
+												_Starter(label: starter, onTap: () => onAsk(starter)),
+										],
+									),
+								],
+							),
+						),
+					),
+				),
+			),
+		);
+	}
+}
+
+class _Starter extends StatelessWidget {
+	final String label;
+	final VoidCallback onTap;
+
+	const _Starter({required this.label, required this.onTap});
+
+	@override
+	Widget build(BuildContext context) {
+		final neutrals = Theme.of(context).neutrals;
+
+		return Semantics(
+			button: true,
+			child: GestureDetector(
+				behavior: HitTestBehavior.opaque,
+				onTap: onTap,
+				child: Container(
+					constraints: BoxConstraints(minHeight: AppSpacings.scale(BuddyMetrics.button)),
+					padding: EdgeInsets.symmetric(
+						horizontal: AppSpacings.scale(12),
+						vertical: AppSpacings.scale(4),
+					),
+					decoration: BoxDecoration(
+						color: neutrals.surfaceCard,
+						borderRadius: BorderRadius.circular(AppBorderRadius.pill),
+						border: Border.all(color: neutrals.borderBase),
+					),
+					child: Center(
+						widthFactor: 1,
+						child: Text(
+							label,
+							textAlign: TextAlign.center,
+							style: TextStyle(
+								fontSize: AppFontSize.small,
+								fontWeight: FontWeight.w500,
+								color: neutrals.textPrimary,
+							),
+						),
+					),
 				),
 			),
 		);

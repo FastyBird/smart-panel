@@ -11,8 +11,8 @@ import 'package:fastybird_smart_panel/modules/dashboard/export.dart';
 import 'package:fastybird_smart_panel/modules/deck/export.dart';
 import 'package:fastybird_smart_panel/features/suggestions/presentation/suggestion_toast.dart';
 import 'package:fastybird_smart_panel/modules/buddy/presentation/buddy_chat_page.dart';
+import 'package:fastybird_smart_panel/modules/buddy/presentation/widgets/buddy_parts.dart';
 import 'package:fastybird_smart_panel/modules/buddy/presentation/widgets/voice_activation_indicator.dart';
-import 'package:fastybird_smart_panel/modules/buddy/service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
 import 'package:fastybird_smart_panel/modules/security/services/security_overlay_controller.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/swipe_event.dart';
@@ -367,7 +367,11 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
               Positioned(
                 left: 0,
                 right: 0,
-                top: AppSpacings.pSm,
+                top: AppSpacings.scale(
+                  SuggestionCardMetrics.pagePaddingFor(
+                    locator<ScreenService>().sizeClass,
+                  ),
+                ),
                 child: Center(
                   child: Builder(
                     builder: (context) {
@@ -385,20 +389,27 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
                 ),
               ),
 
-              // Buddy FAB button
+              // The Buddy button, at the bottom end beside the suggestion
+              // card, above the bar in portrait.
               Positioned(
-                right: AppSpacings.pLg,
-                // Position above the bottom nav bar in portrait mode
-                bottom: MediaQuery.orientationOf(context) == Orientation.portrait
-                    ? AppSpacings.scale(
-                          DeckNavMetrics.barHeightFor(
+                right: AppSpacings.scale(
+                  2 * SuggestionCardMetrics.pagePaddingFor(
+                    locator<ScreenService>().sizeClass,
+                  ),
+                ),
+                bottom: AppSpacings.scale(
+                  (MediaQuery.orientationOf(context) == Orientation.portrait
+                          ? DeckNavMetrics.barHeightFor(
+                              locator<ScreenService>().sizeClass,
+                              square: locator<ScreenService>().isSquare,
+                            )
+                          : 0) +
+                      2 *
+                          SuggestionCardMetrics.pagePaddingFor(
                             locator<ScreenService>().sizeClass,
-                            square: locator<ScreenService>().isSquare,
                           ),
-                        ) +
-                        AppSpacings.pMd
-                    : AppSpacings.pLg,
-                child: _BuddyFab(
+                ),
+                child: BuddyButton(
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const BuddyChatPage()),
@@ -455,59 +466,6 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
           ),
         ),
       ),
-    );
-  }
-
-}
-
-/// Floating action button for opening the buddy chat drawer.
-///
-/// Shows a suggestion badge when there are active suggestions.
-class _BuddyFab extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _BuddyFab({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    // The Buddy button follows the panel accent.
-    final accentColor = Theme.of(context).accent.fill;
-
-    return Consumer<BuddyService>(
-      builder: (context, buddyService, _) {
-        if (!buddyService.isModuleEnabled) {
-          return const SizedBox.shrink();
-        }
-
-        return GestureDetector(
-          onTap: onTap,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                width: AppSpacings.scale(48),
-                height: AppSpacings.scale(48),
-                decoration: BoxDecoration(
-                  color: accentColor,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: accentColor.withValues(alpha: 0.3),
-                      blurRadius: AppSpacings.scale(12),
-                      offset: Offset(0, AppSpacings.scale(4)),
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  MdiIcons.robotOutline,
-                  color: Colors.white,
-                  size: AppSpacings.scale(24),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 }

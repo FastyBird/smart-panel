@@ -296,10 +296,23 @@ class BuddyRepository extends ChangeNotifier {
 	}
 
 	/// Send a message and get AI response
+	///
+	/// With [onlyIfKept] it posts only while the key of an earlier unsettled
+	/// send of the same text is kept (see [hasKeptSend]), so a retry never goes
+	/// out under a new key; otherwise it returns null without posting.
 	Future<BuddyMessageModel?> sendMessage(
 		String conversationId,
-		String content,
-	) async {
+		String content, {
+		bool onlyIfKept = false,
+	}) async {
+		// One key per message: a resend of the same request (by the retry
+		// interceptor or the 409 wait below) carries the same key, so the
+		// backend never runs the message twice.
+		final unsettledId = (conversationId, content.trim());
+		final unsettled = _takeUnsettledSend(unsettledId);
+
+		if (onlyIfKept && unsettled == null) return null;
+
 		_activeSendCount++;
 		_sendErrorType = null;
 		_isProviderNotConfiguredSend = false;
@@ -309,11 +322,6 @@ class BuddyRepository extends ChangeNotifier {
 		// so the finally block doesn't double-decrement.
 		bool decremented = false;
 
-		// One key per message: a resend of the same request (by the retry
-		// interceptor or the 409 wait below) carries the same key, so the
-		// backend never runs the message twice.
-		final unsettledId = (conversationId, content.trim());
-		final unsettled = _takeUnsettledSend(unsettledId);
 		final sendKey = unsettled ?? (key: _idempotencyKeyFactory(), at: _now());
 
 		final shownIds = _messages.map((m) => m.id).toSet();
@@ -426,6 +434,9 @@ class BuddyRepository extends ChangeNotifier {
 				);
 			}
 		} catch (e) {
+			// Not a network error: the post may have gone through (a reply that
+			// does not parse), so the same text keeps its key.
+			_unsettledSends[unsettledId] = sendKey;
 			_sendErrorType = BuddyErrorType.sendMessage;
 
 			// Remove the optimistic user message on error
@@ -486,6 +497,16 @@ class BuddyRepository extends ChangeNotifier {
 				}
 			}
 		}
+	}
+
+	/// Whether the key of an earlier unsettled send of [content] in
+	/// [conversationId] is still kept, so sending it again cannot run it twice.
+	/// The key expires [BuddyModuleConstants.unsettledSendReuse] after it was
+	/// made, however often the send failed since.
+	bool hasKeptSend(String conversationId, String content) {
+		final at = _unsettledSends[(conversationId, content.trim())]?.at;
+
+		return at != null && _now().difference(at) < BuddyModuleConstants.unsettledSendReuse;
 	}
 
 	/// Removes and returns the key of an unsettled send, unless it expired.

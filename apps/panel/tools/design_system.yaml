@@ -176,6 +176,9 @@ strict:
   - lib/features/discovery/
   - lib/app/app/
   - lib/app/app.dart
+  # DR-23: the Buddy chat, the voice screen, the wake-word pill and the Buddy
+  # button.
+  - lib/modules/buddy/presentation/
 
 # Generated code is never checked.
 exclude:

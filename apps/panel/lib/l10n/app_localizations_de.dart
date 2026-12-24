@@ -3396,33 +3396,20 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get buddy_empty_state_message =>
-      'Fragen Sie mich alles über Ihr Zuhause!';
+      'Buddy sagt Ihnen, was eingeschaltet ist, und ändert es für Sie.';
 
   @override
-  String get buddy_init_failed_message =>
-      'Konversation konnte nicht gestartet werden';
-
-  @override
-  String get buddy_provider_not_configured_title =>
-      'KI-Anbieter nicht konfiguriert';
+  String get buddy_init_failed_message => 'Buddy konnte nicht starten.';
 
   @override
   String get buddy_provider_not_configured_description =>
-      'Konfigurieren Sie einen KI-Anbieter in der Verwaltung, um den Chat zu aktivieren.';
+      'Der Assistent ist noch nicht eingerichtet. Wählen Sie in der Admin-App einen Anbieter.';
 
   @override
-  String get buddy_thinking => 'Denke nach...';
+  String get buddy_thinking => 'Denkt nach';
 
   @override
-  String get buddy_hint_init_failed =>
-      'Konversation konnte nicht gestartet werden';
-
-  @override
-  String get buddy_hint_starting_conversation =>
-      'Konversation wird gestartet...';
-
-  @override
-  String get buddy_hint_default => 'Fragen Sie über Ihr Zuhause...';
+  String get buddy_hint_default => 'Buddy fragen';
 
   @override
   String get buddy_error_load_conversations =>
@@ -3465,17 +3452,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.';
 
   @override
-  String get buddy_hint_recording => 'Audio wird aufgenommen...';
-
-  @override
-  String buddy_recording_progress(int seconds, int maxSeconds) {
-    return 'Aufnahme... ${seconds}s / ${maxSeconds}s';
-  }
-
-  @override
-  String get buddy_recording_cancel => 'Abbrechen';
-
-  @override
   String get buddy_recording_too_short =>
       'Aufnahme zu kurz. Halten Sie länger gedrückt.';
 
@@ -3484,23 +3460,92 @@ class AppLocalizationsDe extends AppLocalizations {
       'Aufnahme konnte nicht gestartet werden. Prüfen Sie die Mikrofonberechtigungen.';
 
   @override
-  String get buddy_voice_listening => 'Höre zu...';
+  String get buddy_voice_listening => 'Hört zu';
 
   @override
-  String buddy_voice_recording_timer(int seconds, int maxSeconds) {
-    return '${seconds}s / ${maxSeconds}s';
+  String buddy_voice_recording_progress(String time) {
+    return 'Aufnahme $time';
   }
 
   @override
-  String buddy_voice_recording_progress(int seconds, int maxSeconds) {
-    return 'Aufnahme ${seconds}s / ${maxSeconds}s';
-  }
-
-  @override
-  String get buddy_voice_processing => 'Verarbeite...';
+  String get buddy_voice_processing => 'Verarbeitet';
 
   @override
   String get buddy_voice_transcribing => 'Audio wird transkribiert...';
+
+  @override
+  String get buddy_state_ready => 'Bereit';
+
+  @override
+  String get buddy_state_thinking => 'Denkt nach';
+
+  @override
+  String get buddy_state_loading => 'Wird geladen';
+
+  @override
+  String get buddy_state_not_set_up => 'Nicht eingerichtet';
+
+  @override
+  String get buddy_state_not_available => 'Nicht verfügbar';
+
+  @override
+  String get buddy_state_connection_problem => 'Verbindungsproblem';
+
+  @override
+  String get buddy_new_conversation => 'Neue Unterhaltung';
+
+  @override
+  String get buddy_loading_conversation => 'Unterhaltung wird geladen';
+
+  @override
+  String get buddy_not_sent => 'Buddy hat nicht geantwortet.';
+
+  @override
+  String get buddy_conversation_label => 'Unterhaltung';
+
+  @override
+  String get buddy_hint_unavailable => 'Nicht verfügbar';
+
+  @override
+  String get buddy_speak => 'Sprechen';
+
+  @override
+  String get buddy_send => 'Senden';
+
+  @override
+  String get buddy_starter_whats_on => 'Was ist gerade eingeschaltet?';
+
+  @override
+  String get buddy_starter_windows => 'Ist ein Fenster offen?';
+
+  @override
+  String get buddy_starter_temperature => 'Wie warm ist es drinnen?';
+
+  @override
+  String get buddy_empty_title => 'Fragen Sie zu Ihrem Zuhause';
+
+  @override
+  String get buddy_open => 'Buddy öffnen';
+
+  @override
+  String get buddy_read_aloud => 'Vorlesen';
+
+  @override
+  String get buddy_stop_reading => 'Vorlesen beenden';
+
+  @override
+  String get buddy_voice_send_now => 'Jetzt senden';
+
+  @override
+  String get buddy_voice_working => 'Wird bearbeitet';
+
+  @override
+  String buddy_voice_stops_in(String time) {
+    return 'Endet von selbst in $time';
+  }
+
+  @override
+  String get buddy_voice_one_moment => 'Einen Moment';
 
   @override
   String get security_events_error_unexpected_response => 'Unerwartete Antwort';
