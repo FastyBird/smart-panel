@@ -3882,35 +3882,23 @@
   "@buddy_got_it": {
     "description": "Buddy acknowledgement button"
   },
-  "buddy_empty_state_message": "Ask me anything about your home!",
+  "buddy_empty_state_message": "Buddy can tell you what is on and change it for you.",
   "@buddy_empty_state_message": {
     "description": "Empty state message in buddy chat"
   },
-  "buddy_init_failed_message": "Could not start a conversation",
+  "buddy_init_failed_message": "Buddy could not start.",
   "@buddy_init_failed_message": {
     "description": "Error when buddy conversation fails to start"
   },
-  "buddy_provider_not_configured_title": "AI provider not configured",
-  "@buddy_provider_not_configured_title": {
-    "description": "Title when AI provider is not configured"
-  },
-  "buddy_provider_not_configured_description": "Configure an AI provider in the administration to enable chat.",
+  "buddy_provider_not_configured_description": "The assistant is not set up yet. Choose a provider in the admin app.",
   "@buddy_provider_not_configured_description": {
     "description": "Description when AI provider is not configured"
   },
-  "buddy_thinking": "Thinking...",
+  "buddy_thinking": "Thinking",
   "@buddy_thinking": {
     "description": "Status text while buddy is processing"
   },
-  "buddy_hint_init_failed": "Failed to start conversation",
-  "@buddy_hint_init_failed": {
-    "description": "Input hint when conversation init failed"
-  },
-  "buddy_hint_starting_conversation": "Starting conversation...",
-  "@buddy_hint_starting_conversation": {
-    "description": "Input hint while conversation is starting"
-  },
-  "buddy_hint_default": "Ask about your home...",
+  "buddy_hint_default": "Ask Buddy",
   "@buddy_hint_default": {
     "description": "Default input hint in buddy chat"
   },
@@ -3954,26 +3942,6 @@
   "@buddy_error_generic": {
     "description": "Generic buddy error message"
   },
-  "buddy_hint_recording": "Recording audio...",
-  "@buddy_hint_recording": {
-    "description": "Input hint shown while recording audio"
-  },
-  "buddy_recording_progress": "Recording... {seconds}s / {maxSeconds}s",
-  "@buddy_recording_progress": {
-    "description": "Recording progress indicator",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      },
-      "maxSeconds": {
-        "type": "int"
-      }
-    }
-  },
-  "buddy_recording_cancel": "Cancel",
-  "@buddy_recording_cancel": {
-    "description": "Cancel recording button"
-  },
   "buddy_recording_too_short": "Recording too short. Hold longer to record.",
   "@buddy_recording_too_short": {
     "description": "Snackbar when recording is too short"
@@ -3982,41 +3950,129 @@
   "@buddy_recording_permission_error": {
     "description": "Snackbar when microphone permission denied"
   },
-  "buddy_voice_listening": "Listening...",
+  "buddy_voice_listening": "Listening",
   "@buddy_voice_listening": {
     "description": "Label shown in voice input overlay while recording"
   },
-  "buddy_voice_recording_timer": "{seconds}s / {maxSeconds}s",
-  "@buddy_voice_recording_timer": {
-    "description": "Recording timer shown in voice input overlay (seconds elapsed / max seconds)",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      },
-      "maxSeconds": {
-        "type": "int"
-      }
-    }
-  },
-  "buddy_voice_recording_progress": "Recording {seconds}s / {maxSeconds}s",
+  "buddy_voice_recording_progress": "Recording {time}",
   "@buddy_voice_recording_progress": {
-    "description": "Label shown in voice activation indicator during recording",
+    "description": "Wake-word pill while recording: the time left, as 0:05",
     "placeholders": {
-      "seconds": {
-        "type": "int"
-      },
-      "maxSeconds": {
-        "type": "int"
+      "time": {
+        "type": "String",
+        "example": "0:07"
       }
     }
   },
-  "buddy_voice_processing": "Processing...",
+  "buddy_voice_processing": "Processing",
   "@buddy_voice_processing": {
     "description": "Label shown in voice activation indicator during STT processing"
   },
   "buddy_voice_transcribing": "Transcribing audio...",
   "@buddy_voice_transcribing": {
     "description": "Placeholder text shown while audio is being transcribed"
+  },
+  "buddy_state_ready": "Ready",
+  "@buddy_state_ready": {
+    "description": "Buddy chat header: ready"
+  },
+  "buddy_state_thinking": "Thinking",
+  "@buddy_state_thinking": {
+    "description": "Buddy chat header: working on an answer"
+  },
+  "buddy_state_loading": "Loading",
+  "@buddy_state_loading": {
+    "description": "Buddy chat header: loading the conversation"
+  },
+  "buddy_state_not_set_up": "Not set up",
+  "@buddy_state_not_set_up": {
+    "description": "Buddy chat header: no AI provider set up"
+  },
+  "buddy_state_not_available": "Not available",
+  "@buddy_state_not_available": {
+    "description": "Buddy chat header: Buddy could not start"
+  },
+  "buddy_state_connection_problem": "Connection problem",
+  "@buddy_state_connection_problem": {
+    "description": "Buddy chat header: the last message did not send"
+  },
+  "buddy_new_conversation": "New conversation",
+  "@buddy_new_conversation": {
+    "description": "Buddy chat header button that starts a new conversation"
+  },
+  "buddy_loading_conversation": "Loading the conversation",
+  "@buddy_loading_conversation": {
+    "description": "Buddy chat thread while the conversation loads"
+  },
+  "buddy_not_sent": "That did not send.",
+  "@buddy_not_sent": {
+    "description": "Buddy chat thread under a message that failed to send, with Retry"
+  },
+  "buddy_conversation_label": "Conversation",
+  "@buddy_conversation_label": {
+    "description": "Screen reader label of the Buddy chat thread"
+  },
+  "buddy_hint_unavailable": "Unavailable",
+  "@buddy_hint_unavailable": {
+    "description": "Buddy chat input placeholder while chat is off"
+  },
+  "buddy_speak": "Speak",
+  "@buddy_speak": {
+    "description": "Buddy chat button that opens voice input"
+  },
+  "buddy_send": "Send",
+  "@buddy_send": {
+    "description": "Buddy chat button that sends the message"
+  },
+  "buddy_starter_whats_on": "What is on right now?",
+  "@buddy_starter_whats_on": {
+    "description": "Buddy chat starter question on the empty thread"
+  },
+  "buddy_starter_windows": "Is any window open?",
+  "@buddy_starter_windows": {
+    "description": "Buddy chat starter question on the empty thread"
+  },
+  "buddy_starter_temperature": "How warm is it inside?",
+  "@buddy_starter_temperature": {
+    "description": "Buddy chat starter question on the empty thread"
+  },
+  "buddy_empty_title": "Ask about your home",
+  "@buddy_empty_title": {
+    "description": "Buddy chat empty thread title"
+  },
+  "buddy_open": "Open Buddy",
+  "@buddy_open": {
+    "description": "Screen reader label of the round Buddy button on the deck"
+  },
+  "buddy_read_aloud": "Read aloud",
+  "@buddy_read_aloud": {
+    "description": "Button beside an answer that reads it aloud"
+  },
+  "buddy_stop_reading": "Stop reading",
+  "@buddy_stop_reading": {
+    "description": "Button beside an answer that stops reading it aloud"
+  },
+  "buddy_voice_send_now": "Send now",
+  "@buddy_voice_send_now": {
+    "description": "Screen reader label of the microphone on the voice screen: sends what was said"
+  },
+  "buddy_voice_working": "Working on it",
+  "@buddy_voice_working": {
+    "description": "Voice screen title while the recording is sent"
+  },
+  "buddy_voice_stops_in": "Stops by itself in {time}",
+  "@buddy_voice_stops_in": {
+    "description": "Voice screen: the time left before recording stops, as 0:07",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "0:07"
+      }
+    }
+  },
+  "buddy_voice_one_moment": "One moment",
+  "@buddy_voice_one_moment": {
+    "description": "Voice screen line while the recording is sent"
   },
   "security_events_error_unexpected_response": "Unexpected response",
   "@security_events_error_unexpected_response": {

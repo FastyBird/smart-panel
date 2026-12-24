@@ -3397,30 +3397,20 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get buddy_empty_state_message =>
-      'Spýtajte sa ma na čokoľvek o vašom dome!';
+      'Buddy vám povie, čo je zapnuté, a zmení to za vás.';
 
   @override
-  String get buddy_init_failed_message => 'Nepodarilo sa zahájiť konverzáciu';
-
-  @override
-  String get buddy_provider_not_configured_title =>
-      'AI poskytovateľ nie je nakonfigurovaný';
+  String get buddy_init_failed_message => 'Buddy sa nespustil.';
 
   @override
   String get buddy_provider_not_configured_description =>
-      'Nakonfigurujte AI poskytovateľa v administrácii pre aktiváciu chatu.';
+      'Asistent ešte nie je nastavený. Vyberte poskytovateľa v administrácii.';
 
   @override
-  String get buddy_thinking => 'Premýšľam...';
+  String get buddy_thinking => 'Premýšľam';
 
   @override
-  String get buddy_hint_init_failed => 'Nepodarilo sa zahájiť konverzáciu';
-
-  @override
-  String get buddy_hint_starting_conversation => 'Začínam konverzáciu...';
-
-  @override
-  String get buddy_hint_default => 'Spýtajte sa na svoj domov...';
+  String get buddy_hint_default => 'Opýtajte sa Buddyho';
 
   @override
   String get buddy_error_load_conversations =>
@@ -3461,17 +3451,6 @@ class AppLocalizationsSk extends AppLocalizations {
       'Niečo sa pokazilo. Skúste to prosím znova.';
 
   @override
-  String get buddy_hint_recording => 'Nahrávanie zvuku...';
-
-  @override
-  String buddy_recording_progress(int seconds, int maxSeconds) {
-    return 'Nahrávanie... ${seconds}s / ${maxSeconds}s';
-  }
-
-  @override
-  String get buddy_recording_cancel => 'Zrušiť';
-
-  @override
   String get buddy_recording_too_short =>
       'Nahrávka je príliš krátka. Podržte dlhšie.';
 
@@ -3480,23 +3459,92 @@ class AppLocalizationsSk extends AppLocalizations {
       'Nie je možné spustiť nahrávanie. Skontrolujte oprávnenia mikrofónu.';
 
   @override
-  String get buddy_voice_listening => 'Počúvam...';
+  String get buddy_voice_listening => 'Počúvam';
 
   @override
-  String buddy_voice_recording_timer(int seconds, int maxSeconds) {
-    return '$seconds s / $maxSeconds s';
+  String buddy_voice_recording_progress(String time) {
+    return 'Nahrávam $time';
   }
 
   @override
-  String buddy_voice_recording_progress(int seconds, int maxSeconds) {
-    return 'Nahrávanie ${seconds}s / ${maxSeconds}s';
-  }
-
-  @override
-  String get buddy_voice_processing => 'Spracúvam...';
+  String get buddy_voice_processing => 'Spracúvam';
 
   @override
   String get buddy_voice_transcribing => 'Prepisujem zvuk...';
+
+  @override
+  String get buddy_state_ready => 'Pripravený';
+
+  @override
+  String get buddy_state_thinking => 'Premýšľa';
+
+  @override
+  String get buddy_state_loading => 'Načítava sa';
+
+  @override
+  String get buddy_state_not_set_up => 'Nenastavené';
+
+  @override
+  String get buddy_state_not_available => 'Nedostupné';
+
+  @override
+  String get buddy_state_connection_problem => 'Problém s pripojením';
+
+  @override
+  String get buddy_new_conversation => 'Nová konverzácia';
+
+  @override
+  String get buddy_loading_conversation => 'Načítavam konverzáciu';
+
+  @override
+  String get buddy_not_sent => 'Správu sa nepodarilo odoslať.';
+
+  @override
+  String get buddy_conversation_label => 'Konverzácia';
+
+  @override
+  String get buddy_hint_unavailable => 'Nedostupné';
+
+  @override
+  String get buddy_speak => 'Hovoriť';
+
+  @override
+  String get buddy_send => 'Odoslať';
+
+  @override
+  String get buddy_starter_whats_on => 'Čo je teraz zapnuté?';
+
+  @override
+  String get buddy_starter_windows => 'Je otvorené nejaké okno?';
+
+  @override
+  String get buddy_starter_temperature => 'Aké je teplo vnútri?';
+
+  @override
+  String get buddy_empty_title => 'Opýtajte sa na svoj domov';
+
+  @override
+  String get buddy_open => 'Otvoriť Buddyho';
+
+  @override
+  String get buddy_read_aloud => 'Prečítať nahlas';
+
+  @override
+  String get buddy_stop_reading => 'Zastaviť čítanie';
+
+  @override
+  String get buddy_voice_send_now => 'Odoslať hneď';
+
+  @override
+  String get buddy_voice_working => 'Pracujem na tom';
+
+  @override
+  String buddy_voice_stops_in(String time) {
+    return 'Samo sa zastaví o $time';
+  }
+
+  @override
+  String get buddy_voice_one_moment => 'Okamih';
 
   @override
   String get security_events_error_unexpected_response => 'Neočakávaná odpoveď';

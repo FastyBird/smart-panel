@@ -6253,49 +6253,31 @@ abstract class AppLocalizations {
   /// Empty state message in buddy chat
   ///
   /// In en, this message translates to:
-  /// **'Ask me anything about your home!'**
+  /// **'Buddy can tell you what is on and change it for you.'**
   String get buddy_empty_state_message;
 
   /// Error when buddy conversation fails to start
   ///
   /// In en, this message translates to:
-  /// **'Could not start a conversation'**
+  /// **'Buddy could not start.'**
   String get buddy_init_failed_message;
-
-  /// Title when AI provider is not configured
-  ///
-  /// In en, this message translates to:
-  /// **'AI provider not configured'**
-  String get buddy_provider_not_configured_title;
 
   /// Description when AI provider is not configured
   ///
   /// In en, this message translates to:
-  /// **'Configure an AI provider in the administration to enable chat.'**
+  /// **'The assistant is not set up yet. Choose a provider in the admin app.'**
   String get buddy_provider_not_configured_description;
 
   /// Status text while buddy is processing
   ///
   /// In en, this message translates to:
-  /// **'Thinking...'**
+  /// **'Thinking'**
   String get buddy_thinking;
-
-  /// Input hint when conversation init failed
-  ///
-  /// In en, this message translates to:
-  /// **'Failed to start conversation'**
-  String get buddy_hint_init_failed;
-
-  /// Input hint while conversation is starting
-  ///
-  /// In en, this message translates to:
-  /// **'Starting conversation...'**
-  String get buddy_hint_starting_conversation;
 
   /// Default input hint in buddy chat
   ///
   /// In en, this message translates to:
-  /// **'Ask about your home...'**
+  /// **'Ask Buddy'**
   String get buddy_hint_default;
 
   /// Error when loading conversations fails
@@ -6358,24 +6340,6 @@ abstract class AppLocalizations {
   /// **'Something went wrong. Please try again.'**
   String get buddy_error_generic;
 
-  /// Input hint shown while recording audio
-  ///
-  /// In en, this message translates to:
-  /// **'Recording audio...'**
-  String get buddy_hint_recording;
-
-  /// Recording progress indicator
-  ///
-  /// In en, this message translates to:
-  /// **'Recording... {seconds}s / {maxSeconds}s'**
-  String buddy_recording_progress(int seconds, int maxSeconds);
-
-  /// Cancel recording button
-  ///
-  /// In en, this message translates to:
-  /// **'Cancel'**
-  String get buddy_recording_cancel;
-
   /// Snackbar when recording is too short
   ///
   /// In en, this message translates to:
@@ -6391,25 +6355,19 @@ abstract class AppLocalizations {
   /// Label shown in voice input overlay while recording
   ///
   /// In en, this message translates to:
-  /// **'Listening...'**
+  /// **'Listening'**
   String get buddy_voice_listening;
 
-  /// Recording timer shown in voice input overlay (seconds elapsed / max seconds)
+  /// Wake-word pill while recording: the time left, as 0:05
   ///
   /// In en, this message translates to:
-  /// **'{seconds}s / {maxSeconds}s'**
-  String buddy_voice_recording_timer(int seconds, int maxSeconds);
-
-  /// Label shown in voice activation indicator during recording
-  ///
-  /// In en, this message translates to:
-  /// **'Recording {seconds}s / {maxSeconds}s'**
-  String buddy_voice_recording_progress(int seconds, int maxSeconds);
+  /// **'Recording {time}'**
+  String buddy_voice_recording_progress(String time);
 
   /// Label shown in voice activation indicator during STT processing
   ///
   /// In en, this message translates to:
-  /// **'Processing...'**
+  /// **'Processing'**
   String get buddy_voice_processing;
 
   /// Placeholder text shown while audio is being transcribed
@@ -6417,6 +6375,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Transcribing audio...'**
   String get buddy_voice_transcribing;
+
+  /// Buddy chat header: ready
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get buddy_state_ready;
+
+  /// Buddy chat header: working on an answer
+  ///
+  /// In en, this message translates to:
+  /// **'Thinking'**
+  String get buddy_state_thinking;
+
+  /// Buddy chat header: loading the conversation
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get buddy_state_loading;
+
+  /// Buddy chat header: no AI provider set up
+  ///
+  /// In en, this message translates to:
+  /// **'Not set up'**
+  String get buddy_state_not_set_up;
+
+  /// Buddy chat header: Buddy could not start
+  ///
+  /// In en, this message translates to:
+  /// **'Not available'**
+  String get buddy_state_not_available;
+
+  /// Buddy chat header: the last message did not send
+  ///
+  /// In en, this message translates to:
+  /// **'Connection problem'**
+  String get buddy_state_connection_problem;
+
+  /// Buddy chat header button that starts a new conversation
+  ///
+  /// In en, this message translates to:
+  /// **'New conversation'**
+  String get buddy_new_conversation;
+
+  /// Buddy chat thread while the conversation loads
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the conversation'**
+  String get buddy_loading_conversation;
+
+  /// Buddy chat thread under a message that failed to send, with Retry
+  ///
+  /// In en, this message translates to:
+  /// **'That did not send.'**
+  String get buddy_not_sent;
+
+  /// Screen reader label of the Buddy chat thread
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation'**
+  String get buddy_conversation_label;
+
+  /// Buddy chat input placeholder while chat is off
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get buddy_hint_unavailable;
+
+  /// Buddy chat button that opens voice input
+  ///
+  /// In en, this message translates to:
+  /// **'Speak'**
+  String get buddy_speak;
+
+  /// Buddy chat button that sends the message
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get buddy_send;
+
+  /// Buddy chat starter question on the empty thread
+  ///
+  /// In en, this message translates to:
+  /// **'What is on right now?'**
+  String get buddy_starter_whats_on;
+
+  /// Buddy chat starter question on the empty thread
+  ///
+  /// In en, this message translates to:
+  /// **'Is any window open?'**
+  String get buddy_starter_windows;
+
+  /// Buddy chat starter question on the empty thread
+  ///
+  /// In en, this message translates to:
+  /// **'How warm is it inside?'**
+  String get buddy_starter_temperature;
+
+  /// Buddy chat empty thread title
+  ///
+  /// In en, this message translates to:
+  /// **'Ask about your home'**
+  String get buddy_empty_title;
+
+  /// Screen reader label of the round Buddy button on the deck
+  ///
+  /// In en, this message translates to:
+  /// **'Open Buddy'**
+  String get buddy_open;
+
+  /// Button beside an answer that reads it aloud
+  ///
+  /// In en, this message translates to:
+  /// **'Read aloud'**
+  String get buddy_read_aloud;
+
+  /// Button beside an answer that stops reading it aloud
+  ///
+  /// In en, this message translates to:
+  /// **'Stop reading'**
+  String get buddy_stop_reading;
+
+  /// Screen reader label of the microphone on the voice screen: sends what was said
+  ///
+  /// In en, this message translates to:
+  /// **'Send now'**
+  String get buddy_voice_send_now;
+
+  /// Voice screen title while the recording is sent
+  ///
+  /// In en, this message translates to:
+  /// **'Working on it'**
+  String get buddy_voice_working;
+
+  /// Voice screen: the time left before recording stops, as 0:07
+  ///
+  /// In en, this message translates to:
+  /// **'Stops by itself in {time}'**
+  String buddy_voice_stops_in(String time);
+
+  /// Voice screen line while the recording is sent
+  ///
+  /// In en, this message translates to:
+  /// **'One moment'**
+  String get buddy_voice_one_moment;
 
   /// Error when security events API returns unexpected data
   ///

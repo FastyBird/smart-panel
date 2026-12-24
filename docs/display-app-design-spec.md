@@ -397,8 +397,8 @@ Bottom sheet titled **"All pages"**. A responsive `Wrap` of square-ish buttons (
 
 ### 6.6 Persistent floating elements on the deck
 
-- **Buddy FAB** — 48 circle, primary fill, white robot icon 24, shadow (primary @ 30 %, blur 12, y+4). Positioned 16 from the right; bottom = `52 + 8` in portrait (clearing the nav bar), 16 in landscape. **Hidden entirely when the Buddy module is disabled.**
-- **Voice-activation indicator** — centred at the top, 4 px below the top edge. Rendered when the voice-activation service is registered, and **collapses to nothing while its state is `stopped`** — so it is invisible until the wake word is armed. Shows listening / recording (with a countdown) / processing. Independent of the Buddy module.
+- **Buddy button** — 48 circle in the accent fill with the white spark, the raised shadow in light. Twice the page padding from the right and the bottom; in portrait above the nav bar. Screen readers hear "Open Buddy". **Hidden entirely when the Buddy module is disabled.**
+- **Voice-activation indicator** — the wake-word pill, centred at the top, one page padding below the top edge: raised surface, accent outline and icon. Rendered when the voice-activation service is registered, and **collapses to nothing while its state is `stopped`** — so it is invisible until the wake word is armed. Shows listening / recording (with a countdown) / processing. Independent of the Buddy module.
 - **Suggestion toast** — positioned card that animates in when a proactive suggestion is enqueued. Has a warning variant with a heavier 2 px border. Mounted unconditionally and fed by *any* registered suggestion provider, so it is **not** gated on the Buddy module. It has **four dismissal paths, all of which must survive a redesign**:
 
   | Path | Behaviour |
@@ -942,11 +942,11 @@ Opened from the room overview's weather card and the weather tiles, for their lo
 
 - **Entry point:** the floating robot FAB on the deck. **The FAB and the chat page disappear when the Buddy module is disabled** — design must not depend on them.
 - ⚠️ **Scope note:** disabling Buddy does *not* remove the suggestion toast or the wake-word indicator. The toast is driven by the shared suggestion service, which the `spaces-home-control` plugin feeds independently, and voice activation is a separate globally-registered service toggled in Settings. Treat the three as independently optional (§18).
-- **Chat page:** `PageHeader` + a message list of bubbles + an input row (text field, mic button, send button).
-- **States:** empty (illustration + invitation copy), initialization failed (message + retry), provider not configured (title + description), typing indicator ("thinking…" with animated dots), and a family of error messages (load conversations / create conversation / load messages / send message / provider not configured / timeout / connection error / generic).
-- **Input hint text** changes with state: default, "starting conversation…", "initialization failed", "provider not configured" (which also disables input).
-- **Voice input overlay** — a dedicated recording overlay with waveform/level feedback.
-- **Wake-word indicator** — the small top-centre pill on the deck: Listening / Recording (with an elapsed/limit counter) / Processing.
+- **Chat page:** `PageHeader` (back, Buddy's round spark, the name, what Buddy is doing: Ready / Thinking / Loading / Not set up / Not available / Connection problem, and New conversation) + the thread with the newest message at the bottom + the input row (Message, Speak, Send). Your messages take the accent; Buddy answers on plain cards; the time stands under each bubble except on Compact.
+- **States, in the thread where the answer would be:** loading the conversation, Buddy could not start (with Retry), Thinking. The empty thread invites a question with two (Compact) or three starter questions; a tap sends one. **Not set up** shows a banner that points to the admin app, an empty thread and the input off ("Unavailable").
+- **A failed send** (send failed, timeout, connection error, generic) keeps its text in the thread with "That did not send." and Retry, which sends the same text again; the header says "Connection problem". "Already answered" and "actions may have run" stay toasts, so nothing is sent twice by a tap. The other errors (loading conversations or messages) stay toasts too.
+- **Voice input overlay** — the whole screen: the microphone in the accent with a ring, "Listening", "Stops by itself in 0:27" and Cancel; a tap on the microphone sends at once. While the recording is sent: an arc round the microphone, "Working on it" and "One moment", Cancel hidden. Live level feedback is not built (§11 of the design spec).
+- **Wake-word indicator** — the small top-centre pill on the deck: Listening / Recording with the time left ("Recording 0:05") / Processing.
 - **Suggestion toast** — a proactive card that animates in over the deck; a warning variant uses a heavier border. It carries an action button and a Dismiss button, and can also be swiped away or left to time out after 30 s (§6.6).
 
 ---
