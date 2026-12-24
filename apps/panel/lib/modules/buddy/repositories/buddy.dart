@@ -305,7 +305,13 @@ class BuddyRepository extends ChangeNotifier {
 		String content, {
 		bool onlyIfKept = false,
 	}) async {
-		if (onlyIfKept && !hasKeptSend(conversationId, content)) return null;
+		// One key per message: a resend of the same request (by the retry
+		// interceptor or the 409 wait below) carries the same key, so the
+		// backend never runs the message twice.
+		final unsettledId = (conversationId, content.trim());
+		final unsettled = _takeUnsettledSend(unsettledId);
+
+		if (onlyIfKept && unsettled == null) return null;
 
 		_activeSendCount++;
 		_sendErrorType = null;
@@ -316,11 +322,6 @@ class BuddyRepository extends ChangeNotifier {
 		// so the finally block doesn't double-decrement.
 		bool decremented = false;
 
-		// One key per message: a resend of the same request (by the retry
-		// interceptor or the 409 wait below) carries the same key, so the
-		// backend never runs the message twice.
-		final unsettledId = (conversationId, content.trim());
-		final unsettled = _takeUnsettledSend(unsettledId);
 		final sendKey = unsettled ?? (key: _idempotencyKeyFactory(), at: _now());
 
 		final shownIds = _messages.map((m) => m.id).toSet();

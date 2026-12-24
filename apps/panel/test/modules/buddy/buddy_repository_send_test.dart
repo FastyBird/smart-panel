@@ -873,6 +873,37 @@ void main() {
       expect(adapter.postBodies, hasLength(2));
     });
 
+    test('never sends a retry under a new key when the key expires '
+        'during the call', () async {
+      var now = DateTime(2026, 12, 6, 10);
+      var tick = false;
+      final adapter = _FakeAdapter([_dropped]);
+      final repository = BuddyRepository(
+        dio: _dio(adapter),
+        now: () {
+          final at = now;
+
+          // Each read moves the clock on a second.
+          if (tick) now = now.add(const Duration(seconds: 1));
+
+          return at;
+        },
+      );
+
+      await repository.sendMessage('c1', 'hi');
+
+      now = now.add(
+        BuddyModuleConstants.unsettledSendReuse - const Duration(seconds: 1),
+      );
+      tick = true;
+
+      await repository.sendMessage('c1', 'hi', onlyIfKept: true);
+
+      for (var i = 1; i < adapter.postBodies.length; i++) {
+        expect(keyOf(adapter, i), keyOf(adapter, 0));
+      }
+    });
+
     test('has no kept send for a text that was never sent', () {
       final repository = BuddyRepository(dio: _dio(_FakeAdapter([201])));
 
