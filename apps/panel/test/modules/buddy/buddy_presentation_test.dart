@@ -94,8 +94,19 @@ class _FakeBuddyService extends ChangeNotifier implements BuddyService {
     return onStart();
   }
 
+  /// Whether the repository still keeps the key of a failed send.
+  bool keptSend = true;
+
   @override
-  Future<BuddyMessageModel?> sendMessage(String content) {
+  bool canRetrySend(String content) => keptSend;
+
+  @override
+  Future<BuddyMessageModel?> sendMessage(
+    String content, {
+    bool onlyIfKept = false,
+  }) {
+    if (onlyIfKept && !keptSend) return Future.value();
+
     sent.add(content);
 
     return onSend(content);
@@ -395,6 +406,34 @@ void main() {
 
       expect(find.text('Buddy did not answer.'), findsNothing);
       expect(find.text('Retry'), findsNothing);
+    });
+
+    testWidgets('offers no Retry once the key of the failed send is gone', (
+      tester,
+    ) async {
+      buddy.onSend = (_) async {
+        buddy.errorType = BuddyErrorType.requestTimeout;
+
+        return null;
+      };
+
+      await pump(tester, chat());
+
+      await tester.enterText(find.byType(TextField), 'Turn them off.');
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await tester.pump();
+      expect(find.text('Retry'), findsOneWidget);
+
+      // The page sat idle while the key expired: the tap sends nothing and
+      // Retry goes, while the message and the note stay.
+      buddy.keptSend = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+
+      expect(buddy.sent, ['Turn them off.']);
+      expect(find.text('Retry'), findsNothing);
+      expect(find.text('Buddy did not answer.'), findsOneWidget);
+      expect(find.text('Turn them off.'), findsOneWidget);
     });
 
     testWidgets('keeps the toast for an answer that may have run actions', (

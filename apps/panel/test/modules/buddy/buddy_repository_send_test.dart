@@ -846,6 +846,39 @@ void main() {
       });
     });
 
+    test('keeps a failed send for a retry until its key expires', () async {
+      var now = DateTime(2026, 12, 6, 10);
+      final adapter = _FakeAdapter([_dropped]);
+      final repository = BuddyRepository(dio: _dio(adapter), now: () => now);
+
+      await repository.sendMessage('c1', 'hi');
+      expect(repository.hasKeptSend('c1', 'hi'), isTrue);
+
+      // A retry near the end fails again; the key keeps its first time.
+      now = now.add(
+        BuddyModuleConstants.unsettledSendReuse - const Duration(seconds: 1),
+      );
+      await repository.sendMessage('c1', 'hi', onlyIfKept: true);
+      expect(adapter.postBodies, hasLength(2));
+      expect(repository.hasKeptSend('c1', 'hi'), isTrue);
+
+      now = now.add(const Duration(seconds: 1));
+      expect(repository.hasKeptSend('c1', 'hi'), isFalse);
+
+      // A retry after that posts nothing rather than use a new key.
+      expect(
+        await repository.sendMessage('c1', 'hi', onlyIfKept: true),
+        isNull,
+      );
+      expect(adapter.postBodies, hasLength(2));
+    });
+
+    test('has no kept send for a text that was never sent', () {
+      final repository = BuddyRepository(dio: _dio(_FakeAdapter([201])));
+
+      expect(repository.hasKeptSend('c1', 'hi'), isFalse);
+    });
+
     test('uses a new key once unsettledSendReuse passed', () async {
       var now = DateTime(2026, 12, 6, 10);
       final adapter = _FakeAdapter([_dropped]);

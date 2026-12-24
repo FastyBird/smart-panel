@@ -153,16 +153,24 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 		await _send(text);
 	}
 
-	Future<void> _send(String text) async {
+	/// Sends [text]. A [retry] goes out only under the key of the failed
+	/// send; once that key is gone, Retry goes and nothing is sent.
+	Future<void> _send(String text, {bool retry = false}) async {
 		final buddyService = _buddyService;
 
 		if (!buddyService.hasActiveConversation) return;
+
+		if (retry && !buddyService.canRetrySend(text)) {
+			setState(() {});
+
+			return;
+		}
 
 		setState(() => _failedText = null);
 		_voiceModeActive = false;
 
 		final conversationId = buddyService.activeConversationId;
-		final result = await buddyService.sendMessage(text);
+		final result = await buddyService.sendMessage(text, onlyIfKept: retry);
 
 		if (!mounted) return;
 
@@ -433,9 +441,9 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 					icon: MdiIcons.alertCircleOutline,
 					sizeClass: sizeClass,
 					danger: true,
-					onRetry: buddyService.isSendingMessage || !_canRetry(buddyService)
+					onRetry: buddyService.isSendingMessage || !buddyService.canRetrySend(failedText)
 						? null
-						: () => _send(failedText),
+						: () => _send(failedText, retry: true),
 				));
 				items.add(_FailedMessage(
 					text: failedText,
@@ -485,17 +493,6 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 				itemBuilder: (_, index) => items[index],
 			),
 		);
-	}
-
-	/// Retry sends the same text with the same key, so the gateway runs it at
-	/// most once. The key is kept for [BuddyModuleConstants.unsettledSendReuse];
-	/// after that a resend would be a new message, so Retry goes.
-	bool _canRetry(BuddyService buddyService) {
-		final at = _failedAt;
-
-		return at != null &&
-			buddyService.activeConversationId == _failedConversationId &&
-			DateTime.now().difference(at) < BuddyModuleConstants.unsettledSendReuse;
 	}
 
 	Future<void> _retryInitialization() async {

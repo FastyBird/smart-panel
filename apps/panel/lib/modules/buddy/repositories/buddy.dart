@@ -296,10 +296,17 @@ class BuddyRepository extends ChangeNotifier {
 	}
 
 	/// Send a message and get AI response
+	///
+	/// With [onlyIfKept] it posts only while the key of an earlier unsettled
+	/// send of the same text is kept (see [hasKeptSend]), so a retry never goes
+	/// out under a new key; otherwise it returns null without posting.
 	Future<BuddyMessageModel?> sendMessage(
 		String conversationId,
-		String content,
-	) async {
+		String content, {
+		bool onlyIfKept = false,
+	}) async {
+		if (onlyIfKept && !hasKeptSend(conversationId, content)) return null;
+
 		_activeSendCount++;
 		_sendErrorType = null;
 		_isProviderNotConfiguredSend = false;
@@ -489,6 +496,16 @@ class BuddyRepository extends ChangeNotifier {
 				}
 			}
 		}
+	}
+
+	/// Whether the key of an earlier unsettled send of [content] in
+	/// [conversationId] is still kept, so sending it again cannot run it twice.
+	/// The key expires [BuddyModuleConstants.unsettledSendReuse] after it was
+	/// made, however often the send failed since.
+	bool hasKeptSend(String conversationId, String content) {
+		final at = _unsettledSends[(conversationId, content.trim())]?.at;
+
+		return at != null && _now().difference(at) < BuddyModuleConstants.unsettledSendReuse;
 	}
 
 	/// Removes and returns the key of an unsettled send, unless it expired.
