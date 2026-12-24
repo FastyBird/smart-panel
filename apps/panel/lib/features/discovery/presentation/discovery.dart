@@ -4,29 +4,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
-import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/app/app.dart';
 import 'package:fastybird_smart_panel/core/models/discovered_backend.dart';
 import 'package:fastybird_smart_panel/core/services/mdns_discovery.dart';
-import 'package:fastybird_smart_panel/core/services/screen.dart';
-import 'package:fastybird_smart_panel/core/utils/screen_layout.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
-import 'package:fastybird_smart_panel/core/widgets/icon_container.dart';
-import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/gateway_list_item.dart';
-import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/loading_spinner.dart';
-import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/pulse_rings.dart';
-import 'package:fastybird_smart_panel/app/app.dart';
+import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 
 /// Discovery state enum
-enum DiscoveryState {
-  initial,
-  searching,
-  found,
-  notFound,
-  error,
-  connecting,
-}
+enum DiscoveryState { initial, searching, found, notFound, error, connecting }
 
 /// Screen for discovering and selecting backend servers
 class DiscoveryScreen extends StatefulWidget {
@@ -42,11 +29,15 @@ class DiscoveryScreen extends StatefulWidget {
   /// Whether this is a retry after connection failure
   final bool isRetry;
 
+  /// The mDNS search; tests pass a fake.
+  final MdnsDiscoveryService? discoveryService;
+
   const DiscoveryScreen({
     required this.onBackendSelected,
     required this.onManualUrlEntered,
     this.errorInfo,
     this.isRetry = false,
+    this.discoveryService,
     super.key,
   });
 
@@ -55,9 +46,13 @@ class DiscoveryScreen extends StatefulWidget {
 }
 
 class _DiscoveryScreenState extends State<DiscoveryScreen> {
-  final ScreenService _screenService = locator<ScreenService>();
-  final MdnsDiscoveryService _discoveryService = MdnsDiscoveryService();
+  late final MdnsDiscoveryService _discoveryService =
+      widget.discoveryService ?? MdnsDiscoveryService();
   final TextEditingController _manualUrlController = TextEditingController();
+
+  /// Keeps the address field (and its focus and keyboard) when the layout
+  /// switches as the keyboard opens.
+  final GlobalKey _addressFieldKey = GlobalKey();
 
   DiscoveryState _state = DiscoveryState.initial;
   List<DiscoveredBackend> _backends = [];
@@ -83,20 +78,6 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     super.initState();
     _startDiscovery();
     _manualUrlController.addListener(_onManualUrlChanged);
-
-    // Show error toast if there's error info
-    if (widget.errorInfo != null) {
-      // Use post-frame callback to show toast after build
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.errorInfo != null) {
-          final localizations = AppLocalizations.of(context)!;
-          Toast.showError(
-            context,
-            message: widget.errorInfo!.toLocalizedMessage(localizations),
-          );
-        }
-      });
-    }
   }
 
   void _onManualUrlChanged() {
@@ -165,16 +146,15 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         });
       }
     } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[DISCOVERY] Search failed: $e');
+      }
+
       // Skip error handling if this session was superseded
       if (mounted && currentSession == _discoverySessionId) {
         setState(() {
           _state = DiscoveryState.error;
         });
-        final localizations = AppLocalizations.of(context)!;
-        Toast.showError(
-          context,
-          message: localizations.discovery_error_failed(e.toString()),
-        );
       }
     }
   }
@@ -297,879 +277,228 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final localizations = AppLocalizations.of(context)!;
+    final error = widget.errorInfo?.toLocalizedMessage(localizations);
 
     return Scaffold(
-      backgroundColor: isDark ? AppBgColorDark.base : AppBgColorLight.base,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final isLandscape = constraints.maxWidth > constraints.maxHeight;
-
-            return _buildContent(context, isDark, isLandscape);
-          },
-        ),
+      backgroundColor: Theme.of(context).neutrals.surfacePage,
+      body: _content(
+        localizations,
+        error == null ? null : StartupBanner(text: error),
       ),
     );
   }
 
-  Widget _buildContent(BuildContext context, bool isDark, bool isLandscape) {
+  /// One state on the startup template (design canvas "12 · Startup").
+  /// The [banner] says why the stored or chosen gateway did not connect.
+  Widget _content(AppLocalizations localizations, StartupBanner? banner) {
+    final searchAgain = StartupAction(
+      label: localizations.discovery_button_rescan,
+      icon: MdiIcons.refresh,
+      onPressed: _startDiscovery,
+    );
+    final enterAddress = StartupAction(
+      label: localizations.discovery_button_manual,
+      icon: MdiIcons.keyboardOutline,
+      onPressed: _showManualEntryForm,
+    );
+
     if (_state == DiscoveryState.connecting) {
-      return _buildConnectingState(context, isDark, isLandscape);
+      final backend = _selectedBackend;
+
+      return StartupLayout(
+        title: localizations.discovery_connecting_title,
+        text: _wasManualEntry || backend == null
+            ? _manualUrlController.text.trim()
+            : '${backend.name} · ${backend.displayAddress}',
+        visual: StartupVisual(
+          icon: MdiIcons.wifi,
+          tone: StartupTone.accent,
+          spinner: StartupSpinner.accent,
+        ),
+      );
     }
 
     if (_showManualEntry) {
-      return _buildManualEntryForm(context, isDark, isLandscape);
+      return StartupLayout(
+        title: localizations.discovery_manual_entry_title,
+        text: localizations.discovery_manual_entry_help,
+        banner: banner,
+        form: true,
+        list: _AddressField(
+          key: _addressFieldKey,
+          controller: _manualUrlController,
+          label: localizations.discovery_manual_entry_label,
+          hint: localizations.discovery_manual_entry_hint,
+          onSubmitted: _submitManualUrl,
+        ),
+        actions: [
+          StartupAction(
+            label: localizations.discovery_button_back,
+            onPressed: _backToDiscovery,
+          ),
+          StartupAction(
+            label: localizations.discovery_button_connect,
+            primary: true,
+            onPressed: _submitManualUrl,
+          ),
+        ],
+      );
     }
 
     switch (_state) {
       case DiscoveryState.initial:
       case DiscoveryState.searching:
-        return _buildSearchingState(context, isDark, isLandscape);
+        return StartupLayout(
+          title: localizations.discovery_searching_title,
+          text: localizations.discovery_found_count(_backends.length),
+          banner: banner,
+          visual: StartupVisual(
+            icon: MdiIcons.wifi,
+            tone: StartupTone.accent,
+            rings: true,
+          ),
+          actions: [
+            StartupAction(
+              label: localizations.discovery_button_cancel,
+              onPressed: _cancelDiscovery,
+            ),
+          ],
+        );
 
       case DiscoveryState.found:
-        return _buildFoundState(context, isDark, isLandscape);
+        return StartupLayout(
+          title: localizations.discovery_select_title,
+          text: localizations.discovery_select_found,
+          banner: banner,
+          list: StartupChoiceList(
+            label: localizations.discovery_list_label,
+            choices: [
+              for (final backend in _backends)
+                StartupChoice(
+                  label: backend.name,
+                  subtitle: backend.displayAddress,
+                  icon: MdiIcons.homeOutline,
+                  selected: backend == _selectedBackend,
+                  onTap: () => _selectBackend(backend),
+                ),
+            ],
+          ),
+          actions: [
+            searchAgain,
+            enterAddress,
+            StartupAction(
+              label: localizations.discovery_button_connect,
+              primary: true,
+              onPressed: _selectedBackend == null ? null : _confirmSelection,
+            ),
+          ],
+        );
 
       case DiscoveryState.notFound:
-        return _buildNotFoundState(context, isDark, isLandscape);
-
       case DiscoveryState.error:
-        return _buildErrorState(context, isDark, isLandscape);
+        final notFound = _state == DiscoveryState.notFound;
+
+        return StartupLayout(
+          title: notFound
+              ? localizations.discovery_not_found_title
+              : localizations.discovery_error_title,
+          text: notFound
+              ? localizations.discovery_not_found_description
+              : localizations.discovery_error_description,
+          banner: banner,
+          visual: StartupVisual(
+            icon: notFound ? MdiIcons.wifi : MdiIcons.alertOutline,
+            tone: notFound ? StartupTone.neutral : StartupTone.warning,
+          ),
+          actions: [
+            StartupAction(
+              label: localizations.discovery_button_manual,
+              onPressed: _showManualEntryForm,
+            ),
+            StartupAction(
+              label: localizations.discovery_button_try_again,
+              primary: true,
+              onPressed: _startDiscovery,
+            ),
+          ],
+        );
 
       case DiscoveryState.connecting:
-        // Handled by early return above; this case is for exhaustiveness only
+        // Handled above; listed for exhaustiveness only.
         throw StateError('Unreachable: connecting state handled above');
     }
   }
+}
 
-  Widget _buildSearchingState(
-    BuildContext context,
-    bool isDark,
-    bool isLandscape,
-  ) {
-    final localizations = AppLocalizations.of(context)!;
-    final accent = isDark ? AppColorsDark.primary : AppColorsLight.primary;
-    final isCompact =
-        _screenService.isSmallScreen || _screenService.isMediumScreen;
-    final isCompactLandscape = isCompact && isLandscape;
+/// The gateway address, typed on the on-screen keyboard.
+class _AddressField extends StatelessWidget {
+  const _AddressField({
+    super.key,
+    required this.controller,
+    required this.label,
+    required this.hint,
+    required this.onSubmitted,
+  });
 
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(_screenService.systemPagePadding(isLandscape)),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Animated icon with pulse rings
-            SizedBox(
-              width: AppSpacings.scale(isCompactLandscape ? 70 : 100),
-              height: AppSpacings.scale(isCompactLandscape ? 70 : 100),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  PulseRings(
-                    size: AppSpacings.scale(isCompactLandscape ? 56 : 80),
-                    color: accent,
-                  ),
-                  Icon(
-                    MdiIcons.accessPointNetwork,
-                    size: AppSpacings.scale(isCompactLandscape ? 32 : 48),
-                    color: accent,
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              height: isCompactLandscape
-                  ? AppSpacings.pLg
-                  : AppSpacings.pLg + AppSpacings.pMd + AppSpacings.pSm,
-            ),
-            Text(
-              localizations.discovery_searching_title,
-              style: TextStyle(
-                color: isDark ? AppTextColorDark.primary : AppTextColorLight.primary,
-                fontSize: AppFontSize.extraLarge,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            AppSpacings.spacingMdVertical,
-            Text(
-              localizations.discovery_searching_description,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: isDark ? AppTextColorDark.placeholder : AppTextColorLight.placeholder,
-                fontSize: AppFontSize.base,
-                height: 1.5,
-              ),
-            ),
-            if (_backends.isNotEmpty) ...[
-              AppSpacings.spacingLgVertical,
-              Text(
-                localizations.discovery_found_count(_backends.length),
-                style: TextStyle(
-                  color: accent,
-                  fontSize: AppFontSize.base,
-                ),
-              ),
-            ],
-            SizedBox(
-              height: isCompactLandscape
-                  ? AppSpacings.pLg
-                  : AppSpacings.pLg + AppSpacings.pMd,
-            ),
-            // Cancel button
-            _buildSearchingButtons(isDark, isLandscape, localizations),
-          ],
-        ),
+  final TextEditingController controller;
+  final String label;
+  final String hint;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final neutrals = theme.neutrals;
+    final radius = BorderRadius.circular(AppBorderRadius.base);
+    final border = OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(
+        color: theme.accent.text,
+        width: AppSpacings.scale(2),
       ),
     );
-  }
-
-  Widget _buildSearchingButtons(
-    bool isDark,
-    bool isLandscape,
-    AppLocalizations localizations,
-  ) {
-    return Center(
-      child: Theme(
-        data: Theme.of(context).copyWith(
-          outlinedButtonTheme: AppAccentButtons.outlined(Theme.of(context)),
-        ),
-        child: OutlinedButton.icon(
-          onPressed: _cancelDiscovery,
-          icon: Icon(
-            MdiIcons.close,
-            size: AppFontSize.base,
-          ),
-          label: Text(localizations.discovery_button_cancel),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFoundState(
-    BuildContext context,
-    bool isDark,
-    bool isLandscape,
-  ) {
-    final localizations = AppLocalizations.of(context)!;
-    final accent = isDark ? AppColorsDark.primary : AppColorsLight.primary;
-
-    if (isLandscape) {
-      return _buildFoundStateLandscape(
-        context,
-        isDark,
-        localizations,
-        accent,
-      );
-    }
-
-    return _buildFoundStatePortrait(
-      context,
-      isDark,
-      localizations,
-      accent,
-    );
-  }
-
-  Widget _buildFoundStatePortrait(
-    BuildContext context,
-    bool isDark,
-    AppLocalizations localizations,
-    Color accent,
-  ) {
-    return Padding(
-      padding: EdgeInsets.all(_screenService.systemPagePadding(false)),
-      child: Column(
-        children: [
-          // Header
-          IconContainer(
-            screenService: _screenService,
-            icon: MdiIcons.accessPointNetwork,
-            color: accent,
-            isLandscape: false,
-            useContainer: false,
-          ),
-          SizedBox(height: _screenService.iconBottomSpacing(false)),
-          Text(
-            localizations.discovery_select_title,
-            style: TextStyle(
-              color: isDark ? AppTextColorDark.primary : AppTextColorLight.primary,
-              fontSize: AppFontSize.extraLarge,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          AppSpacings.spacingSmVertical,
-          Text(
-            localizations.discovery_select_description(_backends.length),
-            style: TextStyle(
-              color: isDark ? AppTextColorDark.placeholder : AppTextColorLight.placeholder,
-              fontSize: AppFontSize.small,
-            ),
-          ),
-          SizedBox(height: AppSpacings.pLg + AppSpacings.pMd),
-          // Gateway list
-          Expanded(
-            child: ListView.separated(
-              itemCount: _backends.length,
-              separatorBuilder: (_, __) =>
-                  SizedBox(height: AppSpacings.pMd + AppSpacings.pSm),
-              itemBuilder: (context, index) {
-                final backend = _backends[index];
-                return GatewayListItem(
-                  backend: backend,
-                  isSelected: _selectedBackend == backend,
-                  onTap: () => _selectBackend(backend),
-                  isDark: isDark,
-                );
-              },
-            ),
-          ),
-          SizedBox(height: AppSpacings.pLg + AppSpacings.pMd),
-          // Connect button
-          SizedBox(
-            width: double.infinity,
-            child: Theme(
-              data: Theme.of(context).copyWith(
-                filledButtonTheme: AppAccentButtons.filled(Theme.of(context)),
-              ),
-              child: FilledButton.icon(
-                onPressed:
-                    _selectedBackend != null ? _confirmSelection : null,
-                icon: Icon(
-                  MdiIcons.arrowRight,
-                  size: AppFontSize.base,
-                  color: AppAccentButtons.filledForeground(Theme.of(context)),
-                ),
-                label: Text(
-                    localizations.discovery_button_connect_selected
-                ),
-                style: FilledButton.styleFrom(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: AppSpacings.pMd,
-                    vertical: AppSpacings.pMd,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          AppSpacings.spacingLgVertical,
-          // Secondary actions
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Theme(
-                data: Theme.of(context).copyWith(
-                  textButtonTheme: isDark
-                      ? AppTextButtonsDarkThemes.neutral
-                      : AppTextButtonsLightThemes.neutral,
-                ),
-                child: TextButton.icon(
-                  onPressed: _startDiscovery,
-                  icon: Icon(
-                    MdiIcons.cached,
-                    size: AppFontSize.base,
-                    color: isDark
-                        ? AppTextButtonsDarkThemes.neutralForegroundColor
-                        : AppTextButtonsLightThemes.neutralForegroundColor,
-                  ),
-                  label: Text(localizations.discovery_button_rescan),
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: AppSpacings.pMd,
-                      vertical: AppSpacings.pMd,
-                    ),
-                  ),
-                ),
-              ),
-              Theme(
-                data: Theme.of(context).copyWith(
-                  textButtonTheme: isDark
-                      ? AppTextButtonsDarkThemes.neutral
-                      : AppTextButtonsLightThemes.neutral,
-                ),
-                child: TextButton.icon(
-                  onPressed: _showManualEntryForm,
-                  icon: Icon(
-                    MdiIcons.pencilOutline,
-                    size: AppFontSize.base,
-                    color: isDark
-                        ? AppTextButtonsDarkThemes.neutralForegroundColor
-                        : AppTextButtonsLightThemes.neutralForegroundColor,
-                  ),
-                  label: Text(localizations.discovery_button_manual),
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: AppSpacings.pMd,
-                      vertical: AppSpacings.pMd,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFoundStateLandscape(
-    BuildContext context,
-    bool isDark,
-    AppLocalizations localizations,
-    Color accent,
-  ) {
-    final isCompact =
-        _screenService.isSmallScreen || _screenService.isMediumScreen;
-
-    return Padding(
-      padding: EdgeInsets.all(_screenService.systemPagePadding(true)),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Left: Header
-          SizedBox(
-            width: AppSpacings.scale(isCompact ? 160 : 240),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                IconContainer(
-                  screenService: _screenService,
-                  icon: MdiIcons.accessPointNetwork,
-                  color: accent,
-                  isLandscape: true,
-                  useContainer: false,
-                ),
-                SizedBox(height: _screenService.iconBottomSpacing(true)),
-                Text(
-                  localizations.discovery_select_title,
-                  style: TextStyle(
-                    color: isDark ? AppTextColorDark.primary : AppTextColorLight.primary,
-                    fontSize: AppFontSize.extraLarge,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                AppSpacings.spacingSmVertical,
-                Text(
-                  localizations.discovery_select_description(_backends.length),
-                  style: TextStyle(
-                    color: isDark ? AppTextColorDark.placeholder : AppTextColorLight.placeholder,
-                    fontSize: AppFontSize.small,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            width: isCompact
-                ? AppSpacings.pLg + AppSpacings.pMd
-                : AppSpacings.pXl + AppSpacings.pLg,
-          ),
-          // Right: List and actions
-          Expanded(
-            child: Column(
-              children: [
-                // Gateway list
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: _backends.length,
-                    separatorBuilder: (_, __) =>
-                        SizedBox(height: AppSpacings.pMd + AppSpacings.pSm),
-                    itemBuilder: (context, index) {
-                      final backend = _backends[index];
-                      return GatewayListItem(
-                        backend: backend,
-                        isSelected: _selectedBackend == backend,
-                        onTap: () => _selectBackend(backend),
-                        isDark: isDark,
-                      );
-                    },
-                  ),
-                ),
-                SizedBox(height: AppSpacings.pLg + AppSpacings.pMd),
-                // Actions
-                SizedBox(
-                  width: double.infinity,
-                  child: Theme(
-                    data: Theme.of(context).copyWith(
-                      filledButtonTheme: AppAccentButtons.filled(Theme.of(context)),
-                    ),
-                    child: FilledButton.icon(
-                      onPressed:
-                          _selectedBackend != null ? _confirmSelection : null,
-                      icon: Icon(
-                        MdiIcons.arrowRight,
-                        size: AppFontSize.base,
-                        color: isDark
-                            ? AppFilledButtonsDarkThemes
-                                .primaryForegroundColor
-                            : AppFilledButtonsLightThemes
-                                .primaryForegroundColor,
-                      ),
-                      label: Text(localizations.discovery_button_connect_selected),
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: AppSpacings.pMd,
-                          vertical: AppSpacings.pMd,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                AppSpacings.spacingLgVertical,
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Theme(
-                      data: Theme.of(context).copyWith(
-                        textButtonTheme: isDark
-                            ? AppTextButtonsDarkThemes.primary
-                            : AppTextButtonsLightThemes.primary,
-                      ),
-                      child: TextButton.icon(
-                        onPressed: _startDiscovery,
-                        icon: Icon(
-                          MdiIcons.cached,
-                          size: AppFontSize.base,
-                          color: isDark
-                              ? AppTextButtonsDarkThemes
-                                  .primaryForegroundColor
-                              : AppTextButtonsLightThemes
-                                  .primaryForegroundColor,
-                        ),
-                        label: Text(localizations.discovery_button_rescan),
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: AppSpacings.pMd,
-                            vertical: AppSpacings.pMd,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Theme(
-                      data: Theme.of(context).copyWith(
-                        textButtonTheme: isDark
-                            ? AppTextButtonsDarkThemes.primary
-                            : AppTextButtonsLightThemes.primary,
-                      ),
-                      child: TextButton.icon(
-                        onPressed: _showManualEntryForm,
-                        icon: Icon(
-                          MdiIcons.pencilOutline,
-                          size: AppFontSize.base,
-                          color: isDark
-                              ? AppTextButtonsDarkThemes
-                                  .primaryForegroundColor
-                              : AppTextButtonsLightThemes
-                                  .primaryForegroundColor,
-                        ),
-                        label: Text(localizations.discovery_button_manual),
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: AppSpacings.pMd,
-                            vertical: AppSpacings.pMd,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNotFoundState(
-    BuildContext context,
-    bool isDark,
-    bool isLandscape,
-  ) {
-    final localizations = AppLocalizations.of(context)!;
-    final isCompact =
-        _screenService.isSmallScreen || _screenService.isMediumScreen;
-    final isCompactLandscape = isCompact && isLandscape;
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(_screenService.systemPagePadding(isLandscape)),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Warning icon
-            IconContainer(
-              screenService: _screenService,
-              icon: MdiIcons.serverOff,
-              color: isDark ? AppColorsDark.warning : AppColorsLight.warning,
-              isLandscape: isLandscape,
-            ),
-            SizedBox(height: _screenService.iconBottomSpacing(isLandscape)),
-            // Title
-            Text(
-              localizations.discovery_not_found_title,
-              style: TextStyle(
-                color: isDark ? AppTextColorDark.primary : AppTextColorLight.primary,
-                fontSize: AppFontSize.extraLarge,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            SizedBox(
-              height:
-                  isCompactLandscape ? AppSpacings.pSm : AppSpacings.pMd,
-            ),
-            // Message
-            Text(
-              localizations.discovery_not_found_description,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: isDark ? AppTextColorDark.placeholder : AppTextColorLight.placeholder,
-                fontSize: AppSpacings.scale(isCompactLandscape ? 12 : 14),
-                height: 1.5,
-              ),
-            ),
-            SizedBox(
-              height:
-                  isCompactLandscape ? AppSpacings.pLg : AppSpacings.pXl,
-            ),
-            // Buttons
-            _buildActionButtons(isDark, isLandscape, localizations),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Builds the action buttons (Rescan + Manual) for not found and error states
-  Widget _buildActionButtons(
-    bool isDark,
-    bool isLandscape,
-    AppLocalizations localizations,
-  ) {
-    if (isLandscape) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Theme(
-            data: Theme.of(context).copyWith(
-              filledButtonTheme: AppAccentButtons.filled(Theme.of(context)),
-            ),
-            child: FilledButton.icon(
-              onPressed: _startDiscovery,
-              icon: Icon(
-                MdiIcons.cached,
-                size: AppFontSize.base,
-                color: AppAccentButtons.filledForeground(Theme.of(context)),
-              ),
-              label: Text(localizations.discovery_button_try_again),
-            ),
-          ),
-          AppSpacings.spacingLgHorizontal,
-          Theme(
-            data: Theme.of(context).copyWith(
-              outlinedButtonTheme: AppAccentButtons.outlined(Theme.of(context)),
-            ),
-            child: OutlinedButton.icon(
-              onPressed: _showManualEntryForm,
-              icon: Icon(
-                MdiIcons.pencilOutline,
-                size: AppFontSize.base,
-              ),
-              label: Text(localizations.discovery_button_manual),
-            ),
-          ),
-        ],
-      );
-    }
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: double.infinity,
-          child: Theme(
-            data: Theme.of(context).copyWith(
-              filledButtonTheme: AppAccentButtons.filled(Theme.of(context)),
-            ),
-            child: FilledButton.icon(
-              onPressed: _startDiscovery,
-              icon: Icon(
-                MdiIcons.cached,
-                size: AppFontSize.base,
-                color: AppAccentButtons.filledForeground(Theme.of(context)),
-              ),
-              label: Text(localizations.discovery_button_try_again),
-            ),
+        Text(
+          label,
+          style: TextStyle(
+            color: neutrals.textSecondary,
+            fontSize: AppFontSize.extraSmall,
+            fontWeight: FontWeight.w500,
           ),
         ),
-        SizedBox(height: AppSpacings.pMd + AppSpacings.pSm),
-        SizedBox(
-          width: double.infinity,
-          child: Theme(
-            data: Theme.of(context).copyWith(
-              outlinedButtonTheme: AppAccentButtons.outlined(Theme.of(context)),
-            ),
-            child: OutlinedButton.icon(
-              onPressed: _showManualEntryForm,
-              icon: Icon(
-                MdiIcons.pencilOutline,
-                size: AppFontSize.base,
-              ),
-              label: Text(localizations.discovery_button_manual),
-            ),
+        SizedBox(height: AppSpacings.scale(4)),
+        TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.go,
+          autocorrect: false,
+          onSubmitted: (_) => onSubmitted(),
+          style: TextStyle(
+            color: neutrals.textPrimary,
+            fontSize: AppFontSize.base,
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildErrorState(
-    BuildContext context,
-    bool isDark,
-    bool isLandscape,
-  ) {
-    final localizations = AppLocalizations.of(context)!;
-
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(_screenService.systemPagePadding(isLandscape)),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Error icon
-            IconContainer(
-              screenService: _screenService,
-              icon: MdiIcons.alertCircle,
-              color: isDark ? AppColorsDark.error : AppColorsLight.error,
-              isLandscape: isLandscape,
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: hint,
+            hintStyle: TextStyle(color: neutrals.textDisabled),
+            filled: true,
+            fillColor: neutrals.surfaceCard,
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: AppSpacings.scale(10),
+              vertical: AppSpacings.scale(12),
             ),
-            SizedBox(height: _screenService.iconBottomSpacing(isLandscape)),
-            // Title
-            Text(
-              localizations.discovery_error_title,
-              style: TextStyle(
-                color: isDark ? AppTextColorDark.primary : AppTextColorLight.primary,
-                fontSize: AppFontSize.extraLarge,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            AppSpacings.spacingMdVertical,
-            // Message
-            Text(
-              localizations.discovery_error_description,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: isDark ? AppTextColorDark.placeholder : AppTextColorLight.placeholder,
-                fontSize: AppFontSize.base,
-                height: 1.5,
-              ),
-            ),
-            AppSpacings.spacingXlVertical,
-            // Buttons
-            _buildActionButtons(isDark, isLandscape, localizations),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildConnectingState(
-    BuildContext context,
-    bool isDark,
-    bool isLandscape,
-  ) {
-    final localizations = AppLocalizations.of(context)!;
-    final accent = isDark ? AppColorsDark.primary : AppColorsLight.primary;
-
-    final address = _wasManualEntry
-        ? _manualUrlController.text.trim()
-        : (_selectedBackend?.name ??
-            localizations.discovery_connecting_fallback);
-
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(_screenService.systemPagePadding(isLandscape)),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconContainer(
-              screenService: _screenService,
-              icon: MdiIcons.serverNetwork,
-              color: accent,
-              isLandscape: isLandscape,
-              useContainer: false,
-            ),
-            SizedBox(height: _screenService.iconBottomSpacing(isLandscape)),
-            Text(
-              localizations.discovery_connecting_title,
-              style: TextStyle(
-                color: isDark ? AppTextColorDark.primary : AppTextColorLight.primary,
-                fontSize: AppFontSize.extraLarge,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            AppSpacings.spacingMdVertical,
-            Text(
-              localizations.discovery_connecting_description(address),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: isDark ? AppTextColorDark.placeholder : AppTextColorLight.placeholder,
-                fontSize: AppFontSize.base,
-              ),
-            ),
-            SizedBox(height: AppSpacings.pLg + AppSpacings.pMd),
-            LoadingSpinner(
-              size: AppSpacings.scale(48),
-              color: accent,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildManualEntryForm(
-    BuildContext context,
-    bool isDark,
-    bool isLandscape,
-  ) {
-    final localizations = AppLocalizations.of(context)!;
-    final accent = isDark ? AppColorsDark.primary : AppColorsLight.primary;
-
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(_screenService.systemPagePadding(isLandscape)),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconContainer(
-              screenService: _screenService,
-              icon: MdiIcons.keyboard,
-              color: accent,
-              isLandscape: isLandscape,
-              useContainer: false,
-            ),
-            SizedBox(height: _screenService.iconBottomSpacing(isLandscape)),
-            Text(
-              localizations.discovery_manual_entry_title,
-              style: TextStyle(
-                color: isDark ? AppTextColorDark.primary : AppTextColorLight.primary,
-                fontSize: AppFontSize.extraLarge,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            SizedBox(height: AppSpacings.pLg + AppSpacings.pMd),
-            TextField(
-              controller: _manualUrlController,
-              decoration: InputDecoration(
-                hintText: localizations.discovery_manual_entry_hint,
-                labelText: localizations.discovery_manual_entry_label,
-                prefixIcon: Icon(MdiIcons.serverNetwork),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppBorderRadius.base),
-                ),
-              ),
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              onSubmitted: (_) => _submitManualUrl(),
-            ),
-            AppSpacings.spacingLgVertical,
-            Text(
-              localizations.discovery_manual_entry_help,
-              style: TextStyle(
-                color: isDark ? AppTextColorDark.placeholder : AppTextColorLight.placeholder,
-                fontSize: AppFontSize.small,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            AppSpacings.spacingXlVertical,
-            // Buttons
-            _buildManualEntryButtons(isDark, isLandscape, localizations),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildManualEntryButtons(
-    bool isDark,
-    bool isLandscape,
-    AppLocalizations localizations,
-  ) {
-    final hasText = _manualUrlController.text.trim().isNotEmpty;
-
-    if (isLandscape) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Theme(
-            data: Theme.of(context).copyWith(
-              outlinedButtonTheme: AppAccentButtons.outlined(Theme.of(context)),
-            ),
-            child: OutlinedButton.icon(
-              onPressed: _backToDiscovery,
-              icon: Icon(
-                MdiIcons.arrowLeft,
-                size: AppFontSize.base,
-              ),
-              label: Text(localizations.discovery_button_back),
-            ),
-          ),
-          AppSpacings.spacingLgHorizontal,
-          Theme(
-            data: Theme.of(context).copyWith(
-              filledButtonTheme: AppAccentButtons.filled(Theme.of(context)),
-            ),
-            child: FilledButton.icon(
-              onPressed: hasText ? _submitManualUrl : null,
-              icon: Icon(
-                MdiIcons.arrowRight,
-                size: AppFontSize.base,
-                color: AppAccentButtons.filledForeground(Theme.of(context)),
-              ),
-              label: Text(localizations.discovery_button_connect),
-            ),
-          ),
-        ],
-      );
-    }
-
-    return Column(
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: Theme(
-            data: Theme.of(context).copyWith(
-              filledButtonTheme: AppAccentButtons.filled(Theme.of(context)),
-            ),
-            child: FilledButton.icon(
-              onPressed: hasText ? _submitManualUrl : null,
-              icon: Icon(
-                MdiIcons.arrowRight,
-                size: AppFontSize.base,
-                color: AppAccentButtons.filledForeground(Theme.of(context)),
-              ),
-              label: Text(localizations.discovery_button_connect),
-            ),
-          ),
-        ),
-        SizedBox(height: AppSpacings.pMd + AppSpacings.pSm),
-        SizedBox(
-          width: double.infinity,
-          child: Theme(
-            data: Theme.of(context).copyWith(
-              outlinedButtonTheme: AppAccentButtons.outlined(Theme.of(context)),
-            ),
-            child: OutlinedButton.icon(
-              onPressed: _backToDiscovery,
-              icon: Icon(
-                MdiIcons.arrowLeft,
-                size: AppFontSize.base,
-              ),
-              label: Text(localizations.discovery_button_back),
-            ),
+            border: border,
+            enabledBorder: border,
+            focusedBorder: border,
           ),
         ),
       ],
     );
   }
 }
-

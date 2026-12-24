@@ -1504,15 +1504,11 @@
   "@weather_condition_unknown": {
     "description": ""
   },
-  "discovery_searching_title": "Searching for Gateways",
+  "discovery_searching_title": "Looking for your gateway",
   "@discovery_searching_title": {
     "description": "Title displayed while searching for gateways"
   },
-  "discovery_searching_description": "Looking for FastyBird Smart Panel gateways on your network...",
-  "@discovery_searching_description": {
-    "description": "Description displayed while searching for gateways"
-  },
-  "discovery_found_count": "Found {count} gateway(s)...",
+  "discovery_found_count": "{count} found so far",
   "@discovery_found_count": {
     "description": "Message showing how many gateways were found during search",
     "placeholders": {
@@ -1522,65 +1518,31 @@
       }
     }
   },
-  "discovery_select_title": "Select a Gateway",
+  "discovery_select_title": "Choose your gateway",
   "@discovery_select_title": {
     "description": "Title when gateways are found and user needs to select one"
   },
-  "discovery_select_description": "Found {count} gateway(s) on your network:",
-  "@discovery_select_description": {
-    "description": "Description showing how many gateways were found",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "2"
-      }
-    }
-  },
-  "discovery_not_found_title": "No Gateway Found",
+  "discovery_not_found_title": "No gateway found",
   "@discovery_not_found_title": {
     "description": "Title when no gateways are found"
   },
-  "discovery_not_found_description": "Could not find any FastyBird Smart Panel gateway on your network.\n\nMake sure the gateway is running and connected to the same network as this device.",
+  "discovery_not_found_description": "Check that the gateway is on and on the same network as this panel.",
   "@discovery_not_found_description": {
     "description": "Description when no gateways are found"
   },
-  "discovery_error_title": "Discovery Error",
+  "discovery_error_title": "The search did not finish",
   "@discovery_error_title": {
     "description": "Title when discovery fails with an error"
   },
-  "discovery_error_description": "An error occurred while searching for gateways.\n\nPlease check your network connection and try again.",
+  "discovery_error_description": "Check the panel's network connection, then try again.",
   "@discovery_error_description": {
     "description": "Description when discovery fails with an error"
   },
-  "discovery_error_failed": "Discovery failed: {error}",
-  "@discovery_error_failed": {
-    "description": "Error message when discovery fails",
-    "placeholders": {
-      "error": {
-        "type": "String",
-        "example": "Network error"
-      }
-    }
-  },
-  "discovery_connecting_title": "Connecting to Gateway",
+  "discovery_connecting_title": "Connecting",
   "@discovery_connecting_title": {
     "description": "Title when connecting to a gateway"
   },
-  "discovery_connecting_description": "Contacting {address}...",
-  "@discovery_connecting_description": {
-    "description": "Description when connecting to a gateway",
-    "placeholders": {
-      "address": {
-        "type": "String",
-        "example": "192.168.1.100"
-      }
-    }
-  },
-  "discovery_connecting_fallback": "gateway",
-  "@discovery_connecting_fallback": {
-    "description": "Fallback name when gateway name is not available"
-  },
-  "discovery_manual_entry_title": "Enter Gateway Address",
+  "discovery_manual_entry_title": "Enter the gateway address",
   "@discovery_manual_entry_title": {
     "description": "Title for manual gateway address entry"
   },
@@ -1588,11 +1550,11 @@
   "@discovery_manual_entry_hint": {
     "description": "Hint text for gateway address input field"
   },
-  "discovery_manual_entry_label": "Gateway Address",
+  "discovery_manual_entry_label": "Gateway address",
   "@discovery_manual_entry_label": {
     "description": "Label for gateway address input field"
   },
-  "discovery_manual_entry_help": "Enter IP address or hostname with optional port.\nExamples: 192.168.1.100:3000, gateway.local, 10.0.0.5",
+  "discovery_manual_entry_help": "For example 192.168.1.100:3000 or gateway.local.",
   "@discovery_manual_entry_help": {
     "description": "Help text for manual gateway address entry"
   },
@@ -1612,19 +1574,15 @@
   "@discovery_button_connect": {
     "description": "Connect button text"
   },
-  "discovery_button_connect_selected": "Connect to Selected Gateway",
-  "@discovery_button_connect_selected": {
-    "description": "Button text to connect to selected gateway"
-  },
-  "discovery_button_rescan": "Rescan",
+  "discovery_button_rescan": "Search again",
   "@discovery_button_rescan": {
     "description": "Label for rescan button in discovery screen"
   },
-  "discovery_button_try_again": "Try Again",
+  "discovery_button_try_again": "Try again",
   "@discovery_button_try_again": {
     "description": "Rescan button text"
   },
-  "discovery_button_manual": "Enter Manually",
+  "discovery_button_manual": "Enter address",
   "@discovery_button_manual": {
     "description": "Manual entry button text"
   },
@@ -1632,36 +1590,27 @@
   "@discovery_button_cancel": {
     "description": "Cancel search button text"
   },
-  "room_selection_title": "Select a Room",
+  "room_selection_title": "Which room is this panel in?",
   "@room_selection_title": {
     "description": "Title for room selection screen during onboarding"
   },
-  "room_selection_description": "Choose which room this display belongs to ({count} available):",
-  "@room_selection_description": {
-    "description": "Description for room selection screen",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "room_selection_button_confirm": "Assign to This Room",
+  "room_selection_button_confirm": "Confirm",
   "@room_selection_button_confirm": {
     "description": "Confirm room selection button text"
   },
-  "room_selection_saving": "Assigning Room...",
+  "room_selection_saving": "Saving",
   "@room_selection_saving": {
     "description": "Loading text while saving room assignment"
   },
-  "room_selection_error": "Failed to assign room. Please try again.",
+  "room_selection_error": "The room was not saved. Try again.",
   "@room_selection_error": {
     "description": "Error message when room assignment fails"
   },
-  "room_selection_empty_title": "No Rooms Available",
+  "room_selection_empty_title": "No rooms yet",
   "@room_selection_empty_title": {
     "description": "Title shown when no rooms exist in the backend"
   },
-  "room_selection_empty_description": "No rooms have been created yet. Please open the administration and add at least one room.",
+  "room_selection_empty_description": "Create a room in the admin app, then check again.",
   "@room_selection_empty_description": {
     "description": "Description shown when no rooms exist in the backend"
   },
@@ -3843,27 +3792,19 @@
   "@settings_save_failed": {
     "description": "Toast message when saving settings fails"
   },
-  "app_error_failed_to_start": "Failed to Start Application",
+  "app_error_failed_to_start": "The panel could not start",
   "@app_error_failed_to_start": {
     "description": "Title for app startup error screen"
   },
-  "app_error_failed_to_start_short": "Failed to Start",
-  "@app_error_failed_to_start_short": {
-    "description": "Short title for app startup error screen"
-  },
-  "app_error_unexpected": "An unexpected error occurred while starting the application.",
+  "app_error_unexpected": "Restarting usually fixes this. If it keeps happening, check the gateway.",
   "@app_error_unexpected": {
     "description": "Message for unexpected startup error"
   },
-  "app_error_see_details": "An error occurred. See details below.",
-  "@app_error_see_details": {
-    "description": "Message when error details are available"
-  },
-  "app_error_restart_button": "Restart Application",
+  "app_error_restart_button": "Restart",
   "@app_error_restart_button": {
     "description": "Button label to restart the application"
   },
-  "app_error_permit_join_hint": "Please ask the administrator to activate \"Permit Join\" in the administration, then restart the application.",
+  "app_error_permit_join_hint": "Ask the administrator to turn on \"Permit join\" in the admin app, then restart the panel.",
   "@app_error_permit_join_hint": {
     "description": "Hint for permit join error"
   },
@@ -7064,5 +7005,33 @@
         "example": "07:21"
       }
     }
+  },
+  "startup_loading_title": "Starting",
+  "@startup_loading_title": {
+    "description": "The loading screen while the panel starts"
+  },
+  "discovery_select_found": "These were found on your network.",
+  "@discovery_select_found": {
+    "description": "Text above the list of found gateways"
+  },
+  "discovery_list_label": "Gateways",
+  "@discovery_list_label": {
+    "description": "Accessibility label of the found gateway list"
+  },
+  "room_selection_hint": "Zones and whole-home panels are assigned in the admin app.",
+  "@room_selection_hint": {
+    "description": "Text on the room selection screen"
+  },
+  "room_selection_list_label": "Rooms",
+  "@room_selection_list_label": {
+    "description": "Accessibility label of the room list"
+  },
+  "room_selection_check_again": "Check again",
+  "@room_selection_check_again": {
+    "description": "Fetches the rooms again when there are none"
+  },
+  "room_selection_check_failed": "The rooms did not load. Try again.",
+  "@room_selection_check_failed": {
+    "description": "Banner when Check again could not load the rooms"
   }
 }

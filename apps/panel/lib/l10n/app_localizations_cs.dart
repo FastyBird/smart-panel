@@ -1220,54 +1220,32 @@ class AppLocalizationsCs extends AppLocalizations {
   String get weather_condition_unknown => 'Neznámé';
 
   @override
-  String get discovery_searching_title => 'Hledání bran';
-
-  @override
-  String get discovery_searching_description =>
-      'Hledám brány FastyBird Smart Panel ve vaší síti...';
+  String get discovery_searching_title => 'Hledání brány';
 
   @override
   String discovery_found_count(int count) {
-    return 'Nalezeno $count bran...';
+    return 'Zatím nalezeno: $count';
   }
 
   @override
   String get discovery_select_title => 'Vyberte bránu';
 
   @override
-  String discovery_select_description(int count) {
-    return 'Nalezeno $count bran ve vaší síti:';
-  }
-
-  @override
-  String get discovery_not_found_title => 'Brána nenalezena';
+  String get discovery_not_found_title => 'Žádná brána nenalezena';
 
   @override
   String get discovery_not_found_description =>
-      'Nepodařilo se najít žádnou bránu FastyBird Smart Panel ve vaší síti.\n\nUjistěte se, že brána běží a je připojena ke stejné síti jako toto zařízení.';
+      'Zkontrolujte, že je brána zapnutá a ve stejné síti jako tento panel.';
 
   @override
-  String get discovery_error_title => 'Chyba vyhledávání';
+  String get discovery_error_title => 'Hledání se nedokončilo';
 
   @override
   String get discovery_error_description =>
-      'Při hledání bran došlo k chybě.\n\nZkontrolujte připojení k síti a zkuste to znovu.';
+      'Zkontrolujte síťové připojení panelu a zkuste to znovu.';
 
   @override
-  String discovery_error_failed(String error) {
-    return 'Vyhledávání selhalo: $error';
-  }
-
-  @override
-  String get discovery_connecting_title => 'Připojování k bráně';
-
-  @override
-  String discovery_connecting_description(String address) {
-    return 'Kontaktuji $address...';
-  }
-
-  @override
-  String get discovery_connecting_fallback => 'bránu';
+  String get discovery_connecting_title => 'Připojování';
 
   @override
   String get discovery_manual_entry_title => 'Zadejte adresu brány';
@@ -1280,7 +1258,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get discovery_manual_entry_help =>
-      'Zadejte IP adresu nebo hostname s volitelným portem.\nPříklady: 192.168.1.100:3000, gateway.local, 10.0.0.5';
+      'Například 192.168.1.100:3000 nebo gateway.local.';
 
   @override
   String get discovery_validation_empty => 'Prosím zadejte adresu brány';
@@ -1296,44 +1274,35 @@ class AppLocalizationsCs extends AppLocalizations {
   String get discovery_button_connect => 'Připojit';
 
   @override
-  String get discovery_button_connect_selected => 'Připojit k vybrané bráně';
-
-  @override
-  String get discovery_button_rescan => 'Znovu vyhledat';
+  String get discovery_button_rescan => 'Hledat znovu';
 
   @override
   String get discovery_button_try_again => 'Zkusit znovu';
 
   @override
-  String get discovery_button_manual => 'Zadat ručně';
+  String get discovery_button_manual => 'Zadat adresu';
 
   @override
   String get discovery_button_cancel => 'Zrušit';
 
   @override
-  String get room_selection_title => 'Vyberte místnost';
+  String get room_selection_title => 'Ve které místnosti je tento panel?';
 
   @override
-  String room_selection_description(int count) {
-    return 'Zvolte, ke které místnosti tento displej patří ($count k dispozici):';
-  }
+  String get room_selection_button_confirm => 'Potvrdit';
 
   @override
-  String get room_selection_button_confirm => 'Přiřadit k této místnosti';
+  String get room_selection_saving => 'Ukládání';
 
   @override
-  String get room_selection_saving => 'Přiřazování místnosti...';
+  String get room_selection_error => 'Místnost se neuložila. Zkuste to znovu.';
 
   @override
-  String get room_selection_error =>
-      'Přiřazení místnosti se nezdařilo. Zkuste to znovu.';
-
-  @override
-  String get room_selection_empty_title => 'Žádné místnosti';
+  String get room_selection_empty_title => 'Zatím žádné místnosti';
 
   @override
   String get room_selection_empty_description =>
-      'Zatím nebyly vytvořeny žádné místnosti. Otevřete administraci a přidejte alespoň jednu místnost.';
+      'Vytvořte místnost v administraci a zkontrolujte to znovu.';
 
   @override
   String get action_success => 'Akce byla úspěšně dokončena';
@@ -3360,24 +3329,18 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settings_save_failed => 'Uložení nastavení selhalo.';
 
   @override
-  String get app_error_failed_to_start => 'Aplikaci se nepodařilo spustit';
-
-  @override
-  String get app_error_failed_to_start_short => 'Spuštění selhalo';
+  String get app_error_failed_to_start => 'Panel se nepodařilo spustit';
 
   @override
   String get app_error_unexpected =>
-      'Při spouštění aplikace došlo k neočekávané chybě.';
+      'Restart to obvykle vyřeší. Pokud se to opakuje, zkontrolujte bránu.';
 
   @override
-  String get app_error_see_details => 'Došlo k chybě. Podrobnosti níže.';
-
-  @override
-  String get app_error_restart_button => 'Restartovat aplikaci';
+  String get app_error_restart_button => 'Restartovat';
 
   @override
   String get app_error_permit_join_hint =>
-      'Požádejte administrátora o aktivaci \"Permit Join\" v administraci a poté restartujte aplikaci.';
+      'Požádejte administrátora, ať v administraci zapne \"Permit join\", a pak panel restartujte.';
 
   @override
   String get app_error_connection_failed_stored =>
@@ -5996,4 +5959,27 @@ class AppLocalizationsCs extends AppLocalizations {
   String weather_detail_sunset_at(String time) {
     return 'Západ $time';
   }
+
+  @override
+  String get startup_loading_title => 'Spouštění';
+
+  @override
+  String get discovery_select_found => 'Tyto brány byly nalezeny ve vaší síti.';
+
+  @override
+  String get discovery_list_label => 'Brány';
+
+  @override
+  String get room_selection_hint =>
+      'Zóny a panely pro celou domácnost se přiřazují v administraci.';
+
+  @override
+  String get room_selection_list_label => 'Místnosti';
+
+  @override
+  String get room_selection_check_again => 'Zkontrolovat znovu';
+
+  @override
+  String get room_selection_check_failed =>
+      'Místnosti se nenačetly. Zkuste to znovu.';
 }

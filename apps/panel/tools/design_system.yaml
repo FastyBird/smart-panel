@@ -172,6 +172,10 @@ strict:
   # DR-21: every settings page and its widgets, and the weather detail.
   - lib/features/settings/
   - lib/modules/weather/
+  # DR-22: loading, discovery, room selection and the fatal error.
+  - lib/features/discovery/
+  - lib/app/app/
+  - lib/app/app.dart
 
 # Generated code is never checked.
 exclude:

@@ -11,6 +11,7 @@ import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/discovery.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/room_selection.dart';
+import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:flutter/foundation.dart';
@@ -41,6 +42,7 @@ import 'package:fastybird_smart_panel/modules/weather/export.dart'
     as weather_module;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:provider/provider.dart';
 
 /// Structured error information for app initialization failures.
@@ -580,12 +582,15 @@ class _MyAppState extends State<MyApp> {
         _cachedLanguage.value.split('_')[0],
         _cachedLanguage.value.split('_')[1],
       ),
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: locator.get<ScreenService>().scale(50),
-            height: locator.get<ScreenService>().scale(50),
-            child: const CircularProgressIndicator(),
+      home: Builder(
+        builder: (context) => Scaffold(
+          backgroundColor: Theme.of(context).neutrals.surfacePage,
+          body: StartupLayout(
+            title: AppLocalizations.of(context)!.startup_loading_title,
+            visual: StartupVisual(
+              icon: MdiIcons.homeOutline,
+              spinner: StartupSpinner.brand,
+            ),
           ),
         ),
       ),
