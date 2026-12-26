@@ -12,6 +12,7 @@ import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/spaces/models/spaces/space.dart';
 import 'package:fastybird_smart_panel/modules/spaces/views/spaces/view.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/services/space_view_builders.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-signage-info-panel/services/space_view_builder.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-synthetic-entry/services/space_view_builder.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-synthetic-master/services/space_view_builder.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,6 +112,8 @@ void main() {
     spaceViewBuilders[SpacesModuleDataSpaceType.zone] = ZoneSpaceViewBuilder();
     spaceViewBuilders[SpacesModuleDataSpaceType.master] = MasterSpaceViewBuilder();
     spaceViewBuilders[SpacesModuleDataSpaceType.entry] = EntrySpaceViewBuilder();
+    spaceViewBuilders[SpacesModuleDataSpaceType.signageInfoPanel] =
+        SignageInfoPanelSpaceViewBuilder();
   });
 
   tearDown(() {
@@ -141,6 +144,30 @@ void main() {
         expect(systemView.roomId, _roomUuid);
         expect(systemView.title, 'Room Overview');
         expect(result.items[1], isA<SecurityViewItem>());
+      });
+
+      test('shows a signage board alone, without other pages', () {
+        const signageUuid = 'b0000000-0000-4000-8000-000000000004';
+        final display = createTestDisplay(spaceId: signageUuid);
+        final space = createMockSpace(
+          id: signageUuid,
+          type: SpacesModuleDataSpaceType.signageInfoPanel,
+        );
+        final input = DeckBuildInput(
+          display: display,
+          space: space,
+          pages: [TestPageView(id: _uuid1, title: 'Page')],
+          energySupported: true,
+        );
+
+        final result = buildDeck(input);
+
+        expect(result.items, hasLength(1));
+        expect(
+          (result.items.single as SystemViewItem).viewType,
+          SystemViewType.signageInfoPanel,
+        );
+        expect(result.startIndex, 0);
       });
 
       test('should create master system view for master space', () {

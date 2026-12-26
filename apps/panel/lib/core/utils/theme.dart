@@ -1712,6 +1712,15 @@ class AppNumeralFont {
   static const FontWeight display = FontWeight.w300;
 }
 
+/// The screen saver's flip cards on black (design canvas "Ambient"): the
+/// upper half, the hinge line and the lower half. The digits are the
+/// accent's dark text colour, whatever the theme.
+class AppFlipClockColors {
+  static const Color upper = Color(0xFF1D1E21);
+  static const Color hinge = Color(0xFF08090A);
+  static const Color lower = Color(0xFF17181B);
+}
+
 // Centralized spacing
 class AppSpacings {
   static final ScreenService _screenService = locator<ScreenService>();

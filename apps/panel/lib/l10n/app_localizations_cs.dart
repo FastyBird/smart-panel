@@ -6030,4 +6030,13 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get room_selection_check_failed =>
       'Místnosti se nenačetly. Zkuste to znovu.';
+
+  @override
+  String get signage_default_title => 'Informační tabule';
+
+  @override
+  String get signage_announcements => 'Oznámení';
+
+  @override
+  String get signage_announcements_not_set_up => 'Oznámení nejsou nastavena';
 }

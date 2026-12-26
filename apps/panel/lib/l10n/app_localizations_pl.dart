@@ -6123,4 +6123,14 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get room_selection_check_failed =>
       'Nie udało się wczytać pokojów. Spróbuj ponownie.';
+
+  @override
+  String get signage_default_title => 'Tablica informacyjna';
+
+  @override
+  String get signage_announcements => 'Ogłoszenia';
+
+  @override
+  String get signage_announcements_not_set_up =>
+      'Ogłoszenia nie są skonfigurowane';
 }

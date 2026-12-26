@@ -98,6 +98,10 @@ class DeckService extends ChangeNotifier {
 
   bool get _isAssignedToRoom => _assignedSpace?.isRoom ?? false;
 
+  /// Whether the display is a signage board: it shows the board alone, with
+  /// no deck chrome or controls, and never sleeps.
+  bool get isSignage => _assignedSpace?.isSignage ?? false;
+
   /// Initializes the deck with display settings.
   ///
   /// Call this during app hydration after display settings are loaded.

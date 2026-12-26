@@ -137,6 +137,17 @@ DeckResult buildDeck(DeckBuildInput input) {
   final List<DeckItem> items = [...systemViewsResult.items];
   final Map<String, int> indexByViewKey = {...systemViewsResult.indexByViewKey};
 
+  // A signage display shows its board alone: no security, energy or
+  // dashboard pages to swipe to (docs/display-ui-design-spec.md §9).
+  if (input.space?.isSignage ?? false) {
+    return DeckResult(
+      items: items,
+      startIndex: 0,
+      indexByViewKey: indexByViewKey,
+      domainCounts: systemViewsResult.domainCounts,
+    );
+  }
+
   // Add security view (after domain views, before dashboard pages)
   final securityView = SecurityViewItem(
     id: SecurityViewItem.generateId(),

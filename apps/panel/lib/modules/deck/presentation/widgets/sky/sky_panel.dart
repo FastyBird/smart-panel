@@ -544,6 +544,26 @@ class SkyWeatherCard extends StatelessWidget {
   }
 }
 
+/// What the live sky shows at the moment: given to [SkyPanel.builder].
+@immutable
+class SkyPanelData {
+  const SkyPanelData({
+    required this.look,
+    required this.time,
+    required this.meridiem,
+    required this.date,
+    required this.weather,
+    required this.sizeClass,
+  });
+
+  final SkyLook look;
+  final String time;
+  final String? meridiem;
+  final String date;
+  final SkyWeatherInfo? weather;
+  final ScreenSizeClass sizeClass;
+}
+
 /// The live sky panel: follows the clock and the display's weather
 /// location, and falls back to a clear sky by the hour without weather.
 class SkyPanel extends StatefulWidget {
@@ -554,6 +574,7 @@ class SkyPanel extends StatefulWidget {
     this.readings,
     this.onWeatherTap,
     this.footer,
+    this.builder,
   });
 
   final bool landscape;
@@ -561,6 +582,9 @@ class SkyPanel extends StatefulWidget {
   final String? readings;
   final VoidCallback? onWeatherTap;
   final Widget Function(BuildContext context, SkyLook look)? footer;
+
+  /// Lays the live sky out another way (signage); [SkyPanelView] when unset.
+  final Widget Function(BuildContext context, SkyPanelData data)? builder;
 
   @override
   State<SkyPanel> createState() => _SkyPanelState();
@@ -657,14 +681,32 @@ class _SkyPanelState extends State<SkyPanel> {
       twelveHour: _systemConfig?.data?.timeFormat == TimeFormat.twelveHour,
     );
 
+    final look = SkyLook.of(part, condition);
+    final date = DateFormat(
+      sizeClass == ScreenSizeClass.compact ? 'EEE d MMM' : 'EEEE d MMMM',
+      locale,
+    ).format(_now);
+    final builder = widget.builder;
+
+    if (builder != null) {
+      return builder(
+        context,
+        SkyPanelData(
+          look: look,
+          time: time,
+          meridiem: meridiem,
+          date: date,
+          weather: weather,
+          sizeClass: sizeClass,
+        ),
+      );
+    }
+
     return SkyPanelView(
-      look: SkyLook.of(part, condition),
+      look: look,
       time: time,
       meridiem: meridiem,
-      date: DateFormat(
-        sizeClass == ScreenSizeClass.compact ? 'EEE d MMM' : 'EEEE d MMMM',
-        locale,
-      ).format(_now),
+      date: date,
       weather: weather,
       readings: widget.readings,
       onWeatherTap: widget.onWeatherTap,

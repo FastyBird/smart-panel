@@ -6050,4 +6050,14 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get room_selection_check_failed =>
       'Die Räume wurden nicht geladen. Versuchen Sie es erneut.';
+
+  @override
+  String get signage_default_title => 'Informationstafel';
+
+  @override
+  String get signage_announcements => 'Ankündigungen';
+
+  @override
+  String get signage_announcements_not_set_up =>
+      'Ankündigungen sind nicht eingerichtet';
 }

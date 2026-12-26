@@ -47,6 +47,24 @@ void main() {
     });
   });
 
+  test('never sleeps while it has to stay awake', () {
+    var awake = true;
+    provider = InactivityOverlayProvider(
+      overlayManager: overlays,
+      keepAwake: () => awake,
+    );
+
+    withTime((async) {
+      async.elapse(const Duration(minutes: 5));
+      expect(locked(), isFalse);
+
+      // No longer a signage board: it sleeps again.
+      awake = false;
+      async.elapse(const Duration(seconds: 30));
+      expect(locked(), isTrue);
+    });
+  });
+
   test('counts from the end of what covered the screen', () {
     withTime((async) {
       overlays.show('full');

@@ -48,4 +48,6 @@ class SpaceView {
   bool get isRoom => _model.isRoom;
 
   bool get isZone => _model.isZone;
+
+  bool get isSignage => _model.isSignage;
 }

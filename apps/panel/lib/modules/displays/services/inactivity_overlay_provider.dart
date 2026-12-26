@@ -20,6 +20,9 @@ class InactivityOverlayProvider {
   final OverlayManager _overlayManager;
   final ScreenPowerService _screenPowerService;
 
+  /// True while the panel must not sleep (a signage board).
+  final bool Function()? _keepAwake;
+
   bool _isInitialized = false;
   Timer? _inactivityTimer;
   bool _wasActive = false;
@@ -33,8 +36,10 @@ class InactivityOverlayProvider {
   InactivityOverlayProvider({
     required OverlayManager overlayManager,
     ScreenPowerService? screenPowerService,
+    bool Function()? keepAwake,
   })  : _overlayManager = overlayManager,
-        _screenPowerService = screenPowerService ?? ScreenPowerService();
+        _screenPowerService = screenPowerService ?? ScreenPowerService(),
+        _keepAwake = keepAwake;
 
   /// Initialize by registering the overlay entry and starting the timer.
   void init() {
@@ -102,6 +107,13 @@ class InactivityOverlayProvider {
   }
 
   void _onInactivityTimeout() {
+    // A signage board never sleeps; it may become one later, so ask again
+    // next time.
+    if (_keepAwake?.call() ?? false) {
+      resetTimer();
+      return;
+    }
+
     // Skip if a full-screen overlay is already active (system action, connection error, etc.)
     if (_overlayManager.hasActiveFullScreen) {
       resetTimer();

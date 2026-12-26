@@ -113,6 +113,7 @@ class _AppBodyState extends State<AppBody> {
 
     _inactivityOverlayProvider = InactivityOverlayProvider(
       overlayManager: _overlayManager,
+      keepAwake: () => _deckService.isSignage,
     );
 
     // Register overlay entries before any state sync that may start timers

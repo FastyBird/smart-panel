@@ -273,6 +273,12 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
           });
         }
 
+        // A signage board stands alone: no bar or dock, no pull handle, no
+        // Buddy or suggestions. Settings stay a swipe down away.
+        if (deckService.isSignage) {
+          return Scaffold(body: widgets[_currentIndex]);
+        }
+
         return Scaffold(
           body: Stack(
             children: [
