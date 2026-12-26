@@ -164,6 +164,36 @@ void main() {
     expect(entry().actions.map((a) => a.label(_l)).toList(), ['Acknowledge']);
   });
 
+  test('keeps the alert up when its Security view went away', () {
+    var canOpen = true;
+    provider.dispose();
+    manager = OverlayManager();
+    provider = SecurityOverlayProvider(
+      overlayManager: manager,
+      securityController: controller,
+      eventBus: EventBus(),
+      devicesService: devices,
+      cameras: cameras,
+      canOpenSecurity: () => canOpen,
+    )..init();
+
+    controller.updateStatus(
+      SecurityStatusModel(
+        highestSeverity: Severity.critical,
+        activeAlertsCount: 1,
+        hasCriticalAlert: true,
+        activeAlerts: [_alert('a', Severity.critical)],
+      ),
+    );
+    expect(entry().actions.first.label(_l), 'Open security');
+
+    // The display became a signage board while the card was up.
+    canOpen = false;
+    entry().actions.first.onPressed!();
+
+    expect(manager.isActive(SecurityOverlayIds.alert), isTrue);
+  });
+
   group('the picture', () {
     SecurityAlertModel fromCamera(
       String device, {

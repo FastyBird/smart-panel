@@ -234,6 +234,10 @@ class SecurityOverlayProvider {
 						OverlayAction(
 							label: (l) => l.security_overlay_open_security,
 							onPressed: () {
+								// The card may predate a deck without a Security view:
+								// the alert then stays up.
+								if (!(_canOpenSecurity?.call() ?? true)) return;
+
 								_securityController.setOnSecurityScreen(true);
 								_eventBus.fire(
 									NavigateToDeckItemEvent(SecurityViewItem.generateId()),
