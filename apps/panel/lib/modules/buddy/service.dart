@@ -142,12 +142,28 @@ class BuddyService extends ChangeNotifier {
 	}
 
 	/// Send a message in the active conversation
-	Future<BuddyMessageModel?> sendMessage(String content) async {
+	Future<BuddyMessageModel?> sendMessage(
+		String content, {
+		bool onlyIfKept = false,
+	}) async {
 		final conversationId = _buddyRepository.activeConversationId;
 
 		if (conversationId == null) return null;
 
-		return _buddyRepository.sendMessage(conversationId, content);
+		return _buddyRepository.sendMessage(
+			conversationId,
+			content,
+			onlyIfKept: onlyIfKept,
+		);
+	}
+
+	/// Whether [content] can be sent again in the active conversation under
+	/// the key of its failed send, so the gateway runs it at most once.
+	bool canRetrySend(String content) {
+		final conversationId = _buddyRepository.activeConversationId;
+
+		return conversationId != null &&
+			_buddyRepository.hasKeptSend(conversationId, content);
 	}
 
 	/// Send an audio message in the active conversation.
