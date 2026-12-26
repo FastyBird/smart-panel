@@ -754,6 +754,20 @@ void main() {
       expect(keyOf(adapter, 1), keyOf(adapter, 0));
     });
 
+    test('reuses the key after a reply without a message', () async {
+      final adapter = _FakeAdapter([200, 201])
+        ..errorBodies = {
+          200: {'data': null},
+        };
+      final repository = BuddyRepository(dio: _dio(adapter));
+
+      expect(await repository.sendMessage('c1', 'hi'), isNull);
+
+      await repository.sendMessage('c1', 'hi');
+
+      expect(keyOf(adapter, 1), keyOf(adapter, 0));
+    });
+
     test('does not retry an answer that the send has ended', () async {
       for (final audio in [false, true]) {
         final adapter = _FakeAdapter([500, _dropped])

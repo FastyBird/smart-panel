@@ -146,7 +146,8 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 
 		if (text.isEmpty) return;
 
-		if (!_buddyService.hasActiveConversation) return;
+		// A send in flight keeps the draft: it is not sent, nor lost.
+		if (!_buddyService.hasActiveConversation || _buddyService.isSendingMessage) return;
 
 		_inputController.clear();
 

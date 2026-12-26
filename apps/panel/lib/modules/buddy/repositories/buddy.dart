@@ -411,7 +411,9 @@ class BuddyRepository extends ChangeNotifier {
 
 			// Non-200 status or unexpected data shape — decrement and
 			// reconcile from the server so the optimistic pending_*
-			// message is replaced.
+			// message is replaced. The backend may have run the message, so
+			// the same text keeps its key.
+			_unsettledSends[unsettledId] = sendKey;
 			_activeSendCount--;
 			decremented = true;
 			notifyListeners();

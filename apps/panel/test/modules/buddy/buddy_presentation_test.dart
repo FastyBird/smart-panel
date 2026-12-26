@@ -289,6 +289,21 @@ void main() {
       expect(buddy.sent, ['What is on right now?']);
     });
 
+    testWidgets('keeps the draft when Send is tapped during a send', (
+      tester,
+    ) async {
+      await pump(tester, chat());
+
+      await tester.enterText(find.byType(TextField), 'Turn them off.');
+      // A send started elsewhere, before the page rebuilt.
+      buddy.isSendingMessage = true;
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await tester.pump();
+
+      expect(buddy.sent, isEmpty);
+      expect(find.text('Turn them off.'), findsOneWidget);
+    });
+
     testWidgets('shows two starters on Compact and three above', (
       tester,
     ) async {
