@@ -899,9 +899,9 @@ void main() {
 
       await repository.sendMessage('c1', 'hi', onlyIfKept: true);
 
-      for (var i = 1; i < adapter.postBodies.length; i++) {
-        expect(keyOf(adapter, i), keyOf(adapter, 0));
-      }
+      // The key was kept when the retry took it: it goes out, under it.
+      expect(adapter.postBodies, hasLength(2));
+      expect(keyOf(adapter, 1), keyOf(adapter, 0));
     });
 
     test('has no kept send for a text that was never sent', () {

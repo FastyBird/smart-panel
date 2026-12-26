@@ -160,11 +160,17 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 
 		if (!buddyService.hasActiveConversation) return;
 
+		// One question at a time: a second tap before the page rebuilds would
+		// send it again under a new key.
+		if (buddyService.isSendingMessage) return;
+
 		if (retry && !buddyService.canRetrySend(text)) {
 			setState(() {});
 
 			return;
 		}
+
+		final failedAt = _failedAt;
 
 		setState(() => _failedText = null);
 		_voiceModeActive = false;
@@ -174,17 +180,21 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 
 		if (!mounted) return;
 
+		// A retry whose key went in the meantime posts nothing and sets no
+		// error: the failure stays, without Retry.
+		final notSent = retry && result == null && buddyService.errorType == null;
+
 		// The service tells its listeners after a short debounce, so the error
 		// is still there: it is shown in the thread instead of as a toast. Only
 		// in the conversation it was sent to; another one opened meanwhile
 		// keeps the toast.
 		if (result == null &&
-				_retryableSendErrors.contains(buddyService.errorType) &&
+				(notSent || _retryableSendErrors.contains(buddyService.errorType)) &&
 				buddyService.activeConversationId == conversationId) {
-			buddyService.clearError();
+			if (!notSent) buddyService.clearError();
 			setState(() {
 				_failedText = text;
-				_failedAt = DateTime.now();
+				_failedAt = notSent ? failedAt : DateTime.now();
 				_failedConversationId = conversationId;
 			});
 		}
@@ -343,7 +353,8 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 	) {
 		final localizations = AppLocalizations.of(context)!;
 		final headerMetrics = PageHeaderMetrics.of(sizeClass);
-		final failed = _failedText != null;
+		final failed = _failedText != null &&
+			buddyService.activeConversationId == _failedConversationId;
 
 		final String state;
 		if (!_initialized) {

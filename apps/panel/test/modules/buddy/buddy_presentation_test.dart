@@ -100,12 +100,16 @@ class _FakeBuddyService extends ChangeNotifier implements BuddyService {
   @override
   bool canRetrySend(String content) => keptSend;
 
+  /// Whether the key is still kept when the send takes it; when unset, the
+  /// same as [keptSend].
+  bool? keptAtSend;
+
   @override
   Future<BuddyMessageModel?> sendMessage(
     String content, {
     bool onlyIfKept = false,
   }) {
-    if (onlyIfKept && !keptSend) return Future.value();
+    if (onlyIfKept && !(keptAtSend ?? keptSend)) return Future.value();
 
     sent.add(content);
 
@@ -266,6 +270,25 @@ void main() {
       expect(buddy.sent, ['What is on right now?']);
     });
 
+    testWidgets('sends a starter once however fast it is tapped', (
+      tester,
+    ) async {
+      buddy.onSend = (_) {
+        buddy.isSendingMessage = true;
+
+        return Completer<BuddyMessageModel?>().future;
+      };
+
+      await pump(tester, chat());
+
+      // The second tap lands before the page rebuilds.
+      await tester.tap(find.text('What is on right now?'));
+      await tester.tap(find.text('What is on right now?'));
+      await tester.pump();
+
+      expect(buddy.sent, ['What is on right now?']);
+    });
+
     testWidgets('shows two starters on Compact and three above', (
       tester,
     ) async {
@@ -399,6 +422,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Send'));
       await tester.pump();
       expect(find.text('Buddy did not answer.'), findsOneWidget);
+      expect(find.text('Connection problem'), findsOneWidget);
 
       buddy.activeConversationId = 'c2';
       buddy.notifyListeners();
@@ -406,6 +430,33 @@ void main() {
 
       expect(find.text('Buddy did not answer.'), findsNothing);
       expect(find.text('Retry'), findsNothing);
+      expect(find.text('Connection problem'), findsNothing);
+      expect(find.text('Ready'), findsOneWidget);
+    });
+
+    testWidgets('keeps the failure when the key goes during the Retry tap', (
+      tester,
+    ) async {
+      buddy.onSend = (_) async {
+        buddy.errorType = BuddyErrorType.requestTimeout;
+
+        return null;
+      };
+
+      await pump(tester, chat());
+
+      await tester.enterText(find.byType(TextField), 'Turn them off.');
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await tester.pump();
+
+      // Kept when Retry checks, gone when the send takes it.
+      buddy.keptAtSend = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+
+      expect(buddy.sent, ['Turn them off.']);
+      expect(find.text('Buddy did not answer.'), findsOneWidget);
+      expect(find.text('Turn them off.'), findsOneWidget);
     });
 
     testWidgets('offers no Retry once the key of the failed send is gone', (
