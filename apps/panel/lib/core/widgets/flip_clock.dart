@@ -68,15 +68,18 @@ class _FlipClockState extends State<FlipClock> {
   late final StreamController<DateTime> _timeController;
   late final Timer _timer;
 
+  /// The time the cards show now.
+  late DateTime _time;
+
   @override
   void initState() {
     super.initState();
-    var time = widget.startTime;
+    _time = widget.startTime;
     _timeController = StreamController<DateTime>.broadcast();
     _timer = Timer.periodic(const Duration(milliseconds: 1000), (_) {
-      time = time.add(const Duration(seconds: 1));
+      _time = _time.add(const Duration(seconds: 1));
       if (!_timeController.isClosed) {
-        _timeController.add(time);
+        _timeController.add(_time);
       }
     });
   }
@@ -162,10 +165,13 @@ class _FlipClockState extends State<FlipClock> {
     );
   }
 
-  Widget _panel(int Function(DateTime time) digitOf) => FlipPanel(
+  // A panel keeps the cards it built, so a new size or colour builds new
+  // panels, starting at the digit shown now.
+  Widget _panel(int index, int Function(DateTime time) digitOf) => FlipPanel(
+    key: ValueKey((index, widget.digitWidth, widget.digitColor)),
     stream: _timeController.stream.map<int>(digitOf),
     itemBuilder: _card,
-    initValue: digitOf(widget.startTime),
+    initValue: digitOf(_time),
     duration: widget.duration,
     direction: widget.flipDirection,
     spacing: 0,
@@ -180,11 +186,11 @@ class _FlipClockState extends State<FlipClock> {
         widget.digitWidth * FlipClockMetrics.gapShare,
       ),
       children: [
-        _panel((time) => time.hour ~/ 10),
-        _panel((time) => time.hour % 10),
+        _panel(0, (time) => time.hour ~/ 10),
+        _panel(1, (time) => time.hour % 10),
         _colon(),
-        _panel((time) => time.minute ~/ 10),
-        _panel((time) => time.minute % 10),
+        _panel(2, (time) => time.minute ~/ 10),
+        _panel(3, (time) => time.minute % 10),
       ],
     );
   }

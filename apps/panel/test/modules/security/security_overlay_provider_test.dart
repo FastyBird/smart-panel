@@ -139,6 +139,31 @@ void main() {
     expect(manager.isActive(SecurityOverlayIds.alert), isFalse);
   });
 
+  test('offers Acknowledge alone when there is no Security view to open', () {
+    provider.dispose();
+    manager = OverlayManager();
+    provider = SecurityOverlayProvider(
+      overlayManager: manager,
+      securityController: controller,
+      eventBus: EventBus(),
+      devicesService: devices,
+      cameras: cameras,
+      canOpenSecurity: () => false,
+    )..init();
+
+    controller.updateStatus(
+      SecurityStatusModel(
+        highestSeverity: Severity.critical,
+        activeAlertsCount: 1,
+        hasCriticalAlert: true,
+        activeAlerts: [_alert('a', Severity.critical)],
+      ),
+    );
+
+    expect(manager.isActive(SecurityOverlayIds.alert), isTrue);
+    expect(entry().actions.map((a) => a.label(_l)).toList(), ['Acknowledge']);
+  });
+
   group('the picture', () {
     SecurityAlertModel fromCamera(
       String device, {

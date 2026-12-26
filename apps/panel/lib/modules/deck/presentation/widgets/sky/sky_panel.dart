@@ -508,6 +508,9 @@ class SkyWeatherCard extends StatelessWidget {
       // label would hide, so they are the value.
       label: weather == null
           ? localizations.sky_room_readings(readings ?? '')
+          // Only a card that opens the forecast says so.
+          : onTap == null
+          ? weather.label
           : localizations.sky_weather_open(weather.label),
       value: weather == null
           ? null

@@ -619,21 +619,12 @@ For a door-side panel.
 
 A display in a signage space is a board: no deck, no controls, and it never sleeps.
 
-- **Alone.** `buildDeck` gives a signage space its board and nothing else: no Security view, standalone Energy view or dashboard pages. The deck draws no bar, dock, pull handle, Buddy button, suggestion toast or wake-word pill. Settings stay a swipe down away (the global gesture).
-- **Never sleeps.** The inactivity overlay skips a signage display (`DeckService.isSignage`). It asks again at every timeout, so a display moved out of signage sleeps again.
+- **Alone.** `buildDeck` gives a signage space its board and nothing else: no Security view, standalone Energy view or dashboard pages. The deck draws no bar, dock, pull handle, Buddy button, suggestion toast or wake-word pill. Settings stay a swipe down away (the global gesture). A security alert card offers **Acknowledge** alone, since there is no Security view to open.
+- **Never sleeps.** The inactivity overlay skips a signage display (`DeckService.isSignage`). It asks again at every timeout, so a display moved out of signage sleeps again; a display that becomes signage while it sleeps wakes up. `isSignage` follows the deck that was built, and the deck is rebuilt when the assigned space becomes signage or stops being it.
 - **Layout** (design canvas "Ambient", signage). The sky takes 42 % of the width in landscape, else 34 % of the height (46 % on a square panel). It carries the board's title (the space name, else "Information board"), the clock (Barlow 300, 34 % of the sky's width and at most 42 % of its height, AM/PM on a 12-hour clock), the date and the weather card (not on a square panel, not tappable). The rest of the board starts with the "Announcements" section label.
 - **Announcements and today** need a content source in the backend (#1355, #1356). Until then the section shows the not-configured state template, "Announcements are not set up", and the "Today" feed is not drawn.
 - **Burn-in.** The content moves a few px every minute (3 × 2 on Compact, 7 × 5 above); the sky stays put.
 - The board follows the app's date localisation and the 12/24-hour setting, like the sky panel.
-
----|---|
-| No deck navigation | The deck still wraps **every** page — a signage display shows the **bottom nav bar** (portrait) or **side dock** (landscape) |
-| Signage is the only page | The deck also contains the **Security view** (added unconditionally), the **standalone Energy view** whenever energy is supported (only a *room* space with its own Energy domain suppresses it), and any dashboard pages — so the panel is swipeable |
-| Never blanks | The **inactivity overlay is registered globally** and fires whenever `screenLockDuration > 0` — a signage display will show the screen saver or the black lock screen like any other panel |
-
-> ⚠️ **This screen is a stub, and its isolation is unimplemented.** Announcement, weather and feed rendering are not wired yet — only the clock and a welcome shell exist. It is also the one screen that does **not** use the app's date localisation (hard-coded English weekday/month names).
->
-> **For the designer:** treat signage as a greenfield surface. Design it as the chrome-free, always-on board it is meant to be, but be aware the current build does not yet suppress the deck chrome or the idle overlay — that suppression is follow-up engineering work, not existing behaviour to preserve.
 
 ---
 

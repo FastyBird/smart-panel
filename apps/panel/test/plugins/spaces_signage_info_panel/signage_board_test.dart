@@ -135,6 +135,38 @@ void main() {
     expect(find.byType(SkyWeatherCard), findsNothing);
   });
 
+  testWidgets('cuts a long title instead of shrinking the clock', (
+    tester,
+  ) async {
+    final clock = find.textContaining(
+      RegExp(r'^\d{1,2}:\d{2}'),
+      findRichText: true,
+    );
+
+    await pump(tester);
+    // The drawn size: the block is scaled, not laid out smaller.
+    final short = tester.getRect(clock).size;
+
+    locator.unregister<ScreenService>();
+    await pump(
+      tester,
+      title: 'The information board of the north wing, ground floor lobby',
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(clock).size, short);
+  });
+
+  testWidgets('the weather does not offer a forecast it cannot open', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pump(tester, weather: true);
+
+    expect(find.bySemanticsLabel(RegExp('Open forecast')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('cloud', caseSensitive: false)), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('moves its content every minute while the sky stays', (
     tester,
   ) async {

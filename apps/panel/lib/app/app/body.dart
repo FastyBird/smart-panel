@@ -94,6 +94,7 @@ class _AppBodyState extends State<AppBody> {
       eventBus: locator<EventBus>(),
       devicesService: locator<DevicesService>(),
       cameras: locator<CamerasRepository>(),
+      canOpenSecurity: () => !_deckService.isSignage,
     );
 
     _doorbellOverlayProvider = DoorbellOverlayProvider(
@@ -114,6 +115,7 @@ class _AppBodyState extends State<AppBody> {
     _inactivityOverlayProvider = InactivityOverlayProvider(
       overlayManager: _overlayManager,
       keepAwake: () => _deckService.isSignage,
+      keepAwakeChanges: _deckService,
     );
 
     // Register overlay entries before any state sync that may start timers

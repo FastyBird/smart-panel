@@ -197,64 +197,75 @@ class _SkyContent extends StatelessWidget {
     final weather = sky.weather;
 
     // A short panel or enlarged text scales the block down, never clips it.
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: AlignmentDirectional.centerStart,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpacings.scale(SignageMetrics.gapFor(sizeClass)),
-        children: [
-          Text(
-            title.isEmpty ? localizations.signage_default_title : title,
-            maxLines: 1,
-            style: TextStyle(
-              color: color,
-              fontSize: AppSpacings.scale(SignageMetrics.titleFor(sizeClass)),
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          Text.rich(
-            TextSpan(
-              text: sky.time,
-              children: [
-                if (meridiem != null)
-                  TextSpan(
-                    text: ' $meridiem',
-                    style: TextStyle(
-                      fontFamily: DefaultTextStyle.of(context).style.fontFamily,
-                      fontSize: clock * SkyPanelMetrics.meridiemShare,
-                      fontWeight: FontWeight.w500,
-                    ),
+    // A long title is cut at the sky's width instead of shrinking the clock.
+    return LayoutBuilder(
+      builder: (context, constraints) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacings.scale(SignageMetrics.gapFor(sizeClass)),
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+              child: Text(
+                title.isEmpty ? localizations.signage_default_title : title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: AppSpacings.scale(
+                    SignageMetrics.titleFor(sizeClass),
                   ),
-              ],
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
-            maxLines: 1,
-            style: TextStyle(
-              color: color,
-              fontFamily: AppNumeralFont.family,
-              fontSize: clock,
-              fontWeight: AppNumeralFont.display,
-              height: SkyPanelMetrics.clockLineHeight,
-              fontFeatures: const [FontFeature.tabularFigures()],
+            Text.rich(
+              TextSpan(
+                text: sky.time,
+                children: [
+                  if (meridiem != null)
+                    TextSpan(
+                      text: ' $meridiem',
+                      style: TextStyle(
+                        fontFamily: DefaultTextStyle.of(
+                          context,
+                        ).style.fontFamily,
+                        fontSize: clock * SkyPanelMetrics.meridiemShare,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
+              ),
+              maxLines: 1,
+              style: TextStyle(
+                color: color,
+                fontFamily: AppNumeralFont.family,
+                fontSize: clock,
+                fontWeight: AppNumeralFont.display,
+                height: SkyPanelMetrics.clockLineHeight,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
-          Text(
-            sky.date,
-            maxLines: 1,
-            style: TextStyle(
-              color: color,
-              fontSize: AppSpacings.scale(SignageMetrics.dateFor(sizeClass)),
-              fontWeight: FontWeight.w500,
+            Text(
+              sky.date,
+              maxLines: 1,
+              style: TextStyle(
+                color: color,
+                fontSize: AppSpacings.scale(SignageMetrics.dateFor(sizeClass)),
+                fontWeight: FontWeight.w500,
+              ),
             ),
-          ),
-          if (showWeather && weather != null)
-            SkyWeatherCard(
-              look: sky.look,
-              weather: weather,
-              sizeClass: sizeClass,
-            ),
-        ],
+            if (showWeather && weather != null)
+              SkyWeatherCard(
+                look: sky.look,
+                weather: weather,
+                sizeClass: sizeClass,
+              ),
+          ],
+        ),
       ),
     );
   }

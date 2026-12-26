@@ -37,6 +37,10 @@ class SecurityOverlayProvider {
 	final DevicesService _devicesService;
 	final CamerasRepository _cameras;
 
+	/// False while the deck has no Security view to open (a signage board):
+	/// the card then offers Acknowledge alone.
+	final bool Function()? _canOpenSecurity;
+
 	/// The camera whose picture the card shows.
 	String? _cameraId;
 
@@ -64,11 +68,13 @@ class SecurityOverlayProvider {
 		required EventBus eventBus,
 		required DevicesService devicesService,
 		required CamerasRepository cameras,
+		bool Function()? canOpenSecurity,
 	})	: _overlayManager = overlayManager,
 		_securityController = securityController,
 		_eventBus = eventBus,
 		_devicesService = devicesService,
-		_cameras = cameras;
+		_cameras = cameras,
+		_canOpenSecurity = canOpenSecurity;
 
 	/// Initialize by registering overlay entry and listening for changes.
 	void init() {
@@ -224,16 +230,17 @@ class SecurityOverlayProvider {
 				],
 				rowTotal: _securityController.sortedAlerts.length,
 				actions: [
-					OverlayAction(
-						label: (l) => l.security_overlay_open_security,
-						onPressed: () {
-							_securityController.setOnSecurityScreen(true);
-							_eventBus.fire(
-								NavigateToDeckItemEvent(SecurityViewItem.generateId()),
-							);
-						},
-						style: OverlayActionStyle.outlined,
-					),
+					if (_canOpenSecurity?.call() ?? true)
+						OverlayAction(
+							label: (l) => l.security_overlay_open_security,
+							onPressed: () {
+								_securityController.setOnSecurityScreen(true);
+								_eventBus.fire(
+									NavigateToDeckItemEvent(SecurityViewItem.generateId()),
+								);
+							},
+							style: OverlayActionStyle.outlined,
+						),
 					OverlayAction(
 						label: (l) => l.security_overlay_acknowledge,
 						onPressed: () {

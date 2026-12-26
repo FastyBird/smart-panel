@@ -135,6 +135,51 @@ void main() {
     }
   });
 
+  testWidgets('flipped cards take a new width, keeping their digits', (
+    tester,
+  ) async {
+    final width = ValueNotifier<double>(180);
+    addTearDown(width.dispose);
+
+    await pump(
+      tester,
+      Center(
+        child: ValueListenableBuilder<double>(
+          valueListenable: width,
+          builder: (context, value, _) => FlipClock(
+            startTime: DateTime(2026, 1, 1, 9, 59, 59),
+            digitWidth: value,
+            digitColor: AppColors.black,
+          ),
+        ),
+      ),
+      canvas: const Size(960, 540),
+    );
+
+    // 09:59 flips to 10:00: every panel keeps the cards it flipped to.
+    await tester.pump(const Duration(seconds: 1));
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(digits(tester).map((text) => text.data).toSet(), {'1', '0'});
+
+    // Rotated: the cards are built at the new width.
+    width.value = 99;
+    await tester.pump();
+
+    final boxes = tester
+        .widgetList<Container>(
+          find.descendant(
+            of: find.byType(FlipPanel),
+            matching: find.byType(Container),
+          ),
+        )
+        .where((box) => box.constraints?.maxWidth.isFinite ?? false);
+    expect(boxes, isNotEmpty);
+    expect(boxes.map((box) => box.constraints!.maxWidth).toSet(), {99});
+    expect(digits(tester).map((text) => text.data).toSet(), {'1', '0'});
+  });
+
   testWidgets('the lock screen is plain black', (tester) async {
     await pump(tester, const LockScreen());
 
