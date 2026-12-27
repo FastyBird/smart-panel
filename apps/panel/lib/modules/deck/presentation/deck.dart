@@ -135,17 +135,19 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
   Future<void> _crossfadeToPage(int index) async {
     if (_isCrossfading) return;
     _isCrossfading = true;
+    final controller = _pageController;
 
     // Fade out
     await _fadeController.reverse();
 
-    // The page view may have gone meanwhile (the display became a signage
-    // board): give up, and leave the next page view visible.
+    // The deck may have changed meanwhile (the display became a signage
+    // board, and maybe stopped being one): give up, and leave the page view
+    // visible.
     if (!mounted) {
       _isCrossfading = false;
       return;
     }
-    if (_pageController?.hasClients != true) {
+    if (_pageController != controller || _pageController?.hasClients != true) {
       _isCrossfading = false;
       _fadeController.value = 1.0;
       return;

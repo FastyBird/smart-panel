@@ -193,6 +193,25 @@ void main() {
     expect(fade.opacity.value, 1);
   });
 
+  testWidgets('a jump under way is dropped when the deck changes and back', (
+    tester,
+  ) async {
+    await pump(tester);
+
+    events.fire(NavigateToDeckItemEvent('entry'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    // A board for a moment, then the deck again, all within the fade.
+    deck.become(List.of(_board), signage: true);
+    await tester.pump();
+    deck.become(List.of(_views), signage: false);
+    await tester.pumpAndSettle();
+
+    expect(find.text('page Room'), findsOneWidget);
+    expect(find.text('page Door'), findsNothing);
+  });
+
   testWidgets('back from signage, the deck starts at its start page and the '
       'dock marks it', (tester) async {
     // A home page set on the display: the deck starts at its second page.
