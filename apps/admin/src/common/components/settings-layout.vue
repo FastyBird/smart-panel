@@ -6,7 +6,7 @@
 		@scroll.passive="onScroll"
 	>
 		<!-- Template 5, settings and status: one health banner, a 168 px anchor nav from desktop and the section cards -->
-		<div class="page-pad box-border flex flex-col gap-4 w-full max-w-[1200px]">
+		<div class="page-pad box-border flex flex-col gap-4 w-full max-w-[1248px]">
 			<slot name="banner" />
 
 			<div class="flex items-start gap-6">

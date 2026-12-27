@@ -11,8 +11,7 @@ vi.mock('vue-i18n', () => ({
 }));
 
 vi.mock('../../../../common', () => ({
-	// The page-size label directive needs a real DOM, which the stubbed pagination has not
-	vPaginationSizesLabel: {},
+	ListPagination: { name: 'ListPagination', props: ['page', 'size', 'total', 'countOnly', 'pageCount'], template: '<div />' },
 	ListFilterBar: {
 		name: 'ListFilterBar',
 		props: ['search', 'searchPlaceholder', 'quickFilters', 'activeCount', 'selectedCount'],
@@ -138,12 +137,12 @@ describe('ListPages', () => {
 
 		expect(table.attributes('reorderable')).toBe('true');
 		expect(table.vm.$attrs.items as unknown[]).toHaveLength(11);
-		expect(swipe.findComponent({ name: 'ElPagination' }).attributes('layout')).toBe('total');
+		expect(swipe.findComponent({ name: 'ListPagination' }).props('countOnly')).toBe(true);
 
 		const byTitle = mountList(filters(), { sortBy: 'title', sortDir: 'asc', allItems: 11 });
 
 		expect(byTitle.findComponent({ name: 'PagesTable' }).vm.$attrs.items).toEqual([]);
-		expect(byTitle.findComponent({ name: 'ElPagination' }).attributes('layout')).toBe('total, sizes, prev, pager, next');
+		expect(byTitle.findComponent({ name: 'ListPagination' }).props('countOnly')).toBe(false);
 	});
 
 	it('disables the handles, saying why, while a move is saving', () => {

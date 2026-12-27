@@ -48,7 +48,7 @@
 			>
 				<devices-table-column-icon :device="device" />
 				<span class="flex flex-col flex-1 min-w-0">
-					<span class="text-[14px] leading-[22px] font-500 text-default truncate">{{ device.name }}</span>
+					<span class="text-row-title truncate">{{ device.name }}</span>
 					<span class="text-help truncate">{{ t(`devicesModule.categories.devices.${device.category}`) }}</span>
 				</span>
 				<status-tag

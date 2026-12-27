@@ -17,7 +17,7 @@
   },
   "breadcrumbs": {
     "pages": {
-      "configure": "Seite: {page}",
+      "configure": "{page}",
       "addTile": "Seitenkachel hinzufügen",
       "editTile": "Seitenkachel bearbeiten",
       "addDataSource": "Seitendatenquelle hinzufügen",

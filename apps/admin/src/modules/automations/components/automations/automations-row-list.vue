@@ -64,7 +64,7 @@
 				@click="onRowActivate(automation)"
 			>
 				<span
-					class="flex items-center justify-center shrink-0 w-8 h-8 rounded-full bg-fill-light text-regular"
+					class="icon-tile"
 					aria-hidden="true"
 				>
 					<icon
@@ -74,7 +74,7 @@
 					/>
 				</span>
 				<span class="flex flex-col flex-1 min-w-0">
-					<span class="text-card-title truncate">{{ automation.name }}</span>
+					<span class="text-row-title truncate">{{ automation.name }}</span>
 					<span class="text-help truncate">
 						{{ automation.lastTriggeredAt ? formatDate(automation.lastTriggeredAt) : t('automations.fields.neverRun') }}
 					</span>

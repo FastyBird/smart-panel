@@ -18,7 +18,7 @@ vi.mock('../../assets/images/fb_bird.svg?component', () => ({
 	},
 }));
 
-vi.mock('../../assets/images/fb_smartpanel.svg?component', () => ({
+vi.mock('../../assets/images/fb_fastybird.svg?component', () => ({
 	default: {
 		template: '<svg data-testid="logo-fasty-bird"></svg>',
 	},

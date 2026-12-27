@@ -1,6 +1,6 @@
 {
 	"menu": {
-		"title": "Weather locations"
+		"title": "Weather"
 	},
 	"headings": {
 		"weather": "Weather",
@@ -23,10 +23,10 @@
 		"editLocation": "Edit location details"
 	},
 	"breadcrumbs": {
-		"locations": "locations",
-		"locationDetail": "location: {location}",
-		"addLocation": "add location",
-		"editLocation": "edit location"
+		"locations": "Locations",
+		"locationDetail": "{location}",
+		"addLocation": "Add location",
+		"editLocation": "Edit location"
 	},
 	"messages": {
 		"confirmDiscard": "You have unsaved changes. Are you sure you want to discard them?",

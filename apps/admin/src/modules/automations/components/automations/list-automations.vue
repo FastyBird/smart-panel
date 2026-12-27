@@ -48,7 +48,6 @@
 			class="flex-grow min-h-0 overflow-hidden"
 		>
 			<automations-table
-				v-model:filters="innerFilters"
 				v-model:sort-by="sortBy"
 				v-model:sort-dir="sortDir"
 				:items="props.items"
@@ -69,17 +68,13 @@
 			/>
 		</div>
 
-		<div class="flex flex-wrap justify-end w-full box-border px-4 py-2.5 border-t border-t-solid border-light overflow-hidden">
-			<el-pagination
-				v-model:current-page="paginatePage"
-				v-model:page-size="paginateSize"
-				v-pagination-sizes-label="t('application.pagination.pageSize')"
-				:layout="isPhone ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
-				:total="props.allItems.length"
-				@size-change="onPaginatePageSize"
-				@current-change="onPaginatePage"
-			/>
-		</div>
+		<list-pagination
+			v-model:page="paginatePage"
+			v-model:size="paginateSize"
+			:total="props.allItems.length"
+			@update:size="(size: number) => emit('update:paginate-size', size)"
+			@update:page="(page: number) => emit('update:paginate-page', page)"
+		/>
 	</el-card>
 </template>
 
@@ -87,11 +82,11 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElCard, ElPagination } from 'element-plus';
+import { ElCard } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { ListFilterBar, type ListFilterBarQuickFilter, useSizeClass, vPaginationSizesLabel } from '../../../../common';
+import { ListFilterBar, type ListFilterBarQuickFilter, ListPagination, useSizeClass } from '../../../../common';
 import type { AutomationsSortBy, IAutomationsFilter } from '../../composables/types';
 import type { IAutomation } from '../../store/automations.store.types';
 
@@ -182,14 +177,6 @@ const focusSearch = (): void => {
 };
 
 defineExpose({ focusSearch });
-
-const onPaginatePageSize = (size: number): void => {
-	emit('update:paginate-size', size);
-};
-
-const onPaginatePage = (page: number): void => {
-	emit('update:paginate-page', page);
-};
 
 // The table fills its part of the card: the pagination is a sibling below it, so the part is the table's height. The
 // part is rendered only beside a table (not on phone), so the observer follows it as it comes and goes

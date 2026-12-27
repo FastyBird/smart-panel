@@ -17,7 +17,7 @@
 	"breadcrumbs": {
 		"displays": {
 			"list": "Anzeigen",
-			"detail": "Display: {display}",
+			"detail": "{display}",
 			"edit": "Display bearbeiten",
 			"tokens": "Zugriffstoken"
 		}

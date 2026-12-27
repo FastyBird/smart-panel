@@ -31,21 +31,6 @@
 		/>
 
 		<el-table-column
-			:width="56"
-			align="center"
-		>
-			<template #default>
-				<icon
-					icon="mdi:map-marker"
-					width="24"
-					height="24"
-					class="text-secondary"
-					aria-hidden="true"
-				/>
-			</template>
-		</el-table-column>
-
-		<el-table-column
 			:label="t('weatherModule.table.columns.location.title')"
 			prop="name"
 			sortable="custom"
@@ -53,14 +38,29 @@
 			:min-width="200"
 		>
 			<template #default="scope">
-				<span class="block text-card-title truncate">{{ scope.row.name }}</span>
-				<span
-					v-if="scope.row.id === props.primaryLocationId"
-					class="block text-help truncate"
-					data-test-id="location-primary"
-				>
-					{{ t('weatherModule.table.columns.location.primary') }}
-				</span>
+				<div class="flex items-center gap-2.5 min-w-0">
+					<span
+						class="icon-tile"
+						aria-hidden="true"
+					>
+						<icon
+							icon="mdi:map-marker"
+							width="20"
+							height="20"
+						/>
+					</span>
+
+					<div class="flex flex-col flex-1 min-w-0">
+						<span class="block text-row-title truncate">{{ scope.row.name }}</span>
+						<span
+							v-if="scope.row.id === props.primaryLocationId"
+							class="block text-help truncate"
+							data-test-id="location-primary"
+						>
+							{{ t('weatherModule.table.columns.location.primary') }}
+						</span>
+					</div>
+				</div>
 			</template>
 		</el-table-column>
 

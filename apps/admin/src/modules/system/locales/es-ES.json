@@ -27,12 +27,12 @@
 	},
 	"breadcrumbs": {
 		"system": {
-			"system": "sistema",
-			"systemInfo": "información"
+			"system": "Sistema",
+			"systemInfo": "Información"
 		},
 		"systemLogs": {
-			"list": "registros de la aplicación",
-			"detail": "detalle del registro"
+			"list": "Registros de la aplicación",
+			"detail": "Detalle del registro"
 		},
 		"systemBackups": {
 			"list": "Copias"

@@ -45,21 +45,21 @@
 	},
 	"breadcrumbs": {
 		"devices": {
-			"list": "dispositivos",
-			"add": "añadir dispositivo",
-			"edit": "editar dispositivo",
-			"detail": "dispositivo: {device}",
-			"control": "controlar: {device}"
+			"list": "Dispositivos",
+			"add": "Añadir dispositivo",
+			"edit": "Editar dispositivo",
+			"detail": "{device}",
+			"control": "Controlar: {device}"
 		},
 		"channels": {
-			"list": "canales",
-			"add": "añadir canal",
-			"edit": "editar canal",
-			"detail": "canal: {channel}"
+			"list": "Canales",
+			"add": "Añadir canal",
+			"edit": "Editar canal",
+			"detail": "{channel}"
 		},
 		"channelsProperties": {
-			"add": "añadir propiedad del canal",
-			"edit": "editar propiedad del canal"
+			"add": "Añadir propiedad del canal",
+			"edit": "Editar propiedad del canal"
 		}
 	},
 	"headings": {
@@ -729,7 +729,7 @@
 			"title": "Volver"
 		},
 		"manual": {
-			"title": "Configuración manual"
+			"title": "Añadir dispositivo"
 		},
 		"retry": {
 			"title": "Reintentar"

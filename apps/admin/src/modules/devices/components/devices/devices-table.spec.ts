@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 
 import { DevicesModuleDeviceConnectionStatus } from '../../../../openapi.constants';
-import { DevicesFilterSchema } from '../../composables/schemas';
 import type { IDevice } from '../../store/devices.store.types';
 
 import DevicesTable from './devices-table.vue';
@@ -71,7 +70,6 @@ describe('DevicesTable', () => {
 				sortBy: undefined,
 				sortDir: null,
 				loading: false,
-				filters: DevicesFilterSchema.parse({ types: [], states: [], categories: [] }),
 				filtersActive: false,
 			},
 			global: { stubs },

@@ -82,15 +82,6 @@
 		</el-table-column>
 
 		<el-table-column
-			:width="56"
-			align="center"
-		>
-			<template #default="scope">
-				<pages-table-column-icon :page="scope.row" />
-			</template>
-		</el-table-column>
-
-		<el-table-column
 			:label="t('dashboardModule.table.pages.columns.title.title')"
 			prop="title"
 			sortable="custom"
@@ -98,7 +89,13 @@
 			:min-width="200"
 		>
 			<template #default="scope">
-				<span class="block text-card-title truncate">{{ scope.row.title }}</span>
+				<div class="flex items-center gap-2.5 min-w-0">
+					<pages-table-column-icon :page="scope.row" />
+
+					<div class="flex flex-col flex-1 min-w-0">
+						<span class="block text-row-title truncate">{{ scope.row.title }}</span>
+					</div>
+				</div>
 			</template>
 		</el-table-column>
 

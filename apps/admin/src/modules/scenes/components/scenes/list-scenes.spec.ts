@@ -11,8 +11,7 @@ vi.mock('vue-i18n', () => ({
 }));
 
 vi.mock('../../../../common', () => ({
-	// The page-size label directive needs a real DOM, which the stubbed pagination has not
-	vPaginationSizesLabel: {},
+	ListPagination: { name: 'ListPagination', props: ['page', 'size', 'total', 'countOnly', 'pageCount'], template: '<div />' },
 	ListFilterBar: {
 		name: 'ListFilterBar',
 		props: ['search', 'searchPlaceholder', 'quickFilters', 'activeCount', 'selectedCount'],

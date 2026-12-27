@@ -51,7 +51,7 @@
 	"breadcrumbs": {
 		"spaces": {
 			"list": "Bereiche",
-			"detail": "Bereich: {space}",
+			"detail": "{space}",
 			"edit": "Bereich bearbeiten",
 			"add": "Bereich hinzufügen",
 			"wizard": "Einrichtungsassistent"
@@ -235,7 +235,7 @@
 			"title": "Erneut versuchen"
 		},
 		"add": {
-			"title": "Hinzufügen"
+			"title": "Bereich hinzufügen"
 		},
 		"done": {
 			"title": "Fertig"

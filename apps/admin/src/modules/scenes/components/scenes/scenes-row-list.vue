@@ -27,7 +27,7 @@
 			>
 				<scenes-table-column-icon :scene="scene" />
 				<span class="flex flex-col items-start gap-0.5 flex-1 min-w-0">
-					<span class="max-w-full text-card-title truncate">{{ scene.name }}</span>
+					<span class="max-w-full text-row-title truncate">{{ scene.name }}</span>
 					<span class="max-w-full text-help truncate">{{ props.spaceName(scene.primarySpaceId) }}</span>
 					<status-tag
 						v-if="!scene.enabled"

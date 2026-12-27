@@ -27,15 +27,15 @@
   },
   "breadcrumbs": {
     "system": {
-      "system": "system",
-      "systemInfo": "info"
+      "system": "System",
+      "systemInfo": "Info"
     },
     "systemLogs": {
-      "list": "application logs",
-      "detail": "log detail"
+      "list": "Application logs",
+      "detail": "Log detail"
     },
     "systemBackups": {
-      "list": "backups"
+      "list": "Backups"
     }
   },
   "headings": {

@@ -1,5 +1,5 @@
 <template>
-	<span class="block text-card-title truncate">{{ plugin?.name || props.dataSource.type }}</span>
+	<span class="block text-row-title truncate">{{ plugin?.name || props.dataSource.type }}</span>
 </template>
 
 <script setup lang="ts">

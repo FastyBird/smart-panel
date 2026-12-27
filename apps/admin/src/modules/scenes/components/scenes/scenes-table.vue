@@ -34,15 +34,6 @@
 		/>
 
 		<el-table-column
-			:width="56"
-			align="center"
-		>
-			<template #default="scope">
-				<scenes-table-column-icon :scene="scope.row" />
-			</template>
-		</el-table-column>
-
-		<el-table-column
 			:label="t('scenes.fields.scene')"
 			prop="name"
 			sortable="custom"
@@ -50,24 +41,30 @@
 			:min-width="180"
 		>
 			<template #default="scope">
-				<span class="block text-card-title truncate">{{ scope.row.name }}</span>
-				<!-- The category and the last run keep their place under the name now that Actions has the column.
-					Only the description gives way when the column is narrow; the last run moves to a line of its own
-					and wraps there rather than being cut, and the title holds the full line -->
-				<span
-					class="flex flex-wrap min-w-0 gap-x-1 text-help"
-					:title="subLine(scope.row)"
-					data-test-id="scene-sub-line"
-				>
-					<span class="min-w-0 max-w-full truncate">{{ subLineLead(scope.row) }}</span>
-					<span
-						v-if="scope.row.lastTriggeredAt"
-						class="min-w-0 max-w-full break-words"
-						data-test-id="scene-last-triggered"
-					>
-						· {{ t('scenes.fields.lastTriggeredAt', { time: formatDate(scope.row.lastTriggeredAt) }) }}
-					</span>
-				</span>
+				<div class="flex items-center gap-2.5 min-w-0">
+					<scenes-table-column-icon :scene="scope.row" />
+
+					<div class="flex flex-col flex-1 min-w-0">
+						<span class="block text-row-title truncate">{{ scope.row.name }}</span>
+						<!-- The category and the last run keep their place under the name now that Actions has the column.
+							Only the description gives way when the column is narrow; the last run moves to a line of its own
+							and wraps there rather than being cut, and the title holds the full line -->
+						<span
+							class="flex flex-wrap min-w-0 gap-x-1 text-help"
+							:title="subLine(scope.row)"
+							data-test-id="scene-sub-line"
+						>
+							<span class="min-w-0 max-w-full truncate">{{ subLineLead(scope.row) }}</span>
+							<span
+								v-if="scope.row.lastTriggeredAt"
+								class="min-w-0 max-w-full break-words"
+								data-test-id="scene-last-triggered"
+							>
+								· {{ t('scenes.fields.lastTriggeredAt', { time: formatDate(scope.row.lastTriggeredAt) }) }}
+							</span>
+						</span>
+					</div>
+				</div>
 			</template>
 		</el-table-column>
 

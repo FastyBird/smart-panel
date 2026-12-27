@@ -40,18 +40,18 @@
   },
   "breadcrumbs": {
     "pages": {
-      "list": "stránky",
-      "add": "přidat stránku",
-      "edit": "upravit stránku",
-      "detail": "stránka: {page}",
-      "addDataSource": "přidat zdroj dat stránky",
-      "editDataSource": "upravit zdroj dat stránky"
+      "list": "Stránky",
+      "add": "Přidat stránku",
+      "edit": "Upravit stránku",
+      "detail": "{page}",
+      "addDataSource": "Přidat zdroj dat stránky",
+      "editDataSource": "Upravit zdroj dat stránky"
     },
     "tiles": {
-      "edit": "upravit dlaždici",
-      "detail": "detail dlaždice",
-      "addDataSource": "přidat zdroj dat dlaždice",
-      "editDataSource": "upravit zdroj dat dlaždice"
+      "edit": "Upravit dlaždici",
+      "detail": "Detail dlaždice",
+      "addDataSource": "Přidat zdroj dat dlaždice",
+      "editDataSource": "Upravit zdroj dat dlaždice"
     }
   },
   "headings": {
@@ -381,7 +381,7 @@
   },
   "buttons": {
     "add": {
-      "title": "Přidat"
+      "title": "Přidat stránku"
     },
     "edit": {
       "title": "Upravit"

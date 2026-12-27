@@ -23,10 +23,10 @@
     }
   },
   "breadcrumbs": {
-    "homepage": "domovská stránka",
-    "profile": "profil",
-    "general": "všeobecné",
-    "security": "bezpečnosť"
+    "homepage": "Domovská stránka",
+    "profile": "Profil",
+    "general": "Všeobecné",
+    "security": "Bezpečnosť"
   },
   "headings": {
     "signIn": "Prihlásiť sa",

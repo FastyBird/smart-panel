@@ -16,9 +16,9 @@
     }
   },
   "breadcrumbs": {
-    "users": "users",
-    "addUser": "add user",
-    "editUser": "edit user"
+    "users": "Users",
+    "addUser": "Add user",
+    "editUser": "Edit user"
   },
   "headings": {
     "users": "Users",
@@ -156,7 +156,7 @@
   },
   "buttons": {
     "add": {
-      "title": "Add"
+      "title": "Add user"
     },
     "edit": {
       "title": "Edit"

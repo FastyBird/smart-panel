@@ -37,14 +37,14 @@
 		}
 	},
 	"breadcrumbs": {
-		"config": "konfigurace",
-		"configAudio": "konfigurace zvuku",
-		"configDisplay": "konfigurace displeje",
-		"configLanguage": "konfigurace jazyka",
-		"configWeather": "konfigurace počasí",
-		"configSystem": "konfigurace systému",
-		"configPlugins": "konfigurace pluginů",
-		"configModules": "konfigurace modulů"
+		"config": "Konfigurace",
+		"configAudio": "Konfigurace zvuku",
+		"configDisplay": "Konfigurace displeje",
+		"configLanguage": "Konfigurace jazyka",
+		"configWeather": "Konfigurace počasí",
+		"configSystem": "Konfigurace systému",
+		"configPlugins": "Konfigurace pluginů",
+		"configModules": "Konfigurace modulů"
 	},
 	"messages": {
 		"loadError": "Nepodařilo se načíst konfiguraci",

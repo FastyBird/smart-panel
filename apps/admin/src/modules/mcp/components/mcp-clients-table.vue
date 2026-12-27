@@ -36,24 +36,6 @@
 		/>
 
 		<el-table-column
-			:width="56"
-			align="center"
-		>
-			<template #default>
-				<span
-					class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-fill-light text-regular"
-					aria-hidden="true"
-				>
-					<icon
-						:icon="MCP_CLIENT_ICON"
-						width="20"
-						height="20"
-					/>
-				</span>
-			</template>
-		</el-table-column>
-
-		<el-table-column
 			:label="t('mcpModule.clients.columns.name')"
 			prop="name"
 			sortable="custom"
@@ -61,10 +43,25 @@
 			:min-width="200"
 		>
 			<template #default="scope">
-				<span class="block text-card-title truncate">{{ scope.row.name }}</span>
-				<span class="block text-help truncate">
-					{{ scope.row.description || t('mcpModule.clients.noDescription') }}
-				</span>
+				<div class="flex items-center gap-2.5 min-w-0">
+					<span
+						class="icon-tile"
+						aria-hidden="true"
+					>
+						<icon
+							:icon="MCP_CLIENT_ICON"
+							width="20"
+							height="20"
+						/>
+					</span>
+
+					<div class="flex flex-col flex-1 min-w-0">
+						<span class="block text-row-title truncate">{{ scope.row.name }}</span>
+						<span class="block text-help truncate">
+							{{ scope.row.description || t('mcpModule.clients.noDescription') }}
+						</span>
+					</div>
+				</div>
 			</template>
 		</el-table-column>
 
@@ -145,7 +142,7 @@ import { ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../common';
+import { StatusTag, TableSelectionColumn, useListRowActivation, useSizeClass, vTableRowActivation } from '../../../common';
 import { MCP_CLIENT_ICON } from '../mcp.constants';
 import { MCP_CLIENT_STATUS_TAGS, resolveMcpClientStatus } from '../mcp.utils';
 import type { IMcpClient } from '../schemas/client.types';

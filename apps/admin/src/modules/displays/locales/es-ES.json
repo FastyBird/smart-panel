@@ -16,10 +16,10 @@
 	},
 	"breadcrumbs": {
 		"displays": {
-			"list": "pantallas",
-			"detail": "pantalla: {display}",
-			"edit": "editar pantalla",
-			"tokens": "tokens de acceso"
+			"list": "Pantallas",
+			"detail": "{display}",
+			"edit": "Editar pantalla",
+			"tokens": "Tokens de acceso"
 		}
 	},
 	"meta": {

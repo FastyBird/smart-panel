@@ -99,7 +99,7 @@ export const AUTOMATION_TEMPLATE_DRAFT_QUERY = 'draft';
 // Filter value matching the automations that belong to no space
 export const WHOLE_HOME_SPACE_FILTER = 'whole_home';
 
-export const AUTOMATION_DEFAULT_ICON = 'mdi:robot-outline';
+export const AUTOMATION_DEFAULT_ICON = 'mdi:sitemap-outline';
 
 export const AUTOMATION_STATUS_COLORS: Record<AutomationStatus, StateColor> = {
 	[AutomationStatus.ok]: 'success',

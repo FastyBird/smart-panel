@@ -19,7 +19,7 @@
     "wizard": "Find and adopt Shelly Gen 1 devices on your network"
   },
   "breadcrumbs": {
-    "wizard": "discovery wizard"
+    "wizard": "Discovery wizard"
   },
   "fields": {
     "devices": {

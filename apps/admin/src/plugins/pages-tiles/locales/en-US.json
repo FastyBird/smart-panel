@@ -17,11 +17,11 @@
   },
   "breadcrumbs": {
     "pages": {
-      "configure": "page: {page}",
-      "addTile": "add page tile",
-      "editTile": "edit page tile",
-      "addDataSource": "add page data source",
-      "editDataSource": "edit page data source"
+      "configure": "{page}",
+      "addTile": "Add page tile",
+      "editTile": "Edit page tile",
+      "addDataSource": "Add page data source",
+      "editDataSource": "Edit page data source"
     }
   },
   "headings": {

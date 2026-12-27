@@ -117,6 +117,7 @@ white text).
 | Page title | 20 / 28 | 600 | `text-title` |
 | Section title | 16 / 24 | 600 | `text-section` |
 | Card title | 14 / 22 | 600 | `text-card-title` |
+| Row title (the name in a list row) | 14 / 22 | 500 | `text-row-title` |
 | Body | 14 / 22 | 400 | `text-body` |
 | Label | 13 / 20 | 500 | `text-label` |
 | Help, secondary | 13 / 20 | 400 | `text-help` |
@@ -190,6 +191,7 @@ Element Plus directly. Props are the minimum the designs need.
 | `type-picker` | `options: {id, icon, name, description, badge?, disabled?}[]`, `modelValue` · dialog, skipped when there is one option | the six plugin-type pickers |
 | `wizard-shell` | `steps: {id, label}[]`, `current`, `canContinue`, `selectedCount?`, `skippable?` · default slot = step body · emits `back`, `next`, `cancel` | per-wizard steppers and footers |
 | `domain-icon` | `domain: 'lights' \| 'climate' \| 'covers' \| 'media' \| 'sensors' \| 'energy' \| 'cameras'`, `size` | ad-hoc domain icons in spaces, scenes, automations |
+| `list-pagination` | `page`, `size` (both `v-model`), `total`, `pageCount?`, `countOnly?` · "1–10 of 48" on the left, pages and page size on the right; phone keeps the pages only | `el-pagination` at the foot of each list card |
 | `table-selection-column` | `itemName: (row) => string`, `selectable?` · checkboxes named "Select all" and "Select <name>" | `el-table-column type="selection"` (its checkboxes all read "Select this row") |
 
 Plugins also get `plugin-form-section` and `test-connection` (section 7).
@@ -197,7 +199,11 @@ Plugins also get `plugin-form-section` and `test-connection` (section 7).
 Rules: one primary button per region, rightmost. Icon-only buttons only for edit, delete, refresh, copy and more,
 always with `aria-label` (naming the row's item: "Edit Attic") and a tooltip. Destructive actions live in the ⋯ menu
 and confirm in a dialog whose button repeats the verb and object ("Delete 3 devices"). Every control has a name: list
-tables select rows with `table-selection-column`, and `el-pagination` takes `v-pagination-sizes-label`.
+tables select rows with `table-selection-column`, and an `el-pagination` outside `list-pagination` takes `v-pagination-sizes-label`.
+
+List tables: the icon sits in the name column on a 32 px square (`icon-tile`), the head is grey at 12.5 px, sort carets
+show on the sorted column and on hover, and the actions column is `fixed="right"`, 104 px for Edit and ⋯ (wide enough
+for the 40 px touch size). Cells show values; filtering belongs to the filter bar and its drawer.
 
 ## 5. Page templates
 

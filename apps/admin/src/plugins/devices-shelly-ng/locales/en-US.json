@@ -19,7 +19,7 @@
 		"wizard": "Find and adopt Shelly NG devices on your network"
 	},
 	"breadcrumbs": {
-		"wizard": "discovery wizard"
+		"wizard": "Discovery wizard"
 	},
 	"fields": {
 		"devices": {

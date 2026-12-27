@@ -29,7 +29,7 @@
 					class="shrink-0"
 				/>
 				<span class="flex flex-col items-start gap-0.5 flex-1 min-w-0">
-					<span class="max-w-full text-card-title truncate">{{ userDisplayName(user) }}</span>
+					<span class="max-w-full text-row-title truncate">{{ userDisplayName(user) }}</span>
 					<span class="max-w-full text-help truncate">{{ user.email ?? user.username }}</span>
 				</span>
 				<status-tag

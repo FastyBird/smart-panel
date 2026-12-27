@@ -37,14 +37,14 @@
 		}
 	},
 	"breadcrumbs": {
-		"config": "konfiguracja",
-		"configAudio": "konfiguracja audio",
-		"configDisplay": "konfiguracja wyświetlacza",
-		"configLanguage": "konfiguracja języka",
-		"configWeather": "konfiguracja pogody",
-		"configSystem": "konfiguracja systemu",
-		"configPlugins": "konfiguracja wtyczek",
-		"configModules": "konfiguracja modułów"
+		"config": "Konfiguracja",
+		"configAudio": "Konfiguracja audio",
+		"configDisplay": "Konfiguracja wyświetlacza",
+		"configLanguage": "Konfiguracja języka",
+		"configWeather": "Konfiguracja pogody",
+		"configSystem": "Konfiguracja systemu",
+		"configPlugins": "Konfiguracja wtyczek",
+		"configModules": "Konfiguracja modułów"
 	},
 	"messages": {
 		"loadError": "Nie udało się wczytać konfiguracji",

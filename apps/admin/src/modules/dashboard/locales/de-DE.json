@@ -43,7 +43,7 @@
 			"list": "Seiten",
 			"add": "Seite hinzufügen",
 			"edit": "Seite bearbeiten",
-			"detail": "Seite: {page}",
+			"detail": "{page}",
 			"addDataSource": "Seitendatenquelle hinzufügen",
 			"editDataSource": "Seitendatenquelle bearbeiten"
 		},
@@ -381,7 +381,7 @@
 	},
 	"buttons": {
 		"add": {
-			"title": "Hinzufügen"
+			"title": "Seite hinzufügen"
 		},
 		"edit": {
 			"title": "Bearbeiten"

@@ -29,7 +29,6 @@
 				</el-button>
 				<el-button
 					type="primary"
-					plain
 					class="ml-0!"
 					data-test-id="spaces-add"
 					@click="onAddSpace"

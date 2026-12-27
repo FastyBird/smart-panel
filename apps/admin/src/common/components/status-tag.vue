@@ -1,7 +1,7 @@
 <template>
 	<span
 		:class="[
-			'inline-flex items-center gap-1.5 h-6 px-2 rounded-[4px] border border-solid text-[12px] leading-[16px] font-500 whitespace-nowrap',
+			'inline-flex items-center align-middle gap-1.5 h-5 px-2 rounded-[4px] border border-solid text-[12.5px] leading-[18px] whitespace-nowrap',
 			TONES[props.status],
 		]"
 		:data-status="props.status"

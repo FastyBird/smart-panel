@@ -25,7 +25,7 @@
 			"home": "Smart Panel display administration"
 		},
 		"breadcrumbs": {
-			"homepage": "homepage"
+			"homepage": "Home"
 		},
 		"value": {
 			"notAvailable": "N/A"
@@ -82,7 +82,8 @@
 			"selectRow": "Select {name}"
 		},
 		"pagination": {
-			"pageSize": "Items per page"
+			"pageSize": "Items per page",
+			"range": "{from}–{to} of {total}"
 		},
 		"aria": {
 			"edit": "Edit {name}",

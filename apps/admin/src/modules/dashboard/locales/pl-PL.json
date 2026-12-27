@@ -40,18 +40,18 @@
   },
   "breadcrumbs": {
     "pages": {
-      "list": "strony",
-      "add": "dodaj stronę",
-      "edit": "edytuj stronę",
-      "detail": "strona: {page}",
-      "addDataSource": "dodaj źródło danych strony",
-      "editDataSource": "edytuj źródło danych strony"
+      "list": "Strony",
+      "add": "Dodaj stronę",
+      "edit": "Edytuj stronę",
+      "detail": "{page}",
+      "addDataSource": "Dodaj źródło danych strony",
+      "editDataSource": "Edytuj źródło danych strony"
     },
     "tiles": {
-      "edit": "edytuj kafelek",
-      "detail": "szczegóły kafelka",
-      "addDataSource": "dodaj źródło danych kafelka",
-      "editDataSource": "edytuj źródło danych kafelka"
+      "edit": "Edytuj kafelek",
+      "detail": "Szczegóły kafelka",
+      "addDataSource": "Dodaj źródło danych kafelka",
+      "editDataSource": "Edytuj źródło danych kafelka"
     }
   },
   "headings": {
@@ -381,7 +381,7 @@
   },
   "buttons": {
     "add": {
-      "title": "Dodaj"
+      "title": "Dodaj stronę"
     },
     "edit": {
       "title": "Edytuj"

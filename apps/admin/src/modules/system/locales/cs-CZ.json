@@ -27,12 +27,12 @@
 	},
 	"breadcrumbs": {
 		"system": {
-			"system": "systém",
-			"systemInfo": "informace"
+			"system": "Systém",
+			"systemInfo": "Informace"
 		},
 		"systemLogs": {
-			"list": "aplikační protokoly",
-			"detail": "detail protokolu"
+			"list": "Aplikační protokoly",
+			"detail": "Detail protokolu"
 		},
 		"systemBackups": {
 			"list": "Zálohy"

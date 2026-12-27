@@ -70,7 +70,6 @@
 		>
 			<devices-table
 				ref="table"
-				v-model:filters="innerFilters"
 				v-model:sort-by="sortBy"
 				v-model:sort-dir="sortDir"
 				:items="props.items"
@@ -86,20 +85,13 @@
 			/>
 		</div>
 
-		<div
-			ref="paginator"
-			class="flex flex-wrap justify-end w-full box-border px-4 py-2.5 border-t border-t-solid border-light overflow-hidden"
-		>
-			<el-pagination
-				v-model:current-page="paginatePage"
-				v-model:page-size="paginateSize"
-				v-pagination-sizes-label="t('application.pagination.pageSize')"
-				:layout="isPhone ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
-				:total="props.allItems.length"
-				@size-change="onPaginatePageSize"
-				@current-change="onPaginatePage"
-			/>
-		</div>
+		<list-pagination
+			v-model:page="paginatePage"
+			v-model:size="paginateSize"
+			:total="props.allItems.length"
+			@update:size="(size: number) => emit('update:paginate-size', size)"
+			@update:page="(page: number) => emit('update:paginate-page', page)"
+		/>
 	</el-card>
 </template>
 
@@ -107,20 +99,20 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElCard, ElPagination, ElSwitch } from 'element-plus';
+import { ElButton, ElCard, ElSwitch } from 'element-plus';
+import { orderBy } from 'natural-orderby';
 
 import { useVModel } from '@vueuse/core';
-import { orderBy } from 'natural-orderby';
 
 import {
 	type IBulkAction,
 	ListFilterBar,
 	type ListFilterBarQuickFilter,
 	type ListFilterBarQuickFilterOption,
+	ListPagination,
 	useBreakpoints,
 	useFlashMessage,
 	useSizeClass,
-	vPaginationSizesLabel,
 } from '../../../../common';
 import { useSpaces } from '../../../spaces/composables/useSpaces';
 import type { IDevicesFilter } from '../../composables/types';
@@ -161,7 +153,6 @@ const { spaces, firstLoadFinished: spacesLoaded, fetchSpaces } = useSpaces();
 let observer: ResizeObserver | null = null;
 
 const wrapper = ref<HTMLElement | null>(null);
-const paginator = ref<HTMLElement | null>(null);
 
 const innerFilters = useVModel(props, 'filters', emit);
 
@@ -297,14 +288,6 @@ const onResetFilters = (): void => {
 	emit('reset-filters');
 };
 
-const onPaginatePageSize = (size: number): void => {
-	emit('update:paginate-size', size);
-};
-
-const onPaginatePage = (page: number): void => {
-	emit('update:paginate-page', page);
-};
-
 const onSelectionChange = (selected: IDevice[]): void => {
 	selectedItems.value = selected;
 };
@@ -314,7 +297,7 @@ const onBulkAction = (action: string): void => {
 };
 
 const updateHeight = (): void => {
-	if (wrapper.value && paginator.value) {
+	if (wrapper.value) {
 		tableHeight.value = wrapper.value.clientHeight;
 	}
 };

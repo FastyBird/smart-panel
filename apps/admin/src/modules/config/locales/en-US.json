@@ -37,14 +37,14 @@
     }
   },
   "breadcrumbs": {
-    "config": "config",
-    "configAudio": "audio config",
-    "configDisplay": "display config",
-    "configLanguage": "language config",
-    "configWeather": "weather config",
-    "configSystem": "system config",
-    "configPlugins": "plugins config",
-    "configModules": "modules config"
+    "config": "Config",
+    "configAudio": "Audio config",
+    "configDisplay": "Display config",
+    "configLanguage": "Language config",
+    "configWeather": "Weather config",
+    "configSystem": "System config",
+    "configPlugins": "Plugins config",
+    "configModules": "Modules config"
   },
   "messages": {
     "loadError": "Failed to load configuration",

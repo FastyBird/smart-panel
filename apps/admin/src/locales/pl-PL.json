@@ -25,7 +25,7 @@
 			"home": "Administracja wyświetlacza Smart Panel"
 		},
 		"breadcrumbs": {
-			"homepage": "strona główna"
+			"homepage": "Strona główna"
 		},
 		"value": {
 			"notAvailable": "N/D"
@@ -82,7 +82,8 @@
 			"selectRow": "Zaznacz {name}"
 		},
 		"pagination": {
-			"pageSize": "Elementów na stronę"
+			"pageSize": "Elementów na stronę",
+			"range": "{from}–{to} z {total}"
 		},
 		"aria": {
 			"edit": "Edytuj {name}",

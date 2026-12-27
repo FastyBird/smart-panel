@@ -14,7 +14,6 @@
 		<template #actions>
 			<el-button
 				type="primary"
-				plain
 				data-test-id="scenes-add"
 				@click="onSceneCreate"
 			>

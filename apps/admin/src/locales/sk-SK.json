@@ -25,7 +25,7 @@
 			"home": "Administrácia displeja Smart Panel"
 		},
 		"breadcrumbs": {
-			"homepage": "domovská stránka"
+			"homepage": "Domov"
 		},
 		"value": {
 			"notAvailable": "N/A"
@@ -82,7 +82,8 @@
 			"selectRow": "Vybrať {name}"
 		},
 		"pagination": {
-			"pageSize": "Položiek na stránku"
+			"pageSize": "Položiek na stránku",
+			"range": "{from}–{to} z {total}"
 		},
 		"aria": {
 			"edit": "Upraviť {name}",

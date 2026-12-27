@@ -1,6 +1,6 @@
 {
 	"menu": {
-		"title": "Ubicaciones meteorológicas"
+		"title": "Tiempo"
 	},
 	"headings": {
 		"weather": "Clima",
@@ -23,10 +23,10 @@
 		"editLocation": "Editar detalles de la ubicación"
 	},
 	"breadcrumbs": {
-		"locations": "ubicaciones",
-		"locationDetail": "ubicación: {location}",
-		"addLocation": "añadir ubicación",
-		"editLocation": "editar ubicación"
+		"locations": "Ubicaciones",
+		"locationDetail": "{location}",
+		"addLocation": "Añadir ubicación",
+		"editLocation": "Editar ubicación"
 	},
 	"messages": {
 		"confirmDiscard": "Tienes cambios sin guardar. ¿Estás seguro de que deseas descartarlos?",

@@ -23,13 +23,13 @@
 	},
 	"breadcrumbs": {
 		"pages": {
-			"configure": "page: {page}",
-			"addCard": "add card",
-			"editCard": "edit card",
-			"addTile": "add card tile",
-			"editTile": "edit card tile",
-			"addDataSource": "add page data source",
-			"editDataSource": "edit page data source"
+			"configure": "{page}",
+			"addCard": "Add card",
+			"editCard": "Edit card",
+			"addTile": "Add card tile",
+			"editTile": "Edit card tile",
+			"addDataSource": "Add page data source",
+			"editDataSource": "Edit page data source"
 		}
 	},
 	"headings": {

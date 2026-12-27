@@ -6,7 +6,7 @@
 
 @include b(app-top-bar) {
 	@include set-css-var-value(('header', 'padding'), '0 16px');
-	@include set-css-var-value(('header', 'height'), '44px');
+	@include set-css-var-value(('header', 'height'), '56px');
 
 	background-color: var(--el-bg-color);
 	border-bottom: 1px solid var(--el-border-color);

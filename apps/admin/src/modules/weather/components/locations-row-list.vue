@@ -31,7 +31,7 @@
 					aria-hidden="true"
 				/>
 				<span class="flex flex-col items-start gap-0.5 flex-1 min-w-0">
-					<span class="max-w-full text-card-title truncate">{{ location.name }}</span>
+					<span class="max-w-full text-row-title truncate">{{ location.name }}</span>
 					<span class="max-w-full text-help truncate">{{ providerName(location.type) }}</span>
 					<status-tag
 						v-if="location.id === props.primaryLocationId"

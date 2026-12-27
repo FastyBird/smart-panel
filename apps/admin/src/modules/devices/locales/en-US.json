@@ -45,21 +45,21 @@
 	},
 	"breadcrumbs": {
 		"devices": {
-			"list": "devices",
-			"add": "add device",
-			"edit": "edit device",
-			"detail": "device: {device}",
-			"control": "control: {device}"
+			"list": "Devices",
+			"add": "Add device",
+			"edit": "Edit device",
+			"detail": "{device}",
+			"control": "Control: {device}"
 		},
 		"channels": {
-			"list": "channels",
-			"add": "add channel",
-			"edit": "edit channel",
-			"detail": "channel: {channel}"
+			"list": "Channels",
+			"add": "Add channel",
+			"edit": "Edit channel",
+			"detail": "{channel}"
 		},
 		"channelsProperties": {
-			"add": "add channel property",
-			"edit": "edit channel property"
+			"add": "Add channel property",
+			"edit": "Edit channel property"
 		}
 	},
 	"headings": {
@@ -729,7 +729,7 @@
 			"title": "Go back"
 		},
 		"manual": {
-			"title": "Manual configuration"
+			"title": "Add device"
 		},
 		"retry": {
 			"title": "Retry"

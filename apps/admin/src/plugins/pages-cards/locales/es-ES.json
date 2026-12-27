@@ -23,13 +23,13 @@
 	},
 	"breadcrumbs": {
 		"pages": {
-			"configure": "página: {page}",
-			"addCard": "añadir tarjeta",
-			"editCard": "editar tarjeta",
-			"addTile": "añadir mosaico de tarjeta",
-			"editTile": "editar mosaico de tarjeta",
-			"addDataSource": "añadir fuente de datos de página",
-			"editDataSource": "editar fuente de datos de página"
+			"configure": "{page}",
+			"addCard": "Añadir tarjeta",
+			"editCard": "Editar tarjeta",
+			"addTile": "Añadir mosaico de tarjeta",
+			"editTile": "Editar mosaico de tarjeta",
+			"addDataSource": "Añadir fuente de datos de página",
+			"editDataSource": "Editar fuente de datos de página"
 		}
 	},
 	"headings": {
