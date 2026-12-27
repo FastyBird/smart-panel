@@ -50,8 +50,11 @@ class _Deck extends ChangeNotifier implements DeckService {
 }
 
 class _Dashboard extends ChangeNotifier implements DashboardService {
+  /// The page the deck says is shown.
+  String? pageId;
+
   @override
-  void setCurrentPageId(String? pageId) {}
+  void setCurrentPageId(String? pageId) => this.pageId = pageId;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -94,6 +97,7 @@ void main() {
   late _Deck deck;
   late _Security security;
   late EventBus events;
+  late _Dashboard dashboard;
 
   setUp(() async {
     await locator.reset();
@@ -105,7 +109,7 @@ void main() {
         VisualDensityService(pixelRatio: 2),
       )
       ..registerSingleton<EventBus>(events = EventBus())
-      ..registerSingleton<DashboardService>(_Dashboard())
+      ..registerSingleton<DashboardService>(dashboard = _Dashboard())
       ..registerSingleton<SuggestionNotificationService>(
         SuggestionNotificationService(),
       )
@@ -210,6 +214,19 @@ void main() {
 
     expect(find.text('page Room'), findsOneWidget);
     expect(find.text('page Door'), findsNothing);
+    expect(dashboard.pageId, 'room');
+
+    // Swiping works again.
+    final swipe = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    for (var step = 0; step < 20; step++) {
+      await swipe.moveBy(const Offset(-40, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await swipe.up();
+    await tester.pumpAndSettle();
+    expect(find.text('page Home'), findsOneWidget);
   });
 
   testWidgets('back from signage, the deck starts at its start page and the '
@@ -227,6 +244,7 @@ void main() {
       ..become(List.of(_board), signage: true);
     await tester.pumpAndSettle();
     expect(find.text('page Board'), findsOneWidget);
+    expect(dashboard.pageId, 'board');
 
     deck
       ..startIndex = 1
@@ -234,6 +252,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('page Home'), findsOneWidget);
     expect(find.text('page Door'), findsNothing);
+    expect(dashboard.pageId, 'master');
     expect(
       tester.widget<DeckSideDock>(find.byType(DeckSideDock)).currentIndex,
       1,

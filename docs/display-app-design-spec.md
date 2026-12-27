@@ -313,6 +313,7 @@ A **signage** space is the exception: its deck is the board alone, with no Secur
 
 - `homeMode = auto` → the deck opens at **index 0** (the system view).
 - `homeMode = explicit` → opens at the page whose id matches `homePageId` (or the backend-resolved `resolvedHomePageId`). If that page is missing, it falls back to index 0 and logs a warning.
+- **Signage** ignores both: the deck is the board alone, so it opens there, whatever the home page setting, without a warning.
 
 ### 5.3 Domain-view visibility rules
 

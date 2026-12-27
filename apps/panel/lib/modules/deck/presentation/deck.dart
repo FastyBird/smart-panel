@@ -148,7 +148,10 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
       return;
     }
     if (_pageController != controller || _pageController?.hasClients != true) {
-      _isCrossfading = false;
+      // A page view built meanwhile has swiping off: turn it back on.
+      setState(() {
+        _isCrossfading = false;
+      });
       _fadeController.value = 1.0;
       return;
     }
