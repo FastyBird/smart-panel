@@ -639,6 +639,38 @@ void main() {
       },
     );
 
+    test('a superseded write keeps a value the gateway reported since', () {
+      fakeAsync((async) {
+        final socket = _AnsweringSocketService([
+          SocketCommandResponseModel(
+            status: false,
+            message: supersededCommandReason,
+          ),
+        ], delay: const Duration(seconds: 1));
+        final repo = switchFor(socket);
+        bool? answer;
+
+        repo.setValue(id, false).then((value) => answer = value);
+        // The debounce sends the write; the newer batch's value is reported
+        // before the superseded answer comes back.
+        async.elapse(const Duration(milliseconds: 500));
+        repo.insert([
+          {
+            'id': id,
+            'channel': channel,
+            'type': 'generic',
+            'category': 'on',
+            'data_type': 'bool',
+            'value': {'value': false},
+          },
+        ]);
+        async.elapse(const Duration(seconds: 2));
+
+        expect(answer, isTrue);
+        expect(repo.getItem(id)?.value?.value, isFalse);
+      });
+    });
+
     test('each send to an older gateway gets its own deadline', () {
       fakeAsync((async) {
         final socket = _AnsweringSocketService([

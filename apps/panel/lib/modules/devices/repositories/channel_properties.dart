@@ -363,9 +363,11 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
       // Superseded: writes go one at a time, so a newer batch or composite
       // command of this panel replaced it. That command keeps its own
       // pending value, so this one goes back to the gateway's value without
-      // a failure.
+      // a failure. A value the gateway reported since then stays.
       if (!result.success && isSupersededAnswer(result)) {
-        _revertValue(id: property.id);
+        if (identical(getItem(property.id)?.valueState, property.valueState)) {
+          _revertValue(id: property.id);
+        }
         _valueBackup.remove(property.id);
 
         completer.complete(true);
