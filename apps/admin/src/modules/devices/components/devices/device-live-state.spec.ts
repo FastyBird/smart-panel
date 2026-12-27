@@ -91,6 +91,21 @@ describe('DeviceLiveState', () => {
 		expect(mountState({ front: category }).findComponent(ElSwitch).exists()).toBe(false);
 	});
 
+	it('leaves a child lock to the control form', () => {
+		mocks.properties = { relay: [property('relay', 'on', 'rw'), property('relay', 'locked', 'rw')] };
+
+		expect(mountState({ relay: 'switcher' }).findAllComponents(ElSwitch)).toHaveLength(1);
+	});
+
+	it('does not show a switch without a reading as off', () => {
+		mocks.properties = { relay: [property('relay', 'on', 'rw', 'bool', null)] };
+
+		const wrapper = mountState({ relay: 'switcher' });
+
+		expect(rows(wrapper)).toEqual(['on']);
+		expect(wrapper.findComponent(ElSwitch).exists()).toBe(false);
+	});
+
 	it('shows the first rows of a long list and a way to the others', async () => {
 		mocks.properties = { meter: Array.from({ length: 12 }, (_, index) => property('meter', `value_${index}`, 'ro', 'float', index)) };
 

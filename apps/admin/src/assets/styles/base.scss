@@ -635,6 +635,13 @@ body {
 		&.is-active {
 			box-shadow: inset 0 -2px 0 var(--el-color-primary);
 			font-weight: 600;
+
+			// The underline is a shadow too and would replace the focus ring of Element Plus
+			&:focus-visible {
+				box-shadow:
+					inset 0 -2px 0 var(--el-color-primary),
+					inset 0 0 2px 2px var(--el-color-primary);
+			}
 		}
 
 		.iconify {

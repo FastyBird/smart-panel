@@ -123,6 +123,13 @@
 				>
 					{{ range(scope.row) }}
 				</span>
+				<span
+					v-if="constraints(scope.row)"
+					class="block text-caption truncate"
+					:title="constraints(scope.row)"
+				>
+					{{ constraints(scope.row) }}
+				</span>
 			</template>
 		</el-table-column>
 
@@ -166,7 +173,6 @@ import { StateView, useListRowActivation, useNumberFormat, vTableRowActivation }
 import { DevicesModuleChannelPropertyDataType } from '../../../../openapi.constants';
 import { useChannelPropertyLabel } from '../../composables/composables';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
-
 import DevicesRowActions from '../devices-row-actions.vue';
 
 import ChannelsPropertiesTableColumnChannel from './channels-properties-table-column-channel.vue';
@@ -225,4 +231,15 @@ const range = (property: IChannelProperty): string => {
 
 	return min ? `≥ ${min}` : max ? `≤ ${max}` : '—';
 };
+
+// What else limits the value: its step, and the value that stands for a missing reading
+const constraints = (property: IChannelProperty): string =>
+	[
+		property.step ? t('devicesModule.texts.channelsProperties.step', { step: format(property.step, { maximumFractionDigits: 10 }) }) : '',
+		property.invalid !== null && property.invalid !== undefined && property.invalid !== ''
+			? t('devicesModule.texts.channelsProperties.invalid', { value: property.invalid })
+			: '',
+	]
+		.filter(Boolean)
+		.join(' · ');
 </script>

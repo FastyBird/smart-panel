@@ -343,6 +343,8 @@
 			},
 			"editValue": "Manuálna zmena tejto hodnoty je povolená, ale môže byť automaticky prepísaná, ak je táto vlastnosť mapovaná na zariadenie. Používajte opatrne.",
 			"unknownCategory": "Neznáma vlastnosť",
+			"step": "krok {step}",
+			"invalid": "neplatná {value}",
 			"readOnly": "iba na čítanie"
 		},
 		"misc": {

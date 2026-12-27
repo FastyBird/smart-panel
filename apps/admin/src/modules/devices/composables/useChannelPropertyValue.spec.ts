@@ -26,6 +26,14 @@ describe('useChannelPropertyValue', () => {
 		expect(displayValue(item)).toBe(expected);
 	});
 
+	it('keeps the decimals of a step finer than two', () => {
+		const item = { ...property(DevicesModuleChannelPropertyDataType.float, 0.001, 'g'), step: 0.001 };
+
+		expect(displayValue(item)).toBe('0,001 g');
+		expect(displayValue(item, 0.0042)).toBe('0,004 g');
+		expect(displayValue({ ...item, step: 0.5 }, 20.456)).toBe('20,46 g');
+	});
+
 	it('shows a value given to it instead of the stored one', () => {
 		expect(displayValue(property(DevicesModuleChannelPropertyDataType.uchar, 10, '%'), 55)).toBe('55 %');
 	});

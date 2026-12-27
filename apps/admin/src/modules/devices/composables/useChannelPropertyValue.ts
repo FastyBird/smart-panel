@@ -15,6 +15,9 @@ export interface IUseChannelPropertyValue {
 
 const ON_VALUES = ['true', '1', 'on', 'yes'];
 
+// Two decimals read well, a property with a finer step needs as many as the step has
+const fractionDigits = (step: number | null): number => Math.max(2, (step ?? 0).toFixed(10).replace(/0+$/, '').split('.')[1].length);
+
 export const useChannelPropertyValue = (): IUseChannelPropertyValue => {
 	const { t } = useI18n();
 	const { format } = useNumberFormat();
@@ -30,7 +33,7 @@ export const useChannelPropertyValue = (): IUseChannelPropertyValue => {
 			return isOn(value) ? t('devicesModule.buttons.yes.title') : t('devicesModule.buttons.no.title');
 		}
 
-		const text = typeof value === 'number' ? format(value, { maximumFractionDigits: 2 }) : String(value);
+		const text = typeof value === 'number' ? format(value, { maximumFractionDigits: fractionDigits(property.step) }) : String(value);
 
 		return property.unit ? `${text} ${property.unit}` : text;
 	};

@@ -1,7 +1,8 @@
 import { type ComputedRef, type MaybeRefOrGetter, computed, ref, toValue, watch } from 'vue';
 
-import { MODULES_PREFIX } from '../../../app.constants';
+import { MODULES_PREFIX, PLUGINS_PREFIX } from '../../../app.constants';
 import { useBackend, useLogger } from '../../../common';
+import { PAGES_CARDS_PLUGIN_PREFIX } from '../../../plugins/pages-cards/pages-cards.contants';
 import { DASHBOARD_MODULE_PREFIX } from '../../dashboard/dashboard.constants';
 import { SCENES_MODULE_PREFIX } from '../../scenes/scenes.constants';
 import type { IDevice } from '../store/devices.store.types';
@@ -28,13 +29,47 @@ export const useDeviceUsage = (deviceId: MaybeRefOrGetter<IDevice['id']>): IUseD
 	const scenes = ref<IDeviceUsageItem[] | null>(null);
 	const pages = ref<IDeviceUsageItem[] | null>(null);
 
+	/**
+	 * A page comes without the contents of its cards, so the tiles and data sources are read on their own and followed up
+	 * to the page they are on.
+	 */
+	const loadPages = async (id: IDevice['id']): Promise<IDeviceUsageItem[] | null> => {
+		const [pagesResponse, cardsResponse, tilesResponse, dataSourcesResponse] = await Promise.all([
+			backend.client.GET(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages`),
+			backend.client.GET(`/${PLUGINS_PREFIX}/${PAGES_CARDS_PLUGIN_PREFIX}/cards`),
+			backend.client.GET(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/tiles`),
+			backend.client.GET(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/data-source`),
+		]);
+
+		// A count without one of them could be too low
+		if (!pagesResponse.data || !cardsResponse.data || !tilesResponse.data || !dataSourcesResponse.data) {
+			return null;
+		}
+
+		const parts = [...tilesResponse.data.data, ...dataSourcesResponse.data.data];
+		const parents = new Map<string, string | null>([
+			...cardsResponse.data.data.map((card): [string, string | null] => [card.id, card.page]),
+			...parts.map((part): [string, string | null] => [part.id, part.parent?.id ?? null]),
+		]);
+
+		const pageOf = (id: string): string => {
+			const parent = parents.get(id);
+
+			return parent ? pageOf(parent) : id;
+		};
+
+		const usedPages = new Set(parts.filter((part) => uses(part, id)).map((part) => pageOf(part.id)));
+
+		return pagesResponse.data.data.filter((page) => usedPages.has(page.id) || uses(page, id)).map(({ id, title }) => ({ id, name: title }));
+	};
+
 	const load = async (id: IDevice['id']): Promise<void> => {
 		scenes.value = null;
 		pages.value = null;
 
 		const [scenesResult, pagesResult] = await Promise.allSettled([
 			backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes`),
-			backend.client.GET(`/${MODULES_PREFIX}/${DASHBOARD_MODULE_PREFIX}/pages`),
+			loadPages(id),
 		]);
 
 		// Another device was opened meanwhile
@@ -48,8 +83,8 @@ export const useDeviceUsage = (deviceId: MaybeRefOrGetter<IDevice['id']>): IUseD
 			logger.warn('Failed to read the scenes that use the device');
 		}
 
-		if (pagesResult.status === 'fulfilled' && pagesResult.value.data) {
-			pages.value = pagesResult.value.data.data.filter((page) => uses(page, id)).map(({ id, title }) => ({ id, name: title }));
+		if (pagesResult.status === 'fulfilled' && pagesResult.value) {
+			pages.value = pagesResult.value;
 		} else {
 			logger.warn('Failed to read the pages that use the device');
 		}

@@ -343,6 +343,8 @@
 			},
 			"editValue": "Se permite cambiar este valor manualmente, pero puede ser sobrescrito automáticamente si esta propiedad está asignada a un dispositivo. Utilice con precaución.",
 			"unknownCategory": "Propiedad desconocida",
+			"step": "paso {step}",
+			"invalid": "no válido {value}",
 			"readOnly": "solo lectura"
 		},
 		"misc": {

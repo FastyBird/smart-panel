@@ -13,9 +13,10 @@ vi.mock('../../../common', () => ({
 	useLogger: () => ({ warn: vi.fn() }),
 }));
 
-const answer = (scenes: unknown, pages: unknown): void => {
+const answer = (scenes: unknown, pages: unknown, parts: { cards?: unknown; tiles?: unknown; 'data-source'?: unknown } = {}): void => {
 	mocks.get.mockImplementation((path: string) => {
-		const data = path.endsWith('/scenes') ? scenes : pages;
+		const list = path.split('/').pop()!;
+		const data = { scenes, pages, ...parts }[list] ?? [];
 
 		return data instanceof Error ? Promise.reject(data) : Promise.resolve({ data: { data } });
 	});
@@ -48,6 +49,52 @@ describe('useDeviceUsage', () => {
 		expect(usage.pages.value).toEqual([{ id: 'p1', name: 'Home' }]);
 	});
 
+	it('finds the device in the tiles and data sources of cards, which a page comes without', async () => {
+		answer(
+			[],
+			[
+				{ id: 'p1', title: 'Tile on a card' },
+				{ id: 'p2', title: 'Data source of a card' },
+				{ id: 'p3', title: 'Data source of a tile on a card' },
+				{ id: 'p4', title: 'Other device' },
+			],
+			{
+				cards: [
+					{ id: 'c1', page: 'p1' },
+					{ id: 'c2', page: 'p2' },
+					{ id: 'c3', page: 'p3' },
+					{ id: 'c4', page: 'p4' },
+				],
+				tiles: [
+					{ id: 't1', parent: { type: 'card', id: 'c1' }, device: 'device-1' },
+					{ id: 't3', parent: { type: 'card', id: 'c3' } },
+					{ id: 't4', parent: { type: 'card', id: 'c4' }, device: 'device-2' },
+				],
+				'data-source': [
+					{ id: 'd2', parent: { type: 'card', id: 'c2' }, device: 'device-1' },
+					{ id: 'd3', parent: { type: 'tile', id: 't3' }, device: 'device-1' },
+				],
+			}
+		);
+
+		const usage = effectScope().run(() => useDeviceUsage('device-1'))!;
+
+		await flushPromises();
+
+		expect(usage.pages.value?.map(({ id }) => id)).toEqual(['p1', 'p2', 'p3']);
+	});
+
+	it('does not count the pages when the contents of the cards could not be read', async () => {
+		answer([], [{ id: 'p1', title: 'Home', device: 'device-1' }], { tiles: new Error('offline') });
+
+		const usage = effectScope().run(() => useDeviceUsage('device-1'))!;
+
+		await flushPromises();
+
+		expect(usage.scenes.value).toEqual([]);
+		expect(usage.pages.value).toBeNull();
+	});
+
 	it('keeps what could be read when the other list fails', async () => {
 		answer(new Error('offline'), [{ id: 'p1', title: 'Home', device: 'device-1' }]);
 
@@ -62,18 +109,17 @@ describe('useDeviceUsage', () => {
 	it('leaves out an answer for a device that is no longer open', async () => {
 		const first: ((value: unknown) => void)[] = [];
 
-		mocks.get.mockImplementationOnce(() => new Promise((resolve) => first.push(resolve)));
-		mocks.get.mockImplementationOnce(() => new Promise((resolve) => first.push(resolve)));
-		mocks.get.mockResolvedValue({ data: { data: [{ id: 'new', name: 'New', title: 'New', device: 'device-2' }] } });
+		mocks.get.mockImplementation(() => new Promise((resolve) => first.push(resolve)));
 
 		const id = ref('device-1');
 		const usage = effectScope().run(() => useDeviceUsage(id))!;
 
+		answer([{ id: 'new', name: 'New', device: 'device-2' }], []);
 		id.value = 'device-2';
 		await nextTick();
 		await flushPromises();
 
-		first.forEach((resolve) => resolve({ data: { data: [{ id: 'old', name: 'Old', title: 'Old', device: 'device-1' }] } }));
+		first.forEach((resolve) => resolve({ data: { data: [{ id: 'old', name: 'Old', title: 'Old', device: 'device-1', parent: {} }] } }));
 		await flushPromises();
 
 		expect(usage.scenes.value).toEqual([{ id: 'new', name: 'New' }]);

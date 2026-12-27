@@ -343,6 +343,8 @@
 			},
 			"editValue": "Das manuelle Ändern dieses Werts ist erlaubt, aber er kann automatisch überschrieben werden, wenn diese Eigenschaft einem Gerät zugeordnet ist. Mit Vorsicht verwenden.",
 			"unknownCategory": "Unbekannte Eigenschaft",
+			"step": "Schritt {step}",
+			"invalid": "ungültig {value}",
 			"readOnly": "schreibgeschützt"
 		},
 		"misc": {

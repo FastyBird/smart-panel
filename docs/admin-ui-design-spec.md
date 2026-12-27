@@ -235,8 +235,9 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 the product under the device's name ("Shelly Plus 1PM · firmware 1.4.4") and has category, integration, room (a link)
 and serial number next to it. The Overview tab has two columns, 2:1: the live state (or what a category adds, such as
 a camera's picture, with the live state moved to the side column), then where the device is used and its last three log
-entries. An on/off value is switched right there; locks, doors, valves and alarms only show their value, so a stray
-click cannot open them, and are controlled from the Control form.
+entries. An on/off value is switched right there. Other writable values (a child lock too) and everything of
+locks, doors, valves and alarms only show their value, so a stray click cannot change them, and are controlled from
+the Control form. A value the device has not reported is a dash, never "off".
 
 **List page rows (template 1).** Activating a row opens the record's primary view (its detail page or its
 configuration page) when it has one, and the Edit drawer otherwise; Edit stays in the row actions either way. A

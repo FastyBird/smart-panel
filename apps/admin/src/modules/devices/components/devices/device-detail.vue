@@ -56,7 +56,7 @@
 					v-else
 					class="text-secondary"
 				>
-					{{ t('devicesModule.texts.devices.notInRoom') }}
+					{{ props.device.roomId ? '—' : t('devicesModule.texts.devices.notInRoom') }}
 				</span>
 			</kv-grid-row>
 			<kv-grid-row
@@ -166,7 +166,7 @@ const items = computed<KvGridItem[]>((): KvGridItem[] => [
 onBeforeMount((): void => {
 	if (props.device.roomId && !spacesLoaded.value) {
 		fetchSpaces().catch((): void => {
-			// The room is then shown as not known; the rest of the page does not need it
+			// The room is then shown as a dash; the rest of the page does not need it
 		});
 	}
 });

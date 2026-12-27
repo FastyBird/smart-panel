@@ -343,6 +343,8 @@
 			},
 			"editValue": "Ręczna zmiana tej wartości jest dozwolona, ale może zostać automatycznie nadpisana, jeśli ta właściwość jest zmapowana na urządzenie. Używaj ostrożnie.",
 			"unknownCategory": "Nieznana właściwość",
+			"step": "krok {step}",
+			"invalid": "nieprawidłowa {value}",
 			"readOnly": "tylko do odczytu"
 		},
 		"misc": {

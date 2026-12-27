@@ -44,7 +44,7 @@
 				</span>
 
 				<el-switch
-					v-if="isSwitch(property, channel)"
+					v-if="isSwitch(property, channel) && getPropertyValue(property.id) !== null"
 					:model-value="isOn(getPropertyValue(property.id))"
 					:loading="isPropertyLoading(property.id)"
 					:aria-label="`${channel.name}: ${propertyLabel(property)}`"
@@ -175,8 +175,12 @@ const updated = computed<string | null>((): string | null => {
 	return latest > 0 ? formatRelativeTime(new Date(latest), locale.value, now.value) : null;
 });
 
+// Only the on/off itself: a child lock or another setting of the channel is changed in the control form as well
 const isSwitch = (property: IChannelProperty, channel: IChannel): boolean =>
-	property.dataType === DevicesModuleChannelPropertyDataType.bool && isPropertyWritable(property) && !GUARDED_CHANNELS.includes(channel.category);
+	property.category === DevicesModuleChannelPropertyCategory.on &&
+	property.dataType === DevicesModuleChannelPropertyDataType.bool &&
+	isPropertyWritable(property) &&
+	!GUARDED_CHANNELS.includes(channel.category);
 
 const onSwitch = async (property: IChannelProperty, value: boolean): Promise<void> => {
 	reportResult(property, await setPropertyValue(property.channel, property.id, value));

@@ -66,4 +66,14 @@ describe('ChannelsPropertiesTable', () => {
 		// Element Plus renders no rows without a layout, so the cell's text is read from the component
 		expect((wrapper.vm as unknown as { range: (property: unknown) => string }).range(item)).toBe(expected);
 	});
+
+	it.each([
+		[{ step: 0.001, invalid: -999 }, 'devicesModule.texts.channelsProperties.step · devicesModule.texts.channelsProperties.invalid'],
+		[{ step: null, invalid: 0 }, 'devicesModule.texts.channelsProperties.invalid'],
+		[{ step: null, invalid: null }, ''],
+	])('names the step and the invalid value of %o', (definition, expected) => {
+		const vm = mountTable().vm as unknown as { constraints: (property: unknown) => string };
+
+		expect(vm.constraints(definition)).toBe(expected);
+	});
 });

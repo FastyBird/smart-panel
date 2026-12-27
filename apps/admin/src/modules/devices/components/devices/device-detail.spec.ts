@@ -97,12 +97,15 @@ describe('DeviceDetail', () => {
 		expect(rows(render('virtual'))[room]).toBe('devicesModule.texts.devices.notInRoom');
 		expect(spaces.fetch).not.toHaveBeenCalled();
 
+		// Its room is not loaded, or could not be
+		expect(rows(render('virtual', 'room-1'))[room]).toBe('—');
+
 		spaces.found = { id: 'room-1', name: 'Kitchen' };
 
 		const wrapper = render('virtual', 'room-1');
 
 		expect(rows(wrapper)[room]).toBe('Kitchen');
 		expect(wrapper.findComponent(RouterLinkStub).props('to')).toEqual({ name: SpacesRouteNames.SPACES_EDIT, params: { id: 'room-1' } });
-		expect(spaces.fetch).toHaveBeenCalledTimes(1);
+		expect(spaces.fetch).toHaveBeenCalledTimes(2);
 	});
 });

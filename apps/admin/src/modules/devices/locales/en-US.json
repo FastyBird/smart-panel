@@ -343,6 +343,8 @@
 			},
 			"editValue": "Changing this value manually is allowed, but it may be automatically overwritten if this property is mapped to a device. Use with caution.",
 			"unknownCategory": "Unknown property",
+			"step": "step {step}",
+			"invalid": "invalid {value}",
 			"readOnly": "read-only"
 		},
 		"misc": {
