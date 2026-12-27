@@ -68,11 +68,11 @@
 						>
 							<icon
 								v-if="remoteFormResult === FormResult.OK"
-								icon="mdi:check-circle"
+								icon="mdi:check-circle-outline"
 							/>
 							<icon
 								v-else-if="remoteFormResult === FormResult.ERROR"
-								icon="mdi:cross-circle"
+								icon="mdi:close-circle-outline"
 							/>
 						</template>
 						{{ t('devicesModule.buttons.save.title') }}

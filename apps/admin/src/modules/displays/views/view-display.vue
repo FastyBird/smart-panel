@@ -20,7 +20,7 @@
 					@click="onEdit"
 				>
 					<template #icon>
-						<icon icon="mdi:pencil" />
+						<icon icon="mdi:pencil-outline" />
 					</template>
 					{{ t('displaysModule.buttons.edit.title') }}
 				</el-button>
@@ -31,7 +31,7 @@
 					@click="onManageTokens"
 				>
 					<template #icon>
-						<icon icon="mdi:key" />
+						<icon icon="mdi:key-outline" />
 					</template>
 					{{ t('displaysModule.buttons.manageTokens.title') }}
 				</el-button>
@@ -110,7 +110,7 @@
 					>
 						<template #label>
 							<span class="inline-flex items-center gap-2">
-								<icon icon="mdi:key" />
+								<icon icon="mdi:key-outline" />
 								{{ t('displaysModule.detail.tabs.tokens') }}
 							</span>
 						</template>
@@ -365,7 +365,7 @@ const onEdit = (): void => {
 const appBarActions = computed<AppBarAction[]>((): AppBarAction[] =>
 	display.value
 		? [
-				{ icon: 'mdi:pencil', label: t('displaysModule.buttons.edit.title'), handler: onEdit, disabled: isRemoving.value },
+				{ icon: 'mdi:pencil-outline', label: t('displaysModule.buttons.edit.title'), handler: onEdit, disabled: isRemoving.value },
 				{ icon: 'mdi:trash-can-outline', label: t('displaysModule.buttons.remove.title'), handler: (): void => void onMoreCommand('remove') },
 			]
 		: []

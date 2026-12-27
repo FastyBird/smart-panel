@@ -33,7 +33,7 @@
 		<state-view
 			v-else
 			kind="loading"
-			icon="mdi:account"
+			icon="mdi:account-outline"
 			:title="t('usersModule.texts.misc.loadingUser')"
 		/>
 

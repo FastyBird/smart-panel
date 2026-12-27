@@ -138,7 +138,7 @@ const spaceFilterOptions = computed<{ value: string; label: string; icon: string
 	{
 		value: WHOLE_HOME_SPACE_FILTER,
 		label: t('automations.fields.wholeHome'),
-		icon: 'mdi:home',
+		icon: 'mdi:home-outline',
 	},
 	...spacesOptions.value,
 ]);

@@ -129,7 +129,7 @@
 						placement="top"
 					>
 						<icon
-							:icon="scope.row.audioInputSupported ? 'mdi:microphone' : 'mdi:microphone-off'"
+							:icon="scope.row.audioInputSupported ? 'mdi:microphone-outline' : 'mdi:microphone-off'"
 							:class="scope.row.audioInputSupported ? 'text-success' : 'text-muted'"
 							:aria-label="
 								scope.row.audioInputSupported

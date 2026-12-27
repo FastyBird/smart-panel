@@ -8,7 +8,7 @@
 			icon="mdi:wrench-outline"
 			:actions="[
 				{
-					icon: live ? 'mdi:pause' : 'mdi:play',
+					icon: live ? 'mdi:pause' : 'mdi:play-outline',
 					label: live ? t('systemModule.buttons.pauseLiveTail.title') : t('systemModule.buttons.liveTail.title'),
 					handler: () => (live = !live),
 				},

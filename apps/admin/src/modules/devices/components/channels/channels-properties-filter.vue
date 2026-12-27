@@ -25,7 +25,7 @@
 			class="px-2! mt-1 mr-1"
 			@click="emit('reset-filters')"
 		>
-			<icon icon="mdi:filter-off" />
+			<icon icon="mdi:filter-off-outline" />
 		</el-button>
 
 		<el-button

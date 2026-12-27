@@ -43,10 +43,10 @@ defineOptions({
 const { t } = useI18n();
 
 const ITEMS: { id: string; icon: string }[] = [
-	{ id: 'account', icon: 'mdi:account-plus' },
-	{ id: 'location', icon: 'mdi:map-marker' },
-	{ id: 'integrations', icon: 'mdi:puzzle' },
+	{ id: 'account', icon: 'mdi:account-plus-outline' },
+	{ id: 'location', icon: 'mdi:map-marker-outline' },
+	{ id: 'integrations', icon: 'mdi:puzzle-outline' },
 	{ id: 'spaces', icon: 'mdi:floor-plan' },
-	{ id: 'finish', icon: 'mdi:check-circle' },
+	{ id: 'finish', icon: 'mdi:check-circle-outline' },
 ];
 </script>

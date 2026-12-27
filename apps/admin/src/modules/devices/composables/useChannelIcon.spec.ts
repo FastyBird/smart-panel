@@ -77,7 +77,7 @@ describe('useChannelIcon', () => {
 
 		const { icon } = useChannelIcon({ id: channelId });
 
-		expect(icon.value).toBe('mdi:toggle-switch');
+		expect(icon.value).toBe('mdi:toggle-switch-outline');
 	});
 
 	it('returns tune-vertical icon for analog_input', () => {

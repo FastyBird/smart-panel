@@ -3,12 +3,14 @@
 		trigger="click"
 		@command="onLanguageChange"
 	>
+		<!-- The language code, as the top bar has it on the canvas; the full names are in the menu -->
 		<el-button
-			circle
-			link
-			class="lang-trigger"
+			:aria-label="`${currentCode}, ${currentLabel}`"
+			text
+			class="language-switcher__trigger"
+			data-test-id="language-switcher"
 		>
-			<span class="lang-flag">{{ currentFlag }}</span>
+			{{ currentCode }}
 		</el-button>
 
 		<template #dropdown>
@@ -45,9 +47,9 @@ const emit = defineEmits<{
 
 const { currentLocale, supportedLocales } = useLanguage();
 
-const currentFlag = computed((): string => {
-	return supportedLocales.value.find((l) => l.value === currentLocale.value)?.flag ?? '🌐';
-});
+const currentCode = computed<string>((): string => currentLocale.value.split('-')[0]!.toUpperCase());
+
+const currentLabel = computed<string>((): string => supportedLocales.value.find((l) => l.value === currentLocale.value)?.label ?? '');
 
 const onLanguageChange = (locale: AppLocale): void => {
 	currentLocale.value = locale;
@@ -56,12 +58,11 @@ const onLanguageChange = (locale: AppLocale): void => {
 </script>
 
 <style scoped>
-.lang-trigger {
-	font-size: 18px;
-}
-
-.lang-flag {
-	line-height: 1;
+.language-switcher__trigger {
+	padding: 0 8px;
+	color: var(--el-text-color-secondary);
+	font-size: 13px;
+	font-weight: 600;
 }
 
 .is-active {

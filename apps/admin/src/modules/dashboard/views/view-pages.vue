@@ -5,7 +5,7 @@
 		v-if="isPagesListRoute || inDrawer"
 		:title="t('dashboardModule.headings.pages.list')"
 		:subtitle="t('dashboardModule.subHeadings.pages.list')"
-		icon="mdi:view-dashboard"
+		icon="mdi:view-dashboard-outline"
 		:actions="[
 			{ icon: 'mdi:magnify', label: t('dashboardModule.fields.pages.search.placeholder'), handler: onSearch },
 			{ icon: 'mdi:plus', label: t('dashboardModule.buttons.add.title'), handler: onPageCreate },
@@ -62,7 +62,7 @@
 				<!-- Keyed like the editor: an error caught in one page's form does not stay over the next one -->
 				<view-error :key="formKey">
 					<template #icon>
-						<icon icon="mdi:view-dashboard" />
+						<icon icon="mdi:view-dashboard-outline" />
 					</template>
 					<template #message>
 						{{ t('dashboardModule.messages.misc.requestError') }}

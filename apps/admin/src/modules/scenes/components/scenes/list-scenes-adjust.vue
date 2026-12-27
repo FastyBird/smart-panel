@@ -161,7 +161,7 @@ const spacesOptions = computed(() => {
 		{
 			value: 'whole_home',
 			label: t('scenes.fields.wholeHome'),
-			icon: 'mdi:home',
+			icon: 'mdi:home-outline',
 		},
 	];
 

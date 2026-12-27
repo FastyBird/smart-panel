@@ -22,7 +22,7 @@
 					@click="onWizard"
 				>
 					<template #icon>
-						<icon icon="mdi:wizard-hat" />
+						<icon icon="mdi:auto-fix" />
 					</template>
 
 					{{ t('spacesModule.buttons.wizard.title') }}
@@ -54,7 +54,7 @@
 			@click="onWizard"
 		>
 			<template #icon>
-				<icon icon="mdi:wizard-hat" />
+				<icon icon="mdi:auto-fix" />
 			</template>
 
 			{{ t('spacesModule.buttons.wizard.title') }}

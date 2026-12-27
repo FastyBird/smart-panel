@@ -14,7 +14,7 @@
 		<state-view
 			v-if="loadError"
 			kind="error"
-			icon="mdi:toy-brick"
+			icon="mdi:toy-brick-outline"
 			:title="t('configModule.messages.loadError')"
 			class="flex-1"
 			data-test-id="config-plugin-load-error"
@@ -76,7 +76,7 @@
 		<state-view
 			v-else
 			kind="not-found"
-			icon="mdi:toy-brick"
+			icon="mdi:toy-brick-outline"
 			:title="errorTitle"
 			:description="errorMessage"
 			class="flex-1"

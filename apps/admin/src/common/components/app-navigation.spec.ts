@@ -33,10 +33,10 @@ vi.mock('../composables/useMenu', async () => {
 				},
 				settings: {
 					name: 'settings',
-					meta: { title: () => 'Configuration', icon: 'mdi:cog', menuGroup: 'system' },
+					meta: { title: () => 'Configuration', icon: 'mdi:cog-outline', menuGroup: 'system' },
 					children: {
 						modules: { name: 'modules', meta: { title: 'Modules', icon: 'mdi:package-variant' }, children: {} },
-						plugins: { name: 'plugins', meta: { title: 'Plugins', icon: 'mdi:toy-brick' }, children: {} },
+						plugins: { name: 'plugins', meta: { title: 'Plugins', icon: 'mdi:toy-brick-outline' }, children: {} },
 					},
 				},
 			},

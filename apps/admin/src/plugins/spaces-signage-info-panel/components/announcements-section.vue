@@ -107,7 +107,7 @@
 				<el-form-item :label="t('spacesSignageInfoPanelPlugin.announcements.fields.icon')">
 					<el-input
 						v-model="form.icon"
-						placeholder="mdi:information"
+						placeholder="mdi:information-outline"
 					/>
 				</el-form-item>
 				<div class="flex gap-2">

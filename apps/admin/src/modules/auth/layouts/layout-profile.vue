@@ -22,7 +22,7 @@
 				@click="onLock"
 			>
 				<template #icon>
-					<icon icon="mdi:lock" />
+					<icon icon="mdi:lock-outline" />
 				</template>
 				{{ t('application.userMenu.lockScreen') }}
 			</el-button>
@@ -63,7 +63,7 @@
 					<template #label>
 						<span class="flex flex-row items-center gap-2">
 							<el-icon>
-								<icon icon="mdi:user-edit" />
+								<icon icon="mdi:account-edit-outline" />
 							</el-icon>
 							<span>{{ t('authModule.tabs.general') }}</span>
 						</span>
@@ -85,7 +85,7 @@
 					<template #label>
 						<span class="flex flex-row items-center gap-2">
 							<el-icon>
-								<icon icon="mdi:user-lock" />
+								<icon icon="mdi:account-lock-outline" />
 							</el-icon>
 							<span>{{ t('authModule.tabs.security') }}</span>
 						</span>
@@ -252,7 +252,7 @@ const onSignOut = (): void => {
 
 // Phone app bar: the same two actions as icon buttons
 const headerActions = computed<AppBarAction[]>((): AppBarAction[] => [
-	...(canLock.value ? [{ icon: 'mdi:lock', label: t('application.userMenu.lockScreen'), handler: onLock }] : []),
+	...(canLock.value ? [{ icon: 'mdi:lock-outline', label: t('application.userMenu.lockScreen'), handler: onLock }] : []),
 	{ icon: 'mdi:logout', label: t('application.userMenu.signOut'), handler: onSignOut },
 ]);
 

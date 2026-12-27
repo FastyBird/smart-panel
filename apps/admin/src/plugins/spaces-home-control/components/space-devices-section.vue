@@ -207,15 +207,15 @@ const getDeviceCategoryIcon = (category: string): string => {
 	// Simple category-based icons
 	const categoryIcons: Record<string, string> = {
 		generic: 'mdi:devices',
-		lighting: 'mdi:lightbulb',
-		switcher: 'mdi:toggle-switch',
+		lighting: 'mdi:lightbulb-outline',
+		switcher: 'mdi:toggle-switch-outline',
 		thermostat: 'mdi:thermostat',
 		sensor: 'mdi:gauge',
 		valve: 'mdi:pipe-valve',
 		media: 'mdi:cast',
-		camera: 'mdi:camera',
+		camera: 'mdi:camera-outline',
 		door: 'mdi:door',
-		lock: 'mdi:lock',
+		lock: 'mdi:lock-outline',
 		window_covering: 'mdi:blinds',
 	};
 

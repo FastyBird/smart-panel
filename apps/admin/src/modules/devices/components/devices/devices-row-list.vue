@@ -11,7 +11,7 @@
 		v-else-if="props.items.length === 0 && props.filtersActive"
 		kind="empty"
 		:title="t('devicesModule.texts.devices.noFilteredDevices')"
-		icon="mdi:filter-multiple"
+		icon="mdi:filter-multiple-outline"
 	>
 		<template #action>
 			<el-button

@@ -12,7 +12,7 @@
 			:title="title"
 			:subtitle="spaceName ?? undefined"
 			:back="backRoute"
-			icon="mdi:robot-happy"
+			icon="mdi:robot-happy-outline"
 		/>
 
 		<div :class="props.inPane ? 'flex flex-col flex-1 min-h-0' : 'page-pad flex flex-col flex-1 min-h-0 box-border'">

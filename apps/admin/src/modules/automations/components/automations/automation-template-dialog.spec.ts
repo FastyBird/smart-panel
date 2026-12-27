@@ -56,7 +56,7 @@ const leakAlarm: IAutomationTemplate = {
 	id: 'leak-alarm',
 	name: 'Leak alarm',
 	description: 'Sends a notification when water is detected.',
-	icon: 'mdi:water-alert',
+	icon: 'mdi:water-alert-outline',
 	mode: AutomationMode.restart,
 	source: AutomationTemplateSource.builtin,
 	parameters: [

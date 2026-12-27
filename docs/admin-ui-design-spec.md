@@ -419,7 +419,7 @@ page right after.
 | Two-factor sign-in | Out of scope; no screen shows 2FA |
 | Notifications layout | Two-pane inbox from tablet landscape; list, then detail route below. "Mark all as read" and "Mark as unread" are new UI on the existing API |
 | Sidebar | Groups Home, Wall displays, Integrations, System; Cameras after Spaces |
-| Icons | Automations `mdi:sitemap-outline`, MCP clients `mdi:power-plug-outline`, Weather `mdi:weather-partly-cloudy`, System `mdi:wrench-outline`, Cameras `mdi:cctv` |
+| Icons | MDI outline variants wherever the set has one (`mdi:pencil-outline`, not `mdi:pencil`). Automations `mdi:sitemap-outline`, MCP clients `mdi:power-plug-outline`, Weather `mdi:weather-partly-cloudy`, System `mdi:wrench-outline`, Cameras `mdi:cctv` |
 | Tile preview font | Roboto, to match the display; DIN 1451 is not bundled in the admin |
 
 ## 10. Migration plan

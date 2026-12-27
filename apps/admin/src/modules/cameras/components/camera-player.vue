@@ -78,7 +78,7 @@
 					@click="startLive"
 				>
 					<el-icon :size="24">
-						<icon icon="mdi:play" />
+						<icon icon="mdi:play-outline" />
 					</el-icon>
 				</el-button>
 			</div>
@@ -123,7 +123,7 @@
 					@click="onResume"
 				>
 					<el-icon :size="24">
-						<icon icon="mdi:play" />
+						<icon icon="mdi:play-outline" />
 					</el-icon>
 				</el-button>
 			</div>

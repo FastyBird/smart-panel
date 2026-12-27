@@ -463,9 +463,9 @@ const previewVisible = ref(false);
 let previewGeneration = 0;
 const domains = ['lighting', 'climate', 'covers', 'media', 'security'] as const;
 const icons: Record<ActivityMode, string> = {
-	work: 'mdi:briefcase',
-	relax: 'mdi:sofa-single',
-	sleep: 'mdi:bed-king',
+	work: 'mdi:briefcase-outline',
+	relax: 'mdi:sofa-single-outline',
+	sleep: 'mdi:bed-king-outline',
 	entertainment: 'mdi:television-play',
 	away: 'mdi:exit-run',
 };

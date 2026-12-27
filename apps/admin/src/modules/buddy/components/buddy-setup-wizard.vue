@@ -371,22 +371,22 @@ const isNextDisabled = computed<boolean>(() => {
 
 // Plugin icon mapping
 const pluginIcons: Record<string, string> = {
-	'buddy-openai-plugin': 'mdi:creation',
+	'buddy-openai-plugin': 'mdi:creation-outline',
 	'buddy-openai-codex-plugin': 'mdi:code-braces',
-	'buddy-claude-plugin': 'mdi:head-snowflake',
+	'buddy-claude-plugin': 'mdi:head-snowflake-outline',
 	'buddy-claude-setup-token-plugin': 'mdi:key-variant',
-	'buddy-ollama-plugin': 'mdi:server',
+	'buddy-ollama-plugin': 'mdi:server-outline',
 	'buddy-elevenlabs-plugin': 'mdi:waveform',
 	'buddy-system-tts-plugin': 'mdi:text-to-speech',
-	'buddy-stt-whisper-local-plugin': 'mdi:microphone',
+	'buddy-stt-whisper-local-plugin': 'mdi:microphone-outline',
 	'buddy-voiceai-plugin': 'mdi:account-voice',
-	'buddy-telegram-plugin': 'mdi:send',
-	'buddy-whatsapp-plugin': 'mdi:chat',
-	'buddy-discord-plugin': 'mdi:forum',
+	'buddy-telegram-plugin': 'mdi:send-outline',
+	'buddy-whatsapp-plugin': 'mdi:chat-outline',
+	'buddy-discord-plugin': 'mdi:forum-outline',
 };
 
 const getPluginIcon = (type: string): string => {
-	return pluginIcons[type] ?? 'mdi:robot';
+	return pluginIcons[type] ?? 'mdi:robot-outline';
 };
 
 const isTogglingPlugin = (type: string): boolean => togglingPlugins.has(type);

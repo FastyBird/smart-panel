@@ -5,7 +5,7 @@
 		<view-header
 			:title="t('configModule.headings.config')"
 			:subtitle="t('configModule.subHeadings.config')"
-			icon="mdi:cog"
+			icon="mdi:cog-outline"
 		/>
 
 		<!-- Template 5: the modules, then the plugins by family, one card each with the anchor nav from desktop. A row
@@ -72,7 +72,7 @@
 			<template #form>
 				<view-error>
 					<template #icon>
-						<icon icon="mdi:cog" />
+						<icon icon="mdi:cog-outline" />
 					</template>
 					<template #message>
 						{{ t('configModule.messages.loadError') }}

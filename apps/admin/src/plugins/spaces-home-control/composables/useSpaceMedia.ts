@@ -373,11 +373,11 @@ export const getActivityIcon = (key: string): string => {
 		case 'listen':
 			return 'mdi:music';
 		case 'gaming':
-			return 'mdi:controller';
+			return 'mdi:controller-outline';
 		case 'background':
-			return 'mdi:music-note';
+			return 'mdi:music-note-outline';
 		default:
-			return 'mdi:help-circle';
+			return 'mdi:help-circle-outline';
 	}
 };
 

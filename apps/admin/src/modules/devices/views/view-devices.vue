@@ -23,7 +23,7 @@
 					@click="onWizard"
 				>
 					<template #icon>
-						<icon icon="mdi:wizard-hat" />
+						<icon icon="mdi:auto-fix" />
 					</template>
 
 					{{ t('devicesModule.buttons.wizard.title') }}
@@ -104,7 +104,7 @@
 			data-test-id="wizard-small"
 			@click="onWizard"
 		>
-			<el-icon class="mr-1"><icon icon="mdi:wizard-hat" /></el-icon>
+			<el-icon class="mr-1"><icon icon="mdi:auto-fix" /></el-icon>
 			{{ t('devicesModule.buttons.wizard.title') }}
 		</el-button>
 	</div>

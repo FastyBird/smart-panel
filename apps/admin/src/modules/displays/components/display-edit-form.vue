@@ -12,7 +12,7 @@
 				<template #title>
 					<div class="flex items-center gap-2">
 						<el-icon :size="20">
-							<icon icon="mdi:information" />
+							<icon icon="mdi:information-outline" />
 						</el-icon>
 						<span class="font-medium">{{ t('displaysModule.edit.sections.general.title') }}</span>
 					</div>
@@ -65,7 +65,7 @@
 				<template #title>
 					<div class="flex items-center gap-2">
 						<el-icon :size="20">
-							<icon icon="mdi:home" />
+							<icon icon="mdi:home-outline" />
 						</el-icon>
 						<span class="font-medium">{{ t('displaysModule.edit.sections.homePage.title') }}</span>
 					</div>
@@ -138,7 +138,7 @@
 				<template #title>
 					<div class="flex items-center gap-2">
 						<el-icon :size="20">
-							<icon icon="mdi:palette" />
+							<icon icon="mdi:palette-outline" />
 						</el-icon>
 						<span class="font-medium">{{ t('displaysModule.edit.sections.appearance.title') }}</span>
 					</div>
@@ -476,7 +476,7 @@
 				<template #title>
 					<div class="flex items-center gap-2">
 						<el-icon :size="20">
-							<icon icon="mdi:view-grid" />
+							<icon icon="mdi:view-grid-outline" />
 						</el-icon>
 						<span class="font-medium">{{ t('displaysModule.edit.sections.layout.title') }}</span>
 						<el-tag size="small" type="info">{{ t('displaysModule.edit.sections.layout.badge') }}</el-tag>

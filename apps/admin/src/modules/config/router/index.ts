@@ -20,7 +20,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		meta: {
 			guards: GUARDS,
 			title: () => i18n.global.t('configModule.menu.title'),
-			icon: 'mdi:cog',
+			icon: 'mdi:cog-outline',
 			menu: 2900,
 			menuGroup: 'system',
 		},

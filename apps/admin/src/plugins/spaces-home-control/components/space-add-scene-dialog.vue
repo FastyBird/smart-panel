@@ -26,14 +26,14 @@
 				<state-view
 					v-if="availableScenes.length === 0"
 					kind="empty"
-					icon="mdi:play-box-multiple"
+					icon="mdi:play-box-multiple-outline"
 					:title="t('spacesHomeControlPlugin.detail.scenes.noAvailable')"
 				/>
 
 				<state-view
 					v-else-if="searchQuery.trim() && filteredAvailableScenes.length === 0"
 					kind="empty"
-					icon="mdi:filter-multiple"
+					icon="mdi:filter-multiple-outline"
 					:title="t('spacesHomeControlPlugin.detail.scenes.noFilteredScenes')"
 				/>
 			</template>

@@ -15,7 +15,7 @@
 		<state-view
 			v-else-if="props.items.length === 0 && props.filtersActive"
 			kind="empty"
-			icon="mdi:filter-multiple"
+			icon="mdi:filter-multiple-outline"
 			:title="t('notificationsModule.texts.notifications.noFilteredNotifications')"
 		>
 			<template #action>

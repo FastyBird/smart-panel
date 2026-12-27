@@ -33,7 +33,7 @@
 				@click="onOpenUpdateDialog"
 			>
 				<template #icon>
-					<icon icon="mdi:download" />
+					<icon icon="mdi:download-outline" />
 				</template>
 				{{ t('systemModule.buttons.update.installUpdate') }}
 			</el-button>
@@ -113,7 +113,7 @@
 				@click="onInstallUpdate"
 			>
 				<template #icon>
-					<icon icon="mdi:download" />
+					<icon icon="mdi:download-outline" />
 				</template>
 				{{ t('systemModule.buttons.update.installUpdate') }}
 			</el-button>

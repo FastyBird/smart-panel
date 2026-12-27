@@ -6,7 +6,7 @@
 		@error="onError"
 	>
 		<el-icon :size="size * 0.7">
-			<icon icon="mdi:user-tie" />
+			<icon icon="mdi:account-tie-outline" />
 		</el-icon>
 	</el-avatar>
 </template>

@@ -17,7 +17,7 @@ export const CONFIG_PLUGIN_FAMILIES: ConfigPluginFamily[] = [
 	{ id: 'storage', icon: 'mdi:database-outline', types: ['influx-', 'logger-', 'memory-storage-plugin'] },
 	{ id: 'remoteAccess', icon: 'mdi:web', types: ['remote-access-'] },
 	{ id: 'weather', icon: 'mdi:weather-partly-cloudy', types: ['weather-'] },
-	{ id: 'other', icon: 'mdi:toy-brick', types: [] },
+	{ id: 'other', icon: 'mdi:toy-brick-outline', types: [] },
 ];
 
 export const CONFIG_MODULE_ICON = 'mdi:package-variant';

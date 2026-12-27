@@ -10,7 +10,7 @@
 	<state-view
 		v-else-if="props.filtersActive"
 		kind="empty"
-		icon="mdi:filter-multiple"
+		icon="mdi:filter-multiple-outline"
 		:title="t('spacesModule.texts.noFilteredSpaces')"
 	>
 		<template #action>

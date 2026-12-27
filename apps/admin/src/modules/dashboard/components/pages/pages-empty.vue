@@ -3,14 +3,14 @@
 	<state-view
 		v-if="props.loading"
 		kind="loading"
-		icon="mdi:view-dashboard"
+		icon="mdi:view-dashboard-outline"
 		:title="t('dashboardModule.texts.pages.loadingPages')"
 	/>
 
 	<state-view
 		v-else-if="props.filtersActive"
 		kind="empty"
-		icon="mdi:filter-multiple"
+		icon="mdi:filter-multiple-outline"
 		:title="t('dashboardModule.texts.pages.noFilteredPages')"
 	>
 		<template #action>
@@ -27,7 +27,7 @@
 	<state-view
 		v-else
 		kind="empty"
-		icon="mdi:view-dashboard"
+		icon="mdi:view-dashboard-outline"
 		:title="t('dashboardModule.texts.pages.noPages')"
 		:description="t('dashboardModule.texts.pages.noPagesHint')"
 	/>

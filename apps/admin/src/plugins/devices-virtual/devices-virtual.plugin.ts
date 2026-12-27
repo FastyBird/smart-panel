@@ -111,7 +111,11 @@ export default {
 									component: defineAsyncComponent(() => import('./views/view-virtual-measurement-wizard.vue')),
 									props: { mode: 'sensor_transform', dewPoint: true },
 								},
-								{ id: 'group', icon: 'mdi:lightbulb-group', component: defineAsyncComponent(() => import('./views/view-light-group-wizard.vue')) },
+								{
+									id: 'group',
+									icon: 'mdi:lightbulb-group-outline',
+									component: defineAsyncComponent(() => import('./views/view-light-group-wizard.vue')),
+								},
 								{
 									id: 'thermostat',
 									icon: 'mdi:thermostat',

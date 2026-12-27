@@ -50,7 +50,7 @@
 						:size="16"
 						class="flex-none mt-[1px]"
 					>
-						<icon :icon="item.issue.severity === 'error' ? 'mdi:alert-circle' : 'mdi:alert'" />
+						<icon :icon="item.issue.severity === 'error' ? 'mdi:alert-circle-outline' : 'mdi:alert-outline'" />
 					</el-icon>
 					<div class="min-w-0">
 						<el-link

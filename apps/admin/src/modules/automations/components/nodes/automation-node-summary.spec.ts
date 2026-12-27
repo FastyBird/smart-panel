@@ -70,7 +70,7 @@ describe('AutomationNodeSummary', (): void => {
 });
 
 describe('AutomationNodeCard', (): void => {
-	const props = { kind: AutomationNodeKind.action, kindLabel: 'Then', icon: 'mdi:play', title: 'Run scene', summary: 'scene id: x' };
+	const props = { kind: AutomationNodeKind.action, kindLabel: 'Then', icon: 'mdi:play-outline', title: 'Run scene', summary: 'scene id: x' };
 
 	it('shows the summary a card brings in place of the generic one', (): void => {
 		const OwnSummary = defineComponent({

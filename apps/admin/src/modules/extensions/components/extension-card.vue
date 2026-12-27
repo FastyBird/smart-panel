@@ -193,7 +193,7 @@ const { t } = useI18n();
 
 const titleId = useId();
 
-const extensionIcon = computed<string>(() => (props.extension.kind === ExtensionKind.module ? 'mdi:package-variant' : 'mdi:toy-brick'));
+const extensionIcon = computed<string>(() => (props.extension.kind === ExtensionKind.module ? 'mdi:package-variant' : 'mdi:toy-brick-outline'));
 
 // "Module · Core", "Plugin · Add-on"
 const kindLabel = computed<string>(() =>
@@ -218,7 +218,7 @@ const links = computed<ILink[]>(() => {
 		items.push({
 			id: 'documentation',
 			href: source.documentation,
-			icon: 'mdi:book-open-page-variant',
+			icon: 'mdi:book-open-page-variant-outline',
 			label: t('extensionsModule.buttons.documentation'),
 		});
 	}
@@ -228,7 +228,7 @@ const links = computed<ILink[]>(() => {
 	}
 
 	if (source?.bugsTracking) {
-		items.push({ id: 'issues', href: source.bugsTracking, icon: 'mdi:bug', label: t('extensionsModule.buttons.issues') });
+		items.push({ id: 'issues', href: source.bugsTracking, icon: 'mdi:bug-outline', label: t('extensionsModule.buttons.issues') });
 	}
 
 	return items;

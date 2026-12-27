@@ -70,7 +70,7 @@
 				@click="emit('edit')"
 			>
 				<template #icon>
-					<icon icon="mdi:pencil" />
+					<icon icon="mdi:pencil-outline" />
 				</template>
 				{{ t('spacesModule.buttons.edit.title') }}
 			</el-button>
@@ -134,15 +134,15 @@ const getRoleIcon = (role: string): string => {
 		case SensorRole.ENVIRONMENT:
 			return 'mdi:thermometer';
 		case SensorRole.SAFETY:
-			return 'mdi:shield-alert';
+			return 'mdi:shield-alert-outline';
 		case SensorRole.SECURITY:
 			return 'mdi:motion-sensor';
 		case SensorRole.AIR_QUALITY:
 			return 'mdi:air-filter';
 		case SensorRole.ENERGY:
-			return 'mdi:lightning-bolt';
+			return 'mdi:lightning-bolt-outline';
 		case SensorRole.HIDDEN:
-			return 'mdi:eye-off';
+			return 'mdi:eye-off-outline';
 		case SensorRole.OTHER:
 		default:
 			return 'mdi:chart-line';
@@ -163,9 +163,9 @@ const getChannelIcon = (category: string): string => {
 		case 'gas':
 		case 'carbon_monoxide':
 		case 'carbon_dioxide':
-			return 'mdi:alert';
+			return 'mdi:alert-outline';
 		case 'leak':
-			return 'mdi:water-alert';
+			return 'mdi:water-alert-outline';
 		case 'motion':
 		case 'occupancy':
 			return 'mdi:walk';
@@ -180,7 +180,7 @@ const getChannelIcon = (category: string): string => {
 			return 'mdi:air-filter';
 		case 'electrical_energy':
 		case 'electrical_power':
-			return 'mdi:lightning-bolt';
+			return 'mdi:lightning-bolt-outline';
 		case 'battery':
 			return 'mdi:battery';
 		default:

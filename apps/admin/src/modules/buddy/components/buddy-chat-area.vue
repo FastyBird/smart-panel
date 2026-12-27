@@ -117,7 +117,7 @@
 						data-test-id="buddy-chat-send"
 					>
 						<template #icon>
-							<icon icon="mdi:send" />
+							<icon icon="mdi:send-outline" />
 						</template>
 					</el-button>
 				</el-tooltip>

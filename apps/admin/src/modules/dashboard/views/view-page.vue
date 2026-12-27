@@ -5,8 +5,8 @@
 		v-if="isPageRoute || inDrawer"
 		:title="page?.title ?? ''"
 		:subtitle="t('dashboardModule.subHeadings.pages.detail', { page: page?.title })"
-		icon="mdi:view-dashboard"
-		:actions="page ? [{ icon: 'mdi:pencil', label: t('dashboardModule.buttons.edit.title'), handler: onPageEdit }] : []"
+		icon="mdi:view-dashboard-outline"
+		:actions="page ? [{ icon: 'mdi:pencil-outline', label: t('dashboardModule.buttons.edit.title'), handler: onPageEdit }] : []"
 		@back="onBack"
 	>
 		<template #actions>
@@ -22,7 +22,7 @@
 					@click="onPageEdit"
 				>
 					<template #icon>
-						<icon icon="mdi:pencil" />
+						<icon icon="mdi:pencil-outline" />
 					</template>
 				</el-button>
 			</el-tooltip>
@@ -62,7 +62,7 @@
 			<state-view
 				v-else
 				kind="loading"
-				icon="mdi:view-dashboard"
+				icon="mdi:view-dashboard-outline"
 				:title="t('dashboardModule.texts.pages.loadingPage')"
 			/>
 
@@ -70,7 +70,7 @@
 				<!-- Keyed like the form: an error caught in one form does not stay over the next one -->
 				<view-error :key="formKey">
 					<template #icon>
-						<icon icon="mdi:view-dashboard" />
+						<icon icon="mdi:view-dashboard-outline" />
 					</template>
 					<template #message>
 						{{ t('dashboardModule.messages.misc.requestError') }}

@@ -44,7 +44,7 @@
 				>
 					<template #active-action>
 						<icon
-							icon="mdi:weather-night"
+							icon="mdi:weather-night-outline"
 							class="dark-icon"
 						/>
 					</template>
@@ -87,7 +87,7 @@
 					<el-dropdown-menu>
 						<el-dropdown-item
 							v-if="accountManager?.routes.edit"
-							:icon="h(Icon, { icon: 'mdi:user-edit' })"
+							:icon="h(Icon, { icon: 'mdi:account-edit-outline' })"
 						>
 							<div @click="onEditProfile">
 								{{ t('application.userMenu.profileGeneralSettings') }}
@@ -95,7 +95,7 @@
 						</el-dropdown-item>
 						<el-dropdown-item
 							v-if="accountManager?.routes.security"
-							:icon="h(Icon, { icon: 'mdi:user-lock' })"
+							:icon="h(Icon, { icon: 'mdi:account-lock-outline' })"
 						>
 							<div @click="onEditSecurity">
 								{{ t('application.userMenu.profileSecuritySettings') }}
@@ -103,7 +103,7 @@
 						</el-dropdown-item>
 						<el-dropdown-item
 							v-if="accountManager?.routes.lock"
-							:icon="h(Icon, { icon: 'mdi:lock' })"
+							:icon="h(Icon, { icon: 'mdi:lock-outline' })"
 							:divided="typeof accountManager?.routes.edit !== 'undefined' || typeof accountManager?.routes.security !== 'undefined'"
 						>
 							<div @click="onLock">

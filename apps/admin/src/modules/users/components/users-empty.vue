@@ -3,14 +3,14 @@
 	<state-view
 		v-if="props.loading"
 		kind="loading"
-		icon="mdi:users-group"
+		icon="mdi:account-group-outline"
 		:title="t('usersModule.texts.misc.loadingUsers')"
 	/>
 
 	<state-view
 		v-else-if="props.filtersActive"
 		kind="empty"
-		icon="mdi:filter-multiple"
+		icon="mdi:filter-multiple-outline"
 		:title="t('usersModule.texts.misc.noFilteredUsers')"
 	>
 		<template #action>
@@ -27,7 +27,7 @@
 	<state-view
 		v-else
 		kind="empty"
-		icon="mdi:users-group"
+		icon="mdi:account-group-outline"
 		:title="t('usersModule.texts.misc.noUsers')"
 	/>
 </template>

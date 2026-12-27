@@ -46,7 +46,7 @@
 					@click="emit('editTile', selectedTile.tile.id, selectedTile.place.cardId)"
 				>
 					<template #icon>
-						<icon icon="mdi:pencil" />
+						<icon icon="mdi:pencil-outline" />
 					</template>
 					{{ t('pagesCardsPlugin.editor.buttons.edit') }}
 				</el-button>
@@ -101,7 +101,7 @@
 					@click="emit('editCard', props.card.id)"
 				>
 					<template #icon>
-						<icon icon="mdi:pencil" />
+						<icon icon="mdi:pencil-outline" />
 					</template>
 					{{ t('pagesCardsPlugin.editor.buttons.edit') }}
 				</el-button>

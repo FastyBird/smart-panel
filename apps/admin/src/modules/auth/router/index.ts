@@ -13,7 +13,7 @@ export const ModuleAnonymousRoutes: RouteRecordRaw[] = [
 		meta: {
 			guards: ['anonymous'],
 			title: 'Sign',
-			icon: 'mdi:user-key',
+			icon: 'mdi:account-key-outline',
 		},
 		redirect: () => ({ name: RouteNames.SIGN_IN }),
 		children: [
@@ -48,7 +48,7 @@ export const ModuleLockRoutes: RouteRecordRaw[] = [
 		component: () => import('../layouts/layout-lock.vue'),
 		meta: {
 			title: 'Lock screen',
-			icon: 'mdi:lock',
+			icon: 'mdi:lock-outline',
 		},
 		redirect: () => ({ name: RouteNames.LOCK_SCREEN }),
 		children: [
@@ -58,7 +58,7 @@ export const ModuleLockRoutes: RouteRecordRaw[] = [
 				component: () => import('../views/view-lock-screen.vue'),
 				meta: {
 					title: 'Lock screen',
-					icon: 'mdi:lock',
+					icon: 'mdi:lock-outline',
 				},
 			},
 		],
@@ -73,7 +73,7 @@ export const ModuleAccountRoutes: RouteRecordRaw[] = [
 		meta: {
 			guards: ['authenticated'],
 			title: 'Your profile',
-			icon: 'mdi:user',
+			icon: 'mdi:account-outline',
 		},
 		redirect: () => ({ name: RouteNames.PROFILE_GENERAL }),
 		children: [
@@ -84,7 +84,7 @@ export const ModuleAccountRoutes: RouteRecordRaw[] = [
 				meta: {
 					guards: ['authenticated'],
 					title: 'General settings',
-					icon: 'mdi:user-edit',
+					icon: 'mdi:account-edit-outline',
 				},
 			},
 			{
@@ -94,7 +94,7 @@ export const ModuleAccountRoutes: RouteRecordRaw[] = [
 				meta: {
 					guards: ['authenticated'],
 					title: 'Security settings',
-					icon: 'mdi:user-lock',
+					icon: 'mdi:account-lock-outline',
 				},
 			},
 		],

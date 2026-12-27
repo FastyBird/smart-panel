@@ -61,7 +61,7 @@
 				@click="exportAutomation(props.automationId)"
 			>
 				<template #icon>
-					<icon icon="mdi:download" />
+					<icon icon="mdi:download-outline" />
 				</template>
 				{{ t('automations.transfer.buttons.export.title') }}
 			</el-button>

@@ -22,7 +22,7 @@
 				<el-table-column prop="deviceName" :label="t('spacesModule.wizard.deviceName')" min-width="180">
 					<template #default="{ row }">
 						<div class="flex items-center gap-2">
-							<icon icon="mdi:lightbulb" />
+							<icon icon="mdi:lightbulb-outline" />
 							<div class="flex flex-col">
 								<span>{{ row.deviceName }}</span>
 								<span v-if="row.channelName" class="text-xs text-muted">{{ row.channelName }}</span>
@@ -72,7 +72,7 @@
 		<state-view
 			v-else
 			kind="empty"
-			icon="mdi:lightbulb"
+			icon="mdi:lightbulb-outline"
 			:title="t('spacesHomeControlPlugin.fields.spaces.lightingRoles.noLights')"
 		/>
 	</div>

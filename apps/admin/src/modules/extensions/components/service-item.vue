@@ -65,7 +65,7 @@
 							@click="onStart"
 						>
 							<template #icon>
-								<icon icon="mdi:play" />
+								<icon icon="mdi:play-outline" />
 							</template>
 							{{ t('extensionsModule.services.buttons.start') }}
 						</el-button>
@@ -86,7 +86,7 @@
 							@click="onStop"
 						>
 							<template #icon>
-								<icon icon="mdi:stop" />
+								<icon icon="mdi:stop-outline" />
 							</template>
 							{{ t('extensionsModule.services.buttons.stop') }}
 						</el-button>
@@ -306,16 +306,16 @@ const stateStatus = computed<StatusTagStatus>(() => {
 const serviceIcon = computed<string>(() => {
 	switch (props.service.state) {
 		case ExtensionsModuleServiceState.started:
-			return 'mdi:check-circle';
+			return 'mdi:check-circle-outline';
 		case ExtensionsModuleServiceState.stopped:
-			return 'mdi:stop-circle';
+			return 'mdi:stop-circle-outline';
 		case ExtensionsModuleServiceState.starting:
 		case ExtensionsModuleServiceState.stopping:
 			return 'mdi:loading';
 		case ExtensionsModuleServiceState.error:
-			return 'mdi:alert-circle';
+			return 'mdi:alert-circle-outline';
 		default:
-			return 'mdi:help-circle';
+			return 'mdi:help-circle-outline';
 	}
 });
 

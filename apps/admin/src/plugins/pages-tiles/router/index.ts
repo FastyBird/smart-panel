@@ -29,7 +29,7 @@ export const PluginRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Add tile',
-					icon: 'mdi:add-circle',
+					icon: 'mdi:plus-circle-outline',
 				},
 			},
 			{
@@ -43,7 +43,7 @@ export const PluginRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Edit tile',
-					icon: 'mdi:pencil-circle',
+					icon: 'mdi:pencil-circle-outline',
 				},
 			},
 			{
@@ -57,7 +57,7 @@ export const PluginRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Add tile',
-					icon: 'mdi:add-circle',
+					icon: 'mdi:plus-circle-outline',
 				},
 			},
 			{
@@ -71,7 +71,7 @@ export const PluginRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Edit tile',
-					icon: 'mdi:pencil-circle',
+					icon: 'mdi:pencil-circle-outline',
 				},
 			},
 		],

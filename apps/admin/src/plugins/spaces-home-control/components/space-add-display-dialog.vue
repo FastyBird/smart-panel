@@ -33,7 +33,7 @@
 				<state-view
 					v-else-if="searchQuery.trim() && filteredAvailableDisplays.length === 0"
 					kind="empty"
-					icon="mdi:filter-multiple"
+					icon="mdi:filter-multiple-outline"
 					:title="t('displaysModule.texts.noFilteredDisplays')"
 				/>
 			</template>

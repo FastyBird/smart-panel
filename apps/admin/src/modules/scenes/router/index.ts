@@ -13,7 +13,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		meta: {
 			guards: { authenticated: true, roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner] },
 			title: () => i18n.global.t('scenes.menu.title'),
-			icon: 'mdi:play-box-multiple',
+			icon: 'mdi:play-box-multiple-outline',
 			menu: 5000,
 			menuGroup: 'home',
 		},

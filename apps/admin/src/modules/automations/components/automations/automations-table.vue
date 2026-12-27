@@ -53,7 +53,7 @@
 			<state-view
 				v-else-if="props.filtersActive"
 				kind="empty"
-				icon="mdi:filter-multiple"
+				icon="mdi:filter-multiple-outline"
 				:title="t('automations.texts.noFilteredAutomations')"
 			>
 				<template #action>
@@ -62,7 +62,7 @@
 						@click="emit('reset-filters')"
 					>
 						<template #icon>
-							<icon icon="mdi:filter-off" />
+							<icon icon="mdi:filter-off-outline" />
 						</template>
 
 						{{ t('automations.buttons.resetFilters.title') }}

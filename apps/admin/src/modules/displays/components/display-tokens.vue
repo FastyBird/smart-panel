@@ -30,14 +30,14 @@
 		<state-view
 			v-if="loading"
 			kind="loading"
-			icon="mdi:key"
+			icon="mdi:key-outline"
 			:title="t('displaysModule.detail.tokens.loading')"
 		/>
 
 		<state-view
 			v-else-if="tokens.length === 0"
 			kind="empty"
-			icon="mdi:key"
+			icon="mdi:key-outline"
 			:title="t('displaysModule.detail.tokens.noTokens')"
 			:description="t('displaysModule.detail.tokens.noTokensHint')"
 		/>

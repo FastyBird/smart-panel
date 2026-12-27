@@ -24,7 +24,7 @@
 				@click="emit('detail', location.id)"
 			>
 				<icon
-					icon="mdi:map-marker"
+					icon="mdi:map-marker-outline"
 					width="24"
 					height="24"
 					class="shrink-0 text-secondary"

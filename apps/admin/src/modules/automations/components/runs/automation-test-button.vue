@@ -20,7 +20,7 @@
 			>
 				<span class="inline-flex items-center gap-1">
 					<el-icon :class="{ 'is-loading': props.loading }">
-						<icon :icon="props.loading ? 'mdi:loading' : 'mdi:play'" />
+						<icon :icon="props.loading ? 'mdi:loading' : 'mdi:play-outline'" />
 					</el-icon>
 					{{ t('automations.runs.buttons.test.title') }}
 				</span>
@@ -47,7 +47,7 @@
 				@click="onTest()"
 			>
 				<template #icon>
-					<icon icon="mdi:play" />
+					<icon icon="mdi:play-outline" />
 				</template>
 				{{ t('automations.runs.buttons.test.title') }}
 			</el-button>

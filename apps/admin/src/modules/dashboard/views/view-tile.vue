@@ -6,7 +6,7 @@
 		:title="t('dashboardModule.headings.tiles.detail')"
 		:subtitle="t('dashboardModule.subHeadings.tiles.detail')"
 		icon="mdi:widget-tree"
-		:actions="tile ? [{ icon: 'mdi:pencil', label: t('dashboardModule.buttons.edit.title'), handler: onTileEdit }] : []"
+		:actions="tile ? [{ icon: 'mdi:pencil-outline', label: t('dashboardModule.buttons.edit.title'), handler: onTileEdit }] : []"
 		@back="onBack"
 	>
 		<template #actions>
@@ -22,7 +22,7 @@
 					@click="onTileEdit"
 				>
 					<template #icon>
-						<icon icon="mdi:pencil" />
+						<icon icon="mdi:pencil-outline" />
 					</template>
 				</el-button>
 			</el-tooltip>

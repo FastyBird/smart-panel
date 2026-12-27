@@ -70,7 +70,7 @@
 				@click="emit('edit')"
 			>
 				<template #icon>
-					<icon icon="mdi:pencil" />
+					<icon icon="mdi:pencil-outline" />
 				</template>
 				{{ t('spacesModule.buttons.edit.title') }}
 			</el-button>
@@ -142,7 +142,7 @@ const getRoleIcon = (role: string): string => {
 			return 'mdi:thermometer';
 		case ClimateRole.hidden:
 		default:
-			return 'mdi:eye-off';
+			return 'mdi:eye-off-outline';
 	}
 };
 

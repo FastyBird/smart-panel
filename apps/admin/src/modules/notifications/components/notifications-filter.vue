@@ -41,7 +41,7 @@
 					@click="emit('reset-filters')"
 				>
 					<template #icon>
-						<icon icon="mdi:filter-off" />
+						<icon icon="mdi:filter-off-outline" />
 					</template>
 				</el-button>
 			</el-tooltip>

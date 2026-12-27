@@ -3,14 +3,14 @@
 	<state-view
 		v-if="props.loading"
 		kind="loading"
-		icon="mdi:play-box-multiple"
+		icon="mdi:play-box-multiple-outline"
 		:title="t('scenes.texts.loadingScenes')"
 	/>
 
 	<state-view
 		v-else-if="props.filtersActive"
 		kind="empty"
-		icon="mdi:filter-multiple"
+		icon="mdi:filter-multiple-outline"
 		:title="t('scenes.texts.noFilteredScenes')"
 	>
 		<template #action>
@@ -27,7 +27,7 @@
 	<state-view
 		v-else
 		kind="empty"
-		icon="mdi:play-box-multiple"
+		icon="mdi:play-box-multiple-outline"
 		:title="t('scenes.texts.noScenes')"
 	/>
 </template>

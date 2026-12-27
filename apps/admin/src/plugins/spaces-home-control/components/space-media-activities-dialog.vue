@@ -64,7 +64,7 @@
 								@click.stop="onActivate(activity)"
 							>
 								<template #icon>
-									<icon icon="mdi:play" />
+									<icon icon="mdi:play-outline" />
 								</template>
 							</el-button>
 						</div>
@@ -319,7 +319,7 @@
 						@click="onDeactivate"
 					>
 						<template #icon>
-							<icon icon="mdi:stop" />
+							<icon icon="mdi:stop-outline" />
 						</template>
 						{{ t('spacesHomeControlPlugin.media.activities.deactivate') }}
 					</el-button>

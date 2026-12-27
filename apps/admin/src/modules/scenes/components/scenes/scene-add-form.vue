@@ -12,7 +12,7 @@
 				<template #title>
 					<div class="flex items-center gap-2">
 						<el-icon :size="20">
-							<icon icon="mdi:information" />
+							<icon icon="mdi:information-outline" />
 						</el-icon>
 						<span class="font-medium">{{ t('scenes.edit.sections.general.title') }}</span>
 					</div>
@@ -120,7 +120,7 @@
 				<template #title>
 					<div class="flex items-center gap-2">
 						<el-icon :size="20">
-							<icon icon="mdi:play-box-multiple" />
+							<icon icon="mdi:play-box-multiple-outline" />
 						</el-icon>
 						<span class="font-medium">{{ t('scenes.edit.sections.actions.title') }}</span>
 						<el-tag v-if="model.actions.length > 0" size="small" type="info">
@@ -318,7 +318,7 @@ const getSelectedSpaceIcon = (): string => {
 			return found.icon;
 		}
 	}
-	return 'mdi:map-marker';
+	return 'mdi:map-marker-outline';
 };
 
 const rules = reactive<FormRules<ISceneAddForm>>({

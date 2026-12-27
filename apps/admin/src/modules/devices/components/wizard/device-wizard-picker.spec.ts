@@ -14,14 +14,14 @@ const Flow = defineComponent({ template: '<div />' });
 
 const definitions: Record<string, IDeviceWizardDefinition> = {
 	shelly: {
-		selection: { kind: 'integration', icon: 'mdi:lightning-bolt', order: 20, description: 'shelly.description', badge: 'shelly.badge' },
+		selection: { kind: 'integration', icon: 'mdi:lightning-bolt-outline', order: 20, description: 'shelly.description', badge: 'shelly.badge' },
 		component: Flow,
 	},
 	zigbee: { selection: { kind: 'integration', icon: 'mdi:zigbee', order: 10, description: 'zigbee.description' }, component: Flow },
 	virtual: {
 		selection: { kind: 'section', order: 10, section: { label: 'virtual.section', description: 'virtual.sectionDescription' } },
 		variants: [
-			{ id: 'group', label: 'virtual.group', description: 'virtual.groupDescription', icon: 'mdi:lightbulb-group', component: Flow },
+			{ id: 'group', label: 'virtual.group', description: 'virtual.groupDescription', icon: 'mdi:lightbulb-group-outline', component: Flow },
 			{ id: 'thermostat', label: 'virtual.thermostat', description: 'virtual.thermostatDescription', icon: 'mdi:thermostat', component: Flow },
 		],
 	},
@@ -84,12 +84,12 @@ describe('DeviceWizardPicker', () => {
 
 		expect(options(wrapper).map((option) => option.id)).toEqual(['zigbee', 'shelly', 'virtual:group', 'virtual:thermostat']);
 		expect(options(wrapper)[1]).toEqual(
-			expect.objectContaining({ icon: 'mdi:lightning-bolt', name: 'Shelly', description: 'shelly.description', badge: 'shelly.badge' })
+			expect.objectContaining({ icon: 'mdi:lightning-bolt-outline', name: 'Shelly', description: 'shelly.description', badge: 'shelly.badge' })
 		);
 		// Every wizard of a plugin with several is its own tile, badged with the plugin
 		expect(options(wrapper)[2]).toEqual(
 			expect.objectContaining({
-				icon: 'mdi:lightbulb-group',
+				icon: 'mdi:lightbulb-group-outline',
 				name: 'virtual.group',
 				description: 'virtual.groupDescription',
 				badge: 'Virtual',

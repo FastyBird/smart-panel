@@ -29,7 +29,7 @@ export const useChannelPropertyIcon = ({ id }: IUseChannelPropertyIconProps): IU
 			case DevicesModuleChannelPropertyCategory.value:
 				return 'mdi:numeric';
 			case DevicesModuleChannelPropertyCategory.object_type:
-				return 'mdi:shape';
+				return 'mdi:shape-outline';
 			case DevicesModuleChannelPropertyCategory.sound_type:
 				return 'mdi:waveform';
 			default:

@@ -23,7 +23,7 @@
 				@click="onOpenPages"
 			>
 				<template #icon>
-					<icon icon="mdi:view-dashboard" />
+					<icon icon="mdi:view-dashboard-outline" />
 				</template>
 				{{ t('statsModule.buttons.pages.title') }}
 			</el-button>
@@ -43,7 +43,7 @@
 				@click="onOpenConfig"
 			>
 				<template #icon>
-					<icon icon="mdi:cog" />
+					<icon icon="mdi:cog-outline" />
 				</template>
 				{{ t('statsModule.buttons.config.title') }}
 			</el-button>
@@ -53,7 +53,7 @@
 				@click="onOpenDocs"
 			>
 				<template #icon>
-					<icon icon="mdi:book-open-page-variant" />
+					<icon icon="mdi:book-open-page-variant-outline" />
 				</template>
 				{{ t('statsModule.buttons.docs.title') }}
 			</el-button>

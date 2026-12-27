@@ -7,7 +7,7 @@
 	<state-view
 		v-else
 		kind="not-found"
-		icon="mdi:wizard-hat"
+		icon="mdi:auto-fix"
 		:title="t('spacesModule.texts.noWizardForSpaceType', { type })"
 		:heading-level="1"
 	>

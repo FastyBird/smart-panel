@@ -15,7 +15,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 			},
 			title: () => i18n.global.t('buddyModule.menu.title'),
-			icon: 'mdi:robot-happy',
+			icon: 'mdi:robot-happy-outline',
 			menu: 10000,
 			module: BUDDY_MODULE_NAME,
 		},

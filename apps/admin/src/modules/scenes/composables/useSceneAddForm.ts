@@ -80,7 +80,7 @@ export const useSceneAddForm = <TForm extends ISceneAddForm = ISceneAddForm>({ i
 			groups.push({
 				type: SpaceType.ZONE,
 				label: t('scenes.form.spaceGroups.zones'),
-				icon: 'mdi:map-marker-radius',
+				icon: 'mdi:map-marker-radius-outline',
 				options: zones,
 			});
 		}

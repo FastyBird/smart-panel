@@ -5,7 +5,7 @@
 		v-if="isUsersListRoute || inDrawer"
 		:title="t('usersModule.headings.users')"
 		:subtitle="t('usersModule.subHeadings.users')"
-		icon="mdi:users-group"
+		icon="mdi:account-group-outline"
 		:actions="phoneActions"
 	>
 		<template #actions>
@@ -55,7 +55,7 @@
 			<template #form>
 				<view-error :key="formKey">
 					<template #icon>
-						<icon icon="mdi:user-edit" />
+						<icon icon="mdi:account-edit-outline" />
 					</template>
 					<template #message>
 						{{ t('usersModule.messages.requestError') }}

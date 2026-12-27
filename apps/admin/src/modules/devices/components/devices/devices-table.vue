@@ -29,7 +29,7 @@
 				v-else-if="props.filtersActive && !noResults"
 				kind="empty"
 				:title="t('devicesModule.texts.devices.noFilteredDevices')"
-				icon="mdi:filter-multiple"
+				icon="mdi:filter-multiple-outline"
 			>
 				<template #action>
 					<el-button
@@ -37,7 +37,7 @@
 						@click="emit('reset-filters')"
 					>
 						<template #icon>
-							<icon icon="mdi:filter-off" />
+							<icon icon="mdi:filter-off-outline" />
 						</template>
 
 						{{ t('devicesModule.buttons.resetFilters.title') }}

@@ -2,7 +2,7 @@
 	<view-header
 		:title="t('spacesModule.wizard.title')"
 		:subtitle="t('spacesModule.subHeadings.wizard')"
-		icon="mdi:wizard-hat"
+		icon="mdi:auto-fix"
 		left="close"
 		:on-back="handleCancel"
 	/>
@@ -72,7 +72,7 @@
 												@click="handleStartEditingProposedName(index)"
 											>
 												<el-icon :size="14">
-													<icon icon="mdi:pencil" />
+													<icon icon="mdi:pencil-outline" />
 												</el-icon>
 											</el-button>
 										</template>
@@ -166,7 +166,7 @@
 										@click="removeProposedSpace(index)"
 									>
 										<template #icon>
-											<icon icon="mdi:trash" />
+											<icon icon="mdi:delete-outline" />
 										</template>
 									</el-button>
 								</div>
@@ -272,7 +272,7 @@
 												@click="handleStartEditingCustomName(index)"
 											>
 												<el-icon :size="14">
-													<icon icon="mdi:pencil" />
+													<icon icon="mdi:pencil-outline" />
 												</el-icon>
 											</el-button>
 										</template>
@@ -360,7 +360,7 @@
 										@click="removeCustomSpace(index)"
 									>
 										<template #icon>
-											<icon icon="mdi:trash" />
+											<icon icon="mdi:delete-outline" />
 										</template>
 									</el-button>
 								</div>

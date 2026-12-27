@@ -9,7 +9,7 @@
 		@click="emit('click', $event)"
 	>
 		<template #icon>
-			<icon icon="mdi:trash" />
+			<icon icon="mdi:delete-outline" />
 		</template>
 	</el-button>
 </template>
