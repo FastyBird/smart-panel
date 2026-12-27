@@ -1,17 +1,16 @@
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 
 import { describe, expect, it, vi } from 'vitest';
 
 import { mount } from '@vue/test-utils';
 
 import { StateView } from '../../../../common';
-import { ChannelsPropertiesFilterSchema } from '../../composables/schemas';
 
 import ChannelsPropertiesTable from './channels-properties-table.vue';
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
-	useI18n: () => ({ t: (key: string) => key, locale: ref('en-US') }),
+	useI18n: () => ({ t: (key: string) => key, te: () => true, locale: ref('en-US') }),
 }));
 
 vi.mock('../../../../common', async () => {
@@ -19,11 +18,11 @@ vi.mock('../../../../common', async () => {
 
 	return {
 		...actual,
-		useBreakpoints: () => ({ isMDDevice: computed(() => true), isLGDevice: computed(() => true), isXLDevice: computed(() => true) }),
+		useNumberFormat: () => ({ format: (value: number, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat('en-US', options).format(value) }),
 	};
 });
 
-const mountTable = (withSelection?: boolean, props: Record<string, unknown> = {}) =>
+const mountTable = (props: Record<string, unknown> = {}) =>
 	mount(ChannelsPropertiesTable, {
 		props: {
 			items: [],
@@ -31,27 +30,15 @@ const mountTable = (withSelection?: boolean, props: Record<string, unknown> = {}
 			sortBy: undefined,
 			sortDir: null,
 			loading: false,
-			filters: ChannelsPropertiesFilterSchema.parse({ channels: [], categories: [], permissions: [], dataTypes: [] }),
 			filtersActive: false,
-			withFilters: false,
-			...(withSelection === undefined ? {} : { withSelection }),
 			...props,
 		},
-		global: { stubs: { TableSelectionColumn: { name: 'TableSelectionColumn', template: '<div />' }, DevicesRowActions: true } },
+		global: { stubs: { DevicesRowActions: true } },
 	});
 
 describe('ChannelsPropertiesTable', () => {
-	it('shows the selection checkboxes by default', () => {
-		expect(mountTable().findComponent({ name: 'TableSelectionColumn' }).exists()).toBe(true);
-	});
-
-	// A table with no bulk actions, such as the device Properties tab, leaves them out
-	it('leaves the selection checkboxes out when asked', () => {
-		expect(mountTable(false).findComponent({ name: 'TableSelectionColumn' }).exists()).toBe(false);
-	});
-
 	it('tells loading, no properties yet and no results for the filters apart', async () => {
-		const loading = mountTable(undefined, { loading: true }).findComponent(StateView);
+		const loading = mountTable({ loading: true }).findComponent(StateView);
 
 		expect(loading.props('kind')).toBe('loading');
 
@@ -59,7 +46,7 @@ describe('ChannelsPropertiesTable', () => {
 
 		expect(none.props()).toMatchObject({ kind: 'empty', title: 'devicesModule.texts.channelsProperties.noProperties' });
 
-		const wrapper = mountTable(undefined, { totalRows: 3, filtersActive: true });
+		const wrapper = mountTable({ totalRows: 3, filtersActive: true });
 		const filtered = wrapper.findComponent(StateView);
 
 		expect(filtered.props()).toMatchObject({ kind: 'empty', title: 'devicesModule.texts.channelsProperties.noFilteredProperties' });
@@ -67,5 +54,32 @@ describe('ChannelsPropertiesTable', () => {
 		await filtered.find('button').trigger('click');
 
 		expect(wrapper.emitted('reset-filters')).toHaveLength(1);
+	});
+
+	it.each([
+		[{ dataType: 'uchar', format: [0, 100] }, '0 – 100'],
+		[{ dataType: 'float', format: [0, null] }, '≥ 0'],
+		[{ dataType: 'float', format: [0.0001, 0.0004] }, '0.0001 – 0.0004'],
+		[{ dataType: 'float', format: [null, 16] }, '≤ 16'],
+		[{ dataType: 'uchar', format: ['0', '100'] }, '0 – 100'],
+		[{ dataType: 'float', format: ['', 'high'] }, '—'],
+		[{ dataType: 'enum', format: ['off', 'on', 'auto'] }, 'off, on, auto'],
+		[{ dataType: 'bool', format: null }, '—'],
+	])('shows the range of %o as "%s"', (definition, expected) => {
+		const item = { id: 'p1', channel: 'c1', name: 'Level', category: 'level', permissions: ['ro'], unit: null, value: null, ...definition };
+		const wrapper = mountTable({ items: [item], totalRows: 1 });
+
+		// Element Plus renders no rows without a layout, so the cell's text is read from the component
+		expect((wrapper.vm as unknown as { range: (property: unknown) => string }).range(item)).toBe(expected);
+	});
+
+	it.each([
+		[{ step: 0.001, invalid: -999 }, 'devicesModule.texts.channelsProperties.step · devicesModule.texts.channelsProperties.invalid'],
+		[{ step: null, invalid: 0 }, 'devicesModule.texts.channelsProperties.invalid'],
+		[{ step: null, invalid: null }, ''],
+	])('names the step and the invalid value of %o', (definition, expected) => {
+		const vm = mountTable().vm as unknown as { constraints: (property: unknown) => string };
+
+		expect(vm.constraints(definition)).toBe(expected);
 	});
 });

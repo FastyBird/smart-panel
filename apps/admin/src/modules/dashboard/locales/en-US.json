@@ -59,7 +59,6 @@
       "list": "Pages",
       "add": "Add page",
       "edit": "Edit page",
-      "detail": "Page: {page}",
       "remove": "Remove page?",
       "bulkRemove": "Remove pages?",
       "addDataSource": "Add page data source",
@@ -88,7 +87,7 @@
       "list": "Manage smart panel pages",
       "add": "Add new smart panel page",
       "edit": "Edit smart panel page",
-      "detail": "Manage smart panel page",
+      "detail": "Page detail",
       "addDataSource": "Add new smart panel page data source",
       "editDataSource": "Edit smart panel page data source"
     },

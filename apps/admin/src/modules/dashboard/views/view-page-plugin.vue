@@ -2,8 +2,8 @@
 	<app-breadcrumbs :items="breadcrumbs" />
 
 	<view-header
-		:title="t('dashboardModule.headings.pages.detail', { page: page?.title })"
-		:subtitle="t('dashboardModule.subHeadings.pages.detail', { page: page?.title })"
+		:title="page?.title ?? t('dashboardModule.subHeadings.pages.detail')"
+		:subtitle="t('dashboardModule.subHeadings.pages.detail')"
 		icon="mdi:view-dashboard-outline"
 		@back="onClose"
 	>

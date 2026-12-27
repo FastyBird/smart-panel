@@ -328,6 +328,22 @@ describe('useDeviceControl', () => {
 
 		const sentValues = (): unknown[] => commands.map(({ value }) => value);
 
+		const mountControl = (id: string) => {
+			let control!: ReturnType<typeof useDeviceControl>;
+
+			const wrapper = mount(
+				defineComponent({
+					setup() {
+						control = useDeviceControl({ id });
+
+						return () => null;
+					},
+				})
+			);
+
+			return { control, wrapper };
+		};
+
 		beforeEach(() => {
 			vi.useFakeTimers();
 
@@ -342,7 +358,15 @@ describe('useDeviceControl', () => {
 				);
 		});
 
-		afterEach(() => {
+		afterEach(async () => {
+			// The commands outlive the view that sent them, so none may be left for the next test
+			propertiesStoreState.get.mockReset();
+
+			while (commands.length > 0) {
+				commands.splice(0).forEach(({ answer }) => answer(true));
+				await vi.advanceTimersByTimeAsync(10_000);
+			}
+
 			vi.useRealTimers();
 		});
 
@@ -511,18 +535,44 @@ describe('useDeviceControl', () => {
 			expect(sentValues()).toEqual([20, 30]);
 		});
 
+		it('shares the pending value and the queue between the views of a device', async () => {
+			const overview = useDeviceControl({ id: 'dev-1' });
+			const form = useDeviceControl({ id: 'dev-1' });
+
+			void overview.setPropertyValue(CHANNEL, PROPERTY, 20);
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			expect(form.getPropertyValue(PROPERTY)).toBe(20);
+			expect(form.isPropertyLoading(PROPERTY)).toBe(true);
+
+			void form.setPropertyValue(CHANNEL, PROPERTY, 30);
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			expect(overview.getPropertyValue(PROPERTY)).toBe(30);
+			expect(sentValues()).toEqual([20]);
+
+			commands[0]?.answer(true);
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect(sentValues()).toEqual([20, 30]);
+		});
+
+		it('leaves the change of another device alone when the user leaves the page', async () => {
+			const { setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+
+			void setPropertyValue(CHANNEL, PROPERTY, 50);
+
+			mountControl('dev-2').wrapper.unmount();
+
+			expect(sentValues()).toEqual([]);
+
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			expect(sendCommand.mock.calls.map((call) => (call[1] as { properties: { device: string }[] }).properties[0]?.device)).toEqual(['dev-1']);
+		});
+
 		it('sends the last change at once when the user leaves the page', async () => {
-			let control!: ReturnType<typeof useDeviceControl>;
-
-			const wrapper = mount(
-				defineComponent({
-					setup() {
-						control = useDeviceControl({ id: 'dev-1' });
-
-						return () => null;
-					},
-				})
-			);
+			const { control, wrapper } = mountControl('dev-1');
 
 			const result = control.setPropertyValue(CHANNEL, PROPERTY, 50);
 

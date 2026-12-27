@@ -67,20 +67,20 @@
 			"list": "Geräte",
 			"add": "Gerät hinzufügen",
 			"edit": "Gerät bearbeiten",
-			"detail": "Gerät: {device}",
-			"control": "Steuerung: {device}",
 			"remove": "Gerät entfernen?",
 			"bulkRemove": "Geräte entfernen?",
 			"bulkEnable": "Geräte aktivieren?",
 			"bulkDisable": "Geräte deaktivieren?",
 			"adjustFilters": "Geräte filtern",
-			"selectWizardPlugin": "Geräteassistent auswählen"
+			"selectWizardPlugin": "Geräteassistent auswählen",
+			"liveState": "Aktueller Zustand",
+			"usedIn": "Verwendet in",
+			"recentActivity": "Letzte Aktivität"
 		},
 		"channels": {
 			"list": "Kanäle",
 			"add": "Kanal hinzufügen",
 			"edit": "Kanal bearbeiten",
-			"detail": "Kanal: {channel}",
 			"remove": "Kanal entfernen?",
 			"adjustFilters": "Kanäle filtern"
 		},
@@ -99,15 +99,15 @@
 			"list": "Smart Panel Geräte verwalten",
 			"add": "Neues Smart Panel Gerät hinzufügen",
 			"edit": "Smart Panel Gerät bearbeiten",
-			"detail": "Smart Panel Gerät verwalten",
-			"control": "Smart Panel Gerät steuern",
+			"detail": "Gerätedetails",
+			"control": "Steuerung · Werte werden live aktualisiert",
 			"adjustFilters": "Anzeigefilter anpassen"
 		},
 		"channels": {
 			"list": "Smart Panel Gerätekanäle verwalten",
 			"add": "Neuen Smart Panel Gerätekanal hinzufügen",
 			"edit": "Smart Panel Gerätekanal bearbeiten",
-			"detail": "Smart Panel Gerätekanal verwalten",
+			"detail": "Kanaldetails",
 			"adjustFilters": "Anzeigefilter anpassen"
 		},
 		"channelsProperties": {
@@ -244,8 +244,15 @@
 				"noMoreEntries": "Keine weiteren Protokolleinträge",
 				"detail": "Protokoll-Details"
 			},
-			"overviewEmpty": "Nichts erfordert Aufmerksamkeit",
-			"overviewEmptyHint": "Kanäle, Eigenschaften und Protokolle haben eigene Tabs."
+			"firmware": "Firmware {version}",
+			"updated": "Aktualisiert {time}",
+			"liveStateEmpty": "Noch keine Werte",
+			"liveStateEmptyHint": "Das Gerät hat keinen Kanal mit einem anzeigbaren Wert.",
+			"noActivity": "Keine Aktivität in letzter Zeit",
+			"loadingActivity": "Aktivität wird geladen…",
+			"activityNotLoaded": "Aktivität konnte nicht geladen werden",
+			"activityWithoutMessage": "Protokolleintrag ohne Nachricht",
+			"notInRoom": "Keinem Raum zugeordnet"
 		},
 		"channels": {
 			"noChannels": "Sie haben noch keine Gerätekanäle konfiguriert",
@@ -336,11 +343,12 @@
 				"unknown": "Unbekannter oder nicht spezifizierter Datentyp."
 			},
 			"editValue": "Das manuelle Ändern dieses Werts ist erlaubt, aber er kann automatisch überschrieben werden, wenn diese Eigenschaft einem Gerät zugeordnet ist. Mit Vorsicht verwenden.",
-			"unknownCategory": "Unbekannte Eigenschaft"
+			"unknownCategory": "Unbekannte Eigenschaft",
+			"step": "Schritt {step}",
+			"invalid": "ungültig {value}",
+			"readOnly": "schreibgeschützt"
 		},
 		"misc": {
-			"notSet": "Nicht gesetzt",
-			"noValuesProvided": "Keine Werte angegeben",
 			"confirmDiscard": "Sie haben ungespeicherte Änderungen. Möchten Sie diese wirklich verwerfen?"
 		}
 	},
@@ -555,7 +563,7 @@
 					"title": "Name"
 				},
 				"type": {
-					"title": "Typ"
+					"title": "Integration"
 				},
 				"state": {
 					"title": "Status"
@@ -610,14 +618,13 @@
 					"title": "Berechtigungen"
 				},
 				"dataType": {
-					"title": "Datentyp",
-					"type": {
-						"enum": "Enum-Wert-Info",
-						"numeric": "Numerische Wert-Info"
-					}
+					"title": "Datentyp"
 				},
 				"value": {
 					"title": "Wert"
+				},
+				"range": {
+					"title": "Bereich"
 				}
 			}
 		}
@@ -743,8 +750,11 @@
 		"more": {
 			"title": "Weitere Aktionen"
 		},
-		"showChannels": {
-			"title": "Kanäle anzeigen"
+		"showAllProperties": {
+			"title": "Alle {count} Eigenschaften anzeigen"
+		},
+		"showLogs": {
+			"title": "Protokolle anzeigen"
 		}
 	},
 	"sections": {
@@ -760,7 +770,9 @@
 		"validation": "Validierung",
 		"logs": "Protokolle",
 		"channelsCount": "Kanäle · {count}",
-		"properties": "Eigenschaften"
+		"properties": "Eigenschaften",
+		"scenes": "Szenen",
+		"displayPages": "Displayseiten"
 	},
 	"states": {
 		"online": "Online",

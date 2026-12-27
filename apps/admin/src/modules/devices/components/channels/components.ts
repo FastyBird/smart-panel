@@ -1,4 +1,5 @@
 export { default as ChannelDetail } from './channel-detail.vue';
+export { default as ChannelSummary } from './channel-summary.vue';
 export { default as ChannelAddForm } from './channel-add-form.vue';
 export { default as ChannelEditForm } from './channel-edit-form.vue';
 export { default as ChannelsFilter } from './channels-filter.vue';

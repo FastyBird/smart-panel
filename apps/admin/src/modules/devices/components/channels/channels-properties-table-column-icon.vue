@@ -1,18 +1,20 @@
 <template>
-	<el-avatar :size="32">
+	<span
+		class="icon-tile"
+		aria-hidden="true"
+	>
 		<icon
-			:icon="iconName"
-			class="w[20px] h[20px]"
+			:icon="channelPropertyIcon(props.property.category)"
+			width="18"
+			height="18"
 		/>
-	</el-avatar>
+	</span>
 </template>
 
 <script setup lang="ts">
-import { ElAvatar } from 'element-plus';
-
 import { Icon } from '@iconify/vue';
 
-import { useChannelPropertyIcon } from '../../composables/composables';
+import { channelPropertyIcon } from '../../composables/composables';
 
 import type { IChannelsPropertiesTableColumnIconProps } from './channels-properties-table-column-icon.types';
 
@@ -21,6 +23,4 @@ defineOptions({
 });
 
 const props = defineProps<IChannelsPropertiesTableColumnIconProps>();
-
-const { icon: iconName } = useChannelPropertyIcon({ id: props.property.id });
 </script>

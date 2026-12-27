@@ -20,6 +20,8 @@ export interface IUseDeviceLogs {
 	hasMore: Ref<boolean>;
 	isLoading: Ref<boolean>;
 	loaded: Ref<boolean>;
+	/** Whether the last read of the log failed */
+	failed: Ref<boolean>;
 	live: Ref<boolean>;
 	fetchLogs: () => Promise<void>;
 	loadMoreLogs: () => Promise<void>;
@@ -34,6 +36,7 @@ export const useDeviceLogs = (props: IUseDeviceLogsProps): IUseDeviceLogs => {
 	const hasMore = ref<boolean>(false);
 	const isLoading = ref<boolean>(false);
 	const loaded = ref<boolean>(false);
+	const failed = ref<boolean>(false);
 	const nextCursor = ref<string | undefined>(undefined);
 	const live = ref<boolean>(false);
 
@@ -104,14 +107,17 @@ export const useDeviceLogs = (props: IUseDeviceLogsProps): IUseDeviceLogs => {
 
 				logsData.value = transformed;
 				loaded.value = true;
+				failed.value = false;
 				hasMore.value = responseData.metadata.has_more;
 				nextCursor.value = responseData.metadata.next_cursor;
 			} else if (error) {
+				failed.value = true;
 				logger.error('Failed to fetch device logs:', error);
 			}
 		} catch (err) {
 			// Only log error if this is still the current device and generation
 			if (currentFetchDevice === deviceId && fetchGeneration === generationAtStart) {
+				failed.value = true;
 				logger.error('Error fetching device logs:', err);
 			}
 		} finally {
@@ -183,6 +189,7 @@ export const useDeviceLogs = (props: IUseDeviceLogsProps): IUseDeviceLogs => {
 		nextCursor.value = undefined;
 		hasMore.value = false;
 		loaded.value = false;
+		failed.value = false;
 		await fetchLogs();
 	};
 
@@ -232,6 +239,7 @@ export const useDeviceLogs = (props: IUseDeviceLogsProps): IUseDeviceLogs => {
 		hasMore,
 		isLoading,
 		loaded,
+		failed,
 		live,
 		fetchLogs,
 		loadMoreLogs,

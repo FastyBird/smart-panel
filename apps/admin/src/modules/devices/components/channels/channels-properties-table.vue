@@ -16,7 +16,6 @@
 		:max-height="tableHeight"
 		@row-click="onRowActivate"
 		@sort-change="onSortData"
-		@selection-change="onSelectionChange"
 	>
 		<template #empty>
 			<state-view
@@ -52,87 +51,28 @@
 			</state-view>
 		</template>
 
-		<table-selection-column
-			v-if="isMDDevice && props.withSelection"
-			:width="30"
-			:item-name="selectionName"
-		/>
-
-		<el-table-column
-			:width="60"
-			align="center"
-		>
-			<template #default="scope">
-				<channels-properties-table-column-icon :property="scope.row" />
-			</template>
-		</el-table-column>
-
 		<el-table-column
 			:label="t('devicesModule.table.channelsProperties.columns.name.title')"
 			prop="name"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
-			:min-width="150"
-			class-name="py-0!"
+			:min-width="200"
 		>
 			<template #default="scope">
-				<template v-if="scope.row.name">
-					<strong class="block">{{ scope.row.name }}</strong>
-					<el-link
-						v-if="props.withFilters"
-						:type="innerFilters.categories.includes(scope.row.category) ? 'danger' : undefined"
-						underline="never"
-						class="font-400! block! leading-4"
-						@click.stop="onFilterBy('category', scope.row.category, !innerFilters.categories.includes(scope.row.category))"
-					>
-						<el-icon class="el-icon--left">
-							<icon
-								v-if="innerFilters.categories.includes(scope.row.category)"
-								icon="mdi:filter-minus-outline"
-							/>
-							<icon
-								v-else
-								icon="mdi:filter-plus-outline"
-							/>
-						</el-icon>
+				<div class="flex items-center gap-2.5 min-w-0">
+					<channels-properties-table-column-icon :property="scope.row" />
 
-						{{ categoryLabel(scope.row.category) }}
-					</el-link>
-					<el-text
-						v-else
-						class="font-400! block! leading-4"
-					>
-						{{ categoryLabel(scope.row.category) }}
-					</el-text>
-				</template>
-				<template v-else>
-					<el-link
-						v-if="props.withFilters"
-						:type="innerFilters.categories.includes(scope.row.category) ? 'danger' : undefined"
-						underline="never"
-						class="font-400!"
-						@click.stop="onFilterBy('category', scope.row.category, !innerFilters.categories.includes(scope.row.category))"
-					>
-						<el-icon class="el-icon--left">
-							<icon
-								v-if="innerFilters.categories.includes(scope.row.category)"
-								icon="mdi:filter-minus-outline"
-							/>
-							<icon
-								v-else
-								icon="mdi:filter-plus-outline"
-							/>
-						</el-icon>
-
-						{{ categoryLabel(scope.row.category) }}
-					</el-link>
-					<el-text
-						v-else
-						class="font-400!"
-					>
-						{{ categoryLabel(scope.row.category) }}
-					</el-text>
-				</template>
+					<div class="flex flex-col flex-1 min-w-0">
+						<span class="block text-row-title truncate">{{ propertyLabel(scope.row) }}</span>
+						<!-- A name that says nothing new needs no category under it -->
+						<span
+							v-if="scope.row.name && scope.row.name.toLowerCase() !== categoryLabel(scope.row.category).toLowerCase()"
+							class="block text-help truncate"
+						>
+							{{ categoryLabel(scope.row.category) }}
+						</span>
+					</div>
+				</div>
 			</template>
 		</el-table-column>
 
@@ -143,56 +83,7 @@
 			:min-width="150"
 		>
 			<template #default="scope">
-				<channels-properties-table-column-channel
-					:property="scope.row"
-					:filters="innerFilters"
-					:with-filters="props.withFilters"
-					@filter-by="(value: IChannel['id'], add: boolean) => onFilterBy('channel', value, add)"
-				/>
-			</template>
-		</el-table-column>
-
-		<el-table-column
-			:label="t('devicesModule.table.channelsProperties.columns.permissions.title')"
-			prop="permissions"
-			:min-width="180"
-		>
-			<template #default="scope">
-				<el-space
-					:spacer="spacer"
-					direction="horizontal"
-				>
-					<template v-if="props.withFilters">
-						<el-link
-							v-for="(permission, index) of scope.row.permissions"
-							:key="`filter-${index}`"
-							:type="innerFilters.permissions.includes(permission) ? 'danger' : undefined"
-							underline="never"
-							@click.stop="onFilterBy('permission', permission, !innerFilters.permissions.includes(permission))"
-						>
-							<el-icon class="el-icon--left">
-								<icon
-									v-if="innerFilters.permissions.includes(permission)"
-									icon="mdi:filter-minus-outline"
-								/>
-								<icon
-									v-else
-									icon="mdi:filter-plus-outline"
-								/>
-							</el-icon>
-
-							{{ t(`devicesModule.permissions.${permission}`) }}
-						</el-link>
-					</template>
-					<template v-else>
-						<el-text
-							v-for="(permission, index) of scope.row.permissions"
-							:key="`no-filter-${index}`"
-						>
-							{{ t(`devicesModule.permissions.${permission}`) }}
-						</el-text>
-					</template>
-				</el-space>
+				<channels-properties-table-column-channel :property="scope.row" />
 			</template>
 		</el-table-column>
 
@@ -201,15 +92,44 @@
 			prop="dataType"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
-			:min-width="180"
+			:min-width="150"
 		>
 			<template #default="scope">
-				<channels-properties-table-column-data-type
-					:property="scope.row"
-					:filters="innerFilters"
-					:with-filters="props.withFilters"
-					@filter-by="(value: DevicesModuleChannelPropertyDataType, add: boolean) => onFilterBy('dataType', value, add)"
-				/>
+				<channels-properties-table-column-data-type :property="scope.row" />
+			</template>
+		</el-table-column>
+
+		<el-table-column
+			:label="t('devicesModule.table.channelsProperties.columns.permissions.title')"
+			prop="permissions"
+			:min-width="120"
+		>
+			<template #default="scope">
+				<span class="block text-help truncate">
+					{{ scope.row.permissions.map((permission: string) => t(`devicesModule.permissions.${permission}`)).join(', ') }}
+				</span>
+			</template>
+		</el-table-column>
+
+		<el-table-column
+			:label="t('devicesModule.table.channelsProperties.columns.range.title')"
+			prop="format"
+			:min-width="120"
+		>
+			<template #default="scope">
+				<span
+					class="block text-help truncate"
+					:title="range(scope.row)"
+				>
+					{{ range(scope.row) }}
+				</span>
+				<span
+					v-if="constraints(scope.row)"
+					class="block text-caption truncate"
+					:title="constraints(scope.row)"
+				>
+					{{ constraints(scope.row) }}
+				</span>
 			</template>
 		</el-table-column>
 
@@ -218,7 +138,7 @@
 			prop="value"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
-			:min-width="150"
+			:min-width="130"
 		>
 			<template #default="scope">
 				<channels-properties-table-column-value :property="scope.row" />
@@ -232,7 +152,7 @@
 			<template #default="scope">
 				<devices-row-actions
 					kind="property"
-					:name="selectionName(scope.row)"
+					:name="propertyLabel(scope.row)"
 					@edit="emit('edit', scope.row.id)"
 					@remove="emit('remove', scope.row.id)"
 				/>
@@ -242,26 +162,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElDivider, ElIcon, ElLink, ElSpace, ElTable, ElTableColumn, ElText, vLoading } from 'element-plus';
+import { ElButton, ElTable, ElTableColumn, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
-import { useVModel } from '@vueuse/core';
 
-import { StateView, TableSelectionColumn, useBreakpoints, useListRowActivation, vTableRowActivation } from '../../../../common';
-import {
-	DevicesModuleChannelPropertyCategory,
-	type DevicesModuleChannelPropertyDataType,
-	DevicesModuleChannelPropertyPermissions,
-} from '../../../../openapi.constants';
+import { StateView, useListRowActivation, useNumberFormat, vTableRowActivation } from '../../../../common';
+import { DevicesModuleChannelPropertyDataType } from '../../../../openapi.constants';
 import { useChannelPropertyLabel } from '../../composables/composables';
-import type { IChannelsPropertiesFilter } from '../../composables/types';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
-import type { IChannel } from '../../store/channels.store.types';
-import type { IDevice } from '../../store/devices.store.types';
-
 import DevicesRowActions from '../devices-row-actions.vue';
 
 import ChannelsPropertiesTableColumnChannel from './channels-properties-table-column-channel.vue';
@@ -276,38 +187,25 @@ defineOptions({
 
 const props = withDefaults(defineProps<IChannelsPropertiesTableProps>(), {
 	withChannelColumn: false,
-	withFilters: true,
-	withSelection: true,
 });
 
 const emit = defineEmits<{
 	(e: 'edit', id: IChannelProperty['id']): void;
 	(e: 'remove', id: IChannelProperty['id']): void;
 	(e: 'reset-filters'): void;
-	(e: 'selected-changes', selected: IChannel[]): void;
-	(e: 'update:filters', filters: IChannelsPropertiesFilter): void;
 	(e: 'update:sort-by', by: 'name' | 'category' | undefined): void;
 	(e: 'update:sort-dir', dir: 'asc' | 'desc' | null): void;
 }>();
 
 const { t } = useI18n();
-const { categoryLabel } = useChannelPropertyLabel();
-
-const { isMDDevice } = useBreakpoints();
+const { categoryLabel, propertyLabel } = useChannelPropertyLabel();
+const { format } = useNumberFormat();
 
 const noResults = computed<boolean>((): boolean => props.totalRows === 0);
-
-const innerFilters = useVModel(props, 'filters', emit);
-
-const spacer = h(ElDivider, { direction: 'vertical' });
 
 const onSortData = ({ prop, order }: { prop: 'name' | 'category'; order: 'ascending' | 'descending' | null }): void => {
 	emit('update:sort-by', prop);
 	emit('update:sort-dir', order === 'descending' ? 'desc' : order === 'ascending' ? 'asc' : null);
-};
-
-const onSelectionChange = (selected: IChannel[]): void => {
-	emit('selected-changes', selected);
 };
 
 // Properties have no detail page: a row opens the Edit drawer
@@ -315,50 +213,38 @@ const { onRowActivate, tableRowActivation } = useListRowActivation<IChannelPrope
 	edit: (row) => (): void => emit('edit', row.id),
 });
 
-const onFilterBy = (column: string, data: string, add?: boolean): void => {
-	if (column === 'channel') {
-		let filteredChannels = innerFilters.value.channels;
-
-		if (add === true) {
-			filteredChannels.push(data as IDevice['id']);
-		} else {
-			filteredChannels = innerFilters.value.channels.filter((item) => item !== data);
-		}
-
-		innerFilters.value.channels = Array.from(new Set(filteredChannels));
-	} else if (column === 'category') {
-		let filteredCategories = innerFilters.value.categories;
-
-		if (add === true) {
-			filteredCategories.push(data as DevicesModuleChannelPropertyCategory);
-		} else {
-			filteredCategories = innerFilters.value.categories.filter((item) => item !== data);
-		}
-
-		innerFilters.value.categories = Array.from(new Set(filteredCategories));
-	} else if (column === 'permission') {
-		let filteredPermissions = innerFilters.value.permissions;
-
-		if (add === true) {
-			filteredPermissions.push(data as DevicesModuleChannelPropertyPermissions);
-		} else {
-			filteredPermissions = innerFilters.value.permissions.filter((item) => item !== data);
-		}
-
-		innerFilters.value.permissions = Array.from(new Set(filteredPermissions));
-	} else if (column === 'dataType') {
-		let filteredDataTypes = innerFilters.value.dataTypes;
-
-		if (add === true) {
-			filteredDataTypes.push(data as DevicesModuleChannelPropertyDataType);
-		} else {
-			filteredDataTypes = innerFilters.value.dataTypes.filter((item) => item !== data);
-		}
-
-		innerFilters.value.dataTypes = Array.from(new Set(filteredDataTypes));
+// The limits of a number or the options of an enumeration, as the property defines them
+const range = (property: IChannelProperty): string => {
+	if (!Array.isArray(property.format) || property.format.length === 0) {
+		return '—';
 	}
+
+	if (property.dataType === DevicesModuleChannelPropertyDataType.enum) {
+		return property.format.filter((item) => item !== null).join(', ');
+	}
+
+	// A limit may come as a string as well
+	const [min, max] = property.format.map((item) => {
+		const limit = item === null || item === '' ? NaN : Number(item);
+
+		return Number.isFinite(limit) ? format(limit, { maximumFractionDigits: 10 }) : null;
+	});
+
+	if (min && max) {
+		return `${min} – ${max}`;
+	}
+
+	return min ? `≥ ${min}` : max ? `≤ ${max}` : '—';
 };
 
-// The row checkbox reads "Select <name>"
-const selectionName = (row: IChannelProperty): string => row.name || categoryLabel(row.category);
+// What else limits the value: its step, and the value that stands for a missing reading
+const constraints = (property: IChannelProperty): string =>
+	[
+		property.step ? t('devicesModule.texts.channelsProperties.step', { step: format(property.step, { maximumFractionDigits: 10 }) }) : '',
+		property.invalid !== null && property.invalid !== undefined && property.invalid !== ''
+			? t('devicesModule.texts.channelsProperties.invalid', { value: property.invalid })
+			: '',
+	]
+		.filter(Boolean)
+		.join(' · ');
 </script>

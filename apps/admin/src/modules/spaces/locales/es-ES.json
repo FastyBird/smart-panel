@@ -7,7 +7,6 @@
 	"headings": {
 		"list": "Espacios",
 		"spaces": "Espacios",
-		"detail": "Espacio: {space}",
 		"add": "Añadir espacio",
 		"edit": "Editar espacio",
 		"removeSpace": "Eliminar espacio",
@@ -45,7 +44,7 @@
 	"subHeadings": {
 		"list": "Organiza dispositivos y pantallas por habitaciones o zonas",
 		"add": "Añadir nuevo espacio",
-		"detail": "Gestionar espacio del panel inteligente",
+		"detail": "Detalles del espacio",
 		"wizard": "Asistente de configuración para espacios, dispositivos y pantallas"
 	},
 	"breadcrumbs": {

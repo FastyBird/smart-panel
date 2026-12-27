@@ -7,7 +7,6 @@
 	"headings": {
 		"list": "Przestrzenie",
 		"spaces": "Przestrzenie",
-		"detail": "Przestrzen: {space}",
 		"add": "Dodaj przestrzen",
 		"edit": "Edytuj przestrzen",
 		"removeSpace": "Usun przestrzen",
@@ -45,7 +44,7 @@
 	"subHeadings": {
 		"list": "Organizuj urzadzenia i wyswietlacze wedlug pokoi lub stref",
 		"add": "Dodaj nowa przestrzen",
-		"detail": "Zarzadzaj przestrzenia smart panelu",
+		"detail": "Szczegóły przestrzeni",
 		"wizard": "Kreator konfiguracji przestrzeni, urzadzen i wyswietlaczy"
 	},
 	"breadcrumbs": {

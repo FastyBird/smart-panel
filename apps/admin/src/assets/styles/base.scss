@@ -320,6 +320,10 @@ body {
 	--el-card-border-radius: var(--fb-radius-card);
 	--el-card-border-color: var(--el-border-color-light);
 	--el-card-padding: 16px;
+
+	> .el-card__header {
+		padding: 10px 16px;
+	}
 	box-shadow: none !important;
 }
 
@@ -613,6 +617,38 @@ body {
 
 .el-tabs__item.is-active {
 	color: var(--fb-primary-text);
+}
+
+// Page tabs: 12 px on both sides, 18 px icons, and an underline as wide as the tab
+.el-tabs--top:not(.el-tabs--card, .el-tabs--border-card) > .el-tabs__header {
+	.el-tabs__nav-wrap::after {
+		height: 1px;
+	}
+
+	.el-tabs__active-bar {
+		display: none;
+	}
+
+	.el-tabs__item {
+		padding: 0 12px;
+
+		&.is-active {
+			box-shadow: inset 0 -2px 0 var(--el-color-primary);
+			font-weight: 600;
+
+			// The underline is a shadow too and would replace the focus ring of Element Plus
+			&:focus-visible {
+				box-shadow:
+					inset 0 -2px 0 var(--el-color-primary),
+					inset 0 0 2px 2px var(--el-color-primary);
+			}
+		}
+
+		.iconify {
+			width: 18px;
+			height: 18px;
+		}
+	}
 }
 
 // Interaction colours. Element Plus lightens on hover (filled hover = light-3, link-button hover = light-5,

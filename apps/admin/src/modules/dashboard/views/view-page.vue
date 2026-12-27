@@ -4,7 +4,7 @@
 	<view-header
 		v-if="isPageRoute || inDrawer"
 		:title="page?.title ?? ''"
-		:subtitle="t('dashboardModule.subHeadings.pages.detail', { page: page?.title })"
+		:subtitle="t('dashboardModule.subHeadings.pages.detail')"
 		icon="mdi:view-dashboard-outline"
 		:actions="page ? [{ icon: 'mdi:pencil-outline', label: t('dashboardModule.buttons.edit.title'), handler: onPageEdit }] : []"
 		@back="onBack"

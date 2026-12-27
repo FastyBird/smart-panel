@@ -7,7 +7,6 @@
 	"headings": {
 		"list": "Spaces",
 		"spaces": "Spaces",
-		"detail": "Space: {space}",
 		"add": "Add space",
 		"edit": "Edit space",
 		"removeSpace": "Remove space",
@@ -45,7 +44,7 @@
 	"subHeadings": {
 		"list": "Organize devices and displays by rooms or zones",
 		"add": "Add new space",
-		"detail": "Manage smart panel space",
+		"detail": "Space detail",
 		"wizard": "Setup wizard for spaces, devices and displays"
 	},
 	"breadcrumbs": {

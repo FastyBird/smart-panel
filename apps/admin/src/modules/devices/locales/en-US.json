@@ -67,20 +67,20 @@
 			"list": "Devices",
 			"add": "Add device",
 			"edit": "Edit device",
-			"detail": "Device: {device}",
-			"control": "Control: {device}",
 			"remove": "Remove device?",
 			"bulkRemove": "Remove devices?",
 			"bulkEnable": "Enable devices?",
 			"bulkDisable": "Disable devices?",
 			"adjustFilters": "Filter devices",
-			"selectWizardPlugin": "Select a device wizard"
+			"selectWizardPlugin": "Select a device wizard",
+			"liveState": "Live state",
+			"usedIn": "Used in",
+			"recentActivity": "Recent activity"
 		},
 		"channels": {
 			"list": "Channels",
 			"add": "Add channel",
 			"edit": "Edit channel",
-			"detail": "Channel: {channel}",
 			"remove": "Remove channel?",
 			"adjustFilters": "Filter channels"
 		},
@@ -99,15 +99,15 @@
 			"list": "Manage smart panel devices",
 			"add": "Add new smart panel device",
 			"edit": "Edit smart panel device",
-			"detail": "Manage smart panel device",
-			"control": "Control smart panel device",
+			"detail": "Device detail",
+			"control": "Control · values update live",
 			"adjustFilters": "Adjust display filters"
 		},
 		"channels": {
 			"list": "Manage smart panel devices channels",
 			"add": "Add new smart panel device channel",
 			"edit": "Edit smart panel device channel",
-			"detail": "Manager smart panel device channel",
+			"detail": "Channel detail",
 			"adjustFilters": "Adjust display filters"
 		},
 		"channelsProperties": {
@@ -244,8 +244,15 @@
 				"noMessage": "(no message)",
 				"noMoreEntries": "No more log entries"
 			},
-			"overviewEmpty": "Nothing needs attention",
-			"overviewEmptyHint": "Channels, properties and logs have their own tabs."
+			"firmware": "firmware {version}",
+			"updated": "Updated {time}",
+			"liveStateEmpty": "No values yet",
+			"liveStateEmptyHint": "The device has no channel with a value to show.",
+			"noActivity": "No recent activity",
+			"loadingActivity": "Loading activity…",
+			"activityNotLoaded": "Activity could not be loaded",
+			"activityWithoutMessage": "Log entry without a message",
+			"notInRoom": "Not in a room"
 		},
 		"channels": {
 			"noChannels": "You don't have configured any device channel",
@@ -336,11 +343,12 @@
 				"unknown": "Unknown or unspecified data type."
 			},
 			"editValue": "Changing this value manually is allowed, but it may be automatically overwritten if this property is mapped to a device. Use with caution.",
-			"unknownCategory": "Unknown property"
+			"unknownCategory": "Unknown property",
+			"step": "step {step}",
+			"invalid": "invalid {value}",
+			"readOnly": "read-only"
 		},
 		"misc": {
-			"notSet": "Not set",
-			"noValuesProvided": "No values provided",
 			"confirmDiscard": "You have unsaved changes. Are you sure you want to discard them?"
 		}
 	},
@@ -555,7 +563,7 @@
 					"title": "Name"
 				},
 				"type": {
-					"title": "Type"
+					"title": "Integration"
 				},
 				"state": {
 					"title": "State"
@@ -610,14 +618,13 @@
 					"title": "Permissions"
 				},
 				"dataType": {
-					"title": "Data type",
-					"type": {
-						"enum": "Enum value info",
-						"numeric": "Numeric value info"
-					}
+					"title": "Data type"
 				},
 				"value": {
 					"title": "Value"
+				},
+				"range": {
+					"title": "Range"
 				}
 			}
 		}
@@ -743,8 +750,11 @@
 		"more": {
 			"title": "More actions"
 		},
-		"showChannels": {
-			"title": "Show channels"
+		"showAllProperties": {
+			"title": "Show all {count} properties"
+		},
+		"showLogs": {
+			"title": "Show logs"
 		}
 	},
 	"sections": {
@@ -760,7 +770,9 @@
 		"validation": "Validation",
 		"logs": "Logs",
 		"channelsCount": "Channels · {count}",
-		"properties": "Properties"
+		"properties": "Properties",
+		"scenes": "Scenes",
+		"displayPages": "Display pages"
 	},
 	"states": {
 		"online": "Online",

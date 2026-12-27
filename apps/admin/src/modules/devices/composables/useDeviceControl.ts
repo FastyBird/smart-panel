@@ -4,7 +4,7 @@ import { storeToRefs } from 'pinia';
 import { v4 as uuid } from 'uuid';
 
 import { SocketDisconnectedError, injectStoresManager, useSockets } from '../../../common';
-import { DevicesModuleChannelCategory, DevicesModuleChannelPropertyPermissions } from '../../../openapi.constants';
+import { DevicesModuleChannelCategory, DevicesModuleChannelPropertyCategory, DevicesModuleChannelPropertyPermissions } from '../../../openapi.constants';
 import { EventType } from '../devices.constants';
 import type { IChannelProperty } from '../store/channels.properties.store.types';
 import type { IChannel } from '../store/channels.store.types';
@@ -20,6 +20,7 @@ interface IUseDeviceControlProps {
 type PropertyValue = string | number | boolean | null;
 
 interface IPropertyCommand {
+	deviceId: IDevice['id'];
 	channelId: IChannel['id'];
 	value: PropertyValue;
 	resolve: (result: IPropertyCommandResult) => void;
@@ -40,6 +41,24 @@ const SUPERSEDED_REASON = 'Superseded by a newer command';
 const commandSession = uuid();
 let commandSequence = 0;
 
+// The commands under way belong to the property, not to the view that sent them: the detail page and the control form
+// docked next to it show the same pending value and wait for each other
+
+// Debounce timers for each property
+const debounceTimers: Record<IChannelProperty['id'], ReturnType<typeof setTimeout>> = {};
+
+// The newest command of each property that is not sent yet
+const queuedCommands: Record<IChannelProperty['id'], IPropertyCommand> = {};
+
+// The newest command of each property, sent or not: the pending value is the one it asked for
+const latestCommands: Record<IChannelProperty['id'], IPropertyCommand> = {};
+
+// Pending values (for optimistic updates)
+const pendingValues: Ref<Record<IChannelProperty['id'], PropertyValue>> = ref({});
+
+// Loading state for each property
+const loadingProperties: Ref<Record<string, boolean>> = ref({});
+
 export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceControl => {
 	const storesManager = injectStoresManager();
 
@@ -52,21 +71,6 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 	const { semaphore: propertiesSemaphore, firstLoad: propertiesFirstLoad } = storeToRefs(channelsPropertiesStore);
 
 	const { sendCommand } = useSockets();
-
-	// Debounce timers for each property
-	const debounceTimers: Record<IChannelProperty['id'], ReturnType<typeof setTimeout>> = {};
-
-	// The newest command of each property that is not sent yet
-	const queuedCommands: Record<IChannelProperty['id'], IPropertyCommand> = {};
-
-	// The newest command of each property, sent or not: the pending value is the one it asked for
-	const latestCommands: Record<IChannelProperty['id'], IPropertyCommand> = {};
-
-	// Pending values (for optimistic updates)
-	const pendingValues: Ref<Record<IChannelProperty['id'], PropertyValue>> = ref({});
-
-	// Loading state for each property
-	const loadingProperties: Ref<Record<string, boolean>> = ref({});
 
 	const device = computed<IDevice | null>((): IDevice | null => {
 		if (id === null) {
@@ -108,8 +112,14 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		return controllableChannels.value.length > 0;
 	});
 
+	// The store has them in the order they were loaded in: the switch comes first, the others follow by category
 	const getPropertiesForChannel = (channelId: IChannel['id']): IChannelProperty[] => {
-		return channelsPropertiesStore.findForChannel(channelId);
+		const isSwitch = (property: IChannelProperty): boolean => property.category === DevicesModuleChannelPropertyCategory.on;
+
+		return channelsPropertiesStore
+			.findForChannel(channelId)
+			.slice()
+			.sort((a, b) => Number(isSwitch(b)) - Number(isSwitch(a)) || String(a.category).localeCompare(String(b.category)));
 	};
 
 	const isPropertyWritable = (property: IChannelProperty): boolean => {
@@ -183,7 +193,7 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 					order: { session: commandSession, sequence: ++commandSequence },
 					properties: [
 						{
-							device: id,
+							device: command.deviceId,
 							channel: command.channelId,
 							property: propertyId,
 							value: command.value,
@@ -231,7 +241,7 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 
 		const result = await executeCommand(propertyId, command);
 
-		loadingProperties.value[propertyId] = false;
+		delete loadingProperties.value[propertyId];
 
 		command.resolve(result);
 
@@ -261,7 +271,7 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		queuedCommands[propertyId]?.resolve({ status: 'replaced' });
 
 		return new Promise((resolve) => {
-			const command: IPropertyCommand = { channelId, value, resolve };
+			const command: IPropertyCommand = { deviceId: id, channelId, value, resolve };
 
 			queuedCommands[propertyId] = command;
 			latestCommands[propertyId] = command;
@@ -356,7 +366,9 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 	// The last change is still sent when the user leaves right after making it
 	onBeforeUnmount(() => {
 		for (const propertyId of Object.keys(debounceTimers)) {
-			void sendQueuedCommand(propertyId);
+			if (queuedCommands[propertyId]?.deviceId === id) {
+				void sendQueuedCommand(propertyId);
+			}
 		}
 	});
 

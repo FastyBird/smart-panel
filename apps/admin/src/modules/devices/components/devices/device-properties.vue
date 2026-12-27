@@ -24,15 +24,12 @@
 
 		<channels-properties-table
 			v-else
-			v-model:filters="filters"
 			v-model:sort-by="sortBy"
 			v-model:sort-dir="sortDir"
 			:items="properties"
 			:total-rows="properties.length"
 			:loading="areLoading"
 			:filters-active="false"
-			:with-filters="false"
-			:with-selection="false"
 			with-channel-column
 			@edit="onEdit"
 			@remove="onRemove"
@@ -53,10 +50,8 @@ import { orderBy } from 'natural-orderby';
 import { StateView, injectStoresManager } from '../../../../common';
 import {
 	channelPropertySortValue,
-	defaultChannelsPropertiesFilter,
 	defaultChannelsPropertiesSort,
 } from '../../composables/useChannelsPropertiesDataSource';
-import type { IChannelsPropertiesFilter } from '../../composables/types';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
 import { channelsPropertiesStoreKey } from '../../store/keys';
@@ -82,8 +77,6 @@ const propertiesStore = storesManager.getStore(channelsPropertiesStoreKey);
 
 const { firstLoad, semaphore } = storeToRefs(propertiesStore);
 
-// The table has no filter controls here; it only takes a filter model
-const filters = ref<IChannelsPropertiesFilter>({ ...defaultChannelsPropertiesFilter });
 const sortBy = ref<'name' | 'category' | undefined>(defaultChannelsPropertiesSort.by as 'category');
 const sortDir = ref<'asc' | 'desc' | null>(defaultChannelsPropertiesSort.dir ?? 'asc');
 

@@ -59,7 +59,6 @@
       "list": "Strony",
       "add": "Dodaj stronę",
       "edit": "Edytuj stronę",
-      "detail": "Strona: {page}",
       "remove": "Usunąć stronę?",
       "bulkRemove": "Usunąć strony?",
       "addDataSource": "Dodaj źródło danych strony",
@@ -88,7 +87,7 @@
       "list": "Zarządzaj stronami smart panelu",
       "add": "Dodaj nową stronę smart panelu",
       "edit": "Edytuj stronę smart panelu",
-      "detail": "Zarządzaj stroną smart panelu",
+      "detail": "Szczegóły strony",
       "addDataSource": "Dodaj nowe źródło danych strony smart panelu",
       "editDataSource": "Edytuj źródło danych strony smart panelu"
     },

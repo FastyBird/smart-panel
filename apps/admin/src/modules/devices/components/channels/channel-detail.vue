@@ -5,45 +5,41 @@
 			body-class="p-0!"
 		>
 			<template #header>
-				<div class="flex flex-row items-center">
-					<div class="flex-grow flex flex-row items-center">
-						<div>
-							<el-avatar :size="32">
-								<icon
-									icon="mdi:chip"
-									class="w[20px] h[20px]"
-								/>
-							</el-avatar>
-						</div>
-						<div class="ml-3">
-							<strong>{{ channel.name }}</strong>
-							<el-text class="block">
-								{{ t(`devicesModule.categories.channels.${channel.category}`) }}
-							</el-text>
-						</div>
-					</div>
-
-					<div class="flex-grow flex flex-row items-center justify-end">
-						<el-button
-							size="small"
-							:disabled="!canAddAnotherProperty"
-							data-test-id="add-property"
-							@click="emit('property-add', props.channel.id)"
-						>
-							<template #icon>
-								<icon icon="mdi:plus" />
-							</template>
-
-							{{ t('devicesModule.buttons.addProperty.title') }}
-						</el-button>
-						<devices-row-actions
-							kind="channel"
-							:name="props.channel.name"
-							class="ml-2"
-							@edit="emit('channel-edit', props.channel.id)"
-							@remove="emit('channel-remove', props.channel.id)"
+				<div class="flex items-center gap-2.5">
+					<span
+						class="icon-tile"
+						aria-hidden="true"
+					>
+						<icon
+							:icon="channelIcon(props.channel.category)"
+							width="18"
+							height="18"
 						/>
+					</span>
+
+					<div class="flex flex-col flex-1 min-w-0">
+						<h2 class="text-card-title m-0 truncate">{{ props.channel.name }}</h2>
+						<span class="text-help truncate">{{ t(`devicesModule.categories.channels.${props.channel.category}`) }}</span>
 					</div>
+
+					<el-button
+						size="small"
+						:disabled="!canAddAnotherProperty"
+						data-test-id="add-property"
+						@click="emit('property-add', props.channel.id)"
+					>
+						<template #icon>
+							<icon icon="mdi:plus" />
+						</template>
+
+						{{ t('devicesModule.buttons.addProperty.title') }}
+					</el-button>
+					<devices-row-actions
+						kind="channel"
+						:name="props.channel.name"
+						@edit="emit('channel-edit', props.channel.id)"
+						@remove="emit('channel-remove', props.channel.id)"
+					/>
 				</div>
 			</template>
 
@@ -66,14 +62,12 @@
 
 			<channels-properties-table
 				v-else
-				v-model:filters="filters"
 				v-model:sort-by="sortBy"
 				v-model:sort-dir="sortDir"
 				:items="properties"
 				:total-rows="totalRows"
 				:loading="areLoading"
 				:filters-active="filtersActive"
-				:with-filters="false"
 				@edit="(id: IChannelProperty['id']) => emit('property-edit', props.channel.id, id)"
 				@remove="(id: IChannelProperty['id']) => emit('property-remove', props.channel.id, id)"
 				@reset-filters="onResetFilters"
@@ -103,13 +97,13 @@
 import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAvatar, ElButton, ElCard, ElText } from 'element-plus';
+import { ElButton, ElCard } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
 import { StateView } from '../../../../common';
 import { DevicesModuleChannelCategory } from '../../../../openapi.constants';
-import { useChannelSpecification, useChannelsPropertiesDataSource } from '../../composables/composables';
+import { channelIcon, useChannelSpecification, useChannelsPropertiesDataSource } from '../../composables/composables';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
 
@@ -143,7 +137,7 @@ const isInputChannel = computed<boolean>(() => {
 	);
 });
 
-const { properties, totalRows, sortBy, sortDir, filters, filtersActive, loadProperties, loadFailed, areLoading, resetFilter } =
+const { properties, totalRows, sortBy, sortDir, filtersActive, loadProperties, loadFailed, areLoading, resetFilter } =
 	useChannelsPropertiesDataSource({
 		channelId: props.channel.id,
 		key: `channel-detail-${props.channel.id}`,

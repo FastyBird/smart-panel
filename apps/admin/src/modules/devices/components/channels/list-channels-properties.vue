@@ -22,7 +22,6 @@
 			body-class="p-0! max-h-full overflow-hidden flex flex-col"
 		>
 			<channels-properties-table
-				v-model:filters="innerFilters"
 				v-model:sort-by="sortBy"
 				v-model:sort-dir="sortDir"
 				:items="props.items"

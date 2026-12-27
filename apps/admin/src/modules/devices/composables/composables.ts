@@ -14,6 +14,7 @@ export * from './useChannelsPropertiesDataSource';
 export * from './useChannelsPropertiesActions';
 export * from './useChannelPropertyIcon';
 export * from './useChannelPropertyLabel';
+export * from './useChannelPropertyValue';
 export * from './useChannelPropertyAddForm';
 export * from './useChannelPropertyEditForm';
 export * from './useChannelsPropertiesPlugin';
@@ -34,7 +35,9 @@ export * from './useDeviceControl';
 export * from './useDeviceControls';
 export * from './useDeviceCategorySections';
 export * from './useDeviceLogs';
+export * from './useDeviceUsage';
 export * from './useDeviceWizardState';
+export * from './usePropertyCommandReport';
 
 export * from './types';
 export * from './useDiscardGuard';
