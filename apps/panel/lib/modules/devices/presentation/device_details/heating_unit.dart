@@ -34,7 +34,7 @@ class HeatingUnitDeviceDetail extends StatelessWidget {
         device: device,
         config: config,
         onBack: onBack,
-        color: ThemeColors.climate,
+        color: AppTone.climate,
         builder: _content,
       );
 

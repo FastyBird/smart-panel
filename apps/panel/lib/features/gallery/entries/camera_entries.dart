@@ -62,17 +62,14 @@ class _Picture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final family = ThemeColorFamily.get(
-      Theme.of(context).brightness,
-      ThemeColors.indigo,
-    );
+    final family = Theme.of(context).tone(AppTone.cameras);
 
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [family.soft, family.base],
+          colors: [family.soft, family.text],
         ),
       ),
     );

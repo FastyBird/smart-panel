@@ -86,12 +86,12 @@ class _Track extends StatelessWidget {
   const _Track({required this.fraction, required this.color});
 
   final double fraction;
-  final ThemeColors color;
+  final AppTone color;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final family = ThemeColorFamily.get(theme.brightness, color);
+    final family = theme.tone(color);
 
     return Center(
       child: ClipRRect(
@@ -103,7 +103,7 @@ class _Track extends StatelessWidget {
             children: [
               Expanded(
                 flex: (fraction * 100).round(),
-                child: ColoredBox(color: family.base),
+                child: ColoredBox(color: family.text),
               ),
               Expanded(
                 flex: 100 - (fraction * 100).round(),
@@ -127,7 +127,7 @@ class _Presets extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final lights = ThemeColorFamily.get(theme.brightness, ThemeColors.lights);
+    final lights = theme.tone(AppTone.lights);
     final neutrals = theme.neutrals;
 
     return Row(
@@ -140,7 +140,7 @@ class _Presets extends StatelessWidget {
                 color: i == selected ? lights.soft : neutrals.fillLight,
                 borderRadius: BorderRadius.circular(AppBorderRadius.base),
                 border: Border.all(
-                  color: i == selected ? lights.base : neutrals.borderLight,
+                  color: i == selected ? lights.text : neutrals.borderLight,
                   width: AppSpacings.scale(1),
                 ),
               ),
@@ -150,7 +150,7 @@ class _Presets extends StatelessWidget {
                   style: TextStyle(
                     fontSize: AppFontSize.small,
                     fontWeight: FontWeight.w500,
-                    color: i == selected ? lights.base : neutrals.textPrimary,
+                    color: i == selected ? lights.text : neutrals.textPrimary,
                   ),
                 ),
               ),
@@ -185,7 +185,7 @@ Widget _lightsHero(
       badge: HeroBadge(
         icon: MdiIcons.lightbulbOutline,
         label: 'Main',
-        color: ThemeColors.lights,
+        color: AppTone.lights,
         onTap: _noop,
         sizeClass: sizeClass,
       ),
@@ -194,7 +194,7 @@ Widget _lightsHero(
         icon: feedbackIcon,
         sizeClass: sizeClass,
       ),
-      slider: const _Track(fraction: 0.5, color: ThemeColors.lights),
+      slider: const _Track(fraction: 0.5, color: AppTone.lights),
       buttons: const _Presets(
         labels: ['25%', '50%', '75%', '100%'],
         selected: 1,
@@ -237,7 +237,7 @@ List<
     bool active,
     bool selected,
     bool offline,
-    ThemeColors? accent,
+    AppTone? accent,
   })
 >
 _tileStates() => [
@@ -271,7 +271,7 @@ _tileStates() => [
     active: false,
     selected: false,
     offline: false,
-    accent: ThemeColors.sensors,
+    accent: AppTone.sensors,
   ),
   (
     name: 'Desk lamp',
@@ -305,7 +305,7 @@ Widget _horizontalTiles(BuildContext context) {
             isActive: s.active,
             isSelected: s.selected,
             isOffline: s.offline,
-            activeColor: ThemeColors.lights,
+            activeColor: AppTone.lights,
             iconAccentColor: s.accent,
             showSelectionIndicator: s.selected,
             onIconTap: _noop,
@@ -337,7 +337,7 @@ Widget _verticalTiles(BuildContext context) {
             isActive: s.active,
             isSelected: s.selected,
             isOffline: s.offline,
-            activeColor: ThemeColors.lights,
+            activeColor: AppTone.lights,
             iconAccentColor: s.accent,
             showSelectionIndicator: s.selected,
             onTileTap: _noop,
@@ -360,7 +360,7 @@ Widget _dashboardTiles(BuildContext context) {
     bool on = false,
     bool offline = false,
     bool disabled = false,
-    ThemeColors? color,
+    AppTone? color,
   }) => SizedBox(
     width: cols * cell + (cols - 1) * gap,
     height: rows * cell + (rows - 1) * gap,
@@ -391,7 +391,7 @@ Widget _dashboardTiles(BuildContext context) {
         sub: 'On',
         icon: MdiIcons.television,
         on: true,
-        color: ThemeColors.media,
+        color: AppTone.media,
       ),
       tile(
         cols: 2,
@@ -400,7 +400,7 @@ Widget _dashboardTiles(BuildContext context) {
         sub: 'On · 60 %',
         icon: MdiIcons.lightbulbOutline,
         on: true,
-        color: ThemeColors.lights,
+        color: AppTone.lights,
       ),
       tile(
         cols: 2,
@@ -425,7 +425,7 @@ Widget _dashboardTiles(BuildContext context) {
         sub: 'On · 60 %',
         icon: MdiIcons.lightbulbOutline,
         on: true,
-        color: ThemeColors.lights,
+        color: AppTone.lights,
       ),
     ],
   );
@@ -454,7 +454,7 @@ Widget _offlineDetail(BuildContext context) {
                   name: s.name,
                   status: s.status,
                   isActive: s.active,
-                  activeColor: ThemeColors.lights,
+                  activeColor: AppTone.lights,
                 ),
               ),
           ],

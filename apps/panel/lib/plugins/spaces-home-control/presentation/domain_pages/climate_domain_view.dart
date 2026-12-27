@@ -1394,7 +1394,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
       icon: currentOption.icon,
       label: currentOption.label,
       title: AppLocalizations.of(context)!.mode_title_climate,
-      color: ThemeColors.climate,
+      color: AppTone.climate,
       popupBuilder: _buildModePopupContent,
     ));
   }
@@ -1412,7 +1412,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
           DeckModePopupOption(
             icon: mode.icon,
             label: mode.label,
-            color: ThemeColors.climate,
+            color: AppTone.climate,
             isSelected: _currentMode == mode.value,
             onTap: () {
               _setMode(mode.value);
@@ -1884,18 +1884,18 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   // localized mode/status strings for header and dial.
 
   /// Theme color for current or given mode. Use this (and [_getModeColorFamily])
-  /// for all mode-based colors; avoid using [ThemeColors] directly.
-  ThemeColors _getModeColor([ClimateMode? mode]) {
+  /// for all mode-based colors; avoid using [AppTone] directly.
+  AppTone _getModeColor([ClimateMode? mode]) {
     final m = mode ?? _state.mode;
     switch (m) {
       case ClimateMode.off:
-        return ThemeColors.neutral;
+        return AppTone.neutral;
       case ClimateMode.heat:
-        return ThemeColors.warning;
+        return AppTone.warning;
       case ClimateMode.cool:
-        return ThemeColors.info;
+        return AppTone.climate;
       case ClimateMode.auto:
-        return ThemeColors.success;
+        return AppTone.ok;
     }
   }
 
@@ -1966,7 +1966,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
               title: localizations.domain_climate_empty_title,
               message: localizations.domain_climate_empty_description,
               icon: MdiIcons.thermostat,
-              domain: ThemeColors.climate,
+              domain: AppTone.climate,
             ),
           );
         }
@@ -2102,7 +2102,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
       subtitle: line,
       leading: HeaderMainIcon(
         icon: hasThermostat || !loaded ? MdiIcons.thermostat : MdiIcons.fan,
-        color: ThemeColors.climate,
+        color: AppTone.climate,
       ),
       landscapeAction: loaded && hasThermostat ? const DeckModeChip() : null,
       trailing: actions.isEmpty
@@ -2130,7 +2130,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
       key: ValueKey('climate-sensor-${sensor.id}'),
       name: label,
       value: value,
-      color: ThemeColors.climate,
+      color: AppTone.climate,
       warning: !sensor.isOnline,
       onTap: _sensorTapCallback(sensor),
     );
@@ -2311,7 +2311,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
                   localizations,
                   comfort.selectedPreset,
                 ),
-                color: ThemeColors.climate,
+                color: AppTone.climate,
                 onTap: comfort.canAct
                     ? () => _chooseComfortPreset(localizations, comfort)
                     : null,
@@ -2323,7 +2323,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
               label: devices.length > 1
                   ? localizations.climate_devices_section
                   : primary.name,
-              color: ThemeColors.climate,
+              color: AppTone.climate,
               onTap: devices.length > 1
                   ? _showClimateDevicesSheet
                   : () => _openClimateDeviceDetail(primary),
@@ -2335,7 +2335,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         key: const ValueKey('climate-hero-slider'),
         value: position,
         hero: true,
-        color: ThemeColors.climate,
+        color: AppTone.climate,
         trackGradient: AppHeroTracks.climate,
         state: isOff ? ControlState.disabled : controlState,
         semanticLabel: localizations.thermostat_target_label,
@@ -2355,7 +2355,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
               },
       ),
       buttons: HeroButtonRow(
-        color: ThemeColors.climate,
+        color: AppTone.climate,
         iconSize: DomainViewMetrics.stepIconFor(_screenService.sizeClass),
         buttons: [
           HeroButtonData(
@@ -2613,7 +2613,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     //     value: ClimateMode.auto,
     //     icon: MdiIcons.thermometerAuto,
     //     label: localizations.thermostat_mode_auto,
-    //     color: ThemeColors.climate,
+    //     color: AppTone.climate,
     //   ));
     // }
     if (_state.capability == RoomCapability.heaterOnly ||
@@ -2622,7 +2622,7 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         value: ClimateMode.heat,
         icon: MdiIcons.fireCircle,
         label: localizations.thermostat_mode_heat,
-        color: ThemeColors.climate,
+        color: AppTone.climate,
       ));
     }
     if (_state.capability == RoomCapability.coolerOnly ||
@@ -2631,14 +2631,14 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
         value: ClimateMode.cool,
         icon: MdiIcons.snowflake,
         label: localizations.thermostat_mode_cool,
-        color: ThemeColors.climate,
+        color: AppTone.climate,
       ));
     }
     modes.add(ModeOption(
       value: ClimateMode.off,
       icon: MdiIcons.power,
       label: localizations.thermostat_mode_off,
-      color: ThemeColors.climate,
+      color: AppTone.climate,
     ));
 
     return modes;
@@ -3098,7 +3098,7 @@ class _AuxiliaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
-    final tint = ControlTint.of(theme, ThemeColors.climate);
+    final tint = ControlTint.of(theme, AppTone.climate);
     final localizations = AppLocalizations.of(context)!;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppBorderRadius.base),
@@ -3176,7 +3176,7 @@ class _AuxiliaryRow extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: AppSpacings.pSmMd),
               child: AppSwitch(
                 value: device.isActive,
-                color: ThemeColors.climate,
+                color: AppTone.climate,
                 semanticLabel: localizations.climate_aux_power(device.name),
                 onChanged: offline ? null : (_) => onToggle(),
               ),

@@ -514,7 +514,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
                 key: const ValueKey('media-empty'),
                 state: AppScreenState.empty,
                 icon: widget.icon,
-                domain: ThemeColors.media,
+                domain: AppTone.media,
                 title: localizations.device_detail_no_controls,
               ),
             ),
@@ -603,7 +603,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
           ? (widget.onBack ?? () => Navigator.of(context).pop())
           : null,
       icon: widget.config?.iconOverride ?? widget.icon,
-      iconColor: data.isActive ? ThemeColors.media : ThemeColors.neutral,
+      iconColor: data.isActive ? AppTone.media : AppTone.neutral,
       trailing: buildCombinedTrailing(
         config: widget.config,
         deviceTrailing: _buildHeaderTrailing(context, localizations, sizeClass),
@@ -641,7 +641,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
           HeaderIconButton(
             key: const ValueKey('media-property-toggle'),
             icon: MdiIcons.brightness6,
-            color: brightness ? ThemeColors.media : ThemeColors.neutral,
+            color: brightness ? AppTone.media : AppTone.neutral,
             semanticLabel: brightness
                 ? localizations.media_volume
                 : localizations.media_brightness,
@@ -669,7 +669,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
           DevicePowerButton(
             key: const ValueKey('media-power'),
             isOn: data.isOn,
-            themeColor: ThemeColors.media,
+            themeColor: AppTone.media,
             onTap: data.isPowerActive ? widget.onPower : null,
           ),
       ],
@@ -786,7 +786,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
             value: level.share,
             hero: true,
             sizeClass: sizeClass,
-            color: ThemeColors.media,
+            color: AppTone.media,
             state: level.state,
             semanticLabel: showsVolume
                 ? localizations.media_volume
@@ -827,7 +827,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
               ),
             ],
             selectedValue: shown ?? MediaDetailProperty.volume,
-            color: ThemeColors.media,
+            color: AppTone.media,
             minButtonWidth: AppSpacings.scale(
               MediaDetailMetrics.propertyLabelMinWidth,
             ),
@@ -961,7 +961,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     if (buttons.isEmpty) return null;
 
     return HeroButtonRow(
-      color: ThemeColors.media,
+      color: AppTone.media,
       sizeClass: sizeClass,
       buttons: buttons,
     );
@@ -1114,7 +1114,7 @@ class _MediaDetailViewState extends State<MediaDetailView> {
     Widget row(List<HeroButtonData> buttons) => SizedBox(
       height: buttonsHeight,
       child: HeroButtonRow(
-        color: ThemeColors.media,
+        color: AppTone.media,
         sizeClass: sizeClass,
         buttons: buttons,
       ),

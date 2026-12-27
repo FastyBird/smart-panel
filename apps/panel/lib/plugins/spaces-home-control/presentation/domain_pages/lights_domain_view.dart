@@ -1336,7 +1336,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       icon: currentOption.icon,
       label: currentOption.label,
       title: AppLocalizations.of(context)!.mode_title_lights,
-      color: ThemeColors.lights,
+      color: AppTone.lights,
       popupBuilder: _buildModePopupContent,
     ));
   }
@@ -1359,7 +1359,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
           DeckModePopupOption(
             icon: mode.icon,
             label: mode.label,
-            color: ThemeColors.lights,
+            color: AppTone.lights,
             isSelected: activeValue == mode.value,
             // The room matches this mode without it being applied, or it was
             // the last one applied before a change by hand.
@@ -1678,7 +1678,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
               title: localizations.domain_lights_empty_title,
               message: localizations.domain_lights_empty_description,
               icon: MdiIcons.lightbulbOutline,
-              domain: ThemeColors.lights,
+              domain: AppTone.lights,
             ),
           );
         }
@@ -1779,7 +1779,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       key: ValueKey('lights-role-${roleData.role.name}'),
       name: roleData.name,
       value: value,
-      color: ThemeColors.lights,
+      color: AppTone.lights,
       selected: roleData.role == effectiveRole,
       valueMuted: !isOn,
       onTap: () => _selectRole(roleData.role, effectiveRole),
@@ -1789,7 +1789,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
           ? DomainTileToggle(
               icon: roleData.icon,
               on: isOn,
-              color: ThemeColors.lights,
+              color: AppTone.lights,
               semanticLabel: isOn
                   ? localizations.lights_role_turn_off(roleData.name)
                   : localizations.lights_role_turn_on(roleData.name),
@@ -1968,7 +1968,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       key: const ValueKey('lights-hero-badge'),
       icon: roleData.icon,
       label: roleData.name,
-      color: ThemeColors.lights,
+      color: AppTone.lights,
       onTap: _screenService.isSquare && roles.length > 1
           ? () => _showRolesChooser(roles, roleData.role)
           : () => _showRoleLightsSheet(roleData),
@@ -2026,7 +2026,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
         key: const ValueKey('lights-hero-slider'),
         value: params.position,
         hero: true,
-        color: ThemeColors.lights,
+        color: AppTone.lights,
         trackGradient: params.track,
         thumbColor: params.thumb,
         state: state.isOn ? controlState : ControlState.disabled,
@@ -2061,7 +2061,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
       feedback: feedback,
       slider: slider,
       buttons: HeroButtonRow(
-        color: ThemeColors.lights,
+        color: AppTone.lights,
         buttons: _heroButtons(roleData, state, mode, localizations),
       ),
     );
@@ -2619,7 +2619,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
           : null,
       leading: HeaderMainIcon(
         icon: hasLightsOn ? MdiIcons.lightbulbOn : MdiIcons.lightbulbOutline,
-        color: ThemeColors.lights,
+        color: AppTone.lights,
       ),
       landscapeAction: lightsOn != null ? const DeckModeChip() : null,
       trailing: actions.isEmpty
@@ -2836,8 +2836,8 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
 
     if (isLandscape) {
       final isDark = Theme.of(context).brightness == Brightness.dark;
-      final drawerBgColor =
-          isDark ? AppFillColorDark.base : AppFillColorLight.blank;
+      final neutrals = Theme.of(context).neutrals;
+      final drawerBgColor = isDark ? neutrals.fillBase : neutrals.surfaceCard;
 
       showRightDrawer(
         context,
@@ -2889,8 +2889,8 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
             );
             final isDark =
                 Theme.of(ctx).brightness == Brightness.dark;
-            final bgColor =
-                isDark ? AppFillColorDark.base : AppFillColorLight.blank;
+            final neutrals = Theme.of(ctx).neutrals;
+            final bgColor = isDark ? neutrals.fillBase : neutrals.surfaceCard;
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2963,17 +2963,13 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
 
     if (!isMixed && !hasOffline) return const SizedBox.shrink();
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
     final localizations = AppLocalizations.of(context)!;
-    final borderColor =
-        isDark ? AppBorderColorDark.darker : AppBorderColorLight.darker;
-    final filledTheme = hasOffline
-        ? (isDark
-            ? AppFilledButtonsDarkThemes.warning
-            : AppFilledButtonsLightThemes.warning)
-        : (isDark
-            ? AppFilledButtonsDarkThemes.info
-            : AppFilledButtonsLightThemes.info);
+    final borderColor = theme.neutrals.borderBase;
+    final filledTheme = AppButtons.filled(
+      theme,
+      hasOffline ? AppTone.warning : AppTone.lights,
+    );
     final label = hasOffline
         ? localizations.button_retry
         : localizations.button_sync_all;
@@ -3217,7 +3213,7 @@ class _LightsDomainViewPageState extends State<LightsDomainViewPage> {
     BuildContext context,
     AppLocalizations localizations,
   ) {
-    const statusColor = ThemeColors.lights;
+    const statusColor = AppTone.lights;
     return [
       ModeOption(
         value: LightingModeUI.work,

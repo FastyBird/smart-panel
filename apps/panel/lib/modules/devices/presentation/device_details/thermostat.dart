@@ -913,7 +913,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
           ? (widget.onBack ?? () => Navigator.of(context).pop())
           : null,
       icon: iconData,
-      iconColor: ThemeColors.climate,
+      iconColor: AppTone.climate,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: AppSpacings.pMd,
@@ -928,7 +928,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
     return HeaderIconButton(
       key: const ValueKey('thermostat-child-lock'),
       icon: locked ? MdiIcons.lock : MdiIcons.lockOpenVariantOutline,
-      color: locked ? ThemeColors.primary : ThemeColors.neutral,
+      color: locked ? AppTone.accent : AppTone.neutral,
       semanticLabel: localizations.thermostat_child_lock_state(
         locked
             ? localizations.thermostat_lock_locked
@@ -943,7 +943,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
   Widget _detailsButton(AppLocalizations localizations) => HeaderIconButton(
     key: const ValueKey('thermostat-details'),
     icon: MdiIcons.informationOutline,
-    color: _showDetails ? ThemeColors.primary : ThemeColors.neutral,
+    color: _showDetails ? AppTone.accent : AppTone.neutral,
     semanticLabel: _showDetails
         ? localizations.thermostat_details_hide
         : localizations.thermostat_details_show,
@@ -1106,7 +1106,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
             icon: _fanIcon(fanSpeed),
             semanticLabel: localizations.thermostat_rail_fan(fanSpeed.value),
             onTap: fanSpeed.isTappable
-                ? () => _dialogs.open(context, fanSpeed, ThemeColors.climate)
+                ? () => _dialogs.open(context, fanSpeed, AppTone.climate)
                 : null,
           ),
       ],
@@ -1492,7 +1492,7 @@ class _ThermostatDeviceDetailState extends State<ThermostatDeviceDetail>
         row.tone == DeviceStateTone.warning ||
         row.state == ControlState.unconfirmed,
     onTap: row.isTappable && _device.isOnline
-        ? () => _dialogs.open(context, row, ThemeColors.climate)
+        ? () => _dialogs.open(context, row, AppTone.climate)
         : null,
   );
 }

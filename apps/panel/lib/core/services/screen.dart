@@ -173,30 +173,6 @@ class ScreenService extends ChangeNotifier with WidgetsBindingObserver {
   Orientation get orientation =>
       isPortrait ? Orientation.portrait : Orientation.landscape;
 
-  // --------------------------------------------------------------------------
-  // LEGACY SCREEN SIZE CHECKS
-  // --------------------------------------------------------------------------
-
-  /// Check if current screen is small (compact layout).
-  @Deprecated('Use isCompact; see docs/display-ui-design-spec.md §4')
-  bool get isSmallScreen => isCompact;
-
-  /// Check if current screen is medium (standard layout).
-  @Deprecated('Use isRegular; see docs/display-ui-design-spec.md §4')
-  bool get isMediumScreen => isRegular;
-
-  /// Check if current screen is large (expanded layout).
-  @Deprecated('Use isExpanded; see docs/display-ui-design-spec.md §4')
-  bool get isLargeScreen => isExpanded;
-
-  /// Check if current screen is at least medium size.
-  @Deprecated('Use !isCompact; see docs/display-ui-design-spec.md §4')
-  bool get isAtLeastMedium => !isCompact;
-
-  /// Check if current screen is at least large size.
-  @Deprecated('Use isExpanded; see docs/display-ui-design-spec.md §4')
-  bool get isAtLeastLarge => isExpanded;
-
   /// Converts a design value to logical px:
   /// `design value × (2 / DPR) × density`.
   double scale(double size) => size * scaleFactor * density;

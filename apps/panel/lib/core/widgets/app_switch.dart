@@ -25,8 +25,8 @@ class AppSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
 
-  /// The domain colour; null or [ThemeColors.primary] is the accent.
-  final ThemeColors? color;
+  /// The domain colour; null or [AppTone.accent] is the accent.
+  final AppTone? color;
 
   final ControlState state;
 

@@ -77,7 +77,7 @@ BottomNavModeConfig _mode() => BottomNavModeConfig(
   icon: Icons.weekend,
   label: 'Relax',
   title: 'Lights mode',
-  color: ThemeColors.lights,
+  color: AppTone.lights,
   popupBuilder: (context, dismiss) => const SizedBox.shrink(),
 );
 
@@ -318,7 +318,7 @@ void main() {
 
       expect(pages, [2, 0]);
       expect((more, mode, settings), (1, 1, 1));
-      expect(_iconColor(tester, 'Lights mode: Relax'), ThemeColorFamily.get(Brightness.light, ThemeColors.lights).base);
+      expect(_iconColor(tester, 'Lights mode: Relax'), AppTonePalette.of(ThemeData(brightness: Brightness.light), AppTone.lights).text);
     });
 
     testWidgets('no gear without onSettingsTapped', (tester) async {

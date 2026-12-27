@@ -199,8 +199,8 @@ class MediaRemoteView extends StatelessWidget {
                   : HeaderIconButton(
                       icon: MdiIcons.power,
                       color: isOn && onPower != null
-                          ? ThemeColors.media
-                          : ThemeColors.neutral,
+                          ? AppTone.media
+                          : AppTone.neutral,
                       semanticLabel: isOn
                           ? localizations.media_action_power_off
                           : localizations.media_action_power_on,
@@ -385,11 +385,11 @@ class _RemotePad extends StatelessWidget {
 
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
-    final media = theme.domain(ThemeColors.media);
+    final media = theme.tone(AppTone.media);
     final label = _keyLabel(AppLocalizations.of(context)!, key);
     final isOk = key == TelevisionRemoteKeyValue.select;
     final line = BorderSide(
-      color: isOk && onKey != null ? media.base : neutrals.borderLight,
+      color: isOk && onKey != null ? media.text : neutrals.borderLight,
       width: AppSpacings.scale(1),
     );
 
@@ -411,7 +411,7 @@ class _RemotePad extends StatelessWidget {
               style: TextStyle(
                 fontSize: AppSpacings.scale(MediaRemoteMetrics.ok),
                 fontWeight: FontWeight.w500,
-                color: onKey == null ? neutrals.textDisabled : media.base,
+                color: onKey == null ? neutrals.textDisabled : media.text,
               ),
             )
           : Icon(

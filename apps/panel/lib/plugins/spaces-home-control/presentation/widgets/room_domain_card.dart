@@ -154,9 +154,7 @@ class _CardHead extends StatelessWidget {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
     final localizations = AppLocalizations.of(context)!;
-    final domain = ThemeColorFamily.get(
-      theme.brightness,
-      card.domain.themeColor,
+    final domain = theme.tone(card.domain.themeColor,
     );
     final showTitle = !small && sizeClass != ScreenSizeClass.compact;
     final chipSize = AppSpacings.scale(RoomOverviewMetrics.chipFor(sizeClass));
@@ -178,7 +176,7 @@ class _CardHead extends StatelessWidget {
       child: Icon(
         card.icon,
         size: AppSpacings.scale(RoomOverviewMetrics.chipIconFor(sizeClass)),
-        color: domain.base,
+        color: domain.text,
       ),
     );
 
@@ -361,7 +359,7 @@ class RoomQuickAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
-    final family = ThemeColorFamily.get(theme.brightness, domain.themeColor);
+    final family = theme.tone(domain.themeColor);
     final enabled = !action.disabled && onTap != null;
     final selected = action.selected;
     final radius = BorderRadius.circular(
@@ -370,7 +368,7 @@ class RoomQuickAction extends StatelessWidget {
     final foreground = !enabled
         ? neutrals.textDisabled
         : selected
-        ? family.base
+        ? family.text
         : neutrals.textPrimary;
 
     return Semantics(

@@ -349,7 +349,7 @@ class SensorsView extends StatelessWidget {
         sizeClass: resolvedClass,
         child: StateTemplate(
           state: AppScreenState.notConfigured,
-          domain: ThemeColors.sensors,
+          domain: AppTone.sensors,
           icon: MdiIcons.accessPointOff,
           title: localizations.sensors_domain_empty_title,
           message: localizations.sensors_domain_empty_description,
@@ -384,7 +384,7 @@ class SensorsView extends StatelessWidget {
               subtitleColor: stateColor,
               leading: HeaderMainIcon(
                 icon: DomainType.sensors.icon,
-                color: hasAlert ? ThemeColors.danger : ThemeColors.sensors,
+                color: hasAlert ? AppTone.danger : AppTone.sensors,
               ),
               trailing: isSquare && ready
                   ? SensorsFilterButton(
@@ -655,7 +655,7 @@ class _SummaryCard extends StatelessWidget {
               size: AppSpacings.scale(
                 SensorsViewMetrics.summaryIconFor(sizeClass),
               ),
-              color: theme.domain(ThemeColors.sensors).base,
+              color: theme.tone(AppTone.sensors).text,
             ),
             Expanded(
               child: Column(
@@ -740,7 +740,7 @@ class SensorCard extends StatelessWidget {
       SensorCardState.normal => (
         neutrals.surfaceCard,
         neutrals.borderLight,
-        theme.domain(ThemeColors.sensors).base,
+        theme.tone(AppTone.sensors).text,
         sensor.icon,
       ),
     };
@@ -959,7 +959,7 @@ class SensorsFilterButton extends StatelessWidget {
       return HeaderIconButton(
         icon: MdiIcons.tune,
         // Without a label on it, the colour says a filter is on.
-        color: all ? ThemeColors.neutral : ThemeColors.sensors,
+        color: all ? AppTone.neutral : AppTone.sensors,
         semanticLabel: semanticLabel,
         onTap: () => _pick(context),
       );

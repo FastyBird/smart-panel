@@ -23,7 +23,7 @@ class SwitcherDeviceDetail extends StatelessWidget {
   Widget build(BuildContext context) => DeviceStateDetail<SwitcherDeviceView>(
     device: device,
     config: config,
-    color: ThemeColors.lights,
+    color: AppTone.lights,
     builder: _content,
   );
 

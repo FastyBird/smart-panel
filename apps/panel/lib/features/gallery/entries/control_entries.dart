@@ -8,7 +8,6 @@ import 'package:fastybird_smart_panel/core/widgets/circular_control_dial.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/intent_mode_selector.dart';
 import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
-import 'package:fastybird_smart_panel/core/widgets/value_selector.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_scope.dart';
 import 'package:fastybird_smart_panel/features/gallery/gallery_sections.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_slider.dart';
@@ -41,7 +40,6 @@ const List<GalleryEntry> controlEntries = [
   ),
   GalleryEntry(title: 'Intent mode selector', builder: _intentModes),
   GalleryEntry(title: 'Mode chip and popup', builder: _modeChip),
-  GalleryEntry(title: 'Value row', builder: _valueRow),
   GalleryEntry(
     title: 'Thermostat dial: heating, cooling, two thumbs, off, pending',
     builder: _dials,
@@ -81,14 +79,14 @@ Widget _sliders(BuildContext context) => _wrap([
   _sample(
     context,
     'Lights domain',
-    const _DemoSlider(value: 0.5, color: ThemeColors.lights),
+    const _DemoSlider(value: 0.5, color: AppTone.lights),
   ),
   _sample(
     context,
     'Colour temperature',
     _DemoSlider(
       value: 0.35,
-      color: ThemeColors.lights,
+      color: AppTone.lights,
       gradient: AppSliderGallery.colourTemperature,
     ),
   ),
@@ -126,7 +124,7 @@ Widget _heroSlider(BuildContext context) => _sample(
   'Shading domain, ${_class(context).name}',
   _DemoSlider(
     value: 0.4,
-    color: ThemeColors.shading,
+    color: AppTone.shading,
     hero: true,
     sizeClass: _class(context),
   ),
@@ -152,7 +150,7 @@ Widget _switches(BuildContext context) => _wrap([
   _sample(
     context,
     'Climate',
-    const _DemoSwitch(value: true, color: ThemeColors.climate),
+    const _DemoSwitch(value: true, color: AppTone.climate),
     width: 90,
   ),
   _sample(
@@ -211,7 +209,7 @@ Widget _segments(BuildContext context) => Column(
     _sample(
       context,
       'Climate domain',
-      const _DemoSegments(color: ThemeColors.climate),
+      const _DemoSegments(color: AppTone.climate),
       width: 360,
     ),
     _sample(
@@ -248,7 +246,7 @@ Widget _intentModes(BuildContext context) => _sample(
     modes: _modes(),
     activeValue: 'heat',
     lastIntentValue: 'off',
-    color: ThemeColors.lights,
+    color: AppTone.lights,
     onChanged: (_) {},
   ),
   width: 360,
@@ -260,7 +258,7 @@ Widget _modeChip(BuildContext context) {
     icon: MdiIcons.weatherNight,
     label: 'Relax',
     title: 'Lights mode',
-    color: ThemeColors.lights,
+    color: AppTone.lights,
     popupBuilder: (context, dismiss) => const SizedBox.shrink(),
   );
 
@@ -287,7 +285,7 @@ Widget _modeChip(BuildContext context) {
                 icon: icon,
                 label: label,
                 isSelected: selected,
-                color: ThemeColors.lights,
+                color: AppTone.lights,
                 sizeClass: sizeClass,
                 onTap: () {},
               ),
@@ -297,34 +295,6 @@ Widget _modeChip(BuildContext context) {
     ],
   );
 }
-
-Widget _valueRow(BuildContext context) => SizedBox(
-  width: AppSpacings.scale(320),
-  child: Column(
-    spacing: AppSpacings.pMd,
-    children: [
-      ValueSelectorRow<int>(
-        currentValue: 2,
-        options: const [
-          ValueOption(value: 1, label: 'Low'),
-          ValueOption(value: 2, label: 'Medium'),
-          ValueOption(value: 3, label: 'High'),
-        ],
-        label: 'Fan speed',
-        icon: MdiIcons.fan,
-        sheetTitle: 'Fan speed',
-        onChanged: (_) {},
-      ),
-      ValueSelectorRow<int>(
-        currentValue: 2,
-        options: const [ValueOption(value: 2, label: 'Medium')],
-        label: 'Fan speed (disabled)',
-        icon: MdiIcons.fan,
-        sheetTitle: 'Fan speed',
-      ),
-    ],
-  ),
-);
 
 Widget _dials(BuildContext context) {
   final sizeClass = _class(context);
@@ -437,7 +407,7 @@ class _DemoSlider extends StatefulWidget {
   });
 
   final double value;
-  final ThemeColors? color;
+  final AppTone? color;
   final List<Color>? gradient;
   final ControlState state;
   final bool hero;
@@ -478,7 +448,7 @@ class _DemoCardSliderState extends State<_DemoCardSlider> {
     label: 'Speed',
     icon: MdiIcons.fan,
     value: _value,
-    themeColor: ThemeColors.climate,
+    themeColor: AppTone.climate,
     onChanged: (value) => setState(() => _value = value),
   );
 }
@@ -511,7 +481,7 @@ class _DemoSwitch extends StatefulWidget {
   });
 
   final bool value;
-  final ThemeColors? color;
+  final AppTone? color;
   final ControlState state;
 
   @override
@@ -560,11 +530,11 @@ class _DemoStepperState extends State<_DemoStepper> {
 
 class _DemoSegments extends StatefulWidget {
   const _DemoSegments({
-    this.color = ThemeColors.primary,
+    this.color = AppTone.accent,
     this.state = ControlState.idle,
   });
 
-  final ThemeColors color;
+  final AppTone color;
   final ControlState state;
 
   @override

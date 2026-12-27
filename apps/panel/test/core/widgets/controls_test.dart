@@ -138,21 +138,21 @@ void main() {
         expect(outside.fill, accent.fill);
         expect(outside.text, accent.text);
         expect(outside.soft, accent.soft);
-        expect(ControlTint.of(theme, ThemeColors.primary).fill, accent.fill);
+        expect(ControlTint.of(theme, AppTone.accent).fill, accent.fill);
 
-        final climate = ThemeColorFamily.get(brightness, ThemeColors.climate);
-        final inside = ControlTint.of(theme, ThemeColors.climate);
-        expect(inside.fill, climate.base);
-        expect(inside.text, climate.base);
+        final climate = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.climate);
+        final inside = ControlTint.of(theme, AppTone.climate);
+        expect(inside.fill, climate.text);
+        expect(inside.text, climate.text);
         expect(inside.soft, climate.soft);
 
         // A filled Lights control is the warning fill in light, the bright
         // shade on dark surfaces (spec §2).
         expect(
-          ControlTint.of(theme, ThemeColors.lights).fill,
+          ControlTint.of(theme, AppTone.lights).fill,
           brightness == Brightness.light
               ? AppStatusPalette.of(brightness, AppStatus.warning).fill
-              : ThemeColorFamily.get(brightness, ThemeColors.lights).base,
+              : AppTonePalette.of(ThemeData(brightness: brightness), AppTone.lights).text,
         );
       });
     }
@@ -187,12 +187,12 @@ void main() {
           tester,
           SizedBox(
             width: 300,
-            child: AppSlider(value: 0.5, color: ThemeColors.shading, onChanged: (_) {}),
+            child: AppSlider(value: 0.5, color: AppTone.shading, onChanged: (_) {}),
           ),
           brightness: brightness,
         );
 
-        final shading = ThemeColorFamily.get(brightness, ThemeColors.shading).base;
+        final shading = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.shading).text;
         expect(_track(tester).fill, shading);
         expect(_thumb(tester).ring, shading);
       });
@@ -211,7 +211,7 @@ void main() {
                 value: 0.4,
                 hero: true,
                 sizeClass: sizeClass,
-                color: ThemeColors.lights,
+                color: AppTone.lights,
                 onChanged: (_) {},
               ),
             ),
@@ -224,7 +224,7 @@ void main() {
           expect(_thumb(tester).radius, metrics.thumb / 2);
           expect(
             _track(tester).fill,
-            ControlTint.of(_theme(brightness), ThemeColors.lights).fill,
+            ControlTint.of(_theme(brightness), AppTone.lights).fill,
           );
         });
       }
@@ -501,7 +501,7 @@ void main() {
             value: 0.5,
             steps: const ['Off', 'Low', 'High'],
             discrete: true,
-            themeColor: ThemeColors.climate,
+            themeColor: AppTone.climate,
             thumbBorderColor: AppColors.black,
             onChanged: (_) {},
           ),
@@ -570,7 +570,7 @@ void main() {
         final theme = _theme(brightness, AppAccent.violet);
         final neutrals = theme.neutrals;
 
-        Future<void> show(bool value, {ThemeColors? color, ControlState state = ControlState.idle}) =>
+        Future<void> show(bool value, {AppTone? color, ControlState state = ControlState.idle}) =>
             _pump(
               tester,
               AppSwitch(value: value, color: color, state: state, onChanged: (_) {}),
@@ -592,10 +592,10 @@ void main() {
         await show(false);
         expect(_switchTrack(tester).color, AppControlColors.switchOff(brightness));
 
-        await show(true, color: ThemeColors.climate);
+        await show(true, color: AppTone.climate);
         expect(
           _switchTrack(tester).color,
-          ThemeColorFamily.get(brightness, ThemeColors.climate).base,
+          AppTonePalette.of(ThemeData(brightness: brightness), AppTone.climate).text,
         );
 
         await show(true, state: ControlState.disabled);
@@ -953,17 +953,17 @@ void main() {
             child: ModeSelector<String>(
               modes: _modes(),
               selectedValue: 'cool',
-              color: ThemeColors.climate,
+              color: AppTone.climate,
               onChanged: (_) {},
             ),
           ),
           brightness: brightness,
         );
 
-        final climate = ThemeColorFamily.get(brightness, ThemeColors.climate);
+        final climate = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.climate);
         expect(_segment(tester, 'Cool').background, climate.soft);
-        expect(_segment(tester, 'Cool').outline, climate.base);
-        expect(tester.widget<Text>(find.text('Cool')).style!.color, climate.base);
+        expect(_segment(tester, 'Cool').outline, climate.text);
+        expect(tester.widget<Text>(find.text('Cool')).style!.color, climate.text);
       });
     }
 
@@ -1212,7 +1212,7 @@ void main() {
             modes: _modes(),
             activeValue: 'heat',
             lastIntentValue: 'off',
-            color: ThemeColors.lights,
+            color: AppTone.lights,
             onChanged: (_) {},
           ),
         ),
@@ -1220,7 +1220,7 @@ void main() {
 
       expect(find.byIcon(MdiIcons.check), findsOneWidget);
       expect(find.byIcon(MdiIcons.history), findsOneWidget);
-      final lights = ThemeColorFamily.get(Brightness.light, ThemeColors.lights);
+      final lights = AppTonePalette.of(ThemeData(brightness: Brightness.light), AppTone.lights);
       expect(_segment(tester, 'Heat').background, lights.soft);
 
       await _pump(
@@ -1299,7 +1299,7 @@ void main() {
       icon: MdiIcons.sofaOutline,
       label: 'Relax',
       title: title,
-      color: ThemeColors.lights,
+      color: AppTone.lights,
       popupBuilder: (context, dismiss) => const SizedBox.shrink(),
     );
 
@@ -1313,7 +1313,7 @@ void main() {
             brightness: brightness,
           );
 
-          final lights = ThemeColorFamily.get(brightness, ThemeColors.lights);
+          final lights = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.lights);
           final neutrals = AppNeutralPalette.of(brightness);
 
           expect(tester.getSize(find.byType(DeckModeChipButton)).height, 36);
@@ -1343,7 +1343,7 @@ void main() {
                     icon: MdiIcons.sofaOutline,
                     label: 'Relax',
                     isSelected: true,
-                    color: ThemeColors.lights,
+                    color: AppTone.lights,
                     sizeClass: sizeClass,
                     onTap: () {},
                   ),
@@ -1351,7 +1351,7 @@ void main() {
                     icon: MdiIcons.weatherNight,
                     label: 'Night',
                     isSelected: false,
-                    color: ThemeColors.lights,
+                    color: AppTone.lights,
                     sizeClass: sizeClass,
                     onTap: () {},
                   ),
@@ -1362,7 +1362,7 @@ void main() {
           );
 
           final neutrals = AppNeutralPalette.of(brightness);
-          final lights = ThemeColorFamily.get(brightness, ThemeColors.lights);
+          final lights = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.lights);
 
           expect(
             tester.getSize(find.byType(DeckModePopupFrame)).width,
@@ -1387,7 +1387,7 @@ void main() {
           );
           expect(selected.color, lights.soft);
           expect(find.byIcon(MdiIcons.check), findsOneWidget);
-          expect(tester.widget<Icon>(find.byIcon(MdiIcons.check)).color, lights.base);
+          expect(tester.widget<Icon>(find.byIcon(MdiIcons.check)).color, lights.text);
         });
       }
     }
@@ -1442,7 +1442,7 @@ void main() {
                 icon: MdiIcons.sofaOutline,
                 label: 'Relax with a very long translated mode name',
                 title: 'Lights mode',
-                color: ThemeColors.lights,
+                color: AppTone.lights,
                 popupBuilder: (context, dismiss) => const SizedBox.shrink(),
               ),
               onTap: (_) {},

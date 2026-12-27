@@ -18,8 +18,8 @@ class DevicePowerButton extends StatelessWidget {
 
   final bool isOn;
 
-  /// Tint while on; defaults to [ThemeColors.primary] (the accent).
-  final ThemeColors? themeColor;
+  /// Tint while on; defaults to [AppTone.accent] (the accent).
+  final AppTone? themeColor;
 
   /// Without it the button is disabled.
   final VoidCallback? onTap;
@@ -31,7 +31,7 @@ class DevicePowerButton extends StatelessWidget {
 
     return HeaderIconButton(
       icon: MdiIcons.power,
-      color: isOn ? (themeColor ?? ThemeColors.primary) : ThemeColors.neutral,
+      color: isOn ? (themeColor ?? AppTone.accent) : AppTone.neutral,
       semanticLabel: localizations == null
           ? null
           : isOn
@@ -62,8 +62,8 @@ class DevicePowerState extends StatelessWidget {
 
   final bool isOn;
 
-  /// Colour while on; defaults to [ThemeColors.primary] (the accent).
-  final ThemeColors? themeColor;
+  /// Colour while on; defaults to [AppTone.accent] (the accent).
+  final AppTone? themeColor;
 
   /// Toggles the power; only for a screen without its header.
   final VoidCallback? onTap;
@@ -72,10 +72,7 @@ class DevicePowerState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final localizations = AppLocalizations.of(context)!;
-    final key = themeColor ?? ThemeColors.primary;
-    final onColor = key == ThemeColors.primary
-        ? theme.accent.text
-        : ThemeColorFamily.get(theme.brightness, key).base;
+    final onColor = theme.tone(themeColor ?? AppTone.accent).text;
 
     return Padding(
       padding: AppSpacings.paddingLg,

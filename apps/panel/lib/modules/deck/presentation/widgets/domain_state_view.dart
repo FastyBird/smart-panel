@@ -99,8 +99,8 @@ class StateTemplate extends StatelessWidget {
   /// Replaces the state's icon.
   final IconData? icon;
 
-  /// A not-configured screen's domain (one of the domain [ThemeColors]).
-  final ThemeColors? domain;
+  /// A not-configured screen's domain (one of the domain [AppTone]).
+  final AppTone? domain;
 
   /// The action's label; defaults to Retry for an error.
   final String? actionLabel;
@@ -136,8 +136,8 @@ class StateTemplate extends StatelessWidget {
         domain == null
             ? (theme.accent.soft, theme.accent.text, MdiIcons.cogOffOutline)
             : (
-                theme.domain(domain!).soft,
-                theme.domain(domain!).base,
+                theme.tone(domain!).soft,
+                theme.tone(domain!).text,
                 MdiIcons.cogOffOutline,
               ),
       AppScreenState.blocked => (
@@ -314,8 +314,8 @@ class DomainStateView extends StatelessWidget {
   final String? notConfiguredDescription;
 
   /// The domain colour of the not-configured state (one of the domain
-  /// [ThemeColors]); the accent without one.
-  final ThemeColors? domain;
+  /// [AppTone]); the accent without one.
+  final AppTone? domain;
 
   /// The page's header, kept while it loads or failed to load.
   final Widget? header;

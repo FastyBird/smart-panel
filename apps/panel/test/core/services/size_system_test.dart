@@ -220,29 +220,6 @@ void main() {
 
       s.dispose();
     });
-
-    test('legacy checks map onto the classes', () {
-      final compact = screen(480, 480, 170);
-      final regular = screen(1280, 800, 189);
-      final expanded = screen(1920, 1080, 190);
-
-      // ignore: deprecated_member_use_from_same_package
-      expect(compact.isSmallScreen, isTrue);
-      // ignore: deprecated_member_use_from_same_package
-      expect(regular.isMediumScreen, isTrue);
-      // ignore: deprecated_member_use_from_same_package
-      expect(regular.isAtLeastMedium, isTrue);
-      // ignore: deprecated_member_use_from_same_package
-      expect(expanded.isLargeScreen, isTrue);
-      // ignore: deprecated_member_use_from_same_package
-      expect(expanded.isAtLeastLarge, isTrue);
-      // ignore: deprecated_member_use_from_same_package
-      expect(compact.isAtLeastMedium, isFalse);
-
-      compact.dispose();
-      regular.dispose();
-      expanded.dispose();
-    });
   });
 
   group('system page padding', () {

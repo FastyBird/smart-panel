@@ -492,7 +492,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
           ? (widget.onBack ?? () => Navigator.of(context).pop())
           : null,
       icon: widget.config?.iconOverride ?? widget.icon,
-      iconColor: widget.isOnline ? ThemeColors.sensors : ThemeColors.neutral,
+      iconColor: widget.isOnline ? AppTone.sensors : AppTone.neutral,
       trailing: buildCombinedTrailing(
         config: widget.config,
         // On the square the list leaves the body: a button opens it.
@@ -613,7 +613,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
               ],
               selectedValue: _range,
               onChanged: _selectRange,
-              color: ThemeColors.sensors,
+              color: AppTone.sensors,
               showIcon: false,
               segmentMinHeight: HeroCardMetrics.of(sizeClass).buttonsHeight,
             ),

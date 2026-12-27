@@ -36,7 +36,7 @@ class ModeOption<T> {
 
   /// Optional override color for this specific mode
   /// If null, uses the selector's default color
-  final ThemeColors? color;
+  final AppTone? color;
 
   /// Optional override for the icon size (in already-scaled logical pixels).
   /// If null, the default size is scaled automatically for the current layout.
@@ -98,9 +98,9 @@ class ModeSelector<T> extends StatefulWidget {
   final ModeSelectorIconPlacement iconPlacement;
 
   /// The selected segment's colour (can be overridden per mode):
-  /// [ThemeColors.primary] (the default) is the accent, a domain key is that
+  /// [AppTone.accent] (the default) is the accent, a domain key is that
   /// domain's colour.
-  final ThemeColors color;
+  final AppTone color;
 
   /// Whether to show labels (if false, only icons are shown)
   /// When null, labels are shown/hidden automatically based on available space
@@ -139,7 +139,7 @@ class ModeSelector<T> extends StatefulWidget {
     required this.onChanged,
     this.orientation = ModeSelectorOrientation.horizontal,
     this.iconPlacement = ModeSelectorIconPlacement.left,
-    this.color = ThemeColors.primary,
+    this.color = AppTone.accent,
     this.showLabels,
     this.showIcon = true,
     this.minButtonWidth = 80.0,
@@ -418,7 +418,7 @@ class _ModeSegment<T> extends StatelessWidget {
 
   final ModeOption<T> mode;
   final bool isSelected;
-  final ThemeColors color;
+  final AppTone color;
   final bool showIcon;
   final bool showLabel;
   final bool iconOnTop;

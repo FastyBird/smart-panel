@@ -828,7 +828,7 @@ class HeroBadge extends StatelessWidget {
   final String label;
 
   /// The domain colour.
-  final ThemeColors color;
+  final AppTone color;
 
   final VoidCallback? onTap;
 
@@ -838,7 +838,7 @@ class HeroBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final family = ThemeColorFamily.get(theme.brightness, color);
+    final family = theme.tone(color);
     final metrics = HeroCardMetrics.of(
       sizeClass ?? locator<ScreenService>().sizeClass,
     );
@@ -881,7 +881,7 @@ class HeroBadge extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     spacing: AppSpacings.pSmMd,
                     children: [
-                      Icon(icon, size: iconSize, color: family.base),
+                      Icon(icon, size: iconSize, color: family.text),
                       Flexible(
                         child: Text(
                           label,

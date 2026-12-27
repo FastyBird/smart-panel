@@ -53,7 +53,7 @@ class SensorHistoryChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
-    final family = theme.domain(ThemeColors.sensors);
+    final family = theme.tone(AppTone.sensors);
     final axisHeight = SensorHistoryChartMetrics.axisHeightFor(sizeClass);
     final radius = BorderRadius.vertical(
       top: Radius.circular(
@@ -64,8 +64,9 @@ class SensorHistoryChart extends StatelessWidget {
     Color colorOf(int index) => muted
         ? neutrals.fillBase
         : index == bars.length - 1
-        ? family.base
-        : family.light7;
+        ? family.text
+        // Earlier bars: the Sensors colour faded toward the card.
+        : Color.lerp(family.text, neutrals.surfaceCard, 0.7)!;
 
     return Semantics(
       container: true,

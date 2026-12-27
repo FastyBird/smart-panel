@@ -98,7 +98,7 @@ Widget _templates(BuildContext context) {
             title: 'No lighting roles assigned',
             message: 'Give the devices in this room a role in the admin app.',
             icon: MdiIcons.lightbulbOffOutline,
-            domain: ThemeColors.lights,
+            domain: AppTone.lights,
             sizeClass: sizeClass,
           ),
         ),
@@ -123,25 +123,25 @@ List<OutcomeDetailRow> _rows(BuildContext context) {
   return [
     OutcomeDetailRow(
       icon: MdiIcons.lightbulbOutline,
-      iconColor: theme.domain(ThemeColors.lights).base,
+      iconColor: theme.tone(AppTone.lights).text,
       label: 'Lights',
       outcome: AppOutcome.completed,
     ),
     OutcomeDetailRow(
       icon: MdiIcons.thermometer,
-      iconColor: theme.domain(ThemeColors.climate).base,
+      iconColor: theme.tone(AppTone.climate).text,
       label: 'Climate',
       outcome: AppOutcome.completed,
     ),
     OutcomeDetailRow(
       icon: MdiIcons.blindsHorizontal,
-      iconColor: theme.domain(ThemeColors.shading).base,
+      iconColor: theme.tone(AppTone.shading).text,
       label: 'Shading',
       outcome: AppOutcome.partial,
     ),
     OutcomeDetailRow(
       icon: MdiIcons.play,
-      iconColor: theme.domain(ThemeColors.media).base,
+      iconColor: theme.tone(AppTone.media).text,
       label: 'Media',
       outcome: AppOutcome.noDevices,
     ),

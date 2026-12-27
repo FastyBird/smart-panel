@@ -256,10 +256,8 @@ class _DeckBarState extends State<DeckBar> {
                     : '${mode.title}: ${mode.label}',
                 extent: extent,
                 iconSize: iconSize,
-                iconColor: ThemeColorFamily.get(
-                  theme.brightness,
-                  mode.color,
-                ).base,
+                iconColor: theme.tone(mode.color,
+                ).text,
                 onTap: widget.onModeTapped,
               ),
             if (widget.onSettingsTapped != null &&

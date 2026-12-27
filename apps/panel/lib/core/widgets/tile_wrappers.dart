@@ -21,8 +21,8 @@ class VerticalTileLarge extends StatelessWidget {
   final bool isSelected;
   final bool showSelectionIndicator;
   final bool showWarningBadge;
-  final ThemeColors? activeColor;
-  final ThemeColors? iconAccentColor;
+  final AppTone? activeColor;
+  final AppTone? iconAccentColor;
   final VoidCallback? onIconTap;
   final VoidCallback? onTileTap;
 
@@ -83,8 +83,8 @@ class HorizontalTileStretched extends StatelessWidget {
   final bool isSelected;
   final bool showSelectionIndicator;
   final bool showWarningBadge;
-  final ThemeColors? activeColor;
-  final ThemeColors? iconAccentColor;
+  final AppTone? activeColor;
+  final AppTone? iconAccentColor;
   final VoidCallback? onIconTap;
   final VoidCallback? onTileTap;
 
@@ -149,8 +149,8 @@ class HorizontalTileCompact extends StatelessWidget {
   final bool isOffline;
   final bool isSelected;
   final bool showWarningBadge;
-  final ThemeColors? activeColor;
-  final ThemeColors? iconAccentColor;
+  final AppTone? activeColor;
+  final AppTone? iconAccentColor;
   final VoidCallback? onIconTap;
   final VoidCallback? onTileTap;
 
@@ -215,8 +215,8 @@ class VerticalTileCompact extends StatelessWidget {
   final bool showSelectionIndicator;
   final bool showWarningBadge;
   final bool showInactiveBorder;
-  final ThemeColors? activeColor;
-  final ThemeColors? iconAccentColor;
+  final AppTone? activeColor;
+  final AppTone? iconAccentColor;
   final VoidCallback? onIconTap;
   final VoidCallback? onTileTap;
 
@@ -240,8 +240,8 @@ class VerticalTileCompact extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Use medium width for small screens, large width for others
-    final tileWidth = _screenService.isSmallScreen
+    // Use medium width for Compact, large width for others
+    final tileWidth = _screenService.isCompact
         ? AppTileWidth.verticalMedium
         : AppTileWidth.verticalLarge;
 
@@ -285,8 +285,8 @@ class DeviceTileLandscape extends StatelessWidget {
   final bool isOffline;
   final bool isSelected;
   final bool showSelectionIndicator;
-  final ThemeColors? activeColor;
-  final ThemeColors? iconAccentColor;
+  final AppTone? activeColor;
+  final AppTone? iconAccentColor;
   final VoidCallback? onIconTap;
   final VoidCallback? onTileTap;
   final Widget? accessories;
@@ -353,8 +353,8 @@ class DeviceTilePortrait extends StatelessWidget {
   final bool isActive;
   final bool isOffline;
   final bool isSelected;
-  final ThemeColors? activeColor;
-  final ThemeColors? iconAccentColor;
+  final AppTone? activeColor;
+  final AppTone? iconAccentColor;
   final VoidCallback? onIconTap;
   final VoidCallback? onTileTap;
   final Widget? accessories;

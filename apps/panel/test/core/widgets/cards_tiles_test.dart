@@ -115,7 +115,7 @@ Widget _hero(
             ? HeroBadge(
                 icon: MdiIcons.lightbulbOutline,
                 label: 'Main',
-                color: ThemeColors.lights,
+                color: AppTone.lights,
                 onTap: () {},
                 sizeClass: sizeClass,
               )
@@ -498,7 +498,7 @@ void main() {
                     key: const ValueKey('badge'),
                     icon: MdiIcons.thermometer,
                     label: 'Thermostat',
-                    color: ThemeColors.climate,
+                    color: AppTone.climate,
                     onTap: () {},
                     sizeClass: ScreenSizeClass.compact,
                   ),
@@ -699,7 +699,7 @@ void main() {
                 badge: HeroBadge(
                   icon: MdiIcons.lightbulbOutline,
                   label: 'Main',
-                  color: ThemeColors.lights,
+                  color: AppTone.lights,
                   sizeClass: sizeClass,
                 ),
                 feedback: HeroFeedback(text: 'Brightness · Main', sizeClass: sizeClass),
@@ -748,7 +748,7 @@ void main() {
           child: HeroBadge(
             icon: MdiIcons.lightbulbOutline,
             label: 'Main',
-            color: ThemeColors.lights,
+            color: AppTone.lights,
             onTap: () => taps++,
             sizeClass: ScreenSizeClass.regular,
           ),
@@ -756,12 +756,12 @@ void main() {
         brightness: Brightness.dark,
       );
 
-      final lights = ThemeColorFamily.get(Brightness.dark, ThemeColors.lights);
+      final lights = AppTonePalette.of(ThemeData(brightness: Brightness.dark), AppTone.lights);
       final material = tester.widget<Material>(
         find.descendant(of: find.byType(HeroBadge), matching: find.byType(Material)),
       );
       expect(material.color, lights.soft);
-      expect(tester.widget<Icon>(find.byIcon(MdiIcons.lightbulbOutline)).color, lights.base);
+      expect(tester.widget<Icon>(find.byIcon(MdiIcons.lightbulbOutline)).color, lights.text);
       expect(tester.widget<Text>(find.text('Main')).style!.color, AppNeutralPalette.dark.textPrimary);
 
       await tester.tap(find.byType(HeroBadge));
@@ -797,42 +797,42 @@ void main() {
       test('colours each state in ${brightness.name}', () {
         final theme = _theme(brightness);
         final neutrals = AppNeutralPalette.of(brightness);
-        final lights = ThemeColorFamily.get(brightness, ThemeColors.lights);
-        final sensors = ThemeColorFamily.get(brightness, ThemeColors.sensors);
+        final lights = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.lights);
+        final sensors = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.sensors);
         final accent = AppAccentPalette.of(AppAccent.blue, brightness);
         final warning = AppStatusPalette.of(brightness, AppStatus.warning);
 
-        final idle = UniversalTile.tileColors(theme, activeColor: ThemeColors.lights);
+        final idle = UniversalTile.tileColors(theme, activeColor: AppTone.lights);
         expect(idle.background, neutrals.surfaceCard);
         expect(idle.border, neutrals.borderLight);
         expect(idle.icon, neutrals.textSecondary);
         expect(idle.text, neutrals.textPrimary);
         expect(idle.status, neutrals.textSecondary);
 
-        final active = UniversalTile.tileColors(theme, activeColor: ThemeColors.lights, isActive: true);
+        final active = UniversalTile.tileColors(theme, activeColor: AppTone.lights, isActive: true);
         expect(active.background, lights.soft);
         expect(active.border, lights.soft);
-        expect(active.icon, lights.base);
+        expect(active.icon, lights.text);
         expect(active.text, neutrals.textPrimary);
 
         final selected = UniversalTile.tileColors(
           theme,
-          activeColor: ThemeColors.lights,
+          activeColor: AppTone.lights,
           isActive: true,
           isSelected: true,
         );
         expect(selected.background, lights.soft);
-        expect(selected.border, lights.base);
+        expect(selected.border, lights.text);
         expect(selected.text, neutrals.textPrimary);
 
-        final sensor = UniversalTile.tileColors(theme, iconAccentColor: ThemeColors.sensors);
+        final sensor = UniversalTile.tileColors(theme, iconAccentColor: AppTone.sensors);
         expect(sensor.background, neutrals.surfaceCard);
-        expect(sensor.icon, sensors.base);
+        expect(sensor.icon, sensors.text);
         expect(sensor.iconBackground, sensors.soft);
 
         final offline = UniversalTile.tileColors(
           theme,
-          activeColor: ThemeColors.lights,
+          activeColor: AppTone.lights,
           isActive: true,
           isOffline: true,
         );
@@ -865,13 +865,13 @@ void main() {
                 name: 'Main',
                 status: '50 %',
                 isActive: true,
-                activeColor: ThemeColors.lights,
+                activeColor: AppTone.lights,
               ),
             ),
             brightness: brightness,
           );
 
-          final lights = ThemeColorFamily.get(brightness, ThemeColors.lights);
+          final lights = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.lights);
           final surface = _tileDecoration(tester, find.byType(UniversalTile));
           expect(surface.color, lights.soft);
           expect(surface.borderRadius, BorderRadius.circular(8));
@@ -1013,7 +1013,7 @@ void main() {
             isSelected: selected,
             isOffline: offline,
             isDisabled: disabled,
-            activeColor: ThemeColors.lights,
+            activeColor: AppTone.lights,
             longPressHint: 'open the details',
             colSpan: cols,
             rowSpan: rows,
@@ -1029,7 +1029,7 @@ void main() {
     for (final brightness in _brightnesses) {
       testWidgets('draws off, on, active, offline and disabled in ${brightness.name}', (tester) async {
         final neutrals = AppNeutralPalette.of(brightness);
-        final lights = ThemeColorFamily.get(brightness, ThemeColors.lights);
+        final lights = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.lights);
         final warning = AppStatusPalette.of(brightness, AppStatus.warning);
 
         await _pump(tester, tile(width: 200, cols: 2), brightness: brightness);
@@ -1041,12 +1041,12 @@ void main() {
         await _pump(tester, tile(width: 200, cols: 2, on: true), brightness: brightness);
         expect(surfaceOf(tester).color, lights.soft);
         expect(borderOf(tester), lights.soft);
-        expect(iconOf(tester).color, lights.base);
+        expect(iconOf(tester).color, lights.text);
         expect(tester.widget<Text>(find.text('Floor lamp')).style!.color, neutrals.textPrimary);
 
         await _pump(tester, tile(width: 200, cols: 2, on: true, selected: true), brightness: brightness);
         expect(surfaceOf(tester).color, lights.soft);
-        expect(borderOf(tester), lights.base);
+        expect(borderOf(tester), lights.text);
 
         await _pump(tester, tile(width: 200, cols: 2, on: true, offline: true), brightness: brightness);
         expect(surfaceOf(tester).color, neutrals.surfaceCard);

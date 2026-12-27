@@ -26,7 +26,7 @@ class OutletDeviceDetail extends StatelessWidget {
   Widget build(BuildContext context) => DeviceStateDetail<OutletDeviceView>(
     device: device,
     config: config,
-    color: ThemeColors.energy,
+    color: AppTone.energy,
     builder: _content,
   );
 

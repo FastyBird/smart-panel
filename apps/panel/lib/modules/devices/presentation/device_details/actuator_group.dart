@@ -1386,12 +1386,12 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
   // BUILD
   // --------------------------------------------------------------------------
 
-  ThemeColors get _color => switch (_channel?.category.json) {
-    'light' || 'switcher' => ThemeColors.lights,
-    'outlet' => ThemeColors.energy,
-    'fan' => ThemeColors.climate,
-    'window_covering' => ThemeColors.shading,
-    _ => ThemeColors.primary,
+  AppTone get _color => switch (_channel?.category.json) {
+    'light' || 'switcher' => AppTone.lights,
+    'outlet' => AppTone.energy,
+    'fan' => AppTone.climate,
+    'window_covering' => AppTone.shading,
+    _ => AppTone.accent,
   };
 
   bool get _isActive {

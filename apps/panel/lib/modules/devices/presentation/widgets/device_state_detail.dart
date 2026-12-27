@@ -62,7 +62,7 @@ class DeviceStateDetail<T extends DeviceView> extends StatefulWidget {
   final DeviceStateDetailBuilder<T> builder;
 
   /// The domain colour; the accent without one.
-  final ThemeColors? color;
+  final AppTone? color;
   final DeviceDetailConfig? config;
   final VoidCallback? onBack;
 
@@ -140,7 +140,7 @@ class _DeviceStateDetailState<T extends DeviceView>
             : DatetimeUtils.formatTimeAgo(lastStateChange, localizations),
         line: content.line,
         warnings: content.warnings,
-        color: widget.color ?? ThemeColors.primary,
+        color: widget.color ?? AppTone.accent,
         isActive: content.isActive,
         hero: content.hero,
         power: content.power,

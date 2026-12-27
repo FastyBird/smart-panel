@@ -34,7 +34,7 @@ class EnergyConsumerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
-    final family = theme.domain(ThemeColors.energy);
+    final family = theme.tone(AppTone.energy);
     final scaled = formatEnergyScaled(device.consumption);
     final ratio = maxConsumption > 0
         ? (device.consumption / maxConsumption).clamp(0.0, 1.0)
@@ -74,7 +74,7 @@ class EnergyConsumerTile extends StatelessWidget {
               heightFactor: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: family.base,
+                  color: family.text,
                   borderRadius: radius,
                 ),
               ),

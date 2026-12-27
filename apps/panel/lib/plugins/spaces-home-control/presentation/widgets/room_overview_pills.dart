@@ -277,9 +277,7 @@ class _RoomEnergyPillState extends State<RoomEnergyPill> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final energy = ThemeColorFamily.get(
-      theme.brightness,
-      DomainType.energy.themeColor,
+    final energy = theme.tone(DomainType.energy.themeColor,
     );
 
     return Consumer<EnergyRepository>(
@@ -309,7 +307,7 @@ class _RoomEnergyPillState extends State<RoomEnergyPill> {
 
         return RoomStatusPill(
           icon: MdiIcons.flashOutline,
-          iconColor: energy.base,
+          iconColor: energy.text,
           text: text,
           semanticLabel: l.room_energy_open(text),
           onTap: widget.onTap,

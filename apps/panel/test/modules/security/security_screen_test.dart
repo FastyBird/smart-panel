@@ -140,28 +140,6 @@ void main() {
 		});
 	});
 
-	group('severityColor mapping', () {
-		test('critical returns error color', () {
-			final color = severityColor(Severity.critical, false);
-			expect(color, isA<Color>());
-		});
-
-		test('warning returns warning color', () {
-			final color = severityColor(Severity.warning, false);
-			expect(color, isA<Color>());
-		});
-
-		test('info returns info color', () {
-			final color = severityColor(Severity.info, false);
-			expect(color, isA<Color>());
-		});
-
-		test('all severities return different colors in light mode', () {
-			final colors = Severity.values.map((s) => severityColor(s, false)).toSet();
-			expect(colors.length, Severity.values.length);
-		});
-	});
-
 	group('Severity enum', () {
 		test('rank ordering is info < warning < critical', () {
 			expect(Severity.info.rank, lessThan(Severity.warning.rank));

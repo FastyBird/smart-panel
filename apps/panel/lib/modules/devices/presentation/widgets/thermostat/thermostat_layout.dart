@@ -652,7 +652,7 @@ class ThermostatRailButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
-    final climate = ControlTint.of(theme, ThemeColors.climate);
+    final climate = ControlTint.of(theme, AppTone.climate);
     final enabled = onTap != null;
     final radius = BorderRadius.circular(AppBorderRadius.base);
 

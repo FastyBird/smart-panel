@@ -470,8 +470,8 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
   }
 
   Widget _buildEmptyState(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final warningColor = isDark ? AppColorsDark.warning : AppColorsLight.warning;
+    final theme = Theme.of(context);
+    final warningColor = theme.status(AppStatus.warning).text;
 
     return Scaffold(
       body: Center(
@@ -492,8 +492,7 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
                 style: TextStyle(
                   fontSize: AppFontSize.large,
                   fontWeight: FontWeight.w600,
-                  color:
-                      isDark ? AppTextColorDark.primary : AppTextColorLight.primary,
+                  color: theme.neutrals.textPrimary,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -501,9 +500,7 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
                 AppLocalizations.of(context)!.deck_empty_description,
                 style: TextStyle(
                   fontSize: AppFontSize.base,
-                  color: isDark
-                      ? AppTextColorDark.secondary
-                      : AppTextColorLight.secondary,
+                  color: theme.neutrals.textSecondary,
                 ),
                 textAlign: TextAlign.center,
               ),

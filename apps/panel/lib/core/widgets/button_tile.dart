@@ -211,10 +211,10 @@ class ButtonTileWidget extends StatelessWidget {
   final bool isMuted;
 
   /// The domain colour while on; `primary` (the default) is the accent.
-  final ThemeColors? activeColor;
+  final AppTone? activeColor;
 
   /// The icon's domain colour while the tile is not on (sensors).
-  final ThemeColors? iconAccentColor;
+  final AppTone? iconAccentColor;
 
   /// Replaces the resting icon colour.
   final Color? iconColor;

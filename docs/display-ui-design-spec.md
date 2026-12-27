@@ -1,6 +1,7 @@
 # Display UI design specification
 
-> **Status:** approved on 2026-11-21 after the round 1 design pass. Implementation is tracked in
+> **Status:** approved on 2026-11-21 after the round 1 design pass and implemented: every screen and shared component
+> follows it, and the legacy theme is gone (2026-12-27). The work is tracked in
 > [`tasks/epics/EPIC-DISPLAY-UI-REDESIGN.md`](../tasks/epics/EPIC-DISPLAY-UI-REDESIGN.md).
 >
 > **Scope:** the Flutter wall display app (`apps/panel/`) and every panel plugin. The admin has its own spec,
@@ -14,7 +15,9 @@
 > handoff and is authoritative when they differ. The round 1 brief is archived in
 > [`archive/2026-11-21-display-ui-design-brief.md`](archive/2026-11-21-display-ui-design-brief.md).
 >
-> **Token file:** `apps/panel/lib/core/utils/theme.dart` becomes the source for every value in §2 and §3 (task DR-1).
+> **Token file:** `apps/panel/lib/core/utils/theme.dart` is the source for every value in §2 and §3. A component
+> takes its colour as an `AppTone` (the accent, a status or a domain) and reads it with `theme.tone(...)`; neutrals
+> come from `theme.neutrals`.
 
 ## How to use this spec
 
@@ -28,11 +31,8 @@
 - The boards were built without rendering them. A clipped or overflowing board is a bug in the board, not intent:
   follow the rule in this spec and report the board.
 - A state that is not drawn (§11) is composed from the templates in §7. Do not invent a new look for it.
-- A screen not yet migrated may still look different. New work follows this spec; a change to an old screen moves it
-  onto the redesign when practical.
 - `melos run check-design-system` reports hex colours outside `theme.dart`, raw font sizes and the stock widgets in
-  §1. Findings are warnings, except in the folders listed under `strict` in `apps/panel/tools/design_system.yaml`,
-  where they fail CI; a task that migrates a folder adds it there. A line that must keep a raw value says why with
+  §1. Every finding in `apps/panel/lib/` fails CI. A line that must keep a raw value says why with
   `// design-system: ignore <rule>`.
 - Shared components are shown in the debug-only component gallery (Settings › Component gallery in debug builds),
   at each class, orientation, theme and accent. Each component task adds its entries to its section in
@@ -181,9 +181,8 @@ The weather card is one flat translucent fill with no blur.
 | Roboto | 400, 500, 700 | Everything with letters in it, and every number below 18 px. Labels use 500. |
 | Barlow Semi Condensed | 300, 500 | Numerals of 18 px and larger: card values (500), hero numerals and clocks (300). |
 
-Barlow Semi Condensed (SIL Open Font License) replaces the single-weight DIN 1451, which cannot render the weight 300
-the clock and hero numerals need. It is the face the canvas uses. DIN 1451 is removed once nothing references it
-(task DR-24). Roboto Medium (500) is added; today only 400 and 700 are bundled.
+Barlow Semi Condensed (SIL Open Font License) replaced the single-weight DIN 1451, which could not render the weight
+300 the clock and hero numerals need. It is the face the canvas uses.
 
 ### Type scale
 
@@ -310,7 +309,7 @@ are new. Confirm each row against the code before changing it, and keep the widg
 | Segmented control: arm, range, theme, presets | `ModeSelector` (horizontal) | Re-skin. |
 | Slider with thumb | `SliderWithSteps`, `CardSlider`, `SettingsSlider` | Re-skin; one slider. Step labels are dropped in favour of presets. |
 | Thermostat dial | `CircularControlDial` | Re-skin. 240° arc, one or two thumbs, minus and plus at the foot. |
-| Stepper: minus, plus | `ValueSelector` | Re-skin. |
+| Stepper: minus, plus | `AppStepper` | New; replaced `ValueSelector`. |
 | Switch | `IconSwitch`, `SettingsToggle`, stock `Switch` | Re-skin; one switch. |
 | List row with one control | `SettingsTile`, `SettingsCard`, stock `ListTile`, `SwitchListTile` | Re-skin; replaces the stock tiles. |
 | Section label | `SectionTitle`, `SectionHeading` | Re-skin; one style. |

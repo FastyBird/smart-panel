@@ -85,7 +85,7 @@ class ThermostatModeRow<T> extends StatelessWidget {
         modes: modes,
         selectedValue: selected,
         onChanged: onChanged,
-        color: ThemeColors.climate,
+        color: AppTone.climate,
         minButtonWidth: _s(labelMinWidth),
         segmentMinHeight: ThermostatMetrics.rowFor(sizeClass),
         state: state,
@@ -160,7 +160,7 @@ class _ThermostatSliderRowState extends State<ThermostatSliderRow> {
           Expanded(
             child: AppSlider(
               value: drag ?? slider.share,
-              color: ThemeColors.climate,
+              color: AppTone.climate,
               divisions: slider.divisions,
               state: row.state,
               semanticLabel: slider.label,
@@ -282,7 +282,7 @@ class ThermostatPresetRow extends StatelessWidget {
         ],
         selectedValue: selected,
         onChanged: onChanged,
-        color: ThemeColors.climate,
+        color: AppTone.climate,
         showIcon: false,
         segmentMinHeight: ThermostatMetrics.rowFor(sizeClass),
         state: state,

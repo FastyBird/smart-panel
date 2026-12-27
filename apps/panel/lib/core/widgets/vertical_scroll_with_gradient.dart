@@ -144,9 +144,8 @@ class _VerticalScrollWithGradientState
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = widget.backgroundColor ??
-        (isDark ? AppBgColorDark.page : AppBgColorLight.page);
+        Theme.of(context).neutrals.surfacePage;
     final effectiveGradientHeight = widget.gradientHeight ?? AppSpacings.pLg;
 
     // Resolve padding to get individual values

@@ -2,19 +2,19 @@ import 'package:fastybird_smart_panel/api/models/devices_module_channel_category
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 
 /// Standardized sensor colors for consistent UI across all sensor displays.
-/// Returns [ThemeColors]; resolve to [Color] via [ThemeColorFamily.get](brightness, color).base where needed.
+/// Returns [AppTone]; resolve to [Color] via [AppDesignTokens.tone].
 class SensorColors {
   /// Theme color for a channel category. Use for tile [activeColor], [iconAccentColor],
   /// header icon color, chart line color, etc.
-  /// Returns [ThemeColors.neutral] for unknown/unmapped categories.
-  static ThemeColors themeColorForCategory(DevicesModuleChannelCategory category) {
+  /// Returns [AppTone.neutral] for unknown/unmapped categories.
+  static AppTone themeColorForCategory(DevicesModuleChannelCategory category) {
     switch (category) {
       case DevicesModuleChannelCategory.temperature:
       case DevicesModuleChannelCategory.pressure:
       case DevicesModuleChannelCategory.illuminance:
-        return ThemeColors.info;
+        return AppTone.climate;
       case DevicesModuleChannelCategory.humidity:
-        return ThemeColors.success;
+        return AppTone.ok;
       case DevicesModuleChannelCategory.airQuality:
       case DevicesModuleChannelCategory.airParticulate:
       case DevicesModuleChannelCategory.volatileOrganicCompounds:
@@ -26,45 +26,45 @@ class SensorColors {
       case DevicesModuleChannelCategory.smoke:
       case DevicesModuleChannelCategory.motion:
       case DevicesModuleChannelCategory.occupancy:
-        return ThemeColors.warning;
+        return AppTone.warning;
       case DevicesModuleChannelCategory.carbonDioxide:
       case DevicesModuleChannelCategory.carbonMonoxide:
-        return ThemeColors.error;
+        return AppTone.danger;
       case DevicesModuleChannelCategory.electricalEnergy:
       case DevicesModuleChannelCategory.electricalGeneration:
       case DevicesModuleChannelCategory.electricalPower:
-        return ThemeColors.info;
+        return AppTone.climate;
       case DevicesModuleChannelCategory.filter:
-        return ThemeColors.teal;
+        return AppTone.shading;
       default:
-        return ThemeColors.neutral;
+        return AppTone.neutral;
     }
   }
 
   /// Temperature sensor (info/blue)
-  static ThemeColors get temperature => ThemeColors.info;
+  static AppTone get temperature => AppTone.climate;
 
   /// Humidity sensor (success/green)
-  static ThemeColors get humidity => ThemeColors.success;
+  static AppTone get humidity => AppTone.ok;
 
   /// Air quality (warning/orange) - AQI, PM, VOC
-  static ThemeColors get airQuality => ThemeColors.warning;
+  static AppTone get airQuality => AppTone.warning;
 
   /// CO2 sensor (error/red)
-  static ThemeColors get co2 => ThemeColors.error;
+  static AppTone get co2 => AppTone.danger;
 
   /// Pressure sensor (info/blue)
-  static ThemeColors get pressure => ThemeColors.info;
+  static AppTone get pressure => AppTone.climate;
 
   /// Contact/leak sensor (warning/orange)
-  static ThemeColors get alert => ThemeColors.warning;
+  static AppTone get alert => AppTone.warning;
 
   /// Filter sensor (teal)
-  static ThemeColors get filter => ThemeColors.teal;
+  static AppTone get filter => AppTone.shading;
 
   /// Fallback for unknown sensor types
-  static ThemeColors get defaultColor => ThemeColors.neutral;
+  static AppTone get defaultColor => AppTone.neutral;
 
   /// Danger/alert state (e.g. sensor in alert status)
-  static ThemeColors get danger => ThemeColors.danger;
+  static AppTone get danger => AppTone.danger;
 }

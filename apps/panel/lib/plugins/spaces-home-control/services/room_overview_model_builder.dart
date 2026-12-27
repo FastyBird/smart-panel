@@ -367,13 +367,13 @@ class SensorReading {
   final IconData icon;
   final String label;
   final String value;
-  final ThemeColors color;
+  final AppTone color;
 
   const SensorReading({
     required this.icon,
     required this.label,
     required this.value,
-    this.color = ThemeColors.info,
+    this.color = AppTone.climate,
   });
 }
 
