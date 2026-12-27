@@ -1,8 +1,8 @@
 <template>
 	<view-header
-		:title="channel?.name ?? ''"
-		:subtitle="channel?.description !== null ? channel?.description : undefined"
-		:icon="channelIcon"
+		:title="t('devicesModule.headings.channels.edit')"
+		:subtitle="channel?.name"
+		icon="mdi:pencil-outline"
 		left="close"
 		:primary="{ label: t('devicesModule.buttons.save.title'), handler: onSubmit }"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"
@@ -17,7 +17,7 @@
 	>
 		<el-scrollbar
 			v-if="channel !== null"
-			class="grow-1 p-2 tp:px-4"
+			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<component
 				:is="element?.components?.channelEditForm"
@@ -104,7 +104,7 @@ import {
 	useUuid,
 } from '../../../common';
 import { ChannelEditForm } from '../components/components';
-import { useChannel, useChannelIcon, useChannelsPlugins } from '../composables/composables';
+import { useChannel, useChannelsPlugins } from '../composables/composables';
 import { FormResult, type FormResultType, RouteNames } from '../devices.constants';
 import { DevicesApiException, DevicesException } from '../devices.exceptions';
 import type { IChannelPluginsComponents, IChannelPluginsSchemas } from '../devices.types';
@@ -140,7 +140,6 @@ const { channel, isLoading, fetchChannel } = useChannel({ id: props.id });
 const wasChannelLoaded = ref<boolean>(false);
 // Store device ID when channel is loaded (for redirect after deletion)
 const channelDeviceId = ref<IChannel['device'] | null>(null);
-const { icon: channelIcon } = useChannelIcon({ id: props.id });
 
 if (!validateUuid(props.id)) {
 	throw new Error('Channel identifier is not valid');

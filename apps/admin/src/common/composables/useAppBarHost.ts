@@ -6,6 +6,8 @@ import type { AppBarAction, AppBarLeft, AppBarPrimary } from '../components/app-
 export interface IAppBarHeading {
 	title: string;
 	subtitle?: string;
+	/** Drawn only by a drawer's bar */
+	icon?: string;
 	/** Phone only; `null` inside a drawer, whose bar has its own Close */
 	left: AppBarLeft | null;
 	onLeft?: () => void;

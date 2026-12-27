@@ -17,22 +17,21 @@
 				:value="item.value"
 			/>
 		</el-select>
-	</el-form-item>
 
-	<el-alert
-		v-if="dataType && !hidden"
-		type="info"
-		:closable="false"
-	>
-		{{ t(`devicesModule.texts.channelsProperties.dataTypes.${dataType}`) }}
-	</el-alert>
+		<div
+			v-if="dataType"
+			class="text-help mt-1"
+		>
+			{{ t(`devicesModule.texts.channelsProperties.dataTypes.${dataType}`) }}
+		</div>
+	</el-form-item>
 </template>
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElFormItem, ElOption, ElSelect } from 'element-plus';
+import { ElFormItem, ElOption, ElSelect } from 'element-plus';
 
 import { DevicesModuleChannelPropertyDataType } from '../../../../openapi.constants';
 import { useChannelPropertyFormSpec } from '../../composables/useChannelPropertyFormSpec';

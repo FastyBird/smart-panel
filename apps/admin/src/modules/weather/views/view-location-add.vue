@@ -11,10 +11,11 @@
 	<app-breadcrumbs :items="breadcrumbs" />
 
 	<div class="flex flex-col overflow-hidden h-full">
-		<el-scrollbar class="grow-1 p-2 tp:px-4">
-			<select-location-provider v-model="selectedProvider" />
-
-			<el-divider v-if="selectedProvider" />
+		<el-scrollbar class="form-body grow-1 p-3 tp:p-6">
+			<select-location-provider
+				v-model="selectedProvider"
+				class="mb-8!"
+			/>
 
 			<template v-if="selectedProvider">
 				<!-- Plugin-provided form component -->
@@ -39,15 +40,6 @@
 					type="warning"
 				/>
 			</template>
-
-			<el-alert
-				v-else
-				:title="t('weatherModule.headings.selectProvider')"
-				:description="t('weatherModule.texts.selectProvider')"
-				:closable="false"
-				show-icon
-				type="info"
-			/>
 		</el-scrollbar>
 
 		<!-- Wherever the phone app bar is not there to carry Save: in the drawer, and on a page kept open past 720 px -->
@@ -69,7 +61,7 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRouter } from 'vue-router';
 
-import { ElAlert, ElDivider, ElMessageBox, ElScrollbar } from 'element-plus';
+import { ElAlert, ElMessageBox, ElScrollbar } from 'element-plus';
 
 import { AppBreadcrumbs, FormFooter, ViewHeader, useEditDrawer, useSizeClass, useUuid } from '../../../common';
 import SelectLocationProvider from '../components/select-location-provider.vue';

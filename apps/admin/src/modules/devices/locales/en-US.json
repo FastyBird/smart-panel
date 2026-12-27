@@ -74,7 +74,6 @@
 			"bulkEnable": "Enable devices?",
 			"bulkDisable": "Disable devices?",
 			"adjustFilters": "Filter devices",
-			"selectPlugin": "Device plugin required",
 			"selectWizardPlugin": "Select a device wizard"
 		},
 		"channels": {
@@ -83,8 +82,7 @@
 			"edit": "Edit channel",
 			"detail": "Channel: {channel}",
 			"remove": "Remove channel?",
-			"adjustFilters": "Filter channels",
-			"selectPlugin": "Channel plugin required"
+			"adjustFilters": "Filter channels"
 		},
 		"channelsProperties": {
 			"add": "Add channel property",
@@ -193,6 +191,8 @@
 			"confirmBulkEnable": "Are you sure you want to enable {count} devices?",
 			"confirmBulkDisable": "Are you sure you want to disable {count} devices?",
 			"description": {
+				"input_controller": "The Input controller device represents a remote or a wall panel with buttons and inputs that trigger actions.",
+				"terminal": "The Terminal device represents a wall panel or a touch screen used to control the home.",
 				"generic": "",
 				"air_conditioner": "The Air Conditioner device represents a cooling system with additional features for environmental monitoring and energy management.",
 				"air_dehumidifier": "The Air Dehumidifier device represents a system designed to reduce humidity levels in the environment while providing additional monitoring and control capabilities.",
@@ -254,6 +254,12 @@
 			"loadingChannel": "Loading channel...",
 			"confirmRemove": "Are you sure you want to remove channel: {channel}? This cannot be reversed.",
 			"description": {
+				"accelerometer": "Reports movement or vibration of the device.",
+				"buzzer": "Plays a sound signal, such as an alert or a confirmation.",
+				"indicator": "Controls a signal light, such as a status LED.",
+				"analog_input": "Reports a measured input level, such as a sensor wired to an analog input.",
+				"binary_input": "Reports whether an input is on or off, such as a wall switch or a dry contact.",
+				"button": "Reports presses of a physical button, such as single, double and long presses.",
 				"generic": "",
 				"air_particulate": "Monitors the concentration of particulate matter (e.g., PM2.5 and PM10) in the air, providing insights into air quality and pollution levels.",
 				"air_quality": "Monitors overall air quality using an index (0-500) or level indicator, providing a simplified assessment of indoor air conditions.",
@@ -378,7 +384,7 @@
 				"title": "Show hidden"
 			},
 			"id": {
-				"title": "Internal identifier",
+				"title": "Device ID",
 				"placeholder": "Device id"
 			},
 			"identifier": {
@@ -406,12 +412,12 @@
 			},
 			"enabled": {
 				"title": "Enabled",
-				"placeholder": "Enable or disable device"
+				"placeholder": "Enable or disable device",
+				"hint": "A disabled device keeps its settings but cannot be controlled."
 			},
 			"room": {
 				"title": "Room",
-				"placeholder": "Select a room",
-				"hint": "Assign this device to a physical room location"
+				"placeholder": "Select a room"
 			},
 			"zones": {
 				"title": "Zones",
@@ -439,7 +445,7 @@
 				}
 			},
 			"id": {
-				"title": "Internal identifier",
+				"title": "Channel ID",
 				"placeholder": "Channel id"
 			},
 			"category": {
@@ -475,7 +481,7 @@
 				}
 			},
 			"id": {
-				"title": "Internal identifier",
+				"title": "Property ID",
 				"placeholder": "Channel property id"
 			},
 			"category": {
@@ -743,6 +749,8 @@
 	},
 	"sections": {
 		"general": "General",
+		"format": "Format",
+		"currentValue": "Current value",
 		"identifiers": "Identifiers"
 	},
 	"labels": {

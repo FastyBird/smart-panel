@@ -11,11 +11,12 @@
 	<app-breadcrumbs :items="breadcrumbs" />
 
 	<div class="flex flex-col overflow-hidden h-full">
-		<el-scrollbar class="grow-1 p-2 tp:px-4">
+		<el-scrollbar class="form-body grow-1 p-3 tp:p-6">
 			<template v-if="!props.device">
-				<select-channel-plugin v-model="selectedType" />
-
-				<el-divider />
+				<select-channel-plugin
+					v-model="selectedType"
+					class="mb-8!"
+				/>
 			</template>
 
 			<template v-if="selectedType">
@@ -67,15 +68,6 @@
 					:device="props.device"
 				/>
 			</template>
-
-			<el-alert
-				v-else
-				:title="t('devicesModule.headings.channels.selectPlugin')"
-				:description="t('devicesModule.texts.channels.selectPlugin')"
-				:closable="false"
-				show-icon
-				type="info"
-			/>
 		</el-scrollbar>
 
 		<!-- Wherever the phone app bar is not there to carry Save: in a drawer, and on a page kept open past 720 px.
@@ -95,7 +87,7 @@
 				>
 					<el-button
 						:loading="remoteFormResult === FormResult.WORKING"
-						:disabled="remoteFormResult !== FormResult.NONE"
+						:disabled="!selectedType || remoteFormResult !== FormResult.NONE"
 						type="primary"
 						@click="onSubmit"
 					>
@@ -126,7 +118,7 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElAlert, ElButton, ElDivider, ElMessageBox, ElScrollbar } from 'element-plus';
+import { ElButton, ElMessageBox, ElScrollbar } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 

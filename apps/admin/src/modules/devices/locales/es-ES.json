@@ -74,7 +74,6 @@
 			"bulkEnable": "¿Activar dispositivos?",
 			"bulkDisable": "¿Desactivar dispositivos?",
 			"adjustFilters": "Filtrar dispositivos",
-			"selectPlugin": "Se requiere plugin de dispositivo",
 			"selectWizardPlugin": "Seleccionar asistente de dispositivo"
 		},
 		"channels": {
@@ -83,8 +82,7 @@
 			"edit": "Editar canal",
 			"detail": "Canal: {channel}",
 			"remove": "¿Eliminar canal?",
-			"adjustFilters": "Filtrar canales",
-			"selectPlugin": "Se requiere plugin de canal"
+			"adjustFilters": "Filtrar canales"
 		},
 		"channelsProperties": {
 			"add": "Añadir propiedad del canal",
@@ -193,6 +191,8 @@
 			"confirmBulkEnable": "¿Está seguro de que desea activar {count} dispositivos?",
 			"confirmBulkDisable": "¿Está seguro de que desea desactivar {count} dispositivos?",
 			"description": {
+				"input_controller": "El controlador de entradas representa un mando o un panel de pared con botones y entradas que activan acciones.",
+				"terminal": "El terminal representa un panel de pared o una pantalla táctil para controlar la casa.",
 				"generic": "",
 				"air_conditioner": "El dispositivo Aire Acondicionado representa un sistema de refrigeración con funciones adicionales para la monitorización ambiental y la gestión energética.",
 				"air_dehumidifier": "El dispositivo Deshumidificador representa un sistema diseñado para reducir los niveles de humedad en el entorno, proporcionando capacidades adicionales de monitorización y control.",
@@ -254,6 +254,12 @@
 			"loadingChannel": "Cargando canal...",
 			"confirmRemove": "¿Está seguro de que desea eliminar el canal: {channel}? Esto no se puede revertir.",
 			"description": {
+				"accelerometer": "Informa del movimiento o la vibración del dispositivo.",
+				"buzzer": "Reproduce una señal sonora, como una alerta o una confirmación.",
+				"indicator": "Controla una luz de señalización, como un LED de estado.",
+				"analog_input": "Informa del nivel medido en una entrada, por ejemplo un sensor conectado a una entrada analógica.",
+				"binary_input": "Informa de si una entrada está activada o desactivada, por ejemplo un interruptor de pared o un contacto seco.",
+				"button": "Informa de las pulsaciones de un botón físico, como pulsación simple, doble y larga.",
 				"generic": "",
 				"air_particulate": "Monitoriza la concentración de partículas en suspensión (por ejemplo, PM2.5 y PM10) en el aire, proporcionando información sobre la calidad del aire y los niveles de contaminación.",
 				"air_quality": "Monitoriza la calidad general del aire mediante un índice (0-500) o indicador de nivel, proporcionando una evaluación simplificada de las condiciones del aire interior.",
@@ -378,7 +384,7 @@
 				"title": "Mostrar ocultos"
 			},
 			"id": {
-				"title": "Identificador interno",
+				"title": "ID del dispositivo",
 				"placeholder": "ID del dispositivo"
 			},
 			"identifier": {
@@ -406,12 +412,12 @@
 			},
 			"enabled": {
 				"title": "Activado",
-				"placeholder": "Activar o desactivar dispositivo"
+				"placeholder": "Activar o desactivar dispositivo",
+				"hint": "Un dispositivo desactivado conserva su configuración, pero no se puede controlar."
 			},
 			"room": {
 				"title": "Habitación",
-				"placeholder": "Seleccionar una habitación",
-				"hint": "Asignar este dispositivo a una ubicación de habitación física"
+				"placeholder": "Seleccionar una habitación"
 			},
 			"zones": {
 				"title": "Zonas",
@@ -439,7 +445,7 @@
 				}
 			},
 			"id": {
-				"title": "Identificador interno",
+				"title": "ID del canal",
 				"placeholder": "ID del canal"
 			},
 			"category": {
@@ -475,7 +481,7 @@
 				}
 			},
 			"id": {
-				"title": "Identificador interno",
+				"title": "ID de la propiedad",
 				"placeholder": "ID de la propiedad del canal"
 			},
 			"category": {
@@ -743,6 +749,8 @@
 	},
 	"sections": {
 		"general": "General",
+		"format": "Formato",
+		"currentValue": "Valor actual",
 		"identifiers": "Identificadores"
 	},
 	"labels": {

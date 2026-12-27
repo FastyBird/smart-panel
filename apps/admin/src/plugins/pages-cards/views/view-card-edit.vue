@@ -17,7 +17,7 @@
 	>
 		<el-scrollbar
 			v-if="card !== null"
-			class="grow-1 p-2 tp:px-4"
+			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<card-edit-form
 				v-model:remote-form-submit="remoteFormSubmit"

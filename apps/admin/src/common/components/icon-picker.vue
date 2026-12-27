@@ -5,7 +5,6 @@
 		:placeholder="props.placeholder"
 		:filter-method="filterIcons"
 		:clearable="props.clearable"
-		size="large"
 		filterable
 	>
 		<template #label="{ label, value }">

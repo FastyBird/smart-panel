@@ -11,7 +11,7 @@
 	<app-breadcrumbs :items="breadcrumbs" />
 
 	<div class="flex flex-col overflow-hidden h-full">
-		<el-scrollbar class="grow-1 p-2 tp:px-4">
+		<el-scrollbar class="form-body grow-1 p-3 tp:p-6">
 			<!--
 				Plugin-picker flow mirrors the dashboard's page-add experience:
 				the user picks a space type first, and the plugin registered for
@@ -19,9 +19,10 @@
 				Singleton types (master/entry) and types without a registered
 				add form are hidden by the picker itself.
 			-->
-			<select-space-plugin v-model="selectedType" />
-
-			<el-divider v-if="selectedType" />
+			<select-space-plugin
+				v-model="selectedType"
+				class="mb-8!"
+			/>
 
 			<template v-if="selectedType">
 				<!--
@@ -52,16 +53,6 @@
 					show-icon
 				/>
 			</template>
-
-			<el-alert
-				v-else
-				:title="t('spacesModule.headings.selectPlugin')"
-				:description="t('spacesModule.texts.selectPlugin')"
-				:closable="false"
-				show-icon
-				type="info"
-				class="mt-2"
-			/>
 		</el-scrollbar>
 
 		<!-- Wherever the phone app bar is not there to carry Save: in the drawer, and on a page kept open past 720 px -->
@@ -82,7 +73,7 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRouter } from 'vue-router';
 
-import { ElAlert, ElDivider, ElMessageBox, ElScrollbar } from 'element-plus';
+import { ElAlert, ElMessageBox, ElScrollbar } from 'element-plus';
 
 import { AppBreadcrumbs, FormFooter, type IPluginElement, ViewHeader, useEditDrawer, useSizeClass } from '../../../common';
 import SelectSpacePlugin from '../components/select-space-plugin.vue';

@@ -13,7 +13,6 @@
 		"deleteLocation": "Standort löschen",
 		"bulkDeleteLocations": "Standorte löschen",
 		"discard": "Änderungen verwerfen",
-		"selectProvider": "Wetteranbieter auswählen",
 		"unsupportedProvider": "Nicht unterstützter Anbieter"
 	},
 	"subHeadings": {

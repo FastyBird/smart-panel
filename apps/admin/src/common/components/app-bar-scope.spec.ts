@@ -20,7 +20,7 @@ const render = (props: Record<string, unknown> = {}) =>
 			components: { AppBarScope, ViewHeader },
 			setup: () => ({ props }),
 			template:
-				'<app-bar-scope v-bind="props" @close="$emit(\'close\')"><view-header title="Edit device" subtitle="Living room lamp" /><p data-test-id="body">Form</p></app-bar-scope>',
+				'<app-bar-scope v-bind="props" @close="$emit(\'close\')"><view-header title="Edit device" subtitle="Living room lamp" icon="mdi:pencil-outline" /><p data-test-id="body">Form</p></app-bar-scope>',
 			emits: ['close'],
 		},
 		{ global: { plugins: [i18n, router] } }
@@ -34,6 +34,7 @@ describe('AppBarScope.vue', () => {
 
 		expect(wrapper.find('[data-test-id="app-bar"] h1').text()).toBe('Edit device');
 		expect(wrapper.find('[data-test-id="app-bar"]').text()).toContain('Living room lamp');
+		expect(wrapper.find('[data-test-id="app-bar-icon"]').exists()).toBe(true);
 		expect(wrapper.find('[data-test-id="view-header"]').exists()).toBe(false);
 		expect(wrapper.find('[data-test-id="body"]').exists()).toBe(true);
 	});

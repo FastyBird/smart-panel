@@ -1,7 +1,8 @@
 <template>
-	<select-tile-plugin v-model="selectedPlugin" />
-
-	<el-divider />
+	<select-tile-plugin
+		v-model="selectedPlugin"
+		class="mb-8!"
+	/>
 
 	<tile-add-form
 		v-if="selectedPlugin"
@@ -15,22 +16,10 @@
 		:parent-id="props.page.id"
 		only-draft
 	/>
-
-	<el-alert
-		v-else
-		:title="t('dashboardModule.headings.tiles.selectPlugin')"
-		:description="t('dashboardModule.texts.tiles.selectPlugin')"
-		:closable="false"
-		show-icon
-		type="info"
-	/>
 </template>
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { useI18n } from 'vue-i18n';
-
-import { ElAlert, ElDivider } from 'element-plus';
 
 import { FormResult, type FormResultType, SelectTilePlugin, TileAddForm } from '../../../modules/dashboard';
 
@@ -52,8 +41,6 @@ const emit = defineEmits<{
 	(e: 'update:remote-form-reset', remoteFormReset: boolean): void;
 	(e: 'update:remote-form-changed', formChanged: boolean): void;
 }>();
-
-const { t } = useI18n();
 
 const selectedPlugin = ref<string | undefined>(undefined);
 

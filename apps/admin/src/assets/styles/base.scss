@@ -328,6 +328,180 @@ body {
 	box-shadow: var(--fb-shadow-overlay);
 }
 
+// Alerts: a soft surface with a border of the same status, the title in bold and the text at body size.
+.el-alert.is-light {
+	--el-alert-padding: 10px 14px;
+	--el-alert-title-font-size: 14px;
+	--el-alert-title-with-description-font-size: 14px;
+	--el-alert-description-font-size: 14px;
+	--el-alert-icon-size: 18px;
+	--el-alert-icon-large-size: 18px;
+	--fb-alert-border: var(--fb-status-primary-border);
+
+	align-items: flex-start;
+	border: 1px solid var(--fb-alert-border);
+	color: var(--el-text-color-regular);
+	line-height: 22px;
+
+	.el-alert__icon {
+		margin: 2px 10px 0 0;
+	}
+
+	.el-alert__title.with-description {
+		color: var(--el-text-color-primary);
+		font-weight: 600;
+	}
+
+	.el-alert__title,
+	.el-alert__description {
+		line-height: 22px;
+	}
+
+	.el-alert__title:not(.with-description),
+	.el-alert__description {
+		margin: 0;
+		color: var(--el-text-color-regular);
+	}
+
+	// Information is blue here; Element Plus paints it grey
+	&.el-alert--info {
+		background-color: var(--fb-status-primary-soft);
+
+		.el-alert__icon {
+			color: var(--fb-primary-text);
+		}
+	}
+
+	&.el-alert--success {
+		--fb-alert-border: var(--fb-status-ok-border);
+	}
+
+	&.el-alert--warning {
+		--fb-alert-border: var(--fb-status-warn-border);
+	}
+
+	&.el-alert--error {
+		--fb-alert-border: var(--fb-status-danger-border);
+	}
+}
+
+// A drawer whose content brings its own header (`app-bar-scope`) runs that header and the footer to its edges
+.el-drawer__body:has(> .app-bar-scope) {
+	padding: 0;
+}
+
+// Forms: small medium-weight labels above their fields, with the required mark after the text.
+.el-form--label-top > .el-form-item > .el-form-item__label,
+.el-form-item--label-top > .el-form-item__label {
+	margin-bottom: 6px;
+	color: var(--el-text-color-regular);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 20px;
+}
+
+.el-form-item.is-required:not(.is-no-asterisk).asterisk-left > .el-form-item__label,
+.el-form-item.is-required:not(.is-no-asterisk).asterisk-left > .el-form-item__label-wrap > .el-form-item__label {
+	&::before {
+		content: none;
+	}
+
+	&::after {
+		content: '*';
+		margin-left: 4px;
+		color: var(--el-color-danger);
+	}
+}
+
+// The fields of a form section are spaced by the section's gap; a message takes a line of its own under the field
+.plugin-form-section__body .el-form-item {
+	margin-bottom: 20px;
+
+	> .el-form-item__content > .el-form-item__error {
+		position: static;
+		width: 100%;
+		padding-top: 4px;
+		font-size: 12.5px;
+		line-height: 18px;
+	}
+}
+
+// Direct children and the cells of a row are spaced by their container
+.plugin-form-section__body > .el-form-item,
+.plugin-form-section__body :is(.grid, .flex) > .el-form-item,
+.plugin-form-section__body .el-form-item:last-child {
+	margin-bottom: 0;
+}
+
+// Fields a form decides on its own are hidden, not removed: a row or a section left with nothing else goes with them
+.plugin-form-section__body > .grid:has(> .hidden\!):not(:has(> :not(.hidden\!))),
+.plugin-form-section:has(.hidden\!):not(:has(.el-form-item:not(.hidden\!))) {
+	display: none;
+}
+
+// A setting that is only a switch: the switch first, its name next to it and whatever explains it under the name
+.el-form-item--label-left:has(> .el-form-item__content > .el-switch) {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: 12px;
+	align-items: center;
+
+	> .el-form-item__label {
+		grid-column: 2;
+		grid-row: 1;
+		width: auto !important; // Element Plus writes the form's label width inline
+		height: auto;
+		padding: 0;
+		color: var(--el-text-color-primary);
+		font-size: 14px;
+		font-weight: 500;
+		line-height: 22px;
+	}
+
+	> .el-form-item__content {
+		display: contents;
+
+		> .el-switch {
+			grid-column: 1;
+			grid-row: 1;
+			height: 22px;
+		}
+
+		> :not(.el-switch) {
+			grid-column: 2;
+			margin-top: 0;
+		}
+	}
+}
+
+// On phone a form is a page of its own: every section is a card there and a switch sits at the end of its row
+@media (max-width: 719px) {
+	main .form-body .plugin-form-section {
+		padding: 12px;
+		border: 1px solid var(--el-border-color-light);
+		border-radius: 8px;
+		background-color: var(--el-bg-color);
+
+		+ .plugin-form-section {
+			margin-top: 12px;
+		}
+	}
+
+	main .form-body .el-form-item--label-left:has(> .el-form-item__content > .el-switch) {
+		grid-template-columns: minmax(0, 1fr) auto;
+
+		> .el-form-item__label,
+		> .el-form-item__content > :not(.el-switch) {
+			grid-column: 1;
+		}
+
+		> .el-form-item__content > .el-switch {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+		}
+	}
+}
+
 // Element Plus gives the empty slot half of the table, which squeezes a state-view on a phone.
 .el-table .el-table__empty-text {
 	width: 100%;

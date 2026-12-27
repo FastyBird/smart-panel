@@ -31,6 +31,10 @@ export type AppBarPrimary = {
 };
 
 export type AppBarProps = {
+	/** `page`: the dark phone app bar. `drawer`: the light header of a drawer or docked form, with the screen's icon */
+	variant?: 'page' | 'drawer';
+	/** Drawn by the `drawer` variant only */
+	icon?: string;
 	title?: string;
 	subtitle?: string;
 	/** No left button when omitted */

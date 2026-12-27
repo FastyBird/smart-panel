@@ -86,7 +86,7 @@
 					:icon="editingClient ? 'mdi:pencil-outline' : 'mdi:plus'"
 				/>
 
-				<el-scrollbar class="grow-1 p-2 tp:px-4">
+				<el-scrollbar class="form-body grow-1 p-3 tp:p-6">
 					<el-form
 						ref="clientFormEl"
 						:model="clientForm"

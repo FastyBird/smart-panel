@@ -3,44 +3,26 @@
 			<!-- 1. General Section -->
 			<plugin-form-section :title="t('spacesModule.edit.sections.general.title')" data-section="general">
 
-				<div class="px-2">
-					<el-form-item :label="t('spacesModule.fields.spaces.name.title')" prop="name">
-						<el-input v-model="model.name" :placeholder="t('spacesModule.fields.spaces.name.placeholder')" />
-					</el-form-item>
+				<el-form-item :label="t('spacesModule.fields.spaces.name.title')" prop="name">
+					<el-input v-model="model.name" :placeholder="t('spacesModule.fields.spaces.name.placeholder')" />
+				</el-form-item>
 
-					<el-form-item :label="t('spacesModule.fields.spaces.category.title')" prop="category">
-						<el-select
-							v-model="model.category"
-							:placeholder="t('spacesModule.fields.spaces.category.placeholder')"
-							:clearable="model.type !== SpaceType.ZONE"
-							@change="onCategoryChange"
-						>
-							<!-- Grouped categories for zones -->
-							<template v-if="categoryGroups">
-								<el-option-group
-									v-for="group in categoryGroups"
-									:key="group.key"
-									:label="t(`spacesModule.fields.spaces.category.groups.${group.key}`)"
-								>
-									<el-option
-										v-for="category in group.categories"
-										:key="category"
-										:label="t(`spacesModule.fields.spaces.category.options.${category}`)"
-										:value="category"
-									>
-										<span class="flex items-center gap-2">
-											<el-icon v-if="currentTemplates[category]">
-												<icon :icon="currentTemplates[category].icon" />
-											</el-icon>
-											{{ t(`spacesModule.fields.spaces.category.options.${category}`) }}
-										</span>
-									</el-option>
-								</el-option-group>
-							</template>
-							<!-- Flat list for rooms -->
-							<template v-else>
+				<el-form-item :label="t('spacesModule.fields.spaces.category.title')" prop="category">
+					<el-select
+						v-model="model.category"
+						:placeholder="t('spacesModule.fields.spaces.category.placeholder')"
+						:clearable="model.type !== SpaceType.ZONE"
+						@change="onCategoryChange"
+					>
+						<!-- Grouped categories for zones -->
+						<template v-if="categoryGroups">
+							<el-option-group
+								v-for="group in categoryGroups"
+								:key="group.key"
+								:label="t(`spacesModule.fields.spaces.category.groups.${group.key}`)"
+							>
 								<el-option
-									v-for="category in categoryOptions"
+									v-for="category in group.categories"
 									:key="category"
 									:label="t(`spacesModule.fields.spaces.category.options.${category}`)"
 									:value="category"
@@ -52,159 +34,150 @@
 										{{ t(`spacesModule.fields.spaces.category.options.${category}`) }}
 									</span>
 								</el-option>
-							</template>
-						</el-select>
-					</el-form-item>
+							</el-option-group>
+						</template>
+						<!-- Flat list for rooms -->
+						<template v-else>
+							<el-option
+								v-for="category in categoryOptions"
+								:key="category"
+								:label="t(`spacesModule.fields.spaces.category.options.${category}`)"
+								:value="category"
+							>
+								<span class="flex items-center gap-2">
+									<el-icon v-if="currentTemplates[category]">
+										<icon :icon="currentTemplates[category].icon" />
+									</el-icon>
+									{{ t(`spacesModule.fields.spaces.category.options.${category}`) }}
+								</span>
+							</el-option>
+						</template>
+					</el-select>
+					<div class="text-help mt-1">{{ t('spacesModule.fields.spaces.category.hint') }}</div>
+				</el-form-item>
 
-					<el-alert
-						:title="t('spacesModule.fields.spaces.category.hint')"
-						type="info"
-						:closable="false"
-						show-icon
-						class="!my-2"
+				<el-form-item :label="t('spacesModule.fields.spaces.description.title')" prop="description">
+					<el-input
+						v-model="model.description"
+						type="textarea"
+						:rows="3"
+						:placeholder="t('spacesModule.fields.spaces.description.placeholder')"
 					/>
+				</el-form-item>
 
-					<el-form-item :label="t('spacesModule.fields.spaces.description.title')" prop="description">
-						<el-input
-							v-model="model.description"
-							type="textarea"
-							:rows="3"
-							:placeholder="t('spacesModule.fields.spaces.description.placeholder')"
-						/>
-					</el-form-item>
+				<el-form-item :label="t('spacesModule.fields.spaces.icon.title')" prop="icon">
+					<icon-picker
+						v-model="iconPickerValue"
+						:placeholder="t('spacesModule.fields.spaces.icon.placeholder')"
+					/>
+				</el-form-item>
 
-					<el-form-item :label="t('spacesModule.fields.spaces.icon.title')" prop="icon">
-						<icon-picker
-							v-model="iconPickerValue"
-							:placeholder="t('spacesModule.fields.spaces.icon.placeholder')"
-						/>
-					</el-form-item>
-
-					<el-form-item :label="t('spacesModule.fields.spaces.displayOrder.title')" prop="displayOrder">
-						<el-input-number
-							v-model="model.displayOrder"
-							:min="0"
-						/>
-					</el-form-item>
-				</div>
+				<el-form-item :label="t('spacesModule.fields.spaces.displayOrder.title')" prop="displayOrder">
+					<el-input-number
+						v-model="model.displayOrder"
+						:min="0"
+					/>
+				</el-form-item>
 			</plugin-form-section>
 
 			<!-- 2. Organization Section (Room only) -->
 			<plugin-form-section v-if="model.type === SpaceType.ROOM" :title="t('spacesModule.edit.sections.organization.title')" data-section="organization">
 
-				<div class="px-2">
-					<el-form-item
-						:label="t('spacesModule.fields.spaces.parentZone.title')"
-						prop="parentId"
+				<el-form-item
+					:label="t('spacesModule.fields.spaces.parentZone.title')"
+					prop="parentId"
+				>
+					<el-select
+						v-model="model.parentId"
+						:placeholder="t('spacesModule.fields.spaces.parentZone.placeholder')"
+						clearable
+						filterable
 					>
-						<el-select
-							v-model="model.parentId"
-							:placeholder="t('spacesModule.fields.spaces.parentZone.placeholder')"
-							clearable
-							filterable
+						<el-option
+							v-for="zone in availableZones"
+							:key="zone.id"
+							:label="zone.name"
+							:value="zone.id"
 						>
-							<el-option
-								v-for="zone in availableZones"
-								:key="zone.id"
-								:label="zone.name"
-								:value="zone.id"
-							>
-								<span class="flex items-center gap-2">
-									<el-icon v-if="zone.icon">
-										<icon :icon="zone.icon" />
-									</el-icon>
-									{{ zone.name }}
-								</span>
-							</el-option>
-						</el-select>
-					</el-form-item>
-
-					<el-alert
-						:title="t('spacesModule.edit.sections.organization.hint')"
-						type="info"
-						:closable="false"
-						show-icon
-					/>
-				</div>
+							<span class="flex items-center gap-2">
+								<el-icon v-if="zone.icon">
+									<icon :icon="zone.icon" />
+								</el-icon>
+								{{ zone.name }}
+							</span>
+						</el-option>
+					</el-select>
+					<div class="text-help mt-1">{{ t('spacesModule.edit.sections.organization.hint') }}</div>
+				</el-form-item>
 			</plugin-form-section>
 
 			<!-- 3. Status Widgets Section -->
 			<plugin-form-section :title="t('spacesModule.edit.sections.statusWidgets.title')" advanced data-section="statusWidgets">
 
-				<div class="px-2">
-					<el-alert
-						:title="t('spacesModule.edit.sections.statusWidgets.hint')"
-						type="info"
-						:closable="false"
-						show-icon
-						class="!mb-4"
-					/>
+				<el-alert
+					:title="t('spacesModule.edit.sections.statusWidgets.hint')"
+					type="info"
+					:closable="false"
+					show-icon
+					class="!mb-4"
+				/>
 
-					<!-- Energy widget card -->
-					<div class="border border-solid border-light rounded-lg p-4 mb-2">
-						<div class="flex items-center justify-between mb-3">
-							<div class="flex items-center gap-2">
-								<icon icon="mdi:flash-outline" class="text-lg" />
-								<span class="font-medium">{{ t('spacesModule.fields.spaces.statusWidgets.energy.title') }}</span>
-							</div>
-							<el-switch
-								:aria-label="t('spacesModule.fields.spaces.statusWidgets.energy.title')"
-								:model-value="isEnergyWidgetEnabled"
-								@change="onEnergyWidgetToggle"
-							/>
+				<!-- Energy widget card -->
+				<div class="border border-solid border-light rounded-lg p-4 mb-2">
+					<div class="flex items-center justify-between mb-3">
+						<div class="flex items-center gap-2">
+							<icon icon="mdi:flash-outline" class="text-lg" />
+							<span class="font-medium">{{ t('spacesModule.fields.spaces.statusWidgets.energy.title') }}</span>
 						</div>
-
-						<template v-if="isEnergyWidgetEnabled">
-							<el-form-item :label="t('spacesModule.fields.spaces.statusWidgets.energy.range.title')">
-								<el-segmented
-									v-model="energyWidgetRange"
-									:options="energyRangeOptions"
-									block
-								/>
-							</el-form-item>
-
-							<el-form-item label-position="left">
-								<template #label>
-									{{ t('spacesModule.fields.spaces.statusWidgets.energy.showProduction.title') }}
-								</template>
-								<el-switch v-model="energyWidgetShowProduction" />
-							</el-form-item>
-						</template>
+						<el-switch
+							:aria-label="t('spacesModule.fields.spaces.statusWidgets.energy.title')"
+							:model-value="isEnergyWidgetEnabled"
+							@change="onEnergyWidgetToggle"
+						/>
 					</div>
+
+					<template v-if="isEnergyWidgetEnabled">
+						<el-form-item :label="t('spacesModule.fields.spaces.statusWidgets.energy.range.title')">
+							<el-segmented
+								v-model="energyWidgetRange"
+								:options="energyRangeOptions"
+								block
+							/>
+						</el-form-item>
+
+						<el-form-item label-position="left">
+							<template #label>
+								{{ t('spacesModule.fields.spaces.statusWidgets.energy.showProduction.title') }}
+							</template>
+							<el-switch v-model="energyWidgetShowProduction" />
+						</el-form-item>
+					</template>
 				</div>
 			</plugin-form-section>
 
 			<!-- 4. Smart Overrides Section -->
 			<plugin-form-section :title="t('spacesModule.edit.sections.smartOverrides.title')" advanced data-section="smartOverrides">
 
-				<div class="px-2">
-					<el-alert
-						:title="t('spacesModule.edit.sections.smartOverrides.hint')"
-						type="info"
-						:closable="false"
-						show-icon
-					/>
+				<el-alert
+					:title="t('spacesModule.edit.sections.smartOverrides.hint')"
+					type="info"
+					:closable="false"
+					show-icon
+				/>
 
-					<!-- Smart Suggestions -->
+				<!-- Smart Suggestions -->
 
-					<el-form-item
-						prop="suggestionsEnabled"
-						label-position="left"
-					>
-						<template #label>
-							{{ t('spacesModule.fields.spaces.suggestionsEnabled.title') }}
-						</template>
+				<el-form-item
+					prop="suggestionsEnabled"
+					label-position="left"
+				>
+					<template #label>
+						{{ t('spacesModule.fields.spaces.suggestionsEnabled.title') }}
+					</template>
 
-						<el-switch v-model="model.suggestionsEnabled" />
-					</el-form-item>
-
-					<el-alert
-						:title="t('spacesModule.fields.spaces.suggestionsEnabled.hint')"
-						type="info"
-						:closable="false"
-						show-icon
-					/>
-				</div>
+					<el-switch v-model="model.suggestionsEnabled" />
+					<div class="text-help mt-1">{{ t('spacesModule.fields.spaces.suggestionsEnabled.hint') }}</div>
+				</el-form-item>
 			</plugin-form-section>
 
 		<div

@@ -13,7 +13,6 @@
 		"deleteLocation": "Eliminar ubicación",
 		"bulkDeleteLocations": "Eliminar ubicaciones",
 		"discard": "Descartar cambios",
-		"selectProvider": "Seleccionar un proveedor meteorológico",
 		"unsupportedProvider": "Proveedor no compatible"
 	},
 	"subHeadings": {

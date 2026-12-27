@@ -1,7 +1,7 @@
 <template>
 	<view-header
-		:title="space?.name ?? ''"
-		:subtitle="space?.description !== null ? space?.description : undefined"
+		:title="t('spacesModule.headings.edit')"
+		:subtitle="space?.name"
 		:icon="spaceIcon"
 		left="close"
 		:primary="hasEditForm ? { label: t('spacesModule.buttons.save.title'), handler: onSubmit } : undefined"
@@ -17,7 +17,7 @@
 	>
 		<el-scrollbar
 			v-if="space !== null"
-			class="grow-1 p-2 tp:px-4"
+			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<!--
 				Every space type is rendered via its plugin's registered spaceEditForm

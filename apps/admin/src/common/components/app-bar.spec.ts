@@ -72,6 +72,18 @@ describe('AppBar.vue', () => {
 		expect(handler).toHaveBeenCalledTimes(1);
 	});
 
+	it('draws the light header with the icon of the screen in a drawer, and no icon on a page', () => {
+		const drawer = render({ variant: 'drawer', title: 'Edit device', icon: 'mdi:pencil-outline' });
+
+		expect(find(drawer, 'icon').exists()).toBe(true);
+		expect(drawer.find('[data-test-id="app-bar"]').classes()).toContain('bg-surface');
+
+		const page = render({ title: 'Edit device', icon: 'mdi:pencil-outline' });
+
+		expect(find(page, 'icon').exists()).toBe(false);
+		expect(page.find('[data-test-id="app-bar"]').classes()).not.toContain('bg-surface');
+	});
+
 	it('shows one primary button in place of the actions', async () => {
 		const handler = vi.fn();
 		const wrapper = render({

@@ -1,25 +1,19 @@
 <template>
 	<view-header
-		:title="user?.username ?? ''"
-		:subtitle="user?.email !== null ? user?.email : undefined"
+		:title="t('usersModule.headings.editUser')"
+		:subtitle="user?.username"
+		icon="mdi:account-multiple-outline"
 		left="close"
 		:primary="{ label: t('usersModule.buttons.save.title'), handler: onSubmit }"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"
-	>
-		<template #icon>
-			<user-avatar
-				:size="32"
-				:email="user?.email"
-			/>
-		</template>
-	</view-header>
+	/>
 
 	<app-breadcrumbs :items="breadcrumbs" />
 
 	<div class="flex flex-col overflow-hidden h-full">
 		<el-scrollbar
 			v-if="user !== null"
-			class="grow-1 p-2 tp:px-4"
+			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<user-edit-form
 				v-model:remote-form-submit="remoteFormSubmit"
@@ -59,17 +53,7 @@ import { type RouteLocationResolvedGeneric, useRouter } from 'vue-router';
 
 import { ElMessageBox, ElScrollbar } from 'element-plus';
 
-import {
-	AppBreadcrumbs,
-	FormFooter,
-	StateView,
-	UserAvatar,
-	ViewHeader,
-	useEditDrawer,
-	useFlashMessage,
-	useSizeClass,
-	useUuid,
-} from '../../../common';
+import { AppBreadcrumbs, FormFooter, StateView, ViewHeader, useEditDrawer, useFlashMessage, useSizeClass, useUuid } from '../../../common';
 import { UserEditForm } from '../components/components';
 import { useUser } from '../composables/composables';
 import type { IUser } from '../store/users.store.types';

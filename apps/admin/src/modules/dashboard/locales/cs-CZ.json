@@ -62,7 +62,6 @@
       "detail": "Stránka: {page}",
       "remove": "Odebrat stránku?",
       "bulkRemove": "Odebrat stránky?",
-      "selectPlugin": "Vyžadován plugin stránky",
       "addDataSource": "Přidat zdroj dat stránky",
       "editDataSource": "Upravit zdroj dat stránky"
     },
@@ -71,7 +70,6 @@
       "edit": "Upravit dlaždici",
       "detail": "Detail dlaždice",
       "remove": "Odebrat dlaždici?",
-      "selectPlugin": "Vyžadován plugin dlaždice",
       "adjustFilters": "Filtrovat dlaždice",
       "addDataSource": "Přidat zdroj dat dlaždice",
       "editDataSource": "Upravit zdroj dat dlaždice"
@@ -79,8 +77,7 @@
     "dataSources": {
       "add": "Přidat zdroj dat",
       "edit": "Upravit zdroj dat",
-      "remove": "Odebrat zdroj dat?",
-      "selectPlugin": "Vyžadován plugin zdroje dat"
+      "remove": "Odebrat zdroj dat?"
     },
     "misc": {
       "discard": "Zahodit změny?"

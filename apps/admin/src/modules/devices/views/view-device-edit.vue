@@ -1,8 +1,8 @@
 <template>
 	<view-header
-		:title="device?.name ?? ''"
-		:subtitle="device?.description !== null ? device?.description : undefined"
-		:icon="deviceIcon"
+		:title="t('devicesModule.headings.devices.edit')"
+		:subtitle="[device?.name, plugin?.name].filter(Boolean).join(' · ')"
+		icon="mdi:pencil-outline"
 		left="close"
 		:primary="{ label: t('devicesModule.buttons.save.title'), handler: onSubmit }"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"
@@ -17,7 +17,7 @@
 	>
 		<el-scrollbar
 			v-if="device !== null"
-			class="grow-1 p-2 tp:px-4"
+			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<component
 				:is="element?.components?.deviceEditForm"
@@ -104,7 +104,7 @@ import {
 	useUuid,
 } from '../../../common';
 import { DeviceEditForm } from '../components/components';
-import { useDevice, useDeviceIcon, useDevicesPlugins } from '../composables/composables';
+import { useDevice, useDevicesPlugins } from '../composables/composables';
 import { FormResult, type FormResultType, RouteNames } from '../devices.constants';
 import { DevicesApiException, DevicesException } from '../devices.exceptions';
 import type { IDevicePluginsComponents, IDevicePluginsSchemas } from '../devices.types';
@@ -135,7 +135,6 @@ const { inDrawer } = useEditDrawer();
 const { isPhone } = useSizeClass();
 
 const { device, isLoading, fetchDevice } = useDevice({ id: props.id });
-const { icon: deviceIcon } = useDeviceIcon({ id: props.id });
 
 // Track if device was previously loaded to detect deletion
 const wasDeviceLoaded = ref<boolean>(false);

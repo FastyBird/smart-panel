@@ -15,7 +15,7 @@
 	/>
 
 	<div class="flex flex-col overflow-hidden h-full">
-		<el-scrollbar class="grow-1 p-2 tp:px-4">
+		<el-scrollbar class="form-body grow-1 p-3 tp:p-6">
 			<automation-add-form
 				:id="automationId"
 				v-model:remote-form-submit="remoteFormSubmit"

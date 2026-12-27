@@ -74,7 +74,6 @@
 			"bulkEnable": "Włączyć urządzenia?",
 			"bulkDisable": "Wyłączyć urządzenia?",
 			"adjustFilters": "Filtruj urządzenia",
-			"selectPlugin": "Wymagana wtyczka urządzenia",
 			"selectWizardPlugin": "Wybierz kreator urządzeń"
 		},
 		"channels": {
@@ -83,8 +82,7 @@
 			"edit": "Edytuj kanał",
 			"detail": "Kanał: {channel}",
 			"remove": "Usunąć kanał?",
-			"adjustFilters": "Filtruj kanały",
-			"selectPlugin": "Wymagana wtyczka kanału"
+			"adjustFilters": "Filtruj kanały"
 		},
 		"channelsProperties": {
 			"add": "Dodaj właściwość kanału",
@@ -193,6 +191,8 @@
 			"confirmBulkEnable": "Czy na pewno chcesz włączyć {count} urządzeń?",
 			"confirmBulkDisable": "Czy na pewno chcesz wyłączyć {count} urządzeń?",
 			"description": {
+				"input_controller": "Kontroler wejść to pilot lub panel ścienny z przyciskami i wejściami, które uruchamiają akcje.",
+				"terminal": "Terminal to panel ścienny lub ekran dotykowy do sterowania domem.",
 				"generic": "",
 				"air_conditioner": "Urządzenie klimatyzacyjne to system chłodzenia z dodatkowymi funkcjami monitorowania środowiska i zarządzania energią.",
 				"air_dehumidifier": "Osuszacz powietrza to system zaprojektowany w celu zmniejszenia poziomu wilgotności w środowisku, zapewniając jednocześnie dodatkowe możliwości monitorowania i kontroli.",
@@ -254,6 +254,12 @@
 			"loadingChannel": "Ładowanie kanału...",
 			"confirmRemove": "Czy na pewno chcesz usunąć kanał: {channel}? Tej operacji nie można cofnąć.",
 			"description": {
+				"accelerometer": "Zgłasza ruch lub drgania urządzenia.",
+				"buzzer": "Odtwarza sygnał dźwiękowy, na przykład ostrzeżenie lub potwierdzenie.",
+				"indicator": "Steruje lampką sygnalizacyjną, na przykład diodą stanu.",
+				"analog_input": "Zgłasza zmierzony poziom wejścia, na przykład czujnika podłączonego do wejścia analogowego.",
+				"binary_input": "Zgłasza, czy wejście jest włączone, czy wyłączone, na przykład włącznik ścienny lub styk bezpotencjałowy.",
+				"button": "Zgłasza naciśnięcia fizycznego przycisku, na przykład pojedyncze, podwójne i długie.",
 				"generic": "",
 				"air_particulate": "Monitoruje stężenie cząstek stałych (np. PM2,5 i PM10) w powietrzu, zapewniając wgląd w jakość powietrza i poziom zanieczyszczeń.",
 				"air_quality": "Monitoruje ogólną jakość powietrza za pomocą wskaźnika (0-500) lub wskaźnika poziomu, zapewniając uproszczoną ocenę warunków powietrza w pomieszczeniu.",
@@ -378,7 +384,7 @@
 				"title": "Pokaż ukryte"
 			},
 			"id": {
-				"title": "Identyfikator wewnętrzny",
+				"title": "ID urządzenia",
 				"placeholder": "ID urządzenia"
 			},
 			"identifier": {
@@ -406,12 +412,12 @@
 			},
 			"enabled": {
 				"title": "Włączone",
-				"placeholder": "Włącz lub wyłącz urządzenie"
+				"placeholder": "Włącz lub wyłącz urządzenie",
+				"hint": "Wyłączone urządzenie zachowuje ustawienia, ale nie można nim sterować."
 			},
 			"room": {
 				"title": "Pokój",
-				"placeholder": "Wybierz pokój",
-				"hint": "Przypisz to urządzenie do fizycznej lokalizacji pokoju"
+				"placeholder": "Wybierz pokój"
 			},
 			"zones": {
 				"title": "Strefy",
@@ -439,7 +445,7 @@
 				}
 			},
 			"id": {
-				"title": "Identyfikator wewnętrzny",
+				"title": "ID kanału",
 				"placeholder": "ID kanału"
 			},
 			"category": {
@@ -475,7 +481,7 @@
 				}
 			},
 			"id": {
-				"title": "Identyfikator wewnętrzny",
+				"title": "ID właściwości",
 				"placeholder": "ID właściwości kanału"
 			},
 			"category": {
@@ -743,6 +749,8 @@
 	},
 	"sections": {
 		"general": "Ogólne",
+		"format": "Format",
+		"currentValue": "Bieżąca wartość",
 		"identifiers": "Identyfikatory"
 	},
 	"labels": {

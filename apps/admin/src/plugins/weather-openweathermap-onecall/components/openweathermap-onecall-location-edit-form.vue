@@ -85,7 +85,7 @@
 	</el-form>
 
 	<!-- Map -->
-	<div style="height: 35vh; width: 100%">
+	<div class="w-full h-[35vh] mt-5 overflow-hidden rounded-lg">
 		<l-map
 			v-model:zoom="zoom"
 			:use-global-leaflet="false"

@@ -17,7 +17,7 @@
 	>
 		<el-scrollbar
 			v-if="tile !== null"
-			class="grow-1 p-2 tp:px-4"
+			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<component
 				:is="element?.components?.tileEditForm"

@@ -6,122 +6,97 @@
 		label-position="top"
 		status-icon
 	>
-		<div
-			v-loading="loadingDevices"
-			:element-loading-text="t('devicesModule.texts.devices.loadingDevices')"
-		>
+		<plugin-form-section :title="t('devicesModule.sections.general')">
 			<el-form-item
-				:label="t('devicesModule.fields.channels.device.title')"
-				:prop="['device']"
+				:label="t('devicesModule.fields.channels.name.title')"
+				:prop="['name']"
 			>
-				<el-select
-					v-model="model.device"
-					:placeholder="t('devicesModule.fields.channels.device.placeholder')"
-					name="device"
-					filterable
-					:readonly="typeof props.device !== 'undefined'"
-					:disabled="typeof props.device !== 'undefined'"
-				>
-					<el-option
-						v-for="item in devicesOptions"
-						:key="item.value"
-						:label="item.label"
-						:value="item.value"
-					/>
-				</el-select>
+				<el-input
+					v-model="model.name"
+					:placeholder="t('devicesModule.fields.channels.name.placeholder')"
+					name="name"
+				/>
 			</el-form-item>
 
-			<el-alert
-				v-if="selectedDevice"
-				type="info"
-				:title="t('devicesModule.fields.channels.device.description')"
-				:description="t(`devicesModule.texts.devices.description.${selectedDevice.category}`)"
-				:closable="false"
-				show-icon
-			/>
-		</div>
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-5 tp:gap-x-4 items-start">
+				<div
+					v-loading="loadingDevices"
+					:element-loading-text="t('devicesModule.texts.devices.loadingDevices')"
+				>
+					<el-form-item
+						:label="t('devicesModule.fields.channels.device.title')"
+						:prop="['device']"
+					>
+						<el-select
+							v-model="model.device"
+							:placeholder="t('devicesModule.fields.channels.device.placeholder')"
+							name="device"
+							filterable
+							:readonly="typeof props.device !== 'undefined'"
+							:disabled="typeof props.device !== 'undefined'"
+						>
+							<el-option
+								v-for="item in devicesOptions"
+								:key="item.value"
+								:label="item.label"
+								:value="item.value"
+							/>
+						</el-select>
+					</el-form-item>
+				</div>
 
-		<el-divider />
+				<el-form-item
+					:label="t('devicesModule.fields.channels.category.title')"
+					:prop="['category']"
+				>
+					<el-select
+						v-model="model.category"
+						:placeholder="t('devicesModule.fields.channels.category.placeholder')"
+						name="category"
+						filterable
+					>
+						<el-option
+							v-for="item in categoriesOptions"
+							:key="item.value"
+							:label="item.label"
+							:value="item.value"
+						/>
+					</el-select>
+					<div
+						v-if="model.category"
+						class="text-help mt-1"
+					>
+						{{ t(`devicesModule.texts.channels.description.${model.category}`) }}
+					</div>
+				</el-form-item>
+			</div>
 
-		<el-form-item
-			:label="t('devicesModule.fields.channels.id.title')"
-			:prop="['id']"
-		>
-			<el-input
-				v-model="model.id"
-				:placeholder="t('devicesModule.fields.channels.id.placeholder')"
-				name="id"
-				readonly
-				disabled
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('devicesModule.fields.channels.name.title')"
-			:prop="['name']"
-		>
-			<el-input
-				v-model="model.name"
-				:placeholder="t('devicesModule.fields.channels.name.placeholder')"
-				name="name"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('devicesModule.fields.channels.category.title')"
-			:prop="['category']"
-		>
-			<el-select
-				v-model="model.category"
-				:placeholder="t('devicesModule.fields.channels.category.placeholder')"
-				name="category"
-				filterable
+			<el-form-item
+				:label="t('devicesModule.fields.channels.description.title')"
+				:prop="['description']"
 			>
-				<el-option
-					v-for="item in categoriesOptions"
-					:key="item.value"
-					:label="item.label"
-					:value="item.value"
+				<el-input
+					v-model="model.description"
+					:placeholder="t('devicesModule.fields.channels.description.placeholder')"
+					:rows="3"
+					type="textarea"
+					name="description"
 				/>
-			</el-select>
-		</el-form-item>
-
-		<el-alert
-			v-if="model.category"
-			type="info"
-			:title="t('devicesModule.fields.channels.category.description')"
-			:description="t(`devicesModule.texts.channels.description.${model.category}`)"
-			:closable="false"
-			show-icon
-		/>
-
-		<el-divider />
-
-		<el-form-item
-			:label="t('devicesModule.fields.channels.description.title')"
-			:prop="['description']"
-		>
-			<el-input
-				v-model="model.description"
-				:placeholder="t('devicesModule.fields.channels.description.placeholder')"
-				:rows="4"
-				type="textarea"
-				name="description"
-			/>
-		</el-form-item>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElDivider, ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormRules, vLoading } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormRules, vLoading } from 'element-plus';
 
-import { useChannelAddForm, useDevices } from '../../composables/composables';
+import { PluginFormSection } from '../../../../common';
+import { useChannelAddForm } from '../../composables/composables';
 import { FormResult, type FormResultType } from '../../devices.constants';
 import type { IChannelAddForm } from '../../schemas/channels.types';
-import type { IDevice } from '../../store/devices.store.types';
 
 import type { IChannelAddFormProps } from './channel-add-form.types';
 
@@ -144,7 +119,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-const { devices } = useDevices();
 const { categoriesOptions, devicesOptions, model, formEl, formChanged, submit, formResult, loadingDevices } = useChannelAddForm({
 	id: props.id,
 	type: props.type,
@@ -155,10 +129,6 @@ const rules = reactive<FormRules<IChannelAddForm>>({
 	device: [{ required: true, message: t('devicesModule.fields.channels.device.validation.required'), trigger: 'change' }],
 	category: [{ required: true, message: t('devicesModule.fields.channels.category.validation.required'), trigger: 'change' }],
 	name: [{ required: true, message: t('devicesModule.fields.channels.name.validation.required'), trigger: 'change' }],
-});
-
-const selectedDevice = computed<IDevice | undefined>((): IDevice | undefined => {
-	return devices.value.find((device) => device.id === model.device);
 });
 
 watch(
