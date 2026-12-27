@@ -5,6 +5,7 @@ import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/composite_command_service.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/property_command_order.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -379,4 +380,59 @@ void main() {
       service.dispose();
     },
   );
+  group('command order', () {
+    test('the socket command carries the order, REST leaves it out', () async {
+      final socket = RecordingSocket();
+      final dio = RecordingDio();
+      final service = CompositeCommandService(
+        socketService: socket,
+        dispatch: CommandDispatchService(socketService: socket),
+        dio: dio,
+        commandOrder: PropertyCommandOrder(session: 'session'),
+      );
+      unawaited(service.send(deviceId: 'group', properties: targets));
+      await Future<void>.delayed(Duration.zero);
+      expect(socket.sentPayload?['order'], {
+        'session': 'session',
+        'sequence': 1,
+      });
+      socket.ack!(SocketCommandResponseModel(status: true, message: 'ok'));
+      await Future<void>.delayed(Duration.zero);
+
+      socket.connected = false;
+      await service.send(deviceId: 'group', properties: targets);
+      expect(dio.calls, 1);
+      expect(dio.sentRequest?.containsKey('order'), isFalse);
+      expect(dio.sentRequest?['properties'], isNotEmpty);
+      service.dispose();
+    });
+
+    test('an older gateway gets the command again without the order', () async {
+      final socket = RecordingSocket();
+      final service = CompositeCommandService(
+        socketService: socket,
+        dispatch: CommandDispatchService(socketService: socket),
+        dio: RecordingDio(),
+        commandOrder: PropertyCommandOrder(session: 'session'),
+      );
+      final sending = service.send(deviceId: 'group', properties: targets);
+      await Future<void>.delayed(Duration.zero);
+      final first = socket.sentPayload!;
+      socket.ack!(
+        SocketCommandResponseModel(
+          status: false,
+          message: invalidPayloadReason,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(socket.sent, 2);
+      expect(first.containsKey('order'), isTrue);
+      expect(socket.sentPayload?.containsKey('order'), isFalse);
+      expect(socket.sentPayload?['request_id'], first['request_id']);
+      socket.ack!(SocketCommandResponseModel(status: true, message: 'ok'));
+      await sending;
+      service.dispose();
+    });
+  });
 }

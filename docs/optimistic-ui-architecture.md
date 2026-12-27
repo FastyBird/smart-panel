@@ -149,6 +149,12 @@ day, it refuses every earlier command of the session, for any property: it was s
 The check covers the time up to the platform call. Platforms that use a prepared dispatch repeat it right
 before they send; for the others, the platform itself decides the order of what it already accepted.
 
+**On the panel** (`PropertyCommandOrder`), single writes, batches and group commands all number one
+session. A gateway from before ordering answers `Invalid payload` to the unknown field: the panel then
+sends the same command once more without it and stops numbering until it reconnects. The REST route never
+carries `order`, so an older gateway cannot refuse a command for it. An answer where everything that failed
+was superseded is no failure: the newer command carries the value, so nothing is reverted.
+
 ### Getter Behavior
 
 ```dart
