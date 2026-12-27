@@ -13,14 +13,18 @@ const tokens = ref<IDisplayToken[]>([]);
 const fetchTokens = vi.fn().mockResolvedValue(undefined);
 const revokeToken = vi.fn();
 const success = vi.fn();
+const isPhone = ref<boolean>(false);
 
 vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key, locale: ref('en-US') }),
 }));
 
 vi.mock('element-plus', () => ({
+	ElAlert: { name: 'ElAlert', template: '<div />' },
+	ElTable: { name: 'ElTable', props: ['data'], template: '<div><slot /></div>' },
+	ElTableColumn: { name: 'ElTableColumn', template: '<div />' },
 	ElButton: { name: 'ElButton', template: '<button v-bind="$attrs"><slot /></button>' },
-	ElCard: { name: 'ElCard', template: '<div><slot /></div>' },
+	ElCard: { name: 'ElCard', template: '<div><slot name="header" /><slot /></div>' },
 	ElMessageBox: { confirm: (...args: unknown[]) => confirm(...args) },
 }));
 
@@ -29,11 +33,11 @@ vi.mock('@iconify/vue', () => ({
 }));
 
 vi.mock('../../../common', () => ({
-	CopyField: { name: 'CopyField', props: ['value', 'label'], template: '<div />' },
 	KvGrid: { name: 'KvGrid', props: ['items'], template: '<div />' },
 	StateView: { name: 'StateView', props: ['title'], template: '<div />' },
 	StatusTag: { name: 'StatusTag', props: ['status', 'label'], template: '<span />' },
 	useFlashMessage: () => ({ success, error: vi.fn() }),
+	useSizeClass: () => ({ isPhone, isTabletPortrait: ref(false) }),
 }));
 
 vi.mock('../composables/composables', () => ({
@@ -48,6 +52,7 @@ const token = (overrides: Partial<IDisplayToken> = {}): IDisplayToken =>
 		name: 'Display token',
 		description: null,
 		expires_at: null,
+		last_used_at: null,
 		revoked: false,
 		created_at: '2026-10-01T10:00:00Z',
 		updated_at: null,
@@ -65,18 +70,30 @@ const mountTokens = async () => {
 describe('DisplayTokens', () => {
 	beforeEach(() => {
 		tokens.value = [token()];
+		isPhone.value = false;
 		confirm.mockReset();
 		revokeToken.mockReset();
 		success.mockReset();
 	});
 
-	it('lists each token with its ID to copy, its state and Never for no expiry', async () => {
+	it('lists the tokens in a table and reports their number', async () => {
 		const wrapper = await mountTokens();
 
 		expect(fetchTokens).toHaveBeenCalled();
-		expect(wrapper.findComponent({ name: 'CopyField' }).props('value')).toBe('token-1');
+		expect(wrapper.findComponent({ name: 'ElTable' }).props('data')).toEqual(tokens.value);
+		expect(wrapper.emitted('count')?.at(-1)).toEqual([1]);
+	});
+
+	it('lists each token on phone with its state, and says when it was never used and never expires', async () => {
+		isPhone.value = true;
+
+		const wrapper = await mountTokens();
+
 		expect(wrapper.findComponent({ name: 'StatusTag' }).props('status')).toBe('ok');
-		expect((wrapper.findComponent({ name: 'KvGrid' }).props('items') as { value: string }[])[1]?.value).toBe('displaysModule.detail.tokens.never');
+		expect((wrapper.findComponent({ name: 'KvGrid' }).props('items') as { value: string }[]).slice(1).map((item) => item.value)).toEqual([
+			'displaysModule.detail.tokens.neverUsed',
+			'displaysModule.detail.tokens.never',
+		]);
 	});
 
 	it('revokes only after the confirmation names the action', async () => {

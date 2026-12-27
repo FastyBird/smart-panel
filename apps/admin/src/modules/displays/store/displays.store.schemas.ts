@@ -319,6 +319,7 @@ export const DisplayTokenResSchema = z.object({
 	name: z.string(),
 	description: z.string().nullable(),
 	expires_at: z.string().nullable(),
+	last_used_at: z.string().nullable().optional().default(null),
 	revoked: z.boolean(),
 	created_at: z.string(),
 	updated_at: z.string().nullable().optional().default(null),

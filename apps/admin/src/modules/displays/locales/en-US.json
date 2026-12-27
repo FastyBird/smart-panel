@@ -83,8 +83,7 @@
 		},
 		"displays": {
 			"id": {
-				"title": "Internal identifier",
-				"placeholder": "Display id"
+				"title": "Internal identifier"
 			},
 			"name": {
 				"title": "Name",
@@ -119,7 +118,7 @@
 				}
 			},
 			"screenLockDuration": {
-				"title": "Screen lock duration",
+				"title": "Lock after",
 				"options": {
 					"15s": "15 seconds",
 					"30s": "30 seconds",
@@ -144,16 +143,8 @@
 				"title": "Show doorbell rings",
 				"description": "Wakes this display and shows the doorbell's camera when someone rings."
 			},
-			"audio": {
-				"speaker": {
-					"title": "Speaker (audio output)"
-				},
-				"microphone": {
-					"title": "Microphone (audio input)"
-				}
-			},
 			"speaker": {
-				"title": "Speaker enabled"
+				"title": "Speaker"
 			},
 			"speakerVolume": {
 				"title": "Speaker volume",
@@ -162,17 +153,17 @@
 				}
 			},
 			"microphone": {
-				"title": "Microphone enabled"
+				"title": "Microphone"
 			},
 			"microphoneVolume": {
-				"title": "Microphone volume",
+				"title": "Microphone gain",
 				"validation": {
 					"range": "Volume must be between 0 and 100"
 				}
 			},
 			"homeMode": {
 				"title": "Home page mode",
-				"description": "How the home page is determined when the display starts",
+				"description": "What the display opens when it starts. Auto opens the overview of the assigned space.",
 				"options": {
 					"autoSpace": "Auto",
 					"explicit": "Explicit"
@@ -181,7 +172,7 @@
 			"homePageId": {
 				"title": "Home page",
 				"placeholder": "Select home page",
-				"description": "The page to show when the display starts (only used when Home Page Mode is Explicit)",
+				"description": "The page to open when the display starts.",
 				"validation": {
 					"required": "Home page is required when Home Page Mode is Explicit"
 				}
@@ -189,7 +180,7 @@
 			"spaceId": {
 				"title": "Assigned space",
 				"placeholder": "Select a space",
-				"description": "The space this display is assigned to. The space's type decides what the panel renders.",
+				"description": "The type of the space decides what the display shows.",
 				"validation": {
 					"required": "A space must be assigned when the home page is auto-resolved from the space."
 				}
@@ -253,7 +244,7 @@
 			"weatherLocationId": {
 				"title": "Weather location",
 				"placeholder": "System default (primary location)",
-				"description": "Override the weather location for this display. Leave empty to use the primary location from weather configuration."
+				"description": "Leave empty to use the primary location from the weather configuration."
 			}
 		}
 	},
@@ -350,115 +341,107 @@
 			"general": {
 				"title": "General"
 			},
-			"layout": {
-				"title": "Layout",
-				"badge": "Advanced",
-				"description": "Advanced settings that control how many tiles are shown on the screen and how they are arranged in the grid."
-			},
-			"appearance": {
-				"title": "Appearance"
-			},
 			"homePage": {
-				"title": "Home page",
-				"autoSpaceHint": "In <strong>Auto mode</strong>, the display opens the default system view for the assigned space type."
+				"title": "Home page"
+			},
+			"screen": {
+				"title": "Screen"
+			},
+			"audio": {
+				"title": "Audio"
 			},
 			"weather": {
-				"title": "Weather location",
-				"description": "Override the weather location for this display. When not set, the primary location from the weather configuration will be used."
+				"title": "Weather location"
 			},
 			"units": {
 				"title": "Unit overrides",
-				"description": "Override system-wide measurement units for this display. Leave empty to use the system default."
+				"description": "Leave a unit empty to use the system default."
 			},
-			"audio": {
-				"title": "Audio",
-				"badge": "Advanced"
+			"layout": {
+				"title": "Layout",
+				"description": "How many tiles fit on the screen and how large they are."
+			},
+			"identifiers": {
+				"title": "Identifiers"
 			}
 		}
 	},
 	"detail": {
-		"title": "Display detail",
+		"title": "Wall display",
+		"summary": {
+			"assigned": "Assigned to {space} · home page: {page}",
+			"unassigned": "Not assigned to a space · home page: {page}",
+			"selectedPage": "Selected page",
+			"spaceOverview": "Space overview"
+		},
 		"info": {
-			"version": "Version",
-			"build": "Build",
+			"title": "Device information",
+			"version": "App version",
+			"versionWithBuild": "{version} (build {build})",
 			"resolution": "Resolution",
+			"orientation": {
+				"landscape": "landscape",
+				"portrait": "portrait",
+				"square": "square"
+			},
 			"pixelRatio": "Pixel ratio",
-			"gridSize": "Grid size",
-			"registeredFromIp": "Registered IP",
-			"currentIpAddress": "Current IP"
+			"currentIpAddress": "Current IP",
+			"macAddress": "MAC address",
+			"registeredFromIp": "Registered from",
+			"layout": "Layout",
+			"layoutValue": "{cols} × {rows} tiles, {unit} px",
+			"registered": "Registered"
 		},
 		"settings": {
 			"title": "Display settings",
-			"gridSize": "Grid size",
-			"darkMode": "Dark mode",
+			"live": "Applied live",
+			"locked": "Locked while the form is open",
 			"brightness": "Brightness",
-			"screenLockDuration": "Screen lock duration",
+			"darkMode": "Dark mode",
+			"darkModeHint": "Only this display, not the admin.",
 			"screenSaver": "Screen saver",
+			"screenSaverHint": "Flip clock after the lock delay.",
 			"screenPowerOff": "Screen power off",
+			"screenPowerOffHint": "Turns the screen off when it is locked.",
 			"doorbellOverlay": "Show doorbell rings",
-			"speakerEnabled": "Speaker enabled",
-			"speakerVolume": "Speaker volume",
-			"microphoneEnabled": "Microphone enabled",
-			"microphoneVolume": "Microphone volume"
+			"screenLockDuration": "Lock after"
 		},
 		"peripherals": {
 			"title": "Peripherals",
-			"audioOutput": "Audio output",
-			"audioOutputVolume": "Audio output volume",
-			"audioInput": "Audio input",
-			"audioInputVolume": "Audio input volume"
-		},
-		"audio": {
-			"speaker": {
-				"title": "Speaker (audio output)"
-			},
-			"microphone": {
-				"title": "Microphone (audio input)"
-			}
+			"speaker": "Speaker",
+			"speakerHint": "Plays Buddy replies and alerts.",
+			"speakerVolume": "Speaker volume",
+			"microphone": "Microphone",
+			"microphoneHint": "Used for the wake word and voice input.",
+			"microphoneVolume": "Microphone gain"
 		},
 		"tokens": {
 			"title": "Access tokens",
-			"description": "Manage access tokens for this display. Each display should have at most one active token.",
+			"info": "Displays sign in with a token, not a user.",
+			"infoDescription": "Revoking signs the display out; it has to register again.",
 			"noTokens": "No active tokens",
+			"noTokensHint": "The display gets a token when it registers. Revoking it makes the display register again.",
+			"loading": "Loading access tokens…",
 			"revokeConfirm": "Are you sure you want to revoke the access token? The display will need to re-register.",
 			"revoked": "Token revoked successfully",
-			"loading": "Loading access tokens…",
-			"noTokensHint": "The display gets a token when it registers. Revoking it makes the display register again.",
+			"revokeError": "The access token could not be revoked",
 			"status": {
 				"active": "Active",
 				"revoked": "Revoked"
 			},
 			"fields": {
-				"id": "Token ID",
+				"name": "Token",
 				"created": "Created",
+				"lastUsed": "Last used",
 				"expires": "Expires"
 			},
 			"never": "Never",
-			"revokeError": "The access token could not be revoked"
-		},
-		"spaceContext": {
-			"title": "Space context",
-			"homeMode": "Home page mode",
-			"assignedSpace": "Assigned space",
-			"notAssigned": "Not assigned",
-			"initialView": "Initial view",
-			"selectedPage": "Selected page",
-			"hint": "This display's main views are generated automatically based on the assigned space type.",
-			"homeModes": {
-				"auto_space": "Auto",
-				"explicit": "Explicit"
-			},
-			"initialViews": {
-				"spaceOverview": "Space overview"
-			}
+			"neverUsed": "Not used yet"
 		},
 		"tabs": {
 			"overview": "Overview",
-			"tokens": "Access tokens"
-		},
-		"values": {
-			"enabled": "Enabled",
-			"disabled": "Disabled"
+			"tokens": "Access tokens",
+			"tokensCount": "Access tokens · {count}"
 		}
 	},
 	"messages": {

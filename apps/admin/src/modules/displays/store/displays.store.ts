@@ -1042,6 +1042,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 						name: t.name as string,
 						description: t.description as string | null,
 						expires_at: t.expires_at as string | null,
+						last_used_at: (t.last_used_at as string | null) ?? null,
 						revoked: t.revoked as boolean,
 						created_at: t.created_at as string,
 						updated_at: (t.updated_at as string | null) ?? null,

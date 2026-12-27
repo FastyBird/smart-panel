@@ -1,105 +1,148 @@
 <template>
 	<!-- Template 3, the Access tokens tab: the tokens the display signs in with, and Revoke -->
-	<el-card
-		shadow="never"
-		body-class="flex flex-col gap-4 p-4!"
+	<div
+		class="flex flex-col gap-4"
 		data-test-id="display-tokens"
 	>
-		<div class="flex flex-wrap items-start justify-between gap-3">
-			<div class="flex flex-col gap-0.5 min-w-0 flex-1">
-				<span class="text-card-title">{{ t('displaysModule.detail.tokens.title') }}</span>
-				<span class="text-help">{{ t('displaysModule.detail.tokens.description') }}</span>
-			</div>
-
-			<el-button
-				v-if="tokens.length > 0"
-				type="danger"
-				plain
-				:loading="revoking"
-				data-test-id="revoke-display-tokens"
-				@click="onRevoke"
-			>
-				<template #icon>
-					<icon icon="mdi:key-remove" />
-				</template>
-
-				{{ t('displaysModule.actions.revokeToken') }}
-			</el-button>
-		</div>
-
-		<state-view
-			v-if="loading"
-			kind="loading"
-			icon="mdi:key-outline"
-			:title="t('displaysModule.detail.tokens.loading')"
+		<el-alert
+			:title="t('displaysModule.detail.tokens.info')"
+			:description="t('displaysModule.detail.tokens.infoDescription')"
+			type="info"
+			:closable="false"
+			show-icon
 		/>
 
-		<state-view
-			v-else-if="tokens.length === 0"
-			kind="empty"
-			icon="mdi:key-outline"
-			:title="t('displaysModule.detail.tokens.noTokens')"
-			:description="t('displaysModule.detail.tokens.noTokensHint')"
-		/>
-
-		<ul
-			v-else
-			class="m-0 p-0 list-none border border-solid border-light rounded-lg"
-			data-test-id="display-tokens-list"
+		<el-card
+			shadow="never"
+			body-class="p-0!"
 		>
-			<li
-				v-for="token in tokens"
-				:key="token.id"
-				class="flex flex-col gap-3 p-4 border-b border-b-solid border-light last:border-b-0"
-				data-test-id="display-token"
-			>
-				<div class="flex flex-wrap items-center gap-2">
-					<span class="text-card-title">{{ token.name }}</span>
-					<status-tag
-						:status="token.revoked ? 'danger' : 'ok'"
-						:label="token.revoked ? t('displaysModule.detail.tokens.status.revoked') : t('displaysModule.detail.tokens.status.active')"
-					/>
+			<template #header>
+				<div class="flex items-center justify-between gap-3">
+					<h2 class="text-card-title m-0">{{ t('displaysModule.detail.tokens.title') }}</h2>
+
+					<!-- One request revokes every token of the display, so the button is not on a row -->
+					<el-button
+						v-if="tokens.length > 0"
+						type="danger"
+						plain
+						:loading="revoking"
+						data-test-id="revoke-display-tokens"
+						@click="onRevoke"
+					>
+						<template #icon>
+							<icon icon="mdi:trash-can-outline" />
+						</template>
+
+						{{ t('displaysModule.actions.revokeToken') }}
+					</el-button>
 				</div>
+			</template>
 
-				<span
-					v-if="token.description"
-					class="text-help"
+			<state-view
+				v-if="loading"
+				kind="loading"
+				icon="mdi:key-outline"
+				:title="t('displaysModule.detail.tokens.loading')"
+			/>
+
+			<state-view
+				v-else-if="tokens.length === 0"
+				kind="empty"
+				icon="mdi:key-outline"
+				:title="t('displaysModule.detail.tokens.noTokens')"
+				:description="t('displaysModule.detail.tokens.noTokensHint')"
+			/>
+
+			<!-- Phone: a table does not fit, so each token lists its fields under its name -->
+			<ul
+				v-else-if="isPhone"
+				class="m-0 p-0 list-none"
+				data-test-id="display-tokens-list"
+			>
+				<li
+					v-for="token in tokens"
+					:key="token.id"
+					class="flex flex-col gap-3 p-4 border-0 border-b border-solid border-light last:border-b-0"
 				>
-					{{ token.description }}
-				</span>
+					<div class="flex items-center justify-between gap-2">
+						<span class="text-row-title">{{ token.name }}</span>
+						<status-tag v-bind="state(token)" />
+					</div>
 
-				<copy-field
-					:value="token.id"
-					:label="t('displaysModule.detail.tokens.fields.id')"
-					class="max-w-[480px]"
-				/>
+					<kv-grid
+						:items="[
+							{ label: t('displaysModule.detail.tokens.fields.created'), value: created(token) },
+							{ label: t('displaysModule.detail.tokens.fields.lastUsed'), value: lastUsed(token) },
+							{ label: t('displaysModule.detail.tokens.fields.expires'), value: expires(token) },
+						]"
+						:cols="2"
+					/>
+				</li>
+			</ul>
 
-				<kv-grid
-					:items="[
-						{ label: t('displaysModule.detail.tokens.fields.created'), value: formatDate(token.created_at) },
-						{
-							label: t('displaysModule.detail.tokens.fields.expires'),
-							value: token.expires_at ? formatDate(token.expires_at) : t('displaysModule.detail.tokens.never'),
-						},
-					]"
-					:cols="2"
-				/>
-			</li>
-		</ul>
-	</el-card>
+			<el-table
+				v-else
+				:data="tokens"
+				row-key="id"
+				data-test-id="display-tokens-table"
+			>
+				<el-table-column
+					:label="t('displaysModule.detail.tokens.fields.name')"
+					:min-width="200"
+				>
+					<template #default="{ row }: { row: IDisplayToken }">
+						<span class="text-row-title">{{ row.name }}</span>
+					</template>
+				</el-table-column>
+				<el-table-column
+					:label="t('displaysModule.detail.tokens.fields.created')"
+					:width="180"
+				>
+					<template #default="{ row }: { row: IDisplayToken }">
+						<span class="text-secondary">{{ created(row) }}</span>
+					</template>
+				</el-table-column>
+				<el-table-column
+					:label="t('displaysModule.detail.tokens.fields.lastUsed')"
+					:width="180"
+				>
+					<template #default="{ row }: { row: IDisplayToken }">
+						<span class="text-secondary">{{ lastUsed(row) }}</span>
+					</template>
+				</el-table-column>
+				<el-table-column
+					v-if="!isTabletPortrait"
+					:label="t('displaysModule.detail.tokens.fields.expires')"
+					:width="180"
+				>
+					<template #default="{ row }: { row: IDisplayToken }">
+						<span class="text-secondary">{{ expires(row) }}</span>
+					</template>
+				</el-table-column>
+				<el-table-column
+					:label="t('displaysModule.table.columns.state.title')"
+					:width="130"
+				>
+					<template #default="{ row }: { row: IDisplayToken }">
+						<status-tag v-bind="state(row)" />
+					</template>
+				</el-table-column>
+			</el-table>
+		</el-card>
+	</div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElCard, ElMessageBox } from 'element-plus';
+import { ElAlert, ElButton, ElCard, ElMessageBox, ElTable, ElTableColumn } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { CopyField, KvGrid, StateView, StatusTag, useFlashMessage } from '../../../common';
+import { KvGrid, StateView, StatusTag, type StatusTagStatus, useFlashMessage, useSizeClass } from '../../../common';
 import { useDisplay } from '../composables/composables';
-import type { IDisplay } from '../store/displays.store.types';
+import type { IDisplay, IDisplayToken } from '../store/displays.store.types';
 
 defineOptions({
 	name: 'DisplayTokens',
@@ -107,8 +150,14 @@ defineOptions({
 
 const props = defineProps<{ display: IDisplay }>();
 
+const emit = defineEmits<{
+	// For the tab's label; null until the tokens are read
+	(e: 'count', count: number | null): void;
+}>();
+
 const { t, locale } = useI18n();
 const flashMessage = useFlashMessage();
+const { isPhone, isTabletPortrait } = useSizeClass();
 
 const { tokens, fetchTokens, revokeToken } = useDisplay(computed<IDisplay['id']>((): IDisplay['id'] => props.display.id));
 
@@ -120,6 +169,18 @@ const formatDate = (date: string): string =>
 		dateStyle: 'medium',
 		timeStyle: 'short',
 	}).format(new Date(date));
+
+const created = (token: IDisplayToken): string => formatDate(token.created_at);
+
+const lastUsed = (token: IDisplayToken): string =>
+	token.last_used_at ? formatDate(token.last_used_at) : t('displaysModule.detail.tokens.neverUsed');
+
+const expires = (token: IDisplayToken): string => (token.expires_at ? formatDate(token.expires_at) : t('displaysModule.detail.tokens.never'));
+
+const state = (token: IDisplayToken): { status: StatusTagStatus; label: string } =>
+	token.revoked
+		? { status: 'danger', label: t('displaysModule.detail.tokens.status.revoked') }
+		: { status: 'ok', label: t('displaysModule.detail.tokens.status.active') };
 
 // Revoke is destructive: the dialog repeats the action, and the display has to register again afterwards
 const onRevoke = async (): Promise<void> => {
@@ -145,6 +206,11 @@ const onRevoke = async (): Promise<void> => {
 		revoking.value = false;
 	}
 };
+
+watch(
+	(): number | null => (loading.value ? null : tokens.value.length),
+	(count: number | null): void => emit('count', count)
+);
 
 onMounted(async (): Promise<void> => {
 	loading.value = true;

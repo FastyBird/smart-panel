@@ -83,8 +83,7 @@
 		},
 		"displays": {
 			"id": {
-				"title": "Interner Bezeichner",
-				"placeholder": "Display-ID"
+				"title": "Interner Bezeichner"
 			},
 			"name": {
 				"title": "Name",
@@ -119,7 +118,7 @@
 				}
 			},
 			"screenLockDuration": {
-				"title": "Bildschirmsperrdauer",
+				"title": "Sperren nach",
 				"options": {
 					"15s": "15 Sekunden",
 					"30s": "30 Sekunden",
@@ -144,16 +143,8 @@
 				"title": "Türklingeln anzeigen",
 				"description": "Aktiviert dieses Display und zeigt die Kamera der Türklingel, wenn jemand klingelt."
 			},
-			"audio": {
-				"speaker": {
-					"title": "Lautsprecher (Audioausgang)"
-				},
-				"microphone": {
-					"title": "Mikrofon (Audioeingang)"
-				}
-			},
 			"speaker": {
-				"title": "Lautsprecher aktiviert"
+				"title": "Lautsprecher"
 			},
 			"speakerVolume": {
 				"title": "Lautsprecherlautstärke",
@@ -162,17 +153,17 @@
 				}
 			},
 			"microphone": {
-				"title": "Mikrofon aktiviert"
+				"title": "Mikrofon"
 			},
 			"microphoneVolume": {
-				"title": "Mikrofonlautstärke",
+				"title": "Mikrofonpegel",
 				"validation": {
 					"range": "Lautstärke muss zwischen 0 und 100 liegen"
 				}
 			},
 			"homeMode": {
 				"title": "Startseitenmodus",
-				"description": "Wie die Startseite bestimmt wird, wenn das Display startet",
+				"description": "Was das Display beim Start öffnet. Auto öffnet die Übersicht des zugewiesenen Bereichs.",
 				"options": {
 					"autoSpace": "Auto",
 					"explicit": "Explizit"
@@ -181,7 +172,7 @@
 			"homePageId": {
 				"title": "Startseite",
 				"placeholder": "Startseite auswählen",
-				"description": "Die Seite, die beim Start des Displays angezeigt wird (nur wenn der Startseitenmodus auf Explizit steht)",
+				"description": "Die Seite, die beim Start des Displays geöffnet wird.",
 				"validation": {
 					"required": "Startseite ist erforderlich, wenn der Startseitenmodus auf Explizit steht"
 				}
@@ -189,7 +180,7 @@
 			"spaceId": {
 				"title": "Zugewiesener Bereich",
 				"placeholder": "Bereich auswählen",
-				"description": "Der Bereich, dem dieses Display zugewiesen ist. Der Typ des Bereichs bestimmt, was das Panel darstellt.",
+				"description": "Der Typ des Bereichs bestimmt, was das Display zeigt.",
 				"validation": {
 					"required": "Ein Bereich muss zugewiesen sein, wenn die Startseite automatisch aus dem Bereich ermittelt wird."
 				}
@@ -253,7 +244,7 @@
 			"weatherLocationId": {
 				"title": "Wetterstandort",
 				"placeholder": "Systemstandard (primärer Standort)",
-				"description": "Überschreiben Sie den Wetterstandort für dieses Display. Leer lassen, um den primären Standort aus der Wetterkonfiguration zu verwenden."
+				"description": "Leer lassen, um den primären Standort aus der Wetterkonfiguration zu verwenden."
 			}
 		}
 	},
@@ -350,115 +341,107 @@
 			"general": {
 				"title": "Allgemein"
 			},
-			"layout": {
-				"title": "Layout",
-				"badge": "Erweitert",
-				"description": "Erweiterte Einstellungen, die steuern, wie viele Kacheln auf dem Bildschirm angezeigt und wie sie im Raster angeordnet werden."
-			},
-			"appearance": {
-				"title": "Erscheinungsbild"
-			},
 			"homePage": {
-				"title": "Startseite",
-				"autoSpaceHint": "Im <strong>Auto-Modus</strong> öffnet das Display die Standard-Systemansicht für den Typ des zugewiesenen Bereichs."
+				"title": "Startseite"
+			},
+			"screen": {
+				"title": "Bildschirm"
+			},
+			"audio": {
+				"title": "Audio"
 			},
 			"weather": {
-				"title": "Wetterstandort",
-				"description": "Überschreiben Sie den Wetterstandort für dieses Display. Wenn nicht gesetzt, wird der primäre Standort aus der Wetterkonfiguration verwendet."
+				"title": "Wetterstandort"
 			},
 			"units": {
 				"title": "Einheiten-Überschreibungen",
-				"description": "Überschreiben Sie systemweite Maßeinheiten für dieses Display. Leer lassen, um den Systemstandard zu verwenden."
+				"description": "Eine leere Einheit verwendet den Systemstandard."
 			},
-			"audio": {
-				"title": "Audio",
-				"badge": "Erweitert"
+			"layout": {
+				"title": "Layout",
+				"description": "Wie viele Kacheln auf den Bildschirm passen und wie groß sie sind."
+			},
+			"identifiers": {
+				"title": "Kennungen"
 			}
 		}
 	},
 	"detail": {
-		"title": "Display-Details",
+		"title": "Wanddisplay",
+		"summary": {
+			"assigned": "{space} zugewiesen · Startseite: {page}",
+			"unassigned": "Keinem Bereich zugewiesen · Startseite: {page}",
+			"selectedPage": "Ausgewählte Seite",
+			"spaceOverview": "Bereichsübersicht"
+		},
 		"info": {
-			"version": "Version",
-			"build": "Bauen",
+			"title": "Geräteinformationen",
+			"version": "App-Version",
+			"versionWithBuild": "{version} (Build {build})",
 			"resolution": "Auflösung",
+			"orientation": {
+				"landscape": "Querformat",
+				"portrait": "Hochformat",
+				"square": "quadratisch"
+			},
 			"pixelRatio": "Pixelverhältnis",
-			"gridSize": "Rastergröße",
-			"registeredFromIp": "Registrierte IP",
-			"currentIpAddress": "Aktuelle IP"
+			"currentIpAddress": "Aktuelle IP",
+			"macAddress": "MAC-Adresse",
+			"registeredFromIp": "Registriert von",
+			"layout": "Layout",
+			"layoutValue": "{cols} × {rows} Kacheln, {unit} px",
+			"registered": "Registriert"
 		},
 		"settings": {
 			"title": "Display-Einstellungen",
-			"gridSize": "Rastergröße",
-			"darkMode": "Dunkelmodus",
+			"live": "Wirkt sofort",
+			"locked": "Gesperrt, solange das Formular offen ist",
 			"brightness": "Helligkeit",
-			"screenLockDuration": "Bildschirmsperrdauer",
+			"darkMode": "Dunkelmodus",
+			"darkModeHint": "Nur dieses Display, nicht der Admin.",
 			"screenSaver": "Bildschirmschoner",
+			"screenSaverHint": "Klappuhr nach Ablauf der Sperrzeit.",
 			"screenPowerOff": "Bildschirm ausschalten",
+			"screenPowerOffHint": "Schaltet den Bildschirm aus, wenn er gesperrt ist.",
 			"doorbellOverlay": "Türklingeln anzeigen",
-			"speakerEnabled": "Lautsprecher aktiviert",
-			"speakerVolume": "Lautsprecherlautstärke",
-			"microphoneEnabled": "Mikrofon aktiviert",
-			"microphoneVolume": "Mikrofonlautstärke"
+			"screenLockDuration": "Sperren nach"
 		},
 		"peripherals": {
 			"title": "Peripheriegeräte",
-			"audioOutput": "Audioausgang",
-			"audioOutputVolume": "Audioausgang-Lautstärke",
-			"audioInput": "Audioeingang",
-			"audioInputVolume": "Audioeingang-Lautstärke"
-		},
-		"audio": {
-			"speaker": {
-				"title": "Lautsprecher (Audioausgang)"
-			},
-			"microphone": {
-				"title": "Mikrofon (Audioeingang)"
-			}
+			"speaker": "Lautsprecher",
+			"speakerHint": "Spielt Antworten von Buddy und Hinweise ab.",
+			"speakerVolume": "Lautsprecherlautstärke",
+			"microphone": "Mikrofon",
+			"microphoneHint": "Für das Aktivierungswort und die Spracheingabe.",
+			"microphoneVolume": "Mikrofonpegel"
 		},
 		"tokens": {
 			"title": "Zugriffstoken",
-			"description": "Verwalten Sie Zugriffstoken für dieses Display. Jedes Display sollte höchstens einen aktiven Token haben.",
+			"info": "Displays melden sich mit einem Token an, nicht mit einem Benutzer.",
+			"infoDescription": "Das Widerrufen meldet das Display ab; es muss sich erneut registrieren.",
 			"noTokens": "Keine aktiven Token",
+			"noTokensHint": "Das Display erhält bei der Registrierung ein Token. Nach dem Widerrufen muss es sich erneut registrieren.",
+			"loading": "Zugriffstoken werden geladen…",
 			"revokeConfirm": "Sind Sie sicher, dass Sie den Zugriffstoken widerrufen möchten? Das Display muss sich erneut registrieren.",
 			"revoked": "Token erfolgreich widerrufen",
-			"loading": "Zugriffstoken werden geladen…",
-			"noTokensHint": "Das Display erhält bei der Registrierung ein Token. Nach dem Widerrufen muss es sich erneut registrieren.",
+			"revokeError": "Das Zugriffstoken konnte nicht widerrufen werden",
 			"status": {
 				"active": "Aktiv",
 				"revoked": "Widerrufen"
 			},
 			"fields": {
-				"id": "Token-ID",
+				"name": "Token",
 				"created": "Erstellt",
+				"lastUsed": "Zuletzt verwendet",
 				"expires": "Läuft ab"
 			},
 			"never": "Nie",
-			"revokeError": "Das Zugriffstoken konnte nicht widerrufen werden"
-		},
-		"spaceContext": {
-			"title": "Bereichskontext",
-			"homeMode": "Startseitenmodus",
-			"assignedSpace": "Zugewiesener Bereich",
-			"notAssigned": "Nicht zugewiesen",
-			"initialView": "Anfangsansicht",
-			"selectedPage": "Ausgewählte Seite",
-			"hint": "Die Hauptansichten dieses Displays werden automatisch basierend auf dem Typ des zugewiesenen Bereichs generiert.",
-			"homeModes": {
-				"auto_space": "Auto",
-				"explicit": "Explizit"
-			},
-			"initialViews": {
-				"spaceOverview": "Bereichsübersicht"
-			}
+			"neverUsed": "Noch nicht verwendet"
 		},
 		"tabs": {
 			"overview": "Übersicht",
-			"tokens": "Zugriffstoken"
-		},
-		"values": {
-			"enabled": "Aktiviert",
-			"disabled": "Deaktiviert"
+			"tokens": "Zugriffstoken",
+			"tokensCount": "Zugriffstoken · {count}"
 		}
 	},
 	"messages": {

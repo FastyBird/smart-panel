@@ -506,6 +506,11 @@ body {
 	}
 }
 
+// Buttons next to each other are spaced by their row's gap; Element Plus would add its own margin to it
+.flex[class*='gap-'] > .el-button + .el-button {
+	margin-left: 0;
+}
+
 // Element Plus gives the empty slot half of the table, which squeezes a state-view on a phone.
 .el-table .el-table__empty-text {
 	width: 100%;

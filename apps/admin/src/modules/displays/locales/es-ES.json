@@ -83,8 +83,7 @@
 		},
 		"displays": {
 			"id": {
-				"title": "Identificador interno",
-				"placeholder": "ID de pantalla"
+				"title": "Identificador interno"
 			},
 			"name": {
 				"title": "Nombre",
@@ -119,7 +118,7 @@
 				}
 			},
 			"screenLockDuration": {
-				"title": "Duración del bloqueo de pantalla",
+				"title": "Bloquear tras",
 				"options": {
 					"15s": "15 segundos",
 					"30s": "30 segundos",
@@ -144,16 +143,8 @@
 				"title": "Mostrar llamadas al timbre",
 				"description": "Activa esta pantalla y muestra la cámara del timbre cuando alguien llama."
 			},
-			"audio": {
-				"speaker": {
-					"title": "Altavoz (salida de audio)"
-				},
-				"microphone": {
-					"title": "Micrófono (entrada de audio)"
-				}
-			},
 			"speaker": {
-				"title": "Altavoz activado"
+				"title": "Altavoz"
 			},
 			"speakerVolume": {
 				"title": "Volumen del altavoz",
@@ -162,17 +153,17 @@
 				}
 			},
 			"microphone": {
-				"title": "Micrófono activado"
+				"title": "Micrófono"
 			},
 			"microphoneVolume": {
-				"title": "Volumen del micrófono",
+				"title": "Ganancia del micrófono",
 				"validation": {
 					"range": "El volumen debe estar entre 0 y 100"
 				}
 			},
 			"homeMode": {
 				"title": "Modo de página de inicio",
-				"description": "Cómo se determina la página de inicio cuando se inicia la pantalla",
+				"description": "Lo que abre la pantalla al iniciarse. Automático abre la vista general del espacio asignado.",
 				"options": {
 					"autoSpace": "Automático",
 					"explicit": "Explícito"
@@ -181,7 +172,7 @@
 			"homePageId": {
 				"title": "Página de inicio",
 				"placeholder": "Seleccionar página de inicio",
-				"description": "La página que se muestra cuando se inicia la pantalla (solo se usa cuando el modo de página de inicio es Explícito)",
+				"description": "La página que se abre al iniciarse la pantalla.",
 				"validation": {
 					"required": "La página de inicio es obligatoria cuando el modo de página de inicio es Explícito"
 				}
@@ -189,7 +180,7 @@
 			"spaceId": {
 				"title": "Espacio asignado",
 				"placeholder": "Seleccionar un espacio",
-				"description": "El espacio al que está asignada esta pantalla. El tipo del espacio determina lo que muestra el panel.",
+				"description": "El tipo del espacio decide lo que muestra la pantalla.",
 				"validation": {
 					"required": "Debe asignarse un espacio cuando la página de inicio se resuelve automáticamente desde el espacio."
 				}
@@ -253,7 +244,7 @@
 			"weatherLocationId": {
 				"title": "Ubicación meteorológica",
 				"placeholder": "Predeterminado del sistema (ubicación principal)",
-				"description": "Anula la ubicación meteorológica para esta pantalla. Dejar vacío para usar la ubicación principal de la configuración meteorológica."
+				"description": "Déjalo vacío para usar la ubicación principal de la configuración meteorológica."
 			}
 		}
 	},
@@ -350,115 +341,107 @@
 			"general": {
 				"title": "General"
 			},
-			"layout": {
-				"title": "Diseño",
-				"badge": "Avanzado",
-				"description": "Configuraciones avanzadas que controlan cuántos mosaicos se muestran en la pantalla y cómo se organizan en la cuadrícula."
-			},
-			"appearance": {
-				"title": "Apariencia"
-			},
 			"homePage": {
-				"title": "Página de inicio",
-				"autoSpaceHint": "En <strong>modo Automático</strong>, la pantalla abre la vista predeterminada del sistema para el tipo del espacio asignado."
+				"title": "Página de inicio"
+			},
+			"screen": {
+				"title": "Pantalla"
+			},
+			"audio": {
+				"title": "Audio"
 			},
 			"weather": {
-				"title": "Ubicación meteorológica",
-				"description": "Anula la ubicación meteorológica para esta pantalla. Cuando no se establece, se usará la ubicación principal de la configuración meteorológica."
+				"title": "Ubicación meteorológica"
 			},
 			"units": {
 				"title": "Anulaciones de unidades",
-				"description": "Anula las unidades de medida de todo el sistema para esta pantalla. Dejar vacío para usar el valor predeterminado del sistema."
+				"description": "Una unidad vacía usa el valor predeterminado del sistema."
 			},
-			"audio": {
-				"title": "Audio",
-				"badge": "Avanzado"
+			"layout": {
+				"title": "Diseño",
+				"description": "Cuántos mosaicos caben en la pantalla y qué tamaño tienen."
+			},
+			"identifiers": {
+				"title": "Identificadores"
 			}
 		}
 	},
 	"detail": {
-		"title": "Detalle de pantalla",
+		"title": "Pantalla de pared",
+		"summary": {
+			"assigned": "Asignada a {space} · página de inicio: {page}",
+			"unassigned": "Sin espacio asignado · página de inicio: {page}",
+			"selectedPage": "Página seleccionada",
+			"spaceOverview": "Vista general del espacio"
+		},
 		"info": {
-			"version": "Versión",
-			"build": "Compilación",
+			"title": "Información del dispositivo",
+			"version": "Versión de la aplicación",
+			"versionWithBuild": "{version} (compilación {build})",
 			"resolution": "Resolución",
+			"orientation": {
+				"landscape": "horizontal",
+				"portrait": "vertical",
+				"square": "cuadrada"
+			},
 			"pixelRatio": "Proporción de píxeles",
-			"gridSize": "Tamaño de cuadrícula",
-			"registeredFromIp": "IP de registro",
-			"currentIpAddress": "IP actual"
+			"currentIpAddress": "IP actual",
+			"macAddress": "Dirección MAC",
+			"registeredFromIp": "Registrada desde",
+			"layout": "Diseño",
+			"layoutValue": "{cols} × {rows} mosaicos, {unit} px",
+			"registered": "Registrada"
 		},
 		"settings": {
 			"title": "Configuración de pantalla",
-			"gridSize": "Tamaño de cuadrícula",
-			"darkMode": "Modo oscuro",
+			"live": "Se aplica al momento",
+			"locked": "Bloqueado mientras el formulario está abierto",
 			"brightness": "Brillo",
-			"screenLockDuration": "Duración del bloqueo de pantalla",
+			"darkMode": "Modo oscuro",
+			"darkModeHint": "Solo esta pantalla, no la administración.",
 			"screenSaver": "Salvapantallas",
+			"screenSaverHint": "Reloj de paletas tras el tiempo de bloqueo.",
 			"screenPowerOff": "Apagar pantalla",
+			"screenPowerOffHint": "Apaga la pantalla cuando está bloqueada.",
 			"doorbellOverlay": "Mostrar llamadas al timbre",
-			"speakerEnabled": "Altavoz activado",
-			"speakerVolume": "Volumen del altavoz",
-			"microphoneEnabled": "Micrófono activado",
-			"microphoneVolume": "Volumen del micrófono"
+			"screenLockDuration": "Bloquear tras"
 		},
 		"peripherals": {
 			"title": "Periféricos",
-			"audioOutput": "Salida de audio",
-			"audioOutputVolume": "Volumen de salida de audio",
-			"audioInput": "Entrada de audio",
-			"audioInputVolume": "Volumen de entrada de audio"
-		},
-		"audio": {
-			"speaker": {
-				"title": "Altavoz (salida de audio)"
-			},
-			"microphone": {
-				"title": "Micrófono (entrada de audio)"
-			}
+			"speaker": "Altavoz",
+			"speakerHint": "Reproduce las respuestas de Buddy y los avisos.",
+			"speakerVolume": "Volumen del altavoz",
+			"microphone": "Micrófono",
+			"microphoneHint": "Para la palabra de activación y la entrada de voz.",
+			"microphoneVolume": "Ganancia del micrófono"
 		},
 		"tokens": {
 			"title": "Tokens de acceso",
-			"description": "Gestiona los tokens de acceso para esta pantalla. Cada pantalla debe tener como máximo un token activo.",
+			"info": "Las pantallas inician sesión con un token, no con un usuario.",
+			"infoDescription": "Al revocarlo, la pantalla cierra sesión y debe registrarse de nuevo.",
 			"noTokens": "Sin tokens activos",
+			"noTokensHint": "La pantalla recibe un token al registrarse. Al revocarlo, la pantalla tendrá que registrarse de nuevo.",
+			"loading": "Cargando tokens de acceso…",
 			"revokeConfirm": "¿Estás seguro de que deseas revocar el token de acceso? La pantalla necesitará volver a registrarse.",
 			"revoked": "Token revocado correctamente",
-			"loading": "Cargando tokens de acceso…",
-			"noTokensHint": "La pantalla recibe un token al registrarse. Al revocarlo, la pantalla tendrá que registrarse de nuevo.",
+			"revokeError": "No se pudo revocar el token de acceso",
 			"status": {
 				"active": "Activo",
 				"revoked": "Revocado"
 			},
 			"fields": {
-				"id": "ID del token",
+				"name": "Token",
 				"created": "Creado",
+				"lastUsed": "Último uso",
 				"expires": "Caduca"
 			},
 			"never": "Nunca",
-			"revokeError": "No se pudo revocar el token de acceso"
-		},
-		"spaceContext": {
-			"title": "Contexto del espacio",
-			"homeMode": "Modo de página de inicio",
-			"assignedSpace": "Espacio asignado",
-			"notAssigned": "No asignado",
-			"initialView": "Vista inicial",
-			"selectedPage": "Página seleccionada",
-			"hint": "Las vistas principales de esta pantalla se generan automáticamente según el tipo del espacio asignado.",
-			"homeModes": {
-				"auto_space": "Automático",
-				"explicit": "Explícito"
-			},
-			"initialViews": {
-				"spaceOverview": "Vista general del espacio"
-			}
+			"neverUsed": "Sin usar todavía"
 		},
 		"tabs": {
 			"overview": "Resumen",
-			"tokens": "Tokens de acceso"
-		},
-		"values": {
-			"enabled": "Activado",
-			"disabled": "Desactivado"
+			"tokens": "Tokens de acceso",
+			"tokensCount": "Tokens de acceso · {count}"
 		}
 	},
 	"messages": {

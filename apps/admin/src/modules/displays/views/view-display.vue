@@ -96,28 +96,32 @@
 					<el-tab-pane name="overview">
 						<template #label>
 							<span class="inline-flex items-center gap-2">
-								<icon icon="mdi:information-outline" />
+								<icon icon="mdi:monitor-dashboard" />
 								{{ t('displaysModule.detail.tabs.overview') }}
 							</span>
 						</template>
 
-						<display-overview :display="display" />
+						<display-overview
+							:key="display.id"
+							:display="display"
+							:disabled="showDrawer"
+						/>
 					</el-tab-pane>
 
-					<el-tab-pane
-						name="tokens"
-						lazy
-					>
+					<el-tab-pane name="tokens">
 						<template #label>
 							<span class="inline-flex items-center gap-2">
 								<icon icon="mdi:key-outline" />
-								{{ t('displaysModule.detail.tabs.tokens') }}
+								{{
+									tokensCount === null ? t('displaysModule.detail.tabs.tokens') : t('displaysModule.detail.tabs.tokensCount', { count: tokensCount })
+								}}
 							</span>
 						</template>
 
 						<display-tokens
 							:key="display.id"
 							:display="display"
+							@count="(count: number | null) => (tokensCount = count)"
 						/>
 					</el-tab-pane>
 				</el-tabs>
@@ -224,7 +228,9 @@ const displayId = computed(() => props.id);
 const { display, isLoading, isRemoving: isStoreRemoving } = useDisplay(displayId);
 const displayActions = useDisplaysActions();
 
-// The Overview tab names the assigned space and the home page
+const tokensCount = ref<number | null>(null);
+
+// The summary names the assigned space and the home page
 const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
 const { fetchPages, loaded: pagesLoaded } = usePages();
 
