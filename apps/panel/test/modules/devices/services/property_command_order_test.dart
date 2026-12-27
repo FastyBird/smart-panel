@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/property_command_order.dart';
@@ -107,6 +109,42 @@ void main() {
         expect(gateway.received[2]['order'], {'session': 's', 'sequence': 2});
       },
     );
+
+    test('keeps what it knows while the socket is down', () async {
+      final socket = _Socket();
+      final order = PropertyCommandOrder(socketService: socket, session: 's');
+
+      await order.send(_payload, _Gateway([_answer()]).call);
+      socket.connection!(false);
+
+      expect(order.supported, isTrue);
+
+      socket.connection!(true);
+
+      expect(order.supported, isFalse);
+    });
+
+    test('ignores answers from an earlier connection', () async {
+      final socket = _Socket();
+      final order = PropertyCommandOrder(socketService: socket, session: 's');
+      final plainAnswer = Completer<CommandDispatchResult>();
+      var calls = 0;
+
+      // An older gateway refuses the order; its answer to the plain resend
+      // comes after a reconnect to an updated gateway that reads the order.
+      final pending = order.send(_payload, (payload) {
+        calls++;
+        return calls == 1 ? Future.value(_refused) : plainAnswer.future;
+      });
+      await Future<void>.delayed(Duration.zero);
+      socket.connection!(false);
+      socket.connection!(true);
+      await order.send(_payload, _Gateway([_answer()]).call);
+      plainAnswer.complete(_answer());
+      await pending;
+
+      expect(order.supported, isTrue);
+    });
 
     test(
       'a command refused without the order too keeps the numbering',

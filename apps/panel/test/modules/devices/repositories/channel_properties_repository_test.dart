@@ -75,7 +75,10 @@ class _AnsweringSocketService extends SocketService {
   final List<SocketCommandResponseModel> answers;
   final List<Map<String, dynamic>> sent = [];
 
-  _AnsweringSocketService(this.answers);
+  /// How long the gateway takes to answer each command.
+  final Duration delay;
+
+  _AnsweringSocketService(this.answers, {this.delay = Duration.zero});
 
   @override
   bool get isConnected => true;
@@ -88,7 +91,12 @@ class _AnsweringSocketService extends SocketService {
     Function(SocketCommandResponseModel?)? onAck,
   }) async {
     sent.add(Map.of(data as Map<String, dynamic>));
-    onAck?.call(answers.length > 1 ? answers.removeAt(0) : answers.first);
+    final answer = answers.length > 1 ? answers.removeAt(0) : answers.first;
+    if (delay > Duration.zero) {
+      Timer(delay, () => onAck?.call(answer));
+    } else {
+      onAck?.call(answer);
+    }
   }
 }
 
@@ -578,15 +586,10 @@ void main() {
       },
     );
 
-    test('a write replaced by a newer command keeps its value', () async {
-      const id = 'ce557266-3554-49f9-bd41-56f7c84b1691';
-      const channel = 'ce557266-3554-49f9-bd41-56f7c84b1692';
-      final socket = _AnsweringSocketService([
-        SocketCommandResponseModel(
-          status: false,
-          message: supersededCommandReason,
-        ),
-      ]);
+    const id = 'ce557266-3554-49f9-bd41-56f7c84b1691';
+    const channel = 'ce557266-3554-49f9-bd41-56f7c84b1692';
+
+    ChannelPropertiesRepository switchFor(SocketService socket) {
       final repo = repoFor(socket);
       final channels = ChannelsRepository(
         apiClient: DevicesModuleClient(Dio(), baseUrl: 'http://localhost'),
@@ -613,11 +616,48 @@ void main() {
         },
       ]);
 
-      final answer = await repo.setValue(id, false);
+      return repo;
+    }
 
-      expect(socket.sent.single['order'], isNotNull);
-      expect(answer, isTrue);
-      expect(repo.getItem(id)?.value?.value, isFalse);
+    test(
+      'a write replaced by a newer batch goes back without a failure',
+      () async {
+        final socket = _AnsweringSocketService([
+          SocketCommandResponseModel(
+            status: false,
+            message: supersededCommandReason,
+          ),
+        ]);
+        final repo = switchFor(socket);
+
+        final answer = await repo.setValue(id, false);
+
+        expect(socket.sent.single['order'], isNotNull);
+        expect(answer, isTrue);
+        // The batch keeps its own pending value; the write was not applied.
+        expect(repo.getItem(id)?.value?.value, isTrue);
+      },
+    );
+
+    test('each send to an older gateway gets its own deadline', () {
+      fakeAsync((async) {
+        final socket = _AnsweringSocketService([
+          SocketCommandResponseModel(
+            status: false,
+            message: invalidPayloadReason,
+          ),
+          SocketCommandResponseModel(status: true, message: 'ok'),
+        ], delay: const Duration(seconds: 20));
+        final repo = switchFor(socket);
+        bool? answer;
+
+        repo.setValue(id, false).then((value) => answer = value);
+        async.elapse(const Duration(seconds: 45));
+
+        expect(socket.sent, hasLength(2));
+        expect(answer, isTrue);
+        expect(repo.getItem(id)?.value?.value, isFalse);
+      });
     });
   });
 }

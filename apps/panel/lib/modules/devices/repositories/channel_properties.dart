@@ -328,19 +328,23 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
 
     try {
       // Use command dispatch with WebSocket primary and API fallback
+      // Each attempt gets its own deadline: an older gateway's refusal is
+      // followed by a second send without the order.
       final result = await _send(
         payload,
-        (payload) => _commandDispatch.dispatch(
-          event: DevicesModuleConstants.setPropertyEvent,
-          handler: DevicesModuleEventHandlerName.setProperty,
-          payload: payload,
-          apiFallback: () => _setPropertyValueViaApi(
-            channel.id,
-            property.id,
-            property.value?.value,
-          ),
-        ),
-      ).timeout(writeTimeout);
+        (payload) => _commandDispatch
+            .dispatch(
+              event: DevicesModuleConstants.setPropertyEvent,
+              handler: DevicesModuleEventHandlerName.setProperty,
+              payload: payload,
+              apiFallback: () => _setPropertyValueViaApi(
+                channel.id,
+                property.id,
+                property.value?.value,
+              ),
+            )
+            .timeout(writeTimeout),
+      );
 
       // A hide/delete (or a newer command) invalidates this acknowledgement.
       // It must not revert or clear backups belonging to a restored property.
@@ -356,9 +360,16 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
       }
       _pendingCommands.remove(property.id);
 
-      // Superseded: a newer command of this panel carries the value, so the
-      // write is not reverted.
-      if (result.success || isSupersededAnswer(result)) {
+      // Superseded: writes go one at a time, so a newer batch or composite
+      // command of this panel replaced it. That command keeps its own
+      // pending value, so this one goes back to the gateway's value without
+      // a failure.
+      if (!result.success && isSupersededAnswer(result)) {
+        _revertValue(id: property.id);
+        _valueBackup.remove(property.id);
+
+        completer.complete(true);
+      } else if (result.success) {
         if (kDebugMode) {
           debugPrint(
             '[DEVICES MODULE][CHANNEL PROPERTIES] Successfully sent command via ${result.channel.name} for property: ${property.id}, requestId: $requestId',

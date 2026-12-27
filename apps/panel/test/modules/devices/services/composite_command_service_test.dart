@@ -381,8 +381,40 @@ void main() {
     },
   );
   group('command order', () {
-    test('the socket command carries the order, REST leaves it out', () async {
-      final socket = RecordingSocket();
+    test(
+      'the socket command carries the order, and so does REST once known',
+      () async {
+        final socket = RecordingSocket();
+        final dio = RecordingDio();
+        final service = CompositeCommandService(
+          socketService: socket,
+          dispatch: CommandDispatchService(socketService: socket),
+          dio: dio,
+          commandOrder: PropertyCommandOrder(session: 'session'),
+        );
+        unawaited(service.send(deviceId: 'group', properties: targets));
+        await Future<void>.delayed(Duration.zero);
+        expect(socket.sentPayload?['order'], {
+          'session': 'session',
+          'sequence': 1,
+        });
+        socket.ack!(SocketCommandResponseModel(status: true, message: 'ok'));
+        await Future<void>.delayed(Duration.zero);
+
+        // The gateway reads the order, so REST keeps it.
+        socket.connected = false;
+        await service.send(deviceId: 'group', properties: targets);
+        expect(dio.calls, 1);
+        expect(dio.sentRequest?['order'], {
+          'session': 'session',
+          'sequence': 2,
+        });
+        service.dispose();
+      },
+    );
+
+    test('REST leaves the order out for a gateway not known yet', () async {
+      final socket = RecordingSocket()..connected = false;
       final dio = RecordingDio();
       final service = CompositeCommandService(
         socketService: socket,
@@ -390,17 +422,9 @@ void main() {
         dio: dio,
         commandOrder: PropertyCommandOrder(session: 'session'),
       );
-      unawaited(service.send(deviceId: 'group', properties: targets));
-      await Future<void>.delayed(Duration.zero);
-      expect(socket.sentPayload?['order'], {
-        'session': 'session',
-        'sequence': 1,
-      });
-      socket.ack!(SocketCommandResponseModel(status: true, message: 'ok'));
-      await Future<void>.delayed(Duration.zero);
 
-      socket.connected = false;
       await service.send(deviceId: 'group', properties: targets);
+
       expect(dio.calls, 1);
       expect(dio.sentRequest?.containsKey('order'), isFalse);
       expect(dio.sentRequest?['properties'], isNotEmpty);

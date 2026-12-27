@@ -151,9 +151,13 @@ before they send; for the others, the platform itself decides the order of what 
 
 **On the panel** (`PropertyCommandOrder`), single writes, batches and group commands all number one
 session. A gateway from before ordering answers `Invalid payload` to the unknown field: the panel then
-sends the same command once more without it and stops numbering until it reconnects. The REST route never
-carries `order`, so an older gateway cannot refuse a command for it. An answer where everything that failed
-was superseded is no failure: the newer command carries the value, so nothing is reverted.
+sends the same command once more without it and stops numbering until it reconnects. Each send has its
+own deadline, and an answer from an earlier connection does not change what the panel knows. The REST route
+carries `order` only when the gateway is known to read it (what the panel learnt stays while the socket is
+down), so an older gateway cannot refuse a command for it. An answer where everything that failed was
+superseded is no failure: the newer command carries the value. A single write a newer batch or group
+command replaced goes back to the gateway's value without an error, since that command keeps its own
+pending value.
 
 ### Getter Behavior
 

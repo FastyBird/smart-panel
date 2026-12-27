@@ -82,7 +82,10 @@ class CompositeCommandService extends ChangeNotifier {
           event: DevicesModuleConstants.setPropertyEvent,
           handler: DevicesModuleEventHandlerName.setProperty,
           payload: payload,
-          apiFallback: () => _sendViaApi(ticket, withoutOrder(payload)),
+          apiFallback: () => _sendViaApi(
+            ticket,
+            _commandOrder?.supported == true ? payload : withoutOrder(payload),
+          ),
         );
     final result =
         await _commandOrder?.send(payload, dispatch) ?? await dispatch(payload);

@@ -46,12 +46,23 @@ class PropertyCommandOrder {
   int _sequence = 0;
   bool? _supported;
 
+  /// Counts connection changes: an answer from an earlier connection says
+  /// nothing about the gateway the panel talks to now.
+  int _connection = 0;
+
   PropertyCommandOrder({SocketService? socketService, String? session})
     : session = session ?? const Uuid().v4() {
-    socketService?.addConnectionListener((_) => _supported = null);
+    socketService?.addConnectionListener((connected) {
+      _connection++;
+      // Kept while the socket is down, so REST can still number commands.
+      if (connected) _supported = null;
+    });
   }
 
   int get sequence => _sequence;
+
+  /// True when the gateway is known to read the order field.
+  bool get supported => _supported == true;
 
   /// Sends [payload] through [send], numbered when the gateway can take it.
   Future<CommandDispatchResult> send(
@@ -61,6 +72,7 @@ class PropertyCommandOrder {
     if (_supported == false) return send(payload);
 
     _sequence++;
+    final connection = _connection;
 
     final result = await send({
       ...payload,
@@ -70,7 +82,8 @@ class PropertyCommandOrder {
     // Only a gateway answer over the socket tells whether it reads the field.
     if (result.channel != CommandDispatchChannel.websocket ||
         !result.answered ||
-        !result.sent) {
+        !result.sent ||
+        connection != _connection) {
       return result;
     }
 
@@ -83,7 +96,8 @@ class PropertyCommandOrder {
     final plain = await send(payload);
 
     // Refused again: the command itself is wrong, not the order field.
-    if (plain.channel == CommandDispatchChannel.websocket &&
+    if (connection == _connection &&
+        plain.channel == CommandDispatchChannel.websocket &&
         plain.answered &&
         plain.sent &&
         plain.reason != invalidPayloadReason) {
@@ -94,7 +108,8 @@ class PropertyCommandOrder {
   }
 }
 
-/// A copy of [payload] without the order, for the REST route: an older
-/// gateway refuses the unknown field there too.
+/// A copy of [payload] without the order, for the REST route when the
+/// gateway is not known to read it: an older gateway refuses the unknown
+/// field there too.
 Map<String, dynamic> withoutOrder(Map<String, dynamic> payload) =>
     Map.of(payload)..remove('order');
