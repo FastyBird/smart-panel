@@ -32,16 +32,17 @@ class _Panel {
 }
 
 const _panels = [
-  _Panel('4″ square (YC-SM06E)', 480, 480, 170, 0.85, 282, 282, ScreenSizeClass.compact, square: true),
-  _Panel('4″ tall (YC-SM41P)', 480, 800, 233, 1.15, 209, 348, ScreenSizeClass.compact),
+  _Panel('4″ square (YC-SM06E, YC-SM41P)', 480, 480, 170, 0.85, 282, 282, ScreenSizeClass.compact, square: true),
+  _Panel('4″ tall (generic)', 480, 800, 233, 1.15, 209, 348, ScreenSizeClass.compact),
   _Panel('7″ basic (Pi Touch Display v1)', 800, 480, 133, 0.85, 471, 282, ScreenSizeClass.compact),
   _Panel('7″ WSVGA', 1024, 600, 170, 0.85, 602, 353, ScreenSizeClass.regular),
   _Panel('5″ HD (reTerminal)', 1280, 720, 294, 1.5, 427, 240, ScreenSizeClass.compact),
   _Panel('7″ HD (Pi Touch Display 2)', 1280, 720, 210, 1.15, 557, 313, ScreenSizeClass.compact),
   _Panel('8″ WXGA (SM08P)', 1280, 800, 189, 1.0, 640, 400, ScreenSizeClass.regular),
   _Panel('10.1″ WXGA (YC-102P)', 1280, 800, 149, 0.85, 753, 471, ScreenSizeClass.regular),
+  _Panel('11.6″ HD (YC-SM116P)', 1366, 768, 135, 0.85, 804, 452, ScreenSizeClass.regular),
   _Panel('11.6″ Full HD', 1920, 1080, 190, 1.0, 960, 540, ScreenSizeClass.expanded),
-  _Panel('14″ Full HD', 1920, 1080, 157, 0.85, 1129, 635, ScreenSizeClass.expanded),
+  _Panel('14″ Full HD (YC-SM14P)', 1920, 1080, 157, 0.85, 1129, 635, ScreenSizeClass.expanded),
 ];
 
 void main() {
