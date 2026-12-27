@@ -328,6 +328,22 @@ describe('useDeviceControl', () => {
 
 		const sentValues = (): unknown[] => commands.map(({ value }) => value);
 
+		const mountControl = (id: string) => {
+			let control!: ReturnType<typeof useDeviceControl>;
+
+			const wrapper = mount(
+				defineComponent({
+					setup() {
+						control = useDeviceControl({ id });
+
+						return () => null;
+					},
+				})
+			);
+
+			return { control, wrapper };
+		};
+
 		beforeEach(() => {
 			vi.useFakeTimers();
 
@@ -541,18 +557,22 @@ describe('useDeviceControl', () => {
 			expect(sentValues()).toEqual([20, 30]);
 		});
 
+		it('leaves the change of another device alone when the user leaves the page', async () => {
+			const { setPropertyValue } = useDeviceControl({ id: 'dev-1' });
+
+			void setPropertyValue(CHANNEL, PROPERTY, 50);
+
+			mountControl('dev-2').wrapper.unmount();
+
+			expect(sentValues()).toEqual([]);
+
+			await vi.advanceTimersByTimeAsync(DEBOUNCE);
+
+			expect(sendCommand.mock.calls.map((call) => (call[1] as { properties: { device: string }[] }).properties[0]?.device)).toEqual(['dev-1']);
+		});
+
 		it('sends the last change at once when the user leaves the page', async () => {
-			let control!: ReturnType<typeof useDeviceControl>;
-
-			const wrapper = mount(
-				defineComponent({
-					setup() {
-						control = useDeviceControl({ id: 'dev-1' });
-
-						return () => null;
-					},
-				})
-			);
+			const { control, wrapper } = mountControl('dev-1');
 
 			const result = control.setPropertyValue(CHANNEL, PROPERTY, 50);
 

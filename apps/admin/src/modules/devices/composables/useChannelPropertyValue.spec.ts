@@ -14,7 +14,7 @@ const property = (dataType: DevicesModuleChannelPropertyDataType, value: unknown
 	({ dataType, unit, value: { value, lastUpdated: null, trend: null } }) as unknown as IChannelProperty;
 
 describe('useChannelPropertyValue', () => {
-	const { displayValue, isOn } = useChannelPropertyValue();
+	const { displayValue, exactValue, isOn } = useChannelPropertyValue();
 
 	it.each([
 		[property(DevicesModuleChannelPropertyDataType.float, 20.456, '°C'), '20,46 °C'],
@@ -40,6 +40,14 @@ describe('useChannelPropertyValue', () => {
 		expect(displayValue(item)).toBe('0,0042 A');
 		expect(displayValue(item, 1234.5678)).toBe('1.234,57 A');
 		expect(displayValue(item, 21.299999237)).toBe('21,3 A');
+	});
+
+	it('has the exact reading for the tooltip', () => {
+		const item = property(DevicesModuleChannelPropertyDataType.float, 20.4567, '°C');
+
+		expect(displayValue(item)).toBe('20,46 °C');
+		expect(exactValue(item)).toBe('20.4567 °C');
+		expect(exactValue(property(DevicesModuleChannelPropertyDataType.string, null))).toBe('—');
 	});
 
 	it('shows a value given to it instead of the stored one', () => {

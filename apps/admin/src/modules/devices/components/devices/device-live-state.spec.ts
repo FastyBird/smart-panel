@@ -21,7 +21,11 @@ vi.mock('vue-i18n', () => ({
 vi.mock('../../composables/composables', () => ({
 	channelPropertyIcon: () => 'mdi:tune',
 	useChannelPropertyLabel: () => ({ propertyLabel: (property: IChannelProperty) => property.category }),
-	useChannelPropertyValue: () => ({ isOn: (value: unknown) => value === true, displayValue: (_: unknown, value: unknown) => String(value) }),
+	useChannelPropertyValue: () => ({
+		isOn: (value: unknown) => value === true,
+		displayValue: (_: unknown, value: unknown) => String(value),
+		exactValue: (_: unknown, value: unknown) => String(value),
+	}),
 	usePropertyCommandReport: () => ({ reportResult: mocks.reportResult }),
 	useDeviceControl: () => ({
 		getPropertiesForChannel: (id: string) => mocks.properties[id] ?? [],

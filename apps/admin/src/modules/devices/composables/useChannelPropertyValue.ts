@@ -11,6 +11,8 @@ export interface IUseChannelPropertyValue {
 	isOn: (value: PropertyValue) => boolean;
 	/** The value as people read it, with its unit; without the second argument the property's own value */
 	displayValue: (property: IChannelProperty, value?: PropertyValue) => string;
+	/** The same, but a number is not rounded: the tooltip of a value */
+	exactValue: (property: IChannelProperty, value?: PropertyValue) => string;
 }
 
 const ON_VALUES = ['true', '1', 'on', 'yes'];
@@ -45,5 +47,8 @@ export const useChannelPropertyValue = (): IUseChannelPropertyValue => {
 		return property.unit ? `${text} ${property.unit}` : text;
 	};
 
-	return { isOn, displayValue };
+	const exactValue = (property: IChannelProperty, value: PropertyValue = property.value?.value): string =>
+		typeof value === 'number' ? [value, property.unit].filter(Boolean).join(' ') : displayValue(property, value);
+
+	return { isOn, displayValue, exactValue };
 };

@@ -53,7 +53,7 @@
 				<span
 					v-else
 					class="text-[16px] leading-[24px] font-600 text-default tabular-nums truncate max-w-1/2"
-					:title="displayValue(property, getPropertyValue(property.id))"
+					:title="exactValue(property, getPropertyValue(property.id))"
 				>
 					{{ displayValue(property, getPropertyValue(property.id)) }}
 				</span>
@@ -135,7 +135,7 @@ const emit = defineEmits<{
 }>();
 
 const { t, locale } = useI18n();
-const { displayValue, isOn } = useChannelPropertyValue();
+const { displayValue, exactValue, isOn } = useChannelPropertyValue();
 const { propertyLabel } = useChannelPropertyLabel();
 const { reportResult } = usePropertyCommandReport();
 

@@ -1,7 +1,7 @@
 <template>
 	<span
 		class="block text-[14px] leading-[22px] font-600 text-default tabular-nums truncate"
-		:title="exactValue"
+		:title="exactValue(props.property)"
 	>
 		{{ value }}
 		<span
@@ -26,16 +26,9 @@ defineOptions({
 
 const props = defineProps<IChannelsPropertiesTableColumnValueProps>();
 
-const { displayValue } = useChannelPropertyValue();
+const { displayValue, exactValue } = useChannelPropertyValue();
 
 const value = computed<string>((): string => displayValue(props.property));
-
-// The cell rounds a number, the tooltip has it as the device sent it
-const exactValue = computed<string>((): string => {
-	const reading = props.property.value?.value;
-
-	return typeof reading === 'number' ? [reading, props.property.unit].filter((part) => part !== null).join(' ') : value.value;
-});
 
 const trendIcon = computed(() => {
 	const val = props.property.value;

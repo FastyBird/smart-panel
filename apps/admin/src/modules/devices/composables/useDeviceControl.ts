@@ -20,6 +20,7 @@ interface IUseDeviceControlProps {
 type PropertyValue = string | number | boolean | null;
 
 interface IPropertyCommand {
+	deviceId: IDevice['id'];
 	channelId: IChannel['id'];
 	value: PropertyValue;
 	resolve: (result: IPropertyCommandResult) => void;
@@ -192,7 +193,7 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 					order: { session: commandSession, sequence: ++commandSequence },
 					properties: [
 						{
-							device: id,
+							device: command.deviceId,
 							channel: command.channelId,
 							property: propertyId,
 							value: command.value,
@@ -270,7 +271,7 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		queuedCommands[propertyId]?.resolve({ status: 'replaced' });
 
 		return new Promise((resolve) => {
-			const command: IPropertyCommand = { channelId, value, resolve };
+			const command: IPropertyCommand = { deviceId: id, channelId, value, resolve };
 
 			queuedCommands[propertyId] = command;
 			latestCommands[propertyId] = command;
@@ -365,7 +366,9 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 	// The last change is still sent when the user leaves right after making it
 	onBeforeUnmount(() => {
 		for (const propertyId of Object.keys(debounceTimers)) {
-			void sendQueuedCommand(propertyId);
+			if (queuedCommands[propertyId]?.deviceId === id) {
+				void sendQueuedCommand(propertyId);
+			}
 		}
 	});
 
