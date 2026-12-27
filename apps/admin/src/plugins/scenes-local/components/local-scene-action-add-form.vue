@@ -15,51 +15,44 @@
 		label-position="top"
 		status-icon
 	>
-		<template v-if="hasRecommendedCategories">
-			<el-alert
-				v-if="!showAllDevices"
-				type="info"
-				:closable="false"
-				show-icon
-				class="mb-2!"
-			>
-				{{ t('scenesLocalPlugin.fields.device.hints.recommended') }}
-			</el-alert>
-			<el-alert
-				v-else
-				type="warning"
-				:closable="false"
-				show-icon
-				class="mb-2!"
-			>
-				{{ t('scenesLocalPlugin.fields.device.hints.allDevices') }}
-			</el-alert>
-		</template>
-
-		<device-property-picker
-			v-model:device-id="model.deviceId"
-			v-model:channel-id="model.channelId"
-			v-model:property-id="model.propertyId"
-			:property-filter="isPropertyWritable"
-			:recommended-categories="recommendedCategories"
-			:show-all-devices="showAllDevices"
-			:texts="pickerTexts"
-			@change="onPickerChange"
+		<div
+			v-if="hasRecommendedCategories"
+			class="flex flex-wrap items-center justify-between gap-x-4 mb-2"
 		>
-			<template #device-label>
-				<div class="grow-1">
-					{{ t('scenesLocalPlugin.fields.device.title') }}
-				</div>
+			<span class="text-help">
+				{{ showAllDevices ? t('scenesLocalPlugin.fields.device.hints.allDevices') : t('scenesLocalPlugin.fields.device.hints.recommended') }}
+			</span>
+			<el-checkbox v-model="showAllDevices">
+				{{ t('scenesLocalPlugin.fields.device.showAll') }}
+			</el-checkbox>
+		</div>
 
-				<el-checkbox
-					v-if="hasRecommendedCategories"
-					v-model="showAllDevices"
-					size="small"
-				>
-					{{ t('scenesLocalPlugin.fields.device.showAll') }}
-				</el-checkbox>
-			</template>
-		</device-property-picker>
+		<!-- The four fields side by side where the card is wide enough -->
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(min(150px,100%),1fr))] gap-3 items-start">
+			<device-property-picker
+				v-model:device-id="model.deviceId"
+				v-model:channel-id="model.channelId"
+				v-model:property-id="model.propertyId"
+				:property-filter="isPropertyWritable"
+				:recommended-categories="recommendedCategories"
+				:show-all-devices="showAllDevices"
+				:texts="pickerTexts"
+				@change="onPickerChange"
+			/>
+
+			<el-form-item
+				:label="t('scenesLocalPlugin.fields.value.title')"
+				prop="value"
+			>
+				<property-value-input
+					:model-value="model.value"
+					:property="selectedProperty"
+					:option-filter="isValueAllowed"
+					:placeholder="t('scenesLocalPlugin.fields.value.placeholder')"
+					@update:model-value="onValueUpdate"
+				/>
+			</el-form-item>
+		</div>
 
 		<el-alert
 			v-if="groupControls.isGroup.value"
@@ -67,19 +60,8 @@
 			:description="groupControls.diagnostics.value.join('; ')"
 			type="info"
 			:closable="false"
+			class="mt-3"
 		/>
-		<el-form-item
-			:label="t('scenesLocalPlugin.fields.value.title')"
-			prop="value"
-		>
-			<property-value-input
-				:model-value="model.value"
-				:property="selectedProperty"
-				:option-filter="isValueAllowed"
-				:placeholder="t('scenesLocalPlugin.fields.value.placeholder')"
-				@update:model-value="onValueUpdate"
-			/>
-		</el-form-item>
 	</el-form>
 </template>
 

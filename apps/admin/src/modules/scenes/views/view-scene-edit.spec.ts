@@ -1,0 +1,135 @@
+import { ref } from 'vue';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { flushPromises, mount } from '@vue/test-utils';
+
+import { FormResult, RouteNames } from '../scenes.constants';
+import { ScenesApiException } from '../scenes.exceptions';
+
+import ViewSceneEdit from './view-scene-edit.vue';
+
+const push = vi.fn();
+const confirm = vi.fn();
+const run = vi.fn();
+const fetchScene = vi.fn();
+const scene = ref<{ id: string; name: string; enabled: boolean; primarySpaceId: string | null } | null>(null);
+
+vi.mock('vue-i18n', () => ({
+	useI18n: () => ({ t: (key: string) => key }),
+}));
+
+vi.mock('vue-meta', () => ({
+	useMeta: vi.fn(),
+}));
+
+vi.mock('vue-router', () => ({
+	useRouter: () => ({ push, resolve: (to: unknown) => to }),
+}));
+
+vi.mock('element-plus', () => ({
+	ElButton: { name: 'ElButton', template: '<button><slot /></button>' },
+	ElScrollbar: { name: 'ElScrollbar', template: '<div><slot /></div>' },
+	ElMessageBox: { confirm: (...args: unknown[]) => confirm(...args) },
+}));
+
+vi.mock('@iconify/vue', () => ({
+	Icon: { name: 'Icon', template: '<i />' },
+}));
+
+vi.mock('../../../common', () => ({
+	AppBreadcrumbs: { name: 'AppBreadcrumbs', props: ['items'], template: '<div />' },
+	ViewHeader: { name: 'ViewHeader', props: ['subtitle', 'primary'], emits: ['back'], template: '<div />' },
+	StateView: { name: 'StateView', props: ['kind'], template: '<div><slot name="action" /></div>' },
+	FormFooter: { name: 'FormFooter', props: ['dirty', 'canSave'], template: '<div><slot name="before-save" /></div>' },
+	useSizeClass: () => ({ isPhone: ref(false) }),
+}));
+
+vi.mock('../../spaces/composables', () => ({
+	useSpaces: () => ({ fetchSpaces: vi.fn(), findById: () => ({ name: 'Office' }), firstLoadFinished: ref(true) }),
+}));
+
+vi.mock('../composables/composables', async () => ({
+	useScene: () => ({ scene, fetchScene }),
+	useSceneRun: () => ({ running: ref([]), run }),
+	useSceneEditorPage: (await vi.importActual<Record<string, unknown>>('../composables/useSceneEditorPage')).useSceneEditorPage,
+}));
+
+vi.mock('../components/scenes/scene-edit-form.vue', () => ({
+	default: { name: 'SceneEditForm', emits: ['update:remote-form-changed', 'update:remote-form-result'], template: '<form />' },
+}));
+
+const mountPage = async () => {
+	const wrapper = mount(ViewSceneEdit, { props: { id: 'scene-a' } });
+
+	await flushPromises();
+
+	return wrapper;
+};
+
+describe('ViewSceneEdit', () => {
+	beforeEach(() => {
+		[push, confirm, run, fetchScene].forEach((mock) => mock.mockReset());
+		fetchScene.mockResolvedValue(undefined);
+		scene.value = { id: 'scene-a', name: 'Movie night', enabled: true, primarySpaceId: 'space-a' };
+	});
+
+	it('names the scene and its space, and tests the scene only while nothing is unsaved', async () => {
+		const wrapper = await mountPage();
+		const test = wrapper.find('[data-test-id="scene-test"]');
+
+		expect(wrapper.findComponent({ name: 'ViewHeader' }).props('subtitle')).toBe('Movie night · Office');
+
+		await test.trigger('click');
+
+		expect(run).toHaveBeenCalledWith(scene.value);
+
+		wrapper.findComponent({ name: 'SceneEditForm' }).vm.$emit('update:remote-form-changed', true);
+		await wrapper.vm.$nextTick();
+
+		expect(test.attributes('disabled')).toBeDefined();
+	});
+
+	it('asks before it leaves unsaved changes, and leaves on its own once they are saved', async () => {
+		const wrapper = await mountPage();
+		const form = wrapper.findComponent({ name: 'SceneEditForm' });
+
+		form.vm.$emit('update:remote-form-changed', true);
+		confirm.mockRejectedValueOnce('cancel');
+
+		wrapper.findComponent({ name: 'ViewHeader' }).vm.$emit('back');
+		await flushPromises();
+
+		expect(confirm).toHaveBeenCalledTimes(1);
+		expect(push).not.toHaveBeenCalled();
+
+		form.vm.$emit('update:remote-form-result', FormResult.OK);
+		await flushPromises();
+
+		expect(confirm).toHaveBeenCalledTimes(1);
+		expect(push).toHaveBeenCalledWith({ name: RouteNames.SCENES });
+	});
+
+	it('does not open the form when the scene or its actions could not be read, and reads them again', async () => {
+		fetchScene.mockRejectedValueOnce(new ScenesApiException('Unreachable', 500));
+
+		const wrapper = await mountPage();
+
+		expect(wrapper.findComponent({ name: 'StateView' }).props('kind')).toBe('error');
+		expect(wrapper.findComponent({ name: 'SceneEditForm' }).exists()).toBe(false);
+
+		await wrapper.findComponent({ name: 'ElButton' }).trigger('click');
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'SceneEditForm' }).exists()).toBe(true);
+	});
+
+	it('says that a deleted scene was not found', async () => {
+		scene.value = null;
+		fetchScene.mockRejectedValueOnce(new ScenesApiException('Not found', 404));
+
+		const wrapper = await mountPage();
+
+		expect(wrapper.findComponent({ name: 'StateView' }).props('kind')).toBe('not-found');
+	});
+});

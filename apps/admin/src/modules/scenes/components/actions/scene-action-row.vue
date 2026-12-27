@@ -1,6 +1,6 @@
 <template>
 	<li
-		class="flex items-center gap-3 min-h-14 px-3 py-2 border-b border-b-solid border-light last:border-b-0"
+		class="flex items-center gap-3 min-h-14 box-border px-3 py-2 border border-solid border-light rounded-lg"
 		data-test-id="scene-action-row"
 	>
 		<!-- Spec section 7, sceneActionCard: the host draws the row, the domain icon and the device → channel → property
@@ -58,6 +58,7 @@
 			>
 				<el-button
 					:aria-label="t('scenes.aria.editAction', { action: title })"
+					:disabled="props.disabled"
 					text
 					circle
 					data-test-id="edit-scene-action"
@@ -70,37 +71,21 @@
 			</el-tooltip>
 
 			<el-tooltip
-				:content="t('scenes.buttons.more.title')"
+				:content="t('scenes.buttons.delete.title')"
 				placement="top"
 			>
-				<el-dropdown
-					trigger="click"
-					placement="bottom-end"
-					@command="emit('remove')"
+				<el-button
+					:aria-label="t('scenes.aria.removeAction', { action: title })"
+					:disabled="props.disabled"
+					text
+					circle
+					data-test-id="remove-scene-action"
+					@click="emit('remove')"
 				>
-					<el-button
-						:aria-label="t('scenes.aria.moreAction', { action: title })"
-						text
-						circle
-						data-test-id="more-scene-action"
-					>
-						<template #icon>
-							<icon icon="mdi:dots-horizontal" />
-						</template>
-					</el-button>
-
-					<template #dropdown>
-						<el-dropdown-menu>
-							<el-dropdown-item
-								command="remove"
-								class="text-danger!"
-								data-test-id="remove-scene-action"
-							>
-								{{ t('scenes.buttons.delete.title') }}
-							</el-dropdown-item>
-						</el-dropdown-menu>
+					<template #icon>
+						<icon icon="mdi:trash-can-outline" />
 					</template>
-				</el-dropdown>
+				</el-button>
 			</el-tooltip>
 		</span>
 	</li>
@@ -110,7 +95,7 @@
 import { type Component, computed, onBeforeMount } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElTooltip } from 'element-plus';
+import { ElButton, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
@@ -130,9 +115,12 @@ const props = withDefaults(
 		card?: Component | null;
 		/** The plugin element's name, the title of an action that targets no device */
 		label: string;
+		/** Another action is open in the editor */
+		disabled?: boolean;
 	}>(),
 	{
 		card: null,
+		disabled: false,
 	}
 );
 
@@ -156,7 +144,9 @@ const propertyId = computed<string | null>((): string | null => readId('property
 
 const { devices, fetchDevices, loaded: devicesLoaded } = useDevices();
 const { channels, fetchChannels } = useChannels({ deviceId: computed<string>((): string => deviceId.value ?? '') });
-const { properties, fetchProperties } = useChannelsProperties({ channelId: computed<string | undefined>((): string | undefined => channelId.value ?? undefined) });
+const { properties, fetchProperties } = useChannelsProperties({
+	channelId: computed<string | undefined>((): string | undefined => channelId.value ?? undefined),
+});
 
 const device = computed(() => (deviceId.value ? devices.value.find((item) => item.id === deviceId.value) : undefined));
 const channel = computed(() => (channelId.value ? channels.value.find((item) => item.id === channelId.value) : undefined));

@@ -87,19 +87,19 @@
 			"confirmBulkDisable": "Are you sure you want to disable {count} selected scene(s)?",
 			"actionsCount": "No actions | {count} action | {count} actions",
 			"lastTriggered": "Last Triggered",
-			"order": "#"
+			"order": "#",
+			"loadingScene": "Loading scene..."
 		},
 		"edit": {
 			"sections": {
 				"general": {
-					"title": "General",
-					"hint": "<strong>Scenes are manual presets</strong> that apply multiple device actions at once. They never run automatically and have no conditions."
+					"title": "General"
 				},
 				"actions": {
-					"title": "Actions",
+					"titleCount": "Actions · {count}",
+					"order": "Run one after another",
 					"emptyTitle": "No actions added yet",
-					"emptyDescription": "Add one or more device actions that will run when this scene is activated.",
-					"helperText": "You can control lights, switches, climate devices, and more."
+					"emptyDescription": "Each action sets one value of one device when the scene runs."
 				}
 			}
 		},
@@ -110,7 +110,7 @@
 				"rooms": "Rooms",
 				"zones": "Zones"
 			},
-			"name": "Scene name",
+			"name": "Name",
 			"namePlaceholder": "Enter scene name",
 			"nameRequired": "Scene name is required",
 			"category": "Category",
@@ -139,7 +139,12 @@
 			"valueRequired": "Value is required",
 			"actionValueRequired": "Action {number}: Value is required",
 			"addAction": "Add action",
-			"editAction": "Edit action"
+			"editAction": "Edit action",
+			"categoryHint": "Rooms on the displays show movie, relax and night scenes first.",
+			"enabledHint": "A disabled scene is not offered on the displays.",
+			"newAction": "New action",
+			"applyAction": "Apply",
+			"actionOpen": "Finish or cancel the open action first"
 		},
 		"buttons": {
 			"add": {
@@ -160,9 +165,6 @@
 			"no": {
 				"title": "No"
 			},
-			"close": {
-				"title": "Close"
-			},
 			"backToList": {
 				"title": "Back to list"
 			},
@@ -177,6 +179,12 @@
 			},
 			"more": {
 				"title": "More"
+			},
+			"test": {
+				"title": "Test scene"
+			},
+			"retry": {
+				"title": "Try again"
 			}
 		},
 		"messages": {
@@ -206,7 +214,8 @@
 			"bulkEnableCanceled": "Enable operation canceled",
 			"bulkDisabled": "Successfully disabled {count} scene(s)",
 			"bulkDisableFailed": "Failed to disable {count} scene(s)",
-			"bulkDisableCanceled": "Disable operation canceled"
+			"bulkDisableCanceled": "Disable operation canceled",
+			"loadFailed": "The scene could not be loaded"
 		},
 		"categories": {
 			"generic": "Generic",
@@ -229,7 +238,7 @@
 			"edit": "Edit {scene}",
 			"more": "More actions for {scene}",
 			"editAction": "Edit {action}",
-			"moreAction": "More actions for {action}"
+			"removeAction": "Delete {action}"
 		},
 		"actions": {
 			"missing": "Device or property removed",

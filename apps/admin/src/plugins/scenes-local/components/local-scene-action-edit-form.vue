@@ -15,14 +15,30 @@
 		label-position="top"
 		status-icon
 	>
-		<device-property-picker
-			v-model:device-id="model.deviceId"
-			v-model:channel-id="model.channelId"
-			v-model:property-id="model.propertyId"
-			:property-filter="isPropertyWritable"
-			:texts="pickerTexts"
-			@change="onPickerChange"
-		/>
+		<!-- The four fields side by side where the card is wide enough -->
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(min(150px,100%),1fr))] gap-3 items-start">
+			<device-property-picker
+				v-model:device-id="model.deviceId"
+				v-model:channel-id="model.channelId"
+				v-model:property-id="model.propertyId"
+				:property-filter="isPropertyWritable"
+				:texts="pickerTexts"
+				@change="onPickerChange"
+			/>
+
+			<el-form-item
+				:label="t('scenesLocalPlugin.fields.value.title')"
+				prop="value"
+			>
+				<property-value-input
+					:model-value="model.value"
+					:property="selectedProperty"
+					:option-filter="isValueAllowed"
+					:placeholder="t('scenesLocalPlugin.fields.value.placeholder')"
+					@update:model-value="onValueUpdate"
+				/>
+			</el-form-item>
+		</div>
 
 		<el-alert
 			v-if="groupControls.isGroup.value"
@@ -30,19 +46,8 @@
 			:description="groupControls.diagnostics.value.join('; ')"
 			type="info"
 			:closable="false"
+			class="mt-3"
 		/>
-		<el-form-item
-			:label="t('scenesLocalPlugin.fields.value.title')"
-			prop="value"
-		>
-			<property-value-input
-				:model-value="model.value"
-				:property="selectedProperty"
-				:option-filter="isValueAllowed"
-				:placeholder="t('scenesLocalPlugin.fields.value.placeholder')"
-				@update:model-value="onValueUpdate"
-			/>
-		</el-form-item>
 	</el-form>
 </template>
 

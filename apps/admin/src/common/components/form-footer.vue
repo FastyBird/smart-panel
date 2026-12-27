@@ -40,6 +40,9 @@
 			{{ t('application.formFooter.close') }}
 		</el-button>
 
+		<!-- A second action on the saved record, such as running it -->
+		<slot name="before-save" />
+
 		<!-- A multi-step plugin form may put its own primary button (Next) here in place of Save -->
 		<slot
 			name="primary"

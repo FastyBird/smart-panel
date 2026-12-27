@@ -87,19 +87,19 @@
 			"confirmBulkDisable": "¿Estás seguro de que deseas desactivar {count} escena(s) seleccionada(s)?",
 			"actionsCount": "Sin acciones | {count} acción | {count} acciones",
 			"lastTriggered": "Última activación",
-			"order": "#"
+			"order": "#",
+			"loadingScene": "Cargando escena..."
 		},
 		"edit": {
 			"sections": {
 				"general": {
-					"title": "General",
-					"hint": "<strong>Las escenas son preajustes manuales</strong> que aplican múltiples acciones de dispositivos a la vez. Nunca se ejecutan automáticamente y no tienen condiciones."
+					"title": "General"
 				},
 				"actions": {
-					"title": "Acciones",
+					"titleCount": "Acciones · {count}",
+					"order": "Se ejecutan una tras otra",
 					"emptyTitle": "Aún no se han añadido acciones",
-					"emptyDescription": "Añade una o más acciones de dispositivo que se ejecutarán cuando se active esta escena.",
-					"helperText": "Puedes controlar luces, interruptores, dispositivos de climatización y más."
+					"emptyDescription": "Cada acción fija un valor de un dispositivo al ejecutar la escena."
 				}
 			}
 		},
@@ -110,7 +110,7 @@
 				"rooms": "Habitaciones",
 				"zones": "Zonas"
 			},
-			"name": "Nombre de la escena",
+			"name": "Nombre",
 			"namePlaceholder": "Introduce el nombre de la escena",
 			"nameRequired": "El nombre de la escena es obligatorio",
 			"category": "Categoría",
@@ -139,7 +139,12 @@
 			"valueRequired": "El valor es obligatorio",
 			"actionValueRequired": "Acción {number}: El valor es obligatorio",
 			"addAction": "Añadir acción",
-			"editAction": "Editar acción"
+			"editAction": "Editar acción",
+			"categoryHint": "Las habitaciones en las pantallas muestran primero las escenas de película, relax y noche.",
+			"enabledHint": "Una escena desactivada no se ofrece en las pantallas.",
+			"newAction": "Nueva acción",
+			"applyAction": "Aplicar",
+			"actionOpen": "Termina o cancela primero la acción abierta"
 		},
 		"buttons": {
 			"add": {
@@ -160,9 +165,6 @@
 			"no": {
 				"title": "No"
 			},
-			"close": {
-				"title": "Cerrar"
-			},
 			"backToList": {
 				"title": "Volver a la lista"
 			},
@@ -177,6 +179,12 @@
 			},
 			"more": {
 				"title": "Más"
+			},
+			"test": {
+				"title": "Probar escena"
+			},
+			"retry": {
+				"title": "Reintentar"
 			}
 		},
 		"messages": {
@@ -206,7 +214,8 @@
 			"bulkEnableCanceled": "Operación de activación cancelada",
 			"bulkDisabled": "{count} escena(s) desactivada(s) correctamente",
 			"bulkDisableFailed": "Error al desactivar {count} escena(s)",
-			"bulkDisableCanceled": "Operación de desactivación cancelada"
+			"bulkDisableCanceled": "Operación de desactivación cancelada",
+			"loadFailed": "No se pudo cargar la escena"
 		},
 		"categories": {
 			"generic": "Genérica",
@@ -229,7 +238,7 @@
 			"edit": "Editar {scene}",
 			"more": "Más acciones para {scene}",
 			"editAction": "Editar {action}",
-			"moreAction": "Más acciones para {action}"
+			"removeAction": "Eliminar {action}"
 		},
 		"actions": {
 			"missing": "Dispositivo o propiedad eliminados",
