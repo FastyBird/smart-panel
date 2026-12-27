@@ -685,10 +685,13 @@ class _SkyPanelState extends State<SkyPanel> {
     );
 
     final look = SkyLook.of(part, condition);
-    final date = DateFormat(
-      sizeClass == ScreenSizeClass.compact ? 'EEE d MMM' : 'EEEE d MMMM',
-      locale,
-    ).format(_now);
+    // The locale's own order and punctuation (Saturday, December 26;
+    // sobota 26. prosince).
+    final date =
+        (sizeClass == ScreenSizeClass.compact
+                ? DateFormat.MMMEd(locale)
+                : DateFormat.MMMMEEEEd(locale))
+            .format(_now);
     final builder = widget.builder;
 
     if (builder != null) {

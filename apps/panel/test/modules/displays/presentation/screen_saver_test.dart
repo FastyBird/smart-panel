@@ -8,6 +8,8 @@ import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/presentation/lock.dart';
 import 'package:fastybird_smart_panel/modules/displays/presentation/screen_saver.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -24,6 +26,7 @@ void main() {
     Size canvas = const Size(640, 400),
     bool dark = false,
     AppAccent accent = AppAccent.rose,
+    Locale locale = const Locale('en'),
   }) async {
     if (locator.isRegistered<ScreenService>()) {
       locator.unregister<ScreenService>();
@@ -47,7 +50,7 @@ void main() {
             : AppTheme.lightThemeFor(accent),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
+        locale: locale,
         home: child,
       ),
     );
@@ -133,6 +136,16 @@ void main() {
         expect(clock.right, lessThanOrEqualTo(canvas.width));
       });
     }
+  });
+
+  testWidgets('writes the date the way its language does', (tester) async {
+    await initializeDateFormatting('cs');
+    await pump(tester, const ScreenSaverScreen(), locale: const Locale('cs'));
+
+    // Czech: "sobota 26. prosince", the day with its dot.
+    final date = DateFormat.MMMMEEEEd('cs').format(DateTime.now());
+    expect(date, contains('. '));
+    expect(find.text(date), findsOneWidget);
   });
 
   testWidgets('flipped cards take a new width, keeping their digits', (

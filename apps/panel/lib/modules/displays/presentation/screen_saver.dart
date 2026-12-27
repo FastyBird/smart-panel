@@ -99,7 +99,7 @@ class ScreenSaverScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        DateFormat('EEEE d MMMM', locale).format(now),
+                        DateFormat.MMMMEEEEd(locale).format(now),
                         style: TextStyle(
                           fontSize: AppSpacings.scale(
                             ScreenSaverMetrics.dateFor(sizeClass),

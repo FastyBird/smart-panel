@@ -1277,7 +1277,7 @@ Deck stays on screen; after 2 s a warning banner appears; after 10 s a modal ove
 
   (Time also drives non-displayed logic — log lines, metric bucketing, the sky panel's day-part fallback, the night-hours suggestion rule. Those are unaffected by a format setting and are not design surfaces.)
 
-**Do not design an AM/PM clock treatment on the assumption it can be dropped in.** If 12-hour support is wanted, say so explicitly — it is engineering work in **each of these places**, and an AM/PM affix needs a designed slot in each: the flip clock has no room for one, and the chart axis and hourly labels would need re-spacing. Dates *are* properly localised everywhere.
+**Do not design an AM/PM clock treatment on the assumption it can be dropped in.** If 12-hour support is wanted, say so explicitly — it is engineering work in **each of these places**, and an AM/PM affix needs a designed slot in each: the flip clock has no room for one, and the chart axis and hourly labels would need re-spacing. Dates *are* properly localised everywhere, in the locale's own order and punctuation (Intl skeletons such as `MMMMEEEEd`, never a fixed pattern).
 - **Number format:** `comma_dot` (`1,234.56`), `dot_comma` (`1.234,56`), `space_comma` (`1 234,56`), `none`. Selectable in Settings › Language with a "System default" option.
 - **Units** (each independently overridable per display, with a "system default" option):
   - Temperature: Celsius / Fahrenheit — changes the setpoint rounding, and changes the ± step **in the Climate domain hero only** (0.5 °C vs 1 °F). Two exceptions:

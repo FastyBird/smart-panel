@@ -45,6 +45,9 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
   PageController? _pageController;
   int _currentIndex = 0;
   bool _initialized = false;
+
+  /// Whether the deck shown is a signage board (no PageView).
+  bool _isSignage = false;
   bool _swipeBlocked = false;
   bool _isCrossfading = false;
   bool _openingSettings = false;
@@ -247,11 +250,31 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
           final startIndex = deckService.startIndex;
           _pageController = PageController(initialPage: startIndex);
           _currentIndex = startIndex;
+          _isSignage = deckService.isSignage;
           _initialized = true;
           _updateTrackedItem(deckService, startIndex);
           // Fire initial page activation event after first frame
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _fireDeckPageActivatedEvent(deckService, startIndex);
+          });
+        }
+
+        // Entering or leaving signage swaps the whole deck: it starts afresh
+        // at its start page with a new page controller, and that page is
+        // announced (a Security page that went away no longer holds back
+        // security alerts).
+        if (deckService.isSignage != _isSignage) {
+          final startIndex = deckService.startIndex;
+          final previous = _pageController;
+          _pageController = PageController(initialPage: startIndex);
+          _currentIndex = startIndex;
+          _isSignage = deckService.isSignage;
+          _updateTrackedItem(deckService, startIndex);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            previous?.dispose();
+            if (mounted) {
+              _fireDeckPageActivatedEvent(deckService, _currentIndex);
+            }
           });
         }
 

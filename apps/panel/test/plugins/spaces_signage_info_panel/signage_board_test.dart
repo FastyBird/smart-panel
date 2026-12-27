@@ -14,6 +14,7 @@ import 'package:fastybird_smart_panel/modules/weather/service.dart';
 import 'package:fastybird_smart_panel/modules/weather/views/current_day.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-signage-info-panel/presentation/system_pages/signage_info_panel_overview.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Weather extends ChangeNotifier implements WeatherService {
@@ -116,6 +117,15 @@ void main() {
     // Nothing to tap: signage has no controls.
     expect(find.byType(InkWell), findsNothing);
     expect(find.byType(ElevatedButton), findsNothing);
+  });
+
+  testWidgets('writes the date the way its language does', (tester) async {
+    await pump(tester);
+
+    expect(
+      find.text(DateFormat.MMMMEEEEd('en').format(DateTime.now())),
+      findsOneWidget,
+    );
   });
 
   testWidgets('names an unnamed board', (tester) async {
