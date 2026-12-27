@@ -523,7 +523,7 @@
 					<view-header
 						:title="editingClient ? t('mcpModule.oauthManagement.editClient') : t('mcpModule.oauthManagement.createClient')"
 						:subtitle="t('mcpModule.oauthManagement.clientFormSubtitle')"
-						:icon="editingClient ? 'mdi:pencil' : 'mdi:plus'"
+						:icon="editingClient ? 'mdi:pencil-outline' : 'mdi:plus'"
 					/>
 
 					<el-scrollbar class="grow-1 p-2 tp:px-4">
@@ -626,7 +626,7 @@
 					<view-header
 						:title="t('mcpModule.oauthManagement.editGrant')"
 						:subtitle="t('mcpModule.oauthManagement.grantFormSubtitle')"
-						icon="mdi:pencil"
+						icon="mdi:pencil-outline"
 					/>
 
 					<el-scrollbar class="grow-1 p-2 tp:px-4">

@@ -10,7 +10,7 @@
 			@click="onSpaceEdit"
 		>
 			<template #icon>
-				<icon icon="mdi:pencil" />
+				<icon icon="mdi:pencil-outline" />
 			</template>
 
 			{{ t('spacesModule.buttons.edit.title') }}
@@ -36,7 +36,7 @@
 			<settings-section
 				id="domains"
 				:title="t('spacesModule.detail.domains.title')"
-				icon="mdi:view-dashboard"
+				icon="mdi:view-dashboard-outline"
 			>
 				<space-domains-section :space="props.space" />
 			</settings-section>
@@ -46,7 +46,7 @@
 				id="modes"
 				:title="t('spacesHomeControlPlugin.activityModes.title')"
 				:description="t('spacesHomeControlPlugin.activityModes.description')"
-				icon="mdi:home-switch"
+				icon="mdi:home-switch-outline"
 			>
 				<div class="flex flex-col gap-4">
 					<space-activity-modes-section :space-id="props.space.id" />
@@ -124,7 +124,7 @@
 			<settings-section
 				id="scenes"
 				:title="t('spacesModule.detail.scenes.title')"
-				icon="mdi:play-box-multiple"
+				icon="mdi:play-box-multiple-outline"
 			>
 				<template #actions>
 					<el-button
@@ -371,10 +371,10 @@ const occupancySupported = computed(() => [SpaceType.ROOM, SpaceType.ZONE].inclu
 
 // The anchor nav of template 5, in the order of the cards
 const sections = computed<SettingsLayoutSection[]>((): SettingsLayoutSection[] => [
-	{ id: 'domains', label: t('spacesModule.detail.domains.title'), icon: 'mdi:view-dashboard' },
-	...(occupancySupported.value ? [{ id: 'modes', label: t('spacesHomeControlPlugin.activityModes.title'), icon: 'mdi:home-switch' }] : []),
+	{ id: 'domains', label: t('spacesModule.detail.domains.title'), icon: 'mdi:view-dashboard-outline' },
+	...(occupancySupported.value ? [{ id: 'modes', label: t('spacesHomeControlPlugin.activityModes.title'), icon: 'mdi:home-switch-outline' }] : []),
 	{ id: 'devices', label: t('spacesModule.detail.devices.title'), icon: 'mdi:devices' },
-	{ id: 'scenes', label: t('spacesModule.detail.scenes.title'), icon: 'mdi:play-box-multiple' },
+	{ id: 'scenes', label: t('spacesModule.detail.scenes.title'), icon: 'mdi:play-box-multiple-outline' },
 	{ id: 'displays', label: t('spacesModule.detail.displays.title'), icon: 'mdi:monitor' },
 ]);
 const occupancyEditorSpaceId = ref<string | null>(null);

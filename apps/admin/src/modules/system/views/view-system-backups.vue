@@ -6,7 +6,7 @@
 		:subtitle="t('systemModule.subHeadings.systemBackups.list')"
 		icon="mdi:wrench-outline"
 		:actions="[
-			{ icon: 'mdi:upload', label: t('systemModule.backups.buttons.upload'), handler: () => backupsList?.openUploadPicker() },
+			{ icon: 'mdi:upload-outline', label: t('systemModule.backups.buttons.upload'), handler: () => backupsList?.openUploadPicker() },
 			{ icon: 'mdi:plus', label: t('systemModule.backups.buttons.create'), handler: () => backupsList?.openCreateDialog() },
 		]"
 	>
@@ -17,7 +17,7 @@
 				@click="backupsList?.openUploadPicker()"
 			>
 				<template #icon>
-					<icon icon="mdi:upload" />
+					<icon icon="mdi:upload-outline" />
 				</template>
 				{{ t('systemModule.backups.buttons.upload') }}
 			</el-button>

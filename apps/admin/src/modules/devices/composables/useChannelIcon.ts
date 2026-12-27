@@ -23,11 +23,11 @@ export const useChannelIcon = ({ id }: IUseChannelIconProps): IUseChannelIcon =>
 			case DevicesModuleChannelCategory.button:
 				return 'mdi:gesture-tap-button';
 			case DevicesModuleChannelCategory.binary_input:
-				return 'mdi:toggle-switch';
+				return 'mdi:toggle-switch-outline';
 			case DevicesModuleChannelCategory.analog_input:
 				return 'mdi:tune-vertical';
 			case DevicesModuleChannelCategory.object_detection:
-				return 'mdi:account-search';
+				return 'mdi:account-search-outline';
 			case DevicesModuleChannelCategory.sound_detection:
 				return 'mdi:ear-hearing';
 			default:

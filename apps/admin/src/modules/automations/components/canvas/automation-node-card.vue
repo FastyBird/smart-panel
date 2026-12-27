@@ -79,7 +79,7 @@
 			class="automation-node-card__issue"
 			:size="16"
 		>
-			<icon :icon="props.issue === 'error' ? 'mdi:alert-circle' : 'mdi:alert'" />
+			<icon :icon="props.issue === 'error' ? 'mdi:alert-circle-outline' : 'mdi:alert-outline'" />
 		</el-icon>
 	</div>
 </template>
@@ -109,8 +109,8 @@ const props = withDefaults(defineProps<IAutomationNodeCardProps>(), {
 
 const RUN_STATE_ICONS: Record<AutomationRunNodeState, string> = {
 	reached: 'mdi:progress-clock',
-	passed: 'mdi:check-circle',
-	failed: 'mdi:close-circle',
+	passed: 'mdi:check-circle-outline',
+	failed: 'mdi:close-circle-outline',
 	skipped: 'mdi:minus-circle-outline',
 };
 </script>

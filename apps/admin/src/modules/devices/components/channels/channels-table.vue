@@ -34,7 +34,7 @@
 			<state-view
 				v-else-if="props.filtersActive"
 				kind="empty"
-				icon="mdi:filter-multiple"
+				icon="mdi:filter-multiple-outline"
 				:title="t('devicesModule.texts.channels.noFilteredChannels')"
 			>
 				<template #action>
@@ -43,7 +43,7 @@
 						@click="emit('reset-filters')"
 					>
 						<template #icon>
-							<icon icon="mdi:filter-off" />
+							<icon icon="mdi:filter-off-outline" />
 						</template>
 
 						{{ t('devicesModule.buttons.resetFilters.title') }}
@@ -123,11 +123,11 @@
 					<el-icon class="el-icon--left">
 						<icon
 							v-if="innerFilters.categories.includes(scope.row.category)"
-							icon="mdi:filter-minus"
+							icon="mdi:filter-minus-outline"
 						/>
 						<icon
 							v-else
-							icon="mdi:filter-plus"
+							icon="mdi:filter-plus-outline"
 						/>
 					</el-icon>
 

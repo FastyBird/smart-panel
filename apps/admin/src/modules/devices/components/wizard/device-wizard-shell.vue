@@ -86,7 +86,7 @@ const props = withDefaults(
 		backRoute?: import('vue-router').RouteLocationRaw;
 		prefixSteps?: string[];
 	}>(),
-	{ subtitle: '', icon: 'mdi:wizard-hat', returnRoute: undefined, backRoute: undefined, prefixSteps: () => [] }
+	{ subtitle: '', icon: 'mdi:auto-fix', returnRoute: undefined, backRoute: undefined, prefixSteps: () => [] }
 );
 const { t } = useI18n();
 const { isPhone } = useSizeClass();

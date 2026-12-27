@@ -26,7 +26,7 @@
 							@click="onChangeUsername"
 						>
 							<template #icon>
-								<icon icon="mdi:pencil" />
+								<icon icon="mdi:pencil-outline" />
 							</template>
 						</el-button>
 					</template>
@@ -54,7 +54,7 @@
 							@click="onChangePassword"
 						>
 							<template #icon>
-								<icon icon="mdi:pencil" />
+								<icon icon="mdi:pencil-outline" />
 							</template>
 						</el-button>
 					</template>

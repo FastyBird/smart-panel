@@ -4,7 +4,7 @@
 	<view-header
 		:title="t('dashboardModule.headings.pages.detail', { page: page?.title })"
 		:subtitle="t('dashboardModule.subHeadings.pages.detail', { page: page?.title })"
-		icon="mdi:view-dashboard"
+		icon="mdi:view-dashboard-outline"
 		@back="onClose"
 	>
 		<template #actions>

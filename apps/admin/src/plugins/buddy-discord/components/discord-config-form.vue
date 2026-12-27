@@ -92,7 +92,7 @@
 							@click="removeMapping(index)"
 						>
 							<template #icon>
-								<icon icon="mdi:trash" />
+								<icon icon="mdi:delete-outline" />
 							</template>
 						</el-button>
 					</div>

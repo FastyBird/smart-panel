@@ -2,7 +2,7 @@
 	<view-header
 		:title="t('weatherModule.headings.addLocation')"
 		:subtitle="t('weatherModule.subHeadings.addLocation')"
-		icon="mdi:map-marker-plus"
+		icon="mdi:map-marker-plus-outline"
 		left="close"
 		:primary="selectedProvider ? { label: t('weatherModule.buttons.save.title'), handler: onSubmit } : undefined"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"

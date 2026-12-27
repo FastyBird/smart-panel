@@ -60,7 +60,7 @@
 			</div>
 			<!-- Show hint when no roles assigned yet -->
 			<div v-else class="flex items-center gap-2 text-muted text-sm">
-				<icon icon="mdi:lightbulb" />
+				<icon icon="mdi:lightbulb-outline" />
 				{{ t('spacesHomeControlPlugin.detail.lightingRoles.noRolesAssigned') }}
 			</div>
 			<el-button
@@ -70,7 +70,7 @@
 				@click="emit('edit')"
 			>
 				<template #icon>
-					<icon icon="mdi:pencil" />
+					<icon icon="mdi:pencil-outline" />
 				</template>
 				{{ t('spacesModule.buttons.edit.title') }}
 			</el-button>
@@ -131,15 +131,15 @@ const getRoleTagType = (role: string): 'primary' | 'success' | 'warning' | 'info
 const getRoleIcon = (role: string): string => {
 	switch (role) {
 		case LightingRole.main:
-			return 'mdi:lightbulb';
+			return 'mdi:lightbulb-outline';
 		case LightingRole.task:
 			return 'mdi:desk-lamp';
 		case LightingRole.ambient:
-			return 'mdi:lightbulb-group';
+			return 'mdi:lightbulb-group-outline';
 		case LightingRole.accent:
 			return 'mdi:spotlight-beam';
 		case LightingRole.night:
-			return 'mdi:weather-night';
+			return 'mdi:weather-night-outline';
 		case LightingRole.other:
 		default:
 			return 'mdi:lightbulb-outline';

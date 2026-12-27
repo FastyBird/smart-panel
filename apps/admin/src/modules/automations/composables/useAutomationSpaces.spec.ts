@@ -43,7 +43,7 @@ describe('useAutomationSpaces', () => {
 		expect(spacesOptions.value).toEqual([
 			{ value: 'r1', label: 'Bathroom', icon: 'mdi:door' },
 			{ value: 'r2', label: 'Kitchen', icon: 'mdi:silverware' },
-			{ value: 'z1', label: 'Upstairs', icon: 'mdi:map-marker-radius' },
+			{ value: 'z1', label: 'Upstairs', icon: 'mdi:map-marker-radius-outline' },
 		]);
 	});
 

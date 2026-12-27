@@ -73,7 +73,7 @@
 						>
 							<el-icon>
 								<icon
-									:icon="requirement.satisfied ? 'mdi:check-circle' : 'mdi:circle-outline'"
+									:icon="requirement.satisfied ? 'mdi:check-circle-outline' : 'mdi:circle-outline'"
 									:class="requirement.satisfied ? 'text-success' : 'text-muted'"
 								/>
 							</el-icon>
@@ -386,8 +386,8 @@ const setupStages = computed(() => getTailscaleSetupStages(effectiveProgress.val
 const setupStageIcons: Record<TailscaleSetupStageState, string> = {
 	pending: 'mdi:circle-outline',
 	running: 'mdi:loading',
-	complete: 'mdi:check-circle',
-	failed: 'mdi:alert-circle',
+	complete: 'mdi:check-circle-outline',
+	failed: 'mdi:alert-circle-outline',
 	interrupted: 'mdi:help-circle-outline',
 };
 const { isLoggingIn, isPolling, hasPollingTimedOut, login, resumePolling, stopPolling } = useTailscaleLogin();

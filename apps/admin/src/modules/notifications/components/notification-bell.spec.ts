@@ -107,7 +107,7 @@ describe('NotificationBell', () => {
 
 		const icon = wrapper.findComponent(Icon);
 
-		expect(icon.props('icon')).toBe('mdi:bell-alert');
+		expect(icon.props('icon')).toBe('mdi:bell-alert-outline');
 		expect(icon.classes()).toContain('notification-bell__icon--danger');
 	});
 
@@ -118,7 +118,7 @@ describe('NotificationBell', () => {
 
 		const icon = wrapper.findComponent(Icon);
 
-		expect(icon.props('icon')).toBe('mdi:bell-alert');
+		expect(icon.props('icon')).toBe('mdi:bell-alert-outline');
 		expect(icon.classes()).toContain('notification-bell__icon--danger');
 	});
 });

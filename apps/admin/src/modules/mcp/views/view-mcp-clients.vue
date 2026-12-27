@@ -83,7 +83,7 @@
 				<view-header
 					:title="editingClient ? t('mcpModule.clientForm.editTitle') : t('mcpModule.clientForm.createTitle')"
 					:subtitle="t('mcpModule.clientForm.formSubtitle')"
-					:icon="editingClient ? 'mdi:pencil' : 'mdi:plus'"
+					:icon="editingClient ? 'mdi:pencil-outline' : 'mdi:plus'"
 				/>
 
 				<el-scrollbar class="grow-1 p-2 tp:px-4">

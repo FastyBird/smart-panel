@@ -5,7 +5,7 @@
 		v-if="isLocationRoute || inDrawer"
 		:title="location?.name ?? t('weatherModule.meta.locations.detail.title')"
 		:subtitle="t('weatherModule.subHeadings.locationDetail', { location: location?.name ?? '' })"
-		icon="mdi:map-marker"
+		icon="mdi:map-marker-outline"
 		:actions="appBarActions"
 		@back="onBack"
 	>
@@ -20,7 +20,7 @@
 					@click="onEdit"
 				>
 					<template #icon>
-						<icon icon="mdi:pencil" />
+						<icon icon="mdi:pencil-outline" />
 					</template>
 					{{ t('weatherModule.buttons.edit.title') }}
 				</el-button>
@@ -156,14 +156,14 @@
 			<state-view
 				v-else-if="isLocationLoading || isRemoving || isStoreRemoving"
 				kind="loading"
-				icon="mdi:map-marker"
+				icon="mdi:map-marker-outline"
 				:title="t('weatherModule.texts.misc.loadingLocation')"
 			/>
 
 			<state-view
 				v-else
 				kind="not-found"
-				icon="mdi:map-marker"
+				icon="mdi:map-marker-outline"
 				:title="t('weatherModule.messages.locations.notFound')"
 			>
 				<template #action>
@@ -179,7 +179,7 @@
 			<template #form>
 				<view-error>
 					<template #icon>
-						<icon icon="mdi:map-marker" />
+						<icon icon="mdi:map-marker-outline" />
 					</template>
 					<template #message>
 						{{ t('weatherModule.messages.requestError') }}
@@ -421,7 +421,7 @@ const removeFlow = async (removedId: string): Promise<void> => {
 const appBarActions = computed<AppBarAction[]>((): AppBarAction[] =>
 	location.value
 		? [
-				{ icon: 'mdi:pencil', label: t('weatherModule.buttons.edit.title'), handler: onEdit, disabled: isRemoving.value },
+				{ icon: 'mdi:pencil-outline', label: t('weatherModule.buttons.edit.title'), handler: onEdit, disabled: isRemoving.value },
 				{
 					icon: 'mdi:trash-can-outline',
 					label: t('weatherModule.buttons.remove.title'),

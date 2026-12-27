@@ -4,7 +4,7 @@
 	<view-header
 		:title="t('extensionsModule.headings.list')"
 		:subtitle="t('extensionsModule.subHeadings.list')"
-		icon="mdi:puzzle"
+		icon="mdi:puzzle-outline"
 		:actions="activeTab === 'extensions' ? [{ icon: 'mdi:magnify', label: t('extensionsModule.fields.search.placeholder'), handler: onSearch }] : []"
 	/>
 
@@ -20,7 +20,7 @@
 				<template #label>
 					<span class="flex items-center gap-2">
 						<icon
-							icon="mdi:puzzle"
+							icon="mdi:puzzle-outline"
 							aria-hidden="true"
 						/>
 						{{ t('extensionsModule.tabs.all') }}
@@ -46,7 +46,7 @@
 				<template #label>
 					<span class="flex items-center gap-2">
 						<icon
-							icon="mdi:cog-play"
+							icon="mdi:cog-play-outline"
 							aria-hidden="true"
 						/>
 						{{ t('extensionsModule.tabs.services') }}

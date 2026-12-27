@@ -2,7 +2,7 @@
 	<view-header
 		:title="t('weatherModule.headings.editLocation')"
 		:subtitle="shownLocation?.name ?? t('weatherModule.subHeadings.editLocation')"
-		icon="mdi:map-marker"
+		icon="mdi:map-marker-outline"
 		left="close"
 		:primary="{ label: t('weatherModule.buttons.save.title'), handler: onSubmit }"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"

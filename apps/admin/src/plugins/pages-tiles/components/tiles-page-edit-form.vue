@@ -90,7 +90,7 @@
 					type="success"
 				>
 					<template #icon>
-						<icon icon="mdi:lightbulb-on" />
+						<icon icon="mdi:lightbulb-on-outline" />
 					</template>
 				</el-alert>
 			</plugin-form-section>

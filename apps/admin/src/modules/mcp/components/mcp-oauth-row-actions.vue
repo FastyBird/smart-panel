@@ -18,7 +18,7 @@
 				@click="emit('edit')"
 			>
 				<template #icon>
-					<icon icon="mdi:pencil" />
+					<icon icon="mdi:pencil-outline" />
 				</template>
 			</el-button>
 		</el-tooltip>

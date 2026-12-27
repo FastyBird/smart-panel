@@ -17,7 +17,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 			},
 			title: () => i18n.global.t('usersModule.menu.title'),
-			icon: 'mdi:users-group',
+			icon: 'mdi:account-group-outline',
 			menu: 2800,
 			menuGroup: 'system',
 		},

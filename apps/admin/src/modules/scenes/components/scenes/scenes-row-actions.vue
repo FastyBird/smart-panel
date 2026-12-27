@@ -13,7 +13,7 @@
 			@click="emit('trigger', props.scene.id)"
 		>
 			<template #icon>
-				<icon icon="mdi:play" />
+				<icon icon="mdi:play-outline" />
 			</template>
 
 			{{ t('scenes.buttons.run.title') }}
@@ -32,7 +32,7 @@
 				@click="emit('edit', props.scene.id)"
 			>
 				<template #icon>
-					<icon icon="mdi:pencil" />
+					<icon icon="mdi:pencil-outline" />
 				</template>
 			</el-button>
 		</el-tooltip>

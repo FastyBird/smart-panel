@@ -102,7 +102,7 @@
 						:disabled="isOutOfSync"
 						@click="openWizard('devices')"
 					>
-						<el-icon class="mr-1"><icon icon="mdi:cog" /></el-icon>
+						<el-icon class="mr-1"><icon icon="mdi:cog-outline" /></el-icon>
 						{{ t('devicesHomeKitPlugin.buttons.configureDevices') }}
 					</el-button>
 

@@ -2,7 +2,7 @@
 	<view-header
 		:title="t('usersModule.headings.addUser')"
 		:subtitle="t('usersModule.subHeadings.addUser')"
-		icon="mdi:user-multiple-add"
+		icon="mdi:account-multiple-plus-outline"
 		left="close"
 		:primary="{ label: t('usersModule.buttons.save.title'), handler: onSubmit }"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"

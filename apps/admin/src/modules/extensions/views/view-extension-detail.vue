@@ -39,7 +39,7 @@
 				@click="onOpenConfiguration"
 			>
 				<template #icon>
-					<icon icon="mdi:cog" />
+					<icon icon="mdi:cog-outline" />
 				</template>
 				{{ t('extensionsModule.buttons.configure') }}
 			</el-button>
@@ -105,7 +105,7 @@
 					<template #label>
 						<span class="flex items-center gap-2">
 							<icon
-								icon="mdi:book-open-page-variant"
+								icon="mdi:book-open-page-variant-outline"
 								aria-hidden="true"
 							/>
 							{{ t('extensionsModule.labels.documentation') }}
@@ -127,7 +127,7 @@
 					<template #label>
 						<span class="flex items-center gap-2">
 							<icon
-								icon="mdi:lightning-bolt"
+								icon="mdi:lightning-bolt-outline"
 								aria-hidden="true"
 							/>
 							{{ t('extensionsModule.actions.labels.tab') }}
@@ -276,7 +276,7 @@ const extensionIcon = computed<string>(() => {
 	if (extension.value?.kind === ExtensionKind.module) {
 		return 'mdi:cube-outline';
 	}
-	return 'mdi:puzzle';
+	return 'mdi:puzzle-outline';
 });
 
 const hasConfiguration = computed<boolean>(() => {
@@ -352,7 +352,7 @@ const phoneActions = computed<AppBarAction[]>((): AppBarAction[] => {
 	}
 
 	if (hasConfiguration.value) {
-		actions.push({ icon: 'mdi:cog', label: t('extensionsModule.buttons.configure'), handler: onOpenConfiguration });
+		actions.push({ icon: 'mdi:cog-outline', label: t('extensionsModule.buttons.configure'), handler: onOpenConfiguration });
 	}
 
 	return actions;

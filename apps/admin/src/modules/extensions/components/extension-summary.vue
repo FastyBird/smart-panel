@@ -11,7 +11,7 @@
 				aria-hidden="true"
 			>
 				<icon
-					:icon="props.extension.kind === ExtensionKind.module ? 'mdi:package-variant' : 'mdi:toy-brick'"
+					:icon="props.extension.kind === ExtensionKind.module ? 'mdi:package-variant' : 'mdi:toy-brick-outline'"
 					width="32"
 					height="32"
 					class="text-primary"
@@ -123,7 +123,7 @@ const links = computed<ILink[]>(() => {
 		items.push({
 			id: 'documentation',
 			href: source.documentation,
-			icon: 'mdi:book-open-page-variant',
+			icon: 'mdi:book-open-page-variant-outline',
 			label: t('extensionsModule.buttons.documentation'),
 		});
 	}
@@ -133,7 +133,7 @@ const links = computed<ILink[]>(() => {
 	}
 
 	if (source?.bugsTracking) {
-		items.push({ id: 'issues', href: source.bugsTracking, icon: 'mdi:bug', label: t('extensionsModule.buttons.issues') });
+		items.push({ id: 'issues', href: source.bugsTracking, icon: 'mdi:bug-outline', label: t('extensionsModule.buttons.issues') });
 	}
 
 	return items;

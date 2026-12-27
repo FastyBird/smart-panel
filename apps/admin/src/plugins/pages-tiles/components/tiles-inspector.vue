@@ -48,7 +48,7 @@
 					@click="emit('edit', props.tile.id)"
 				>
 					<template #icon>
-						<icon icon="mdi:pencil" />
+						<icon icon="mdi:pencil-outline" />
 					</template>
 					{{ t('pagesTilesPlugin.editor.buttons.edit') }}
 				</el-button>

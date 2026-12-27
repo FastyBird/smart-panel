@@ -249,11 +249,11 @@ export interface SpaceCategoryTemplate {
  */
 export const SPACE_ROOM_CATEGORY_TEMPLATES: Record<SpaceRoomCategory, Omit<SpaceCategoryTemplate, 'category'>> = {
 	[SpaceRoomCategory.LIVING_ROOM]: {
-		icon: 'mdi:sofa',
+		icon: 'mdi:sofa-outline',
 		description: 'Main living and entertainment area',
 	},
 	[SpaceRoomCategory.BEDROOM]: {
-		icon: 'mdi:bed',
+		icon: 'mdi:bed-outline',
 		description: 'Sleeping and personal space',
 	},
 	[SpaceRoomCategory.BATHROOM]: {
@@ -297,7 +297,7 @@ export const SPACE_ROOM_CATEGORY_TEMPLATES: Record<SpaceRoomCategory, Omit<Space
 		description: 'Utility room with mechanical systems',
 	},
 	[SpaceRoomCategory.STORAGE]: {
-		icon: 'mdi:archive',
+		icon: 'mdi:archive-outline',
 		description: 'Storage and closet space',
 	},
 	[SpaceRoomCategory.CLOSET]: {
@@ -313,7 +313,7 @@ export const SPACE_ROOM_CATEGORY_TEMPLATES: Record<SpaceRoomCategory, Omit<Space
 		description: 'Baby or child room',
 	},
 	[SpaceRoomCategory.GUEST_ROOM]: {
-		icon: 'mdi:account-multiple',
+		icon: 'mdi:account-multiple-outline',
 		description: 'Guest bedroom or accommodation',
 	},
 	[SpaceRoomCategory.GYM]: {
@@ -329,7 +329,7 @@ export const SPACE_ROOM_CATEGORY_TEMPLATES: Record<SpaceRoomCategory, Omit<Space
 		description: 'DIY workshop or hobby area',
 	},
 	[SpaceRoomCategory.OTHER]: {
-		icon: 'mdi:home',
+		icon: 'mdi:home-outline',
 		description: 'Other or custom room',
 	},
 };
@@ -373,7 +373,7 @@ export const SPACE_ZONE_CATEGORY_TEMPLATES: Record<SpaceZoneCategory, Omit<Space
 		description: 'Driveway and parking area',
 	},
 	[SpaceZoneCategory.OUTDOOR_GARDEN]: {
-		icon: 'mdi:flower',
+		icon: 'mdi:flower-outline',
 		description: 'Garden and landscaped area',
 	},
 	[SpaceZoneCategory.OUTDOOR_TERRACE]: {
@@ -390,7 +390,7 @@ export const SPACE_ZONE_CATEGORY_TEMPLATES: Record<SpaceZoneCategory, Omit<Space
 	},
 	// Security
 	[SpaceZoneCategory.SECURITY_PERIMETER]: {
-		icon: 'mdi:shield-home',
+		icon: 'mdi:shield-home-outline',
 		description: 'Security perimeter zone',
 	},
 	// Utility
@@ -400,7 +400,7 @@ export const SPACE_ZONE_CATEGORY_TEMPLATES: Record<SpaceZoneCategory, Omit<Space
 	},
 	// Other
 	[SpaceZoneCategory.OTHER]: {
-		icon: 'mdi:map-marker',
+		icon: 'mdi:map-marker-outline',
 		description: 'Other or custom zone',
 	},
 };
@@ -448,7 +448,7 @@ export function getSpaceIcon(space: { icon: string | null; category: SpaceRoomCa
 		case SpaceType.ROOM:
 			return 'mdi:door';
 		case SpaceType.ZONE:
-			return 'mdi:map-marker-radius';
+			return 'mdi:map-marker-radius-outline';
 		case SpaceType.MASTER:
 			return 'mdi:home-outline';
 		case SpaceType.ENTRY:

@@ -30,7 +30,7 @@
 				@click="emit('edit', props.space.id)"
 			>
 				<template #icon>
-					<icon icon="mdi:pencil" />
+					<icon icon="mdi:pencil-outline" />
 				</template>
 			</el-button>
 		</el-tooltip>

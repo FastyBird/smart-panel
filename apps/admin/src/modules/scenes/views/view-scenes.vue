@@ -5,7 +5,7 @@
 		v-if="isScenesListRoute || inDrawer"
 		:title="t('scenes.headings.list')"
 		:subtitle="t('scenes.subHeadings.list')"
-		icon="mdi:play-box-multiple"
+		icon="mdi:play-box-multiple-outline"
 		:actions="[
 			{ icon: 'mdi:magnify', label: t('scenes.fields.search.placeholder'), handler: onSearch },
 			{ icon: 'mdi:plus', label: t('scenes.buttons.add.title'), handler: onSceneCreate },
@@ -59,7 +59,7 @@
 			<template #form>
 				<view-error>
 					<template #icon>
-						<icon icon="mdi:play-box-multiple" />
+						<icon icon="mdi:play-box-multiple-outline" />
 					</template>
 					<template #message>
 						{{ t('scenes.messages.requestError') }}

@@ -44,7 +44,7 @@ describe('usePageIcon', () => {
 
 		const { icon } = usePageIcon({ id: pageId });
 
-		expect(icon.value).toBe('mdi:view-dashboard');
+		expect(icon.value).toBe('mdi:view-dashboard-outline');
 	});
 
 	it('returns default icon if page is null', () => {
@@ -52,7 +52,7 @@ describe('usePageIcon', () => {
 
 		const { icon } = usePageIcon({ id: pageId });
 
-		expect(icon.value).toBe('mdi:view-dashboard');
+		expect(icon.value).toBe('mdi:view-dashboard-outline');
 	});
 
 	it('returns page cuctom icon', () => {

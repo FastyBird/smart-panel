@@ -105,7 +105,7 @@
 		<template #header>
 			<div class="flex items-center gap-2">
 				<el-icon :size="18">
-					<icon icon="mdi:cog" />
+					<icon icon="mdi:cog-outline" />
 				</el-icon>
 				<span>{{ t('scenes.form.actionsSection') }}</span>
 				<el-tag
@@ -167,7 +167,7 @@
 			>
 				<template #default="scope">
 					<icon
-						:icon="scope.row.enabled ? 'mdi:check-circle' : 'mdi:close-circle'"
+						:icon="scope.row.enabled ? 'mdi:check-circle-outline' : 'mdi:close-circle-outline'"
 						:class="scope.row.enabled ? 'text-success' : 'text-danger'"
 						class="text-xl"
 					/>

@@ -123,15 +123,15 @@ const getLightingRoleTagType = (role: string): IDomainTag['type'] => {
 const getLightingRoleIcon = (role: string): string => {
 	switch (role) {
 		case LightingRole.main:
-			return 'mdi:lightbulb';
+			return 'mdi:lightbulb-outline';
 		case LightingRole.task:
 			return 'mdi:desk-lamp';
 		case LightingRole.ambient:
-			return 'mdi:lightbulb-group';
+			return 'mdi:lightbulb-group-outline';
 		case LightingRole.accent:
 			return 'mdi:spotlight-beam';
 		case LightingRole.night:
-			return 'mdi:weather-night';
+			return 'mdi:weather-night-outline';
 		default:
 			return 'mdi:lightbulb-outline';
 	}
@@ -211,7 +211,7 @@ const getClimateRoleIcon = (role: string): string => {
 		case ClimateRole.sensor:
 			return 'mdi:thermometer';
 		default:
-			return 'mdi:eye-off';
+			return 'mdi:eye-off-outline';
 	}
 };
 
@@ -359,13 +359,13 @@ const getSensorRoleIcon = (role: string): string => {
 		case SensorRole.ENVIRONMENT:
 			return 'mdi:thermometer';
 		case SensorRole.SAFETY:
-			return 'mdi:shield-alert';
+			return 'mdi:shield-alert-outline';
 		case SensorRole.SECURITY:
 			return 'mdi:motion-sensor';
 		case SensorRole.AIR_QUALITY:
 			return 'mdi:air-filter';
 		case SensorRole.ENERGY:
-			return 'mdi:lightning-bolt';
+			return 'mdi:lightning-bolt-outline';
 		default:
 			return 'mdi:chart-line';
 	}
@@ -458,7 +458,7 @@ const domains = computed(() => [
 	{
 		key: 'lighting',
 		domain: 'lights' as const,
-		icon: 'mdi:lightbulb',
+		icon: 'mdi:lightbulb-outline',
 		iconColor: 'warning' as const,
 		title: t('spacesHomeControlPlugin.detail.domains.lighting.title'),
 		description: t('spacesHomeControlPlugin.detail.domains.lighting.description'),
@@ -510,7 +510,7 @@ const domains = computed(() => [
 	{
 		key: 'media',
 		domain: 'media' as const,
-		icon: 'mdi:play-box-multiple',
+		icon: 'mdi:play-box-multiple-outline',
 		iconColor: 'info' as const,
 		title: t('spacesHomeControlPlugin.detail.domains.media.title'),
 		description: t('spacesHomeControlPlugin.detail.domains.media.description'),

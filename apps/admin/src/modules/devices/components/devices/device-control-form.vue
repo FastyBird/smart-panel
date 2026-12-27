@@ -192,19 +192,19 @@ const getPropertyValue = (propertyId: IChannelProperty['id']): string | number |
 const getChannelIcon = (channel: IChannel): string => {
 	// Map channel categories to icons
 	const iconMap: Record<string, string> = {
-		light: 'mdi:lightbulb',
-		switcher: 'mdi:toggle-switch',
+		light: 'mdi:lightbulb-outline',
+		switcher: 'mdi:toggle-switch-outline',
 		temperature: 'mdi:thermometer',
 		humidity: 'mdi:water-percent',
 		thermostat: 'mdi:thermostat',
 		fan: 'mdi:fan',
 		heater: 'mdi:radiator',
 		cooler: 'mdi:snowflake',
-		lock: 'mdi:lock',
+		lock: 'mdi:lock-outline',
 		door: 'mdi:door',
 		valve: 'mdi:pipe-valve',
 		speaker: 'mdi:volume-high',
-		media_playback: 'mdi:play-circle',
+		media_playback: 'mdi:play-circle-outline',
 		outlet: 'mdi:power-socket',
 		window_covering: 'mdi:blinds',
 	};

@@ -9,11 +9,11 @@
 		<el-icon class="el-icon--left">
 			<icon
 				v-if="props.filters.channels.includes(property.channel)"
-				icon="mdi:filter-minus"
+				icon="mdi:filter-minus-outline"
 			/>
 			<icon
 				v-else
-				icon="mdi:filter-plus"
+				icon="mdi:filter-plus-outline"
 			/>
 		</el-icon>
 

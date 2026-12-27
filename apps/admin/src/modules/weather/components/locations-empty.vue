@@ -3,14 +3,14 @@
 	<state-view
 		v-if="props.loading"
 		kind="loading"
-		icon="mdi:map-marker-multiple"
+		icon="mdi:map-marker-multiple-outline"
 		:title="t('weatherModule.texts.misc.loadingLocations')"
 	/>
 
 	<state-view
 		v-else-if="props.filtersActive"
 		kind="empty"
-		icon="mdi:filter-multiple"
+		icon="mdi:filter-multiple-outline"
 		:title="t('weatherModule.texts.misc.noFilteredLocations')"
 	>
 		<template #action>
@@ -27,7 +27,7 @@
 	<state-view
 		v-else
 		kind="empty"
-		icon="mdi:map-marker-multiple"
+		icon="mdi:map-marker-multiple-outline"
 		:title="t('weatherModule.texts.misc.noLocations')"
 		:description="t('weatherModule.texts.misc.noLocationsHint')"
 	/>

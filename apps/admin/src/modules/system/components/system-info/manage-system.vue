@@ -129,7 +129,7 @@ const actions = computed<IManageAction[]>((): IManageAction[] => [
 	},
 	{
 		id: 'factory-reset',
-		icon: 'mdi:vacuum-cleaner',
+		icon: 'mdi:vacuum-outline',
 		title: t('systemModule.headings.manage.factoryReset'),
 		description: isGateway.value ? t('systemModule.texts.manage.factoryResetGateway') : t('systemModule.texts.manage.factoryResetDevice'),
 		button: t('systemModule.buttons.manage.factoryReset'),

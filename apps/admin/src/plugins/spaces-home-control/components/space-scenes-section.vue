@@ -80,7 +80,7 @@
 			<state-view
 				v-else
 				kind="empty"
-				icon="mdi:play-box-multiple"
+				icon="mdi:play-box-multiple-outline"
 				:title="t('spacesHomeControlPlugin.detail.scenes.empty')"
 			>
 				<template #action>

@@ -26,7 +26,7 @@
 					<state-view
 						v-else
 						kind="empty"
-						icon="mdi:key"
+						icon="mdi:key-outline"
 						:title="t('authModule.tokens.noTokens')"
 					/>
 				</template>

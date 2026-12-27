@@ -2,7 +2,7 @@
 	<view-header
 		:title="t('automations.headings.edit')"
 		:subtitle="automation?.name ?? t('automations.subHeadings.list')"
-		icon="mdi:pencil"
+		icon="mdi:pencil-outline"
 		left="close"
 		:primary="
 			automationReady && automation
@@ -25,7 +25,7 @@
 			v-if="!automationReady || (!automation && isLoading)"
 			kind="loading"
 			:title="t('automations.texts.loadingAutomations')"
-			icon="mdi:pencil"
+			icon="mdi:pencil-outline"
 		/>
 
 		<state-view

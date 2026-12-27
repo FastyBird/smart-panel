@@ -267,7 +267,7 @@ const bulkActions = computed<IBulkAction[]>((): IBulkAction[] => [
 	{
 		key: 'delete',
 		label: t('application.bulkActions.delete'),
-		icon: 'mdi:trash',
+		icon: 'mdi:delete-outline',
 		type: 'danger',
 	},
 ]);

@@ -21,7 +21,7 @@ export const PluginRoutes: RouteRecordRaw[] = [
 				meta: {
 					guards: { authenticated: true },
 					title: 'Edit space',
-					icon: 'mdi:pencil-circle',
+					icon: 'mdi:pencil-circle-outline',
 				},
 			},
 		],

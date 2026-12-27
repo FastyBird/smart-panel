@@ -5,7 +5,7 @@
 		v-if="isLocationsListRoute || inDrawer"
 		:title="t('weatherModule.headings.locations')"
 		:subtitle="t('weatherModule.subHeadings.locations')"
-		icon="mdi:map-marker-multiple"
+		icon="mdi:map-marker-multiple-outline"
 		:actions="phoneActions"
 	>
 		<template #actions>
@@ -60,7 +60,7 @@
 			<template #form>
 				<view-error :key="formKey">
 					<template #icon>
-						<icon icon="mdi:map-marker" />
+						<icon icon="mdi:map-marker-outline" />
 					</template>
 					<template #message>
 						{{ t('weatherModule.messages.requestError') }}

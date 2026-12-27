@@ -9,7 +9,7 @@
 			@click="emit('download', props.backup)"
 		>
 			<template #icon>
-				<icon icon="mdi:download" />
+				<icon icon="mdi:download-outline" />
 			</template>
 			{{ t('systemModule.backups.buttons.download') }}
 		</el-button>

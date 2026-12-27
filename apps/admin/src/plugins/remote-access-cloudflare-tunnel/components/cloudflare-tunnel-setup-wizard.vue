@@ -47,7 +47,7 @@
 						>
 							<el-icon>
 								<icon
-									:icon="requirement.satisfied ? 'mdi:check-circle' : 'mdi:circle-outline'"
+									:icon="requirement.satisfied ? 'mdi:check-circle-outline' : 'mdi:circle-outline'"
 									:class="requirement.satisfied ? 'text-success' : 'text-muted'"
 								/>
 							</el-icon>

@@ -16,7 +16,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 			},
 			title: () => i18n.global.t('extensionsModule.menu.title'),
-			icon: 'mdi:puzzle',
+			icon: 'mdi:puzzle-outline',
 			menu: 3900,
 			menuGroup: 'integrations',
 		},

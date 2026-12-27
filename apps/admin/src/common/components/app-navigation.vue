@@ -88,7 +88,7 @@
 					@click="onEditProfile"
 				>
 					<icon
-						icon="mdi:user-edit"
+						icon="mdi:account-edit-outline"
 						:class="ns.e('icon')"
 						aria-hidden="true"
 					/>
@@ -103,7 +103,7 @@
 					@click="onEditSecurity"
 				>
 					<icon
-						icon="mdi:user-lock"
+						icon="mdi:account-lock-outline"
 						:class="ns.e('icon')"
 						aria-hidden="true"
 					/>
@@ -118,7 +118,7 @@
 					@click="onLock"
 				>
 					<icon
-						icon="mdi:lock"
+						icon="mdi:lock-outline"
 						:class="ns.e('icon')"
 						aria-hidden="true"
 					/>

@@ -62,9 +62,9 @@ export interface IRoomDefinition {
  * - i18nKey: translation key under onboardingModule.spaces.categories (null = use searchToken)
  */
 export const ROOM_DEFINITIONS: IRoomDefinition[] = [
-	{ searchToken: 'Living Room', category: 'living_room', icon: 'mdi:sofa', i18nKey: 'livingRoom' },
-	{ searchToken: 'Bedroom', category: 'bedroom', icon: 'mdi:bed', i18nKey: 'bedroom' },
-	{ searchToken: 'Kitchen', category: 'kitchen', icon: 'mdi:countertop', i18nKey: 'kitchen' },
+	{ searchToken: 'Living Room', category: 'living_room', icon: 'mdi:sofa-outline', i18nKey: 'livingRoom' },
+	{ searchToken: 'Bedroom', category: 'bedroom', icon: 'mdi:bed-outline', i18nKey: 'bedroom' },
+	{ searchToken: 'Kitchen', category: 'kitchen', icon: 'mdi:countertop-outline', i18nKey: 'kitchen' },
 	{ searchToken: 'Bathroom', category: 'bathroom', icon: 'mdi:shower', i18nKey: 'bathroom' },
 	{ searchToken: 'Toilet', category: 'toilet', icon: 'mdi:toilet', i18nKey: 'toilet' },
 	{ searchToken: 'Office', category: 'office', icon: 'mdi:desk', i18nKey: 'office' },

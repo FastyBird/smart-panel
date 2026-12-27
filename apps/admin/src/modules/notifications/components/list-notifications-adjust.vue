@@ -63,7 +63,7 @@
 				@click="emit('reset-filters')"
 			>
 				<template #icon>
-					<icon icon="mdi:filter-remove" />
+					<icon icon="mdi:filter-remove-outline" />
 				</template>
 
 				{{ t('notificationsModule.buttons.reset.title') }}

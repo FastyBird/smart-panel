@@ -18,7 +18,7 @@
 						@click="onDeviceEdit"
 					>
 						<template #icon>
-							<icon icon="mdi:pencil" />
+							<icon icon="mdi:pencil-outline" />
 						</template>
 
 						{{ t('devicesModule.buttons.edit.title') }}
@@ -72,7 +72,7 @@
 										disabled
 									>
 										<template #icon>
-											<icon icon="mdi:cog" />
+											<icon icon="mdi:cog-outline" />
 										</template>
 										{{ control.name }}
 									</el-dropdown-item>
@@ -837,7 +837,7 @@ const onPropertyRemove = (_channelId: IChannel['id'], id: IChannelProperty['id']
 // The phone app bar has room for two actions (spec section 4) and hides the header slot: Edit, and a more menu that
 // keeps Add channel and Control reachable on phone
 const phoneActions = computed<AppBarAction[]>((): AppBarAction[] => [
-	{ icon: 'mdi:pencil', label: t('devicesModule.buttons.edit.title'), handler: onDeviceEdit },
+	{ icon: 'mdi:pencil-outline', label: t('devicesModule.buttons.edit.title'), handler: onDeviceEdit },
 	{
 		icon: 'mdi:dots-horizontal',
 		label: t('devicesModule.buttons.more.title'),

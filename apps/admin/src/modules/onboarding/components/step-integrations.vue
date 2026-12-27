@@ -82,7 +82,7 @@
 									:size="14"
 									class="text-success"
 								>
-									<icon icon="mdi:check-circle" />
+									<icon icon="mdi:check-circle-outline" />
 								</el-icon>
 								<span class="text-success">
 									{{ t('onboardingModule.integrations.devicesFound', { count: getDeviceCount(integration.type) }) }}
@@ -193,7 +193,7 @@
 				<state-view
 					v-if="devicePlugins.length === 0 && !isFetching"
 					kind="empty"
-					icon="mdi:toy-brick"
+					icon="mdi:toy-brick-outline"
 					:title="t('onboardingModule.integrations.noPlugins')"
 				/>
 			</div>
@@ -208,7 +208,7 @@
 				:size="20"
 				class="text-primary shrink-0"
 			>
-				<icon icon="mdi:check-decagram" />
+				<icon icon="mdi:check-decagram-outline" />
 			</el-icon>
 			<span class="text-body">
 				{{ t('onboardingModule.integrations.summary', { count: enabledCount }) }}
@@ -326,7 +326,7 @@ const pluginIcons: Record<string, string> = {
 };
 
 const getPluginIcon = (type: string): string => {
-	return pluginIcons[type] ?? 'mdi:puzzle';
+	return pluginIcons[type] ?? 'mdi:puzzle-outline';
 };
 
 const devicePlugins = computed(() => {

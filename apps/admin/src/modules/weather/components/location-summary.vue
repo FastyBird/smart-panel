@@ -10,7 +10,7 @@
 			aria-hidden="true"
 		>
 			<icon
-				icon="mdi:map-marker"
+				icon="mdi:map-marker-outline"
 				width="32"
 				height="32"
 			/>

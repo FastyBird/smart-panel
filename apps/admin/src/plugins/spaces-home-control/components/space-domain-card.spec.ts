@@ -12,7 +12,7 @@ vi.mock('../../../common', () => ({
 	DomainIcon: { name: 'DomainIcon', props: ['domain', 'size'], template: '<span />' },
 }));
 
-const props = { icon: 'mdi:lightbulb', iconColor: 'warning' as const, title: 'Lighting', description: 'Roles', tags: [], loading: false };
+const props = { icon: 'mdi:lightbulb-outline', iconColor: 'warning' as const, title: 'Lighting', description: 'Roles', tags: [], loading: false };
 
 describe('SpaceDomainCard', () => {
 	it('shows the shared domain icon for a domain', () => {

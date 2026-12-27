@@ -2,7 +2,7 @@
 	<view-header
 		:title="t('scenes.headings.edit')"
 		:subtitle="scene?.name ?? t('scenes.subHeadings.list')"
-		icon="mdi:pencil"
+		icon="mdi:pencil-outline"
 		left="close"
 		:primary="scene ? { label: t('scenes.buttons.save.title'), handler: () => (remoteFormSubmit = true) } : undefined"
 		@back="formChanged ? onDiscard() : onClose()"

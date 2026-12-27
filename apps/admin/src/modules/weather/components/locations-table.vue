@@ -44,7 +44,7 @@
 						aria-hidden="true"
 					>
 						<icon
-							icon="mdi:map-marker"
+							icon="mdi:map-marker-outline"
 							width="20"
 							height="20"
 						/>

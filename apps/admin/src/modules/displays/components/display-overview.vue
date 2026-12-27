@@ -91,7 +91,7 @@ const sections = computed<Section[]>((): Section[] => {
 	const result: Section[] = [
 		{
 			id: 'settings',
-			icon: 'mdi:cog',
+			icon: 'mdi:cog-outline',
 			title: t('displaysModule.detail.settings.title'),
 			items: [
 				{ label: t('displaysModule.detail.settings.gridSize'), value: `${display.cols}×${display.rows}` },

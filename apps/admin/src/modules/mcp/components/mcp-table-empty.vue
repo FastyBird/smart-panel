@@ -28,7 +28,7 @@
 		v-else-if="props.filtersActive"
 		kind="empty"
 		:title="t('mcpModule.clients.noFilteredResults')"
-		icon="mdi:filter-multiple"
+		icon="mdi:filter-multiple-outline"
 	>
 		<template #action>
 			<el-button

@@ -40,7 +40,7 @@
 				:data-ok="result.ok ? 'true' : 'false'"
 			>
 				<icon
-					:icon="result.ok ? 'mdi:check-circle' : 'mdi:alert-circle'"
+					:icon="result.ok ? 'mdi:check-circle-outline' : 'mdi:alert-circle-outline'"
 					width="16"
 					height="16"
 					class="shrink-0 mt-0.5"

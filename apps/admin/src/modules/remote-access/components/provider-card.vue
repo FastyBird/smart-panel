@@ -154,7 +154,7 @@ const lineClass = computed<string>(() => {
 const lineIcon = computed<string | null>(() => {
 	switch (props.line.status) {
 		case 'danger':
-			return 'mdi:alert-circle';
+			return 'mdi:alert-circle-outline';
 		case 'warn':
 			return 'mdi:alert-circle-outline';
 		case 'info':

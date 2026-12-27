@@ -8,12 +8,12 @@
 	>
 		<template #reference>
 			<!--
-				A filled circle button rather than a bare link: the badge anchors to the button box, so the
+				A circle button rather than a bare link: the badge anchors to the button box, so the
 				count sits on the circle's corner the way every other badge-on-a-button does, instead of
 				overlapping the icon itself.
 			-->
 			<!--
-				The top bar is 44px tall inside an overflow-hidden container, and a badge sits half its
+				The top bar is 56px tall inside an overflow-hidden container, and a badge sits half its
 				height above the button it wraps - `offset` moves it down just enough to stay inside.
 			-->
 			<el-badge
@@ -26,12 +26,11 @@
 				<el-button
 					circle
 					text
-					bg
 					:aria-label="t('notificationsModule.texts.bell.title')"
 				>
 					<template #icon>
 						<icon
-							:icon="alert ? 'mdi:bell-alert' : 'mdi:bell-outline'"
+							:icon="alert ? 'mdi:bell-alert-outline' : 'mdi:bell-outline'"
 							:class="{ 'notification-bell__icon--danger': alert }"
 						/>
 					</template>

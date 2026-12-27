@@ -53,7 +53,7 @@
 				:size="16"
 				class="flex-none mt-[1px]"
 			>
-				<icon :icon="props.shown.attention.kind === 'failed' ? 'mdi:alert-circle' : 'mdi:alert'" />
+				<icon :icon="props.shown.attention.kind === 'failed' ? 'mdi:alert-circle-outline' : 'mdi:alert-outline'" />
 			</el-icon>
 			<div class="min-w-0">
 				<span>{{ attentionText(props.shown.attention) }}</span>

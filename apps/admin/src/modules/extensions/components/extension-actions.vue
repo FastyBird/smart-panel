@@ -193,7 +193,7 @@
 												class="flex items-center gap-2 py-1 text-xs text-secondary border-b border-light last:border-b-0"
 											>
 												<icon
-													:icon="record.success ? 'mdi:check-circle' : 'mdi:alert-circle'"
+													:icon="record.success ? 'mdi:check-circle-outline' : 'mdi:alert-circle-outline'"
 													:class="record.success ? 'text-green-500' : 'text-red-500'"
 													class="w-4 h-4 shrink-0"
 												/>
@@ -220,7 +220,7 @@
 											disabled
 										>
 											<template #icon>
-												<icon icon="mdi:lock" />
+												<icon icon="mdi:lock-outline" />
 											</template>
 											{{ t('extensionsModule.actions.buttons.run') }}
 										</el-button>
@@ -234,7 +234,7 @@
 										@click="onExecute(action)"
 									>
 										<template #icon>
-											<icon icon="mdi:play" />
+											<icon icon="mdi:play-outline" />
 										</template>
 										{{ t('extensionsModule.actions.buttons.run') }}
 									</el-button>

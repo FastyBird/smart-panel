@@ -58,7 +58,7 @@
 					@click="clearFilters"
 				>
 					<template #icon>
-						<icon icon="mdi:filter-off" />
+						<icon icon="mdi:filter-off-outline" />
 					</template>
 					{{ t('extensionsModule.buttons.resetFilters.title') }}
 				</el-button>
@@ -76,7 +76,7 @@
 		<state-view
 			v-else-if="filtersActive && logs.length === 0"
 			kind="empty"
-			icon="mdi:filter-multiple"
+			icon="mdi:filter-multiple-outline"
 			:title="t('extensionsModule.texts.logs.noFilteredLogs')"
 			class="flex-1"
 		>
@@ -86,7 +86,7 @@
 					@click="clearFilters"
 				>
 					<template #icon>
-						<icon icon="mdi:filter-off" />
+						<icon icon="mdi:filter-off-outline" />
 					</template>
 
 					{{ t('extensionsModule.buttons.resetFilters.title') }}

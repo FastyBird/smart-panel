@@ -40,7 +40,7 @@
 				@click="emit('edit')"
 			>
 				<template #icon>
-					<icon icon="mdi:pencil" />
+					<icon icon="mdi:pencil-outline" />
 				</template>
 				{{ t('spacesModule.buttons.edit.title') }}
 			</el-button>
@@ -93,7 +93,7 @@
 							@click="onDeactivate"
 						>
 							<template #icon>
-								<icon icon="mdi:stop" />
+								<icon icon="mdi:stop-outline" />
 							</template>
 							{{ t('spacesHomeControlPlugin.media.activities.deactivate') }}
 						</el-button>
@@ -425,9 +425,9 @@ const getStepKindIcon = (kind: string): string => {
 		case 'setProperty':
 			return 'mdi:tune';
 		case 'sendCommand':
-			return 'mdi:send';
+			return 'mdi:send-outline';
 		default:
-			return 'mdi:help-circle';
+			return 'mdi:help-circle-outline';
 	}
 };
 

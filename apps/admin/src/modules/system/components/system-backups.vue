@@ -200,7 +200,7 @@
 			id="upload"
 			:title="t('systemModule.backups.upload.title')"
 			:description="t('systemModule.backups.upload.description')"
-			icon="mdi:upload"
+			icon="mdi:upload-outline"
 		>
 			<div class="flex flex-wrap items-center gap-3">
 				<el-button
@@ -209,7 +209,7 @@
 					@click="openUploadPicker"
 				>
 					<template #icon>
-						<icon icon="mdi:upload" />
+						<icon icon="mdi:upload-outline" />
 					</template>
 					{{ t('systemModule.backups.buttons.upload') }}
 				</el-button>
@@ -364,7 +364,7 @@ const filteredBackups = computed<IBackup[]>((): IBackup[] => {
 
 const sections = computed<SettingsLayoutSection[]>((): SettingsLayoutSection[] => [
 	{ id: 'backups', label: t('systemModule.backups.title'), icon: 'mdi:backup-restore', count: backups.value.length },
-	{ id: 'upload', label: t('systemModule.backups.upload.title'), icon: 'mdi:upload' },
+	{ id: 'upload', label: t('systemModule.backups.upload.title'), icon: 'mdi:upload-outline' },
 ]);
 
 const latestBackup = computed<IBackup | null>((): IBackup | null =>

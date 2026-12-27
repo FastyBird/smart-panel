@@ -2,7 +2,7 @@
 	<view-header
 		:title="t('devicesModule.headings.channels.adjustFilters')"
 		:subtitle="t('devicesModule.subHeadings.channels.adjustFilters')"
-		icon="mdi:filter"
+		icon="mdi:filter-outline"
 	/>
 
 	<div
@@ -50,7 +50,7 @@
 				@click="emit('reset-filters')"
 			>
 				<template #icon>
-					<icon icon="mdi:filter-remove" />
+					<icon icon="mdi:filter-remove-outline" />
 				</template>
 
 				{{ t('devicesModule.buttons.reset.title') }}

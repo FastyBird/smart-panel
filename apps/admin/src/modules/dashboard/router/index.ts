@@ -16,7 +16,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 			},
 			title: () => i18n.global.t('dashboardModule.menu.title'),
-			icon: 'mdi:view-dashboard',
+			icon: 'mdi:view-dashboard-outline',
 			menu: 5900,
 			menuGroup: 'wall-displays',
 		},
@@ -32,7 +32,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Add new page',
-					icon: 'mdi:add-circle',
+					icon: 'mdi:plus-circle-outline',
 				},
 			},
 			{
@@ -46,7 +46,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Edit page',
-					icon: 'mdi:pencil-circle',
+					icon: 'mdi:pencil-circle-outline',
 				},
 			},
 		],
@@ -62,7 +62,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 			},
 			title: 'Page detail',
-			icon: 'mdi:view-dashboard',
+			icon: 'mdi:view-dashboard-outline',
 		},
 		children: [
 			{
@@ -76,7 +76,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Edit page',
-					icon: 'mdi:pencil-circle',
+					icon: 'mdi:pencil-circle-outline',
 				},
 			},
 			{
@@ -90,7 +90,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Edit page',
-					icon: 'mdi:add-circle',
+					icon: 'mdi:plus-circle-outline',
 				},
 			},
 			{
@@ -104,7 +104,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Edit page',
-					icon: 'mdi:pencil-circle',
+					icon: 'mdi:pencil-circle-outline',
 				},
 			},
 		],
@@ -120,7 +120,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 			},
 			title: 'Tile detail',
-			icon: 'mdi:view-dashboard',
+			icon: 'mdi:view-dashboard-outline',
 		},
 		children: [
 			{
@@ -134,7 +134,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Edit tile',
-					icon: 'mdi:pencil-circle',
+					icon: 'mdi:pencil-circle-outline',
 				},
 			},
 			{
@@ -148,7 +148,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Add tile data source',
-					icon: 'mdi:add-circle',
+					icon: 'mdi:plus-circle-outline',
 				},
 			},
 			{
@@ -162,7 +162,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 						roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 					},
 					title: 'Edit tile data source',
-					icon: 'mdi:pencil-circle',
+					icon: 'mdi:pencil-circle-outline',
 				},
 			},
 		],
@@ -178,7 +178,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
 			},
 			title: 'Page plugin',
-			icon: 'mdi:view-dashboard',
+			icon: 'mdi:view-dashboard-outline',
 		},
 	},
 ];

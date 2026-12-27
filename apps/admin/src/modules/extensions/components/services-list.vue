@@ -3,14 +3,14 @@
 		<state-view
 			v-if="loading && services.length === 0"
 			kind="loading"
-			icon="mdi:cog-play"
+			icon="mdi:cog-play-outline"
 			:title="t('extensionsModule.services.texts.loadingServices')"
 		/>
 
 		<state-view
 			v-else-if="services.length === 0"
 			kind="empty"
-			icon="mdi:cog-play"
+			icon="mdi:cog-play-outline"
 			:title="t('extensionsModule.services.texts.noServices')"
 		/>
 
@@ -45,7 +45,7 @@
 						<state-view
 							v-if="tab.services.length === 0"
 							kind="empty"
-							icon="mdi:cog-play"
+							icon="mdi:cog-play-outline"
 							:title="t('extensionsModule.services.texts.noServices')"
 						/>
 
@@ -137,7 +137,7 @@ const serviceTabs = computed<
 		{
 			name: ExtensionsModuleServiceOwnerKind.plugin,
 			label: t('extensionsModule.tabs.plugins'),
-			icon: 'mdi:toy-brick',
+			icon: 'mdi:toy-brick-outline',
 			services: groupedServices.plugins,
 		},
 	];

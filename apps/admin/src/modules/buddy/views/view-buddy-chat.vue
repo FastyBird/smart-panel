@@ -4,7 +4,7 @@
 		:title="t('buddyModule.headings.chat')"
 		:subtitle="t('buddyModule.subHeadings.chat')"
 		:actions="canCreate ? [{ icon: 'mdi:plus', label: t('buddyModule.buttons.newChat.title'), handler: onCreateConversation }] : []"
-		icon="mdi:robot-happy"
+		icon="mdi:robot-happy-outline"
 	>
 		<template
 			v-if="canCreate"
@@ -31,7 +31,7 @@
 		<section class="bg-surface border border-solid border-light rounded-lg">
 			<state-view
 				kind="empty"
-				icon="mdi:robot-off"
+				icon="mdi:robot-off-outline"
 				:title="t('buddyModule.texts.moduleDisabled')"
 				:description="t('buddyModule.texts.moduleDisabledHint')"
 				data-test-id="buddy-module-disabled"
@@ -42,7 +42,7 @@
 						@click="router.push(moduleEditRoute)"
 					>
 						<template #icon>
-							<icon icon="mdi:cog" />
+							<icon icon="mdi:cog-outline" />
 						</template>
 						{{ t('buddyModule.buttons.goToSettings.title') }}
 					</el-button>

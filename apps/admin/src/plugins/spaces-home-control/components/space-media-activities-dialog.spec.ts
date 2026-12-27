@@ -70,11 +70,11 @@ vi.mock('../composables/useSpaceMedia', async () => {
 			const icons: Record<string, string> = {
 				watch: 'mdi:television-play',
 				listen: 'mdi:music',
-				gaming: 'mdi:controller',
-				background: 'mdi:music-note',
+				gaming: 'mdi:controller-outline',
+				background: 'mdi:music-note-outline',
 			};
 
-			return icons[key] || 'mdi:help-circle';
+			return icons[key] || 'mdi:help-circle-outline';
 		},
 	};
 });
