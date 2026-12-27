@@ -16,6 +16,7 @@ import { IDevicePropertyData } from '../../../modules/devices/platforms/device.p
 import { CompositePropertyCommandRegistryService } from '../../../modules/devices/services/composite-property-command.registry.service';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
 import {
+	COMMAND_STRUCTURE_WAIT_MS,
 	COMPOSITE_INTENT_FINISH_MARGIN_MS,
 	PropertyCommandDispatchService,
 } from '../../../modules/devices/services/property-command-dispatch.service';
@@ -294,7 +295,12 @@ export class LightingIntentService extends SpaceIntentBaseService {
 			},
 			targets,
 			value: this.buildLightingIntentValue(intent),
-			ttlMs: this.getLightingIntentTtlMs(lights),
+			// An activity saves the thermostat at the same time, and a light waits until that save releases the device
+			// structure. On a slow machine this takes longer than an ordinary room command may.
+			ttlMs: Math.max(
+				this.getLightingIntentTtlMs(lights),
+				this.commandContext.getStore().activityCurrent ? COMMAND_STRUCTURE_WAIT_MS : 0,
+			),
 		});
 		this.commandContext.getStore().id = intentRecord.id;
 		this.commandContext.getStore().deadline = intentRecord.expiresAt.getTime() - COMPOSITE_INTENT_FINISH_MARGIN_MS;

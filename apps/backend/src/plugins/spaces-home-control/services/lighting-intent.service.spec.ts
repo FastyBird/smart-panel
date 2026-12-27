@@ -14,7 +14,10 @@ import {
 import { DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { IDevicePropertyData } from '../../../modules/devices/platforms/device.platform';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
-import { PropertyCommandDispatchService } from '../../../modules/devices/services/property-command-dispatch.service';
+import {
+	COMMAND_STRUCTURE_WAIT_MS,
+	PropertyCommandDispatchService,
+} from '../../../modules/devices/services/property-command-dispatch.service';
 import { DEFAULT_TTL_SPACE_COMMAND } from '../../../modules/intents/intents.constants';
 import { IntentTimeseriesService } from '../../../modules/intents/services/intent-timeseries.service';
 import { IntentsService } from '../../../modules/intents/services/intents.service';
@@ -552,6 +555,32 @@ describe('LightingIntentService', () => {
 		);
 		expect(commands.some((command) => command.property.id === 'brightness-prop-task')).toBe(false);
 	});
+	it.each([
+		{ activity: true, platformMs: DEFAULT_TTL_SPACE_COMMAND, ttlMs: COMMAND_STRUCTURE_WAIT_MS },
+		{ activity: true, platformMs: 47_500, ttlMs: 47_500 },
+		{ activity: false, platformMs: DEFAULT_TTL_SPACE_COMMAND, ttlMs: DEFAULT_TTL_SPACE_COMMAND },
+	])(
+		'lets a light of an activity wait for the thermostat saved with it: $activity, $platformMs',
+		async ({ activity, platformMs, ttlMs }) => {
+			const main = createMockDeviceWithLightChannel('main', true, ConnectionState.CONNECTED);
+			spacesService.findDevicesBySpace.mockResolvedValue([main] as unknown as DeviceEntity[]);
+			jest.spyOn(platformRegistryService, 'getCommandTtlMs').mockReturnValueOnce(platformMs);
+			const dispatch = jest.spyOn(module.get(PropertyCommandDispatchService), 'dispatchBatch');
+			const startedAt = Date.now();
+			await service.executeLightingIntent(
+				mockSpaceId,
+				{ type: LightingIntentType.OFF },
+				undefined,
+				undefined,
+				activity ? () => Promise.resolve(true) : undefined,
+			);
+			// eslint-disable-next-line @typescript-eslint/unbound-method
+			expect(intentsService.createIntent).toHaveBeenCalledWith(expect.objectContaining({ ttlMs }));
+			const left = (dispatch.mock.calls[0][1]?.deadlineAt ?? 0) - startedAt;
+			expect(left).toBeGreaterThanOrEqual(ttlMs - 100);
+			expect(left).toBeLessThan(ttlMs + 1_000);
+		},
+	);
 	it('does not send late physical lighting commands after an activity fence is invalidated', async () => {
 		const main = createMockDeviceWithLightChannel('main', true, ConnectionState.CONNECTED);
 		spacesService.findDevicesBySpace.mockResolvedValue([main] as unknown as DeviceEntity[]);
