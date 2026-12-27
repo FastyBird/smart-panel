@@ -197,6 +197,24 @@ describe('PropertyCommandDispatchService', () => {
 			expect(platform.processBatch).toHaveBeenCalledTimes(1);
 		});
 
+		it.each([true, false])('asks again after the wait whether the command still counts: %s', async (current) => {
+			const release = holdStructure();
+			const confirmCurrent = jest.fn().mockResolvedValue(current);
+			const result = service.dispatchBatch([update()], {
+				intentId: 'intent',
+				deadlineAt: Date.now() + 2_000,
+				confirmCurrent,
+			});
+
+			await jest.advanceTimersByTimeAsync(500);
+			expect(confirmCurrent).not.toHaveBeenCalled();
+			release();
+
+			await expect(result).resolves.toMatchObject({ success: current });
+			expect(platform.processBatch).toHaveBeenCalledTimes(current ? 1 : 0);
+			if (!current) expect(windows.get(sourceProperty.id)).toBeNull();
+		});
+
 		it('fails a guarded command whose platform lease waits past the deadline, without sending it', async () => {
 			const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
 			let release: (() => void) | null = null;

@@ -556,8 +556,12 @@ describe('LightingIntentService', () => {
 		expect(commands.some((command) => command.property.id === 'brightness-prop-task')).toBe(false);
 	});
 	it.each([
-		{ activity: true, platformMs: DEFAULT_TTL_SPACE_COMMAND, ttlMs: COMMAND_STRUCTURE_WAIT_MS },
-		{ activity: true, platformMs: 47_500, ttlMs: 47_500 },
+		{
+			activity: true,
+			platformMs: DEFAULT_TTL_SPACE_COMMAND,
+			ttlMs: DEFAULT_TTL_SPACE_COMMAND + COMMAND_STRUCTURE_WAIT_MS,
+		},
+		{ activity: true, platformMs: 47_500, ttlMs: 47_500 + COMMAND_STRUCTURE_WAIT_MS },
 		{ activity: false, platformMs: DEFAULT_TTL_SPACE_COMMAND, ttlMs: DEFAULT_TTL_SPACE_COMMAND },
 	])(
 		'lets a light of an activity wait for the thermostat saved with it: $activity, $platformMs',
@@ -579,6 +583,8 @@ describe('LightingIntentService', () => {
 			const left = (dispatch.mock.calls[0][1]?.deadlineAt ?? 0) - startedAt;
 			expect(left).toBeGreaterThanOrEqual(ttlMs - 100);
 			expect(left).toBeLessThan(ttlMs + 1_000);
+			// The dispatcher asks the activity again after that wait
+			expect(!!dispatch.mock.calls[0][1]?.confirmCurrent).toBe(activity);
 		},
 	);
 	it('does not send late physical lighting commands after an activity fence is invalidated', async () => {

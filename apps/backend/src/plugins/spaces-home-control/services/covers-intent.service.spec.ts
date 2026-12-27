@@ -723,7 +723,7 @@ describe('CoversIntentService', () => {
 			).toBe(ActivityDomainStatus.SUCCEEDED);
 			expect(dispatch).toHaveBeenLastCalledWith(
 				[expect.objectContaining({ property: cover.positionProperty, value: 75 })],
-				undefined,
+				{ confirmCurrent: expect.any(Function) },
 			);
 			await service.executeCoversIntent(mockSpaceId, { type: CoversIntentType.SET_POSITION, position: 100 });
 			expect(dispatch).toHaveBeenLastCalledWith(
@@ -742,7 +742,7 @@ describe('CoversIntentService', () => {
 			);
 			expect(dispatch).toHaveBeenLastCalledWith(
 				[expect.objectContaining({ property: cover.commandProperty, value: position === 0 ? 'close' : 'open' })],
-				undefined,
+				{ confirmCurrent: expect.any(Function) },
 			);
 		});
 		it('refuses command-only endpoints whose enum or permissions cannot honor the command', () => {

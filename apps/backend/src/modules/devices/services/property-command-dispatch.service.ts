@@ -79,6 +79,8 @@ export interface PropertyCommandDispatchOptions {
 	readonly commandEntry?: PropertyCommandEntrySnapshot;
 	/** Internal caller selection fence, captured before room/budget metadata awaits. */
 	readonly isRequestCurrent?: () => boolean;
+	/** Asked again after each wait for the device structure, so a command withdrawn meanwhile is not sent. */
+	readonly confirmCurrent?: () => Promise<boolean>;
 	readonly ttlMs?: number;
 	/** Internal absolute bound for a composite admission; never supplied by a public DTO. */
 	readonly deadlineAt?: number;
@@ -260,6 +262,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			(admission?.isRequestCurrent?.() ?? admission?.isCurrent() ?? true);
 		const isLeafCurrent = (update: IDevicePropertyData) =>
 			isCurrent() && (options.commandEntry?.isActive(update) ?? true) && (admission?.isCurrent(update) ?? true);
+		const isConfirmed = async () => (await options.confirmCurrent?.()) ?? true;
 		if (!isCurrent()) return { success: false, reason: 'Command admission changed or expired' };
 		if (updates.length === 0) {
 			return { success: true };
@@ -373,6 +376,10 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				await options.commandEntry?.assertAllowed(update);
 				await admission?.assertAllowed(update);
 			}
+			if (!(await isConfirmed())) {
+				this.failOwned(handles);
+				return { success: false, reason: 'Command withdrawn before dispatch' };
+			}
 			if (hasSuperseded()) {
 				this.failOwned(handles);
 
@@ -434,6 +441,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						try {
 							success = await this.sharedStructure(Math.max(0, structureDeadlineAt - Date.now()), async () => {
 								for (const update of batch) await admission?.assertAllowed(update);
+								if (!(await isConfirmed())) return false;
 								if (!guard() || this.platformRegistryService.get(batch[0].device) !== owner) return false;
 								endDispatch = this.admissionGuards?.beginDispatch(batch);
 								mayHaveSent = true;
@@ -662,6 +670,10 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			}
 		} catch (error) {
 			return { success: false, reason: error instanceof Error ? error.message : 'Invalid composite plan' };
+		}
+		if (options.confirmCurrent && !(await options.confirmCurrent())) {
+			plan.dispose?.();
+			return { success: false, reason: 'Command withdrawn before dispatch' };
 		}
 		if (!plan.children.length || plan.children.length > 2048) {
 			plan.dispose?.();
