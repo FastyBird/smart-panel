@@ -436,7 +436,9 @@
 				"expires": "Expires"
 			},
 			"never": "Never",
-			"neverUsed": "Not used yet"
+			"neverUsed": "No use recorded",
+			"loadFailed": "The access tokens could not be loaded",
+			"retry": "Try again"
 		},
 		"tabs": {
 			"overview": "Overview",

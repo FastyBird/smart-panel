@@ -10,6 +10,7 @@ import DisplayTokens from './display-tokens.vue';
 
 const confirm = vi.fn();
 const tokens = ref<IDisplayToken[]>([]);
+const tokensLoaded = ref<boolean>(true);
 const fetchTokens = vi.fn().mockResolvedValue(undefined);
 const revokeToken = vi.fn();
 const success = vi.fn();
@@ -34,14 +35,14 @@ vi.mock('@iconify/vue', () => ({
 
 vi.mock('../../../common', () => ({
 	KvGrid: { name: 'KvGrid', props: ['items'], template: '<div />' },
-	StateView: { name: 'StateView', props: ['title'], template: '<div />' },
+	StateView: { name: 'StateView', props: ['title'], template: '<div><slot name="action" /></div>' },
 	StatusTag: { name: 'StatusTag', props: ['status', 'label'], template: '<span />' },
 	useFlashMessage: () => ({ success, error: vi.fn() }),
 	useSizeClass: () => ({ isPhone, isTabletPortrait: ref(false) }),
 }));
 
 vi.mock('../composables/composables', () => ({
-	useDisplay: () => ({ tokens, fetchTokens, revokeToken }),
+	useDisplay: () => ({ tokens, tokensLoaded, fetchTokens, revokeToken }),
 }));
 
 const token = (overrides: Partial<IDisplayToken> = {}): IDisplayToken =>
@@ -70,6 +71,7 @@ const mountTokens = async () => {
 describe('DisplayTokens', () => {
 	beforeEach(() => {
 		tokens.value = [token()];
+		tokensLoaded.value = true;
 		isPhone.value = false;
 		confirm.mockReset();
 		revokeToken.mockReset();
@@ -113,6 +115,21 @@ describe('DisplayTokens', () => {
 		expect(confirm.mock.calls[1]?.[2]).toMatchObject({ confirmButtonText: 'displaysModule.actions.revokeToken' });
 		expect(revokeToken).toHaveBeenCalledTimes(1);
 		expect(success).toHaveBeenCalledWith('displaysModule.detail.tokens.revoked');
+	});
+
+	it('says that the tokens could not be read instead of reporting none, and reads them again', async () => {
+		tokens.value = [];
+		tokensLoaded.value = false;
+		fetchTokens.mockClear();
+
+		const wrapper = await mountTokens();
+
+		expect(wrapper.findComponent({ name: 'StateView' }).props('title')).toBe('displaysModule.detail.tokens.loadFailed');
+		expect(wrapper.emitted('count') ?? []).not.toContainEqual([0]);
+
+		await wrapper.findComponent({ name: 'StateView' }).find('button').trigger('click');
+
+		expect(fetchTokens).toHaveBeenCalledTimes(2);
 	});
 
 	it('shows the empty state and no Revoke without tokens', async () => {

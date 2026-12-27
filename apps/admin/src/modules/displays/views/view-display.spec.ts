@@ -17,6 +17,9 @@ const displayRef = ref<{ id: string; name: string; macAddress: string } | null>(
 
 const remove = vi.fn();
 
+// Ends once the live settings are saved
+const settled = vi.fn(() => Promise.resolve());
+
 // A removal of the display, started anywhere, is on its way
 const storeRemoving = ref<boolean>(false);
 
@@ -77,7 +80,9 @@ vi.mock('../composables/composables', () => ({
 }));
 
 vi.mock('../components/display-summary.vue', () => ({ default: { name: 'DisplaySummary', template: '<div />' } }));
-vi.mock('../components/display-overview.vue', () => ({ default: { name: 'DisplayOverview', template: '<div />' } }));
+vi.mock('../components/display-overview.vue', () => ({
+	default: { name: 'DisplayOverview', template: '<div />', methods: { settled: () => settled() } },
+}));
 vi.mock('../components/display-tokens.vue', () => ({ default: { name: 'DisplayTokens', template: '<div />' } }));
 
 // The routed edit form: records the dirty state it was mounted with
@@ -600,6 +605,24 @@ describe('ViewDisplay', () => {
 
 		finishRequest(true);
 		await flushPromises();
+	});
+
+	it('opens the edit form only once the live settings are saved', async () => {
+		let finish: () => void = () => {};
+
+		settled.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+
+		await wrapper.find('[data-test-id="display-edit"]').trigger('click');
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+
+		finish();
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY_EDIT);
 	});
 
 	it('shows the not-found state, not the deleted warning, when the page moves on to a display ID that is missing', async () => {

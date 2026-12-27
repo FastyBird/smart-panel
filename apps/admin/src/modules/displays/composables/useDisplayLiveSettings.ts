@@ -22,6 +22,8 @@ export type IDisplayLiveSettings = Pick<
 export interface IUseDisplayLiveSettings {
 	settings: ComputedRef<IDisplayLiveSettings>;
 	save: (change: Partial<IDisplayLiveSettings>) => Promise<void>;
+	/** Ends once every change made so far is saved or refused */
+	settled: () => Promise<void>;
 }
 
 /**
@@ -38,13 +40,9 @@ export const useDisplayLiveSettings = (display: () => IDisplay): IUseDisplayLive
 
 	let saving = false;
 
-	const save = async (change: Partial<IDisplayLiveSettings>): Promise<void> => {
-		queued.value = { ...queued.value, ...change };
+	let saves: Promise<void> = Promise.resolve();
 
-		if (saving) {
-			return;
-		}
-
+	const saveQueued = async (): Promise<void> => {
 		const { id, name, macAddress } = display();
 
 		saving = true;
@@ -67,8 +65,19 @@ export const useDisplayLiveSettings = (display: () => IDisplay): IUseDisplayLive
 		}
 	};
 
+	const save = (change: Partial<IDisplayLiveSettings>): Promise<void> => {
+		queued.value = { ...queued.value, ...change };
+
+		if (!saving) {
+			saves = saveQueued();
+		}
+
+		return saves;
+	};
+
 	return {
 		settings: computed<IDisplayLiveSettings>((): IDisplayLiveSettings => ({ ...display(), ...queued.value })),
 		save,
+		settled: (): Promise<void> => saves,
 	};
 };

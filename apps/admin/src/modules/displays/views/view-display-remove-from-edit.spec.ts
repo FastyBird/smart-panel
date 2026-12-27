@@ -89,7 +89,9 @@ vi.mock('../components/components', () => ({
 	DisplayEditForm: { name: 'DisplayEditForm', data: () => ({ draft: '' }), template: '<form><input v-model="draft" data-test-id="draft" /></form>' },
 }));
 vi.mock('../components/display-summary.vue', () => ({ default: { name: 'DisplaySummary', template: '<div />' } }));
-vi.mock('../components/display-overview.vue', () => ({ default: { name: 'DisplayOverview', template: '<div />' } }));
+vi.mock('../components/display-overview.vue', () => ({
+	default: { name: 'DisplayOverview', template: '<div />', methods: { settled: () => Promise.resolve() } },
+}));
 vi.mock('../components/display-tokens.vue', () => ({ default: { name: 'DisplayTokens', template: '<div />' } }));
 
 const makeRouter = (): Router =>

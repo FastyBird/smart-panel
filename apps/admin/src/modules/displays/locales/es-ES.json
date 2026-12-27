@@ -436,7 +436,9 @@
 				"expires": "Caduca"
 			},
 			"never": "Nunca",
-			"neverUsed": "Sin usar todavía"
+			"neverUsed": "Sin uso registrado",
+			"loadFailed": "No se pudieron cargar los tokens de acceso",
+			"retry": "Reintentar"
 		},
 		"tabs": {
 			"overview": "Resumen",

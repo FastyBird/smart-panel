@@ -7,7 +7,7 @@
 		icon="mdi:play-box-multiple-outline"
 		:left="isPhone ? 'close' : 'back'"
 		:primary="
-			ready && !loadFailed && scene
+			ready && !loadFailed && !notFound && scene
 				? { label: t('scenes.buttons.save.title'), handler: () => (remoteFormSubmit = true), loading: saving, disabled: saving }
 				: undefined
 		"
@@ -38,7 +38,7 @@
 	</state-view>
 
 	<state-view
-		v-else-if="!scene"
+		v-else-if="!scene || notFound"
 		kind="not-found"
 		icon="mdi:play-box-multiple-outline"
 		:title="t('scenes.messages.notFound')"
@@ -82,7 +82,7 @@
 			<!-- What runs is the saved scene, so there is nothing to test while the form holds changes -->
 			<template #before-save>
 				<el-button
-					v-if="scene.enabled"
+					v-if="scene.enabled && scene.triggerable"
 					:disabled="formChanged || saving"
 					:loading="running.includes(scene.id)"
 					data-test-id="scene-test"
@@ -141,6 +141,9 @@ const ready = ref<boolean>(false);
 // Without its actions the form would offer the scene as an empty one
 const loadFailed = ref<boolean>(false);
 
+// The store can still hold a scene the server no longer has
+const notFound = ref<boolean>(false);
+
 const subtitle = computed<string>((): string => {
 	if (!scene.value) {
 		return t('scenes.subHeadings.list');
@@ -164,11 +167,13 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneri
 const load = async (): Promise<void> => {
 	ready.value = false;
 	loadFailed.value = false;
+	notFound.value = false;
 
 	try {
 		await fetchScene();
 	} catch (error: unknown) {
-		loadFailed.value = !(error instanceof ScenesApiException && error.code === 404);
+		notFound.value = error instanceof ScenesApiException && error.code === 404;
+		loadFailed.value = !notFound.value;
 	} finally {
 		ready.value = true;
 	}

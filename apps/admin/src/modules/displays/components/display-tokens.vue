@@ -46,6 +46,22 @@
 			/>
 
 			<state-view
+				v-else-if="!tokensLoaded"
+				kind="error"
+				icon="mdi:key-outline"
+				:title="t('displaysModule.detail.tokens.loadFailed')"
+			>
+				<template #action>
+					<el-button
+						plain
+						@click="load"
+					>
+						{{ t('displaysModule.detail.tokens.retry') }}
+					</el-button>
+				</template>
+			</state-view>
+
+			<state-view
 				v-else-if="tokens.length === 0"
 				kind="empty"
 				icon="mdi:key-outline"
@@ -159,7 +175,7 @@ const { t, locale } = useI18n();
 const flashMessage = useFlashMessage();
 const { isPhone, isTabletPortrait } = useSizeClass();
 
-const { tokens, fetchTokens, revokeToken } = useDisplay(computed<IDisplay['id']>((): IDisplay['id'] => props.display.id));
+const { tokens, tokensLoaded, fetchTokens, revokeToken } = useDisplay(computed<IDisplay['id']>((): IDisplay['id'] => props.display.id));
 
 const loading = ref<boolean>(false);
 const revoking = ref<boolean>(false);
@@ -208,11 +224,12 @@ const onRevoke = async (): Promise<void> => {
 };
 
 watch(
-	(): number | null => (loading.value ? null : tokens.value.length),
-	(count: number | null): void => emit('count', count)
+	(): number | null => (tokensLoaded.value ? tokens.value.length : null),
+	(count: number | null): void => emit('count', count),
+	{ immediate: true }
 );
 
-onMounted(async (): Promise<void> => {
+const load = async (): Promise<void> => {
 	loading.value = true;
 
 	try {
@@ -220,5 +237,7 @@ onMounted(async (): Promise<void> => {
 	} finally {
 		loading.value = false;
 	}
-});
+};
+
+onMounted((): void => void load());
 </script>

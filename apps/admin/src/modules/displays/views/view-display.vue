@@ -102,6 +102,7 @@
 						</template>
 
 						<display-overview
+							ref="overview"
 							:key="display.id"
 							:display="display"
 							:disabled="showDrawer"
@@ -228,6 +229,8 @@ const displayId = computed(() => props.id);
 const { display, isLoading, isRemoving: isStoreRemoving } = useDisplay(displayId);
 const displayActions = useDisplaysActions();
 
+const overview = ref<InstanceType<typeof DisplayOverview> | null>(null);
+
 const tokensCount = ref<number | null>(null);
 
 // The summary names the assigned space and the home page
@@ -353,8 +356,13 @@ const onCloseDrawer = async (done?: () => void): Promise<void> => {
 	done?.();
 };
 
-const onEdit = (): void => {
-	if (showDrawer.value || isRemoving.value) {
+const onEdit = async (): Promise<void> => {
+	const { id } = props;
+
+	// The form sends all settings back: opened before a live change is saved, it would undo that change
+	await overview.value?.settled();
+
+	if (showDrawer.value || isRemoving.value || props.id !== id || !isDetailRoute.value) {
 		return;
 	}
 

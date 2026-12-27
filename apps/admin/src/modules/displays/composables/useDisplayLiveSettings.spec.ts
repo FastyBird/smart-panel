@@ -33,7 +33,8 @@ describe('useDisplayLiveSettings', () => {
 
 		edit.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve))).mockResolvedValue(undefined);
 
-		const { settings, save } = useDisplayLiveSettings(() => display.value);
+		const { settings, save, settled } = useDisplayLiveSettings(() => display.value);
+		const done = vi.fn();
 
 		save({ brightness: 60 });
 		save({ brightness: 70 });
@@ -42,9 +43,15 @@ describe('useDisplayLiveSettings', () => {
 		expect(edit).toHaveBeenCalledTimes(1);
 		expect(settings.value).toMatchObject({ brightness: 80, darkMode: true });
 
+		void settled().then(done);
+		await flushPromises();
+
+		expect(done).not.toHaveBeenCalled();
+
 		finish();
 		await flushPromises();
 
+		expect(done).toHaveBeenCalled();
 		expect(edit.mock.calls.map(([payload]) => payload)).toEqual([
 			{ id: 'd1', data: { brightness: 60 } },
 			{ id: 'd1', data: { brightness: 80, darkMode: true } },

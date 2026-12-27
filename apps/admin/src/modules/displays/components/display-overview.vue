@@ -122,7 +122,10 @@ type Section = { id: 'peripherals' | 'settings'; title: string; controls: Contro
 
 const { t, locale } = useI18n();
 
-const { settings, save } = useDisplayLiveSettings((): IDisplay => props.display);
+const { settings, save, settled } = useDisplayLiveSettings((): IDisplay => props.display);
+
+// The edit form copies the display when it opens, so the page waits for the changes made here first
+defineExpose({ settled });
 
 // Where a handle is while it moves; the setting is saved once it is let go
 const moving = reactive<Partial<Record<LevelKey, number>>>({});

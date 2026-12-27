@@ -436,7 +436,9 @@
 				"expires": "Platnost do"
 			},
 			"never": "Nikdy",
-			"neverUsed": "Zatím nepoužit"
+			"neverUsed": "Bez záznamu o použití",
+			"loadFailed": "Přístupové tokeny se nepodařilo načíst",
+			"retry": "Zkusit znovu"
 		},
 		"tabs": {
 			"overview": "Přehled",

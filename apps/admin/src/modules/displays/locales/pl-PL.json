@@ -436,7 +436,9 @@
 				"expires": "Wygasa"
 			},
 			"never": "Nigdy",
-			"neverUsed": "Jeszcze nieużywany"
+			"neverUsed": "Brak zapisu użycia",
+			"loadFailed": "Nie udało się wczytać tokenów dostępu",
+			"retry": "Spróbuj ponownie"
 		},
 		"tabs": {
 			"overview": "Przegląd",

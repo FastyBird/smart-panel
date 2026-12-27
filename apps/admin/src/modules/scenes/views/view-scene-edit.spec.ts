@@ -13,7 +13,7 @@ const push = vi.fn();
 const confirm = vi.fn();
 const run = vi.fn();
 const fetchScene = vi.fn();
-const scene = ref<{ id: string; name: string; enabled: boolean; primarySpaceId: string | null } | null>(null);
+const scene = ref<{ id: string; name: string; enabled: boolean; triggerable: boolean; primarySpaceId: string | null } | null>(null);
 
 vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key }),
@@ -71,7 +71,13 @@ describe('ViewSceneEdit', () => {
 	beforeEach(() => {
 		[push, confirm, run, fetchScene].forEach((mock) => mock.mockReset());
 		fetchScene.mockResolvedValue(undefined);
-		scene.value = { id: 'scene-a', name: 'Movie night', enabled: true, primarySpaceId: 'space-a' };
+		scene.value = { id: 'scene-a', name: 'Movie night', enabled: true, triggerable: true, primarySpaceId: 'space-a' };
+	});
+
+	it('offers no test for a scene that cannot be run', async () => {
+		scene.value = { ...scene.value!, triggerable: false };
+
+		expect((await mountPage()).find('[data-test-id="scene-test"]').exists()).toBe(false);
 	});
 
 	it('names the scene and its space, and tests the scene only while nothing is unsaved', async () => {
@@ -124,8 +130,8 @@ describe('ViewSceneEdit', () => {
 		expect(wrapper.findComponent({ name: 'SceneEditForm' }).exists()).toBe(true);
 	});
 
-	it('says that a deleted scene was not found', async () => {
-		scene.value = null;
+	it.each([true, false])('says that a deleted scene was not found, also when the store still holds it: %s', async (cached) => {
+		scene.value = cached ? scene.value : null;
 		fetchScene.mockRejectedValueOnce(new ScenesApiException('Not found', 404));
 
 		const wrapper = await mountPage();

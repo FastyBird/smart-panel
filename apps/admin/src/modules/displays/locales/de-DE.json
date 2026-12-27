@@ -436,7 +436,9 @@
 				"expires": "Läuft ab"
 			},
 			"never": "Nie",
-			"neverUsed": "Noch nicht verwendet"
+			"neverUsed": "Keine Nutzung erfasst",
+			"loadFailed": "Die Zugriffstoken konnten nicht geladen werden",
+			"retry": "Erneut versuchen"
 		},
 		"tabs": {
 			"overview": "Übersicht",

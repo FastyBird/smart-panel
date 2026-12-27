@@ -20,6 +20,9 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 
 	const tokens = ref<IDisplayToken[]>([]);
 
+	// An empty list after a failed read says nothing about the tokens the display has
+	const tokensLoaded = ref<boolean>(false);
+
 	const display = computed<IDisplay | null>((): IDisplay | null => {
 		if (id.value === null) {
 			return null;
@@ -59,10 +62,12 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 		try {
 			const result = await displaysStore?.getTokens({ id: id.value });
 			tokens.value = result ?? [];
+			tokensLoaded.value = true;
 		} catch (error) {
 			logger.error('Failed to fetch display tokens:', error);
 			// Don't throw - allow UI to continue, but clear tokens on error
 			tokens.value = [];
+			tokensLoaded.value = false;
 		}
 	};
 
@@ -103,6 +108,7 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 
 		if (result) {
 			tokens.value = [];
+			tokensLoaded.value = true;
 		}
 
 		return result ?? false;
@@ -126,6 +132,7 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 	return {
 		display,
 		tokens,
+		tokensLoaded,
 		isLoading,
 		isRemoving,
 		fetchDisplay,
