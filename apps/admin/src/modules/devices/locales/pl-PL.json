@@ -45,21 +45,21 @@
 	},
 	"breadcrumbs": {
 		"devices": {
-			"list": "urządzenia",
-			"add": "dodaj urządzenie",
-			"edit": "edytuj urządzenie",
-			"detail": "urządzenie: {device}",
-			"control": "sterowanie: {device}"
+			"list": "Urządzenia",
+			"add": "Dodaj urządzenie",
+			"edit": "Edytuj urządzenie",
+			"detail": "{device}",
+			"control": "Sterowanie: {device}"
 		},
 		"channels": {
-			"list": "kanały",
-			"add": "dodaj kanał",
-			"edit": "edytuj kanał",
-			"detail": "kanał: {channel}"
+			"list": "Kanały",
+			"add": "Dodaj kanał",
+			"edit": "Edytuj kanał",
+			"detail": "{channel}"
 		},
 		"channelsProperties": {
-			"add": "dodaj właściwość kanału",
-			"edit": "edytuj właściwość kanału"
+			"add": "Dodaj właściwość kanału",
+			"edit": "Edytuj właściwość kanału"
 		}
 	},
 	"headings": {
@@ -729,7 +729,7 @@
 			"title": "Wróć"
 		},
 		"manual": {
-			"title": "Konfiguracja ręczna"
+			"title": "Dodaj urządzenie"
 		},
 		"retry": {
 			"title": "Spróbuj ponownie"

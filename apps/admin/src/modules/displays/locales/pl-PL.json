@@ -16,10 +16,10 @@
 	},
 	"breadcrumbs": {
 		"displays": {
-			"list": "wyświetlacze",
-			"detail": "wyświetlacz: {display}",
-			"edit": "edytuj wyświetlacz",
-			"tokens": "tokeny dostępu"
+			"list": "Wyświetlacze",
+			"detail": "{display}",
+			"edit": "Edytuj wyświetlacz",
+			"tokens": "Tokeny dostępu"
 		}
 	},
 	"meta": {

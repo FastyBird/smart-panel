@@ -17,11 +17,11 @@
 	},
 	"breadcrumbs": {
 		"pages": {
-			"configure": "strona: {page}",
-			"addTile": "dodaj kafelek strony",
-			"editTile": "edytuj kafelek strony",
-			"addDataSource": "dodaj źródło danych strony",
-			"editDataSource": "edytuj źródło danych strony"
+			"configure": "{page}",
+			"addTile": "Dodaj kafelek strony",
+			"editTile": "Edytuj kafelek strony",
+			"addDataSource": "Dodaj źródło danych strony",
+			"editDataSource": "Edytuj źródło danych strony"
 		}
 	},
 	"headings": {

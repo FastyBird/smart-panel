@@ -50,11 +50,11 @@
 	},
 	"breadcrumbs": {
 		"spaces": {
-			"list": "spaces",
-			"detail": "space: {space}",
-			"edit": "edit space",
-			"add": "add space",
-			"wizard": "setup wizard"
+			"list": "Spaces",
+			"detail": "{space}",
+			"edit": "Edit space",
+			"add": "Add space",
+			"wizard": "Setup wizard"
 		}
 	},
 	"meta": {
@@ -235,7 +235,7 @@
 			"title": "Try again"
 		},
 		"add": {
-			"title": "Add"
+			"title": "Add space"
 		},
 		"done": {
 			"title": "Done"

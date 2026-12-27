@@ -37,14 +37,14 @@
 		}
 	},
 	"breadcrumbs": {
-		"config": "konfigurácia",
-		"configAudio": "konfigurácia zvuku",
-		"configDisplay": "konfigurácia displeja",
-		"configLanguage": "konfigurácia jazyka",
-		"configWeather": "konfigurácia počasia",
-		"configSystem": "konfigurácia systému",
-		"configPlugins": "konfigurácia pluginov",
-		"configModules": "konfigurácia modulov"
+		"config": "Konfigurácia",
+		"configAudio": "Konfigurácia zvuku",
+		"configDisplay": "Konfigurácia displeja",
+		"configLanguage": "Konfigurácia jazyka",
+		"configWeather": "Konfigurácia počasia",
+		"configSystem": "Konfigurácia systému",
+		"configPlugins": "Konfigurácia pluginov",
+		"configModules": "Konfigurácia modulov"
 	},
 	"messages": {
 		"loadError": "Nepodarilo sa načítať konfiguráciu",

@@ -82,7 +82,8 @@
 			"selectRow": "{name} auswählen"
 		},
 		"pagination": {
-			"pageSize": "Einträge pro Seite"
+			"pageSize": "Einträge pro Seite",
+			"range": "{from}–{to} von {total}"
 		},
 		"aria": {
 			"edit": "{name} bearbeiten",

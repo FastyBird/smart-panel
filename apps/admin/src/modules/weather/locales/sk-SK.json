@@ -4,7 +4,7 @@
 		"identifiers": "Identifikátory"
 	},
 	"menu": {
-		"title": "Lokality počasia"
+		"title": "Počasie"
 	},
 	"headings": {
 		"weather": "Počasie",
@@ -27,10 +27,10 @@
 		"editLocation": "Upraviť detaily polohy"
 	},
 	"breadcrumbs": {
-		"locations": "polohy",
-		"locationDetail": "poloha: {location}",
-		"addLocation": "pridať polohu",
-		"editLocation": "upraviť polohu"
+		"locations": "Polohy",
+		"locationDetail": "{location}",
+		"addLocation": "Pridať polohu",
+		"editLocation": "Upraviť polohu"
 	},
 	"messages": {
 		"confirmDiscard": "Máte neuložené zmeny. Naozaj ich chcete zahodiť?",

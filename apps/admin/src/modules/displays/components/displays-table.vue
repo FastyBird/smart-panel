@@ -34,15 +34,6 @@
 		/>
 
 		<el-table-column
-			:width="56"
-			align="center"
-		>
-			<template #default="scope">
-				<displays-table-column-icon :display="scope.row" />
-			</template>
-		</el-table-column>
-
-		<el-table-column
 			:label="t('displaysModule.table.columns.name')"
 			prop="name"
 			sortable="custom"
@@ -50,13 +41,19 @@
 			:min-width="200"
 		>
 			<template #default="scope">
-				<span class="block text-card-title truncate">{{ scope.row.name || scope.row.macAddress }}</span>
-				<span
-					v-if="scope.row.name"
-					class="block text-help font-mono truncate"
-				>
-					{{ scope.row.macAddress }}
-				</span>
+				<div class="flex items-center gap-2.5 min-w-0">
+					<displays-table-column-icon :display="scope.row" />
+
+					<div class="flex flex-col flex-1 min-w-0">
+						<span class="block text-row-title truncate">{{ scope.row.name || scope.row.macAddress }}</span>
+						<span
+							v-if="scope.row.name"
+							class="block text-help font-mono truncate"
+						>
+							{{ scope.row.macAddress }}
+						</span>
+					</div>
+				</div>
 			</template>
 		</el-table-column>
 
@@ -101,7 +98,7 @@
 			:width="90"
 		>
 			<template #default="scope">
-				<span class="inline-flex items-center gap-2">
+				<span class="inline-flex items-center align-middle gap-2">
 					<el-tooltip
 						:content="
 							scope.row.audioOutputSupported
@@ -217,7 +214,7 @@ import { ElTable, ElTableColumn, ElTooltip, vLoading } from 'element-plus';
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
 
-import { StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../common';
+import { StatusTag, TableSelectionColumn, useListRowActivation, useSizeClass, vTableRowActivation } from '../../../common';
 import type { IDisplaysFilter } from '../composables/types';
 import type { IDisplay } from '../store/displays.store.types';
 

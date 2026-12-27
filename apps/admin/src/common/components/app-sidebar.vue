@@ -10,19 +10,23 @@
 			<router-link
 				:to="{ name: RouteNames.ROOT }"
 				:aria-label="t('application.buttons.home.title')"
-				class="flex flex-row items-center gap-2 overflow-hidden"
+				class="flex flex-row items-center gap-2.5 overflow-hidden text-white no-underline"
 				@click="emit('navigate')"
 			>
 				<logo-bird
-					class="fill-white w-[40px] shrink-0"
+					class="fill-white h-[22px] w-[31px] shrink-0"
 					aria-hidden="true"
 				/>
 
-				<logo-fasty-bird
+				<!-- The FastyBird wordmark above the product name (canvas "Logo") -->
+				<span
 					v-if="!props.menuCollapsed"
-					class="fill-white w-[120px] mt-1"
+					class="flex flex-col gap-1"
 					aria-hidden="true"
-				/>
+				>
+					<logo-fasty-bird class="fill-white h-[10px] w-[41px]" />
+					<span class="text-[15px] leading-[18px] font-600">Smart Panel</span>
+				</span>
 			</router-link>
 		</div>
 
@@ -42,7 +46,7 @@ import { useNamespace } from 'element-plus';
 
 import { RouteNames } from '../../app.constants';
 import LogoBird from '../../assets/images/fb_bird.svg?component';
-import LogoFastyBird from '../../assets/images/fb_smartpanel.svg?component';
+import LogoFastyBird from '../../assets/images/fb_fastybird.svg?component';
 
 import AppNavigation from './app-navigation.vue';
 import type { AppSidebarProps } from './app-sidebar.types';

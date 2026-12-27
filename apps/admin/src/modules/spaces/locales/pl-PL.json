@@ -50,11 +50,11 @@
 	},
 	"breadcrumbs": {
 		"spaces": {
-			"list": "przestrzenie",
-			"detail": "przestrzen: {space}",
-			"edit": "edytuj przestrzen",
-			"add": "dodaj przestrzen",
-			"wizard": "kreator konfiguracji"
+			"list": "Przestrzenie",
+			"detail": "{space}",
+			"edit": "Edytuj przestrzen",
+			"add": "Dodaj przestrzen",
+			"wizard": "Kreator konfiguracji"
 		}
 	},
 	"meta": {
@@ -235,7 +235,7 @@
 			"title": "Spróbuj ponownie"
 		},
 		"add": {
-			"title": "Dodaj"
+			"title": "Dodaj przestrzen"
 		},
 		"done": {
 			"title": "Gotowe"

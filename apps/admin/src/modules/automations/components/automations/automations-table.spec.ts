@@ -4,9 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
 import { StateView } from '../../../../common';
-import { AutomationMode, AutomationRunStatus, AutomationStatus, WHOLE_HOME_SPACE_FILTER } from '../../automations.constants';
+import { AutomationMode, AutomationRunStatus, AutomationStatus } from '../../automations.constants';
 import type { IAutomation } from '../../store/automations.store.types';
 
+import AutomationsRowActions from './automations-row-actions.vue';
 import type { IAutomationsTableProps } from './automations-table.types';
 import AutomationsTable from './automations-table.vue';
 
@@ -67,7 +68,6 @@ describe('AutomationsTable', (): void => {
 			props: {
 				items,
 				totalRows: items.length,
-				filters: { search: undefined, spaceId: undefined, enabled: 'all', statuses: [] },
 				filtersActive: false,
 				tableHeight: 400,
 				loading: false,
@@ -137,14 +137,6 @@ describe('AutomationsTable', (): void => {
 			'automations.aria.edit Hallway motion light',
 			'automations.aria.edit Night mode',
 		]);
-		expect(wrapper.findAll('[data-test-id="flow-automation"]').map((button) => button.attributes('aria-label'))).toEqual([
-			'automations.aria.flow Hallway motion light',
-			'automations.aria.flow Night mode',
-		]);
-		expect(wrapper.findAll('[data-test-id="remove-automation"]').map((button) => button.attributes('aria-label'))).toEqual([
-			'automations.aria.remove Hallway motion light',
-			'automations.aria.remove Night mode',
-		]);
 		expect(wrapper.findAllComponents(ElSwitch).map((item) => item.find('input').attributes('aria-label'))).toEqual([
 			'automations.aria.enabled Hallway motion light',
 			'automations.aria.enabled Night mode',
@@ -171,14 +163,20 @@ describe('AutomationsTable', (): void => {
 		expect(wrapper.findAllComponents(ElSwitch).map((item) => item.props('loading'))).toEqual([false, true]);
 	});
 
-	it('emits edit and remove for a row', async (): Promise<void> => {
+	it('passes the row actions on', async (): Promise<void> => {
 		await createWrapper();
 
+		const actions = wrapper.findAllComponents(AutomationsRowActions);
+
 		await wrapper.findAll('[data-test-id="edit-automation"]')[0]!.trigger('click');
-		await wrapper.findAll('[data-test-id="remove-automation"]')[1]!.trigger('click');
+		actions[1]!.vm.$emit('remove', '2');
+		actions[1]!.vm.$emit('flow', '2');
+		actions[0]!.vm.$emit('export', '1');
 
 		expect(wrapper.emitted('edit')).toEqual([['1']]);
 		expect(wrapper.emitted('remove')).toEqual([['2']]);
+		expect(wrapper.emitted('flow')).toEqual([['2']]);
+		expect(wrapper.emitted('export')).toEqual([['1']]);
 	});
 
 	it('opens the flow editor, its primary view, from a row click or Enter on a focused row', async (): Promise<void> => {
@@ -195,44 +193,10 @@ describe('AutomationsTable', (): void => {
 		expect(wrapper.emitted('edit')).toBeUndefined();
 	});
 
-	it('emits flow for a row without opening its details', async (): Promise<void> => {
-		await createWrapper();
-
-		await wrapper.findAll('[data-test-id="flow-automation"]')[1]!.trigger('click');
-
-		expect(wrapper.emitted('flow')).toEqual([['2']]);
-		expect(wrapper.emitted('edit')).toBeUndefined();
-	});
-
-	it('emits export for a row without opening its details, and marks one being exported', async (): Promise<void> => {
+	it('marks the row whose automation is being exported', async (): Promise<void> => {
 		await createWrapper({ exporting: ['2'] });
 
-		const buttons = wrapper.findAll('[data-test-id="export-automation"]');
-
-		expect(buttons.map((button) => button.attributes('aria-label'))).toEqual([
-			'automations.aria.export Hallway motion light',
-			'automations.aria.export Night mode',
-		]);
-		expect(buttons[1]!.classes()).toContain('is-loading');
-
-		await buttons[0]!.trigger('click');
-
-		expect(wrapper.emitted('export')).toEqual([['1']]);
-		expect(wrapper.emitted('edit')).toBeUndefined();
-	});
-
-	it('filters by the space of a row and removes the filter again', async (): Promise<void> => {
-		const filters: IAutomationsTableProps['filters'] = { search: undefined, spaceId: undefined, enabled: 'all', statuses: [] };
-
-		await createWrapper({ filters });
-
-		await wrapper.findAll('tbody tr')[1]!.find('.el-link').trigger('click');
-
-		expect(filters.spaceId).toBe(WHOLE_HOME_SPACE_FILTER);
-
-		await wrapper.findAll('tbody tr')[1]!.find('.el-link').trigger('click');
-
-		expect(filters.spaceId).toBeUndefined();
+		expect(wrapper.findAllComponents(AutomationsRowActions).map((actions) => actions.props('exporting'))).toEqual([false, true]);
 	});
 
 	it('says that there are no automations yet', async (): Promise<void> => {

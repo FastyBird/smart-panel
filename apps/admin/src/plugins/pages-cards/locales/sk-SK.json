@@ -23,13 +23,13 @@
 	},
 	"breadcrumbs": {
 		"pages": {
-			"configure": "stránka: {page}",
-			"addCard": "pridať kartu",
-			"editCard": "upraviť kartu",
-			"addTile": "pridať dlaždicu karty",
-			"editTile": "upraviť dlaždicu karty",
-			"addDataSource": "pridať zdroj dát stránky",
-			"editDataSource": "upraviť zdroj dát stránky"
+			"configure": "{page}",
+			"addCard": "Pridať kartu",
+			"editCard": "Upraviť kartu",
+			"addTile": "Pridať dlaždicu karty",
+			"editTile": "Upraviť dlaždicu karty",
+			"addDataSource": "Pridať zdroj dát stránky",
+			"editDataSource": "Upraviť zdroj dát stránky"
 		}
 	},
 	"headings": {

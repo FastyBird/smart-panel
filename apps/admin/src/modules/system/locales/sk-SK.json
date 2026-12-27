@@ -27,12 +27,12 @@
 	},
 	"breadcrumbs": {
 		"system": {
-			"system": "systém",
-			"systemInfo": "info"
+			"system": "Systém",
+			"systemInfo": "Info"
 		},
 		"systemLogs": {
-			"list": "aplikačné logy",
-			"detail": "detail logu"
+			"list": "Aplikačné logy",
+			"detail": "Detail logu"
 		},
 		"systemBackups": {
 			"list": "Zálohy"

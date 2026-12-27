@@ -60,40 +60,29 @@
 		/>
 
 		<el-table-column
-			:width="60"
-			fixed="left"
-			align="center"
-		>
-			<template #default="scope">
-				<devices-table-column-icon :device="scope.row" />
-			</template>
-		</el-table-column>
-
-		<el-table-column
 			:label="t('devicesModule.table.devices.columns.name.title')"
 			prop="name"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
 			:min-width="200"
 			fixed="left"
-			class-name="py-0!"
 		>
 			<template #default="scope">
-				<template v-if="scope.row.description">
-					<strong class="block">{{ scope.row.name }}</strong>
-					<el-text
-						size="small"
-						class="block leading-4"
-						truncated
-					>
-						{{ scope.row.description }}
-					</el-text>
-				</template>
-				<template v-else>
-					{{ scope.row.name }}
-				</template>
+				<div class="flex items-center gap-2.5 min-w-0">
+					<devices-table-column-icon :device="scope.row" />
 
-				<devices-table-column-hidden :device="scope.row" />
+					<div class="flex flex-col flex-1 min-w-0">
+						<span class="block text-row-title truncate">{{ scope.row.name }}</span>
+						<span
+							v-if="scope.row.description"
+							class="block text-help truncate"
+						>
+							{{ scope.row.description }}
+						</span>
+
+						<devices-table-column-hidden :device="scope.row" />
+					</div>
+				</div>
 			</template>
 		</el-table-column>
 
@@ -105,36 +94,7 @@
 			:width="150"
 		>
 			<template #default="scope">
-				<el-tooltip
-					:content="t(`devicesModule.categories.devices.${scope.row.category}`)"
-					placement="top"
-					:show-after="500"
-				>
-					<el-link
-						:type="innerFilters.categories.includes(scope.row.category) ? 'danger' : undefined"
-						underline="never"
-						class="font-400! overflow-hidden"
-						@click.stop="onFilterBy('category', scope.row.category, !innerFilters.categories.includes(scope.row.category))"
-					>
-						<el-icon class="el-icon--left">
-							<icon
-								v-if="innerFilters.categories.includes(scope.row.category)"
-								icon="mdi:filter-minus"
-							/>
-							<icon
-								v-else
-								icon="mdi:filter-plus"
-							/>
-						</el-icon>
-
-						<el-text
-							class="block leading-4 max-w-[80%]!"
-							truncated
-						>
-							{{ t(`devicesModule.categories.devices.${scope.row.category}`) }}
-						</el-text>
-					</el-link>
-				</el-tooltip>
+				<span class="block text-body truncate">{{ t(`devicesModule.categories.devices.${scope.row.category}`) }}</span>
 			</template>
 		</el-table-column>
 
@@ -179,11 +139,7 @@
 			:width="170"
 		>
 			<template #default="scope">
-				<devices-table-column-plugin
-					:device="scope.row"
-					:filters="innerFilters"
-					@filter-by="(value: IPluginElement['type'], add: boolean) => onFilterBy('type', value, add)"
-				/>
+				<devices-table-column-plugin :device="scope.row" />
 			</template>
 		</el-table-column>
 
@@ -203,8 +159,9 @@
 		</el-table-column>
 
 		<el-table-column
-			:width="90"
+			:width="104"
 			align="right"
+			fixed="right"
 		>
 			<template #default="scope">
 				<devices-row-actions
@@ -224,19 +181,17 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElIcon, ElLink, ElTable, ElTableColumn, ElText, ElTooltip } from 'element-plus';
+import { ElButton, ElTable, ElTableColumn } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
-import { useNow, useVModel } from '@vueuse/core';
+import { useNow } from '@vueuse/core';
 
-import { type IPluginElement, StateView, StatusTag, TableSelectionColumn, useSizeClass, useListRowActivation, vTableRowActivation } from '../../../../common';
-import { type DevicesModuleDeviceCategory, DevicesModuleDeviceConnectionStatus } from '../../../../openapi.constants';
-import type { IDevicesFilter } from '../../composables/types';
+import { StateView, StatusTag, TableSelectionColumn, useListRowActivation, useSizeClass, vTableRowActivation } from '../../../../common';
+import { DevicesModuleDeviceConnectionStatus } from '../../../../openapi.constants';
 import { formatRelativeTime } from '../../../notifications/notifications.utils';
 import { deviceLastSeen } from '../../devices.last-seen';
 import { deviceStatusTag } from '../../devices.status';
 import type { IDevice } from '../../store/devices.store.types';
-
 import DevicesRowActions from '../devices-row-actions.vue';
 
 import DevicesTableColumnHidden from './devices-table-column-hidden.vue';
@@ -257,7 +212,6 @@ const emit = defineEmits<{
 	(e: 'remove', id: IDevice['id']): void;
 	(e: 'reset-filters'): void;
 	(e: 'selected-changes', selected: IDevice[]): void;
-	(e: 'update:filters', filters: IDevicesFilter): void;
 	(e: 'update:sort-by', by: 'name' | 'description' | 'type' | 'state' | 'category' | undefined): void;
 	(e: 'update:sort-dir', dir: 'asc' | 'desc' | null): void;
 }>();
@@ -276,8 +230,6 @@ const clearSelection = (): void => {
 defineExpose({ clearSelection });
 
 const noResults = computed<boolean>((): boolean => props.totalRows === 0);
-
-const innerFilters = useVModel(props, 'filters', emit);
 
 const onSortData = ({
 	prop,
@@ -299,52 +251,6 @@ const { onRowActivate, tableRowActivation } = useListRowActivation<IDevice>({
 	primary: (row) => (): void => emit('detail', row.id),
 	edit: (row) => (): void => emit('edit', row.id),
 });
-
-const onFilterBy = (column: string, data: string, add?: boolean): void => {
-	if (column === 'type') {
-		let filteredTypes = innerFilters.value.types;
-
-		if (add === true) {
-			filteredTypes.push(data);
-		} else {
-			filteredTypes = innerFilters.value.types.filter((item) => item !== data);
-		}
-
-		innerFilters.value.types = Array.from(new Set(filteredTypes));
-	} else if (column === 'category') {
-		let filteredCategories = innerFilters.value.categories;
-
-		if (add === true) {
-			filteredCategories.push(data as DevicesModuleDeviceCategory);
-		} else {
-			filteredCategories = innerFilters.value.categories.filter((item) => item !== data);
-		}
-
-		innerFilters.value.categories = Array.from(new Set(filteredCategories));
-	} else if (column === 'state') {
-		let filteredStates = innerFilters.value.states;
-
-		if (add === true) {
-			filteredStates.push(data as DevicesModuleDeviceConnectionStatus);
-		} else {
-			filteredStates = innerFilters.value.states.filter((item) => item !== data);
-		}
-
-		innerFilters.value.states = Array.from(new Set(filteredStates));
-	} else if (column === 'enabled') {
-		if (add === true) {
-			innerFilters.value.enabled = data as 'enabled' | 'disabled';
-		} else {
-			innerFilters.value.enabled = 'all';
-		}
-	} else if (column === 'validation') {
-		if (add === true) {
-			innerFilters.value.validation = data as 'valid' | 'invalid';
-		} else {
-			innerFilters.value.validation = 'all';
-		}
-	}
-};
 
 // The relative Last seen times move on while the list stays open
 const now = useNow({ interval: 30_000 });

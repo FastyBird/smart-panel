@@ -23,10 +23,10 @@
     }
   },
   "breadcrumbs": {
-    "homepage": "inicio",
-    "profile": "perfil",
+    "homepage": "Inicio",
+    "profile": "Perfil",
     "general": "General",
-    "security": "seguridad"
+    "security": "Seguridad"
   },
   "headings": {
     "signIn": "Iniciar sesión",

@@ -50,11 +50,11 @@
 	},
 	"breadcrumbs": {
 		"spaces": {
-			"list": "priestory",
-			"detail": "priestor: {space}",
-			"edit": "upraviť priestor",
-			"add": "pridať priestor",
-			"wizard": "sprievodca nastavením"
+			"list": "Priestory",
+			"detail": "{space}",
+			"edit": "Upraviť priestor",
+			"add": "Pridať priestor",
+			"wizard": "Sprievodca nastavením"
 		}
 	},
 	"meta": {
@@ -235,7 +235,7 @@
 			"title": "Skúsiť znova"
 		},
 		"add": {
-			"title": "Pridať"
+			"title": "Pridať priestor"
 		},
 		"done": {
 			"title": "Hotovo"

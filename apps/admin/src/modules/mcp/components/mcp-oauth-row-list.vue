@@ -22,7 +22,7 @@
 			class="flex items-center gap-2 min-h-14 px-3 py-2 border-t border-t-solid border-light"
 		>
 			<span class="flex flex-col flex-1 min-w-0">
-				<span class="text-card-title truncate">{{ row.title }}</span>
+				<span class="text-row-title truncate">{{ row.title }}</span>
 				<!-- Wraps rather than truncates: the scopes and the expiry are what a revoke is decided on, and a phone
 				     row has no other place to show them -->
 				<span

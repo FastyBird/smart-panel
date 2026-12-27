@@ -11,7 +11,6 @@
 		<template #actions>
 			<el-button
 				type="primary"
-				plain
 				data-test-id="create-mcp-client"
 				@click="openCreate"
 			>

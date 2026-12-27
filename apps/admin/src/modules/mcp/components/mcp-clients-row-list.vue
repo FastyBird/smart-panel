@@ -26,7 +26,7 @@
 				@click="emit('edit', client)"
 			>
 				<span
-					class="flex items-center justify-center shrink-0 w-8 h-8 rounded-full bg-fill-light text-regular"
+					class="icon-tile"
 					aria-hidden="true"
 				>
 					<icon
@@ -36,7 +36,7 @@
 					/>
 				</span>
 				<span class="flex flex-col flex-1 min-w-0">
-					<span class="text-card-title truncate">{{ client.name }}</span>
+					<span class="text-row-title truncate">{{ client.name }}</span>
 					<span class="text-help truncate">{{ capabilitiesLabel(client) }}</span>
 				</span>
 				<status-tag

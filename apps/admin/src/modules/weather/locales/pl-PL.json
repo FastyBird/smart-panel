@@ -1,6 +1,6 @@
 {
 	"menu": {
-		"title": "Lokalizacje pogodowe"
+		"title": "Pogoda"
 	},
 	"headings": {
 		"weather": "Pogoda",
@@ -23,10 +23,10 @@
 		"editLocation": "Edytuj szczegóły lokalizacji"
 	},
 	"breadcrumbs": {
-		"locations": "lokalizacje",
-		"locationDetail": "lokalizacja: {location}",
-		"addLocation": "dodaj lokalizację",
-		"editLocation": "edytuj lokalizację"
+		"locations": "Lokalizacje",
+		"locationDetail": "{location}",
+		"addLocation": "Dodaj lokalizację",
+		"editLocation": "Edytuj lokalizację"
 	},
 	"messages": {
 		"confirmDiscard": "Masz niezapisane zmiany. Czy na pewno chcesz je odrzucić?",

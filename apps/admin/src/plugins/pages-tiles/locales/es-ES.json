@@ -17,11 +17,11 @@
   },
   "breadcrumbs": {
     "pages": {
-      "configure": "página: {page}",
-      "addTile": "añadir mosaico de página",
-      "editTile": "editar mosaico de página",
-      "addDataSource": "añadir fuente de datos de página",
-      "editDataSource": "editar fuente de datos de página"
+      "configure": "{page}",
+      "addTile": "Añadir mosaico de página",
+      "editTile": "Editar mosaico de página",
+      "addDataSource": "Añadir fuente de datos de página",
+      "editDataSource": "Editar fuente de datos de página"
     }
   },
   "headings": {

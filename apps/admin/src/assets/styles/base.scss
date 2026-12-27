@@ -71,6 +71,23 @@
 		'round': 20px,
 		'circle': 100%,
 	),
+	// The system's own font, also for the figures and the canvas labels that inherit it
+	$font-family: (
+			'': 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+		),
+	// List tables (canvas): grey head, rows with one light rule between them
+	$table: (
+			'border-color': var(--el-border-color-light),
+			'header-bg-color': var(--el-fill-color-light),
+		),
+	$pagination: (
+		'font-size': 13px,
+		'text-color': var(--el-text-color-regular),
+		'border-radius': 6px,
+		'button-color': var(--el-text-color-regular),
+		'button-width': 28px,
+		'button-height': 28px,
+	),
 	// Element Plus grid breakpoints (el-col). Layout rules use the UnoCSS size classes instead.
 	$sm: 576px !default,
 	$md: 768px !default,
@@ -142,6 +159,8 @@ code {
 
 html,
 body {
+	// Element Plus's reset names its own families here instead of using the variable
+	font-family: var(--el-font-family);
 	background-color: var(--el-bg-color);
 	color: var(--el-text-color-primary);
 }
@@ -312,6 +331,99 @@ body {
 // Element Plus gives the empty slot half of the table, which squeezes a state-view on a phone.
 .el-table .el-table__empty-text {
 	width: 100%;
+}
+
+// List tables: a 12.5 px head, 8 px between columns, and the sort carets only where they say something: on the sorted
+// column, and on a sortable one under the pointer or the keyboard focus. Touch screens have no hover, so they keep them.
+.el-table {
+	th.el-table__cell {
+		font-size: 12.5px;
+		font-weight: 600;
+	}
+
+	.cell {
+		padding: 0 8px;
+	}
+
+	// Without a checkbox column the first one lines up with the filter bar above it
+	.el-table__cell:first-child > .cell:not(:has(> .el-checkbox)) {
+		padding-left: 16px;
+	}
+}
+
+@media (hover: hover) {
+	.el-table th.is-sortable:not(.ascending, .descending, :hover, :focus-within) .caret-wrapper {
+		visibility: hidden;
+	}
+}
+
+// Row actions: 28 px squares; the touch size (40 px, `el-button--large`) stays as Element Plus draws it
+.el-table .el-button.is-text.is-circle {
+	border-radius: var(--el-border-radius-base);
+	color: var(--el-text-color-secondary);
+	font-size: 18px;
+
+	&:not(.el-button--large) {
+		width: 28px;
+		height: 28px;
+		padding: 0;
+	}
+}
+
+// A button that is only an icon is as wide as it is high
+.el-button:not(.is-circle, .is-text, .is-link):has(> .el-icon:only-child) {
+	width: 32px;
+	padding: 0;
+	font-size: 18px;
+
+	&.el-button--large {
+		width: 40px;
+	}
+
+	&.el-button--small {
+		width: 24px;
+		font-size: 14px;
+	}
+}
+
+// Pagination: the current page is a filled square, the page size a 28 px select at the end
+.el-pagination {
+	.el-pager li.is-active {
+		background: var(--el-color-primary);
+		color: var(--el-color-white);
+		font-weight: 400;
+	}
+
+	&:not(.el-pagination--large) .el-select__wrapper {
+		min-height: 28px;
+		padding: 0 10px;
+		font-size: 13px;
+	}
+}
+
+// Breadcrumbs: parents are quiet links, the current page is the strong one
+.el-breadcrumb {
+	font-size: 13.5px;
+
+	.el-breadcrumb__separator {
+		margin: 0 6px;
+		color: var(--el-text-color-secondary);
+		font-weight: 400;
+	}
+
+	.el-breadcrumb__inner.is-link {
+		color: var(--el-text-color-secondary);
+		font-weight: 400;
+
+		&:hover {
+			color: var(--fb-primary-text);
+		}
+	}
+
+	.el-breadcrumb__item:last-child .el-breadcrumb__inner {
+		color: var(--el-text-color-primary);
+		font-weight: 500;
+	}
 }
 
 .el-popover.el-popper,

@@ -14,7 +14,6 @@
 		<template #actions>
 			<el-button
 				type="primary"
-				plain
 				data-test-id="pages-add"
 				@click="onPageCreate"
 			>

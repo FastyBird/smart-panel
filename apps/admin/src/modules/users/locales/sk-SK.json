@@ -16,9 +16,9 @@
 		}
 	},
 	"breadcrumbs": {
-		"users": "používatelia",
-		"addUser": "pridať používateľa",
-		"editUser": "upraviť používateľa"
+		"users": "Používatelia",
+		"addUser": "Pridať používateľa",
+		"editUser": "Upraviť používateľa"
 	},
 	"headings": {
 		"users": "Používatelia",
@@ -156,7 +156,7 @@
 	},
 	"buttons": {
 		"add": {
-			"title": "Pridať"
+			"title": "Pridať používateľa"
 		},
 		"edit": {
 			"title": "Upraviť"

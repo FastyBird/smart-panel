@@ -25,7 +25,7 @@
 			>
 				<pages-table-column-icon :page="page" />
 				<span class="flex flex-col items-start gap-0.5 flex-1 min-w-0">
-					<span class="max-w-full text-card-title truncate">{{ page.title }}</span>
+					<span class="max-w-full text-row-title truncate">{{ page.title }}</span>
 					<pages-table-column-plugin
 						:page="page"
 						class="max-w-full text-help!"

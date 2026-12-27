@@ -16,10 +16,10 @@
 	},
 	"breadcrumbs": {
 		"displays": {
-			"list": "displeje",
-			"detail": "displej: {display}",
-			"edit": "upraviť displej",
-			"tokens": "prístupové tokeny"
+			"list": "Displeje",
+			"detail": "{display}",
+			"edit": "Upraviť displej",
+			"tokens": "Prístupové tokeny"
 		}
 	},
 	"meta": {

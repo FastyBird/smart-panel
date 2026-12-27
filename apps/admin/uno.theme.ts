@@ -67,6 +67,7 @@ export const fbShortcuts: Record<string, string> = {
 	'text-title': 'text-[20px] leading-[28px] font-600 text-default',
 	'text-section': 'text-[16px] leading-[24px] font-600 text-default',
 	'text-card-title': 'text-[14px] leading-[22px] font-600 text-default',
+	'text-row-title': 'text-[14px] leading-[22px] font-500 text-default', // the name in a list row
 	'text-body': 'text-[14px] leading-[22px] text-regular',
 	'text-label': 'text-[13px] leading-[20px] font-500 text-regular',
 	'text-help': 'text-[13px] leading-[20px] text-secondary',
@@ -90,6 +91,9 @@ export const fbShortcuts: Record<string, string> = {
 	'bg-fill-light': 'bg-[var(--el-fill-color-light)]',
 	'border-default': 'border-[var(--el-border-color)]',
 	'border-light': 'border-[var(--el-border-color-light)]',
+
+	// The 32 px square behind the icon of a list row
+	'icon-tile': 'inline-flex items-center justify-center shrink-0 w-8 h-8 rounded-[var(--el-border-radius-base)] bg-fill-light text-regular',
 
 	// Layout
 	// Sides and bottom 12 px phone, 16 px from tp, 24 px from dt; the top is 12 px on every size, as the view-header above

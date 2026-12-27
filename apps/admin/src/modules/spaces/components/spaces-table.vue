@@ -37,8 +37,11 @@
 		/>
 
 		<el-table-column
-			:width="56"
-			align="center"
+			:label="t('spacesModule.table.columns.space')"
+			prop="name"
+			sortable="custom"
+			:sort-orders="['ascending', 'descending']"
+			:min-width="200"
 		>
 			<template #default="scope">
 				<!-- By zone: the group header spans the columns up to the actions -->
@@ -60,35 +63,31 @@
 					<span class="text-help">· {{ groupCount(scope.row) }}</span>
 				</button>
 
-				<span
+				<div
 					v-else
-					class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-fill-light text-regular"
-					aria-hidden="true"
+					class="flex items-center gap-2.5 min-w-0"
 				>
-					<icon
-						:icon="spaceIcon(scope.row)"
-						width="20"
-						height="20"
-					/>
-				</span>
-			</template>
-		</el-table-column>
+					<span
+						class="icon-tile"
+						aria-hidden="true"
+					>
+						<icon
+							:icon="spaceIcon(scope.row)"
+							width="20"
+							height="20"
+						/>
+					</span>
 
-		<el-table-column
-			:label="t('spacesModule.table.columns.space')"
-			prop="name"
-			sortable="custom"
-			:sort-orders="['ascending', 'descending']"
-			:min-width="200"
-		>
-			<template #default="scope">
-				<span class="block text-card-title truncate">{{ scope.row.name }}</span>
-				<span
-					v-if="scope.row.description"
-					class="block text-help truncate"
-				>
-					{{ scope.row.description }}
-				</span>
+					<div class="flex flex-col flex-1 min-w-0">
+						<span class="block text-row-title truncate">{{ scope.row.name }}</span>
+						<span
+							v-if="scope.row.description"
+							class="block text-help truncate"
+						>
+							{{ scope.row.description }}
+						</span>
+					</div>
+				</div>
 			</template>
 		</el-table-column>
 
@@ -307,9 +306,9 @@ const groupCount = (row: ISpacesTableGroupRow): string =>
 		: t('spacesModule.table.groups.rooms', { count: row.group.spaceIds.length }, row.group.spaceIds.length);
 
 // Columns between the selection and the actions: icon, space, type, devices, displays, plus parent zone and order
-const middleColumns = computed<number>((): number => 5 + (isTabletPortrait.value ? 0 : 1) + (showOrder.value ? 1 : 0));
+const middleColumns = computed<number>((): number => 4 + (isTabletPortrait.value ? 0 : 1) + (showOrder.value ? 1 : 0));
 
-// A group header row is one cell from the icon column up to the actions
+// A group header row is one cell from the name column up to the actions
 const spanMethod = ({ row, columnIndex }: { row: SpacesTableRow; columnIndex: number }): [number, number] => {
 	if (!isGroupRow(row)) {
 		return [1, 1];

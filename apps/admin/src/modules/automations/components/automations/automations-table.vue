@@ -72,41 +72,35 @@
 		</template>
 
 		<el-table-column
-			:width="60"
-			align="center"
-		>
-			<template #default="scope">
-				<el-avatar :size="32">
-					<icon
-						:icon="scope.row.icon ?? AUTOMATION_DEFAULT_ICON"
-						class="w[20px] h[20px]"
-					/>
-				</el-avatar>
-			</template>
-		</el-table-column>
-
-		<el-table-column
 			:label="t('automations.fields.name')"
 			prop="name"
 			sortable="custom"
 			:sort-orders="['ascending', 'descending']"
 			:min-width="180"
-			class-name="py-0!"
 		>
 			<template #default="scope">
-				<template v-if="scope.row.description">
-					<strong class="block">{{ scope.row.name }}</strong>
-					<el-text
-						size="small"
-						class="block leading-4"
-						truncated
+				<div class="flex items-center gap-2.5 min-w-0">
+					<span
+						class="icon-tile"
+						aria-hidden="true"
 					>
-						{{ scope.row.description }}
-					</el-text>
-				</template>
-				<template v-else>
-					{{ scope.row.name }}
-				</template>
+						<icon
+							:icon="scope.row.icon ?? AUTOMATION_DEFAULT_ICON"
+							width="20"
+							height="20"
+						/>
+					</span>
+
+					<div class="flex flex-col flex-1 min-w-0">
+						<span class="block text-row-title truncate">{{ scope.row.name }}</span>
+						<span
+							v-if="scope.row.description"
+							class="block text-help truncate"
+						>
+							{{ scope.row.description }}
+						</span>
+					</div>
+				</div>
 			</template>
 		</el-table-column>
 
@@ -116,24 +110,7 @@
 			:width="200"
 		>
 			<template #default="scope">
-				<el-link
-					:type="isSpaceFilterActive(scope.row.spaceId) ? 'danger' : undefined"
-					underline="never"
-					class="font-400!"
-					@click.stop="onFilterBySpace(scope.row.spaceId)"
-				>
-					<el-icon class="el-icon--left">
-						<icon
-							v-if="isSpaceFilterActive(scope.row.spaceId)"
-							icon="mdi:filter-minus"
-						/>
-						<icon
-							v-else
-							icon="mdi:filter-plus"
-						/>
-					</el-icon>
-					{{ getSpaceLabel(scope.row.spaceId) }}
-				</el-link>
+				<span class="block text-body truncate">{{ getSpaceLabel(scope.row.spaceId) }}</span>
 			</template>
 		</el-table-column>
 
@@ -213,70 +190,19 @@
 		</el-table-column>
 
 		<el-table-column
-			:width="200"
+			:width="104"
 			align="right"
+			fixed="right"
 		>
 			<template #default="scope">
-				<el-tooltip
-					:content="t('automations.buttons.flow.title')"
-					placement="top"
-				>
-					<el-button
-						size="small"
-						type="primary"
-						plain
-						:aria-label="t('automations.aria.flow', { automation: scope.row.name })"
-						data-test-id="flow-automation"
-						@click.stop="emit('flow', scope.row.id)"
-					>
-						<template #icon>
-							<icon :icon="AUTOMATION_FLOW_ICON" />
-						</template>
-					</el-button>
-				</el-tooltip>
-				<el-tooltip
-					:content="t('automations.buttons.exportYaml.title')"
-					placement="top"
-				>
-					<el-button
-						size="small"
-						plain
-						class="ml-1!"
-						:loading="props.exporting?.includes(scope.row.id) ?? false"
-						:aria-label="t('automations.aria.export', { automation: scope.row.name })"
-						data-test-id="export-automation"
-						@click.stop="emit('export', scope.row.id)"
-					>
-						<template #icon>
-							<icon icon="mdi:file-export-outline" />
-						</template>
-					</el-button>
-				</el-tooltip>
-				<el-button
-					size="small"
-					plain
-					class="ml-1!"
-					:aria-label="t('automations.aria.edit', { automation: scope.row.name })"
-					data-test-id="edit-automation"
-					@click.stop="emit('edit', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:pencil" />
-					</template>
-				</el-button>
-				<el-button
-					size="small"
-					type="warning"
-					plain
-					class="ml-1!"
-					:aria-label="t('automations.aria.remove', { automation: scope.row.name })"
-					data-test-id="remove-automation"
-					@click.stop="emit('remove', scope.row.id)"
-				>
-					<template #icon>
-						<icon icon="mdi:trash" />
-					</template>
-				</el-button>
+				<automations-row-actions
+					:automation="scope.row"
+					:exporting="props.exporting?.includes(scope.row.id) ?? false"
+					@edit="(id: IAutomation['id']): void => emit('edit', id)"
+					@flow="(id: IAutomation['id']): void => emit('flow', id)"
+					@export="(id: IAutomation['id']): void => emit('export', id)"
+					@remove="(id: IAutomation['id']): void => emit('remove', id)"
+				/>
 			</template>
 		</el-table-column>
 	</el-table>
@@ -286,25 +212,23 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAvatar, ElButton, ElIcon, ElLink, ElSwitch, ElTable, ElTableColumn, ElText, ElTooltip, vLoading } from 'element-plus';
+import { ElButton, ElSwitch, ElTable, ElTableColumn, ElText, ElTooltip, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
-import { useVModel } from '@vueuse/core';
 
 import { StateView, StatusTag, useListRowActivation, vTableRowActivation } from '../../../../common';
 import {
 	AUTOMATION_DEFAULT_ICON,
-	AUTOMATION_FLOW_ICON,
 	AUTOMATION_RUN_STATUS_COLORS,
 	AUTOMATION_STATUS_TAGS,
 	type AutomationRunStatus,
 	type AutomationStatus,
-	WHOLE_HOME_SPACE_FILTER,
 } from '../../automations.constants';
-import type { AutomationsSortBy, IAutomationsFilter } from '../../composables/types';
+import type { AutomationsSortBy } from '../../composables/types';
 import { useAutomationSpaces } from '../../composables/useAutomationSpaces';
 import type { IAutomation } from '../../store/automations.store.types';
 
+import AutomationsRowActions from './automations-row-actions.vue';
 import type { IAutomationsTableProps } from './automations-table.types';
 
 defineOptions({
@@ -321,7 +245,6 @@ const emit = defineEmits<{
 	(e: 'toggle-enabled', id: IAutomation['id'], enabled: boolean): void;
 	(e: 'reset-filters'): void;
 	(e: 'retry'): void;
-	(e: 'update:filters', filters: IAutomationsFilter): void;
 	(e: 'update:sort-by', by: AutomationsSortBy | undefined): void;
 	(e: 'update:sort-dir', dir: 'asc' | 'desc' | null): void;
 }>();
@@ -331,8 +254,6 @@ const { t, locale } = useI18n();
 const { getSpaceName } = useAutomationSpaces();
 
 const noResults = computed<boolean>((): boolean => props.totalRows === 0);
-
-const innerFilters = useVModel(props, 'filters', emit);
 
 const tableHeight = computed<number>(() => props.tableHeight);
 
@@ -364,14 +285,4 @@ const { onRowActivate, tableRowActivation } = useListRowActivation<IAutomation>(
 	primary: (row) => (): void => emit('flow', row.id),
 	edit: (row) => (): void => emit('edit', row.id),
 });
-
-const isSpaceFilterActive = (spaceId: IAutomation['spaceId']): boolean => {
-	return innerFilters.value.spaceId === (spaceId ?? WHOLE_HOME_SPACE_FILTER);
-};
-
-const onFilterBySpace = (spaceId: IAutomation['spaceId']): void => {
-	const spaceFilter = spaceId ?? WHOLE_HOME_SPACE_FILTER;
-
-	innerFilters.value.spaceId = innerFilters.value.spaceId === spaceFilter ? undefined : spaceFilter;
-};
 </script>

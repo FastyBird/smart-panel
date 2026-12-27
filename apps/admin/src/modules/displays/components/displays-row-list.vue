@@ -26,7 +26,7 @@
 			>
 				<displays-table-column-icon :display="display" />
 				<span class="flex flex-col items-start gap-0.5 flex-1 min-w-0">
-					<span class="max-w-full text-card-title truncate">{{ display.name || display.macAddress }}</span>
+					<span class="max-w-full text-row-title truncate">{{ display.name || display.macAddress }}</span>
 					<span class="max-w-full text-help truncate">{{ display.screenWidth }}×{{ display.screenHeight }} · {{ display.version }}</span>
 					<status-tag
 						:status="DISPLAY_STATUS_TAG[displayStatus(display)]"

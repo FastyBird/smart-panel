@@ -45,21 +45,21 @@
 	},
 	"breadcrumbs": {
 		"devices": {
-			"list": "zařízení",
-			"add": "přidat zařízení",
-			"edit": "upravit zařízení",
-			"detail": "zařízení: {device}",
-			"control": "ovládání: {device}"
+			"list": "Zařízení",
+			"add": "Přidat zařízení",
+			"edit": "Upravit zařízení",
+			"detail": "{device}",
+			"control": "Ovládání: {device}"
 		},
 		"channels": {
-			"list": "kanály",
-			"add": "přidat kanál",
-			"edit": "upravit kanál",
-			"detail": "kanál: {channel}"
+			"list": "Kanály",
+			"add": "Přidat kanál",
+			"edit": "Upravit kanál",
+			"detail": "{channel}"
 		},
 		"channelsProperties": {
-			"add": "přidat vlastnost kanálu",
-			"edit": "upravit vlastnost kanálu"
+			"add": "Přidat vlastnost kanálu",
+			"edit": "Upravit vlastnost kanálu"
 		}
 	},
 	"headings": {
@@ -729,7 +729,7 @@
 			"title": "Zpět"
 		},
 		"manual": {
-			"title": "Ruční konfigurace"
+			"title": "Přidat zařízení"
 		},
 		"retry": {
 			"title": "Zkusit znovu"

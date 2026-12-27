@@ -37,14 +37,14 @@
 		}
 	},
 	"breadcrumbs": {
-		"config": "configuración",
-		"configAudio": "configuración de audio",
-		"configDisplay": "configuración de pantalla",
-		"configLanguage": "configuración de idioma",
-		"configWeather": "configuración del clima",
-		"configSystem": "configuración del sistema",
-		"configPlugins": "configuración de plugins",
-		"configModules": "configuración de módulos"
+		"config": "Configuración",
+		"configAudio": "Configuración de audio",
+		"configDisplay": "Configuración de pantalla",
+		"configLanguage": "Configuración de idioma",
+		"configWeather": "Configuración del clima",
+		"configSystem": "Configuración del sistema",
+		"configPlugins": "Configuración de plugins",
+		"configModules": "Configuración de módulos"
 	},
 	"messages": {
 		"loadError": "Error al cargar la configuración",

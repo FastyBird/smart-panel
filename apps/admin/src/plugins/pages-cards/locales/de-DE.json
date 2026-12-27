@@ -23,7 +23,7 @@
 	},
 	"breadcrumbs": {
 		"pages": {
-			"configure": "Seite: {page}",
+			"configure": "{page}",
 			"addCard": "Karte hinzufügen",
 			"editCard": "Karte bearbeiten",
 			"addTile": "Kartenkachel hinzufügen",

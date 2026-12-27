@@ -40,18 +40,18 @@
   },
   "breadcrumbs": {
     "pages": {
-      "list": "pages",
-      "add": "add page",
-      "edit": "edit page",
-      "detail": "page: {page}",
-      "addDataSource": "add page data source",
-      "editDataSource": "edit page data source"
+      "list": "Pages",
+      "add": "Add page",
+      "edit": "Edit page",
+      "detail": "{page}",
+      "addDataSource": "Add page data source",
+      "editDataSource": "Edit page data source"
     },
     "tiles": {
-      "edit": "edit tile",
-      "detail": "tile detail",
-      "addDataSource": "add tile data source",
-      "editDataSource": "edit tile data source"
+      "edit": "Edit tile",
+      "detail": "Tile detail",
+      "addDataSource": "Add tile data source",
+      "editDataSource": "Edit tile data source"
     }
   },
   "headings": {
@@ -381,7 +381,7 @@
   },
   "buttons": {
     "add": {
-      "title": "Add"
+      "title": "Add page"
     },
     "edit": {
       "title": "Edit"

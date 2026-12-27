@@ -50,11 +50,11 @@
 	},
 	"breadcrumbs": {
 		"spaces": {
-			"list": "espacios",
-			"detail": "espacio: {space}",
-			"edit": "editar espacio",
-			"add": "añadir espacio",
-			"wizard": "asistente de configuración"
+			"list": "Espacios",
+			"detail": "{space}",
+			"edit": "Editar espacio",
+			"add": "Añadir espacio",
+			"wizard": "Asistente de configuración"
 		}
 	},
 	"meta": {
@@ -235,7 +235,7 @@
 			"title": "Reintentar"
 		},
 		"add": {
-			"title": "Añadir"
+			"title": "Añadir espacio"
 		},
 		"done": {
 			"title": "Hecho"

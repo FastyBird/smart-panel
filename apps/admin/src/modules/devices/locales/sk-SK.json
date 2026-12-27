@@ -45,21 +45,21 @@
 	},
 	"breadcrumbs": {
 		"devices": {
-			"list": "zariadenia",
-			"add": "pridať zariadenie",
-			"edit": "upraviť zariadenie",
-			"detail": "zariadenie: {device}",
-			"control": "ovládanie: {device}"
+			"list": "Zariadenia",
+			"add": "Pridať zariadenie",
+			"edit": "Upraviť zariadenie",
+			"detail": "{device}",
+			"control": "Ovládanie: {device}"
 		},
 		"channels": {
-			"list": "kanály",
-			"add": "pridať kanál",
-			"edit": "upraviť kanál",
-			"detail": "kanál: {channel}"
+			"list": "Kanály",
+			"add": "Pridať kanál",
+			"edit": "Upraviť kanál",
+			"detail": "{channel}"
 		},
 		"channelsProperties": {
-			"add": "pridať vlastnosť kanála",
-			"edit": "upraviť vlastnosť kanála"
+			"add": "Pridať vlastnosť kanála",
+			"edit": "Upraviť vlastnosť kanála"
 		}
 	},
 	"headings": {
@@ -729,7 +729,7 @@
 			"title": "Späť"
 		},
 		"manual": {
-			"title": "Ručná konfigurácia"
+			"title": "Pridať zariadenie"
 		},
 		"retry": {
 			"title": "Skúsiť znova"

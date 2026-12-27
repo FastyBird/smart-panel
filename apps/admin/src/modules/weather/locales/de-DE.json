@@ -1,6 +1,6 @@
 {
 	"menu": {
-		"title": "Wetterstandorte"
+		"title": "Wetter"
 	},
 	"headings": {
 		"weather": "Wetter",
@@ -24,7 +24,7 @@
 	},
 	"breadcrumbs": {
 		"locations": "Standorte",
-		"locationDetail": "Standort: {location}",
+		"locationDetail": "{location}",
 		"addLocation": "Standort hinzufügen",
 		"editLocation": "Standort bearbeiten"
 	},

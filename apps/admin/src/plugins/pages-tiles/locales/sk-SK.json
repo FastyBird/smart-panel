@@ -17,11 +17,11 @@
 	},
 	"breadcrumbs": {
 		"pages": {
-			"configure": "stránka: {page}",
-			"addTile": "pridať dlaždicu stránky",
-			"editTile": "upraviť dlaždicu stránky",
-			"addDataSource": "pridať zdroj dát stránky",
-			"editDataSource": "upraviť zdroj dát stránky"
+			"configure": "{page}",
+			"addTile": "Pridať dlaždicu stránky",
+			"editTile": "Upraviť dlaždicu stránky",
+			"addDataSource": "Pridať zdroj dát stránky",
+			"editDataSource": "Upraviť zdroj dát stránky"
 		}
 	},
 	"headings": {

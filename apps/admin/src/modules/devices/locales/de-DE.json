@@ -48,14 +48,14 @@
 			"list": "Geräte",
 			"add": "Gerät hinzufügen",
 			"edit": "Gerät bearbeiten",
-			"detail": "Gerät: {device}",
+			"detail": "{device}",
 			"control": "Steuerung: {device}"
 		},
 		"channels": {
 			"list": "Kanäle",
 			"add": "Kanal hinzufügen",
 			"edit": "Kanal bearbeiten",
-			"detail": "Kanal: {channel}"
+			"detail": "{channel}"
 		},
 		"channelsProperties": {
 			"add": "Kanaleigenschaft hinzufügen",
@@ -729,7 +729,7 @@
 			"title": "Zurück"
 		},
 		"manual": {
-			"title": "Manuelle Konfiguration"
+			"title": "Gerät hinzufügen"
 		},
 		"retry": {
 			"title": "Erneut versuchen"

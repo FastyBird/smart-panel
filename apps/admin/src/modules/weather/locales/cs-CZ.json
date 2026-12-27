@@ -1,6 +1,6 @@
 {
 	"menu": {
-		"title": "Lokality počasí"
+		"title": "Počasí"
 	},
 	"headings": {
 		"weather": "Počasí",
@@ -23,10 +23,10 @@
 		"editLocation": "Upravit podrobnosti lokace"
 	},
 	"breadcrumbs": {
-		"locations": "lokace",
-		"locationDetail": "lokace: {location}",
-		"addLocation": "přidat lokaci",
-		"editLocation": "upravit lokaci"
+		"locations": "Lokace",
+		"locationDetail": "{location}",
+		"addLocation": "Přidat lokaci",
+		"editLocation": "Upravit lokaci"
 	},
 	"messages": {
 		"confirmDiscard": "Máte neuložené změny. Opravdu je chcete zahodit?",

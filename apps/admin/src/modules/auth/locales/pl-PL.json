@@ -23,10 +23,10 @@
     }
   },
   "breadcrumbs": {
-    "homepage": "strona główna",
-    "profile": "profil",
-    "general": "ogólne",
-    "security": "bezpieczeństwo"
+    "homepage": "Strona główna",
+    "profile": "Profil",
+    "general": "Ogólne",
+    "security": "Bezpieczeństwo"
   },
   "headings": {
     "signIn": "Logowanie",

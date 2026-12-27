@@ -24,8 +24,8 @@
   },
   "breadcrumbs": {
     "extensions": {
-      "list": "rozszerzenia",
-      "detail": "rozszerzenie: {extension}"
+      "list": "Rozszerzenia",
+      "detail": "{extension}"
     }
   },
   "tabs": {

@@ -27,12 +27,12 @@
 	},
 	"breadcrumbs": {
 		"system": {
-			"system": "system",
-			"systemInfo": "informacje"
+			"system": "System",
+			"systemInfo": "Informacje"
 		},
 		"systemLogs": {
-			"list": "logi aplikacji",
-			"detail": "szczegóły logu"
+			"list": "Logi aplikacji",
+			"detail": "Szczegóły logu"
 		},
 		"systemBackups": {
 			"list": "Kopie zapasowe"

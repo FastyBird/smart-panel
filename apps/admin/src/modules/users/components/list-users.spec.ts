@@ -1,6 +1,6 @@
 import type { Ref } from 'vue';
 
-import { ElPagination, ElSelect } from 'element-plus';
+import { ElSelect } from 'element-plus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
@@ -262,10 +262,10 @@ describe('ListUsers', (): void => {
 
 		expect(wrapper.emitted('update:sort-by')).toEqual([['email']]);
 
-		const pagination = wrapper.findComponent(ElPagination);
+		const pagination = wrapper.findComponent({ name: 'ListPagination' });
 
-		pagination.vm.$emit('current-change', 2);
-		pagination.vm.$emit('size-change', 20);
+		pagination.vm.$emit('update:page', 2);
+		pagination.vm.$emit('update:size', 20);
 
 		expect(wrapper.emitted('update:paginate-page')![0]).toEqual([2]);
 		expect(wrapper.emitted('update:paginate-size')![0]).toEqual([20]);

@@ -85,17 +85,13 @@
 			/>
 		</div>
 
-		<div class="flex flex-wrap justify-end w-full box-border px-4 py-2.5 border-t border-t-solid border-light overflow-hidden">
-			<el-pagination
-				v-model:current-page="paginatePage"
-				v-model:page-size="paginateSize"
-				v-pagination-sizes-label="t('application.pagination.pageSize')"
-				:layout="isPhone ? 'prev, pager, next' : 'total, sizes, prev, pager, next'"
-				:total="props.allItems.length"
-				@size-change="(size: number) => emit('update:paginate-size', size)"
-				@current-change="(page: number) => emit('update:paginate-page', page)"
-			/>
-		</div>
+		<list-pagination
+			v-model:page="paginatePage"
+			v-model:size="paginateSize"
+			:total="props.allItems.length"
+			@update:size="(size: number) => emit('update:paginate-size', size)"
+			@update:page="(page: number) => emit('update:paginate-page', page)"
+		/>
 	</el-card>
 </template>
 
@@ -103,11 +99,11 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElCard, ElPagination } from 'element-plus';
+import { ElButton, ElCard } from 'element-plus';
 
 import { useVModel } from '@vueuse/core';
 
-import { ListFilterBar, type ListFilterBarQuickFilter, useSizeClass, vPaginationSizesLabel } from '../../../common';
+import { ListFilterBar, type ListFilterBarQuickFilter, ListPagination, useSizeClass } from '../../../common';
 import { type IWeatherLocationsFilter, useWeatherLocationsPlugins } from '../composables/composables';
 import type { IWeatherLocation } from '../store/locations.store.types';
 

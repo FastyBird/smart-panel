@@ -49,7 +49,7 @@
 						class="shrink-0"
 					/>
 					<div class="flex flex-col min-w-0">
-						<span class="block text-card-title truncate">{{ userDisplayName(scope.row) }}</span>
+						<span class="block text-row-title truncate">{{ userDisplayName(scope.row) }}</span>
 						<span class="block text-help truncate">{{ scope.row.username }}</span>
 					</div>
 				</div>

@@ -134,17 +134,15 @@ describe('ViewMcpClients', () => {
 		expect(wrapper.findComponent({ name: 'ListMcpClients' }).exists()).toBe(true);
 	});
 
-	it('renders the header create action as a plain primary button', () => {
+	it('renders the header create action as a filled primary button', () => {
 		const wrapper = mountView();
 
-		// Every other list header in the admin uses `type="primary" plain`
-		// for its add action; MCP rendered a solid primary, which reads as a
-		// different control.
+		// One filled primary per header, like every other list (spec section 4)
 		const create = wrapper.findAllComponents({ name: 'ElButton' }).find((candidate) => candidate.attributes('data-test-id') === 'create-mcp-client');
 
 		expect(create).toBeDefined();
 		expect(create?.props('type')).toBe('primary');
-		expect(create?.props('plain')).toBe(true);
+		expect(create?.props('plain')).not.toBe(true);
 	});
 
 	it('hosts the client form in the template 4 edit drawer, without a route of its own', async () => {

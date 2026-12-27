@@ -40,18 +40,18 @@
 	},
 	"breadcrumbs": {
 		"pages": {
-			"list": "páginas",
-			"add": "añadir página",
-			"edit": "editar página",
-			"detail": "página: {page}",
-			"addDataSource": "añadir fuente de datos de página",
-			"editDataSource": "editar fuente de datos de página"
+			"list": "Páginas",
+			"add": "Añadir página",
+			"edit": "Editar página",
+			"detail": "{page}",
+			"addDataSource": "Añadir fuente de datos de página",
+			"editDataSource": "Editar fuente de datos de página"
 		},
 		"tiles": {
-			"edit": "editar mosaico",
-			"detail": "detalle del mosaico",
-			"addDataSource": "añadir fuente de datos del mosaico",
-			"editDataSource": "editar fuente de datos del mosaico"
+			"edit": "Editar mosaico",
+			"detail": "Detalle del mosaico",
+			"addDataSource": "Añadir fuente de datos del mosaico",
+			"editDataSource": "Editar fuente de datos del mosaico"
 		}
 	},
 	"headings": {
@@ -381,7 +381,7 @@
 	},
 	"buttons": {
 		"add": {
-			"title": "Añadir"
+			"title": "Añadir página"
 		},
 		"edit": {
 			"title": "Editar"
