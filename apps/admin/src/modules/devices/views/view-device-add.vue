@@ -4,7 +4,7 @@
 		:subtitle="t('devicesModule.subHeadings.devices.add')"
 		icon="mdi:devices"
 		left="close"
-		:primary="formHost.stepped.value ? undefined : { label: t('devicesModule.buttons.save.title'), handler: onSubmit }"
+		:primary="formHost.stepped.value || !selectedType ? undefined : { label: t('devicesModule.buttons.save.title'), handler: onSubmit }"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"
 	/>
 

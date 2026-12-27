@@ -4,7 +4,7 @@
 		:subtitle="t('pagesTilesPlugin.subHeadings.pages.addDataSource')"
 		icon="mdi:database-cog-outline"
 		left="close"
-		:primary="{ label: t('pagesTilesPlugin.buttons.add.title'), handler: onSubmit }"
+		:primary="selectedType ? { label: t('pagesTilesPlugin.buttons.add.title'), handler: onSubmit } : undefined"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"
 	/>
 

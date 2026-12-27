@@ -4,7 +4,7 @@
 		:subtitle="t('pagesCardsPlugin.subHeadings.pages.addTile')"
 		icon="mdi:widget-tree"
 		left="close"
-		:primary="{ label: t('pagesCardsPlugin.buttons.add.title'), handler: onSubmit }"
+		:primary="selectedType ? { label: t('pagesCardsPlugin.buttons.add.title'), handler: onSubmit } : undefined"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"
 	/>
 

@@ -4,7 +4,7 @@
 		:subtitle="t('devicesModule.subHeadings.channels.add')"
 		icon="mdi:chip"
 		left="close"
-		:primary="{ label: t('devicesModule.buttons.save.title'), handler: onSubmit }"
+		:primary="channelType ? { label: t('devicesModule.buttons.save.title'), handler: onSubmit } : undefined"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"
 	/>
 
@@ -87,7 +87,7 @@
 				>
 					<el-button
 						:loading="remoteFormResult === FormResult.WORKING"
-						:disabled="!selectedType || remoteFormResult !== FormResult.NONE"
+						:disabled="!channelType || remoteFormResult !== FormResult.NONE"
 						type="primary"
 						@click="onSubmit"
 					>
@@ -176,17 +176,15 @@ const remoteFormChanged = ref<boolean>(false);
 
 const selectedType = ref<IPluginElement['type'] | undefined>(undefined);
 
-const plugin = computed<IPlugin<IChannelPluginsComponents, IChannelPluginsSchemas> | undefined>(() => {
-	const deviceType = props.device?.type;
+// A channel added from a device is of the device's type, and the select is not there at all
+const channelType = computed<IPluginElement['type'] | undefined>(() => props.device?.type ?? selectedType.value);
 
-	return deviceType
-		? plugins.value.find((plugin) => (plugin.elements ?? []).some((element) => element.type === deviceType))
-		: plugins.value.find((plugin) => (plugin.elements ?? []).some((element) => element.type === selectedType.value));
+const plugin = computed<IPlugin<IChannelPluginsComponents, IChannelPluginsSchemas> | undefined>(() => {
+	return plugins.value.find((plugin) => (plugin.elements ?? []).some((element) => element.type === channelType.value));
 });
 
 const element = computed<IPluginElement<IChannelPluginsComponents, IChannelPluginsSchemas> | undefined>(() => {
-	const type = props.device?.type ?? selectedType.value;
-	return (plugin.value?.elements ?? []).find((element) => element.type === type);
+	return (plugin.value?.elements ?? []).find((element) => element.type === channelType.value);
 });
 
 const isDeviceDetailRoute = computed<boolean>(
