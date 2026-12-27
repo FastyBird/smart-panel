@@ -40,6 +40,24 @@ const SUPERSEDED_REASON = 'Superseded by a newer command';
 const commandSession = uuid();
 let commandSequence = 0;
 
+// The commands under way belong to the property, not to the view that sent them: the detail page and the control form
+// docked next to it show the same pending value and wait for each other
+
+// Debounce timers for each property
+const debounceTimers: Record<IChannelProperty['id'], ReturnType<typeof setTimeout>> = {};
+
+// The newest command of each property that is not sent yet
+const queuedCommands: Record<IChannelProperty['id'], IPropertyCommand> = {};
+
+// The newest command of each property, sent or not: the pending value is the one it asked for
+const latestCommands: Record<IChannelProperty['id'], IPropertyCommand> = {};
+
+// Pending values (for optimistic updates)
+const pendingValues: Ref<Record<IChannelProperty['id'], PropertyValue>> = ref({});
+
+// Loading state for each property
+const loadingProperties: Ref<Record<string, boolean>> = ref({});
+
 export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceControl => {
 	const storesManager = injectStoresManager();
 
@@ -52,21 +70,6 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 	const { semaphore: propertiesSemaphore, firstLoad: propertiesFirstLoad } = storeToRefs(channelsPropertiesStore);
 
 	const { sendCommand } = useSockets();
-
-	// Debounce timers for each property
-	const debounceTimers: Record<IChannelProperty['id'], ReturnType<typeof setTimeout>> = {};
-
-	// The newest command of each property that is not sent yet
-	const queuedCommands: Record<IChannelProperty['id'], IPropertyCommand> = {};
-
-	// The newest command of each property, sent or not: the pending value is the one it asked for
-	const latestCommands: Record<IChannelProperty['id'], IPropertyCommand> = {};
-
-	// Pending values (for optimistic updates)
-	const pendingValues: Ref<Record<IChannelProperty['id'], PropertyValue>> = ref({});
-
-	// Loading state for each property
-	const loadingProperties: Ref<Record<string, boolean>> = ref({});
 
 	const device = computed<IDevice | null>((): IDevice | null => {
 		if (id === null) {
@@ -237,7 +240,7 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 
 		const result = await executeCommand(propertyId, command);
 
-		loadingProperties.value[propertyId] = false;
+		delete loadingProperties.value[propertyId];
 
 		command.resolve(result);
 

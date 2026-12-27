@@ -34,6 +34,14 @@ describe('useChannelPropertyValue', () => {
 		expect(displayValue({ ...item, step: 0.5 }, 20.456)).toBe('20,46 g');
 	});
 
+	it('does not round a small reading without a step to zero', () => {
+		const item = property(DevicesModuleChannelPropertyDataType.float, 0.0042, 'A');
+
+		expect(displayValue(item)).toBe('0,0042 A');
+		expect(displayValue(item, 1234.5678)).toBe('1.234,57 A');
+		expect(displayValue(item, 21.299999237)).toBe('21,3 A');
+	});
+
 	it('shows a value given to it instead of the stored one', () => {
 		expect(displayValue(property(DevicesModuleChannelPropertyDataType.uchar, 10, '%'), 55)).toBe('55 %');
 	});

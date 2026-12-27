@@ -47,8 +47,8 @@
 		</ul>
 
 		<p
-			v-else
-			class="text-help m-0"
+			v-if="entries.length === 0 || props.failed"
+			:class="['text-help m-0', { 'mt-3': entries.length > 0 }]"
 		>
 			{{ emptyText }}
 		</p>

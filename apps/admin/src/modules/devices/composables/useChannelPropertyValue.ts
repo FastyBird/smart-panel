@@ -15,8 +15,15 @@ export interface IUseChannelPropertyValue {
 
 const ON_VALUES = ['true', '1', 'on', 'yes'];
 
-// Two decimals read well, a property with a finer step needs as many as the step has
-const fractionDigits = (step: number | null): number => Math.max(2, (step ?? 0).toFixed(10).replace(/0+$/, '').split('.')[1].length);
+// Two decimals read well, a property with a finer step needs as many as the step has. Without a step nothing says how
+// fine the value is: three significant digits keep a small one (0.004 A) from reading as zero
+const fractionDigits = (step: number | null, value: number): number => {
+	if (step) {
+		return Math.max(2, step.toFixed(10).replace(/0+$/, '').split('.')[1].length);
+	}
+
+	return value === 0 ? 2 : Math.min(10, Math.max(2, 2 - Math.floor(Math.log10(Math.abs(value)))));
+};
 
 export const useChannelPropertyValue = (): IUseChannelPropertyValue => {
 	const { t } = useI18n();
@@ -33,7 +40,7 @@ export const useChannelPropertyValue = (): IUseChannelPropertyValue => {
 			return isOn(value) ? t('devicesModule.buttons.yes.title') : t('devicesModule.buttons.no.title');
 		}
 
-		const text = typeof value === 'number' ? format(value, { maximumFractionDigits: fractionDigits(property.step) }) : String(value);
+		const text = typeof value === 'number' ? format(value, { maximumFractionDigits: fractionDigits(property.step, value) }) : String(value);
 
 		return property.unit ? `${text} ${property.unit}` : text;
 	};

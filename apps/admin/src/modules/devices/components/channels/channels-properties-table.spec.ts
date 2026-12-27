@@ -61,6 +61,8 @@ describe('ChannelsPropertiesTable', () => {
 		[{ dataType: 'float', format: [0, null] }, '≥ 0'],
 		[{ dataType: 'float', format: [0.0001, 0.0004] }, '0.0001 – 0.0004'],
 		[{ dataType: 'float', format: [null, 16] }, '≤ 16'],
+		[{ dataType: 'uchar', format: ['0', '100'] }, '0 – 100'],
+		[{ dataType: 'float', format: ['', 'high'] }, '—'],
 		[{ dataType: 'enum', format: ['off', 'on', 'auto'] }, 'off, on, auto'],
 		[{ dataType: 'bool', format: null }, '—'],
 	])('shows the range of %o as "%s"', (definition, expected) => {
