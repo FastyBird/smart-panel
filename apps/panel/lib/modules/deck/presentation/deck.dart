@@ -282,6 +282,10 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
           _currentIndex = startIndex;
           _isSignage = deckService.isSignage;
           _updateTrackedItem(deckService, startIndex);
+          // A crossfade under way belongs to the old deck: cancel it (its
+          // fade-out never completes), so the new deck navigates at once.
+          _isCrossfading = false;
+          _fadeController.value = 1.0;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             previous?.dispose();
             if (mounted) {

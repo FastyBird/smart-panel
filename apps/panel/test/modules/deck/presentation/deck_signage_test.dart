@@ -229,6 +229,27 @@ void main() {
     expect(find.text('page Home'), findsOneWidget);
   });
 
+  testWidgets('the deck back from a quick board navigates at once', (
+    tester,
+  ) async {
+    await pump(tester);
+
+    events.fire(NavigateToDeckItemEvent('entry'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    deck.become(List.of(_board), signage: true);
+    await tester.pump();
+    deck.become(List.of(_views), signage: false);
+    await tester.pump();
+
+    // Open Security, say, while the old fade would still run.
+    events.fire(NavigateToDeckItemEvent('entry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('page Door'), findsOneWidget);
+  });
+
   testWidgets('back from signage, the deck starts at its start page and the '
       'dock marks it', (tester) async {
     // A home page set on the display: the deck starts at its second page.
