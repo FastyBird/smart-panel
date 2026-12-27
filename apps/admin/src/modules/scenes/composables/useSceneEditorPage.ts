@@ -1,6 +1,6 @@
 import { type ComputedRef, type Ref, computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { onBeforeRouteLeave, useRouter } from 'vue-router';
 
 import { ElMessageBox } from 'element-plus';
 
@@ -11,11 +11,14 @@ export interface IUseSceneEditorPage {
 	remoteFormResult: Ref<FormResultType>;
 	formChanged: Ref<boolean>;
 	saving: ComputedRef<boolean>;
-	/** Back to the list; unsaved changes are confirmed first */
-	leave: () => Promise<void>;
+	/** Back to the list */
+	leave: () => void;
 }
 
-/** What the page of a new scene and the page of an existing one share: the state of the form in it and the way out */
+/**
+ * What the page of a new scene and the page of an existing one share: the state of the form in it and the way out.
+ * Leaving in any way (Back, Discard, a breadcrumb, the menu, the browser) asks first while there are unsaved changes.
+ */
 export const useSceneEditorPage = (): IUseSceneEditorPage => {
 	const { t } = useI18n();
 	const router = useRouter();
@@ -24,25 +27,35 @@ export const useSceneEditorPage = (): IUseSceneEditorPage => {
 	const remoteFormResult = ref<FormResultType>(FormResult.NONE);
 	const formChanged = ref<boolean>(false);
 
-	const leave = async (): Promise<void> => {
-		if (formChanged.value) {
-			try {
-				await ElMessageBox.confirm(t('scenes.texts.confirmDiscard'), t('scenes.headings.discard'), {
-					confirmButtonText: t('scenes.buttons.yes.title'),
-					cancelButtonText: t('scenes.buttons.no.title'),
-					type: 'warning',
-				});
-			} catch {
-				return;
-			}
+	// The form still counts its values as changes right after they were saved
+	let saved = false;
+
+	const leave = (): void => {
+		void router.push({ name: RouteNames.SCENES });
+	};
+
+	onBeforeRouteLeave(async (): Promise<boolean> => {
+		if (saved || !formChanged.value) {
+			return true;
 		}
 
-		router.push({ name: RouteNames.SCENES });
-	};
+		try {
+			await ElMessageBox.confirm(t('scenes.texts.confirmDiscard'), t('scenes.headings.discard'), {
+				confirmButtonText: t('scenes.buttons.yes.title'),
+				cancelButtonText: t('scenes.buttons.no.title'),
+				type: 'warning',
+			});
+		} catch {
+			return false;
+		}
+
+		return true;
+	});
 
 	watch(remoteFormResult, (result: FormResultType): void => {
 		if (result === FormResult.OK) {
-			router.push({ name: RouteNames.SCENES });
+			saved = true;
+			leave();
 		}
 	});
 

@@ -1159,6 +1159,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		semaphore.value.triggering.push(payload.id);
 
+		// The server also answers with success when only some of the actions failed
+		let counts: Partial<Pick<ISceneExecutionResult, 'total_actions' | 'successful_actions' | 'failed_actions'>> = {};
+
 		try {
 			const result = await sendCommand(
 				CommandType.TRIGGER_SCENE,
@@ -1166,7 +1169,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					sceneId: payload.id,
 				},
 				CommandHandlerName.TRIGGER_SCENE,
-				SCENE_TRIGGER_ANSWER_TIMEOUT
+				SCENE_TRIGGER_ANSWER_TIMEOUT,
+				(data: unknown): void => {
+					counts = data ?? {};
+				}
 			).catch((error: unknown) => {
 				// Without a connection nothing was sent. Otherwise only the answer is missing, and the trigger time follows
 				// with the SCENE_TRIGGERED event once the scene has finished
@@ -1189,17 +1195,17 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				void readBacks.confirm([payload.id]);
 			}
 
-			const actions = actionsStore.findForScene(payload.id);
+			const { total_actions = actionsStore.findForScene(payload.id).length, failed_actions = 0 } = counts;
 
 			return {
 				scene_id: payload.id,
-				status: SceneExecutionResultStatus.completed,
+				status: failed_actions > 0 ? SceneExecutionResultStatus.partially_completed : SceneExecutionResultStatus.completed,
 				triggered_at: new Date().toISOString(),
 				completed_at: new Date().toISOString(),
 				triggered_by: payload.source || 'websocket',
-				total_actions: actions.length,
-				successful_actions: actions.length,
-				failed_actions: 0,
+				total_actions,
+				successful_actions: counts.successful_actions ?? total_actions - failed_actions,
+				failed_actions,
 				action_results: [],
 				error: null,
 			};

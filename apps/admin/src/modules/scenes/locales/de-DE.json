@@ -193,6 +193,7 @@
 				"notEdited": "Aktualisierung der Szenenmodul-Konfiguration fehlgeschlagen"
 			},
 			"triggered": "Szene \"{name}\" erfolgreich ausgelöst",
+			"triggeredPartially": "Die Szene „{name}“ wurde nur teilweise ausgeführt. Fehlgeschlagene Aktionen: {failed} von {total}.",
 			"triggerFailed": "Auslösen der Szene fehlgeschlagen",
 			"triggerUnconfirmed": "Die Szene „{name}“ läuft noch oder hat ihr Ergebnis nicht bestätigt. Prüfen Sie die Geräte, bevor Sie sie erneut auslösen.",
 			"confirmDelete": "Sind Sie sicher, dass Sie die Szene \"{name}\" löschen möchten?",

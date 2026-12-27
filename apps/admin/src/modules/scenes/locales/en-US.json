@@ -193,6 +193,7 @@
 				"notEdited": "Failed to update scenes module configuration"
 			},
 			"triggered": "Scene \"{name}\" triggered successfully",
+			"triggeredPartially": "Scene \"{name}\" was only partly carried out. Failed actions: {failed} of {total}.",
 			"triggerFailed": "Failed to trigger scene",
 			"triggerUnconfirmed": "Scene \"{name}\" is still running or did not confirm its result. Check the devices before you start it again.",
 			"confirmDelete": "Are you sure you want to delete scene \"{name}\"?",

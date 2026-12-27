@@ -25,8 +25,13 @@ export const useSceneRun = (): IUseSceneRun => {
 		running.value = [...running.value, id];
 
 		try {
-			await triggerScene(id, 'admin');
-			flashMessage.success(t('scenes.messages.triggered', { name }));
+			const { failed_actions: failed, total_actions: total } = await triggerScene(id, 'admin');
+
+			if (failed > 0) {
+				flashMessage.warning(t('scenes.messages.triggeredPartially', { name, failed, total }));
+			} else {
+				flashMessage.success(t('scenes.messages.triggered', { name }));
+			}
 		} catch (error: unknown) {
 			if (error instanceof ScenesUnconfirmedException) {
 				flashMessage.warning(t('scenes.messages.triggerUnconfirmed', { name }));

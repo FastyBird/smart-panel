@@ -193,6 +193,7 @@
 				"notEdited": "Error al actualizar la configuración del módulo de escenas"
 			},
 			"triggered": "Escena \"{name}\" activada correctamente",
+			"triggeredPartially": "La escena «{name}» solo se ha ejecutado en parte. Acciones fallidas: {failed} de {total}.",
 			"triggerFailed": "Error al activar la escena",
 			"triggerUnconfirmed": "La escena «{name}» sigue en ejecución o no ha confirmado su resultado. Compruebe los dispositivos antes de activarla de nuevo.",
 			"confirmDelete": "¿Estás seguro de que deseas eliminar la escena \"{name}\"?",

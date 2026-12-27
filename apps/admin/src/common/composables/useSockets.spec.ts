@@ -133,6 +133,17 @@ describe('useSockets', () => {
 		expect(result).toBe(true);
 	});
 
+	it('hands over what the handler reported with its success', async () => {
+		const data = { status: 'partially_completed', failed_actions: 2 };
+
+		mockEmitWithAck.mockResolvedValue({ status: 'ok', message: 'Success', results: [{ handler: 'test-handler', success: true, data }] });
+
+		const onData = vi.fn();
+
+		expect(await useSockets().sendCommand('EVENT', {}, 'test-handler', 1000, onData)).toBe(true);
+		expect(onData).toHaveBeenCalledWith(data);
+	});
+
 	it('returns the message of an answer without handler results', async () => {
 		// What the gateway answers when no handler ran, see `WebsocketGateway.handleCommand`
 		mockEmitWithAck.mockResolvedValue({ status: 'error', message: "Event 'EVENT' is not supported." });

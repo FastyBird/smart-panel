@@ -193,6 +193,7 @@
 				"notEdited": "Nie udało się zaktualizować konfiguracji modułu scen"
 			},
 			"triggered": "Scena \"{name}\" została pomyślnie uruchomiona",
+			"triggeredPartially": "Scena „{name}” została wykonana tylko częściowo. Nieudane akcje: {failed} z {total}.",
 			"triggerFailed": "Nie udało się uruchomić sceny",
 			"triggerUnconfirmed": "Scena „{name}” nadal działa lub nie potwierdziła wyniku. Sprawdź urządzenia, zanim uruchomisz ją ponownie.",
 			"confirmDelete": "Czy na pewno chcesz usunąć scenę \"{name}\"?",

@@ -247,8 +247,10 @@ open, so the two never save against each other. The Access tokens tab counts its
 **Scene editor (template 4 exception).** Adding and editing a scene is a full page at every size, not a drawer: a
 General card (about a third of the width) and an Actions card beside it, stacked below tablet landscape. An action is
 added and edited in place, in a bordered panel in the list; only one is open at a time, and the scene cannot be saved
-until it is applied or cancelled. The footer has "Test scene", which runs the saved scene and is off while there are
-unsaved changes; the phone app bar only has Save.
+until it is applied or cancelled. Leaving in any way (Back, Discard, a breadcrumb, the menu, the browser) asks first
+while there are unsaved changes. The footer has "Test scene", which runs the saved scene and is off while there are
+unsaved changes; the phone app bar only has Save. A run in which some actions failed ends with a warning that counts
+them, not with the success message.
 
 **List page rows (template 1).** Activating a row opens the record's primary view (its detail page or its
 configuration page) when it has one, and the Edit drawer otherwise; Edit stays in the row actions either way. A

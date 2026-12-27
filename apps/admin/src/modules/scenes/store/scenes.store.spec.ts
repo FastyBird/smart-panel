@@ -2117,6 +2117,28 @@ describe('Scenes store', () => {
 		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T09:00:00Z'));
 	});
 
+	it('reports how many actions of a scene failed', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValue({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockSendCommand.mockImplementationOnce((...args: unknown[]) => {
+			(args[4] as (data: unknown) => void)({ total_actions: 5, successful_actions: 3, failed_actions: 2 });
+
+			return Promise.resolve(true);
+		});
+
+		expect(await scenesStore.trigger({ id: SCENE_ID })).toMatchObject({
+			status: 'partially_completed',
+			total_actions: 5,
+			successful_actions: 3,
+			failed_actions: 2,
+		});
+
+		mockBackendClient.GET.mockReset();
+	});
+
 	it('waits for the answer to a trigger as long as a slow scene may run', async () => {
 		const scenesStore = useScenesStore();
 

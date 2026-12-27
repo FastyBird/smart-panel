@@ -10,6 +10,7 @@ import { ScenesApiException } from '../scenes.exceptions';
 import ViewSceneEdit from './view-scene-edit.vue';
 
 const push = vi.fn();
+let leaveGuard: () => Promise<boolean> = () => Promise.resolve(true);
 const confirm = vi.fn();
 const run = vi.fn();
 const fetchScene = vi.fn();
@@ -25,6 +26,7 @@ vi.mock('vue-meta', () => ({
 
 vi.mock('vue-router', () => ({
 	useRouter: () => ({ push, resolve: (to: unknown) => to }),
+	onBeforeRouteLeave: (guard: () => Promise<boolean>) => (leaveGuard = guard),
 }));
 
 vi.mock('element-plus', () => ({
@@ -96,24 +98,29 @@ describe('ViewSceneEdit', () => {
 		expect(test.attributes('disabled')).toBeDefined();
 	});
 
-	it('asks before it leaves unsaved changes, and leaves on its own once they are saved', async () => {
+	it('asks before any way out drops unsaved changes, and leaves on its own once they are saved', async () => {
 		const wrapper = await mountPage();
 		const form = wrapper.findComponent({ name: 'SceneEditForm' });
 
+		expect(await leaveGuard()).toBe(true);
+		expect(confirm).not.toHaveBeenCalled();
+
 		form.vm.$emit('update:remote-form-changed', true);
+
 		confirm.mockRejectedValueOnce('cancel');
+		expect(await leaveGuard()).toBe(false);
 
-		wrapper.findComponent({ name: 'ViewHeader' }).vm.$emit('back');
-		await flushPromises();
+		confirm.mockResolvedValueOnce('confirm');
+		expect(await leaveGuard()).toBe(true);
+		expect(confirm).toHaveBeenCalledTimes(2);
 
-		expect(confirm).toHaveBeenCalledTimes(1);
-		expect(push).not.toHaveBeenCalled();
-
+		// The form still reports its values as changed when they are saved
 		form.vm.$emit('update:remote-form-result', FormResult.OK);
 		await flushPromises();
 
-		expect(confirm).toHaveBeenCalledTimes(1);
 		expect(push).toHaveBeenCalledWith({ name: RouteNames.SCENES });
+		expect(await leaveGuard()).toBe(true);
+		expect(confirm).toHaveBeenCalledTimes(2);
 	});
 
 	it('does not open the form when the scene or its actions could not be read, and reads them again', async () => {

@@ -193,6 +193,7 @@
 				"notEdited": "Nepodarilo sa aktualizovať konfiguráciu modulu scén"
 			},
 			"triggered": "Scéna \"{name}\" bola úspešne spustená",
+			"triggeredPartially": "Scéna „{name}“ prebehla len čiastočne. Neúspešné akcie: {failed} z {total}.",
 			"triggerFailed": "Nepodarilo sa spustiť scénu",
 			"triggerUnconfirmed": "Scéna „{name}“ stále beží alebo nepotvrdila výsledok. Pred ďalším spustením skontrolujte zariadenia.",
 			"confirmDelete": "Naozaj chcete odstrániť scénu \"{name}\"?",

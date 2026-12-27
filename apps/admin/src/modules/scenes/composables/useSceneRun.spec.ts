@@ -26,7 +26,7 @@ describe('useSceneRun', () => {
 	});
 
 	it('says when the scene ran and tracks it until then', async () => {
-		triggerScene.mockResolvedValue(undefined);
+		triggerScene.mockResolvedValue({ total_actions: 2, failed_actions: 0 });
 
 		const { run, running } = useSceneRun();
 		const done = run({ id: 'scene-a', name: 'Scene A' });
@@ -38,6 +38,15 @@ describe('useSceneRun', () => {
 		expect(triggerScene).toHaveBeenCalledWith('scene-a', 'admin');
 		expect(running.value).toEqual([]);
 		expect(flash.success).toHaveBeenCalledWith('scenes.messages.triggered');
+	});
+
+	it('does not call a scene successful when some of its actions failed', async () => {
+		triggerScene.mockResolvedValue({ total_actions: 5, failed_actions: 2 });
+
+		await useSceneRun().run({ id: 'scene-a', name: 'Scene A' });
+
+		expect(flash.warning).toHaveBeenCalledWith('scenes.messages.triggeredPartially');
+		expect(flash.success).not.toHaveBeenCalled();
 	});
 
 	it('does not call a scene failed when only its answer is missing', async () => {

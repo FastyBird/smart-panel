@@ -94,7 +94,8 @@ export const useSockets = (): IUseSockets => {
 		event: string,
 		payload: Payload | null,
 		handler: string,
-		timeout = 1000
+		timeout = 1000,
+		onData?: (data: unknown) => void
 	): Promise<true | string> => {
 		// socket.io would keep the command and send it whenever the connection is back, long after the user gave up on it
 		if (!sockets.connected) {
@@ -123,6 +124,8 @@ export const useSockets = (): IUseSockets => {
 		if (!result.success) {
 			return failureReason(result);
 		}
+
+		onData?.(result.data);
 
 		return true;
 	};
