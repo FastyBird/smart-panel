@@ -244,13 +244,13 @@ void main() {
         testWidgets('the four states at ${sizeClass.name} in ${brightness.name}', (tester) async {
           final neutrals = _neutrals(brightness);
           final warning = _status(brightness, AppStatus.warning);
-          final lights = ThemeColorFamily.get(brightness, ThemeColors.lights);
+          final lights = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.lights);
           final circle = PageHeaderMetrics.of(sizeClass).iconTile;
 
           for (final (state, soft, foreground, icon) in [
             (AppScreenState.error, warning.soft, warning.text, MdiIcons.alertOutline),
             (AppScreenState.empty, neutrals.fillBase, neutrals.textSecondary, MdiIcons.inboxOutline),
-            (AppScreenState.notConfigured, lights.soft, lights.base, MdiIcons.cogOffOutline),
+            (AppScreenState.notConfigured, lights.soft, lights.text, MdiIcons.cogOffOutline),
             (AppScreenState.blocked, neutrals.fillBase, neutrals.textSecondary, MdiIcons.lockOutline),
           ]) {
             await _pump(
@@ -261,7 +261,7 @@ void main() {
                   state: state,
                   title: 'Title',
                   message: 'One line',
-                  domain: ThemeColors.lights,
+                  domain: AppTone.lights,
                   sizeClass: sizeClass,
                 ),
               ),
@@ -333,7 +333,7 @@ void main() {
         domainName: 'Lights',
         notConfiguredIcon: MdiIcons.lightbulbOffOutline,
         notConfiguredTitle: 'No lighting roles assigned',
-        domain: ThemeColors.lights,
+        domain: AppTone.lights,
         header: header,
         child: const Text('content'),
       ),
@@ -365,7 +365,7 @@ void main() {
       expect(find.text('Set it up in the admin app.'), findsOneWidget);
       expect(
         tester.widget<Icon>(find.byIcon(MdiIcons.lightbulbOffOutline)).color,
-        ThemeColorFamily.get(Brightness.light, ThemeColors.lights).base,
+        AppTonePalette.of(ThemeData(brightness: Brightness.light), AppTone.lights).text,
       );
     });
 

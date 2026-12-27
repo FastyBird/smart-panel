@@ -483,6 +483,12 @@ allow:
       expect(config.isStrict('lib/features/gallery/gallery.dart'), isTrue);
     });
 
+    test('makes every finding in the app an error', () {
+      for (final path in ['lib/main.dart', 'lib/modules/example/widget.dart', 'lib/plugins/x/y/z.dart']) {
+        expect(config.isStrict(path), isTrue, reason: path);
+      }
+    });
+
     test('every strict entry names a file or a folder that exists', () {
       for (final pattern in config.strict.where((pattern) => !pattern.startsWith('*'))) {
         final exists = pattern.endsWith('/')

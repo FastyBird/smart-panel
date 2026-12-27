@@ -13,9 +13,9 @@ class SliderWithSteps extends StatelessWidget {
   /// Current value (0.0 to 1.0)
   final double value;
 
-  /// The domain colour of the fill and the thumb's ring; [ThemeColors.primary]
+  /// The domain colour of the fill and the thumb's ring; [AppTone.accent]
   /// (the default) is the accent.
-  final ThemeColors themeColor;
+  final AppTone themeColor;
 
   /// Callback when value changes
   final ValueChanged<double>? onChanged;
@@ -63,7 +63,7 @@ class SliderWithSteps extends StatelessWidget {
   const SliderWithSteps({
     super.key,
     required this.value,
-    this.themeColor = ThemeColors.primary,
+    this.themeColor = AppTone.accent,
     this.onChanged,
     this.onChangeEnd,
     this.steps = const ['0%', '25%', '50%', '75%', '100%'],

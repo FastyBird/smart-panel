@@ -252,8 +252,8 @@ void main() {
         for (final accent in AppAccent.values) {
           final theme = _theme(accent, brightness);
           final p = theme.accent;
-          final filled = AppAccentButtons.filled(theme).style!;
-          final outlined = AppAccentButtons.outlined(theme).style!;
+          final filled = AppButtons.filled(theme).style!;
+          final outlined = AppButtons.outlined(theme).style!;
 
           expect(filled.backgroundColor!.resolve({}), p.fill);
           expect(filled.backgroundColor!.resolve({WidgetState.pressed}), p.pressed);
@@ -286,36 +286,22 @@ void main() {
           }
 
           for (final domain in [
-            ThemeColors.lights,
-            ThemeColors.climate,
-            ThemeColors.shading,
-            ThemeColors.media,
-            ThemeColors.sensors,
-            ThemeColors.energy,
-            ThemeColors.cameras,
+            AppTone.lights,
+            AppTone.climate,
+            AppTone.shading,
+            AppTone.media,
+            AppTone.sensors,
+            AppTone.energy,
+            AppTone.cameras,
           ]) {
-            expect(theme.domain(domain).base, blue.domain(domain).base);
-            expect(theme.domain(domain).soft, blue.domain(domain).soft);
+            expect(theme.tone(domain).text, blue.tone(domain).text);
+            expect(theme.tone(domain).soft, blue.tone(domain).soft);
           }
         }
       });
     }
 
-    test('the legacy primary colours that overlays and alarm screens use', () {
-      final light = AppOutlinedButtonsLightThemes.primary.style!.backgroundColor!.resolve({});
-      final dark = AppOutlinedButtonsDarkThemes.primary.style!.backgroundColor!.resolve({});
-
-      for (final accent in AppAccent.values) {
-        AppAccents.current = accent;
-
-        expect(ThemeColorFamily.get(Brightness.light, ThemeColors.primary).base, AppColorsLight.primary);
-        expect(AppOutlinedButtonsLightThemes.primary.style!.backgroundColor!.resolve({}), light);
-        expect(AppOutlinedButtonsDarkThemes.primary.style!.backgroundColor!.resolve({}), dark);
-        expect(AppFilledButtonsLightThemes.primary.style!.backgroundColor!.resolve({}), AppColorsLight.primary);
-      }
-    });
-
-    for (final key in [ThemeColors.danger, ThemeColors.warning, ThemeColors.lights, ThemeColors.climate]) {
+    for (final key in [AppTone.danger, AppTone.warning, AppTone.lights, AppTone.climate]) {
       testWidgets('an alert banner in ${key.name}', (tester) async {
         Future<Set<Color>> paint(AppAccent accent) async {
           await tester.pumpWidget(_app(
@@ -352,7 +338,7 @@ void main() {
         await tester.pumpWidget(_app(
           theme,
           Theme(
-            data: theme.copyWith(outlinedButtonTheme: AppAccentButtons.outlined(theme)),
+            data: theme.copyWith(outlinedButtonTheme: AppButtons.outlined(theme)),
             child: OutlinedButton.icon(
               onPressed: () {},
               icon: const Icon(Icons.refresh),

@@ -533,7 +533,7 @@ class MediaView extends StatelessWidget {
                   : null,
               leading: HeaderMainIcon(
                 icon: DomainType.media.icon,
-                color: ThemeColors.media,
+                color: AppTone.media,
               ),
               trailing: _actions(
                 context,
@@ -598,7 +598,7 @@ class MediaView extends StatelessWidget {
       if (data.isOn)
         HeaderIconButton(
           icon: MdiIcons.power,
-          color: ThemeColors.media,
+          color: AppTone.media,
           semanticLabel: localizations.media_turn_everything_off,
           onTap: onTurnOff,
         ),
@@ -726,7 +726,7 @@ class MediaView extends StatelessWidget {
       MediaViewStatus.notConfigured => state(
         StateTemplate(
           state: AppScreenState.notConfigured,
-          domain: ThemeColors.media,
+          domain: AppTone.media,
           title: localizations.media_not_configured_title,
           message: localizations.media_not_configured_description,
           sizeClass: sizeClass,
@@ -1037,7 +1037,7 @@ class MediaProgressRow extends StatelessWidget {
           child: FractionallySizedBox(
             alignment: AlignmentDirectional.centerStart,
             widthFactor: share,
-            child: ColoredBox(color: theme.domain(ThemeColors.media).base),
+            child: ColoredBox(color: theme.tone(AppTone.media).text),
           ),
         ),
       ),
@@ -1138,7 +1138,7 @@ class MediaTransportRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
-    final media = theme.domain(ThemeColors.media);
+    final media = theme.tone(AppTone.media);
     final localizations = AppLocalizations.of(context)!;
     final resolvedClass = sizeClass ?? locator<ScreenService>().sizeClass;
     final size = MediaViewMetrics.transportFor(resolvedClass);
@@ -1162,7 +1162,7 @@ class MediaTransportRow extends StatelessWidget {
             background: isPrimary(button) ? media.soft : neutrals.fillLight,
             shape: StadiumBorder(
               side: BorderSide(
-                color: isPrimary(button) ? media.base : neutrals.borderLight,
+                color: isPrimary(button) ? media.text : neutrals.borderLight,
                 width: AppSpacings.scale(1),
               ),
             ),
@@ -1171,7 +1171,7 @@ class MediaTransportRow extends StatelessWidget {
               size: AppSpacings.scale(
                 MediaViewMetrics.transportIconFor(resolvedClass),
               ),
-              color: isPrimary(button) ? media.base : neutrals.textPrimary,
+              color: isPrimary(button) ? media.text : neutrals.textPrimary,
             ),
           ),
       ],
@@ -1200,7 +1200,7 @@ class MediaVolumeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
-    final media = theme.domain(ThemeColors.media);
+    final media = theme.tone(AppTone.media);
     final localizations = AppLocalizations.of(context)!;
     final muted = volume.muted;
 
@@ -1217,17 +1217,17 @@ class MediaVolumeRow extends StatelessWidget {
             width: MediaViewMetrics.volumeRow,
             height: MediaViewMetrics.volumeRow,
             background: muted ? media.soft : neutrals.fillLight,
-            shape: _cardShape(muted ? media.base : neutrals.borderLight),
+            shape: _cardShape(muted ? media.text : neutrals.borderLight),
             child: Icon(
               muted ? MdiIcons.volumeOff : MdiIcons.volumeHigh,
               size: AppSpacings.scale(MediaViewMetrics.volumeIcon),
-              color: muted ? media.base : neutrals.textPrimary,
+              color: muted ? media.text : neutrals.textPrimary,
             ),
           ),
         Expanded(
           child: AppSlider(
             value: volume.value / 100,
-            color: ThemeColors.media,
+            color: AppTone.media,
             semanticLabel: localizations.media_volume,
             onChangeStart: (_) => onChangeStart?.call(),
             onChangeEnd: (_) => onChangeEnd?.call(),
@@ -1371,7 +1371,7 @@ class _PickerButton extends StatelessWidget {
                   size: AppSpacings.scale(
                     MediaViewMetrics.pickerIconFor(sizeClass),
                   ),
-                  color: theme.domain(ThemeColors.media).base,
+                  color: theme.tone(AppTone.media).text,
                 ),
                 Flexible(
                   child: Text(
@@ -1471,7 +1471,7 @@ class _ActivityTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
-    final media = theme.domain(ThemeColors.media);
+    final media = theme.tone(AppTone.media);
     final label = mediaActivityLabel(AppLocalizations.of(context)!, activity);
 
     return MediaPressButton(
@@ -1479,13 +1479,13 @@ class _ActivityTile extends StatelessWidget {
       selected: selected,
       onTap: onTap,
       background: selected ? media.soft : neutrals.surfaceCard,
-      shape: _cardShape(selected ? media.base : neutrals.borderLight),
+      shape: _cardShape(selected ? media.text : neutrals.borderLight),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final icon = Icon(
             mediaActivityIcon(activity),
             size: AppSpacings.scale(MediaViewMetrics.tileIcon),
-            color: selected ? media.base : neutrals.textSecondary,
+            color: selected ? media.text : neutrals.textSecondary,
           );
           final showLabel =
               landscape ||
@@ -1690,7 +1690,7 @@ class _StepRow extends StatelessWidget {
       ),
       MediaStepState.working => (
         MdiIcons.refresh,
-        theme.domain(ThemeColors.media).base,
+        theme.tone(AppTone.media).text,
         l.media_step_working,
       ),
       MediaStepState.waiting => (

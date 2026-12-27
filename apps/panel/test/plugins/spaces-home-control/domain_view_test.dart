@@ -85,7 +85,7 @@ Widget _view(_Board board, {bool withTiles = true, bool withScenes = true}) {
       subtitle: '3 of 4 on',
       leading: HeaderMainIcon(
         icon: MdiIcons.lightbulbOn,
-        color: ThemeColors.lights,
+        color: AppTone.lights,
         sizeClass: c,
       ),
     ),
@@ -99,7 +99,7 @@ Widget _view(_Board board, {bool withTiles = true, bool withScenes = true}) {
       badge: HeroBadge(
         icon: MdiIcons.ceilingLight,
         label: 'Main',
-        color: ThemeColors.lights,
+        color: AppTone.lights,
         sizeClass: c,
         onTap: () {},
       ),
@@ -112,12 +112,12 @@ Widget _view(_Board board, {bool withTiles = true, bool withScenes = true}) {
         value: 0.5,
         hero: true,
         sizeClass: c,
-        color: ThemeColors.lights,
+        color: AppTone.lights,
         trackGradient: AppHeroTracks.brightness(Brightness.light),
         onChanged: (_) {},
       ),
       buttons: HeroButtonRow(
-        color: ThemeColors.lights,
+        color: AppTone.lights,
         sizeClass: c,
         buttons: [
           HeroButtonData(
@@ -163,7 +163,7 @@ Widget _view(_Board board, {bool withTiles = true, bool withScenes = true}) {
                 key: ValueKey('tile-$name'),
                 name: name,
                 value: value,
-                color: ThemeColors.lights,
+                color: AppTone.lights,
                 selected: name == 'Main',
                 landscape: board.landscape,
                 sizeClass: c,

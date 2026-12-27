@@ -30,7 +30,7 @@ Widget _screenHeader(BuildContext context) => PageHeader(
       title: 'Lights',
       subtitle: '3 of 5 on · Relax',
       icon: MdiIcons.lightbulbOutline,
-      iconColor: ThemeColors.lights,
+      iconColor: AppTone.lights,
       trailing: const HeaderIconButton(
         icon: Icons.tune,
         onTap: _noop,
@@ -42,7 +42,7 @@ Widget _pushedPage(BuildContext context) => PageHeader(
       title: 'Ceiling fan',
       subtitle: 'On · speed 2 of 5',
       icon: MdiIcons.fan,
-      iconColor: ThemeColors.climate,
+      iconColor: AppTone.climate,
       onBack: _noop,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -51,7 +51,7 @@ Widget _pushedPage(BuildContext context) => PageHeader(
           HeaderIconButton(icon: MdiIcons.cog, onTap: _noop),
           const DevicePowerButton(
             isOn: true,
-            themeColor: ThemeColors.climate,
+            themeColor: AppTone.climate,
             onTap: _noop,
           ),
         ],
@@ -65,7 +65,7 @@ Widget _offlineDevice(BuildContext context) => PageHeader(
       subtitleIcon: MdiIcons.alert,
       subtitleColor: Theme.of(context).status(AppStatus.warning).text,
       icon: MdiIcons.lightbulbOutline,
-      iconColor: ThemeColors.neutral,
+      iconColor: AppTone.neutral,
       onBack: _noop,
       trailing: const DevicePowerButton(isOn: false),
     );
@@ -75,11 +75,11 @@ Widget _longTitle(BuildContext context) => PageHeader(
       title: 'Living room ceiling light above the dining table',
       subtitle: 'On · 80 % · warm white · scene Evening, set by the schedule',
       icon: MdiIcons.lightbulbOutline,
-      iconColor: ThemeColors.lights,
+      iconColor: AppTone.lights,
       onBack: _noop,
       trailing: const DevicePowerButton(
         isOn: true,
-        themeColor: ThemeColors.lights,
+        themeColor: AppTone.lights,
         onTap: _noop,
       ),
     );
@@ -92,12 +92,12 @@ Widget _buttons(BuildContext context) => Wrap(
         HeaderIconButton(icon: MdiIcons.cog, onTap: _noop),
         HeaderIconButton(
           icon: MdiIcons.television,
-          color: ThemeColors.media,
+          color: AppTone.media,
           onTap: _noop,
         ),
         HeaderIconButton(
           icon: MdiIcons.lightbulbGroup,
-          color: ThemeColors.primary,
+          color: AppTone.accent,
           onTap: _noop,
         ),
         HeaderIconButton(icon: MdiIcons.refresh),
@@ -114,15 +114,15 @@ Widget _iconTiles(BuildContext context) {
     runSpacing: AppSpacings.pMd,
     children: [
       for (final (icon, color) in [
-        (MdiIcons.lightbulbOutline, ThemeColors.lights),
-        (MdiIcons.thermometer, ThemeColors.climate),
-        (MdiIcons.blindsHorizontal, ThemeColors.shading),
-        (MdiIcons.television, ThemeColors.media),
-        (MdiIcons.accessPoint, ThemeColors.sensors),
-        (MdiIcons.flash, ThemeColors.energy),
-        (MdiIcons.cctv, ThemeColors.cameras),
-        (MdiIcons.home, ThemeColors.primary),
-        (MdiIcons.lightbulbOffOutline, ThemeColors.neutral),
+        (MdiIcons.lightbulbOutline, AppTone.lights),
+        (MdiIcons.thermometer, AppTone.climate),
+        (MdiIcons.blindsHorizontal, AppTone.shading),
+        (MdiIcons.television, AppTone.media),
+        (MdiIcons.accessPoint, AppTone.sensors),
+        (MdiIcons.flash, AppTone.energy),
+        (MdiIcons.cctv, AppTone.cameras),
+        (MdiIcons.home, AppTone.accent),
+        (MdiIcons.lightbulbOffOutline, AppTone.neutral),
       ])
         HeaderMainIcon(icon: icon, color: color, sizeClass: sizeClass),
     ],

@@ -84,20 +84,20 @@ extension DomainTypeUI on DomainType {
   }
 
   /// Theme color for this domain, used for icon containers and accents.
-  ThemeColors get themeColor {
+  AppTone get themeColor {
     switch (this) {
       case DomainType.lights:
-        return ThemeColors.lights;
+        return AppTone.lights;
       case DomainType.climate:
-        return ThemeColors.climate;
+        return AppTone.climate;
       case DomainType.shading:
-        return ThemeColors.shading;
+        return AppTone.shading;
       case DomainType.media:
-        return ThemeColors.media;
+        return AppTone.media;
       case DomainType.sensors:
-        return ThemeColors.sensors;
+        return AppTone.sensors;
       case DomainType.energy:
-        return ThemeColors.energy;
+        return AppTone.energy;
     }
   }
 

@@ -60,8 +60,8 @@ class IntentModeSelector<T> extends StatelessWidget {
   /// Whether the selector should be scrollable
   final bool scrollable;
 
-  /// The selected segment's colour; [ThemeColors.primary] is the accent.
-  final ThemeColors color;
+  /// The selected segment's colour; [AppTone.accent] is the accent.
+  final AppTone color;
 
   /// Pending, not confirmed or disabled look.
   final ControlState state;
@@ -80,7 +80,7 @@ class IntentModeSelector<T> extends StatelessWidget {
     this.minButtonHeight = 56.0,
     this.fixedWidth,
     this.scrollable = false,
-    this.color = ThemeColors.primary,
+    this.color = AppTone.accent,
     this.state = ControlState.idle,
   });
 

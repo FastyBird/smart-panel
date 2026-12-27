@@ -8,7 +8,7 @@
 >
 > **Companion documents:** `docs/architecture.md`, `docs/domains.md`, `docs/climate-architecture.md`, `docs/media-architecture.md`, `docs/optimistic-ui-architecture.md`, `docs/spaces-rooms-and-zones.md`, `docs/features.md`. The admin app has its own spec: `docs/admin-ui-design-spec.md`.
 >
-> **Visual design:** [`display-ui-design-spec.md`](display-ui-design-spec.md) is authoritative for how the app looks: colours, type, sizing, components and screen layouts. It overrides §3, §4 and §16 of this document and any visual detail elsewhere in it. This document stays the reference for behaviour.
+> **Visual design:** [`display-ui-design-spec.md`](display-ui-design-spec.md) is authoritative for how the app looks: colours, type, sizing, components and screen layouts. §3, §4 and §16 here point at it, and it overrides any visual detail elsewhere in this document. This document stays the reference for behaviour.
 
 ---
 
@@ -65,23 +65,10 @@ The panel talks to a local backend over REST (Dio) + WebSocket (Socket.io). It i
 | **Input** | Touch only. No mouse, **no hover states**, no physical keyboard. The on-screen keyboard appears only for the manual backend-URL field and the Buddy chat input. |
 | **Haptics** | Used on Android for slider/toggle feedback (`HapticFeedback.selectionClick`, `lightImpact`, `mediumImpact`). Not available on flutter-pi. |
 | **Typical panel sizes** | 5"–10" embedded panels (roughly 480×800 up to 1280×800 physical) and 10"–13" Android tablets. Both portrait-mounted and landscape-mounted installations exist and are equally supported. |
-| **Fonts (bundled, no network)** | **Roboto** (Regular / Bold / Italic) — the app-wide default family. **DIN 1451** — the "data" face. See the note below for where it is actually used. |
+| **Fonts (bundled, no network)** | **Roboto** for everything with letters in it and for small numbers; **Barlow Semi Condensed** for numerals of 18 px and larger. See [`display-ui-design-spec.md`](display-ui-design-spec.md) §3. |
 | **Icon sets** | Material Design Icons (`material_design_icons_flutter`, referenced as `MdiIcons.*`) for everything; `weather_icons` (`BoxedIcon`) for meteorological glyphs on the sky panel and weather tiles. Space and device icons are resolved from backend-configured icon names with category fallbacks. |
 | **Blur** | `BackdropFilter` is used in exactly **one** place: the frosted weather card on the sky panel (`sigma 16`). Everything else that looks like glass is flat alpha. Treat real blur as expensive on Pi. |
 | **Assets** | No remote images, no CDN. Everything ships in the bundle. All imagery is icon-based, not photographic. **There is no network image loading anywhere in the panel** — no `Image.network`, no `NetworkImage`, no caching layer. (The channel spec defines an `artwork_url` property, but nothing consumes it; see §9.5.) |
-
-**Where DIN 1451 is actually used.** It is *not* limited to hero numerals — it is applied wherever the app wants a "data readout" look, at every size:
-
-**27 uses across 12 files** — the complete inventory:
-
-| Surface | File | Uses |
-|---|---|---|
-| Lights / Climate / Shading domain hero values | 3 domain views | 1 each |
-| **Lighting device-detail value** | `device_details/lighting.dart` | 1 |
-| **Energy consumption card giant value** | `energy_consumption_card.dart` | 1 |
-| Time tile | `tiles-time` | 1 (the clock) |
-| Weather tile — current | `tiles-weather/weather.dart` | 1 (the temperature) |
-| Values at the bottom of a large dashboard tile | `core/widgets/button_tile.dart` | 1 |
 
 **Implication for design:** the app must render smoothly on a Raspberry Pi 4-class GPU at 30–60 fps. Prefer flat fills, gradients and simple shadows. Avoid stacked translucency, large blurs, per-frame shader work, and heavy shadow layering.
 
@@ -91,41 +78,16 @@ The panel talks to a local backend over REST (Dio) + WebSocket (Socket.io). It i
 
 ### 3.1 The scaling model
 
-Every dimension in the app is authored at a **DPR-2.0 baseline** and then scaled at runtime:
-
-```
-scaleFactor = 2.0 / devicePixelRatio
-size        = designValue × scaleFactor × densityMultiplier
-```
-
-`densityMultiplier` is a step of **0.85, 1.0, 1.15, 1.3 or 1.5**: the smallest step that is at least `ppi / 203.2`,
-with ppi = `96.52 × DPR` on flutter-pi and `160 × DPR` on Android. The target is one design px of at least 0.25 mm on
-the panel. The steps cap at 1.5, so above 304.8 ppi a design px is smaller than that. The installer
-can override it with `FB_DISPLAY_DENSITY` in `/etc/smart-panel/display` (a step value, or `compact` / `normal` /
-`large` for 0.85 / 1.0 / 1.15). It is resolved once at startup and applies to every value that goes through
-`ScreenService.scale()`. See [`display-ui-design-spec.md`](display-ui-design-spec.md) §4.
-
-When this document says "28 px" it means the design value that gets multiplied — that is the number to put in the
-design file.
+Every dimension is a design value that `ScreenService.scale()` turns into logical px, with a density chosen from the
+panel's physical size. The model, the density steps and the `FB_DISPLAY_DENSITY` override are in
+[`display-ui-design-spec.md`](display-ui-design-spec.md) §4. When this document says "28 px" it means that design
+value.
 
 ### 3.2 Screen-size classes
 
-The class comes from the short side of the **effective canvas**, `physical px ÷ 2 ÷ density`, so it is the same in
-both orientations:
-
-| Class | Short side | Legacy getter |
-|---|---|---|
-| **Compact** | < 340 | `isSmallScreen` |
-| **Regular** | 340–479 | `isMediumScreen` |
-| **Expanded** | ≥ 480 | `isLargeScreen` |
-
-A Compact canvas with (near) equal sides also reports `isSquare`. The legacy getters are deprecated; screens move to
-`sizeClass` as the redesign migrates them.
-
-The class changes real layout, not just type size. Common uses:
-
-- **small** → labels hidden in the bottom nav; 2-column grids instead of 3; horizontal (compact) tiles instead of vertical tiles; smaller hero numerals (25 % of card height instead of 35 %); side dock 65 wide with no labels.
-- **large** (landscape) → side dock 90 wide **with** labels; 3-column sensor grids; larger hero type.
+The size class (Compact, Regular, Expanded, and the square) comes from the short side of the effective canvas and is
+the same in both orientations. The thresholds and what each class changes are in
+[`display-ui-design-spec.md`](display-ui-design-spec.md) §4; code reads `ScreenService.sizeClass`.
 
 ### 3.3 Orientation
 
@@ -135,10 +97,10 @@ The two orientations are **not** the same layout reflowed. They are deliberately
 
 | | Portrait | Landscape |
 |---|---|---|
-| Deck navigation | Bottom bar (52 high) | Left side dock (65 / 90 wide) |
+| Deck navigation | Bottom bar | Left side dock |
 | Domain view body | Vertical stack: hero on top, secondary content below | Two columns: secondary content (flex 1) then hero (flex 2) |
 | Mode control | Mode button on the right of the bottom bar → popup above | Mode chip in the page header → popup below |
-| Room overview | Sky panel on top (40 % of height, max 500), content below | Sky panel on the left (42 % of width), content on the right |
+| Room overview | Sky panel on top, content below | Sky panel on the left, content on the right |
 | Sheets | Bottom sheet | Right drawer — **except the deck "More" sheet, which is a bottom sheet in both orientations** (§6.3) |
 
 **Left-to-right order in landscape is: side dock → secondary column → main/hero column.**
@@ -151,113 +113,15 @@ User-designed pages use a unit grid. Defaults: **4 columns × 6 rows**. Unit siz
 
 ## 4. Design tokens
 
-These are the tokens the code actually uses. A redesign may re-value them, but the *set* should stay recognisable so existing screens keep working.
+Colours, type, spacing, radius, elevation and motion values are in
+[`display-ui-design-spec.md`](display-ui-design-spec.md) §2 and §3, and `apps/panel/lib/core/utils/theme.dart` holds
+them. A component takes its colour as an `AppTone`: the panel accent, a status (ok, warning, danger, info) or a domain
+(Lights, Climate, Shading, Media, Sensors, Energy, Cameras). This section keeps only the motion behaviour.
 
-### 4.1 Spacing (design px)
+### 4.1 Motion
 
-| Token | Value |
-|---|---|
-| `pXxs` | 1 |
-| `pXs` | 2 |
-| `pSm` | 4 |
-| `pMd` | 8 |
-| `pLg` | 16 |
-| `pXl` | 32 |
+Durations are in [`display-ui-design-spec.md`](display-ui-design-spec.md) §3. Specific behaviours:
 
-`pMd` (8) is the workhorse: page padding, gaps between cards, header padding.
-
-### 4.2 Radius
-
-| Token | Value | Used for |
-|---|---|---|
-| `small` | 2 | Inline chips, swatches |
-| `base` | 6 | Cards, tiles, buttons, pills — the default |
-| `medium` | 12 | Popups, drawers, side dock, modal cards |
-| `round` | 20 | Fully-rounded badges (hero badge, mode badge) |
-
-### 4.3 Type scale (design px)
-
-| Token | Value | Typical use |
-|---|---|---|
-| `extraExtraSmall` | 8 | Side dock labels |
-| `extraSmall` | 10 | Pill text, subtitle items, tile status, badge counters |
-| `small` | 12 | Header subtitle, card titles, secondary text |
-| `base` | 14 | Body, list items, primary labels |
-| `large` | 16 | Page header title, card primary values |
-| `extraLarge` | 18 | Section emphasis, large icons |
-
-Beyond the scale, several **display-size numerals** are computed, not tokenised:
-
-- Hero value (lights / climate / shading): `cardHeight × 0.35` (or `× 0.25` on compact), clamped **48–160**, weight 200, `height: 0.7`, family **DIN1451**. Unit glyph = `0.27 ×` that size, positioned top-right; colour swatch = `0.22 ×`, bottom-right.
-- Sky panel clock: **56** portrait (weight 100, tracking −1.5), **72** landscape (weight 200, tracking −2), **48** on compact landscape.
-- Time tile: **90** (DIN1451 bold), date **25**.
-- Signage clock: Barlow 300 at 34 % of the sky's width, at most 42 % of its height; date **10 / 14 / 18** (§8.4).
-- Screen-saver flip clock: cards 5.2 to the width, at most 42 % of the height; digits Barlow 500 at 80 % of a card (§15.4).
-
-### 4.4 Colour system
-
-Two full themes (light / dark). Colour is organised as **12 semantic families**, each with 7 steps:
-
-`base`, `dark2`, `light3`, `light5`, `light7`, `light8`, `light9`
-
-Families: `primary`, `success`, `warning`, `danger`, `error`, `info`, `neutral`, `flutter`, `teal`, `cyan`, `pink`, `indigo`.
-
-Light-theme anchors:
-
-| Family | base |
-|---|---|
-| primary | `#D9230F` (FastyBird red — the brand accent) |
-| success | `#469408` |
-| warning | `#D9831F` |
-| danger / error | `#DB2828` |
-| info | `#029ACF` |
-| neutral | `#909399` |
-| teal | `#26A69A` |
-| cyan | `#00BCD4` |
-| pink | `#E91E63` |
-| indigo | `#3F51B5` |
-| flutter | `#6200EE` |
-
-Dark-theme anchors: primary `#A91B0C`, success `#67C23A`, warning `#E6A23C`, danger/error `#F56C6C`, info `#409EFF`, neutral `#909399`, teal `#4DB6AC`, cyan `#26C6DA`, pink `#F06292`, indigo `#5C6BC0`.
-
-**Important inversion:** in dark mode the `lightN` steps get *darker*, not lighter. `light9` is always the faintest tint of the family against the current background, `light5` a mid tint, `base` the solid colour. Designs must supply both directions.
-
-Surfaces:
-
-| Role | Light | Dark |
-|---|---|---|
-| Page background | `#F2F3F5` | `#0A0A0A` |
-| Card / base surface | `#FFFFFF` | `#141414` |
-| Overlay surface (popups, dock) | `#FFFFFF` | `#1D1E1F` |
-| Fill (subtle) | `#F0F2F5` base / `#F5F7FA` light / `#FAFAFA` lighter | `#303030` base / `#262727` light / `#1D1D1D` lighter |
-| Border | `#E4E7ED` light / `#DCDFE6` base / `#CDD0D6` darker | `#414243` light / `#4C4D4F` base / `#636466` darker |
-| Text primary / regular / secondary / placeholder / disabled | `#303133` / `#606266` / `#909399` / `#A8ABB2` / `#C0C4CC` | `#E5EAF3` / `#CFD3DC` / `#A3A6AD` / `#8D9095` / `#6C6E72` |
-| Shadow | `rgba(0,0,0,.1)` light · `.2` medium · `.3` strong |
-
-**Semantic colour bindings** (these are load-bearing, keep them):
-
-| Concept | Family |
-|---|---|
-| Lights domain | `warning` |
-| Climate domain | `info` |
-| Shading domain | `teal` |
-| Media domain | `danger` |
-| Sensors domain | `cyan` |
-| Energy domain | `success` |
-| All lights on | `success` · all off → `neutral` · mixed → `warning` |
-| Active alert | `danger` |
-| Stale / offline sensor | `warning` |
-| Nav active state | `primary` @ 15 % alpha fill, `primary` icon + label |
-
-### 4.5 Motion
-
-| Token | Duration | Use |
-|---|---|---|
-| `fast` | 100 ms | Icon swaps, micro-feedback |
-| `standard` | 200 ms | Toggle/selection state, tile colour transitions |
-| `slow` | 300 ms | Modals, page transitions |
-
-Specific behaviours:
 - **Route transitions are fades**, not slides (deliberate — cheaper on GPU). `easeOut`. This is installed **theme-wide**: both `AppTheme.lightTheme` and `AppTheme.darkTheme` set a `pageTransitionsTheme` whose builder is a fade for *every* `TargetPlatform`, and `MaterialPageRoute` resolves its transition through that theme. So ordinary pushes (device details, Buddy chat, weather detail, a room overview pushed from Master) all fade — there is no platform-specific slide anywhere inside the main app.
 - **Deck adjacent page:** native `PageView` slide, 300 ms `easeInOut`.
 - **Deck distant jump (> 1 page):** crossfade — fade out 150 ms → instant jump → fade in 150 ms. Swipe is disabled during the crossfade.
@@ -266,17 +130,9 @@ Specific behaviours:
 - **Settings pages:** fade 200 ms.
 - Security ring **pulses** while the alarm is triggered.
 
-### 4.6 Tile geometry
+### 4.2 Tile geometry
 
-| Token | Value | Meaning |
-|---|---|---|
-| `AppTileAspectRatio.square` | 1.0 | Sensor tiles, settings buttons |
-| `.horizontal` | 2.0 | Basic horizontal rows |
-| `.wide` | 2.5 | Device tiles in domain views, presets |
-| `.extraWide` | 3.0 | Auxiliary / secondary info |
-| `AppTileHeight.horizontal` | 50 | Standard horizontal tile height (**most lists use `50 × 0.85 = 42.5`**) |
-| `AppTileWidth.horizontal*` | 100 / 140 / 180 | Small / medium / large horizontal tiles |
-| `AppTileWidth.vertical*` | 80 / 100 / 120 | Small / medium / large vertical tiles |
+Tile sizes follow the size class; see [`display-ui-design-spec.md`](display-ui-design-spec.md) §4 and §5.
 
 ---
 
@@ -672,7 +528,7 @@ All six domain views share a skeleton. Learn it once; the differences are in the
   - *Right half* = status icon + a filled circle containing the device count → **opens the role's light list** (sheet/drawer).
   - Status icon: `alert` when any device is offline, `tune` when the role's devices are in a mixed state, otherwise `lightbulb-group`.
   - On = colour family `base` on `light9`; off = secondary text on subtle fill.
-- **Giant value** — DIN1451 numeral (brightness by default; falls back to colour temperature, then white channel), with a unit glyph top-right (sun icon for %, "K" for kelvin) and a **colour swatch** bottom-right (HSV colour when hue-capable, sampled gradient colour when temp-capable).
+- **Giant value** — the hero numeral (brightness by default; falls back to colour temperature, then white channel), with a unit glyph top-right (sun icon for %, "K" for kelvin) and a **colour swatch** bottom-right (HSV colour when hue-capable, sampled gradient colour when temp-capable).
 - **Capability switcher** — a `ModeSelector` shown only when the role supports **≥ 2** capabilities. Capabilities: brightness, colour temperature, hue, saturation, white channel. On small portrait screens it switches to icon-left, label-hidden.
 - **Gradient slider** with step labels below. Gradients per capability:
   - brightness: dark fill → white, steps `0/25/50/75/100 %`
@@ -698,7 +554,7 @@ All six domain views share a skeleton. Learn it once; the differences are in the
 
 **Hero card:**
 - **Mode badge** — pill, radius `round`, height 24: an 8 px dot + the uppercase mode label, on the mode colour's `light9`. Tapping opens the mode popup.
-- **Giant temperature** — DIN1451, unit symbol (`°C`/`°F`) at top-right. Goes to secondary text colour when the system is off.
+- **Giant temperature** — the hero numeral, unit symbol (`°C`/`°F`) at top-right. Goes to secondary text colour when the system is off.
 - **Temperature slider** — gradient `#4FC3F7 → #81C784 → #FFB74D → #E57373` with a thumb border sampled from the gradient at the current position, and four step labels spanning min→max setpoint. **Disabled when off.**
 - **± buttons** — two neutral filled buttons, centred, 32 apart. Step is **0.5 °C** or **1 °F**. Disabled when off.
 
@@ -1023,28 +879,9 @@ Success / info / error toasts are used for action outcomes (scene triggered, par
 
 ## 16. Shared UI components (the de-facto design system)
 
-A redesign should re-skin these rather than replace them, because ~40 screens consume them.
-
-| Component | What it is |
-|---|---|
-| **`PageHeader`** | The standard header: leading (back button / icon / custom), title + optional subtitle, trailing actions, landscape-only slot. Compact variant on small portrait. |
-| **`HeaderMainIcon` / `HeaderIconButton`** | The circular tinted icon and the circular action buttons used in headers. |
-| **`HeroCard` / `BaseCard`** | The big primary card. Height-capped in portrait, fills in landscape. |
-| **`UniversalTile`** | The single tile primitive: vertical (icon over text, for grids) or horizontal (icon beside text, for lists). Supports active / offline / selected states, accent colour, icon-tap vs tile-tap, optional glow, warning badge, double border, accessories slot. **Used for roles, scenes, sensors, devices, channels, media modes — everything.** |
-| **`ModeSelector`** | The segmented mode/role control. Horizontal or vertical, icon on top or left, optional labels, per-option colour, per-option status icons, and a custom label builder (used to render a two-line "name over value" cell). |
-| **`SliderWithSteps`** | The gradient track slider with a thumb, an optional thumb border colour, and text step labels underneath. |
-| **`CircularControlDial`** | Circular dial control (used by some device details). |
-| **`ValueSelector`, `IconSwitch`, `CardSlider`, `ButtonTile`** | Secondary control primitives. |
-| **`SectionTitle` / `SectionHeading`** | Icon + title (+ optional trailing) section markers. |
-| **`AlertBanner`** | Inline coloured banner with a title, body and tap target. |
-| **`Toast`** | Success / info / error transient messages. |
-| **`showBottomSheetDialog` / `showRightDrawer`** | The portrait/landscape pair for secondary lists; `DeckItemSheet` / `DeckItemDrawer` wrap them for uniform item lists. |
-| **`VerticalScrollWithGradient` / `HorizontalScrollWithGradient`** | Scroll containers that fade their edges **only when there is more content** in that direction. |
-| **`FixedGridSizeGrid` / `FixedTileSizeGrid`** | The two dashboard grid engines. |
-| **`FlipClock`** | The screen-saver clock. |
-| **`PortraitViewLayout` / `LandscapeViewLayout` / `DevicePortraitLayout` / `DeviceLandscapeLayout`** | The four layout shells. |
-| **`DomainStateView`** | The shared loading / error / empty / not-configured presenter for domain views. |
-| **`IconContainer`** | Rounded, tinted icon box. |
+The shared components, the widgets that draw them and their states are in
+[`display-ui-design-spec.md`](display-ui-design-spec.md) §5. Debug builds show each one in the component gallery
+(Settings › Component gallery).
 
 ---
 
@@ -1333,7 +1170,7 @@ Deck stays on screen; after 2 s a warning banner appears; after 10 s a modal ove
 - **MIXED has no visual identity.** When a control times out without the device confirming, it stays locked showing an unconfirmed value, looking exactly like it is still settling (§17). Users get no signal that the command may not have landed — and for **grouped** device controls that state can persist indefinitely.
 - **The Security screen has no arm/disarm control** — its selector is a tab switcher and the only write action is acknowledging alerts.
 - **The room overview and the deck disagree about which domains exist.** The deck hides a domain once its target/binding count loads as `0`, but the overview rebuilds counts from raw device categories without those numbers, so it keeps rendering a card for the hidden domain. The card then navigates nowhere. Any redesign of the room overview should assume this gets fixed — do not design around the dead card.
-- **Visual density is build-time only** (§3.1) — there is no runtime density control despite the token system supporting three levels.
+- **Visual density is resolved once at startup** (§3.1) — there is no runtime density control.
 
 ---
 

@@ -469,7 +469,7 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
           ? (widget.onBack ?? () => Navigator.of(context).pop())
           : null,
       icon: iconData,
-      iconColor: isOnline ? ThemeColors.shading : ThemeColors.neutral,
+      iconColor: isOnline ? AppTone.shading : AppTone.neutral,
       trailing: buildCombinedTrailing(
         config: widget.config,
         deviceTrailing: _buildHeaderTrailing(context, localizations, sizeClass),
@@ -499,7 +499,7 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
           HeaderIconButton(
             key: const ValueKey('cover-tilt-toggle'),
             icon: MdiIcons.angleAcute,
-            color: _showsTilt ? ThemeColors.shading : ThemeColors.neutral,
+            color: _showsTilt ? AppTone.shading : AppTone.neutral,
             semanticLabel: _showsTilt
                 ? localizations.window_covering_position_label
                 : localizations.window_covering_tilt_label,
@@ -595,7 +595,7 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
                 : 0.5,
             hero: true,
             sizeClass: sizeClass,
-            color: ThemeColors.shading,
+            color: AppTone.shading,
             state: controlState,
             semanticLabel: localizations.window_covering_tilt_label,
             semanticFormatter: (v) => '${(minTilt + v * tiltRange).round()}°',
@@ -607,7 +607,7 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
             value: (_position / 100).clamp(0.0, 1.0),
             hero: true,
             sizeClass: sizeClass,
-            color: ThemeColors.shading,
+            color: AppTone.shading,
             state: controlState,
             semanticLabel: localizations.window_covering_position_label,
             semanticFormatter: (v) => '${(v * 100).round()} %',
@@ -649,7 +649,7 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
               ),
             ],
             selectedValue: tilt,
-            color: ThemeColors.shading,
+            color: AppTone.shading,
             minButtonWidth: AppSpacings.scale(
               CoverDetailMetrics.propertyLabelMinWidth,
             ),
@@ -716,7 +716,7 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
     if (buttons.isEmpty) return null;
 
     return HeroButtonRow(
-      color: ThemeColors.shading,
+      color: AppTone.shading,
       sizeClass: sizeClass,
       buttons: buttons,
     );
@@ -736,7 +736,7 @@ class _WindowCoveringDeviceDetailState extends State<WindowCoveringDeviceDetail>
     final canStop = (_controller?.hasStopCommand ?? false) && isMoving;
 
     return HeroButtonRow(
-      color: ThemeColors.shading,
+      color: AppTone.shading,
       sizeClass: sizeClass,
       buttons: [
         for (final angle in angles)
@@ -1102,7 +1102,7 @@ class CoverIllustration extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final shading = ThemeColorFamily.get(theme.brightness, ThemeColors.shading);
+    final shading = theme.tone(AppTone.shading);
 
     return Semantics(
       image: true,
@@ -1116,7 +1116,7 @@ class CoverIllustration extends StatelessWidget {
             sideways: sideways,
             frame: theme.neutrals.textSecondary,
             glass: theme.neutrals.fillLight,
-            slat: shading.base,
+            slat: shading.text,
             gap: shading.soft,
             line: AppSpacings.scale(2),
           ),

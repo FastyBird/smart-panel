@@ -48,11 +48,11 @@ import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 enum SecurityTab { entryPoints, cameras, alerts, events }
 
 /// The header icon's colour for a status tone.
-ThemeColors securityToneColor(AppStatus tone) => switch (tone) {
-	AppStatus.ok => ThemeColors.success,
-	AppStatus.warning => ThemeColors.warning,
-	AppStatus.danger => ThemeColors.error,
-	AppStatus.info => ThemeColors.info,
+AppTone securityToneColor(AppStatus tone) => switch (tone) {
+	AppStatus.ok => AppTone.ok,
+	AppStatus.warning => AppTone.warning,
+	AppStatus.danger => AppTone.danger,
+	AppStatus.info => AppTone.info,
 };
 
 /// Security domain page: the alarm card, entry points, cameras, alerts and

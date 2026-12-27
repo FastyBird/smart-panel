@@ -49,8 +49,8 @@ class CardSlider extends StatefulWidget {
   /// Whether the slider is enabled
   final bool enabled;
 
-  /// Theme color key for the slider. Resolved via [ThemeColorFamily].
-  final ThemeColors themeColor;
+  /// The slider's tone; [AppTone.accent] by default.
+  final AppTone themeColor;
 
   /// Optional footer widget rendered inside the container below the step labels.
   /// Useful for placing mode selectors or other controls within the slider box.
@@ -91,7 +91,7 @@ class CardSlider extends StatefulWidget {
     this.showSteps = true,
     this.discrete = false,
     this.enabled = true,
-    this.themeColor = ThemeColors.primary,
+    this.themeColor = AppTone.accent,
     this.footer,
     this.leading,
     this.trailing,

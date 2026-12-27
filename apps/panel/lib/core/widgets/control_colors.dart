@@ -41,10 +41,10 @@ class ControlTint {
   /// The selected segment's background.
   final Color soft;
 
-  /// The tint for [color]: null or [ThemeColors.primary] is the accent; any
+  /// The tint for [color]: null or [AppTone.accent] is the accent; any
   /// other key is that domain or status colour.
-  static ControlTint of(ThemeData theme, [ThemeColors? color]) {
-    if (color == null || color == ThemeColors.primary) {
+  static ControlTint of(ThemeData theme, [AppTone? color]) {
+    if (color == null || color == AppTone.accent) {
       final accent = theme.accent;
 
       return ControlTint(
@@ -54,18 +54,14 @@ class ControlTint {
       );
     }
 
-    final family = ThemeColorFamily.get(theme.brightness, color);
+    final tone = theme.tone(color);
     final isDark = theme.brightness == Brightness.dark;
-    // A filled Lights control uses the warning fill (spec §2, "Domains").
-    final lightFill =
-        color == ThemeColors.lights || color == ThemeColors.warning
-        ? theme.status(AppStatus.warning).fill
-        : family.base;
 
     return ControlTint(
-      fill: isDark ? family.base : lightFill,
-      text: family.base,
-      soft: family.soft,
+      // The bright dark-theme shade fills tracks on dark surfaces (spec §2).
+      fill: isDark ? tone.text : tone.fill,
+      text: tone.text,
+      soft: tone.soft,
     );
   }
 }

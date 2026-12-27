@@ -108,9 +108,9 @@ class AppSlider extends StatefulWidget {
   final ValueChanged<double>? onChangeStart;
   final ValueChanged<double>? onChangeEnd;
 
-  /// The domain or status colour; null or [ThemeColors.primary] is the
+  /// The domain or status colour; null or [AppTone.accent] is the
   /// accent.
-  final ThemeColors? color;
+  final AppTone? color;
 
   /// An already resolved fill, for callers that hold a [Color]. Wins over
   /// [color].

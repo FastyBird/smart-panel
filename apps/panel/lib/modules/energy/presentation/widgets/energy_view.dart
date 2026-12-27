@@ -404,7 +404,7 @@ class EnergyView extends StatelessWidget {
                   : null,
               leading: HeaderMainIcon(
                 icon: MdiIcons.flashOutline,
-                color: ThemeColors.energy,
+                color: AppTone.energy,
               ),
               onBack: onBack,
               trailing: trailing,
@@ -939,7 +939,7 @@ class EnergyChartCard extends StatelessWidget {
               onChanged: (range) {
                 if (range != selectedRange) onRangeChanged(range);
               },
-              color: ThemeColors.energy,
+              color: AppTone.energy,
               showIcon: false,
               minButtonWidth: ModeSelector.minSegmentWidth,
               minButtonHeight: ModeSelector.segmentHeight,
@@ -1134,7 +1134,7 @@ class EnergyBarChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
-    final family = theme.domain(ThemeColors.energy);
+    final family = theme.tone(AppTone.energy);
     final localizations = AppLocalizations.of(context)!;
     final points = timeseries.points;
     // With only grid meters, the grid import and export are the bars, so
@@ -1164,9 +1164,9 @@ class EnergyBarChart extends StatelessWidget {
     );
 
     // While another range loads, both series grey out: they are equally old.
-    final usedColor = reloading ? neutrals.fillBase : family.base;
+    final usedColor = reloading ? neutrals.fillBase : family.text;
     final producedColor = reloading ? neutrals.fillLight : family.soft;
-    final producedOutline = reloading ? neutrals.borderBase : family.base;
+    final producedOutline = reloading ? neutrals.borderBase : family.text;
     final radius = BorderRadius.vertical(
       top: Radius.circular(AppSpacings.scale(EnergyViewMetrics.barRadius)),
     );
@@ -1311,9 +1311,9 @@ class EnergyBarChart extends StatelessWidget {
         // otherwise left out: unnamed, they read as usage.
         if (gridOnly || (legend && hasSecond))
           _EnergyLegend(
-            used: family.base,
+            used: family.text,
             produced: family.soft,
-            outline: family.base,
+            outline: family.text,
             firstLabel: gridOnly
                 ? localizations.energy_legend_imported
                 : usedKnown
@@ -1483,7 +1483,7 @@ class EnergyRangeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final family = theme.domain(ThemeColors.energy);
+    final family = theme.tone(AppTone.energy);
     final localizations = AppLocalizations.of(context)!;
     final label = energyRangeLabel(localizations, range);
     final shape = RoundedRectangleBorder(

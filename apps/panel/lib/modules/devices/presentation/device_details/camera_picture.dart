@@ -103,7 +103,7 @@ class _CameraPictureDetailState<T extends DeviceView>
   Widget build(BuildContext context) => DeviceStateDetail<T>(
     device: widget.device,
     config: widget.config,
-    color: ThemeColors.indigo,
+    color: AppTone.cameras,
     tellsTime: widget.tellsTime,
     builder: (context, device, _) =>
         widget.builder(context, device, _pictureOf(context, device)),

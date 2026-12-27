@@ -344,8 +344,8 @@ class _EntryOverviewPageState extends State<EntryOverviewPage> {
                           ? MdiIcons.lock
                           : MdiIcons.lockOpenVariant,
                       color: lockedCount == locks.length
-                          ? ThemeColors.neutral
-                          : ThemeColors.warning,
+                          ? AppTone.neutral
+                          : AppTone.warning,
                       semanticLabel: localizations.entry_locks,
                       onTap: () => showBottomSheetDialog(
                         context,

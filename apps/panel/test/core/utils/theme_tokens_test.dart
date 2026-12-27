@@ -51,35 +51,12 @@ void main() {
       expect(AppBrandColors.app, const Color(0xFFD9230F));
     });
 
-    test('legacy neutral classes are adapters onto the tokens', () {
-      expect(AppBgColorLight.page, AppNeutralPalette.light.surfacePage);
-      expect(AppBgColorLight.base, AppNeutralPalette.light.surfaceCard);
-      expect(AppBgColorDark.page, AppNeutralPalette.dark.surfacePage);
-      expect(AppBgColorDark.base, AppNeutralPalette.dark.surfaceCard);
-      expect(AppBgColorDark.overlay, AppNeutralPalette.dark.surfaceRaised);
-      expect(AppTextColorLight.primary, AppNeutralPalette.light.textPrimary);
-      expect(AppTextColorDark.primary, AppNeutralPalette.dark.textPrimary);
-      expect(AppBorderColorLight.light, AppNeutralPalette.light.borderLight);
-      expect(AppBorderColorDark.light, AppNeutralPalette.dark.borderLight);
-    });
-
     test('secondary text passes AA on every surface', () {
       for (final n in [AppNeutralPalette.light, AppNeutralPalette.dark]) {
         for (final surface in [n.surfaceCard, n.surfaceRaised, n.surfacePage]) {
           expect(_contrast(n.textSecondary, surface), greaterThanOrEqualTo(4.5));
         }
       }
-    });
-
-    test('legacy secondary text passes AA on the page', () {
-      expect(
-        _contrast(AppTextColorLight.secondary, AppBgColorLight.page),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        _contrast(AppTextColorDark.secondary, AppBgColorDark.page),
-        greaterThanOrEqualTo(4.5),
-      );
     });
 
     test('muted text passes AA on every surface', () {
@@ -118,22 +95,25 @@ void main() {
     });
   });
 
-  group('domain families', () {
+  group('tones', () {
     const domains = [
-      ThemeColors.lights,
-      ThemeColors.climate,
-      ThemeColors.shading,
-      ThemeColors.media,
-      ThemeColors.sensors,
-      ThemeColors.energy,
-      ThemeColors.cameras,
+      AppTone.lights,
+      AppTone.climate,
+      AppTone.shading,
+      AppTone.media,
+      AppTone.sensors,
+      AppTone.energy,
+      AppTone.cameras,
     ];
 
+    AppTonePalette tone(Brightness brightness, AppTone tone) =>
+        ThemeData(brightness: brightness).tone(tone);
+
     test('match the handoff round 2 values', () {
-      expect(ThemeColorFamily.get(Brightness.light, ThemeColors.climate).base, const Color(0xFF0272A1));
-      expect(ThemeColorFamily.get(Brightness.light, ThemeColors.sensors).base, const Color(0xFF007984));
-      expect(ThemeColorFamily.get(Brightness.dark, ThemeColors.cameras).base, const Color(0xFF8390D2));
-      expect(ThemeColorFamily.get(Brightness.light, ThemeColors.energy).soft, const Color(0xFFECF6ED));
+      expect(tone(Brightness.light, AppTone.climate).text, const Color(0xFF0272A1));
+      expect(tone(Brightness.light, AppTone.sensors).text, const Color(0xFF007984));
+      expect(tone(Brightness.dark, AppTone.cameras).text, const Color(0xFF8390D2));
+      expect(tone(Brightness.light, AppTone.energy).soft, const Color(0xFFECF6ED));
       expect(AppStatusPalette.of(Brightness.light, AppStatus.ok).soft, const Color(0xFFECF6ED));
       expect(AppNeutralPalette.light.textMuted, const Color(0xFF676E7A));
     });
@@ -144,10 +124,10 @@ void main() {
         final n = AppNeutralPalette.of(brightness);
 
         for (final domain in domains) {
-          final f = ThemeColorFamily.get(brightness, domain);
+          final f = tone(brightness, domain);
 
           for (final (name, surface) in [('card', n.surfaceCard), ('page', n.surfacePage), ('soft', f.soft)]) {
-            final ratio = _contrast(f.base, surface);
+            final ratio = _contrast(f.text, surface);
             if (ratio < 4.5) failures.add('${domain.name} on $name ${ratio.toStringAsFixed(2)}');
           }
         }
@@ -157,69 +137,54 @@ void main() {
     }
 
     test('filled warning and Lights controls use the warning fill in both themes', () {
-      for (final theme in [
-        AppFilledButtonsLightThemes.forThemeColor(ThemeColors.lights),
-        AppFilledButtonsDarkThemes.forThemeColor(ThemeColors.lights),
-        AppFilledButtonsLightThemes.warning,
-        AppFilledButtonsDarkThemes.warning,
-      ]) {
-        expect(theme.style!.backgroundColor!.resolve({}), const Color(0xFFB25E00));
-        expect(theme.style!.backgroundColor!.resolve({WidgetState.pressed}), const Color(0xFF8E4B00));
+      for (final brightness in Brightness.values) {
+        for (final key in [AppTone.lights, AppTone.warning]) {
+          final style = AppButtons.filled(ThemeData(brightness: brightness), key).style!;
+
+          expect(style.backgroundColor!.resolve({}), const Color(0xFFB25E00));
+          // The fill 20 % toward black, to 8-bit precision.
+          expect(style.backgroundColor!.resolve({WidgetState.pressed})!.toARGB32(), 0xFF8E4B00);
+        }
       }
     });
 
-    const twins = {
-      ThemeColors.lights: ThemeColors.warning,
-      ThemeColors.climate: ThemeColors.info,
-      ThemeColors.shading: ThemeColors.teal,
-      ThemeColors.media: ThemeColors.pink,
-      ThemeColors.sensors: ThemeColors.cyan,
-      ThemeColors.energy: ThemeColors.success,
-      ThemeColors.cameras: ThemeColors.indigo,
-    };
-
     for (final brightness in Brightness.values) {
-      test('domain keys share colour and soft with their legacy key in $brightness', () {
-        twins.forEach((domain, legacy) {
-          final d = ThemeColorFamily.get(brightness, domain);
-          final l = ThemeColorFamily.get(brightness, legacy);
+      test('status tones are the status colours in $brightness', () {
+        for (final (key, status) in [
+          (AppTone.ok, AppStatus.ok),
+          (AppTone.warning, AppStatus.warning),
+          (AppTone.danger, AppStatus.danger),
+          (AppTone.info, AppStatus.info),
+          (AppTone.neutral, AppStatus.info),
+        ]) {
+          final t = tone(brightness, key);
+          final p = AppStatusPalette.of(brightness, status);
 
-          expect(d.base, l.base, reason: '$domain');
-          expect(d.soft, l.soft, reason: '$domain');
-        });
+          expect((t.fill, t.text, t.soft), (p.fill, p.text, p.soft), reason: '$key');
+        }
+      });
+
+      test('a domain fill is its light value in $brightness', () {
+        for (final domain in domains) {
+          if (domain == AppTone.lights) continue;
+
+          expect(tone(brightness, domain).fill, tone(Brightness.light, domain).text, reason: '$domain');
+        }
       });
     }
 
     test('media is magenta, not red', () {
-      expect(DomainType.media.themeColor, ThemeColors.media);
-      expect(
-        ThemeColorFamily.get(Brightness.light, ThemeColors.media).base,
-        const Color(0xFFC2185B),
-      );
-      expect(
-        ThemeColorFamily.get(Brightness.dark, ThemeColors.media).base,
-        const Color(0xFFF06292),
-      );
+      expect(DomainType.media.themeColor, AppTone.media);
+      expect(tone(Brightness.light, AppTone.media).text, const Color(0xFFC2185B));
+      expect(tone(Brightness.dark, AppTone.media).text, const Color(0xFFF06292));
     });
 
     test('every deck domain uses its own domain key', () {
-      expect(DomainType.lights.themeColor, ThemeColors.lights);
-      expect(DomainType.climate.themeColor, ThemeColors.climate);
-      expect(DomainType.shading.themeColor, ThemeColors.shading);
-      expect(DomainType.sensors.themeColor, ThemeColors.sensors);
-      expect(DomainType.energy.themeColor, ThemeColors.energy);
-    });
-
-    test('the legacy primary key is the default accent, blue', () {
-      expect(AppColorsLight.primary, const Color(0xFF2563C9));
-      expect(AppColorsDark.primary, const Color(0xFF3570D8));
-      expect(_contrast(AppColors.white, AppColorsLight.primary), greaterThanOrEqualTo(4.5));
-    });
-
-    test('icon containers use the soft tint', () {
-      final family = ThemeColorFamily.get(Brightness.light, ThemeColors.climate);
-
-      expect(family.iconContainer.backgroundColor, const Color(0xFFE3F2FA));
+      expect(DomainType.lights.themeColor, AppTone.lights);
+      expect(DomainType.climate.themeColor, AppTone.climate);
+      expect(DomainType.shading.themeColor, AppTone.shading);
+      expect(DomainType.sensors.themeColor, AppTone.sensors);
+      expect(DomainType.energy.themeColor, AppTone.energy);
     });
   });
 
@@ -233,7 +198,7 @@ void main() {
       expect(light.cardTheme.elevation, 0);
       expect(light.cardTheme.color, AppNeutralPalette.light.surfaceCard);
       expect(dark.dialogTheme.backgroundColor, AppNeutralPalette.dark.surfaceRaised);
-      expect(light.colorScheme.primary, AppColorsLight.primary);
+      expect(light.colorScheme.primary, light.accent.fill);
     });
 
     test('the error role pair passes AA in both themes', () {
@@ -249,11 +214,10 @@ void main() {
       test('filled buttons pass AA in ${dark ? 'dark' : 'light'}', () {
         final failures = <String>[];
 
-        for (final key in ThemeColors.values) {
-          final style = (dark
-                  ? AppFilledButtonsDarkThemes.forThemeColor(key)
-                  : AppFilledButtonsLightThemes.forThemeColor(key))
-              .style!;
+        final theme = ThemeData(brightness: dark ? Brightness.dark : Brightness.light);
+
+        for (final key in AppTone.values) {
+          final style = AppButtons.filled(theme, key).style!;
 
           for (final states in [
             <WidgetState>{},

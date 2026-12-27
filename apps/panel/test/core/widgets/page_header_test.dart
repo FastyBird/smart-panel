@@ -127,7 +127,7 @@ void main() {
               title: 'Ceiling fan',
               subtitle: 'On · speed 2 of 5',
               icon: MdiIcons.fan,
-              iconColor: ThemeColors.climate,
+              iconColor: AppTone.climate,
               onBack: () {},
               trailing: DevicePowerButton(isOn: true, onTap: () {}),
             ),
@@ -352,13 +352,13 @@ void main() {
               HeaderIconButton(
                 key: const ValueKey('active'),
                 icon: Icons.tv,
-                color: ThemeColors.media,
+                color: AppTone.media,
                 onTap: () {},
               ),
               HeaderIconButton(
                 key: const ValueKey('accent'),
                 icon: Icons.layers,
-                color: ThemeColors.primary,
+                color: AppTone.accent,
                 onTap: () {},
               ),
               const HeaderIconButton(key: ValueKey('disabled'), icon: Icons.refresh),
@@ -368,7 +368,7 @@ void main() {
         );
 
         final neutrals = AppNeutralPalette.of(brightness);
-        final media = ThemeColorFamily.get(brightness, ThemeColors.media);
+        final media = AppTonePalette.of(ThemeData(brightness: brightness), AppTone.media);
         final accent = AppAccentPalette.of(AppAccent.blue, brightness);
 
         final plain = find.byKey(const ValueKey('plain'));
@@ -381,8 +381,8 @@ void main() {
 
         final active = find.byKey(const ValueKey('active'));
         expect(_buttonFill(tester, active), media.soft);
-        expect((_buttonShape(tester, active) as RoundedRectangleBorder).side.color, media.base);
-        expect(_iconColor(tester, active), media.base);
+        expect((_buttonShape(tester, active) as RoundedRectangleBorder).side.color, media.text);
+        expect(_iconColor(tester, active), media.text);
 
         final accentButton = find.byKey(const ValueKey('accent'));
         expect(_buttonFill(tester, accentButton), accent.soft);
@@ -436,7 +436,7 @@ void main() {
             DevicePowerButton(
               key: const ValueKey('on'),
               isOn: true,
-              themeColor: ThemeColors.climate,
+              themeColor: AppTone.climate,
               onTap: () => taps++,
             ),
             DevicePowerButton(key: const ValueKey('off'), isOn: false, onTap: () => taps++),
@@ -445,10 +445,10 @@ void main() {
         ),
       );
 
-      final climate = ThemeColorFamily.get(Brightness.light, ThemeColors.climate);
+      final climate = AppTonePalette.of(ThemeData(brightness: Brightness.light), AppTone.climate);
       final neutrals = AppNeutralPalette.light;
 
-      expect(_iconColor(tester, find.byKey(const ValueKey('on'))), climate.base);
+      expect(_iconColor(tester, find.byKey(const ValueKey('on'))), climate.text);
       expect(_iconColor(tester, find.byKey(const ValueKey('off'))), neutrals.textPrimary);
       expect(_iconColor(tester, find.byKey(const ValueKey('none'))), neutrals.textDisabled);
 

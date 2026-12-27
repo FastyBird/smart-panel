@@ -82,7 +82,6 @@ class DeckModePopupFrame extends StatelessWidget {
     final theme = Theme.of(context);
     final neutrals = theme.neutrals;
     final resolvedClass = sizeClass ?? locator<ScreenService>().sizeClass;
-    final isLight = theme.brightness == Brightness.light;
 
     return Container(
       width: AppSpacings.scale(DeckModePopupMetrics.widthFor(resolvedClass)),
@@ -94,15 +93,10 @@ class DeckModePopupFrame extends StatelessWidget {
           color: neutrals.borderLight,
           width: AppSpacings.scale(1),
         ),
-        boxShadow: isLight
-            ? [
-                BoxShadow(
-                  color: AppShadowColor.medium,
-                  blurRadius: AppSpacings.scale(20),
-                  offset: Offset(0, AppSpacings.scale(6)),
-                ),
-              ]
-            : null,
+        boxShadow: AppRaisedShadow.of(
+          theme.brightness,
+          offset: const Offset(0, 6),
+        ),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -171,8 +165,8 @@ class DeckModePopupOption extends StatelessWidget {
   /// Null disables the option.
   final VoidCallback? onTap;
 
-  /// The domain colour; null or [ThemeColors.primary] is the accent.
-  final ThemeColors? color;
+  /// The domain colour; null or [AppTone.accent] is the accent.
+  final AppTone? color;
 
   /// The class to size the option for; defaults to the screen's.
   final ScreenSizeClass? sizeClass;

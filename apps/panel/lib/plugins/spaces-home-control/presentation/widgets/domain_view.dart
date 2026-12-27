@@ -321,7 +321,7 @@ class DomainTile extends StatelessWidget {
   final String value;
 
   /// The domain colour.
-  final ThemeColors color;
+  final AppTone color;
 
   final bool selected;
 
@@ -487,7 +487,7 @@ class DomainTileToggle extends StatelessWidget {
   final bool on;
 
   /// The domain colour.
-  final ThemeColors color;
+  final AppTone color;
   final String semanticLabel;
   final VoidCallback onTap;
 
@@ -572,7 +572,7 @@ class HeroButtonRow extends StatelessWidget {
   final List<HeroButtonData> buttons;
 
   /// The domain colour.
-  final ThemeColors color;
+  final AppTone color;
 
   /// Icon size in design px; [DomainViewMetrics.buttonIcon] by default.
   final double? iconSize;
@@ -656,7 +656,7 @@ class _HeroButton extends StatelessWidget {
   });
 
   final HeroButtonData data;
-  final ThemeColors color;
+  final AppTone color;
   final bool iconOnly;
   final double iconSize;
   final ScreenSizeClass sizeClass;
@@ -882,7 +882,7 @@ class DomainHeroState extends StatelessWidget {
   final String title;
   final String? message;
   final IconData? icon;
-  final ThemeColors? domain;
+  final AppTone? domain;
   final String? actionLabel;
   final VoidCallback? onAction;
   final ScreenSizeClass? sizeClass;

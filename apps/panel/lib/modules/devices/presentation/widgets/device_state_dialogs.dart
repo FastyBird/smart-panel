@@ -61,7 +61,7 @@ class DeviceStateDialogs {
 
   /// Does what a tap on [row] does: switches it, or opens its choices or its
   /// slider in [color].
-  void open(BuildContext context, DeviceStateRow row, ThemeColors color) {
+  void open(BuildContext context, DeviceStateRow row, AppTone color) {
     if (row.onTap case final onTap?) {
       onTap();
     } else if (row.choice != null) {
@@ -88,7 +88,7 @@ class DeviceStateDialogs {
     choice.onChosen?.call(chosen);
   }
 
-  void _showSlider(BuildContext context, String id, ThemeColors color) {
+  void _showSlider(BuildContext context, String id, AppTone color) {
     final row = rowOf(id);
     if (row == null) return;
     unawaited(
@@ -133,7 +133,7 @@ class _RowSlider extends StatefulWidget {
   });
 
   final DeviceStateRow row;
-  final ThemeColors color;
+  final AppTone color;
   final ScreenSizeClass sizeClass;
 
   /// Null while the value cannot be set.

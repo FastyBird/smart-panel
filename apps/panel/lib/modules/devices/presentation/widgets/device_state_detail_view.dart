@@ -361,7 +361,7 @@ class DeviceStateDetailData {
     this.lastSeenText,
     this.line,
     this.warnings = const [],
-    this.color = ThemeColors.primary,
+    this.color = AppTone.accent,
     this.isActive = false,
     this.hero,
     this.power,
@@ -381,7 +381,7 @@ class DeviceStateDetailData {
   final List<String> warnings;
 
   /// The domain colour; the accent for a device of no domain.
-  final ThemeColors color;
+  final AppTone color;
 
   /// Whether the header's icon takes [color].
   final bool isActive;
@@ -759,7 +759,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
       icon: widget.config?.iconOverride ?? widget.icon,
       iconColor: data.isOnline && data.isActive
           ? data.color
-          : ThemeColors.neutral,
+          : AppTone.neutral,
       trailing: buildCombinedTrailing(
         config: widget.config,
         deviceTrailing:
@@ -988,7 +988,7 @@ class _DeviceStateDetailViewState extends State<DeviceStateDetailView> {
     );
   }
 
-  Widget _buildSegments(List<DeviceStateSegment> segments, ThemeColors color) {
+  Widget _buildSegments(List<DeviceStateSegment> segments, AppTone color) {
     final enabled = segments.any((segment) => segment.onTap != null);
 
     return ModeSelector<String>(

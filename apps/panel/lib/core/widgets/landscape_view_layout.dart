@@ -52,8 +52,6 @@ class LandscapeViewLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     final resolvedMainPadding = mainContentPadding ??
         EdgeInsets.only(
           left: AppSpacings.pMd,
@@ -62,7 +60,7 @@ class LandscapeViewLayout extends StatelessWidget {
         );
     final resolvedAdditionalPadding = additionalContentPadding ?? AppSpacings.paddingMd;
     final additionalBgColor =
-        isDark ? AppFillColorDark.light : AppFillColorLight.light;
+        Theme.of(context).neutrals.fillLight;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,

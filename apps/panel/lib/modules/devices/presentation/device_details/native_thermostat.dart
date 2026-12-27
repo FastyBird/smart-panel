@@ -854,13 +854,13 @@ class _NativeThermostatDeviceDetailState
                   subtitle: _headerLine(l),
                   onBack: () => Navigator.maybePop(context),
                   icon: MdiIcons.thermostat,
-                  iconColor: ThemeColors.climate,
+                  iconColor: AppTone.climate,
                   trailing: HeaderIconButton(
                     key: const ValueKey('thermostat-details'),
                     icon: MdiIcons.informationOutline,
                     color: _showDetails
-                        ? ThemeColors.primary
-                        : ThemeColors.neutral,
+                        ? AppTone.accent
+                        : AppTone.neutral,
                     semanticLabel: _showDetails
                         ? l.thermostat_details_hide
                         : l.thermostat_details_show,

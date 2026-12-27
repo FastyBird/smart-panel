@@ -20,7 +20,7 @@ class BottomNavModeConfig {
   final String? title;
 
   /// Theme color for the mode button accent.
-  final ThemeColors color;
+  final AppTone color;
 
   /// Builder that creates the popup content widget.
   ///

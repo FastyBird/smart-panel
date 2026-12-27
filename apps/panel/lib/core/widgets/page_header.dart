@@ -123,7 +123,7 @@ class PageHeader extends StatelessWidget {
   final IconData? icon;
 
   /// Colour of the [icon] tile.
-  final ThemeColors iconColor;
+  final AppTone iconColor;
 
   /// Custom leading widget, usually a [HeaderMainIcon], optionally after a
   /// [HeaderBackButton].
@@ -164,7 +164,7 @@ class PageHeader extends StatelessWidget {
     this.subtitle,
     this.subtitleIcon,
     this.icon,
-    this.iconColor = ThemeColors.primary,
+    this.iconColor = AppTone.accent,
     this.leading,
     this.onBack,
     this.trailing,
@@ -437,16 +437,16 @@ class _HeaderHandle extends StatelessWidget {
 
 /// A 36 design px square header action.
 ///
-/// [color] sets its state: [ThemeColors.neutral] is the plain action (card
+/// [color] sets its state: [AppTone.neutral] is the plain action (card
 /// surface, light outline); any other colour is the active state, tinted with
-/// that colour ([ThemeColors.primary] takes the panel accent). Without
+/// that colour ([AppTone.accent] takes the panel accent). Without
 /// [onTap] it is disabled.
 class HeaderIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onTap;
 
   /// The button's state colour; see the class comment.
-  final ThemeColors color;
+  final AppTone color;
 
   /// Read by screen readers; the icon alone says nothing.
   final String? semanticLabel;
@@ -455,14 +455,14 @@ class HeaderIconButton extends StatelessWidget {
     super.key,
     required this.icon,
     this.onTap,
-    this.color = ThemeColors.neutral,
+    this.color = AppTone.neutral,
     this.semanticLabel,
   });
 
   /// Background, outline and icon colour for [color] in [theme].
   static ({Color background, Color border, Color foreground}) colorsFor(
     ThemeData theme,
-    ThemeColors color, {
+    AppTone color, {
     required bool enabled,
   }) {
     final neutrals = theme.neutrals;
@@ -475,7 +475,7 @@ class HeaderIconButton extends StatelessWidget {
       );
     }
 
-    if (color == ThemeColors.neutral) {
+    if (color == AppTone.neutral) {
       return (
         background: neutrals.surfaceCard,
         border: neutrals.borderLight,
@@ -483,23 +483,13 @@ class HeaderIconButton extends StatelessWidget {
       );
     }
 
-    // Primary header buttons follow the panel accent.
-    if (color == ThemeColors.primary) {
-      final accent = theme.accent;
-
-      return (
-        background: accent.soft,
-        border: accent.text,
-        foreground: accent.text,
-      );
-    }
-
-    final family = ThemeColorFamily.get(theme.brightness, color);
+    // The accent tone follows the panel accent.
+    final family = theme.tone(color);
 
     return (
       background: family.soft,
-      border: family.base,
-      foreground: family.base,
+      border: family.text,
+      foreground: family.text,
     );
   }
 
@@ -519,7 +509,7 @@ class HeaderIconButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: onTap != null,
-      selected: onTap != null && color != ThemeColors.neutral,
+      selected: onTap != null && color != AppTone.neutral,
       label: semanticLabel,
       // The label replaces the InkWell's semantics, so the tap moves up here.
       onTap: semanticLabel != null ? onTap : null,
@@ -569,7 +559,7 @@ class HeaderBackButton extends StatelessWidget {
 /// px by class.
 class HeaderMainIcon extends StatelessWidget {
   final IconData icon;
-  final ThemeColors color;
+  final AppTone color;
 
   /// The class to render at; defaults to the enclosing header's.
   final ScreenSizeClass? sizeClass;
@@ -577,13 +567,13 @@ class HeaderMainIcon extends StatelessWidget {
   const HeaderMainIcon({
     super.key,
     required this.icon,
-    this.color = ThemeColors.primary,
+    this.color = AppTone.accent,
     this.sizeClass,
   });
 
   @override
   Widget build(BuildContext context) {
-    final family = ThemeColorFamily.get(Theme.of(context).brightness, color);
+    final family = Theme.of(context).tone(color);
     final metrics = PageHeaderMetrics.of(
       PageHeader.sizeClassOf(context, sizeClass),
     );
@@ -598,7 +588,7 @@ class HeaderMainIcon extends StatelessWidget {
       ),
       child: Icon(
         icon,
-        color: family.base,
+        color: family.text,
         size: AppSpacings.scale(metrics.iconSize),
       ),
     );

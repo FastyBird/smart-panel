@@ -1,7 +1,4 @@
-import 'package:flutter/material.dart';
-
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
-import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/sensor_category.dart';
 
@@ -123,22 +120,6 @@ class SensorFreshnessUtils {
           SensorCategory.energy,
         _ => SensorCategory.temperature,
       };
-
-  static Color color(SensorFreshness freshness, bool isDark) {
-    switch (freshness) {
-      case SensorFreshness.fresh:
-        return isDark ? AppColorsDark.success : AppColorsLight.success;
-      case SensorFreshness.recent:
-        return isDark ? AppColorsDark.warning : AppColorsLight.warning;
-      case SensorFreshness.stale:
-        // Use warning dark variant for an orange-ish tone
-        return isDark ? AppColorsDark.warningDark2 : AppColorsLight.warningDark2;
-      case SensorFreshness.offline:
-        return isDark
-            ? AppTextColorDark.placeholder
-            : AppTextColorLight.placeholder;
-    }
-  }
 
   static String label(SensorFreshness freshness, Duration age, AppLocalizations l) {
     switch (freshness) {

@@ -492,7 +492,7 @@ void main() {
     testWidgets('the icon switches it, the body opens it', (tester) async {
       await pumpTile(tester, deviceTile('Floor lamp', cols: 2));
 
-      final lights = ThemeColorFamily.get(Brightness.light, ThemeColors.lights);
+      final lights = AppTonePalette.of(ThemeData(brightness: Brightness.light), AppTone.lights);
       expect(surface(tester, find.byType(ButtonTileWidget)).color, lights.soft);
       expect(find.text('On'), findsOneWidget);
 
@@ -558,7 +558,7 @@ void main() {
       expect(find.text('46 %'), findsOneWidget);
       expect(
         tester.widgetList<Icon>(find.byType(Icon)).single.color,
-        ThemeColorFamily.get(Brightness.light, ThemeColors.sensors).base,
+        AppTonePalette.of(ThemeData(brightness: Brightness.light), AppTone.sensors).text,
       );
 
       // Two rows: large, both of them.

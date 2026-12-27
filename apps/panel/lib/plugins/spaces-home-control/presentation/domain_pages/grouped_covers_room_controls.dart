@@ -343,7 +343,7 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
           : null,
       leading: HeaderMainIcon(
         icon: MdiIcons.blindsHorizontal,
-        color: ThemeColors.shading,
+        color: AppTone.shading,
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -382,7 +382,7 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
         dimmed: _busy || position == null,
         feedback: feedback,
         buttons: HeroButtonRow(
-          color: ThemeColors.shading,
+          color: AppTone.shading,
           buttons: [
             button('open', MdiIcons.arrowUp),
             button('stop', MdiIcons.stop),
@@ -399,7 +399,7 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
                 : member.position == null
                 ? l.groupUnknown
                 : '${member.position} %',
-            color: ThemeColors.shading,
+            color: AppTone.shading,
             valueMuted: member.online && member.position == null,
             warning: !member.online,
           ),

@@ -68,21 +68,21 @@ class _EnergySummaryPillState extends State<EnergySummaryPill> {
 	}
 
 	/// Determine pill color based on production/consumption ratio.
-	ThemeColors _resolveColor(EnergySummary? summary) {
+	AppTone _resolveColor(EnergySummary? summary) {
 		if (summary == null || !widget.showProduction || !summary.hasProduction) {
-			return ThemeColors.info;
+			return AppTone.climate;
 		}
 
 		final ratio = summary.production! / summary.consumption.clamp(0.001, double.infinity);
 
-		if (ratio >= 1.0) return ThemeColors.success;
-		if (ratio >= 0.5) return ThemeColors.info;
-		return ThemeColors.warning;
+		if (ratio >= 1.0) return AppTone.ok;
+		if (ratio >= 0.5) return AppTone.climate;
+		return AppTone.warning;
 	}
 
 	@override
 	Widget build(BuildContext context) {
-		final brightness = Theme.of(context).brightness;
+		final theme = Theme.of(context);
 
 		return Consumer<EnergyRepository>(
 			builder: (context, repository, _) {
@@ -92,7 +92,9 @@ class _EnergySummaryPillState extends State<EnergySummaryPill> {
 
 				final summary = repository.headerSummaryFor(widget.spaceId, widget.range);
 				final pillColor = _resolveColor(summary);
-				final colorFamily = ThemeColorFamily.get(brightness, pillColor);
+				final colorFamily = theme.tone(pillColor);
+				// The tone faded toward the card, for the pill and its divider.
+				Color faded(double t) => Color.lerp(colorFamily.text, theme.neutrals.surfaceCard, t)!;
 
 				final String consumptionText;
 				if (summary != null) {
@@ -110,7 +112,7 @@ class _EnergySummaryPillState extends State<EnergySummaryPill> {
 						vertical: AppSpacings.pSm,
 					),
 					decoration: BoxDecoration(
-						color: colorFamily.light8,
+						color: faded(0.8),
 						borderRadius: BorderRadius.circular(AppBorderRadius.base),
 					),
 					child: Row(
@@ -120,14 +122,14 @@ class _EnergySummaryPillState extends State<EnergySummaryPill> {
 							Icon(
 								MdiIcons.flashOutline,
 								size: AppSpacings.scale(14),
-								color: colorFamily.base,
+								color: colorFamily.text,
 							),
 							Text(
 								consumptionText,
 								style: TextStyle(
 									fontSize: AppFontSize.extraSmall,
 									fontWeight: FontWeight.w700,
-									color: colorFamily.base,
+									color: colorFamily.text,
 									letterSpacing: 0.3,
 								),
 							),
@@ -135,12 +137,12 @@ class _EnergySummaryPillState extends State<EnergySummaryPill> {
 								Container(
 									width: AppSpacings.scale(1),
 									height: AppSpacings.scale(12),
-									color: colorFamily.light5,
+									color: faded(0.5),
 								),
 								Icon(
 									MdiIcons.solarPower,
 									size: AppSpacings.scale(14),
-									color: colorFamily.base,
+									color: colorFamily.text,
 								),
 								Builder(
 									builder: (context) {
@@ -150,7 +152,7 @@ class _EnergySummaryPillState extends State<EnergySummaryPill> {
 											style: TextStyle(
 												fontSize: AppFontSize.extraSmall,
 												fontWeight: FontWeight.w700,
-												color: colorFamily.base,
+												color: colorFamily.text,
 												letterSpacing: 0.3,
 											),
 										);

@@ -1054,7 +1054,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
               child: StateTemplate(
                 state: AppScreenState.empty,
                 icon: MdiIcons.lightbulbOutline,
-                domain: ThemeColors.lights,
+                domain: AppTone.lights,
                 title: localizations.device_detail_no_controls,
               ),
             ),
@@ -1191,7 +1191,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
         buttons: leading.isEmpty
             ? null
             : HeroButtonRow(
-                color: ThemeColors.lights,
+                color: AppTone.lights,
                 sizeClass: sizeClass,
                 buttons: leading,
               ),
@@ -1223,7 +1223,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
                 ),
             ],
             selectedValue: capability,
-            color: ThemeColors.lights,
+            color: AppTone.lights,
             minButtonWidth: AppSpacings.scale(
               LightingDetailMetrics.propertyLabelMinWidth,
             ),
@@ -1240,7 +1240,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
         value: value.position,
         hero: true,
         sizeClass: sizeClass,
-        color: ThemeColors.lights,
+        color: AppTone.lights,
         trackGradient: value.track,
         state: sliderState,
         semanticLabel: LightingHeroValue.label(capability, localizations),
@@ -1268,7 +1268,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
                     ? 'lighting-power'
                     : 'lighting-presets',
               ),
-              color: ThemeColors.lights,
+              color: AppTone.lights,
               sizeClass: sizeClass,
               buttons: [
                 ...leading,
@@ -1373,7 +1373,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
       },
       trailing: AppSwitch(
         value: channel.isOn,
-        color: ThemeColors.lights,
+        color: AppTone.lights,
         semanticLabel: channel.name,
         onChanged: online ? (_) => _toggleChannel(channel.id) : null,
       ),
@@ -1451,7 +1451,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
         : widget._device.name;
     final iconData = widget.config?.iconOverride ??
         buildDeviceIcon(widget._device.category, widget._device.icon);
-    final iconColor = isOnline ? ThemeColors.lights : ThemeColors.neutral;
+    final iconColor = isOnline ? AppTone.lights : AppTone.neutral;
     final warningText = Theme.of(context).status(AppStatus.warning).text;
     final controlState = controller == null
         ? ControlState.idle
@@ -1531,7 +1531,7 @@ class _LightingDeviceDetailState extends State<LightingDeviceDetail> {
         if (controller != null)
           DevicePowerButton(
             isOn: controller.isOn,
-            themeColor: ThemeColors.lights,
+            themeColor: AppTone.lights,
             onTap: _powerToggle,
           ),
       ],

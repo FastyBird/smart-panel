@@ -867,18 +867,18 @@ class _CircularControlDialState extends State<CircularControlDial> {
   Color _accent(ThemeData theme) {
     if (widget.accentColor != null) return widget.accentColor!;
     final brightness = theme.brightness;
-    Color domain(ThemeColors key) => ThemeColorFamily.get(brightness, key).base;
+    Color domain(AppTone key) => theme.tone(key).text;
 
     return switch (widget.accentType) {
       DialAccentColor.primary => theme.accent.fill,
       DialAccentColor.success => theme.status(AppStatus.ok).text,
       DialAccentColor.warning => AppClimateColors.heating(brightness),
       DialAccentColor.danger => theme.status(AppStatus.danger).text,
-      DialAccentColor.info => domain(ThemeColors.climate),
-      DialAccentColor.teal => domain(ThemeColors.shading),
-      DialAccentColor.cyan => domain(ThemeColors.sensors),
-      DialAccentColor.pink => domain(ThemeColors.media),
-      DialAccentColor.indigo => domain(ThemeColors.cameras),
+      DialAccentColor.info => domain(AppTone.climate),
+      DialAccentColor.teal => domain(AppTone.shading),
+      DialAccentColor.cyan => domain(AppTone.sensors),
+      DialAccentColor.pink => domain(AppTone.media),
+      DialAccentColor.indigo => domain(AppTone.cameras),
       DialAccentColor.neutral => theme.neutrals.textDisabled,
     };
   }
@@ -894,7 +894,7 @@ class _CircularControlDialState extends State<CircularControlDial> {
     final mainColor = off ? neutrals.textDisabled : _accent(theme);
     final coolColor = off
         ? neutrals.textDisabled
-        : ThemeColorFamily.get(theme.brightness, ThemeColors.climate).base;
+        : theme.tone(AppTone.climate).text;
     final dash = controlDashColor(
       theme,
       _interactive ? widget.state : ControlState.disabled,

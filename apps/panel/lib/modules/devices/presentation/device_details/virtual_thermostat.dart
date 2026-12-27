@@ -842,7 +842,7 @@ class _VirtualThermostatDeviceDetailState
                       : view.doing(l),
                   onBack: () => Navigator.maybePop(context),
                   icon: MdiIcons.thermostat,
-                  iconColor: ThemeColors.climate,
+                  iconColor: AppTone.climate,
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: AppSpacings.pMd,
@@ -854,8 +854,8 @@ class _VirtualThermostatDeviceDetailState
                               ? MdiIcons.lock
                               : MdiIcons.lockOpenVariantOutline,
                           color: _locked
-                              ? ThemeColors.primary
-                              : ThemeColors.neutral,
+                              ? AppTone.accent
+                              : AppTone.neutral,
                           semanticLabel: l.thermostat_child_lock_state(
                             _locked
                                 ? l.thermostat_lock_locked
@@ -874,8 +874,8 @@ class _VirtualThermostatDeviceDetailState
                         key: const ValueKey('thermostat-details'),
                         icon: MdiIcons.informationOutline,
                         color: _showDetails
-                            ? ThemeColors.primary
-                            : ThemeColors.neutral,
+                            ? AppTone.accent
+                            : AppTone.neutral,
                         semanticLabel: _showDetails
                             ? l.thermostat_details_hide
                             : l.thermostat_details_show,

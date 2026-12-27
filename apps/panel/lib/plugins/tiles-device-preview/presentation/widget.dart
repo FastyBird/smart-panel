@@ -82,7 +82,7 @@ class DevicePreviewTileWidget extends TileWidget<DevicePreviewTileView> {
           isOn: isOn ?? false,
           isOffline: offline,
           activeColor: _colorOf(domain),
-          iconAccentColor: sensor ? ThemeColors.sensors : null,
+          iconAccentColor: sensor ? AppTone.sensors : null,
           longPressHint: localizations.tile_open_details,
           onTap: () => Navigator.pushNamed(context, '/device/${device.id}'),
           // Only what has an on/off switch: some report "on" without one.
@@ -136,14 +136,14 @@ class DevicePreviewTileWidget extends TileWidget<DevicePreviewTileView> {
     }
   }
 
-  static ThemeColors _colorOf(DomainType? domain) => switch (domain) {
-    DomainType.lights => ThemeColors.lights,
-    DomainType.climate => ThemeColors.climate,
-    DomainType.shading => ThemeColors.shading,
-    DomainType.media => ThemeColors.media,
-    DomainType.sensors => ThemeColors.sensors,
-    DomainType.energy => ThemeColors.energy,
+  static AppTone _colorOf(DomainType? domain) => switch (domain) {
+    DomainType.lights => AppTone.lights,
+    DomainType.climate => AppTone.climate,
+    DomainType.shading => AppTone.shading,
+    DomainType.media => AppTone.media,
+    DomainType.sensors => AppTone.sensors,
+    DomainType.energy => AppTone.energy,
     // A plug or a switch is of no domain: the panel accent.
-    _ => ThemeColors.primary,
+    _ => AppTone.accent,
   };
 }

@@ -651,7 +651,7 @@ void main() {
       );
       expect(
         tester.widget<HeaderMainIcon>(find.byType(HeaderMainIcon)).color,
-        ThemeColors.danger,
+        AppTone.danger,
       );
       expect(cardOf(tester, 'Leak').color, danger.soft);
 
@@ -671,7 +671,7 @@ void main() {
       );
       expect(
         tester.widget<HeaderMainIcon>(find.byType(HeaderMainIcon)).color,
-        ThemeColors.sensors,
+        AppTone.sensors,
       );
       expect(cardOf(tester, 'Pressure').color, warning.soft);
       expect(colorOf(tester, find.text(' · 3 h ago')), warning.text);

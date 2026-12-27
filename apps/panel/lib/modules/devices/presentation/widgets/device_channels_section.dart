@@ -49,8 +49,8 @@ class DeviceChannelsSection {
 
     Widget buildContent(BuildContext ctx) {
       final isDark = Theme.of(ctx).brightness == Brightness.dark;
-      final bgColor =
-          isDark ? AppFillColorDark.base : AppFillColorLight.blank;
+      final neutrals = Theme.of(ctx).neutrals;
+      final bgColor = isDark ? neutrals.fillBase : neutrals.surfaceCard;
 
       return _ChannelsSheetContent(
         itemCount: currentCount?.call() ?? itemCount,

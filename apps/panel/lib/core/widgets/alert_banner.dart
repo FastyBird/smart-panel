@@ -31,10 +31,10 @@ class AlertBannerMetrics {
 /// The status an alert banner in [color] shows. Status colours never come
 /// from a domain (spec §2), so a domain colour maps to its nearest status:
 /// red to danger, amber to warning, green to ok and the rest to info.
-AppStatus alertBannerStatus(ThemeColors color) => switch (color) {
-  ThemeColors.danger || ThemeColors.error => AppStatus.danger,
-  ThemeColors.warning || ThemeColors.lights => AppStatus.warning,
-  ThemeColors.success || ThemeColors.energy => AppStatus.ok,
+AppStatus alertBannerStatus(AppTone color) => switch (color) {
+  AppTone.danger => AppStatus.danger,
+  AppTone.warning || AppTone.lights => AppStatus.warning,
+  AppTone.ok || AppTone.energy => AppStatus.ok,
   _ => AppStatus.info,
 };
 
@@ -47,7 +47,7 @@ AppStatus alertBannerStatus(ThemeColors color) => switch (color) {
 /// AlertBanner(
 ///   title: 'High temperature',
 ///   text: 'Living room sensor exceeded threshold',
-///   color: ThemeColors.danger,
+///   color: AppTone.danger,
 ///   onTap: () => openDetail(),
 /// )
 /// ```
@@ -62,7 +62,7 @@ class AlertBanner extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// The banner's status, as a colour (see [alertBannerStatus]).
-  final ThemeColors color;
+  final AppTone color;
 
   /// Optional icon. Defaults to [MdiIcons.alertOutline].
   final IconData? icon;

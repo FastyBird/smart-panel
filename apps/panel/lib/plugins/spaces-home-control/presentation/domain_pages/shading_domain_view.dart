@@ -690,7 +690,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         icon: currentOption.icon,
         label: currentOption.label,
         title: AppLocalizations.of(context)!.mode_title_shading,
-        color: ThemeColors.shading,
+        color: AppTone.shading,
         popupBuilder: _buildModePopupContent,
       ),
     );
@@ -714,7 +714,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
           DeckModePopupOption(
             icon: mode.icon,
             label: mode.label,
-            color: ThemeColors.shading,
+            color: AppTone.shading,
             isSelected: activeValue == mode.value,
             // The room matches this mode without it being applied, or it was
             // the last one applied before a change by hand.
@@ -907,7 +907,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
               title: localizations.domain_shading_empty_title,
               message: localizations.domain_shading_empty_description,
               icon: MdiIcons.blindsHorizontal,
-              domain: ThemeColors.shading,
+              domain: AppTone.shading,
             ),
           );
         }
@@ -1000,7 +1000,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         icon: position > 0
             ? MdiIcons.blindsHorizontal
             : MdiIcons.blindsHorizontalClosed,
-        color: ThemeColors.shading,
+        color: AppTone.shading,
       ),
       landscapeAction: loaded ? const DeckModeChip() : null,
       trailing: actions.isEmpty
@@ -1077,7 +1077,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       key: ValueKey('shading-role-${roleData.role.name}'),
       name: roleData.name,
       value: _positionLabel(localizations, position),
-      color: ThemeColors.shading,
+      color: AppTone.shading,
       selected: roleData.role == effectiveRole,
       valueMuted: position == 0,
       onTap: () => _selectRole(roleData.role, effectiveRole),
@@ -1087,7 +1087,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
           ? DomainTileToggle(
               icon: roleData.icon,
               on: open,
-              color: ThemeColors.shading,
+              color: AppTone.shading,
               semanticLabel: position >= 50
                   ? localizations.shading_role_close(roleData.name)
                   : localizations.shading_role_open(roleData.name),
@@ -1388,7 +1388,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         key: const ValueKey('shading-hero-badge'),
         icon: roleData.icon,
         label: roleData.name,
-        color: ThemeColors.shading,
+        color: AppTone.shading,
         // On the square the role tiles do not fit and the badge chooses the
         // role; elsewhere it opens the role's covers.
         onTap: _screenService.isSquare && roles.length > 1
@@ -1400,7 +1400,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         key: const ValueKey('shading-hero-slider'),
         value: (position / 100).clamp(0.0, 1.0),
         hero: true,
-        color: ThemeColors.shading,
+        color: AppTone.shading,
         state: controlState,
         semanticLabel: localizations.shading_position,
         semanticFormatter: (v) => '${(v * 100).round()} %',
@@ -1408,7 +1408,7 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
             _onHeroPositionChanged(roleData.role, (v * 100).round()),
       ),
       buttons: HeroButtonRow(
-        color: ThemeColors.shading,
+        color: AppTone.shading,
         buttons: [
           HeroButtonData(
             key: const ValueKey('shading-open'),
@@ -2082,25 +2082,25 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
         value: CoversMode.open,
         icon: MdiIcons.blindsHorizontal,
         label: localizations.covers_mode_open,
-        color: ThemeColors.primary,
+        color: AppTone.accent,
       ),
       ModeOption(
         value: CoversMode.daylight,
         icon: MdiIcons.weatherSunny,
         label: localizations.covers_mode_daylight,
-        color: ThemeColors.warning,
+        color: AppTone.warning,
       ),
       ModeOption(
         value: CoversMode.privacy,
         icon: MdiIcons.eyeOff,
         label: localizations.covers_mode_privacy,
-        color: ThemeColors.info,
+        color: AppTone.climate,
       ),
       ModeOption(
         value: CoversMode.closed,
         icon: MdiIcons.blindsHorizontalClosed,
         label: localizations.covers_mode_closed,
-        color: ThemeColors.neutral,
+        color: AppTone.neutral,
       ),
     ];
   }
@@ -2138,9 +2138,8 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
 
     if (isLandscape) {
       final isDark = Theme.of(context).brightness == Brightness.dark;
-      final drawerBgColor = isDark
-          ? AppFillColorDark.base
-          : AppFillColorLight.blank;
+      final neutrals = Theme.of(context).neutrals;
+      final drawerBgColor = isDark ? neutrals.fillBase : neutrals.surfaceCard;
 
       showRightDrawer(
         context,
@@ -2183,9 +2182,8 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
           builder: (ctx, _) {
             final deviceDataList = _buildDeviceDataList(targets);
             final isDark = Theme.of(ctx).brightness == Brightness.dark;
-            final bgColor = isDark
-                ? AppFillColorDark.base
-                : AppFillColorLight.blank;
+            final neutrals = Theme.of(ctx).neutrals;
+            final bgColor = isDark ? neutrals.fillBase : neutrals.surfaceCard;
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2227,18 +2225,13 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
       return const SizedBox.shrink();
     }
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
     final localizations = AppLocalizations.of(context)!;
-    final borderColor = isDark
-        ? AppBorderColorDark.darker
-        : AppBorderColorLight.darker;
-    final filledTheme = health.hasOffline
-        ? (isDark
-              ? AppFilledButtonsDarkThemes.warning
-              : AppFilledButtonsLightThemes.warning)
-        : (isDark
-              ? AppFilledButtonsDarkThemes.info
-              : AppFilledButtonsLightThemes.info);
+    final borderColor = theme.neutrals.borderBase;
+    final filledTheme = AppButtons.filled(
+      theme,
+      health.hasOffline ? AppTone.warning : AppTone.shading,
+    );
     final label = health.hasOffline
         ? localizations.button_retry
         : localizations.button_sync_all;
@@ -2415,10 +2408,10 @@ class _ShadingDomainViewPageState extends State<ShadingDomainViewPage> {
   // [_computeTargetsHealth]: offline/mixed check for footer and status icon.
 
   /// Theme color for position (success=open, info=closed, warning=partial).
-  ThemeColors _getPositionThemeColor(int position) {
-    if (position == 100) return ThemeColors.success;
-    if (position == 0) return ThemeColors.info;
-    return ThemeColors.warning;
+  AppTone _getPositionThemeColor(int position) {
+    if (position == 100) return AppTone.ok;
+    if (position == 0) return AppTone.climate;
+    return AppTone.warning;
   }
 
   /// Computes offline and position-mixed state for a list of targets.

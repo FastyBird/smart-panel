@@ -720,7 +720,7 @@ class _MediaDomainViewPageState extends State<MediaDomainViewPage> {
           ? _LiveBuilder(
               builder: (_, isConnected) => AppSwitch(
                 value: isOn,
-                color: ThemeColors.media,
+                color: AppTone.media,
                 semanticLabel: data.name,
                 onChanged: isConnected
                     ? (_) {

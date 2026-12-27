@@ -51,11 +51,11 @@ class UniversalTile extends StatelessWidget {
   /// Optional theme color key for active/accent. When set, only theme colors are used
   /// (no alpha modifiers). Light/dark is chosen from current theme.
   /// When set but [isActive] is false, only the icon (and icon bg) use this color.
-  final ThemeColors? activeColor;
+  final AppTone? activeColor;
 
   // Icon-only accent color (colors icon/icon bg without affecting tile active state)
   // Useful for sensors where icon color indicates type but tile isn't "active"
-  final ThemeColors? iconAccentColor;
+  final AppTone? iconAccentColor;
 
   // Interactions
   final VoidCallback? onIconTap;
@@ -357,8 +357,8 @@ class UniversalTile extends StatelessWidget {
   /// follows the panel accent; other keys use their family's base and soft.
   static UniversalTileColors tileColors(
     ThemeData theme, {
-    ThemeColors? activeColor,
-    ThemeColors? iconAccentColor,
+    AppTone? activeColor,
+    AppTone? iconAccentColor,
     bool isActive = false,
     bool isOffline = false,
     bool isSelected = false,
@@ -403,16 +403,10 @@ class UniversalTile extends StatelessWidget {
     );
   }
 
-  static ({Color base, Color soft}) _tint(ThemeData theme, ThemeColors? key) {
-    if (key == null || key == ThemeColors.primary) {
-      final accent = theme.accent;
+  static ({Color base, Color soft}) _tint(ThemeData theme, AppTone? key) {
+    final tone = theme.tone(key ?? AppTone.accent);
 
-      return (base: accent.text, soft: accent.soft);
-    }
-
-    final family = ThemeColorFamily.get(theme.brightness, key);
-
-    return (base: family.base, soft: family.soft);
+    return (base: tone.text, soft: tone.soft);
   }
 }
 

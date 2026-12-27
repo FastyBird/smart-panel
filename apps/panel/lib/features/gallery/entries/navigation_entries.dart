@@ -65,7 +65,7 @@ BottomNavModeConfig _mode() => BottomNavModeConfig(
   icon: MdiIcons.sofaOutline,
   label: 'Relax',
   title: 'Lights mode',
-  color: ThemeColors.lights,
+  color: AppTone.lights,
   popupBuilder: (context, dismiss) => const SizedBox.shrink(),
 );
 

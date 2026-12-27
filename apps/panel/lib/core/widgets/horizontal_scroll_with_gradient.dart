@@ -149,9 +149,8 @@ class _HorizontalScrollWithGradientState
 	}
 
 	Widget _buildModern(BuildContext context) {
-		final isDark = Theme.of(context).brightness == Brightness.dark;
 		final bgColor = widget.backgroundColor ??
-				(isDark ? AppBgColorDark.page : AppBgColorLight.page);
+				Theme.of(context).neutrals.surfacePage;
 		final effectiveGradientWidth = widget.gradientWidth ?? AppSpacings.pLg;
 
 		final resolvedPadding = widget.padding.resolve(Directionality.of(context));
@@ -241,9 +240,8 @@ class _HorizontalScrollWithGradientState
 	/// Legacy mode for backward compatibility with existing callers that use
 	/// [layoutPadding] to extend beyond parent padding.
 	Widget _buildLegacy(BuildContext context) {
-		final isDark = Theme.of(context).brightness == Brightness.dark;
 		final bgColor = widget.backgroundColor ??
-				(isDark ? AppBgColorDark.page : AppBgColorLight.page);
+				Theme.of(context).neutrals.surfacePage;
 		final effectiveGradientWidth = widget.gradientWidth ?? widget.layoutPadding;
 
 		return LayoutBuilder(

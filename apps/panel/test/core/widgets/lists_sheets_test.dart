@@ -1162,11 +1162,11 @@ void main() {
       for (final brightness in _brightnesses) {
         testWidgets('status fill and white text at ${sizeClass.name} in ${brightness.name}', (tester) async {
           for (final (color, status) in [
-            (ThemeColors.warning, AppStatus.warning),
-            (ThemeColors.danger, AppStatus.danger),
-            (ThemeColors.success, AppStatus.ok),
-            (ThemeColors.info, AppStatus.info),
-            (ThemeColors.climate, AppStatus.info),
+            (AppTone.warning, AppStatus.warning),
+            (AppTone.danger, AppStatus.danger),
+            (AppTone.ok, AppStatus.ok),
+            (AppTone.climate, AppStatus.info),
+            (AppTone.climate, AppStatus.info),
           ]) {
             await _pump(
               tester,
@@ -1200,7 +1200,7 @@ void main() {
           child: AlertBanner(
             title: 'High temperature',
             text: 'Kitchen',
-            color: ThemeColors.danger,
+            color: AppTone.danger,
             onTap: () => taps++,
           ),
         ),
@@ -1223,7 +1223,7 @@ void main() {
           child: AlertBanner(
             title: 'Low battery\nHallway motion sensor by the front door\n',
             text: 'Replace it',
-            color: ThemeColors.warning,
+            color: AppTone.warning,
             sizeClass: ScreenSizeClass.compact,
           ),
         ),
@@ -1246,7 +1246,7 @@ void main() {
         tester,
         const SizedBox(
           width: 480,
-          child: AlertBanner(title: 'Low battery\nHallway', text: 'Replace it', color: ThemeColors.warning),
+          child: AlertBanner(title: 'Low battery\nHallway', text: 'Replace it', color: AppTone.warning),
         ),
       );
 
