@@ -61,6 +61,7 @@ export class CoverGroupIntentPort {
 		intent: CoversIntentDto,
 		record: IntentRecord,
 		entry?: PropertyCommandEntrySnapshot,
+		confirmCurrent?: () => Promise<boolean>,
 	): Promise<CoverGroupPlan | null> {
 		const targeted =
 			intent.type === CoversIntentType.ROLE_POSITION
@@ -114,6 +115,7 @@ export class CoverGroupIntentPort {
 			deadlineAt,
 			ttlMs: Math.max(1, Math.min(30_000, deadlineAt - Date.now())),
 			isRequestCurrent: selection.isCurrent,
+			confirmCurrent,
 		};
 		return {
 			remaining,

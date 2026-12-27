@@ -283,6 +283,7 @@ export class CoversIntentService extends SpaceIntentBaseService {
 			intent,
 			intentRecord,
 			entry,
+			this.activityContext.getStore(),
 		);
 		const remainingCovers = groupPlan?.remaining ?? covers;
 		const options = groupPlan?.ordinaryOptions;

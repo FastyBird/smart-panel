@@ -587,6 +587,25 @@ describe('LightingIntentService', () => {
 			expect(!!dispatch.mock.calls[0][1]?.confirmCurrent).toBe(activity);
 		},
 	);
+	it.each([true, false])('leaves a light group its own time after that wait: %s', async (activity) => {
+		const main = createMockDeviceWithLightChannel('main', true, ConnectionState.CONNECTED);
+		spacesService.findDevicesBySpace.mockResolvedValue([main] as unknown as DeviceEntity[]);
+		Object.assign(service, {
+			compositeCommands: { get: () => ({}), estimateTimeoutMs: () => Promise.resolve(6_000) },
+		});
+		const dispatch = jest.spyOn(module.get(PropertyCommandDispatchService), 'dispatchBatch');
+		await service.executeLightingIntent(
+			mockSpaceId,
+			{ type: LightingIntentType.OFF },
+			undefined,
+			undefined,
+			activity ? () => Promise.resolve(true) : undefined,
+		);
+		expect(dispatch.mock.calls[0][1]).toMatchObject({
+			ttlMs: 6_000,
+			structureWaitMs: activity ? COMMAND_STRUCTURE_WAIT_MS : 0,
+		});
+	});
 	it('does not send late physical lighting commands after an activity fence is invalidated', async () => {
 		const main = createMockDeviceWithLightChannel('main', true, ConnectionState.CONNECTED);
 		spacesService.findDevicesBySpace.mockResolvedValue([main] as unknown as DeviceEntity[]);

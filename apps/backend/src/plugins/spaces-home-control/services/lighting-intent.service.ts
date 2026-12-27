@@ -914,6 +914,7 @@ export class LightingIntentService extends SpaceIntentBaseService {
 						await this.compositeCommands.estimateTimeoutMs(commands, context?.entry),
 						deadlineAt ? Math.max(1, deadlineAt - Date.now()) : 30_000,
 					),
+					structureWaitMs: context?.activityCurrent ? COMMAND_STRUCTURE_WAIT_MS : 0,
 				})
 			: await this.propertyCommandDispatchService.dispatchBatch(commands, {
 					intentId: context?.id,

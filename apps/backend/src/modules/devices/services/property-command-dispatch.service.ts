@@ -61,6 +61,8 @@ const COMPOSITE_RECHECK_MS = 250;
 
 const PLATFORM_SILENT_REASON = 'The device did not answer in time';
 
+const WITHDRAWN_REASON = 'Command withdrawn before dispatch';
+
 const STRUCTURE_BUSY_REASON = 'Device structure is busy, the command was not sent';
 
 export const COMPOSITE_INTENT_FINISH_MARGIN_MS = 100;
@@ -82,6 +84,8 @@ export interface PropertyCommandDispatchOptions {
 	/** Asked again after each wait for the device structure, so a command withdrawn meanwhile is not sent. */
 	readonly confirmCurrent?: () => Promise<boolean>;
 	readonly ttlMs?: number;
+	/** How long a composite may wait for the device structure without using up its `ttlMs`. */
+	readonly structureWaitMs?: number;
 	/** Internal absolute bound for a composite admission; never supplied by a public DTO. */
 	readonly deadlineAt?: number;
 	/** Internal stricter acknowledgement policy for expanded physical leaves. */
@@ -378,7 +382,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			}
 			if (!(await isConfirmed())) {
 				this.failOwned(handles);
-				return { success: false, reason: 'Command withdrawn before dispatch' };
+				return { success: false, reason: WITHDRAWN_REASON };
 			}
 			if (hasSuperseded()) {
 				this.failOwned(handles);
@@ -465,6 +469,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						try {
 							success =
 								!!prepared &&
+								(await isConfirmed()) &&
 								guard() &&
 								prepared.isCurrent() &&
 								(await this.runPlatform(
@@ -631,11 +636,23 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		if (options.commandEntry && !options.commandEntry.isActive())
 			return { success: false, reason: 'Command entry snapshot expired or exceeded bounds' };
 		const id = randomUUID();
-		const deadline = Math.min(
+		const ownDeadline = Date.now() + Math.min(options.ttlMs ?? 10_000, 30_000);
+		const latest = Math.min(
 			options.commandEntry?.deadlineAt ?? Infinity,
 			options.deadlineAt ?? Infinity,
-			Date.now() + Math.min(options.ttlMs ?? 10_000, 30_000),
+			ownDeadline + (options.structureWaitMs ?? 0),
 		);
+		let deadline = Math.min(latest, ownDeadline);
+		/** Moves the deadline by the time the structure was waited for. Channels that wait together move it once. */
+		const outsideBudget = async <T>(operation: Promise<T>): Promise<T> => {
+			const startedAt = Date.now();
+			const before = deadline;
+			try {
+				return await this.withCompositeDeadline(operation, latest);
+			} finally {
+				deadline = Math.max(deadline, Math.min(latest, before + Date.now() - startedAt));
+			}
+		};
 		if (Date.now() >= deadline) return { success: false, reason: 'Composite command deadline exceeded' };
 		const planner = updates.map((update) => this.composites?.get(update.property)).find(Boolean);
 		let plan: Awaited<ReturnType<typeof planner.plan>>;
@@ -649,14 +666,13 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					isDispatchCurrent: () => this.propertyMetadata.getGeneration() === metadataGeneration,
 				};
 			} else {
-				plan = await this.withCompositeDeadline(
+				plan = await outsideBudget(
 					this.structureLock.runShared(() =>
 						planner.plan(
 							updates.filter((update) => planner.canHandle(update.property)),
 							options.commandEntry,
 						),
 					),
-					deadline,
 				);
 				plan = {
 					...plan,
@@ -673,7 +689,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		}
 		if (options.confirmCurrent && !(await options.confirmCurrent())) {
 			plan.dispose?.();
-			return { success: false, reason: 'Command withdrawn before dispatch' };
+			return { success: false, reason: WITHDRAWN_REASON };
 		}
 		if (!plan.children.length || plan.children.length > 2048) {
 			plan.dispose?.();
@@ -1070,13 +1086,13 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					if (splitSuperseded()) continue;
 					let motorAvailable = true;
 					// Keep compound RGB/HS requests in the same prepared physical channel batch.
-					const admitted = await this.withCompositeDeadline(
+					const admitted = await outsideBudget(
 						this.admitWindows(
 							channel.map((leaf) => leaf.update),
 							{
 								intentId: options.intentId,
 								ttlMs: deadline - Date.now(),
-								deadlineAt: deadline,
+								deadlineAt: latest,
 								requiresLiveEvidence: true,
 							},
 							new Map(
@@ -1099,7 +1115,6 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								return (motorAvailable = admitChannel(channel));
 							},
 						),
-						deadline,
 					);
 					handles = admitted?.map((window) => window.handle) ?? [];
 					// A newer command may have taken one leaf while the next one was admitted.
@@ -1111,6 +1126,10 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 								? 'No correlated physical readback admission'
 								: 'Cover effect is reserved or capacity exceeded',
 						);
+						continue;
+					}
+					if (options.confirmCurrent && !(await this.withCompositeDeadline(options.confirmCurrent(), deadline))) {
+						setPending('superseded', WITHDRAWN_REASON);
 						continue;
 					}
 					if (

@@ -249,6 +249,98 @@ describe('PropertyCommandDispatchService', () => {
 			warn.mockRestore();
 		});
 
+		it('does not send a prepared batch whose command was withdrawn while the provider prepared it', async () => {
+			let current = true;
+			const send = jest.fn().mockResolvedValue(true);
+
+			platform.prepareCompositeBatch = jest.fn((updates) => {
+				current = false;
+				return Promise.resolve({ updates, isCurrent: () => true, dispatch: send });
+			});
+
+			await expect(
+				service.dispatchBatch([update()], {
+					isRequestCurrent: () => true,
+					confirmCurrent: () => Promise.resolve(current),
+				}),
+			).resolves.toMatchObject({ success: false });
+			expect(send).not.toHaveBeenCalled();
+		});
+
+		describe('of a group command', () => {
+			const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
+			let release: () => void;
+			let send: jest.Mock;
+
+			const dispatchGroup = (heldFrom: 'plan' | 'admission', confirmCurrent?: () => Promise<boolean>) => {
+				composites.register({
+					canHandle: (property) => property.id === group.id,
+					plan: () =>
+						Promise.resolve({
+							revision: 1,
+							children: [{ memberId: 'member', requestedPropertyId: group.id, update: update() }],
+							isCurrent: () => Promise.resolve(true),
+						}),
+				});
+				platform.prepareCompositeBatch = jest.fn((updates) => {
+					if (heldFrom === 'admission') release = holdStructure();
+					return Promise.resolve({
+						updates,
+						isCurrent: () => true,
+						dispatch: (guard: () => boolean) => Promise.resolve(guard() && (send() as boolean)),
+					});
+				});
+				if (heldFrom === 'plan') release = holdStructure();
+
+				return service.dispatchBatch([{ ...update(), property: group }], {
+					ttlMs: 1_000,
+					structureWaitMs: 30_000,
+					confirmCurrent,
+				});
+			};
+
+			beforeEach(() => {
+				send = jest.fn().mockReturnValue(true);
+			});
+
+			it.each(['plan', 'admission'] as const)(
+				'leaves the lights their own time after a wait before the %s',
+				async (heldFrom) => {
+					let settled = false;
+					const result = dispatchGroup(heldFrom).finally(() => (settled = true));
+
+					await jest.advanceTimersByTimeAsync(10_000);
+					expect(send).not.toHaveBeenCalled();
+					release();
+
+					// The light never confirms: only its own second is left to wait for it
+					await jest.advanceTimersByTimeAsync(900);
+					expect(send).toHaveBeenCalledTimes(1);
+					expect(settled).toBe(false);
+
+					await jest.advanceTimersByTimeAsync(200);
+					expect((await result).composite.children[0]).toMatchObject({ status: 'timed_out' });
+				},
+			);
+
+			it.each(['plan', 'admission'] as const)(
+				'is not sent when withdrawn during a wait before the %s',
+				async (heldFrom) => {
+					let current = true;
+					const result = dispatchGroup(heldFrom, () => Promise.resolve(current));
+
+					await jest.advanceTimersByTimeAsync(5_000);
+					current = false;
+					release();
+					await jest.advanceTimersByTimeAsync(100);
+
+					await expect(result).resolves.toMatchObject({ success: false });
+					expect(send).not.toHaveBeenCalled();
+					expect(windows.get(sourceProperty.id)).toBeNull();
+				},
+			);
+		});
+
 		it('bounds the structure wait of an API command preparation', async () => {
 			const release = holdStructure();
 			const prepared = service.prepareApiCommand(update(), 2_000);
