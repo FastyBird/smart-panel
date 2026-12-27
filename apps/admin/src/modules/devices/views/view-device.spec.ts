@@ -80,6 +80,9 @@ vi.mock('../components/components', async () => {
 	return {
 		ChannelDetail: stub,
 		DeviceDetail: defineComponent({ name: 'DeviceDetail', template: '<div />' }),
+		DeviceLiveState: defineComponent({ name: 'DeviceLiveState', template: '<div />' }),
+		DeviceRecentActivity: defineComponent({ name: 'DeviceRecentActivity', template: '<div />' }),
+		DeviceUsage: defineComponent({ name: 'DeviceUsage', template: '<div />' }),
 		DeviceLogs: stub,
 		DeviceProperties: defineComponent({ name: 'DeviceProperties', props: { channels: { type: Array, default: () => [] } }, template: '<div />' }),
 	};
@@ -245,15 +248,14 @@ describe('ViewDevice plugin detail section mount gate', () => {
 		const wrapper = mountView({ ElTable: defineComponent({ template: '<div data-test-id="validation-table" />' }) });
 		await flushPromises();
 		expect(wrapper.find('[data-test-id="device-validation"]').exists()).toBe(true);
-		expect(wrapper.find('[data-test-id="device-overview-empty"]').exists()).toBe(false);
 	});
 
-	it('says the overview has nothing to show without sections or issues', async () => {
+	it('shows the values, the usage and the activity of the device in the overview', async () => {
 		mocks.tab = 'overview';
 		const wrapper = mountView();
 		await flushPromises();
 		expect(wrapper.find('[data-test-id="device-validation"]').exists()).toBe(false);
-		expect(wrapper.find('[data-test-id="device-overview-empty"]').exists()).toBe(true);
+		expect(['DeviceLiveState', 'DeviceUsage', 'DeviceRecentActivity'].map((name) => wrapper.findAllComponents({ name }).length)).toEqual([1, 1, 1]);
 	});
 
 	it('puts a labelled Edit and one more menu with Add channel, Control and the controls in the header', async () => {

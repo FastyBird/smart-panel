@@ -4,8 +4,8 @@
 
 		<view-header
 			v-if="isDeviceRoute || inDrawer"
-			:title="t('devicesModule.headings.devices.detail', { device: device?.name })"
-			:subtitle="t('devicesModule.subHeadings.devices.detail', { device: device?.name })"
+			:title="device?.name ?? t('devicesModule.subHeadings.devices.detail')"
+			:subtitle="t('devicesModule.subHeadings.devices.detail')"
 			icon="mdi:devices"
 			:actions="phoneActions"
 			@back="onClose"
@@ -131,24 +131,14 @@
 					class="h-full overflow-hidden"
 				>
 					<template #label>
-						<div class="flex items-center gap-2 px-4">
-							<icon icon="mdi:information-outline" />
+						<div class="flex items-center gap-2">
+							<icon icon="mdi:monitor-dashboard" />
 							{{ t('devicesModule.labels.overview') }}
 						</div>
 					</template>
 
 					<el-scrollbar class="h-full">
 						<div class="flex flex-col gap-4 mb-2">
-							<template v-if="device">
-								<component
-									:is="section.component"
-									v-for="section in categorySections"
-									:key="`${section.id}:${device.id}`"
-									:device="device"
-									:active="activeTab === 'overview'"
-								/>
-							</template>
-
 							<!-- Validation: the canvas has no tab for it, so its issues head the overview while there are any -->
 							<el-card
 								v-if="validationIssues.length > 0"
@@ -220,24 +210,47 @@
 							</el-table>
 							</el-card>
 
-							<el-card
-								v-if="categorySections.length === 0 && validationIssues.length === 0"
-								shadow="never"
+							<!-- The main column: what a category adds (a camera's picture), or the values. The side column has the rest -->
+							<div
+								v-if="device"
+								class="flex flex-wrap items-start gap-4"
 							>
-								<state-view
-									kind="empty"
-									icon="mdi:check-circle-outline"
-									:title="t('devicesModule.texts.devices.overviewEmpty')"
-									:description="t('devicesModule.texts.devices.overviewEmptyHint')"
-									data-test-id="device-overview-empty"
-								>
-									<template #action>
-										<el-button @click="activeTab = 'channels'">
-											{{ t('devicesModule.buttons.showChannels.title') }}
-										</el-button>
-									</template>
-								</state-view>
-							</el-card>
+								<div class="flex flex-col flex-[2_1_400px] gap-4 min-w-0">
+									<component
+										:is="section.component"
+										v-for="section in categorySections"
+										:key="`${section.id}:${device.id}`"
+										:device="device"
+										:active="activeTab === 'overview'"
+									/>
+
+									<device-live-state
+										v-if="categorySections.length === 0"
+										:key="device.id"
+										:device="device"
+										:channels="sortedChannels"
+										@show-properties="activeTab = 'properties'"
+									/>
+								</div>
+
+								<div class="flex flex-col flex-[1_1_280px] gap-4 min-w-0">
+									<device-live-state
+										v-if="categorySections.length > 0"
+										:key="device.id"
+										:device="device"
+										:channels="sortedChannels"
+										@show-properties="activeTab = 'properties'"
+									/>
+
+									<device-usage :device="device" />
+
+									<device-recent-activity
+										:logs="sharedDeviceLogs.logs.value"
+										:loading="sharedDeviceLogs.isLoading.value"
+										@show-logs="activeTab = 'logs'"
+									/>
+								</div>
+							</div>
 						</div>
 					</el-scrollbar>
 				</el-tab-pane>
@@ -247,8 +260,8 @@
 					class="h-full overflow-hidden"
 				>
 					<template #label>
-						<div class="flex items-center gap-2 px-4">
-							<icon icon="mdi:chip" />
+						<div class="flex items-center gap-2">
+							<icon icon="mdi:format-list-bulleted" />
 							{{ t('devicesModule.labels.channelsCount', { count: sortedChannels.length }) }}
 						</div>
 					</template>
@@ -322,8 +335,8 @@
 					class="h-full overflow-hidden"
 				>
 					<template #label>
-						<div class="flex items-center gap-2 px-4">
-							<icon icon="mdi:tune" />
+						<div class="flex items-center gap-2">
+							<icon icon="mdi:tune-variant" />
 							{{ t('devicesModule.labels.properties') }}
 						</div>
 					</template>
@@ -342,8 +355,8 @@
 					class="h-full overflow-hidden"
 				>
 					<template #label>
-						<div class="flex items-center gap-2 px-4">
-							<icon icon="mdi:console" />
+						<div class="flex items-center gap-2">
+							<icon icon="mdi:history" />
 							{{ t('devicesModule.labels.logs') }}
 							<el-tag
 								v-if="hasAlerts"
@@ -379,7 +392,7 @@
 						<!-- Plugin tabs: icon and a label of at most 16 characters (spec section 7) -->
 						<div
 							:title="t(tab.label)"
-							class="flex items-center gap-2 px-4"
+							class="flex items-center gap-2"
 						>
 							<icon :icon="tab.icon" />
 							<span class="max-w-[16ch] truncate">{{ t(tab.label) }}</span>
@@ -475,7 +488,15 @@ import {
 	useUuid,
 } from '../../../common';
 import type { DevicesModuleChannelCategory } from '../../../openapi.constants';
-import { ChannelDetail, DeviceDetail, DeviceLogs, DeviceProperties } from '../components/components';
+import {
+	ChannelDetail,
+	DeviceDetail,
+	DeviceLiveState,
+	DeviceLogs,
+	DeviceProperties,
+	DeviceRecentActivity,
+	DeviceUsage,
+} from '../components/components';
 import {
 	useChannels,
 	useChannelsActions,

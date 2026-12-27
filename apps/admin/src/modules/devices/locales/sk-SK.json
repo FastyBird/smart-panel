@@ -67,20 +67,20 @@
 			"list": "Zariadenia",
 			"add": "Pridať zariadenie",
 			"edit": "Upraviť zariadenie",
-			"detail": "Zariadenie: {device}",
-			"control": "Ovládanie: {device}",
 			"remove": "Odstrániť zariadenie?",
 			"bulkRemove": "Odstrániť zariadenia?",
 			"bulkEnable": "Povoliť zariadenia?",
 			"bulkDisable": "Zakázať zariadenia?",
 			"adjustFilters": "Filtrovať zariadenia",
-			"selectWizardPlugin": "Vybrať sprievodcu zariadením"
+			"selectWizardPlugin": "Vybrať sprievodcu zariadením",
+			"liveState": "Aktuálny stav",
+			"usedIn": "Použité v",
+			"recentActivity": "Posledná aktivita"
 		},
 		"channels": {
 			"list": "Kanály",
 			"add": "Pridať kanál",
 			"edit": "Upraviť kanál",
-			"detail": "Kanál: {channel}",
 			"remove": "Odstrániť kanál?",
 			"adjustFilters": "Filtrovať kanály"
 		},
@@ -99,15 +99,15 @@
 			"list": "Spravujte zariadenia smart panelu",
 			"add": "Pridať nové zariadenie smart panelu",
 			"edit": "Upraviť zariadenie smart panelu",
-			"detail": "Spravovať zariadenie smart panelu",
-			"control": "Ovládať zariadenie smart panelu",
+			"detail": "Detail zariadenia",
+			"control": "Ovládanie · hodnoty sa aktualizujú naživo",
 			"adjustFilters": "Upraviť filtre zobrazenia"
 		},
 		"channels": {
 			"list": "Spravujte kanály zariadení smart panelu",
 			"add": "Pridať nový kanál zariadenia smart panelu",
 			"edit": "Upraviť kanál zariadenia smart panelu",
-			"detail": "Spravovať kanál zariadenia smart panelu",
+			"detail": "Detail kanála",
 			"adjustFilters": "Upraviť filtre zobrazenia"
 		},
 		"channelsProperties": {
@@ -244,8 +244,14 @@
 				"noMoreEntries": "Žiadne ďalšie záznamy logov",
 				"detail": "Podrobnosti protokolu"
 			},
-			"overviewEmpty": "Nič nevyžaduje pozornosť",
-			"overviewEmptyHint": "Kanály, vlastnosti a logy majú vlastné záložky."
+			"firmware": "firmvér {version}",
+			"updated": "Aktualizované {time}",
+			"liveStateEmpty": "Zatiaľ žiadne hodnoty",
+			"liveStateEmptyHint": "Zariadenie nemá žiadny kanál s hodnotou na zobrazenie.",
+			"noActivity": "Žiadna nedávna aktivita",
+			"loadingActivity": "Načítavanie aktivity…",
+			"activityWithoutMessage": "Záznam bez správy",
+			"notInRoom": "Nie je v miestnosti"
 		},
 		"channels": {
 			"noChannels": "Nemáte nakonfigurovaný žiadny kanál zariadenia",
@@ -336,11 +342,10 @@
 				"unknown": "Neznámy alebo nešpecifikovaný typ údajov."
 			},
 			"editValue": "Manuálna zmena tejto hodnoty je povolená, ale môže byť automaticky prepísaná, ak je táto vlastnosť mapovaná na zariadenie. Používajte opatrne.",
-			"unknownCategory": "Neznáma vlastnosť"
+			"unknownCategory": "Neznáma vlastnosť",
+			"readOnly": "iba na čítanie"
 		},
 		"misc": {
-			"notSet": "Nie je nastavené",
-			"noValuesProvided": "Žiadne hodnoty neboli poskytnuté",
 			"confirmDiscard": "Máte neuložené zmeny. Naozaj ich chcete zahodiť?"
 		}
 	},
@@ -555,7 +560,7 @@
 					"title": "Názov"
 				},
 				"type": {
-					"title": "Typ"
+					"title": "Integrácia"
 				},
 				"state": {
 					"title": "Stav"
@@ -610,14 +615,13 @@
 					"title": "Oprávnenia"
 				},
 				"dataType": {
-					"title": "Dátový typ",
-					"type": {
-						"enum": "Info o enum hodnote",
-						"numeric": "Info o číselnej hodnote"
-					}
+					"title": "Dátový typ"
 				},
 				"value": {
 					"title": "Hodnota"
+				},
+				"range": {
+					"title": "Rozsah"
 				}
 			}
 		}
@@ -743,8 +747,11 @@
 		"more": {
 			"title": "Ďalšie akcie"
 		},
-		"showChannels": {
-			"title": "Zobraziť kanály"
+		"showAllProperties": {
+			"title": "Zobraziť všetky vlastnosti ({count})"
+		},
+		"showLogs": {
+			"title": "Zobraziť protokoly"
 		}
 	},
 	"sections": {
@@ -760,7 +767,9 @@
 		"validation": "Validácia",
 		"logs": "Protokoly",
 		"channelsCount": "Kanály · {count}",
-		"properties": "Vlastnosti"
+		"properties": "Vlastnosti",
+		"scenes": "Scény",
+		"displayPages": "Stránky displejov"
 	},
 	"states": {
 		"online": "Online",

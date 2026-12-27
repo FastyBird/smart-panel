@@ -59,7 +59,6 @@
 			"list": "Seiten",
 			"add": "Seite hinzufügen",
 			"edit": "Seite bearbeiten",
-			"detail": "Seite: {page}",
 			"remove": "Seite entfernen?",
 			"bulkRemove": "Seiten entfernen?",
 			"addDataSource": "Seitendatenquelle hinzufügen",
@@ -88,7 +87,7 @@
 			"list": "Smart Panel Seiten verwalten",
 			"add": "Neue Smart Panel Seite hinzufügen",
 			"edit": "Smart Panel Seite bearbeiten",
-			"detail": "Smart Panel Seite verwalten",
+			"detail": "Seitendetails",
 			"addDataSource": "Neue Smart Panel Seitendatenquelle hinzufügen",
 			"editDataSource": "Smart Panel Seitendatenquelle bearbeiten"
 		},

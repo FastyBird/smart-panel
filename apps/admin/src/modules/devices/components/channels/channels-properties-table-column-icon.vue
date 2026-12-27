@@ -1,15 +1,17 @@
 <template>
-	<el-avatar :size="32">
+	<span
+		class="icon-tile"
+		aria-hidden="true"
+	>
 		<icon
 			:icon="iconName"
-			class="w[20px] h[20px]"
+			width="18"
+			height="18"
 		/>
-	</el-avatar>
+	</span>
 </template>
 
 <script setup lang="ts">
-import { ElAvatar } from 'element-plus';
-
 import { Icon } from '@iconify/vue';
 
 import { useChannelPropertyIcon } from '../../composables/composables';

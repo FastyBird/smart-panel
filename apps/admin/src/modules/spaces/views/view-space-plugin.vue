@@ -3,8 +3,8 @@
 		<app-breadcrumbs :items="breadcrumbs" />
 
 		<view-header
-			:title="t('spacesModule.headings.detail', { space: space?.name })"
-			:subtitle="t('spacesModule.subHeadings.detail', { space: space?.name })"
+			:title="space?.name ?? t('spacesModule.subHeadings.detail')"
+			:subtitle="t('spacesModule.subHeadings.detail')"
 			:icon="spaceIcon"
 			@back="onClose"
 		>

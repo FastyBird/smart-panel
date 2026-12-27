@@ -4,7 +4,7 @@ import { storeToRefs } from 'pinia';
 import { v4 as uuid } from 'uuid';
 
 import { SocketDisconnectedError, injectStoresManager, useSockets } from '../../../common';
-import { DevicesModuleChannelCategory, DevicesModuleChannelPropertyPermissions } from '../../../openapi.constants';
+import { DevicesModuleChannelCategory, DevicesModuleChannelPropertyCategory, DevicesModuleChannelPropertyPermissions } from '../../../openapi.constants';
 import { EventType } from '../devices.constants';
 import type { IChannelProperty } from '../store/channels.properties.store.types';
 import type { IChannel } from '../store/channels.store.types';
@@ -108,8 +108,14 @@ export const useDeviceControl = ({ id }: IUseDeviceControlProps): IUseDeviceCont
 		return controllableChannels.value.length > 0;
 	});
 
+	// The store has them in the order they were loaded in: the switch comes first, the others follow by category
 	const getPropertiesForChannel = (channelId: IChannel['id']): IChannelProperty[] => {
-		return channelsPropertiesStore.findForChannel(channelId);
+		const isSwitch = (property: IChannelProperty): boolean => property.category === DevicesModuleChannelPropertyCategory.on;
+
+		return channelsPropertiesStore
+			.findForChannel(channelId)
+			.slice()
+			.sort((a, b) => Number(isSwitch(b)) - Number(isSwitch(a)) || String(a.category).localeCompare(String(b.category)));
 	};
 
 	const isPropertyWritable = (property: IChannelProperty): boolean => {

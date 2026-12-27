@@ -67,20 +67,20 @@
 			"list": "Urządzenia",
 			"add": "Dodaj urządzenie",
 			"edit": "Edytuj urządzenie",
-			"detail": "Urządzenie: {device}",
-			"control": "Sterowanie: {device}",
 			"remove": "Usunąć urządzenie?",
 			"bulkRemove": "Usunąć urządzenia?",
 			"bulkEnable": "Włączyć urządzenia?",
 			"bulkDisable": "Wyłączyć urządzenia?",
 			"adjustFilters": "Filtruj urządzenia",
-			"selectWizardPlugin": "Wybierz kreator urządzeń"
+			"selectWizardPlugin": "Wybierz kreator urządzeń",
+			"liveState": "Bieżący stan",
+			"usedIn": "Używane w",
+			"recentActivity": "Ostatnia aktywność"
 		},
 		"channels": {
 			"list": "Kanały",
 			"add": "Dodaj kanał",
 			"edit": "Edytuj kanał",
-			"detail": "Kanał: {channel}",
 			"remove": "Usunąć kanał?",
 			"adjustFilters": "Filtruj kanały"
 		},
@@ -99,15 +99,15 @@
 			"list": "Zarządzaj urządzeniami smart panelu",
 			"add": "Dodaj nowe urządzenie smart panelu",
 			"edit": "Edytuj urządzenie smart panelu",
-			"detail": "Zarządzaj urządzeniem smart panelu",
-			"control": "Steruj urządzeniem smart panelu",
+			"detail": "Szczegóły urządzenia",
+			"control": "Sterowanie · wartości aktualizują się na żywo",
 			"adjustFilters": "Dostosuj filtry wyświetlania"
 		},
 		"channels": {
 			"list": "Zarządzaj kanałami urządzeń smart panelu",
 			"add": "Dodaj nowy kanał urządzenia smart panelu",
 			"edit": "Edytuj kanał urządzenia smart panelu",
-			"detail": "Zarządzaj kanałem urządzenia smart panelu",
+			"detail": "Szczegóły kanału",
 			"adjustFilters": "Dostosuj filtry wyświetlania"
 		},
 		"channelsProperties": {
@@ -244,8 +244,14 @@
 				"noMoreEntries": "Brak więcej wpisów w logach",
 				"detail": "Szczegóły dziennika"
 			},
-			"overviewEmpty": "Nic nie wymaga uwagi",
-			"overviewEmptyHint": "Kanały, właściwości i dzienniki mają własne karty."
+			"firmware": "oprogramowanie {version}",
+			"updated": "Zaktualizowano {time}",
+			"liveStateEmpty": "Brak wartości",
+			"liveStateEmptyHint": "Urządzenie nie ma kanału z wartością do wyświetlenia.",
+			"noActivity": "Brak ostatniej aktywności",
+			"loadingActivity": "Wczytywanie aktywności…",
+			"activityWithoutMessage": "Wpis dziennika bez wiadomości",
+			"notInRoom": "Brak pomieszczenia"
 		},
 		"channels": {
 			"noChannels": "Nie masz skonfigurowanych żadnych kanałów urządzeń",
@@ -336,11 +342,10 @@
 				"unknown": "Nieznany lub nieokreślony typ danych."
 			},
 			"editValue": "Ręczna zmiana tej wartości jest dozwolona, ale może zostać automatycznie nadpisana, jeśli ta właściwość jest zmapowana na urządzenie. Używaj ostrożnie.",
-			"unknownCategory": "Nieznana właściwość"
+			"unknownCategory": "Nieznana właściwość",
+			"readOnly": "tylko do odczytu"
 		},
 		"misc": {
-			"notSet": "Nie ustawiono",
-			"noValuesProvided": "Nie podano wartości",
 			"confirmDiscard": "Masz niezapisane zmiany. Czy na pewno chcesz je odrzucić?"
 		}
 	},
@@ -555,7 +560,7 @@
 					"title": "Nazwa"
 				},
 				"type": {
-					"title": "Typ"
+					"title": "Integracja"
 				},
 				"state": {
 					"title": "Stan"
@@ -610,14 +615,13 @@
 					"title": "Uprawnienia"
 				},
 				"dataType": {
-					"title": "Typ danych",
-					"type": {
-						"enum": "Info wartości Enum",
-						"numeric": "Info wartości numerycznej"
-					}
+					"title": "Typ danych"
 				},
 				"value": {
 					"title": "Wartość"
+				},
+				"range": {
+					"title": "Zakres"
 				}
 			}
 		}
@@ -743,8 +747,11 @@
 		"more": {
 			"title": "Więcej akcji"
 		},
-		"showChannels": {
-			"title": "Pokaż kanały"
+		"showAllProperties": {
+			"title": "Pokaż wszystkie właściwości ({count})"
+		},
+		"showLogs": {
+			"title": "Pokaż dzienniki"
 		}
 	},
 	"sections": {
@@ -760,7 +767,9 @@
 		"validation": "Walidacja",
 		"logs": "Dzienniki",
 		"channelsCount": "Kanały · {count}",
-		"properties": "Właściwości"
+		"properties": "Właściwości",
+		"scenes": "Sceny",
+		"displayPages": "Strony wyświetlaczy"
 	},
 	"states": {
 		"online": "W Internecie",

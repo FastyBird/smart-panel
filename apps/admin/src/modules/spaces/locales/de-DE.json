@@ -7,7 +7,6 @@
 	"headings": {
 		"list": "Bereiche",
 		"spaces": "Bereiche",
-		"detail": "Bereich: {space}",
 		"add": "Bereich hinzufügen",
 		"edit": "Bereich bearbeiten",
 		"removeSpace": "Bereich entfernen",
@@ -45,7 +44,7 @@
 	"subHeadings": {
 		"list": "Geräte und Displays nach Räumen oder Zonen organisieren",
 		"add": "Neuen Bereich hinzufügen",
-		"detail": "Smart Panel Bereich verwalten",
+		"detail": "Bereichsdetails",
 		"wizard": "Einrichtungsassistent für Bereiche, Geräte und Displays"
 	},
 	"breadcrumbs": {

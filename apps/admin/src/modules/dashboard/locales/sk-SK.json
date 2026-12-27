@@ -59,7 +59,6 @@
 			"list": "Stránky",
 			"add": "Pridať stránku",
 			"edit": "Upraviť stránku",
-			"detail": "Stránka: {page}",
 			"remove": "Odstrániť stránku?",
 			"bulkRemove": "Odstrániť stránky?",
 			"addDataSource": "Pridať zdroj dát stránky",
@@ -88,7 +87,7 @@
 			"list": "Spravujte stránky smart panelu",
 			"add": "Pridať novú stránku smart panelu",
 			"edit": "Upraviť stránku smart panelu",
-			"detail": "Spravovať stránku smart panelu",
+			"detail": "Detail stránky",
 			"addDataSource": "Pridať nový zdroj dát stránky smart panelu",
 			"editDataSource": "Upraviť zdroj dát stránky smart panelu"
 		},

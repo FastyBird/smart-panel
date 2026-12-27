@@ -74,6 +74,7 @@ vi.mock('../components/components', async () => {
 	const { defineComponent } = await import('vue');
 
 	return {
+		ChannelSummary: defineComponent({ name: 'ChannelSummary', template: '<div />' }),
 		ListChannelsProperties: defineComponent({ name: 'ListChannelsProperties', template: '<div />' }),
 		ListChannelsPropertiesAdjust: defineComponent({ name: 'ListChannelsPropertiesAdjust', template: '<div />' }),
 	};
@@ -83,6 +84,7 @@ vi.mock('../composables/composables', async () => {
 	const { ref } = await import('vue');
 
 	return {
+		channelIcon: () => 'mdi:chip',
 		useChannel: () => ({
 			channel: ref({ id: '00000000-0000-4000-8000-000000000003', name: 'Light' }),
 			isLoading: ref(false),

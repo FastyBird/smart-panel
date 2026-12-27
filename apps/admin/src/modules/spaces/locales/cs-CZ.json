@@ -7,7 +7,6 @@
 	"headings": {
 		"list": "Prostory",
 		"spaces": "Prostory",
-		"detail": "Prostor: {space}",
 		"add": "Přidat prostor",
 		"edit": "Upravit prostor",
 		"removeSpace": "Odebrat prostor",
@@ -45,7 +44,7 @@
 	"subHeadings": {
 		"list": "Organizujte zařízení a displeje podle místností nebo zón",
 		"add": "Přidat nový prostor",
-		"detail": "Správa prostoru Smart panelu",
+		"detail": "Detail prostoru",
 		"wizard": "Průvodce nastavením prostorů, zařízení a displejů"
 	},
 	"breadcrumbs": {

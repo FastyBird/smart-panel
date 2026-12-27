@@ -4,9 +4,9 @@
 
 		<view-header
 			v-if="isChannelRoute || inDrawer"
-			:title="t('devicesModule.headings.channels.detail', { channel: channel?.name })"
-			:subtitle="t('devicesModule.subHeadings.channels.detail', { channel: channel?.name })"
-			icon="mdi:chip"
+			:title="channel?.name ?? t('devicesModule.subHeadings.channels.detail')"
+			:subtitle="t('devicesModule.subHeadings.channels.detail')"
+			:icon="channelIcon(channel?.category)"
 			:actions="[
 				...(isChannelRoute && canAddAnotherProperty
 					? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.add.title'), handler: onPropertyAdd }]
@@ -15,12 +15,23 @@
 			@back="onClose"
 		>
 			<template #actions>
-				<div class="flex items-center">
+				<div class="flex items-center gap-2">
+					<el-button
+						data-test-id="channel-edit"
+						@click="onChannelEdit"
+					>
+						<template #icon>
+							<icon icon="mdi:pencil-outline" />
+						</template>
+
+						{{ t('devicesModule.buttons.edit.title') }}
+					</el-button>
+
 					<el-button
 						type="primary"
-						plain
-						class="ml-2!"
+						class="ml-0!"
 						:disabled="!canAddAnotherProperty"
+						data-test-id="channel-add-property"
 						@click="onPropertyAdd"
 					>
 						<template #icon>
@@ -28,17 +39,6 @@
 						</template>
 
 						{{ t('devicesModule.buttons.addProperty.title') }}
-					</el-button>
-
-					<el-button
-						:aria-label="t('application.aria.edit', { name: channel?.name })"
-						plain
-						class="ml-2!"
-						@click="onChannelEdit"
-					>
-						<template #icon>
-							<icon icon="mdi:pencil-outline" />
-						</template>
 					</el-button>
 				</div>
 			</template>
@@ -73,6 +73,13 @@
 			:before-close="onCloseDrawer"
 			@close="onCloseDrawer()"
 		>
+			<channel-summary
+				v-if="channel"
+				:key="channel.id"
+				:channel="channel"
+				class="mb-4 shrink-0"
+			/>
+
 			<list-channels-properties
 				v-model:filters="filters"
 				v-model:sort-by="sortBy"
@@ -148,8 +155,9 @@ import { ElButton, ElMessageBox } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { AppBreadcrumbs, EditDrawerLayout, StateView, ViewError, ViewHeader, provideEditDrawer, useFlashMessage, useUuid } from '../../../common';
-import { ListChannelsProperties, ListChannelsPropertiesAdjust } from '../components/components';
+import { ChannelSummary, ListChannelsProperties, ListChannelsPropertiesAdjust } from '../components/components';
 import {
+	channelIcon,
 	useChannel,
 	useChannelSpecification,
 	useChannelsPropertiesActions,

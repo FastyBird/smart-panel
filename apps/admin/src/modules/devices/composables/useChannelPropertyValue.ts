@@ -1,0 +1,39 @@
+import { useI18n } from 'vue-i18n';
+
+import { useNumberFormat } from '../../../common';
+import { DevicesModuleChannelPropertyDataType } from '../../../openapi.constants';
+import type { IChannelProperty } from '../store/channels.properties.store.types';
+
+type PropertyValue = string | number | boolean | null | undefined;
+
+export interface IUseChannelPropertyValue {
+	/** Whether a value stands for on: devices report it as a boolean, a number or a word */
+	isOn: (value: PropertyValue) => boolean;
+	/** The value as people read it, with its unit; without the second argument the property's own value */
+	displayValue: (property: IChannelProperty, value?: PropertyValue) => string;
+}
+
+const ON_VALUES = ['true', '1', 'on', 'yes'];
+
+export const useChannelPropertyValue = (): IUseChannelPropertyValue => {
+	const { t } = useI18n();
+	const { format } = useNumberFormat();
+
+	const isOn = (value: PropertyValue): boolean => (typeof value === 'number' ? value !== 0 : ON_VALUES.includes(String(value).toLowerCase()));
+
+	const displayValue = (property: IChannelProperty, value: PropertyValue = property.value?.value): string => {
+		if (value === null || value === undefined || value === '') {
+			return '—';
+		}
+
+		if (property.dataType === DevicesModuleChannelPropertyDataType.bool) {
+			return isOn(value) ? t('devicesModule.buttons.yes.title') : t('devicesModule.buttons.no.title');
+		}
+
+		const text = typeof value === 'number' ? format(value, { maximumFractionDigits: 2 }) : String(value);
+
+		return property.unit ? `${text} ${property.unit}` : text;
+	};
+
+	return { isOn, displayValue };
+};

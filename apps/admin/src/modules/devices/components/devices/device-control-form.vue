@@ -1,126 +1,143 @@
 <template>
 	<el-scrollbar class="form-body grow-1 p-3 tp:p-6">
-		<el-space
+		<div
 			v-if="controllableChannels.length > 0"
-			direction="vertical"
-			size="large"
-			class="w-full"
-			fill
+			class="flex flex-col gap-3"
 		>
 			<el-card
 				v-for="channel in controllableChannels"
 				:key="channel.id"
+				shadow="never"
 				body-class="p-0!"
-				style="--el-card-padding: 0.5rem"
 			>
 				<template #header>
-					<div class="flex flex-row items-center">
-						<div>
-							<el-avatar :size="32">
-								<icon
-									:icon="getChannelIcon(channel)"
-									class="w[20px] h[20px]"
-								/>
-							</el-avatar>
-						</div>
-						<div class="ml-3">
-							<strong>{{ channel.name }}</strong>
-							<el-text class="block">
-								{{ t(`devicesModule.categories.channels.${channel.category}`) }}
-							</el-text>
-						</div>
+					<div class="flex items-center gap-2.5">
+						<span
+							class="icon-tile"
+							aria-hidden="true"
+						>
+							<icon
+								:icon="channelIcon(channel.category)"
+								width="18"
+								height="18"
+							/>
+						</span>
+						<h3 class="text-card-title m-0 truncate flex-1">{{ channel.name }}</h3>
+						<span class="text-help shrink-0">{{ t(`devicesModule.categories.channels.${channel.category}`) }}</span>
 					</div>
 				</template>
 
-				<div class="p-4">
-					<el-form
-						label-position="top"
-						size="default"
-					>
-						<template
-							v-for="property in getWritableProperties(channel.id)"
-							:key="property.id"
+				<!-- What can be set and, next to it, what the channel only reports -->
+				<div
+					v-for="property in getPropertiesForChannel(channel.id)"
+					:key="property.id"
+					class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2.5 min-h-12 box-border border-0 border-b border-solid border-light last:border-b-0"
+					data-test-id="device-control-row"
+				>
+					<span class="flex flex-col flex-[1_1_140px] min-w-0">
+						<span class="text-row-title">{{ propertyLabel(property) }}</span>
+						<span
+							v-if="updated(property)"
+							class="text-caption"
 						>
-							<el-form-item
-								:label="propertyLabel(property)"
-								class="mb-4"
+							{{ updated(property) }}
+						</span>
+					</span>
+
+					<div class="flex items-center flex-[2_1_220px] gap-3 min-w-0">
+						<!-- Read-only: the value -->
+						<span
+							v-if="!isPropertyWritable(property)"
+							class="text-[14px] leading-[22px] font-600 text-default tabular-nums min-w-0 break-words"
+						>
+							{{ displayValue(property, getPropertyValue(property.id)) }}
+							<span class="text-help">{{ t('devicesModule.texts.channelsProperties.readOnly') }}</span>
+						</span>
+
+						<!-- Boolean: Switch -->
+						<el-switch
+							v-else-if="property.dataType === DevicesModuleChannelPropertyDataType.bool"
+							:model-value="isOn(getPropertyValue(property.id))"
+							:loading="isPropertyLoading(property.id)"
+							:aria-label="propertyLabel(property)"
+							@change="(val: string | number | boolean) => onPropertyChange(channel.id, property, Boolean(val))"
+						/>
+
+						<template v-else-if="property.dataType === DevicesModuleChannelPropertyDataType.enum">
+							<!-- A short enumeration: buttons next to each other -->
+							<el-segmented
+								v-if="isShortEnum(property)"
+								:model-value="String(getPropertyValue(property.id) ?? '')"
+								:options="getEnumOptions(property)"
+								:aria-label="propertyLabel(property)"
+								@change="(val: string | number | boolean) => onPropertyChange(channel.id, property, String(val))"
+							/>
+
+							<!-- A longer one: Select -->
+							<el-select
+								v-else
+								:model-value="String(getPropertyValue(property.id) ?? '')"
+								:loading="isPropertyLoading(property.id)"
+								:aria-label="propertyLabel(property)"
+								class="w-full"
+								@change="(val: string) => onPropertyChange(channel.id, property, val)"
 							>
-								<!-- Boolean: Switch -->
-								<template v-if="property.dataType === DevicesModuleChannelPropertyDataType.bool">
-									<el-switch
-										:model-value="isTruthyValue(getPropertyValue(property.id))"
-										:loading="isPropertyLoading(property.id)"
-										@change="(val: string | number | boolean) => onPropertyChange(channel.id, property, Boolean(val))"
-									/>
-								</template>
-
-								<!-- Enum: Select -->
-								<template v-else-if="property.dataType === DevicesModuleChannelPropertyDataType.enum">
-									<el-select
-										:model-value="String(getPropertyValue(property.id) ?? '')"
-										:loading="isPropertyLoading(property.id)"
-										class="w-full"
-										@change="(val: string) => onPropertyChange(channel.id, property, val)"
-									>
-										<el-option
-											v-for="option in getEnumOptions(property)"
-											:key="option"
-											:label="option"
-											:value="option"
-										/>
-									</el-select>
-								</template>
-
-								<!-- Number with min/max: Slider -->
-								<template v-else-if="isNumericType(property.dataType) && hasMinMax(property)">
-									<div class="w-full flex items-center gap-4">
-										<el-slider
-											:model-value="getSliderValue(property)"
-											:min="getMinValue(property)"
-											:max="getMaxValue(property)"
-											:step="property.step ?? 1"
-											:disabled="isPropertyLoading(property.id)"
-											class="flex-grow touch-action-none"
-											@input="(val: number | number[]) => onPropertyChange(channel.id, property, Array.isArray(val) ? (val[0] ?? 0) : val)"
-										/>
-										<el-text class="min-w-[60px] text-right">
-											{{ getPropertyValue(property.id) ?? '-' }}{{ property.unit ? ` ${property.unit}` : '' }}
-										</el-text>
-									</div>
-								</template>
-
-								<!-- Number without min/max: Input Number -->
-								<template v-else-if="isNumericType(property.dataType)">
-									<el-input-number
-										:key="`${property.id}-${clearedInputs[property.id] ?? 0}`"
-										:model-value="Number(getPropertyValue(property.id) ?? 0)"
-										:step="property.step ?? 1"
-										:disabled="isPropertyLoading(property.id)"
-										controls-position="right"
-										@change="(val: number | null | undefined) => onNumberChange(channel.id, property, val)"
-									/>
-									<el-text
-										v-if="property.unit"
-										class="ml-2"
-									>
-										{{ property.unit }}
-									</el-text>
-								</template>
-
-								<!-- String: Text Input -->
-								<template v-else>
-									<el-input
-										:model-value="String(getPropertyValue(property.id) ?? '')"
-										:disabled="isPropertyLoading(property.id)"
-										@change="(val: string) => onPropertyChange(channel.id, property, val)"
-									/>
-								</template>
-							</el-form-item>
+								<el-option
+									v-for="option in getEnumOptions(property)"
+									:key="option"
+									:label="option"
+									:value="option"
+								/>
+							</el-select>
 						</template>
-					</el-form>
+
+						<!-- Number with min/max: Slider -->
+						<template v-else-if="isNumericType(property.dataType) && hasMinMax(property)">
+							<el-slider
+								:model-value="getSliderValue(property)"
+								:min="getMinValue(property)"
+								:max="getMaxValue(property)"
+								:step="property.step ?? 1"
+								:disabled="isPropertyLoading(property.id)"
+								:aria-label="propertyLabel(property)"
+								class="flex-1 ml-2 touch-action-none"
+								@input="(val: number | number[]) => onPropertyChange(channel.id, property, Array.isArray(val) ? (val[0] ?? 0) : val)"
+							/>
+							<span class="text-[14px] leading-[22px] font-600 text-default tabular-nums text-right min-w-[60px]">
+								{{ displayValue(property, getPropertyValue(property.id)) }}
+							</span>
+						</template>
+
+						<!-- Number without min/max: Input Number -->
+						<template v-else-if="isNumericType(property.dataType)">
+							<el-input-number
+								:key="`${property.id}-${clearedInputs[property.id] ?? 0}`"
+								:model-value="Number(getPropertyValue(property.id) ?? 0)"
+								:step="property.step ?? 1"
+								:disabled="isPropertyLoading(property.id)"
+								:aria-label="propertyLabel(property)"
+								@change="(val: number | null | undefined) => onNumberChange(channel.id, property, val)"
+							/>
+							<span
+								v-if="property.unit"
+								class="text-help"
+							>
+								{{ property.unit }}
+							</span>
+						</template>
+
+						<!-- String: Text Input -->
+						<el-input
+							v-else
+							:model-value="String(getPropertyValue(property.id) ?? '')"
+							:disabled="isPropertyLoading(property.id)"
+							:aria-label="propertyLabel(property)"
+							@change="(val: string) => onPropertyChange(channel.id, property, val)"
+						/>
+					</div>
 				</div>
 			</el-card>
-		</el-space>
+		</div>
 
 		<state-view
 			v-else
@@ -135,28 +152,15 @@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import {
-	ElAvatar,
-	ElCard,
-	ElForm,
-	ElFormItem,
-	ElInput,
-	ElInputNumber,
-	ElOption,
-	ElScrollbar,
-	ElSelect,
-	ElSlider,
-	ElSpace,
-	ElSwitch,
-	ElText,
-} from 'element-plus';
+import { ElCard, ElInput, ElInputNumber, ElOption, ElScrollbar, ElSegmented, ElSelect, ElSlider, ElSwitch } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
+import { useNow } from '@vueuse/core';
 
-import { StateView, useFlashMessage } from '../../../../common';
+import { StateView } from '../../../../common';
 import { DevicesModuleChannelPropertyDataType } from '../../../../openapi.constants';
-import { useChannelPropertyLabel } from '../../composables/composables';
-import type { IPropertyCommandResult } from '../../composables/types';
+import { formatRelativeTime } from '../../../notifications/notifications.utils';
+import { channelIcon, useChannelPropertyLabel, useChannelPropertyValue, usePropertyCommandReport } from '../../composables/composables';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
 
@@ -168,69 +172,21 @@ defineOptions({
 
 const props = defineProps<IDeviceControlFormProps>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { propertyLabel } = useChannelPropertyLabel();
-const flashMessage = useFlashMessage();
+const { displayValue, isOn } = useChannelPropertyValue();
+const { reportResult } = usePropertyCommandReport();
 
-const {
-	controllableChannels,
-	getPropertiesForChannel,
-	isPropertyWritable,
-	getPropertyValue: getPropertyValueFromComposable,
-	isPropertyLoading,
-	setPropertyValue,
-} = props.deviceControl;
+const { controllableChannels, getPropertiesForChannel, isPropertyWritable, getPropertyValue, isPropertyLoading, setPropertyValue } =
+	props.deviceControl;
 
-const getWritableProperties = (channelId: IChannel['id']): IChannelProperty[] => {
-	return getPropertiesForChannel(channelId).filter((property) => isPropertyWritable(property));
-};
+// More options than this do not fit next to each other
+const MAX_SEGMENTS = 4;
 
-const getPropertyValue = (propertyId: IChannelProperty['id']): string | number | boolean | null => {
-	return getPropertyValueFromComposable(propertyId);
-};
+const now = useNow({ interval: 30_000 });
 
-const getChannelIcon = (channel: IChannel): string => {
-	// Map channel categories to icons
-	const iconMap: Record<string, string> = {
-		light: 'mdi:lightbulb-outline',
-		switcher: 'mdi:toggle-switch-outline',
-		temperature: 'mdi:thermometer',
-		humidity: 'mdi:water-percent',
-		thermostat: 'mdi:thermostat',
-		fan: 'mdi:fan',
-		heater: 'mdi:radiator',
-		cooler: 'mdi:snowflake',
-		lock: 'mdi:lock-outline',
-		door: 'mdi:door',
-		valve: 'mdi:pipe-valve',
-		speaker: 'mdi:volume-high',
-		media_playback: 'mdi:play-circle-outline',
-		outlet: 'mdi:power-socket',
-		window_covering: 'mdi:blinds',
-	};
-
-	return iconMap[channel.category] ?? 'mdi:chip';
-};
-
-const isTruthyValue = (value: string | number | boolean | null): boolean => {
-	// Handle various truthy representations from IoT devices
-	if (value === null) {
-		return false;
-	}
-
-	if (typeof value === 'boolean') {
-		return value;
-	}
-
-	if (typeof value === 'number') {
-		return value !== 0;
-	}
-
-	// String comparisons (case-insensitive)
-	const strValue = value.toLowerCase();
-
-	return strValue === 'true' || strValue === '1' || strValue === 'on' || strValue === 'yes';
-};
+const updated = (property: IChannelProperty): string | null =>
+	property.value?.lastUpdated ? formatRelativeTime(new Date(property.value.lastUpdated), locale.value, now.value) : null;
 
 const isNumericType = (dataType: DevicesModuleChannelPropertyDataType): boolean => {
 	return [
@@ -284,34 +240,10 @@ const getEnumOptions = (property: IChannelProperty): string[] => {
 	return property.format.filter((item): item is string => typeof item === 'string');
 };
 
-const reportResult = (property: IChannelProperty, { status, reason }: IPropertyCommandResult): void => {
-	const label = propertyLabel(property);
+const isShortEnum = (property: IChannelProperty): boolean => {
+	const options = getEnumOptions(property);
 
-	switch (status) {
-		case 'offline':
-			flashMessage.error(t('devicesModule.messages.channelsProperties.commandDeviceOffline', { property: label }));
-			break;
-
-		case 'disconnected':
-			flashMessage.error(t('devicesModule.messages.channelsProperties.commandDisconnected', { property: label }));
-			break;
-
-		case 'superseded':
-			flashMessage.info(t('devicesModule.messages.channelsProperties.commandSuperseded', { property: label }));
-			break;
-
-		case 'unconfirmed':
-			flashMessage.warning(t('devicesModule.messages.channelsProperties.commandNotConfirmed', { property: label }));
-			break;
-
-		case 'failed':
-			flashMessage.error(
-				reason
-					? t('devicesModule.messages.channelsProperties.commandFailedReason', { property: label, reason })
-					: t('devicesModule.messages.channelsProperties.commandFailed', { property: label })
-			);
-			break;
-	}
+	return options.length > 0 && options.length <= MAX_SEGMENTS && options.join('').length <= 32;
 };
 
 const onPropertyChange = async (channelId: IChannel['id'], property: IChannelProperty, value: string | number | boolean): Promise<void> => {

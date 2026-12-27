@@ -1,6 +1,5 @@
 <template>
 	<el-card
-		class="mt-2 mb-2"
 		shadow="never"
 		data-test-id="camera-device-section"
 	>
@@ -13,7 +12,7 @@
 					v-if="liveAvailable"
 					v-model="selectedProfile"
 					size="small"
-					class="ml-auto w-40"
+					class="ml-auto w-40!"
 					:aria-label="t('camerasModule.profiles.selector')"
 				>
 					<el-option

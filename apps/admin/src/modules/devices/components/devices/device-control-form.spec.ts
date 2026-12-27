@@ -1,6 +1,6 @@
 import { computed } from 'vue';
 
-import { ElInputNumber, ElSlider } from 'element-plus';
+import { ElInputNumber, ElSegmented, ElSelect, ElSlider } from 'element-plus';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, mount } from '@vue/test-utils';
@@ -16,13 +16,17 @@ const flashMessage = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), warnin
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
-	useI18n: () => ({ t: (key: string, params?: object) => (params ? `${key} ${JSON.stringify(params)}` : key), te: () => true }),
+	useI18n: () => ({
+		t: (key: string, params?: object) => (params ? `${key} ${JSON.stringify(params)}` : key),
+		te: () => true,
+		locale: { value: 'en-US' },
+	}),
 }));
 
 vi.mock('../../../../common', async () => {
 	const actual = await vi.importActual('../../../../common');
 
-	return { ...actual, useFlashMessage: () => flashMessage };
+	return { ...actual, useFlashMessage: () => flashMessage, useNumberFormat: () => ({ format: (value: number) => String(value) }) };
 });
 
 const channel = { id: 'channel-a', name: 'Light', category: 'light' } as unknown as IChannel;
@@ -40,13 +44,13 @@ const property = {
 
 const setPropertyValue = vi.fn<IUseDeviceControl['setPropertyValue']>();
 
-const mountForm = (value: number | null, controlled: IChannelProperty = property) =>
+const mountForm = (value: number | string | null, controlled: IChannelProperty = property, writable = true) =>
 	mount(DeviceControlForm, {
 		props: {
 			deviceControl: {
 				controllableChannels: computed(() => [channel]),
 				getPropertiesForChannel: () => [controlled],
-				isPropertyWritable: () => true,
+				isPropertyWritable: () => writable,
 				getPropertyValue: () => value,
 				isPropertyLoading: () => false,
 				setPropertyValue,
@@ -67,7 +71,7 @@ describe('DeviceControlForm', () => {
 
 		expect(setPropertyValue).not.toHaveBeenCalled();
 		// The stored value itself is still shown
-		expect(wrapper.text()).toContain(value === null ? '- %' : `${value} %`);
+		expect(wrapper.text()).toContain(value === null ? '—' : `${value} %`);
 	});
 
 	it('sends the value the user moves the slider to', async () => {
@@ -78,6 +82,29 @@ describe('DeviceControlForm', () => {
 
 		expect(setPropertyValue).toHaveBeenCalledTimes(1);
 		expect(setPropertyValue).toHaveBeenCalledWith(channel.id, property.id, 2);
+	});
+
+	it.each([
+		[['off', 'on', 'auto'], true],
+		[['a', 'b', 'c', 'd', 'e'], false],
+	])('offers the options %o next to each other: %s', async (format, segmented) => {
+		const wrapper = mountForm(format[0], { ...property, dataType: DevicesModuleChannelPropertyDataType.enum, format } as IChannelProperty);
+
+		expect(wrapper.findComponent(ElSegmented).exists()).toBe(segmented);
+		expect(wrapper.findComponent(ElSelect).exists()).toBe(!segmented);
+
+		wrapper.findComponent(segmented ? ElSegmented : ElSelect).vm.$emit('change', format[1]);
+		await flushPromises();
+
+		expect(setPropertyValue).toHaveBeenCalledWith(channel.id, property.id, format[1]);
+	});
+
+	it('shows only the value of what the channel reports', () => {
+		const wrapper = mountForm(42, property, false);
+
+		expect(wrapper.findComponent(ElSlider).exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="device-control-row"]').text()).toContain('42 %');
+		expect(wrapper.text()).toContain('devicesModule.texts.channelsProperties.readOnly');
 	});
 
 	it('sends nothing when a number field is cleared and shows the current value again', async () => {

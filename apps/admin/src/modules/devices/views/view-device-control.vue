@@ -1,7 +1,7 @@
 <template>
 	<view-header
-		:title="t('devicesModule.headings.devices.control', { device: device?.name })"
-		:subtitle="t('devicesModule.subHeadings.devices.control', { device: device?.name })"
+		:title="device?.name ?? t('devicesModule.buttons.control.title')"
+		:subtitle="t('devicesModule.subHeadings.devices.control')"
 		:icon="deviceIcon"
 		@back="onClose"
 	/>

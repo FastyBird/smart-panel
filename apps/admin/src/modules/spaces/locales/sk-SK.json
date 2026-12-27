@@ -7,7 +7,6 @@
 	"headings": {
 		"list": "Priestory",
 		"spaces": "Priestory",
-		"detail": "Priestor: {space}",
 		"add": "Pridať priestor",
 		"edit": "Upraviť priestor",
 		"removeSpace": "Odstrániť priestor",
@@ -45,7 +44,7 @@
 	"subHeadings": {
 		"list": "Organizujte zariadenia a displeje podľa miestností alebo zón",
 		"add": "Pridať nový priestor",
-		"detail": "Spravovať priestor smart panelu",
+		"detail": "Detail priestoru",
 		"wizard": "Sprievodca nastavením pre priestory, zariadenia a displeje"
 	},
 	"breadcrumbs": {

@@ -231,6 +231,13 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 | 9 Wizard | header · stepper card · centred step card (max 720 px for form steps, 960 px for steps with a table: Select, Confirm) · sticky footer | progress bar and one column | device wizards, Buddy setup, Onboarding (no shell) |
 | 10 Standalone | centred card 400–480 px, brand mark, large buttons | same | Sign in, Lock, OAuth consent, Rebooting |
 
+**Device detail (template 3).** The header has the device's name with "Device detail" under it. The summary card names
+the product under the device's name ("Shelly Plus 1PM · firmware 1.4.4") and has category, integration, room (a link)
+and serial number next to it. The Overview tab has two columns, 2:1: the live state (or what a category adds, such as
+a camera's picture, with the live state moved to the side column), then where the device is used and its last three log
+entries. An on/off value is switched right there; locks, doors, valves and alarms only show their value, so a stray
+click cannot open them, and are controlled from the Control form.
+
 **List page rows (template 1).** Activating a row opens the record's primary view (its detail page or its
 configuration page) when it has one, and the Edit drawer otherwise; Edit stays in the row actions either way. A
 click, a tap on a phone row and Enter on a focused table row all follow this rule. Tables bind

@@ -59,7 +59,6 @@
 			"list": "Páginas",
 			"add": "Añadir página",
 			"edit": "Editar página",
-			"detail": "Página: {page}",
 			"remove": "¿Eliminar página?",
 			"bulkRemove": "¿Eliminar páginas?",
 			"addDataSource": "Añadir fuente de datos de página",
@@ -88,7 +87,7 @@
 			"list": "Gestionar páginas del panel inteligente",
 			"add": "Añadir nueva página del panel inteligente",
 			"edit": "Editar página del panel inteligente",
-			"detail": "Gestionar página del panel inteligente",
+			"detail": "Detalles de la página",
 			"addDataSource": "Añadir nueva fuente de datos de página del panel inteligente",
 			"editDataSource": "Editar fuente de datos de página del panel inteligente"
 		},

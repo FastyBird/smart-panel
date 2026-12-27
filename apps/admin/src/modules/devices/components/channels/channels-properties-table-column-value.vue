@@ -1,22 +1,22 @@
 <template>
-	<el-text
-		v-if="props.property.dataType === DevicesModuleChannelPropertyDataType.string"
-		truncated
+	<span
+		class="block text-[14px] leading-[22px] font-600 text-default tabular-nums truncate"
+		:title="value"
 	>
-		{{ displayValue }}
-	</el-text>
-	<template v-else>
-		{{ displayValue !== null ? displayValue : '-' }}{{ props.property.unit ? ` ${props.property.unit}` : '' }}
-		<span v-if="trendIcon" :title="trendLabel">{{ trendIcon }}</span>
-	</template>
+		{{ value }}
+		<span
+			v-if="trendIcon"
+			:title="trendLabel"
+		>
+			{{ trendIcon }}
+		</span>
+	</span>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
 
-import { ElText } from 'element-plus';
-
-import { DevicesModuleChannelPropertyDataType } from '../../../../openapi.constants';
+import { useChannelPropertyValue } from '../../composables/composables';
 
 import type { IChannelsPropertiesTableColumnValueProps } from './channels-properties-table-column-value.types';
 
@@ -26,13 +26,9 @@ defineOptions({
 
 const props = defineProps<IChannelsPropertiesTableColumnValueProps>();
 
-const displayValue = computed(() => {
-	const val = props.property.value;
-	if (val !== null && typeof val === 'object' && 'value' in val) {
-		return val.value;
-	}
-	return val;
-});
+const { displayValue } = useChannelPropertyValue();
+
+const value = computed<string>((): string => displayValue(props.property));
 
 const trendIcon = computed(() => {
 	const val = props.property.value;

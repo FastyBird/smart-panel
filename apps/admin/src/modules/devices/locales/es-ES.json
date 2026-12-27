@@ -67,20 +67,20 @@
 			"list": "Dispositivos",
 			"add": "Añadir dispositivo",
 			"edit": "Editar dispositivo",
-			"detail": "Dispositivo: {device}",
-			"control": "Controlar: {device}",
 			"remove": "¿Eliminar dispositivo?",
 			"bulkRemove": "¿Eliminar dispositivos?",
 			"bulkEnable": "¿Activar dispositivos?",
 			"bulkDisable": "¿Desactivar dispositivos?",
 			"adjustFilters": "Filtrar dispositivos",
-			"selectWizardPlugin": "Seleccionar asistente de dispositivo"
+			"selectWizardPlugin": "Seleccionar asistente de dispositivo",
+			"liveState": "Estado actual",
+			"usedIn": "Se usa en",
+			"recentActivity": "Actividad reciente"
 		},
 		"channels": {
 			"list": "Canales",
 			"add": "Añadir canal",
 			"edit": "Editar canal",
-			"detail": "Canal: {channel}",
 			"remove": "¿Eliminar canal?",
 			"adjustFilters": "Filtrar canales"
 		},
@@ -99,15 +99,15 @@
 			"list": "Gestionar dispositivos del panel inteligente",
 			"add": "Añadir nuevo dispositivo del panel inteligente",
 			"edit": "Editar dispositivo del panel inteligente",
-			"detail": "Gestionar dispositivo del panel inteligente",
-			"control": "Controlar dispositivo del panel inteligente",
+			"detail": "Detalles del dispositivo",
+			"control": "Control · los valores se actualizan en vivo",
 			"adjustFilters": "Ajustar filtros de visualización"
 		},
 		"channels": {
 			"list": "Gestionar canales de dispositivos del panel inteligente",
 			"add": "Añadir nuevo canal de dispositivo del panel inteligente",
 			"edit": "Editar canal de dispositivo del panel inteligente",
-			"detail": "Gestionar canal de dispositivo del panel inteligente",
+			"detail": "Detalles del canal",
 			"adjustFilters": "Ajustar filtros de visualización"
 		},
 		"channelsProperties": {
@@ -244,8 +244,14 @@
 				"noMoreEntries": "No hay más entradas de registro",
 				"detail": "Detalles del registro"
 			},
-			"overviewEmpty": "Nada requiere atención",
-			"overviewEmptyHint": "Los canales, las propiedades y los registros tienen sus propias pestañas."
+			"firmware": "firmware {version}",
+			"updated": "Actualizado {time}",
+			"liveStateEmpty": "Aún no hay valores",
+			"liveStateEmptyHint": "El dispositivo no tiene ningún canal con un valor que mostrar.",
+			"noActivity": "Sin actividad reciente",
+			"loadingActivity": "Cargando actividad…",
+			"activityWithoutMessage": "Entrada de registro sin mensaje",
+			"notInRoom": "En ninguna habitación"
 		},
 		"channels": {
 			"noChannels": "No tiene ningún canal de dispositivo configurado",
@@ -336,11 +342,10 @@
 				"unknown": "Tipo de dato desconocido o no especificado."
 			},
 			"editValue": "Se permite cambiar este valor manualmente, pero puede ser sobrescrito automáticamente si esta propiedad está asignada a un dispositivo. Utilice con precaución.",
-			"unknownCategory": "Propiedad desconocida"
+			"unknownCategory": "Propiedad desconocida",
+			"readOnly": "solo lectura"
 		},
 		"misc": {
-			"notSet": "No establecido",
-			"noValuesProvided": "Sin valores proporcionados",
 			"confirmDiscard": "Tiene cambios sin guardar. ¿Está seguro de que desea descartarlos?"
 		}
 	},
@@ -555,7 +560,7 @@
 					"title": "Nombre"
 				},
 				"type": {
-					"title": "Tipo"
+					"title": "Integración"
 				},
 				"state": {
 					"title": "Estado"
@@ -610,14 +615,13 @@
 					"title": "Permisos"
 				},
 				"dataType": {
-					"title": "Tipo de dato",
-					"type": {
-						"enum": "Información de valor enumerado",
-						"numeric": "Información de valor numérico"
-					}
+					"title": "Tipo de dato"
 				},
 				"value": {
 					"title": "Valor"
+				},
+				"range": {
+					"title": "Rango"
 				}
 			}
 		}
@@ -743,8 +747,11 @@
 		"more": {
 			"title": "Más acciones"
 		},
-		"showChannels": {
-			"title": "Mostrar canales"
+		"showAllProperties": {
+			"title": "Mostrar las {count} propiedades"
+		},
+		"showLogs": {
+			"title": "Mostrar registros"
 		}
 	},
 	"sections": {
@@ -760,7 +767,9 @@
 		"validation": "Validación",
 		"logs": "Registros",
 		"channelsCount": "Canales · {count}",
-		"properties": "Propiedades"
+		"properties": "Propiedades",
+		"scenes": "Escenas",
+		"displayPages": "Páginas de pantalla"
 	},
 	"states": {
 		"online": "En línea",
