@@ -30,7 +30,7 @@ for (const width of [1440, 1700]) {
 		await page.setViewportSize({ width, height: 900 });
 		await page.goto('/devices', { timeout: 60_000 });
 
-		const manual = page.getByRole('button', { name: 'Manual configuration' }).first();
+		const manual = page.getByRole('button', { name: 'Add device' }).first();
 
 		await expect(manual).toBeVisible({ timeout: 60_000 });
 
@@ -43,7 +43,7 @@ for (const width of [1440, 1700]) {
 		await page.keyboard.press('Enter');
 		expect((await focused(page)).tag).toBe('MAIN');
 		await page.keyboard.press('Tab');
-		expect((await focused(page)).text).toBe('Manual configuration');
+		expect((await focused(page)).text).toBe('Add device');
 
 		// The form takes the focus on its first field, with the focus ring
 		await page.keyboard.press('Enter');
@@ -54,7 +54,7 @@ for (const width of [1440, 1700]) {
 		// Escape closes it from the select, and the focus goes back to the button
 		await page.keyboard.press('Escape');
 		await expect(page).toHaveURL(/\/devices$/);
-		await expect.poll(async () => (await focused(page)).text).toBe('Manual configuration');
+		await expect.poll(async () => (await focused(page)).text).toBe('Add device');
 	});
 }
 
