@@ -1,7 +1,7 @@
 <template>
 	<section
 		:aria-labelledby="headingId"
-		class="plugin-form-section flex flex-col gap-3.5"
+		class="plugin-form-section flex flex-col gap-4"
 		data-test-id="plugin-form-section"
 	>
 		<!-- An advanced section keeps its heading: the toggle is a button inside the h3 (disclosure pattern) -->
@@ -28,7 +28,7 @@
 						class="shrink-0 mt-0.5 text-secondary"
 						aria-hidden="true"
 					/>
-					<span class="text-[15px] leading-[24px] font-600 text-default">{{ props.title }}</span>
+					<span class="text-section">{{ props.title }}</span>
 				</button>
 			</h3>
 			<span
@@ -45,7 +45,7 @@
 		>
 			<h3
 				:id="headingId"
-				class="m-0 text-[15px] leading-[24px] font-600 text-default"
+				class="m-0 text-section"
 			>
 				{{ props.title }}
 			</h3>
@@ -61,7 +61,7 @@
 			v-show="!props.advanced || isExpanded"
 			:id="bodyId"
 			ref="bodyEl"
-			class="flex flex-col gap-3.5"
+			class="plugin-form-section__body flex flex-col gap-5"
 			data-test-id="plugin-form-section-body"
 		>
 			<slot />
@@ -158,9 +158,8 @@ onBeforeUnmount((): void => {
 </script>
 
 <style scoped>
-/* Sections of one form are divided by a rule, so a plugin never draws cards of its own */
+/* Space, not a rule, divides the sections of one form, so a plugin never draws cards of its own */
 .plugin-form-section + .plugin-form-section {
-	padding-top: 16px;
-	border-top: 1px solid var(--el-border-color-light);
+	margin-top: 32px;
 }
 </style>

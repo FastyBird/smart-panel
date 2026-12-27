@@ -138,6 +138,7 @@
 
 		<el-form-item
 			:label="t('devicesModbusPlugin.endpoints.form.enabled.title')"
+			label-position="left"
 			prop="enabled"
 			:error="fieldErrors.enabled || fieldError('endpoint.enabled')"
 		>

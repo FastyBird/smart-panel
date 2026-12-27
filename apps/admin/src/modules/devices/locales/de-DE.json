@@ -74,7 +74,6 @@
 			"bulkEnable": "Geräte aktivieren?",
 			"bulkDisable": "Geräte deaktivieren?",
 			"adjustFilters": "Geräte filtern",
-			"selectPlugin": "Geräte-Plugin erforderlich",
 			"selectWizardPlugin": "Geräteassistent auswählen"
 		},
 		"channels": {
@@ -83,8 +82,7 @@
 			"edit": "Kanal bearbeiten",
 			"detail": "Kanal: {channel}",
 			"remove": "Kanal entfernen?",
-			"adjustFilters": "Kanäle filtern",
-			"selectPlugin": "Kanal-Plugin erforderlich"
+			"adjustFilters": "Kanäle filtern"
 		},
 		"channelsProperties": {
 			"add": "Kanaleigenschaft hinzufügen",
@@ -193,6 +191,8 @@
 			"confirmBulkEnable": "Sind Sie sicher, dass Sie {count} Geräte aktivieren möchten?",
 			"confirmBulkDisable": "Sind Sie sicher, dass Sie {count} Geräte deaktivieren möchten?",
 			"description": {
+				"input_controller": "Die Eingangssteuerung steht für eine Fernbedienung oder ein Wandpanel mit Tasten und Eingängen, die Aktionen auslösen.",
+				"terminal": "Das Terminal steht für ein Wandpanel oder einen Touchscreen zur Steuerung des Zuhauses.",
 				"generic": "",
 				"air_conditioner": "Das Klimagerät stellt ein Kühlsystem mit zusätzlichen Funktionen für die Umweltüberwachung und das Energiemanagement dar.",
 				"air_dehumidifier": "Das Luftentfeuchtergerät stellt ein System dar, das entwickelt wurde, um die Luftfeuchtigkeit in der Umgebung zu reduzieren und gleichzeitig zusätzliche Überwachungs- und Steuerungsfunktionen bereitzustellen.",
@@ -254,6 +254,12 @@
 			"loadingChannel": "Kanal wird geladen...",
 			"confirmRemove": "Sind Sie sicher, dass Sie den Kanal: {channel} entfernen möchten? Dies kann nicht rückgängig gemacht werden.",
 			"description": {
+				"accelerometer": "Meldet Bewegungen oder Vibrationen des Geräts.",
+				"buzzer": "Gibt ein Tonsignal aus, etwa eine Warnung oder Bestätigung.",
+				"indicator": "Steuert eine Signalleuchte, etwa eine Status-LED.",
+				"analog_input": "Meldet den gemessenen Pegel eines Eingangs, etwa eines Sensors an einem Analogeingang.",
+				"binary_input": "Meldet, ob ein Eingang ein- oder ausgeschaltet ist, etwa ein Wandschalter oder ein potenzialfreier Kontakt.",
+				"button": "Meldet Betätigungen einer physischen Taste, etwa einfaches, doppeltes und langes Drücken.",
 				"generic": "",
 				"air_particulate": "Überwacht die Konzentration von Feinstaub (z. B. PM2,5 und PM10) in der Luft und bietet Einblicke in die Luftqualität und den Verschmutzungsgrad.",
 				"air_quality": "Überwacht die Gesamtluftqualität mithilfe eines Index (0-500) oder einer Füllstandsanzeige, die eine vereinfachte Bewertung der Innenraumluftbedingungen ermöglicht.",
@@ -378,7 +384,7 @@
 				"title": "Ausgeblendete anzeigen"
 			},
 			"id": {
-				"title": "Interner Bezeichner",
+				"title": "Geräte-ID",
 				"placeholder": "Geräte-ID"
 			},
 			"identifier": {
@@ -406,12 +412,12 @@
 			},
 			"enabled": {
 				"title": "Aktiviert",
-				"placeholder": "Gerät aktivieren oder deaktivieren"
+				"placeholder": "Gerät aktivieren oder deaktivieren",
+				"hint": "Ein deaktiviertes Gerät behält seine Einstellungen, lässt sich aber nicht steuern."
 			},
 			"room": {
 				"title": "Raum",
-				"placeholder": "Raum auswählen",
-				"hint": "Weisen Sie dieses Gerät einem physischen Raum zu"
+				"placeholder": "Raum auswählen"
 			},
 			"zones": {
 				"title": "Zonen",
@@ -439,7 +445,7 @@
 				}
 			},
 			"id": {
-				"title": "Interner Bezeichner",
+				"title": "Kanal-ID",
 				"placeholder": "Kanal-ID"
 			},
 			"category": {
@@ -475,7 +481,7 @@
 				}
 			},
 			"id": {
-				"title": "Interner Bezeichner",
+				"title": "Eigenschafts-ID",
 				"placeholder": "Kanaleigenschafts-ID"
 			},
 			"category": {
@@ -743,6 +749,8 @@
 	},
 	"sections": {
 		"general": "Allgemein",
+		"format": "Format",
+		"currentValue": "Aktueller Wert",
 		"identifiers": "Kennungen"
 	},
 	"labels": {

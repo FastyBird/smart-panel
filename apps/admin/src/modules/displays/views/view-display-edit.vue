@@ -1,7 +1,7 @@
 <template>
 	<view-header
-		:title="shownDisplay?.name || shownDisplay?.macAddress || ''"
-		:subtitle="t('displaysModule.breadcrumbs.displays.edit')"
+		:title="t('displaysModule.breadcrumbs.displays.edit')"
+		:subtitle="shownDisplay?.name || shownDisplay?.macAddress || undefined"
 		icon="mdi:monitor"
 		left="close"
 		:primary="{ label: t('displaysModule.buttons.save.title'), handler: onSubmit }"
@@ -17,7 +17,7 @@
 	>
 		<el-scrollbar
 			v-if="shownDisplay !== null"
-			class="grow-1 p-2 tp:px-4"
+			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<display-edit-form
 				:key="shownDisplay.id"

@@ -1,8 +1,8 @@
 <template>
 	<view-header
-		:title="propertyLabel(property)"
-		:subtitle="property?.name ? categoryLabel(property.category) : undefined"
-		:icon="propertyIcon"
+		:title="t('devicesModule.headings.channelsProperties.edit')"
+		:subtitle="property ? propertyLabel(property) : undefined"
+		icon="mdi:pencil-outline"
 		left="close"
 		:primary="{ label: t('devicesModule.buttons.save.title'), handler: onSubmit }"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"
@@ -19,7 +19,7 @@
 	>
 		<el-scrollbar
 			v-if="property !== null"
-			class="grow-1 p-2 tp:px-4"
+			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<component
 				:is="element?.components?.channelPropertyEditForm"
@@ -106,13 +106,7 @@ import {
 	useUuid,
 } from '../../../common';
 import { ChannelPropertyEditForm } from '../components/components';
-import {
-	useChannel,
-	useChannelProperty,
-	useChannelPropertyIcon,
-	useChannelPropertyLabel,
-	useChannelsPropertiesPlugins,
-} from '../composables/composables';
+import { useChannel, useChannelProperty, useChannelPropertyLabel, useChannelsPropertiesPlugins } from '../composables/composables';
 import { FormResult, type FormResultType, RouteNames } from '../devices.constants';
 import { DevicesApiException, DevicesException } from '../devices.exceptions';
 import type { IChannelPropertyPluginsComponents, IChannelPropertyPluginsSchemas } from '../devices.types';
@@ -134,7 +128,7 @@ const emit = defineEmits<{
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
-const { propertyLabel, categoryLabel } = useChannelPropertyLabel();
+const { propertyLabel } = useChannelPropertyLabel();
 const { meta } = useMeta({});
 const flashMessage = useFlashMessage();
 
@@ -150,7 +144,6 @@ const { property, isLoading, fetchProperty } = useChannelProperty({ channelId: p
 // Track if entities were previously loaded to detect deletion
 const wasChannelLoaded = ref<boolean>(false);
 const wasPropertyLoaded = ref<boolean>(false);
-const { icon: propertyIcon } = useChannelPropertyIcon({ id: props.id });
 
 if (!validateUuid(props.channelId)) {
 	throw new Error('Channel identifier is not valid');

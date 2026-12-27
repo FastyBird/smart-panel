@@ -64,7 +64,7 @@
 		</state-view>
 
 		<template v-else>
-			<el-scrollbar class="grow-1 p-2 tp:px-4">
+			<el-scrollbar class="form-body grow-1 p-3 tp:p-6">
 				<automation-edit-form
 					:key="automation.id"
 					v-model:remote-form-submit="remoteFormSubmit"

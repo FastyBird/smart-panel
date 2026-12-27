@@ -62,7 +62,6 @@
       "detail": "Strona: {page}",
       "remove": "Usunąć stronę?",
       "bulkRemove": "Usunąć strony?",
-      "selectPlugin": "Wymagana wtyczka strony",
       "addDataSource": "Dodaj źródło danych strony",
       "editDataSource": "Edytuj źródło danych strony"
     },
@@ -71,7 +70,6 @@
       "edit": "Edytuj kafelek",
       "detail": "Szczegóły kafelka",
       "remove": "Usunąć kafelek?",
-      "selectPlugin": "Wymagana wtyczka kafelka",
       "adjustFilters": "Filtruj kafelki",
       "addDataSource": "Dodaj źródło danych kafelka",
       "editDataSource": "Edytuj źródło danych kafelka"
@@ -79,8 +77,7 @@
     "dataSources": {
       "add": "Dodaj źródło danych",
       "edit": "Edytuj źródło danych",
-      "remove": "Usunąć źródło danych?",
-      "selectPlugin": "Wymagana wtyczka źródła danych"
+      "remove": "Usunąć źródło danych?"
     },
     "misc": {
       "discard": "Odrzucić zmiany?"

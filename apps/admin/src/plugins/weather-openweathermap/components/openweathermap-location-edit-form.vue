@@ -162,7 +162,7 @@
 	<!-- Map (when lat_lon type) -->
 	<div
 		v-if="model.locationType === OpenWeatherMapLocationType.lat_lon"
-		style="height: 35vh; width: 100%"
+		class="w-full h-[35vh] mt-5 overflow-hidden rounded-lg"
 	>
 		<l-map
 			v-model:zoom="zoom"

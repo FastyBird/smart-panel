@@ -62,7 +62,6 @@
 			"detail": "Seite: {page}",
 			"remove": "Seite entfernen?",
 			"bulkRemove": "Seiten entfernen?",
-			"selectPlugin": "Seiten-Plugin erforderlich",
 			"addDataSource": "Seitendatenquelle hinzufügen",
 			"editDataSource": "Seitendatenquelle bearbeiten"
 		},
@@ -71,7 +70,6 @@
 			"edit": "Kachel bearbeiten",
 			"detail": "Kacheldetails",
 			"remove": "Kachel entfernen?",
-			"selectPlugin": "Kachel-Plugin erforderlich",
 			"adjustFilters": "Kacheln filtern",
 			"addDataSource": "Kacheldatenquelle hinzufügen",
 			"editDataSource": "Kacheldatenquelle bearbeiten"
@@ -79,8 +77,7 @@
 		"dataSources": {
 			"add": "Datenquelle hinzufügen",
 			"edit": "Datenquelle bearbeiten",
-			"remove": "Datenquelle entfernen?",
-			"selectPlugin": "Datenquellen-Plugin erforderlich"
+			"remove": "Datenquelle entfernen?"
 		},
 		"misc": {
 			"discard": "Änderungen verwerfen?"

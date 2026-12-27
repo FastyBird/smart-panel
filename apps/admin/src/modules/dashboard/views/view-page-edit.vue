@@ -1,6 +1,7 @@
 <template>
 	<view-header
-		:title="page?.title ?? ''"
+		:title="t('dashboardModule.headings.pages.edit')"
+		:subtitle="page?.title"
 		:icon="pageIcon"
 		left="close"
 		:primary="{ label: t('dashboardModule.buttons.save.title'), handler: onSubmit }"
@@ -16,7 +17,7 @@
 	>
 		<el-scrollbar
 			v-if="page !== null"
-			class="grow-1 p-2 tp:px-4"
+			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<component
 				:is="element?.components?.pageEditForm"

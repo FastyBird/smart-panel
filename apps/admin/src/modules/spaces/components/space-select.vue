@@ -9,9 +9,11 @@
 		class="w-full"
 		@update:model-value="$emit('update:modelValue', $event)"
 	>
-		<template #prefix>
+		<template
+			v-if="selectedSpaceIcon"
+			#prefix
+		>
 			<icon
-				v-if="selectedSpaceIcon"
 				:icon="selectedSpaceIcon"
 				class="text-lg"
 			/>

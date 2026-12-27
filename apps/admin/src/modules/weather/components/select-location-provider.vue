@@ -17,22 +17,19 @@
 				:disabled="item.disabled"
 			/>
 		</el-select>
-	</el-form-item>
 
-	<el-alert
-		v-if="selectedPlugin"
-		:description="selectedPlugin.description || ''"
-		:closable="false"
-		show-icon
-		type="info"
-	/>
+		<!-- What the chosen integration does, or what to do first -->
+		<div class="text-help mt-1">
+			{{ selectedPlugin ? selectedPlugin.description : t('weatherModule.texts.selectProvider') }}
+		</div>
+	</el-form-item>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElFormItem, ElOption, ElSelect } from 'element-plus';
+import { ElFormItem, ElOption, ElSelect } from 'element-plus';
 
 import { useWeatherLocationsPlugins } from '../composables/composables';
 

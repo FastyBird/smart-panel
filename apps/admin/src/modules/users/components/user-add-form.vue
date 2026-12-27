@@ -54,27 +54,29 @@
 				/>
 			</el-form-item>
 
-			<el-form-item
-				:label="t('usersModule.fields.firstName.title')"
-				:prop="['firstName']"
-			>
-				<el-input
-					v-model="model.firstName"
-					:placeholder="t('usersModule.fields.firstName.placeholder')"
-					name="firstName"
-				/>
-			</el-form-item>
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-5 tp:gap-x-4 items-start">
+				<el-form-item
+					:label="t('usersModule.fields.firstName.title')"
+					:prop="['firstName']"
+				>
+					<el-input
+						v-model="model.firstName"
+						:placeholder="t('usersModule.fields.firstName.placeholder')"
+						name="firstName"
+					/>
+				</el-form-item>
 
-			<el-form-item
-				:label="t('usersModule.fields.lastName.title')"
-				:prop="['lastName']"
-			>
-				<el-input
-					v-model="model.lastName"
-					:placeholder="t('usersModule.fields.lastName.placeholder')"
-					name="lastName"
-				/>
-			</el-form-item>
+				<el-form-item
+					:label="t('usersModule.fields.lastName.title')"
+					:prop="['lastName']"
+				>
+					<el-input
+						v-model="model.lastName"
+						:placeholder="t('usersModule.fields.lastName.placeholder')"
+						name="lastName"
+					/>
+				</el-form-item>
+			</div>
 		</plugin-form-section>
 
 		<plugin-form-section :title="t('usersModule.sections.access')">

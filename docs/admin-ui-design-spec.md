@@ -180,7 +180,7 @@ Element Plus directly. Props are the minimum the designs need.
 | Component | Props · slots | Replaces |
 | --- | --- | --- |
 | `view-header` (update) | `icon`, `title`, `subtitle`, `back?: RouteLocation` · slots `actions`, `tags` | current `view-header.vue`; also the phone app-bar teleport (one source for both) |
-| `app-bar` (update) | `title`, `subtitle`, `left: 'menu' \| 'back' \| 'close'`, `actions: {icon, label, handler}[]` (max 2) or `primaryLabel` · dark sidebar colour, sentence case | red app bar with uppercase buttons |
+| `app-bar` (update) | `title`, `subtitle`, `left: 'menu' \| 'back' \| 'close'`, `actions: {icon, label, handler}[]` (max 2) or `primaryLabel` · dark sidebar colour, sentence case · `variant: 'drawer'` (used by `app-bar-scope`) is the light 64 px header of a drawer or docked form: `icon` on a 36 px circle, title, subtitle, Close | red app bar with uppercase buttons |
 | `list-filter-bar` | `search`, `quickFilters`, `activeCount` · slots `filters` (drawer body), `bulk`, `end` (a list-wide control such as a view toggle) · emits `reset` | per-module filter cards and bulk toolbars |
 | `state-view` | `kind: 'empty' \| 'loading' \| 'error' \| 'not-found'`, `icon`, `title`, `description`, `headingLevel: 1 \| 2` (default 2; 1 only where the state is the whole page, such as the 404) · slots `action`, and `icon` and `description` for content that is already markup | `el-result`, `empty-state`, `entity-not-found` (all removed) and ad-hoc grey text |
 | `status-tag` | `status: 'ok' \| 'warn' \| 'danger' \| 'info' \| 'critical' \| 'primary'`, `label` · always a dot plus text | coloured text and raw `el-tag` types |
@@ -195,6 +195,14 @@ Element Plus directly. Props are the minimum the designs need.
 | `table-selection-column` | `itemName: (row) => string`, `selectable?` · checkboxes named "Select all" and "Select <name>" | `el-table-column type="selection"` (its checkboxes all read "Select this row") |
 
 Plugins also get `plugin-form-section` and `test-connection` (section 7).
+
+Forms: the drawer title is the action ("Edit device") and its subtitle the record and its type ("Living room lamp ·
+Shelly"). Labels are 13 px medium above the field, the required mark follows the text, and help and error text sit under
+the field. Short pairs share a row (`grid tp:grid-cols-2`), rows are 20 px apart and sections 32 px, without a rule
+between them. A field that is only a switch (`label-position="left"`) shows the switch first, then its name with the
+explanation under it. IDs are `copy-field`s in an Identifiers section at the end. What a field means is `text-help`
+under it, not an alert. On phone the body (`form-body`) turns each section into a card and moves switches to the end of
+their row.
 
 Rules: one primary button per region, rightmost. Icon-only buttons only for edit, delete, refresh, copy and more,
 always with `aria-label` (naming the row's item: "Edit Attic") and a tooltip. Destructive actions live in the ⋯ menu

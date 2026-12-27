@@ -85,6 +85,7 @@
 				? t('spacesSignageInfoPanelPlugin.announcements.actions.edit')
 				: t('spacesSignageInfoPanelPlugin.announcements.add')"
 			width="520"
+			append-to-body
 		>
 			<el-form
 				:model="form"
@@ -110,7 +111,7 @@
 						placeholder="mdi:information-outline"
 					/>
 				</el-form-item>
-				<div class="flex gap-2">
+				<div class="flex gap-5">
 					<el-form-item
 						:label="t('spacesSignageInfoPanelPlugin.announcements.fields.priority')"
 						class="flex-1"
@@ -118,6 +119,7 @@
 						<el-input-number
 							v-model="form.priority"
 							:min="0"
+							class="w-full!"
 						/>
 					</el-form-item>
 					<el-form-item
@@ -127,10 +129,11 @@
 						<el-input-number
 							v-model="form.order"
 							:min="0"
+							class="w-full!"
 						/>
 					</el-form-item>
 				</div>
-				<div class="flex gap-2">
+				<div class="flex gap-5">
 					<el-form-item
 						:label="t('spacesSignageInfoPanelPlugin.announcements.fields.activeFrom')"
 						class="flex-1"
@@ -139,6 +142,7 @@
 							v-model="form.activeFrom"
 							type="datetime"
 							clearable
+							class="w-full!"
 						/>
 					</el-form-item>
 					<el-form-item
@@ -149,6 +153,7 @@
 							v-model="form.activeUntil"
 							type="datetime"
 							clearable
+							class="w-full!"
 						/>
 					</el-form-item>
 				</div>

@@ -1,6 +1,11 @@
 <template>
 	<header
-		class="flex items-center gap-1 h-14 shrink-0 pl-1 pr-2 bg-[var(--fb-sidebar-bg)] text-[var(--fb-sidebar-active-text)]"
+		:class="[
+			'flex items-center shrink-0',
+			isDrawer
+				? 'gap-3 h-16 pl-4 pr-3 tp:pl-5 tp:pr-4 box-border bg-surface text-regular border-0 border-b border-solid border-light'
+				: 'gap-1 h-14 pl-1 pr-2 bg-[var(--fb-sidebar-bg)] text-[var(--fb-sidebar-active-text)]',
+		]"
 		data-test-id="app-bar"
 	>
 		<button
@@ -21,14 +26,27 @@
 		</button>
 
 		<div
-			:class="['flex flex-col flex-1 min-w-0 leading-[1.2]', props.left ? '' : 'pl-3']"
+			v-if="isDrawer && props.icon"
+			class="flex items-center justify-center shrink-0 w-9 h-9 rounded-full bg-fill-light text-regular"
+			aria-hidden="true"
+			data-test-id="app-bar-icon"
+		>
+			<icon
+				:icon="props.icon"
+				width="18"
+				height="18"
+			/>
+		</div>
+
+		<div
+			:class="['flex flex-col flex-1 min-w-0', isDrawer ? '' : 'leading-[1.2]', props.left || isDrawer ? '' : 'pl-3']"
 			data-test-id="app-bar-title"
 		>
 			<slot name="title">
-				<h1 class="m-0 text-[17px] font-600 truncate text-[var(--fb-sidebar-active-text)]">{{ props.title }}</h1>
+				<h1 :class="['m-0 truncate', isDrawer ? 'text-section' : 'text-[17px] font-600 text-[var(--fb-sidebar-active-text)]']">{{ props.title }}</h1>
 				<span
 					v-if="props.subtitle"
-					class="text-[12px] text-[var(--fb-sidebar-text)] truncate"
+					:class="['truncate', isDrawer ? 'text-help' : 'text-[12px] text-[var(--fb-sidebar-text)]']"
 				>
 					{{ props.subtitle }}
 				</span>
@@ -138,6 +156,8 @@ defineOptions({
 });
 
 const props = withDefaults(defineProps<AppBarProps>(), {
+	variant: 'page',
+	icon: undefined,
 	title: '',
 	subtitle: undefined,
 	left: null,
@@ -151,6 +171,8 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+const isDrawer = computed<boolean>(() => props.variant === 'drawer');
 
 const LEFT_ICONS: Record<AppBarLeft, string> = {
 	menu: 'mdi:menu',

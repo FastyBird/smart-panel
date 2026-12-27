@@ -17,48 +17,58 @@
 			/>
 		</el-form-item>
 
-		<el-form-item
-			:label="t('devicesModule.fields.devices.category.title')"
-			prop="category"
-		>
-			<el-select
-				v-model="props.model.category"
-				:placeholder="t('devicesModule.fields.devices.category.placeholder')"
-				:disabled="props.mode === 'edit'"
-				name="category"
-				filterable
+		<div class="grid grid-cols-1 tp:grid-cols-2 gap-5 tp:gap-x-4 items-start">
+			<el-form-item
+				:label="t('devicesModule.fields.devices.category.title')"
+				prop="category"
 			>
-				<el-option
-					v-for="item in props.categoriesOptions"
-					:key="item.value"
-					:label="item.label"
-					:value="item.value"
-				/>
-			</el-select>
-		</el-form-item>
+				<el-select
+					v-model="props.model.category"
+					:placeholder="t('devicesModule.fields.devices.category.placeholder')"
+					:disabled="props.mode === 'edit'"
+					name="category"
+					filterable
+				>
+					<el-option
+						v-for="item in props.categoriesOptions"
+						:key="item.value"
+						:label="item.label"
+						:value="item.value"
+					/>
+				</el-select>
+				<div
+					v-if="props.mode === 'add' && props.model.category"
+					class="text-help mt-1"
+					data-test-id="device-form-category-help"
+				>
+					{{ t(`devicesModule.texts.devices.description.${props.model.category}`) }}
+				</div>
+			</el-form-item>
 
-		<el-alert
-			v-if="props.model.category"
-			type="info"
-			:title="t('devicesModule.fields.devices.category.description')"
-			:description="t(`devicesModule.texts.devices.description.${props.model.category}`)"
-			:closable="false"
-			show-icon
-		/>
+			<el-form-item
+				v-if="props.mode === 'edit'"
+				:label="t('devicesModule.fields.devices.room.title')"
+				prop="roomId"
+			>
+				<space-select
+					v-model="props.model.roomId"
+					:placeholder="t('devicesModule.fields.devices.room.placeholder')"
+					filter="room"
+				/>
+			</el-form-item>
+		</div>
 
 		<el-form-item
-			v-if="props.mode === 'edit'"
-			:label="t('devicesModule.fields.devices.room.title')"
-			prop="roomId"
+			:label="t('devicesModule.fields.devices.description.title')"
+			prop="description"
 		>
-			<space-select
-				v-model="props.model.roomId"
-				:placeholder="t('devicesModule.fields.devices.room.placeholder')"
-				filter="room"
+			<el-input
+				v-model="props.model.description"
+				:placeholder="t('devicesModule.fields.devices.description.placeholder')"
+				:rows="3"
+				type="textarea"
+				name="description"
 			/>
-			<div class="text-help mt-1">
-				{{ t('devicesModule.fields.devices.room.hint') }}
-			</div>
 		</el-form-item>
 
 		<el-form-item
@@ -70,19 +80,9 @@
 				v-model="props.model.enabled"
 				name="enabled"
 			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('devicesModule.fields.devices.description.title')"
-			prop="description"
-		>
-			<el-input
-				v-model="props.model.description"
-				:placeholder="t('devicesModule.fields.devices.description.placeholder')"
-				:rows="4"
-				type="textarea"
-				name="description"
-			/>
+			<div class="text-help">
+				{{ t('devicesModule.fields.devices.enabled.hint') }}
+			</div>
 		</el-form-item>
 	</plugin-form-section>
 
@@ -95,10 +95,7 @@
 		data-test-id="device-form-identifiers"
 	>
 		<!-- Spec section 4: the ID is a copy-field (mono value and a copy button), not a disabled input -->
-		<div
-			v-if="props.showId"
-			class="mb-[18px]"
-		>
+		<div v-if="props.showId">
 			<copy-field
 				:value="props.model.id ?? ''"
 				:label="t('devicesModule.fields.devices.id.title')"
@@ -124,7 +121,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch } from 'element-plus';
+import { ElFormItem, ElInput, ElOption, ElSelect, ElSwitch } from 'element-plus';
 
 import { CopyField, PluginFormSection } from '../../../../common';
 import { SpaceSelect } from '../../../spaces/components/components';

@@ -62,7 +62,6 @@
       "detail": "Page: {page}",
       "remove": "Remove page?",
       "bulkRemove": "Remove pages?",
-      "selectPlugin": "Page plugin required",
       "addDataSource": "Add page data source",
       "editDataSource": "Edit page data source"
     },
@@ -71,7 +70,6 @@
       "edit": "Edit tile",
       "detail": "Tile detail",
       "remove": "Remove tile?",
-      "selectPlugin": "Tile plugin required",
       "adjustFilters": "Filter tiles",
       "addDataSource": "Add tile data source",
       "editDataSource": "Edit tile data source"
@@ -79,8 +77,7 @@
     "dataSources": {
       "add": "Add data source",
       "edit": "Edit data source",
-      "remove": "Remove data source?",
-      "selectPlugin": "Data source plugin required"
+      "remove": "Remove data source?"
     },
     "misc": {
       "discard": "Discard changes?"

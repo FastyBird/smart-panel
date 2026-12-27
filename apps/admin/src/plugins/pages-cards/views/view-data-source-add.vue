@@ -4,17 +4,18 @@
 		:subtitle="t('pagesCardsPlugin.subHeadings.pages.addDataSource')"
 		icon="mdi:database-cog-outline"
 		left="close"
-		:primary="{ label: t('pagesCardsPlugin.buttons.add.title'), handler: onSubmit }"
+		:primary="selectedType ? { label: t('pagesCardsPlugin.buttons.add.title'), handler: onSubmit } : undefined"
 		@back="() => (remoteFormChanged ? onDiscard() : onClose())"
 	/>
 
 	<app-breadcrumbs :items="breadcrumbs" />
 
 	<div class="flex flex-col overflow-hidden h-full">
-		<el-scrollbar class="grow-1 p-2 tp:px-4">
-			<select-data-source-plugin v-model="selectedType" />
-
-			<el-divider />
+		<el-scrollbar class="form-body grow-1 p-3 tp:p-6">
+			<select-data-source-plugin
+				v-model="selectedType"
+				class="mb-8!"
+			/>
 
 			<template v-if="selectedType">
 				<component
@@ -45,15 +46,6 @@
 					only-draft
 				/>
 			</template>
-
-			<el-alert
-				v-else
-				:title="t('dashboardModule.headings.dataSources.selectPlugin')"
-				:description="t('dashboardModule.texts.dataSources.selectPlugin')"
-				:closable="false"
-				show-icon
-				type="info"
-			/>
 		</el-scrollbar>
 
 		<!-- Wherever the phone app bar is not there to carry Save: in the drawer, and on a page kept open past 720 px -->
@@ -75,7 +67,7 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRouter } from 'vue-router';
 
-import { ElAlert, ElDivider, ElMessageBox, ElScrollbar } from 'element-plus';
+import { ElMessageBox, ElScrollbar } from 'element-plus';
 
 import { AppBreadcrumbs, FormFooter, type IPlugin, type IPluginElement, ViewHeader, useEditDrawer, useSizeClass, useUuid } from '../../../common';
 import {

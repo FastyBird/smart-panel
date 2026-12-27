@@ -13,7 +13,6 @@
 		"deleteLocation": "Delete location",
 		"bulkDeleteLocations": "Delete locations",
 		"discard": "Discard changes",
-		"selectProvider": "Select a weather provider",
 		"unsupportedProvider": "Unsupported provider"
 	},
 	"subHeadings": {

@@ -74,7 +74,6 @@
 			"bulkEnable": "Povolit zařízení?",
 			"bulkDisable": "Zakázat zařízení?",
 			"adjustFilters": "Filtrovat zařízení",
-			"selectPlugin": "Vyžadován plugin zařízení",
 			"selectWizardPlugin": "Vybrat průvodce zařízením"
 		},
 		"channels": {
@@ -83,8 +82,7 @@
 			"edit": "Upravit kanál",
 			"detail": "Kanál: {channel}",
 			"remove": "Odebrat kanál?",
-			"adjustFilters": "Filtrovat kanály",
-			"selectPlugin": "Vyžadován plugin kanálu"
+			"adjustFilters": "Filtrovat kanály"
 		},
 		"channelsProperties": {
 			"add": "Přidat vlastnost kanálu",
@@ -193,6 +191,8 @@
 			"confirmBulkEnable": "Opravdu chcete povolit {count} zařízení?",
 			"confirmBulkDisable": "Opravdu chcete zakázat {count} zařízení?",
 			"description": {
+				"input_controller": "Zařízení Vstupní ovladač představuje dálkový ovladač nebo nástěnný panel s tlačítky a vstupy, které spouštějí akce.",
+				"terminal": "Zařízení Terminál představuje nástěnný panel nebo dotykovou obrazovku k ovládání domácnosti.",
 				"generic": "",
 				"air_conditioner": "Zařízení Klimatizace představuje chladicí systém s doplňkovými funkcemi pro monitorování prostředí a správu energie.",
 				"air_dehumidifier": "Zařízení Odvlhčovač vzduchu představuje systém určený ke snižování vlhkosti v prostředí s doplňkovými možnostmi monitorování a ovládání.",
@@ -254,6 +254,12 @@
 			"loadingChannel": "Načítání kanálu...",
 			"confirmRemove": "Opravdu chcete odebrat kanál: {channel}? Tuto akci nelze vrátit zpět.",
 			"description": {
+				"accelerometer": "Hlásí pohyb nebo vibrace zařízení.",
+				"buzzer": "Přehrává zvukový signál, například upozornění nebo potvrzení.",
+				"indicator": "Ovládá signalizační světlo, například stavovou LED.",
+				"analog_input": "Hlásí naměřenou úroveň vstupu, například senzor připojený k analogovému vstupu.",
+				"binary_input": "Hlásí, zda je vstup zapnutý, nebo vypnutý, například nástěnný vypínač nebo bezpotenciálový kontakt.",
+				"button": "Hlásí stisky fyzického tlačítka, například krátký, dvojitý a dlouhý stisk.",
 				"generic": "",
 				"air_particulate": "Monitoruje koncentraci pevných částic (např. PM2.5 a PM10) ve vzduchu a poskytuje přehled o kvalitě ovzduší a úrovni znečištění.",
 				"air_quality": "Monitoruje celkovou kvalitu vzduchu pomocí indexu (0-500) nebo ukazatele úrovně a poskytuje zjednodušené hodnocení vnitřních podmínek ovzduší.",
@@ -378,7 +384,7 @@
 				"title": "Zobrazit skryté"
 			},
 			"id": {
-				"title": "Interní identifikátor",
+				"title": "ID zařízení",
 				"placeholder": "ID zařízení"
 			},
 			"identifier": {
@@ -406,12 +412,12 @@
 			},
 			"enabled": {
 				"title": "Povoleno",
-				"placeholder": "Povolit nebo zakázat zařízení"
+				"placeholder": "Povolit nebo zakázat zařízení",
+				"hint": "Vypnuté zařízení si ponechá nastavení, ale nelze ho ovládat."
 			},
 			"room": {
 				"title": "Místnost",
-				"placeholder": "Vyberte místnost",
-				"hint": "Přiřaďte toto zařízení k fyzické místnosti"
+				"placeholder": "Vyberte místnost"
 			},
 			"zones": {
 				"title": "Zóny",
@@ -439,7 +445,7 @@
 				}
 			},
 			"id": {
-				"title": "Interní identifikátor",
+				"title": "ID kanálu",
 				"placeholder": "ID kanálu"
 			},
 			"category": {
@@ -475,7 +481,7 @@
 				}
 			},
 			"id": {
-				"title": "Interní identifikátor",
+				"title": "ID vlastnosti",
 				"placeholder": "ID vlastnosti kanálu"
 			},
 			"category": {
@@ -743,6 +749,8 @@
 	},
 	"sections": {
 		"general": "Obecné",
+		"format": "Formát",
+		"currentValue": "Aktuální hodnota",
 		"identifiers": "Identifikátory"
 	},
 	"labels": {

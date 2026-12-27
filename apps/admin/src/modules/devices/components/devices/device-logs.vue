@@ -65,7 +65,7 @@
 				<div class="flex flex-col overflow-hidden h-full">
 					<el-scrollbar
 						v-if="selectedLog"
-						class="grow-1 p-2 tp:px-4"
+						class="form-body grow-1 p-3 tp:p-6"
 					>
 						<system-log-detail :system-log="selectedLog" />
 					</el-scrollbar>

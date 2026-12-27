@@ -1,5 +1,5 @@
 <template>
-	<el-scrollbar class="grow-1 p-2 tp:px-4">
+	<el-scrollbar class="form-body grow-1 p-3 tp:p-6">
 		<el-space
 			v-if="controllableChannels.length > 0"
 			direction="vertical"

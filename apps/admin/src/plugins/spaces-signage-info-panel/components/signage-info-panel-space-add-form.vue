@@ -6,99 +6,105 @@
 		label-position="top"
 		@submit.prevent="onSubmit"
 	>
-			<plugin-form-section :title="t('spacesModule.edit.sections.general.title')" data-section="general">
+		<plugin-form-section :title="t('spacesModule.edit.sections.general.title')" data-section="general">
+			<el-form-item
+				:label="t('spacesModule.fields.spaces.name.title')"
+				prop="name"
+			>
+				<el-input
+					v-model="model.name"
+					:placeholder="t('spacesModule.fields.spaces.name.placeholder')"
+				/>
+			</el-form-item>
 
-				<div class="px-2">
-					<el-form-item
-						:label="t('spacesModule.fields.spaces.name.title')"
-						prop="name"
-					>
-						<el-input
-							v-model="model.name"
-							:placeholder="t('spacesModule.fields.spaces.name.placeholder')"
-						/>
-					</el-form-item>
+			<el-form-item
+				:label="t('spacesModule.fields.spaces.description.title')"
+				prop="description"
+			>
+				<el-input
+					v-model="model.description"
+					type="textarea"
+					:rows="3"
+					:placeholder="t('spacesModule.fields.spaces.description.placeholder')"
+				/>
+			</el-form-item>
 
-					<el-form-item
-						:label="t('spacesModule.fields.spaces.description.title')"
-						prop="description"
-					>
-						<el-input
-							v-model="model.description"
-							type="textarea"
-							:rows="3"
-							:placeholder="t('spacesModule.fields.spaces.description.placeholder')"
-						/>
-					</el-form-item>
+			<el-form-item
+				:label="t('spacesSignageInfoPanelPlugin.fields.layout.label')"
+				prop="layout"
+			>
+				<el-select v-model="model.layout">
+					<el-option
+						v-for="option in layoutOptions"
+						:key="option"
+						:label="t(`spacesSignageInfoPanelPlugin.fields.layout.options.${option}`)"
+						:value="option"
+					/>
+				</el-select>
+			</el-form-item>
+		</plugin-form-section>
 
-					<el-form-item
-						:label="t('spacesSignageInfoPanelPlugin.fields.layout.label')"
-						prop="layout"
-					>
-						<el-select v-model="model.layout">
-							<el-option
-								v-for="option in layoutOptions"
-								:key="option"
-								:label="t(`spacesSignageInfoPanelPlugin.fields.layout.options.${option}`)"
-								:value="option"
-							/>
-						</el-select>
-					</el-form-item>
-				</div>
-			</plugin-form-section>
+		<plugin-form-section :title="t('spacesSignageInfoPanelPlugin.fields.sections.title')" data-section="sections">
+			<p class="text-help text-secondary m-0">
+				{{ t('spacesSignageInfoPanelPlugin.fields.sections.description') }}
+			</p>
 
-			<plugin-form-section :title="t('spacesSignageInfoPanelPlugin.fields.sections.title')" data-section="sections">
+			<el-form-item
+				:label="t('spacesSignageInfoPanelPlugin.fields.sections.showClock')"
+				label-position="left"
+			>
+				<el-switch v-model="model.showClock" />
+			</el-form-item>
 
-				<div class="px-2">
-					<p class="text-sm text-secondary mb-3">
-						{{ t('spacesSignageInfoPanelPlugin.fields.sections.description') }}
-					</p>
+			<el-form-item
+				:label="t('spacesSignageInfoPanelPlugin.fields.sections.showWeather')"
+				label-position="left"
+			>
+				<el-switch v-model="model.showWeather" />
+			</el-form-item>
 
-					<el-form-item :label="t('spacesSignageInfoPanelPlugin.fields.sections.showClock')">
-						<el-switch v-model="model.showClock" />
-					</el-form-item>
+			<el-form-item
+				v-if="model.showWeather"
+				:label="t('spacesSignageInfoPanelPlugin.fields.weatherLocation.label')"
+			>
+				<el-select
+					v-model="model.weatherLocationId"
+					clearable
+					:placeholder="t('spacesSignageInfoPanelPlugin.fields.weatherLocation.placeholder')"
+				>
+					<el-option
+						v-for="location in weatherLocations"
+						:key="location.id"
+						:label="location.name"
+						:value="location.id"
+					/>
+				</el-select>
+			</el-form-item>
 
-					<el-form-item :label="t('spacesSignageInfoPanelPlugin.fields.sections.showWeather')">
-						<el-switch v-model="model.showWeather" />
-					</el-form-item>
+			<el-form-item
+				:label="t('spacesSignageInfoPanelPlugin.fields.sections.showAnnouncements')"
+				label-position="left"
+			>
+				<el-switch v-model="model.showAnnouncements" />
+			</el-form-item>
 
-					<el-form-item
-						v-if="model.showWeather"
-						:label="t('spacesSignageInfoPanelPlugin.fields.weatherLocation.label')"
-					>
-						<el-select
-							v-model="model.weatherLocationId"
-							clearable
-							:placeholder="t('spacesSignageInfoPanelPlugin.fields.weatherLocation.placeholder')"
-						>
-							<el-option
-								v-for="location in weatherLocations"
-								:key="location.id"
-								:label="location.name"
-								:value="location.id"
-							/>
-						</el-select>
-					</el-form-item>
+			<el-form-item
+				:label="t('spacesSignageInfoPanelPlugin.fields.sections.showFeed')"
+				label-position="left"
+			>
+				<el-switch v-model="model.showFeed" />
+			</el-form-item>
 
-					<el-form-item :label="t('spacesSignageInfoPanelPlugin.fields.sections.showAnnouncements')">
-						<el-switch v-model="model.showAnnouncements" />
-					</el-form-item>
-
-					<el-form-item :label="t('spacesSignageInfoPanelPlugin.fields.sections.showFeed')">
-						<el-switch v-model="model.showFeed" />
-					</el-form-item>
-
-					<el-form-item
-						v-if="model.showFeed"
-						:label="t('spacesSignageInfoPanelPlugin.fields.feedUrl.label')"
-					>
-						<el-input
-							v-model="model.feedUrl"
-							:placeholder="t('spacesSignageInfoPanelPlugin.fields.feedUrl.placeholder')"
-						/>
-					</el-form-item>
-				</div>
-			</plugin-form-section>
+			<el-form-item
+				v-if="model.showFeed"
+				:label="t('spacesSignageInfoPanelPlugin.fields.feedUrl.label')"
+			>
+				<el-input
+					v-model="model.feedUrl"
+					:placeholder="t('spacesSignageInfoPanelPlugin.fields.feedUrl.placeholder')"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 
 		<div
 			v-if="!props.hideActions"

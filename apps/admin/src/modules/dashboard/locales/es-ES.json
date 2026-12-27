@@ -62,7 +62,6 @@
 			"detail": "Página: {page}",
 			"remove": "¿Eliminar página?",
 			"bulkRemove": "¿Eliminar páginas?",
-			"selectPlugin": "Se requiere plugin de página",
 			"addDataSource": "Añadir fuente de datos de página",
 			"editDataSource": "Editar fuente de datos de página"
 		},
@@ -71,7 +70,6 @@
 			"edit": "Editar mosaico",
 			"detail": "Detalle del mosaico",
 			"remove": "¿Eliminar mosaico?",
-			"selectPlugin": "Se requiere plugin de mosaico",
 			"adjustFilters": "Filtrar mosaicos",
 			"addDataSource": "Añadir fuente de datos del mosaico",
 			"editDataSource": "Editar fuente de datos del mosaico"
@@ -79,8 +77,7 @@
 		"dataSources": {
 			"add": "Añadir fuente de datos",
 			"edit": "Editar fuente de datos",
-			"remove": "¿Eliminar fuente de datos?",
-			"selectPlugin": "Se requiere plugin de fuente de datos"
+			"remove": "¿Eliminar fuente de datos?"
 		},
 		"misc": {
 			"discard": "¿Descartar cambios?"

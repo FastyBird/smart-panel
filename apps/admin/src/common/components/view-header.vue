@@ -144,6 +144,7 @@ const showsActionsRow = computed<boolean>(() => inAppBar.value && host?.kind ===
 const heading = (): IAppBarHeading => ({
 	title: props.title,
 	subtitle: props.subtitle,
+	icon: props.icon,
 	left: inPhoneBar.value ? phoneLeft.value : null,
 	onLeft,
 	leftDisabled: props.backDisabled,

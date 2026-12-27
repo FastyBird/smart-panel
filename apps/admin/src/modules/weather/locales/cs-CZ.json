@@ -13,7 +13,6 @@
 		"deleteLocation": "Smazat lokaci",
 		"bulkDeleteLocations": "Smazat lokace",
 		"discard": "Zahodit změny",
-		"selectProvider": "Vyberte poskytovatele počasí",
 		"unsupportedProvider": "Nepodporovaný poskytovatel"
 	},
 	"subHeadings": {

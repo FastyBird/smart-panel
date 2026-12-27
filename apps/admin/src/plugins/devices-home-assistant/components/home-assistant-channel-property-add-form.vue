@@ -6,156 +6,139 @@
 		label-position="top"
 		status-icon
 	>
-		<div
-			v-loading="loadingChannels"
-			:element-loading-text="t('devicesModule.texts.channels.loadingChannels')"
-		>
+		<plugin-form-section :title="t('devicesModule.sections.general')">
 			<el-form-item
-				:label="t('devicesHomeAssistantPlugin.fields.channelsProperties.channel.title')"
-				prop="channel"
+				:label="t('devicesHomeAssistantPlugin.fields.channelsProperties.name.title')"
+				prop="name"
 			>
-				<el-select
-					v-model="model.channel"
-					:placeholder="t('devicesHomeAssistantPlugin.fields.channelsProperties.channel.placeholder')"
-					name="channel"
-					size="large"
-					filterable
-					readonly
-					disabled
-				>
-					<el-option
-						v-for="item in channelsOptions"
-						:key="item.value"
-						:label="item.label"
-						:value="item.value"
-					/>
-				</el-select>
+				<el-input
+					v-model="model.name"
+					:placeholder="t('devicesHomeAssistantPlugin.fields.channelsProperties.name.placeholder')"
+					name="name"
+				/>
 			</el-form-item>
 
-			<el-alert
-				v-if="channel"
-				type="info"
-				:title="t('devicesModule.fields.channelsProperties.channel.description')"
-				:description="t(`devicesModule.texts.channels.description.${channel.category}`)"
-				:closable="false"
-				show-icon
-			/>
-		</div>
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-5 tp:gap-x-4 items-start">
+				<div
+					v-loading="loadingChannels"
+					:element-loading-text="t('devicesModule.texts.channels.loadingChannels')"
+				>
+					<el-form-item
+						:label="t('devicesHomeAssistantPlugin.fields.channelsProperties.channel.title')"
+						prop="channel"
+					>
+						<el-select
+							v-model="model.channel"
+							:placeholder="t('devicesHomeAssistantPlugin.fields.channelsProperties.channel.placeholder')"
+							name="channel"
+							filterable
+							readonly
+							disabled
+						>
+							<el-option
+								v-for="item in channelsOptions"
+								:key="item.value"
+								:label="item.label"
+								:value="item.value"
+							/>
+						</el-select>
+					</el-form-item>
+				</div>
 
-		<el-divider />
+				<el-form-item
+					:label="t('devicesHomeAssistantPlugin.fields.channelsProperties.category.title')"
+					prop="category"
+				>
+					<el-select
+						v-model="model.category"
+						:placeholder="t('devicesHomeAssistantPlugin.fields.channelsProperties.category.placeholder')"
+						name="category"
+						filterable
+					>
+						<el-option
+							v-for="item in categoriesOptions"
+							:key="item.value"
+							:label="item.label"
+							:value="item.value"
+						/>
+					</el-select>
+				</el-form-item>
+			</div>
+		</plugin-form-section>
 
-		<el-form-item
-			:label="t('devicesHomeAssistantPlugin.fields.channelsProperties.id.title')"
-			prop="id"
-		>
-			<el-input
-				v-model="model.id"
-				:placeholder="t('devicesHomeAssistantPlugin.fields.channelsProperties.id.placeholder')"
-				name="id"
-				readonly
-				disabled
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('devicesHomeAssistantPlugin.fields.channelsProperties.name.title')"
-			prop="name"
-		>
-			<el-input
-				v-model="model.name"
-				:placeholder="t('devicesHomeAssistantPlugin.fields.channelsProperties.name.placeholder')"
-				name="name"
-				size="large"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('devicesHomeAssistantPlugin.fields.channelsProperties.category.title')"
-			prop="category"
-		>
-			<el-select
-				v-model="model.category"
-				:placeholder="t('devicesHomeAssistantPlugin.fields.channelsProperties.category.placeholder')"
-				name="category"
-				size="large"
-				filterable
-			>
-				<el-option
-					v-for="item in categoriesOptions"
-					:key="item.value"
-					:label="item.label"
-					:value="item.value"
+		<plugin-form-section :title="t('devicesModule.sections.format')">
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-5 tp:gap-x-4 items-start">
+				<channel-property-form-permissions
+					:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-permissions`"
+					v-model="model.permissions"
+					:permissions-options="permissionsOptions"
+					:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
+					:property-category="model.category"
 				/>
-			</el-select>
-		</el-form-item>
 
-		<channel-property-form-permissions
-			:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-permissions`"
-			v-model="model.permissions"
-			:permissions-options="permissionsOptions"
-			:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
-			:property-category="model.category"
-		/>
+				<channel-property-form-data-type
+					:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-dataType`"
+					v-model="model.dataType"
+					:data-types-options="dataTypesOptions"
+					:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
+					:property-category="model.category"
+				/>
+			</div>
 
-		<channel-property-form-data-type
-			:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-dataType`"
-			v-model="model.dataType"
-			:data-types-options="dataTypesOptions"
-			:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
-			:property-category="model.category"
-		/>
+			<channel-property-form-min-max
+				v-if="
+					[
+						DevicesModuleChannelPropertyDataType.char,
+						DevicesModuleChannelPropertyDataType.uchar,
+						DevicesModuleChannelPropertyDataType.short,
+						DevicesModuleChannelPropertyDataType.ushort,
+						DevicesModuleChannelPropertyDataType.int,
+						DevicesModuleChannelPropertyDataType.uint,
+						DevicesModuleChannelPropertyDataType.float,
+					].includes(model.dataType)
+				"
+				:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-min-max`"
+				v-model:min-value="model.minValue"
+				v-model:max-value="model.maxValue"
+				:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
+				:property-category="model.category"
+			/>
 
-		<channel-property-form-min-max
-			v-if="
-				[
-					DevicesModuleChannelPropertyDataType.char,
-					DevicesModuleChannelPropertyDataType.uchar,
-					DevicesModuleChannelPropertyDataType.short,
-					DevicesModuleChannelPropertyDataType.ushort,
-					DevicesModuleChannelPropertyDataType.int,
-					DevicesModuleChannelPropertyDataType.uint,
-					DevicesModuleChannelPropertyDataType.float,
-				].includes(model.dataType)
-			"
-			:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-min-max`"
-			v-model:min-value="model.minValue"
-			v-model:max-value="model.maxValue"
-			:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
-			:property-category="model.category"
-		/>
+			<channel-property-form-enum
+				v-if="[DevicesModuleChannelPropertyDataType.enum].includes(model.dataType)"
+				:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-enum`"
+				v-model="model.enumValues"
+				:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
+				:property-category="model.category"
+			/>
 
-		<channel-property-form-enum
-			v-if="[DevicesModuleChannelPropertyDataType.enum].includes(model.dataType)"
-			:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-enum`"
-			v-model="model.enumValues"
-			:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
-			:property-category="model.category"
-		/>
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-5 tp:gap-x-4 items-start">
+				<channel-property-form-invalid
+					:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-invalid`"
+					v-model="model.invalid"
+					:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
+					:property-category="model.category"
+				/>
 
-		<channel-property-form-invalid
-			:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-invalid`"
-			v-model="model.invalid"
-			:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
-			:property-category="model.category"
-		/>
-
-		<channel-property-form-step
-			v-if="
-				[
-					DevicesModuleChannelPropertyDataType.char,
-					DevicesModuleChannelPropertyDataType.uchar,
-					DevicesModuleChannelPropertyDataType.short,
-					DevicesModuleChannelPropertyDataType.ushort,
-					DevicesModuleChannelPropertyDataType.int,
-					DevicesModuleChannelPropertyDataType.uint,
-					DevicesModuleChannelPropertyDataType.float,
-				].includes(model.dataType)
-			"
-			:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-step`"
-			v-model="model.step"
-			:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
-			:property-category="model.category"
-		/>
+				<channel-property-form-step
+					v-if="
+						[
+							DevicesModuleChannelPropertyDataType.char,
+							DevicesModuleChannelPropertyDataType.uchar,
+							DevicesModuleChannelPropertyDataType.short,
+							DevicesModuleChannelPropertyDataType.ushort,
+							DevicesModuleChannelPropertyDataType.int,
+							DevicesModuleChannelPropertyDataType.uint,
+							DevicesModuleChannelPropertyDataType.float,
+						].includes(model.dataType)
+					"
+					:key="`${channel?.category || DevicesModuleChannelCategory.generic}-${model.category}-step`"
+					v-model="model.step"
+					:channel-category="channel?.category || DevicesModuleChannelCategory.generic"
+					:property-category="model.category"
+				/>
+			</div>
+		</plugin-form-section>
 
 		<!-- The Home Assistant entity and attribute this property reads (spec section 7: one connection section) -->
 		<plugin-form-section
@@ -187,35 +170,34 @@
 			</template>
 		</plugin-form-section>
 
-		<el-divider />
+		<plugin-form-section :title="t('devicesModule.sections.currentValue')">
+			<el-form-item
+				:label="t('devicesModule.fields.channelsProperties.enterValue.title')"
+				label-position="left"
+			>
+				<el-switch v-model="model.enterValue" />
+			</el-form-item>
 
-		<el-form-item
-			:label="t('devicesModule.fields.channelsProperties.enterValue.title')"
-			label-position="left"
-		>
-			<el-switch v-model="model.enterValue" />
-		</el-form-item>
-
-		<el-alert
-			v-if="model.enterValue"
-			type="warning"
-			:description="t('devicesModule.texts.channelsProperties.editValue')"
-			:closable="false"
-			show-icon
-		/>
-
-		<el-form-item
-			v-if="model.enterValue"
-			:label="t('devicesModule.fields.channelsProperties.value.title')"
-			prop="value"
-			class="mt-2"
-		>
-			<el-input
-				v-model="model.value as string"
-				:placeholder="t('devicesModule.fields.channelsProperties.value.placeholder')"
-				name="value"
+			<el-alert
+				v-if="model.enterValue"
+				type="warning"
+				:description="t('devicesModule.texts.channelsProperties.editValue')"
+				:closable="false"
+				show-icon
 			/>
-		</el-form-item>
+
+			<el-form-item
+				v-if="model.enterValue"
+				:label="t('devicesModule.fields.channelsProperties.value.title')"
+				prop="value"
+			>
+				<el-input
+					v-model="model.value as string"
+					:placeholder="t('devicesModule.fields.channelsProperties.value.placeholder')"
+					name="value"
+				/>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -223,7 +205,7 @@
 import { computed, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElDivider, ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch, type FormRules, vLoading } from 'element-plus';
+import { ElAlert, ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch, type FormRules, vLoading } from 'element-plus';
 
 import { PluginFormSection } from '../../../common';
 import {

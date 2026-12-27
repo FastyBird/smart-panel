@@ -1,10 +1,11 @@
 <template>
 	<div
-		class="flex flex-col h-full"
+		class="app-bar-scope flex flex-col h-full"
 		data-test-id="app-bar-scope"
 	>
 		<app-bar
-			class="app-bar-scope__bar"
+			variant="drawer"
+			:icon="heading?.icon"
 			:title="heading?.title"
 			:subtitle="heading?.subtitle"
 			:left="heading?.left ?? null"
@@ -17,15 +18,15 @@
 				<button
 					v-if="props.closable"
 					:aria-label="t('application.appBar.close')"
-					class="flex items-center justify-center shrink-0 w-11 h-11 p-0 border-0 rounded-[var(--el-border-radius-base)] bg-transparent text-inherit cursor-pointer hover:bg-[var(--fb-sidebar-active-bg)]"
+					class="flex items-center justify-center shrink-0 w-11 h-11 tl:w-9 tl:h-9 p-0 border-0 rounded-[var(--el-border-radius-base)] bg-transparent text-secondary cursor-pointer hover:bg-fill-light"
 					type="button"
 					data-test-id="app-bar-scope-close"
 					@click="emit('close')"
 				>
 					<icon
 						icon="mdi:close"
-						width="22"
-						height="22"
+						width="20"
+						height="20"
 						aria-hidden="true"
 					/>
 				</button>
@@ -63,10 +64,3 @@ const { t } = useI18n();
 // A drawer is its own app bar host: the view headers inside it always draw into this bar, at every size
 const { heading } = provideAppBarHost(() => true, 'drawer');
 </script>
-
-<style scoped>
-/* Flush with the drawer edges: the drawer body pads its content, not its bar */
-.app-bar-scope__bar {
-	margin: calc(-1 * var(--el-drawer-padding-primary, 0px)) calc(-1 * var(--el-drawer-padding-primary, 0px)) 0;
-}
-</style>
