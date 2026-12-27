@@ -277,6 +277,12 @@ describe('DevicePropertyPicker', (): void => {
 			expect(optionValues(findSelect(wrapper, 'channelId'))).toEqual(['event', 'readable', 'writable']);
 		});
 
+		it('offers no channel until a device is picked', (): void => {
+			const wrapper = mountPicker({ deviceId: '', access: 'writable' });
+
+			expect(optionValues(findSelect(wrapper, 'channelId'))).toEqual([]);
+		});
+
 		it('labels a property without a name with its translated category', (): void => {
 			mockProperties.value = [property({ id: 'unnamed', channel: 'writable', name: null, category: 'brightness' } as Partial<IChannelProperty>)];
 
