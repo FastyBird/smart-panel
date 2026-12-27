@@ -236,20 +236,23 @@ melos step are retired. The dashboard grid (`spec/displays/grid.json`) is unchan
 
 ### Supported panels
 
-Portworld resolutions for the 8″, 10.1″, 11.6″ and 14″ panels are assumed and must be confirmed against datasheets.
+Portworld resolutions are confirmed against the Portworld catalogue and reseller datasheets (December 2026). The
+YC-SM41P, which replaces the YC-SM06E, is also 480 × 480, so the 4″ tall row is a generic 480 × 800 panel. Portworld's
+11.6″ panel (YC-SM116P) is 1366 × 768 and lands in Regular; the 11.6″ Full HD row stays for other makers' panels.
 
 | Panel | Physical px | ppi | Density | Effective canvas | Class | 36 px target |
 |---|---|---|---|---|---|---|
-| 4″ square (YC-SM06E) | 480 × 480 | 170 | 0.85 | 282 × 282 | Compact, square | 9.2 mm |
-| 4″ tall (YC-SM41P) | 480 × 800 | 233 | 1.15 | 209 × 348 | Compact | 9.0 mm |
+| 4″ square (YC-SM06E, YC-SM41P) | 480 × 480 | 170 | 0.85 | 282 × 282 | Compact, square | 9.2 mm |
+| 4″ tall (generic) | 480 × 800 | 233 | 1.15 | 209 × 348 | Compact | 9.0 mm |
 | 7″ basic (Pi Touch Display v1) | 800 × 480 | 133 | 0.85 | 471 × 282 | Compact | 11.7 mm |
 | 7″ WSVGA | 1024 × 600 | 170 | 0.85 | 602 × 353 | Regular | 9.2 mm |
 | 5″ HD (reTerminal) | 1280 × 720 | 294 | 1.5 | 427 × 240 | Compact | 9.3 mm |
 | 7″ HD (Pi Touch Display 2) | 1280 × 720 | 210 | 1.15 | 557 × 313 | Compact | 10.0 mm |
 | 8″ WXGA (SM08P) | 1280 × 800 | 189 | 1.0 | 640 × 400 | Regular | 9.7 mm |
 | 10.1″ WXGA (YC-102P) | 1280 × 800 | 149 | 0.85 | 753 × 471 | Regular | 10.4 mm |
+| 11.6″ HD (YC-SM116P) | 1366 × 768 | 135 | 0.85 | 804 × 452 | Regular | 11.5 mm |
 | 11.6″ Full HD | 1920 × 1080 | 190 | 1.0 | 960 × 540 | Expanded | 9.6 mm |
-| 14″ Full HD | 1920 × 1080 | 157 | 0.85 | 1129 × 635 | Expanded | 9.9 mm |
+| 14″ Full HD (YC-SM14P) | 1920 × 1080 | 157 | 0.85 | 1129 × 635 | Expanded | 9.9 mm |
 
 Two consequences. Compact layouts must hold down to **208 px wide** (the 4″ tall panel). And the canvas's square
 boards (240 × 240) are smaller than the real 4″ square (282 × 282), so they are the worst case.
@@ -481,7 +484,6 @@ a control off screen. Names in the samples (Anna, room and device names) are pla
 
 ### To verify against the code and hardware
 
-- Portworld resolutions for the 8″, 10.1″, 11.6″ and 14″ panels (§4).
 - The dock is drawn on the left in landscape. Keep the side the code uses today if it differs.
 - The wake word and the version string on the Settings boards are placeholders.
 

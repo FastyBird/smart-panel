@@ -99,8 +99,8 @@ behaviour in `display-app-design-spec.md`, and updates all six locales.
 | DR-21 | #1731 | 3 | `feat(panel): move settings and the weather detail onto the redesign` | DR-3, DR-7, DR-8, DR-9 | done |
 | DR-22 | #1732 | 3 | `feat(panel): move startup, discovery and room selection onto the redesign` | DR-1, DR-2, DR-9 | done |
 | DR-23 | #1733 | 3 | `feat(panel): move buddy, the screen saver, the lock screen and signage onto the redesign` | DR-3, DR-9, DR-13 | done |
-| DR-24 | #1734 | 4 | `chore(panel): remove the legacy theme, DIN 1451 and the old size getters` | DR-11 … DR-23 | in review |
-| DR-25 | #1735 | 4 | Integrated verification on real panels | DR-24 | open |
+| DR-24 | #1734 | 4 | `chore(panel): remove the legacy theme, DIN 1451 and the old size getters` | DR-11 … DR-23 | done |
+| DR-25 | #1735 | 4 | Integrated verification on real panels | DR-24 | in progress |
 
 ### Execution order
 
