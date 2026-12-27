@@ -8,80 +8,57 @@ enum FlipDirection { up, down }
 
 typedef DigitBuilder = Widget Function(BuildContext context, int? digit);
 
-// ignore: must_be_immutable
+/// The flip clock's proportions (design canvas "Ambient"), as shares of the
+/// digit card's width or height.
+class FlipClockMetrics {
+  FlipClockMetrics._();
+
+  /// A card is 1.25 times as tall as it is wide.
+  static const double heightShare = 1.25;
+
+  /// The digit: 80 % of the card's height.
+  static const double digitShare = 0.8;
+
+  /// The corners: 10 % of the width, at least 4.
+  static const double radiusShare = 0.1;
+  static const double radiusMin = 4;
+
+  /// The colon's dots: 12 % of the width, at least 4, 22 % of the height
+  /// apart.
+  static const double dotShare = 0.12;
+  static const double dotMin = 4;
+  static const double dotGapShare = 0.22;
+
+  /// Between the cards and the colon: 8 % of the width, at least 3.
+  static const double gapShare = 0.08;
+  static const double gapMin = 3;
+
+  /// The upper half ends, and the lower half starts, at these shares of the
+  /// card's height; the hinge line is between them.
+  static const double hingeTop = 0.494;
+  static const double hingeBottom = 0.506;
+}
+
+/// The screen saver's flip clock: hours and minutes on dark flip cards, the
+/// digits in Barlow 500 in [digitColor], the colon as two dots.
+///
+/// [digitWidth] is a card's width in logical px; everything else follows
+/// from it.
 class FlipClock extends StatefulWidget {
-  late DateTime startTime;
-
-  final double spacing;
-  final Duration duration;
-
-  final FlipDirection flipDirection;
-
-  late DigitBuilder _digitBuilder;
-  late Widget _separator;
-
-  FlipClock({
+  const FlipClock({
     super.key,
     required this.startTime,
-    required double digitSize,
-    required Color digitColor,
-    required Color backgroundColor,
-    required Color? borderColor,
-    BorderRadius borderRadius = const BorderRadius.all(Radius.circular(0.0)),
-    Widget? separator,
+    required this.digitWidth,
+    required this.digitColor,
     this.flipDirection = FlipDirection.down,
-    this.spacing = 0.0,
     this.duration = const Duration(milliseconds: 500),
-  }) {
-    _digitBuilder = (context, digit) => Container(
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: borderColor ?? AppColors.blank,
-              width: AppSpacings.scale(1),
-            ),
-          ),
-          padding: EdgeInsets.symmetric(
-            vertical: AppSpacings.pXs,
-            horizontal: AppSpacings.pMd,
-          ),
-          child: Text(
-            '$digit',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: digitSize,
-              color: digitColor,
-            ),
-          ),
-        );
+  });
 
-    _separator = separator ??
-        Container(
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: borderColor ?? AppColors.blank,
-              width: AppSpacings.scale(1),
-            ),
-          ),
-          padding: EdgeInsets.symmetric(
-            vertical: AppSpacings.pXs,
-            horizontal: AppSpacings.pMd,
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            ':',
-            style: TextStyle(
-              fontSize: digitSize,
-              color: digitColor,
-              height: 1.0,
-            ),
-          ),
-        );
-  }
+  final DateTime startTime;
+  final double digitWidth;
+  final Color digitColor;
+  final FlipDirection flipDirection;
+  final Duration duration;
 
   @override
   State<FlipClock> createState() => _FlipClockState();
@@ -91,15 +68,18 @@ class _FlipClockState extends State<FlipClock> {
   late final StreamController<DateTime> _timeController;
   late final Timer _timer;
 
+  /// The time the cards show now.
+  late DateTime _time;
+
   @override
   void initState() {
     super.initState();
-    var time = widget.startTime;
+    _time = widget.startTime;
     _timeController = StreamController<DateTime>.broadcast();
     _timer = Timer.periodic(const Duration(milliseconds: 1000), (_) {
-      time = time.add(const Duration(seconds: 1));
+      _time = _time.add(const Duration(seconds: 1));
       if (!_timeController.isClosed) {
-        _timeController.add(time);
+        _timeController.add(_time);
       }
     });
   }
@@ -111,72 +91,106 @@ class _FlipClockState extends State<FlipClock> {
     super.dispose();
   }
 
+  double get _height => widget.digitWidth * FlipClockMetrics.heightShare;
+
+  Widget _card(BuildContext context, int? digit) {
+    final width = widget.digitWidth;
+    final height = _height;
+
+    return Container(
+      width: width,
+      height: height,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(
+          math.max(
+            AppSpacings.scale(FlipClockMetrics.radiusMin),
+            width * FlipClockMetrics.radiusShare,
+          ),
+        ),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppFlipClockColors.upper,
+            AppFlipClockColors.upper,
+            AppFlipClockColors.hinge,
+            AppFlipClockColors.hinge,
+            AppFlipClockColors.lower,
+            AppFlipClockColors.lower,
+          ],
+          stops: [
+            0,
+            FlipClockMetrics.hingeTop,
+            FlipClockMetrics.hingeTop,
+            FlipClockMetrics.hingeBottom,
+            FlipClockMetrics.hingeBottom,
+            1,
+          ],
+        ),
+      ),
+      child: Text(
+        digit == null ? '' : '$digit',
+        style: TextStyle(
+          fontFamily: AppNumeralFont.family,
+          fontWeight: AppNumeralFont.value,
+          fontSize: height * FlipClockMetrics.digitShare,
+          height: 1,
+          color: widget.digitColor,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+
+  Widget _colon() {
+    final dot = math.max(
+      AppSpacings.scale(FlipClockMetrics.dotMin),
+      widget.digitWidth * FlipClockMetrics.dotShare,
+    );
+
+    Widget circle() => Container(
+      width: dot,
+      height: dot,
+      decoration: BoxDecoration(
+        color: widget.digitColor,
+        shape: BoxShape.circle,
+      ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: _height * FlipClockMetrics.dotGapShare,
+      children: [circle(), circle()],
+    );
+  }
+
+  // A panel keeps the cards it built, so a new size or colour builds new
+  // panels, starting at the digit shown now.
+  Widget _panel(int index, int Function(DateTime time) digitOf) => FlipPanel(
+    key: ValueKey((index, widget.digitWidth, widget.digitColor)),
+    stream: _timeController.stream.map<int>(digitOf),
+    itemBuilder: _card,
+    initValue: digitOf(_time),
+    duration: widget.duration,
+    direction: widget.flipDirection,
+    spacing: 0,
+  );
+
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
+      spacing: math.max(
+        AppSpacings.scale(FlipClockMetrics.gapMin),
+        widget.digitWidth * FlipClockMetrics.gapShare,
+      ),
       children: [
-        _buildSegment(
-          _timeController.stream,
-          (DateTime time) => (time.hour) ~/ 10,
-          (DateTime time) => (time.hour) % 10,
-          widget.startTime,
-        ),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 2.0),
-              child: widget._separator,
-            ),
-          ],
-        ),
-        _buildSegment(
-          _timeController.stream,
-          (DateTime time) => (time.minute) ~/ 10,
-          (DateTime time) => (time.minute) % 10,
-          widget.startTime,
-        ),
-      ],
-    );
-  }
-
-  _buildSegment(
-    Stream<DateTime> stream,
-    Function tensDigit,
-    Function onesDigit,
-    DateTime startTime,
-  ) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: AppSpacings.pXs),
-              child: FlipPanel(
-                stream: stream.map<int>(tensDigit as int Function(DateTime)),
-                itemBuilder: widget._digitBuilder,
-                initValue: tensDigit(startTime),
-                duration: widget.duration,
-                direction: FlipDirection.down,
-                spacing: widget.spacing,
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: AppSpacings.pXs),
-              child: FlipPanel(
-                stream: stream.map<int>(onesDigit as int Function(DateTime)),
-                itemBuilder: widget._digitBuilder,
-                initValue: onesDigit(startTime),
-                duration: widget.duration,
-                direction: FlipDirection.down,
-                spacing: widget.spacing,
-              ),
-            ),
-          ],
-        ),
+        _panel(0, (time) => time.hour ~/ 10),
+        _panel(1, (time) => time.hour % 10),
+        _colon(),
+        _panel(2, (time) => time.minute ~/ 10),
+        _panel(3, (time) => time.minute % 10),
       ],
     );
   }
@@ -249,9 +263,7 @@ class _FlipPanelState extends State<FlipPanel>
     _animation = Tween(
       begin: _zeroAngle,
       end: math.pi / 2,
-    ).animate(
-      _controller,
-    );
+    ).animate(_controller);
 
     _currentValue = widget.initValue;
 
@@ -348,40 +360,41 @@ class _FlipPanelState extends State<FlipPanel>
             ],
           )
         : _currentValue == null
-            ? Container()
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Transform(
-                    alignment: Alignment.bottomCenter,
-                    transform: Matrix4.identity()
-                      ..setEntry(3, 2, _perspective)
-                      ..rotateX(_zeroAngle),
-                    child: _upperChild1,
-                  ),
-                  SizedBox(height: widget.spacing),
-                  Transform(
-                    alignment: Alignment.topCenter,
-                    transform: Matrix4.identity()
-                      ..setEntry(3, 2, _perspective)
-                      ..rotateX(_zeroAngle),
-                    child: _lowerChild1,
-                  )
-                ],
-              );
+        ? Container()
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Transform(
+                alignment: Alignment.bottomCenter,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, _perspective)
+                  ..rotateX(_zeroAngle),
+                child: _upperChild1,
+              ),
+              SizedBox(height: widget.spacing),
+              Transform(
+                alignment: Alignment.topCenter,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, _perspective)
+                  ..rotateX(_zeroAngle),
+                child: _lowerChild1,
+              ),
+            ],
+          );
   }
 
   Widget _buildUpperFlipPanelPlus() => widget.direction == FlipDirection.up
       ? Stack(
           children: [
             Transform(
-                alignment: Alignment.bottomCenter,
-                transform: Matrix4.identity()
-                  ..setEntry(3, 2, _perspective)
-                  ..rotateX(_zeroAngle),
-                child: _upperChild1),
+              alignment: Alignment.bottomCenter,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, _perspective)
+                ..rotateX(_zeroAngle),
+              child: _upperChild1,
+            ),
             Transform(
               alignment: Alignment.bottomCenter,
               transform: Matrix4.identity()
@@ -394,11 +407,12 @@ class _FlipPanelState extends State<FlipPanel>
       : Stack(
           children: [
             Transform(
-                alignment: Alignment.bottomCenter,
-                transform: Matrix4.identity()
-                  ..setEntry(3, 2, _perspective)
-                  ..rotateX(_zeroAngle),
-                child: _upperChild2),
+              alignment: Alignment.bottomCenter,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, _perspective)
+                ..rotateX(_zeroAngle),
+              child: _upperChild2,
+            ),
             Transform(
               alignment: Alignment.bottomCenter,
               transform: Matrix4.identity()
@@ -413,35 +427,37 @@ class _FlipPanelState extends State<FlipPanel>
       ? Stack(
           children: [
             Transform(
-                alignment: Alignment.topCenter,
-                transform: Matrix4.identity()
-                  ..setEntry(3, 2, _perspective)
-                  ..rotateX(_zeroAngle),
-                child: _lowerChild2),
+              alignment: Alignment.topCenter,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, _perspective)
+                ..rotateX(_zeroAngle),
+              child: _lowerChild2,
+            ),
             Transform(
               alignment: Alignment.topCenter,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
                 ..rotateX(_isReversePhase ? math.pi / 2 : -_animation.value),
               child: _lowerChild1,
-            )
+            ),
           ],
         )
       : Stack(
           children: [
             Transform(
-                alignment: Alignment.topCenter,
-                transform: Matrix4.identity()
-                  ..setEntry(3, 2, _perspective)
-                  ..rotateX(_zeroAngle),
-                child: _lowerChild1),
+              alignment: Alignment.topCenter,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, _perspective)
+                ..rotateX(_zeroAngle),
+              child: _lowerChild1,
+            ),
             Transform(
               alignment: Alignment.topCenter,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
                 ..rotateX(_isReversePhase ? -_animation.value : math.pi / 2),
               child: _lowerChild2,
-            )
+            ),
           ],
         );
 }

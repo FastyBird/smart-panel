@@ -5999,4 +5999,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get room_selection_check_failed =>
       'The rooms did not load. Try again.';
+
+  @override
+  String get signage_default_title => 'Information board';
+
+  @override
+  String get signage_announcements => 'Announcements';
+
+  @override
+  String get signage_announcements_not_set_up => 'Announcements are not set up';
 }

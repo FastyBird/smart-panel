@@ -6039,4 +6039,14 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get room_selection_check_failed =>
       'No se han cargado las habitaciones. Inténtalo de nuevo.';
+
+  @override
+  String get signage_default_title => 'Panel informativo';
+
+  @override
+  String get signage_announcements => 'Avisos';
+
+  @override
+  String get signage_announcements_not_set_up =>
+      'Los avisos no están configurados';
 }

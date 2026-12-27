@@ -6071,4 +6071,13 @@ class AppLocalizationsSk extends AppLocalizations {
   @override
   String get room_selection_check_failed =>
       'Miestnosti sa nenačítali. Skúste to znova.';
+
+  @override
+  String get signage_default_title => 'Informačná tabuľa';
+
+  @override
+  String get signage_announcements => 'Oznamy';
+
+  @override
+  String get signage_announcements_not_set_up => 'Oznamy nie sú nastavené';
 }

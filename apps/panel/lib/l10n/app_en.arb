@@ -7089,5 +7089,17 @@
   "room_selection_check_failed": "The rooms did not load. Try again.",
   "@room_selection_check_failed": {
     "description": "Banner when Check again could not load the rooms"
+  },
+  "signage_default_title": "Information board",
+  "@signage_default_title": {
+    "description": "Signage board title when the space has no name"
+  },
+  "signage_announcements": "Announcements",
+  "@signage_announcements": {
+    "description": "Signage board heading above the announcements"
+  },
+  "signage_announcements_not_set_up": "Announcements are not set up",
+  "@signage_announcements_not_set_up": {
+    "description": "Signage board state while no announcement source exists"
   }
 }

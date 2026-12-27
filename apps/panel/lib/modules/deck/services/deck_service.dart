@@ -98,6 +98,12 @@ class DeckService extends ChangeNotifier {
 
   bool get _isAssignedToRoom => _assignedSpace?.isRoom ?? false;
 
+  /// Whether the display is a signage board: it shows the board alone, with
+  /// no deck chrome or controls, and never sleeps. It follows the deck that
+  /// was built, not the space alone.
+  bool get isSignage => _isSignage;
+  bool _isSignage = false;
+
   /// Initializes the deck with display settings.
   ///
   /// Call this during app hydration after display settings are loaded.
@@ -296,6 +302,14 @@ class DeckService extends ChangeNotifier {
   ///
   /// Re-reads cached sensor state and target counts. Only rebuilds if changed.
   void _onSpacesChanged() {
+    // The assigned space became a signage board or stopped being one: its
+    // deck is a different one.
+    if ((_assignedSpace?.isSignage ?? false) != _isSignage) {
+      _buildDeck();
+      notifyListeners();
+      return;
+    }
+
     final spaceId = _display?.spaceId;
     if (spaceId == null || !_isAssignedToRoom) return;
 
@@ -417,6 +431,7 @@ class DeckService extends ChangeNotifier {
     );
 
     _deck = buildDeck(input);
+    _isSignage = input.space?.isSignage ?? false;
 
     // Synchronize deck with IntentsService for navigation intents
     _intentsService.setDeck(_deck!);

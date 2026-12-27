@@ -1766,5 +1766,8 @@
   "room_selection_hint": "Strefy i panele dla całego domu przypisuje się w aplikacji administracyjnej.",
   "room_selection_list_label": "Pokoje",
   "room_selection_check_again": "Sprawdź ponownie",
-  "room_selection_check_failed": "Nie udało się wczytać pokojów. Spróbuj ponownie."
+  "room_selection_check_failed": "Nie udało się wczytać pokojów. Spróbuj ponownie.",
+  "signage_default_title": "Tablica informacyjna",
+  "signage_announcements": "Ogłoszenia",
+  "signage_announcements_not_set_up": "Ogłoszenia nie są skonfigurowane"
 }

@@ -10581,6 +10581,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The rooms did not load. Try again.'**
   String get room_selection_check_failed;
+
+  /// Signage board title when the space has no name
+  ///
+  /// In en, this message translates to:
+  /// **'Information board'**
+  String get signage_default_title;
+
+  /// Signage board heading above the announcements
+  ///
+  /// In en, this message translates to:
+  /// **'Announcements'**
+  String get signage_announcements;
+
+  /// Signage board state while no announcement source exists
+  ///
+  /// In en, this message translates to:
+  /// **'Announcements are not set up'**
+  String get signage_announcements_not_set_up;
 }
 
 class _AppLocalizationsDelegate

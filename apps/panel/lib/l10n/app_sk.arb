@@ -1766,5 +1766,8 @@
   "room_selection_hint": "Zóny a panely pre celú domácnosť sa priraďujú v administrácii.",
   "room_selection_list_label": "Miestnosti",
   "room_selection_check_again": "Skontrolovať znova",
-  "room_selection_check_failed": "Miestnosti sa nenačítali. Skúste to znova."
+  "room_selection_check_failed": "Miestnosti sa nenačítali. Skúste to znova.",
+  "signage_default_title": "Informačná tabuľa",
+  "signage_announcements": "Oznamy",
+  "signage_announcements_not_set_up": "Oznamy nie sú nastavené"
 }

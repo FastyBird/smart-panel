@@ -70,6 +70,8 @@ class SpaceModel extends Model {
 
   bool get isZone => _type == SpacesModuleDataSpaceType.zone;
 
+  bool get isSignage => _type == SpacesModuleDataSpaceType.signageInfoPanel;
+
   factory SpaceModel.fromJson(Map<String, dynamic> json) {
     List<String> childIds = [];
 

@@ -1,183 +1,306 @@
-import 'dart:async';
-
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/burn_in_drift.dart';
+import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/sky/sky_backdrop.dart';
+import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/sky/sky_panel.dart';
 import 'package:flutter/material.dart';
 
-/// Information-panel signage system view.
+/// The signage board's sizes (design canvas "Ambient", signage).
+class SignageMetrics {
+  SignageMetrics._();
+
+  /// The sky takes 42 % of the width in landscape, else 34 % of the height
+  /// (46 % on a square panel).
+  static const double skyRowShare = 0.42;
+  static const double skyColumnShare = 0.34;
+  static const double skySquareShare = 0.46;
+
+  /// The padding: 10 / 20 / 32.
+  static double paddingFor(ScreenSizeClass sizeClass) => switch (sizeClass) {
+    ScreenSizeClass.compact => 10,
+    ScreenSizeClass.regular => 20,
+    ScreenSizeClass.expanded => 32,
+  };
+
+  /// The gap: 4 / 8 / 14.
+  static double gapFor(ScreenSizeClass sizeClass) => switch (sizeClass) {
+    ScreenSizeClass.compact => 4,
+    ScreenSizeClass.regular => 8,
+    ScreenSizeClass.expanded => 14,
+  };
+
+  /// The board's title: 12 / 16 / 22.
+  static double titleFor(ScreenSizeClass sizeClass) => switch (sizeClass) {
+    ScreenSizeClass.compact => 12,
+    ScreenSizeClass.regular => 16,
+    ScreenSizeClass.expanded => 22,
+  };
+
+  /// The date: 10 / 14 / 18.
+  static double dateFor(ScreenSizeClass sizeClass) => switch (sizeClass) {
+    ScreenSizeClass.compact => 10,
+    ScreenSizeClass.regular => 14,
+    ScreenSizeClass.expanded => 18,
+  };
+
+  /// The clock: 34 % of the sky's width and at most 42 % of its height.
+  static const double clockWidthShare = 0.34;
+  static const double clockHeightShare = 0.42;
+}
+
+/// The signage board (spec §14): the sky with the board's title, the clock,
+/// the date and the weather, then the announcements.
 ///
-/// This is the primary view for displays assigned to a space of type
-/// `signage_info_panel`. The surface is intentionally read-only and
-/// full-screen — there is no top bar, no bottom navigation, and no
-/// inactivity overlay. Sections (clock, weather, announcements, feed)
-/// are driven by the backend `SignageInfoPanelSpaceEntity` columns.
+/// A display in a signage space shows only this board: no deck, no controls,
+/// and it never sleeps (see `DeckService.isSignage`). Its content moves a few
+/// px every minute against burn-in.
 ///
-/// Phase 6 initial ship renders the clock + a welcome headline derived
-/// from the space name. Announcement / weather / feed rendering is
-/// delegated to follow-up work that wires the signage backend REST
-/// client into a dedicated Dart repository — the architectural plumbing
-/// (space-type dispatch, system view registration) lands here.
-class SignageInfoPanelOverviewPage extends StatefulWidget {
+/// Announcements and the day's schedule need a content source in the backend
+/// (#1355, #1356); until then the board says they are not set up.
+class SignageInfoPanelOverviewPage extends StatelessWidget {
   final SystemViewItem viewItem;
 
   const SignageInfoPanelOverviewPage({super.key, required this.viewItem});
 
   @override
-  State<SignageInfoPanelOverviewPage> createState() => _SignageInfoPanelOverviewPageState();
+  Widget build(BuildContext context) {
+    final screen = locator<ScreenService>();
+
+    return Scaffold(
+      backgroundColor: Theme.of(context).neutrals.surfacePage,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.biggest;
+          final square = screen.isSquare;
+          final row = size.width > size.height && !square;
+
+          return SkyPanel(
+            landscape: row,
+            builder: (context, sky) => _Board(
+              title: viewItem.title,
+              sky: sky,
+              size: size,
+              row: row,
+              square: square,
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
-class _SignageInfoPanelOverviewPageState extends State<SignageInfoPanelOverviewPage> {
-  late DateTime _now;
-  Timer? _tickTimer;
+class _Board extends StatelessWidget {
+  const _Board({
+    required this.title,
+    required this.sky,
+    required this.size,
+    required this.row,
+    required this.square,
+  });
 
-  @override
-  void initState() {
-    super.initState();
-
-    _now = DateTime.now();
-
-    // Refresh every minute — signage does not need second-precision.
-    _tickTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (!mounted) return;
-      setState(() {
-        _now = DateTime.now();
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _tickTimer?.cancel();
-    super.dispose();
-  }
-
-  String _formatTime(DateTime dt) {
-    final hour = dt.hour.toString().padLeft(2, '0');
-    final minute = dt.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
-  }
-
-  String _formatDate(DateTime dt) {
-    const weekdays = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
-    ];
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-
-    final weekday = weekdays[(dt.weekday - 1).clamp(0, 6)];
-    final month = months[(dt.month - 1).clamp(0, 11)];
-    return '$weekday, $month ${dt.day}';
-  }
+  final String title;
+  final SkyPanelData sky;
+  final Size size;
+  final bool row;
+  final bool square;
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.viewItem.title.isEmpty
-        ? 'Information panel'
-        : widget.viewItem.title;
+    final sizeClass = sky.sizeClass;
+    final skyBasis = row
+        ? size.width * SignageMetrics.skyRowShare
+        : size.height *
+              (square
+                  ? SignageMetrics.skySquareShare
+                  : SignageMetrics.skyColumnShare);
+    final skySize = row
+        ? Size(skyBasis, size.height)
+        : Size(size.width, skyBasis);
+    final padding = EdgeInsets.all(
+      AppSpacings.scale(SignageMetrics.paddingFor(sizeClass)),
+    );
+    final amplitude = BurnInDriftMetrics.amplitudeFor(sizeClass);
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _formatTime(_now),
-                          style: const TextStyle(
-                            fontSize: 120,
-                            fontWeight: FontWeight.w200,
-                            height: 1.0,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _formatDate(_now),
-                          style: const TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w300,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const Icon(
-                        Icons.campaign_outlined,
-                        size: 56,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        textAlign: TextAlign.right,
-                      ),
-                    ],
-                  ),
-                ],
+    Widget layout(Widget skyPart, Widget rest) => Flex(
+      direction: row ? Axis.horizontal : Axis.vertical,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: row ? skyBasis : null,
+          height: row ? null : skyBasis,
+          child: skyPart,
+        ),
+        Expanded(child: rest),
+      ],
+    );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // The sky stays put; only the content drifts.
+        layout(ClipRect(child: SkyBackdrop(look: sky.look)), const SizedBox()),
+        BurnInDrift(
+          amplitude: Offset(
+            AppSpacings.scale(amplitude.dx),
+            AppSpacings.scale(amplitude.dy),
+          ),
+          child: layout(
+            Padding(
+              padding: padding,
+              child: _SkyContent(
+                title: title,
+                sky: sky,
+                clock: [
+                  skySize.width * SignageMetrics.clockWidthShare,
+                  skySize.height * SignageMetrics.clockHeightShare,
+                ].reduce((a, b) => a < b ? a : b),
+                showWeather: !square,
               ),
-              const Spacer(),
-              // Placeholder for announcements / weather / feed panels.
-              // Follow-up work wires these to the signage backend via a
-              // dedicated Dart repository; the panel renders a neutral
-              // shell until then so displays assigned to signage spaces
-              // still boot into a coherent surface.
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  color: Colors.white.withValues(alpha: 0.06),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.campaign_outlined, size: 32),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Announcements and weather panels are configured in the Admin. This display refreshes automatically.',
-                        style: TextStyle(fontSize: 16),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
+            ),
+            Padding(
+              padding: padding,
+              child: _Announcements(sizeClass: sizeClass),
+            ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// The title, the clock, the date and the weather, in the sky's colours.
+class _SkyContent extends StatelessWidget {
+  const _SkyContent({
+    required this.title,
+    required this.sky,
+    required this.clock,
+    required this.showWeather,
+  });
+
+  final String title;
+  final SkyPanelData sky;
+  final double clock;
+  final bool showWeather;
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
+    final sizeClass = sky.sizeClass;
+    final color = sky.look.text;
+    final meridiem = sky.meridiem;
+    final weather = sky.weather;
+
+    // A short panel or enlarged text scales the block down, never clips it.
+    // A long title is cut at the sky's width instead of shrinking the clock.
+    return LayoutBuilder(
+      builder: (context, constraints) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacings.scale(SignageMetrics.gapFor(sizeClass)),
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+              child: Text(
+                title.isEmpty ? localizations.signage_default_title : title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: AppSpacings.scale(
+                    SignageMetrics.titleFor(sizeClass),
+                  ),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            Text.rich(
+              TextSpan(
+                text: sky.time,
+                children: [
+                  if (meridiem != null)
+                    TextSpan(
+                      text: ' $meridiem',
+                      style: TextStyle(
+                        fontFamily: DefaultTextStyle.of(
+                          context,
+                        ).style.fontFamily,
+                        fontSize: clock * SkyPanelMetrics.meridiemShare,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                ],
+              ),
+              maxLines: 1,
+              style: TextStyle(
+                color: color,
+                fontFamily: AppNumeralFont.family,
+                fontSize: clock,
+                fontWeight: AppNumeralFont.display,
+                height: SkyPanelMetrics.clockLineHeight,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            Text(
+              sky.date,
+              maxLines: 1,
+              style: TextStyle(
+                color: color,
+                fontSize: AppSpacings.scale(SignageMetrics.dateFor(sizeClass)),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            if (showWeather && weather != null)
+              SkyWeatherCard(
+                look: sky.look,
+                weather: weather,
+                sizeClass: sizeClass,
+              ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// The announcements: not set up until the backend has a source for them.
+class _Announcements extends StatelessWidget {
+  const _Announcements({required this.sizeClass});
+
+  final ScreenSizeClass sizeClass;
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacings.scale(SignageMetrics.gapFor(sizeClass)),
+      children: [
+        SectionLabel(label: localizations.signage_announcements),
+        Expanded(
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: StateTemplate(
+                state: AppScreenState.notConfigured,
+                title: localizations.signage_announcements_not_set_up,
+                // Nothing to set up in the admin app yet.
+                message: '',
+                sizeClass: sizeClass,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

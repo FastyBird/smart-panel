@@ -2,6 +2,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
 import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -44,6 +45,51 @@ void main() {
       expect(locked(), isFalse);
       async.elapse(const Duration(seconds: 1));
       expect(locked(), isTrue);
+    });
+  });
+
+  test('never sleeps while it has to stay awake', () {
+    var awake = true;
+    provider = InactivityOverlayProvider(
+      overlayManager: overlays,
+      keepAwake: () => awake,
+    );
+
+    withTime((async) {
+      async.elapse(const Duration(minutes: 5));
+      expect(locked(), isFalse);
+
+      // No longer a signage board: it sleeps again.
+      awake = false;
+      async.elapse(const Duration(seconds: 30));
+      expect(locked(), isTrue);
+    });
+  });
+
+  test('wakes up when it has to stay awake while it sleeps', () {
+    var awake = false;
+    final changes = ChangeNotifier();
+    provider = InactivityOverlayProvider(
+      overlayManager: overlays,
+      keepAwake: () => awake,
+      keepAwakeChanges: changes,
+    );
+
+    withTime((async) {
+      async.elapse(const Duration(seconds: 30));
+      expect(locked(), isTrue);
+
+      // Something else changed: it sleeps on.
+      changes.notifyListeners();
+      expect(locked(), isTrue);
+
+      // It became a signage board.
+      awake = true;
+      changes.notifyListeners();
+      expect(locked(), isFalse);
+
+      async.elapse(const Duration(minutes: 5));
+      expect(locked(), isFalse);
     });
   });
 

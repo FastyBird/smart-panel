@@ -1766,5 +1766,8 @@
   "room_selection_hint": "Las zonas y los paneles de toda la casa se asignan en la app de administración.",
   "room_selection_list_label": "Habitaciones",
   "room_selection_check_again": "Comprobar de nuevo",
-  "room_selection_check_failed": "No se han cargado las habitaciones. Inténtalo de nuevo."
+  "room_selection_check_failed": "No se han cargado las habitaciones. Inténtalo de nuevo.",
+  "signage_default_title": "Panel informativo",
+  "signage_announcements": "Avisos",
+  "signage_announcements_not_set_up": "Los avisos no están configurados"
 }

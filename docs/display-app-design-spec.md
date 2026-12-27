@@ -47,7 +47,7 @@ Three ideas drive everything:
 
 1. **A display belongs to a space.** During first boot the panel is assigned to a *space* (a room, or a synthetic "whole-home"/"entry"/"signage" space). That single assignment decides which screens exist. A display in the living room shows living-room lights/climate/media; a display in the hallway can show the whole-house overview.
 
-2. **Screens are generated, not authored.** Apart from optional user-designed dashboard pages, the panel builds its own screen list from what is actually installed and configured: which devices exist in the space, which roles have been assigned to them in the Admin, whether energy metering is available, and so on. **Almost nothing is hard-coded to be present** — the one exception is the **Security view**, which `buildDeck` appends to every initialized deck regardless of space type (including Zone and Signage panels). Everything else — every system view, every domain view, every dashboard page — is conditional. This is the single most important thing for a redesign: see §18.
+2. **Screens are generated, not authored.** Apart from optional user-designed dashboard pages, the panel builds its own screen list from what is actually installed and configured: which devices exist in the space, which roles have been assigned to them in the Admin, whether energy metering is available, and so on. **Almost nothing is hard-coded to be present** — the one exception is the **Security view**, which `buildDeck` appends to every initialized deck regardless of space type (including Zone panels; a Signage panel shows its board alone, §8.4). Everything else — every system view, every domain view, every dashboard page — is conditional. This is the single most important thing for a redesign: see §18.
 
 3. **A flat, swipeable deck instead of a menu tree.** All top-level screens live in one horizontal carousel ("the deck"). Depth is reserved for detail pages, sheets and overlays.
 
@@ -191,8 +191,8 @@ Beyond the scale, several **display-size numerals** are computed, not tokenised:
 - Hero value (lights / climate / shading): `cardHeight × 0.35` (or `× 0.25` on compact), clamped **48–160**, weight 200, `height: 0.7`, family **DIN1451**. Unit glyph = `0.27 ×` that size, positioned top-right; colour swatch = `0.22 ×`, bottom-right.
 - Sky panel clock: **56** portrait (weight 100, tracking −1.5), **72** landscape (weight 200, tracking −2), **48** on compact landscape.
 - Time tile: **90** (DIN1451 bold), date **25**.
-- Signage clock: **120** (weight 200), date **28**.
-- Screen-saver flip clock digits: **44**.
+- Signage clock: Barlow 300 at 34 % of the sky's width, at most 42 % of its height; date **10 / 14 / 18** (§8.4).
+- Screen-saver flip clock: cards 5.2 to the width, at most 42 % of the height; digits Barlow 500 at 80 % of a card (§15.4).
 
 ### 4.4 Colour system
 
@@ -290,11 +290,13 @@ The deck is a flat, ordered list of full-screen pages, built fresh whenever anyt
 
 ```
 [ system views for the assigned space ]   ← space-type dependent, may be empty
-[ Security view ]                          ← always present
+[ Security view ]                          ← always present (not on signage)
 [ Energy view ]                            ← only when energy is supported AND
                                              the space has no Energy domain view
 [ dashboard page 1 … n ]                   ← sorted by the page's `order` field
 ```
+
+A **signage** space is the exception: its deck is the board alone, with no Security view, Energy view or dashboard pages (§8.4).
 
 **System views by space type:**
 
@@ -311,6 +313,7 @@ The deck is a flat, ordered list of full-screen pages, built fresh whenever anyt
 
 - `homeMode = auto` → the deck opens at **index 0** (the system view).
 - `homeMode = explicit` → opens at the page whose id matches `homePageId` (or the backend-resolved `resolvedHomePageId`). If that page is missing, it falls back to index 0 and logs a warning.
+- **Signage** ignores both: the deck is the board alone, so it opens there, whatever the home page setting, without a warning.
 
 ### 5.3 Domain-view visibility rules
 
@@ -617,24 +620,14 @@ For a door-side panel.
 
 ### 8.4 Signage info panel
 
-The signage page itself is minimal and **read-only**:
+A display in a signage space is a board: no deck, no controls, and it never sleeps.
 
-- Transparent scaffold, 32 padding, **no page header of its own**.
-- Left: clock `HH:mm` at 120 / weight 200, date "Weekday, Month D" at 28 / weight 300.
-- Right: campaign icon 56 + panel title 22.
-- Bottom: a placeholder announcements card (radius 16, white @ 6 %, 24 padding, icon 32 + copy).
-
-**What the surrounding app actually does today** — the page's own source comment describes an intended "no chrome, never sleeps" surface, but that is *not* what a signage-assigned display currently renders:
-
-| Intended | Actual behaviour today |
-|---|---|
-| No deck navigation | The deck still wraps **every** page — a signage display shows the **bottom nav bar** (portrait) or **side dock** (landscape) |
-| Signage is the only page | The deck also contains the **Security view** (added unconditionally), the **standalone Energy view** whenever energy is supported (only a *room* space with its own Energy domain suppresses it), and any dashboard pages — so the panel is swipeable |
-| Never blanks | The **inactivity overlay is registered globally** and fires whenever `screenLockDuration > 0` — a signage display will show the screen saver or the black lock screen like any other panel |
-
-> ⚠️ **This screen is a stub, and its isolation is unimplemented.** Announcement, weather and feed rendering are not wired yet — only the clock and a welcome shell exist. It is also the one screen that does **not** use the app's date localisation (hard-coded English weekday/month names).
->
-> **For the designer:** treat signage as a greenfield surface. Design it as the chrome-free, always-on board it is meant to be, but be aware the current build does not yet suppress the deck chrome or the idle overlay — that suppression is follow-up engineering work, not existing behaviour to preserve.
+- **Alone.** `buildDeck` gives a signage space its board and nothing else: no Security view, standalone Energy view or dashboard pages. The deck draws no bar, dock, pull handle, Buddy button, suggestion toast or wake-word pill. Settings stay a swipe down away (the global gesture). A security alert card offers **Acknowledge** alone, since there is no Security view to open.
+- **Never sleeps.** The inactivity overlay skips a signage display (`DeckService.isSignage`). It asks again at every timeout, so a display moved out of signage sleeps again; a display that becomes signage while it sleeps wakes up. `isSignage` follows the deck that was built, and the deck is rebuilt when the assigned space becomes signage or stops being it.
+- **Layout** (design canvas "Ambient", signage). The sky takes 42 % of the width in landscape, else 34 % of the height (46 % on a square panel). It carries the board's title (the space name, else "Information board"), the clock (Barlow 300, 34 % of the sky's width and at most 42 % of its height, AM/PM on a 12-hour clock), the date and the weather card (not on a square panel, not tappable). The rest of the board starts with the "Announcements" section label.
+- **Announcements and today** need a content source in the backend (#1355, #1356). Until then the section shows the not-configured state template, "Announcements are not set up", and the "Today" feed is not drawn.
+- **Burn-in.** The content moves a few px every minute (3 × 2 on Compact, 7 × 5 above); the sky stays put.
+- The board follows the app's date localisation and the 12/24-hour setting, like the sky panel.
 
 ---
 
@@ -1015,12 +1008,12 @@ Progress / done / error overlays for reboot, power-off and factory reset, driven
 
 After `screenLockDuration` seconds with no touch:
 
-- **Screen saver enabled** → a full-screen **flip clock** (44 px digits with 1 px gaps and 4 px rounded caps, themed fills and borders) with the formatted date below in placeholder colour.
+- **Screen saver enabled** → the **flip clock on black**: dark cards with a hinge line, the digits in Barlow 500 in the accent's dark text colour (whatever the theme), the colon as two dots, the date below in muted grey. The cards take 5.2 card widths across the screen and at most 42 % of its height. The block moves a few px every minute against burn-in (`BurnInDrift`: 3 × 2 on Compact, 7 × 5 above).
 - **Screen saver disabled** → a plain **black lock screen**.
 - If "screen power off" is on **and** the screen saver is off, the panel additionally powers the physical display down (and back up on dismissal).
 - The overlay is **skipped** if another full-screen overlay is already active (the timer simply restarts).
 - ⚠️ **An unhandled *tap* dismisses it — not "any touch".** The renderer wraps the closable full-screen entry in a `GestureDetector` with only `onTap`, and because the overlay sits *above* the app-wide interaction detector and is opaque, a pan or swipe reaches neither: swiping the screen saver does nothing. Dismissal restores screen power and restarts the timer. If the new design implies "touch anywhere to wake", a pan handler has to be added.
-- `screenLockDuration = 0` disables the whole mechanism.
+- `screenLockDuration = 0` disables the whole mechanism, and a signage display never sleeps (§8.4).
 
 ### 15.5 Toasts
 
@@ -1176,8 +1169,8 @@ Everything in this table can be absent. **A design that assumes any of it is pre
 | Signage overview | Space type **signage info panel** |
 | *(no system view)* | Space type **zone**, or the display has **no space** |
 | Lights / Climate / Shading / Media / Sensors / Energy domain views | Per §5.3 — each independently |
-| Security view | **Always** |
-| Standalone Energy view | Energy supported **and** no room Energy domain view |
+| Security view | **Always**, except on a signage display |
+| Standalone Energy view | Energy supported **and** no room Energy domain view, not on a signage display |
 | Dashboard pages | Zero or more, authored in the Admin |
 
 ### 18.2 Elements inside screens
@@ -1221,8 +1214,8 @@ Everything in this table can be absent. **A design that assumes any of it is pre
 | Settings **Audio** and **Voice activation** tiles | The display reports speaker or microphone support |
 | Screen saver | Enabled in display settings |
 | Screen power-off | Enabled **and** screen saver disabled |
-| Inactivity overlay at all | `screenLockDuration > 0`. **Note:** it is registered globally and currently fires on signage displays too (see §8.4) |
-| Deck nav chrome on a signage display | Currently **always** present — signage does not suppress the bottom bar / side dock today (see §8.4) |
+| Inactivity overlay at all | `screenLockDuration > 0` and the display is not a signage board (§8.4) |
+| Deck nav chrome on a signage display | Never: a signage display shows its board alone (§8.4) |
 | Device offline indication | Device is unreachable. Two different mechanisms: the **rich** detail screens dim the controls behind a `DeviceOfflineState` widget (defined in `device_offline_overlay.dart`), while the **generic fallback** screen shows an *Offline* warning chip in its `AppTopBar` (§12) |
 | Role sheet footer (*Sync all* / *Retry*) | The role is mixed, or has offline devices |
 
@@ -1271,14 +1264,14 @@ Deck stays on screen; after 2 s a warning banner appears; after 10 s a modal ove
 
 - **Languages (6):** English `en_US`, Czech `cs_CZ`, German `de_DE`, Spanish `es_ES`, Polish `pl_PL`, Slovak `sk_SK`. The active language is pushed from the backend config and cached locally so the first frame after boot is already correct.
 - **Text expansion:** German, Czech and Polish run noticeably longer than English. Nav labels, tile labels and mode names are all single-line and ellipsised — designs must survive ~1.6× English width in those slots, or accept truncation.
-- **Time — ⚠️ every time display in the app is 24-hour today.** A 12 h / 24 h setting exists in the backend config and is exposed in Settings › Language, but **nothing consumes it**. All **nine** user-visible time surfaces hard-code 24-hour output:
+- **Time — ⚠️ most time displays in the app are 24-hour today.** A 12 h / 24 h setting exists in the backend config and is exposed in Settings › Language; only the sky panel and the signage clock follow it. The other user-visible time surfaces hard-code 24-hour output:
 
   | Surface | Implementation |
   |---|---|
-  | Sky panel clock | `DateFormat('HH:mm')` |
+  | Sky panel clock | `skyClock()`: follows the 12/24-hour setting |
   | Time tile | `getFormattedTime()`, whose format argument defaults to `'HH:mm'` |
   | Screen-saver flip clock | reads `DateTime.hour` directly (0–23) |
-  | Signage clock | manually zero-pads `dt.hour` |
+  | Signage clock | `skyClock()`, like the sky panel: follows the 12/24-hour setting |
   | **Weather detail — sunrise / sunset** | `getFormattedTime()` (same 24 h default) |
   | **Weather detail — hourly forecast labels** | `'${localTime.hour.toString().padLeft(2,'0')}:00'` |
   | **Sensor detail — event timestamps** | `DateFormat.Hm()` and `DateFormat('MMM d, HH:mm')` |
@@ -1287,7 +1280,7 @@ Deck stays on screen; after 2 s a warning banner appears; after 10 s a modal ove
 
   (Time also drives non-displayed logic — log lines, metric bucketing, the sky panel's day-part fallback, the night-hours suggestion rule. Those are unaffected by a format setting and are not design surfaces.)
 
-**Do not design an AM/PM clock treatment on the assumption it can be dropped in.** If 12-hour support is wanted, say so explicitly — it is engineering work in **all nine places**, and an AM/PM affix needs a designed slot in each: the flip clock has no room for one, and the chart axis and hourly labels would need re-spacing. Dates *are* properly localised everywhere except the signage panel.
+**Do not design an AM/PM clock treatment on the assumption it can be dropped in.** If 12-hour support is wanted, say so explicitly — it is engineering work in **each of these places**, and an AM/PM affix needs a designed slot in each: the flip clock has no room for one, and the chart axis and hourly labels would need re-spacing. Dates *are* properly localised everywhere, in the locale's own order and punctuation (Intl skeletons such as `MMMMEEEEd`, never a fixed pattern).
 - **Number format:** `comma_dot` (`1,234.56`), `dot_comma` (`1.234,56`), `space_comma` (`1 234,56`), `none`. Selectable in Settings › Language with a "System default" option.
 - **Units** (each independently overridable per display, with a "system default" option):
   - Temperature: Celsius / Fahrenheit — changes the setpoint rounding, and changes the ± step **in the Climate domain hero only** (0.5 °C vs 1 °F). Two exceptions:
@@ -1317,7 +1310,7 @@ Deck stays on screen; after 2 s a warning banner appears; after 10 s a modal ove
 7. **Bundled assets only.** No web fonts, no remote imagery. New icon needs should map to Material Design Icons or ship as vectors.
 8. **Performance:** Raspberry Pi class GPU. Avoid multiple stacked `BackdropFilter`s, large blurs, per-frame custom painting outside the existing sky/charts/ring, and long shadow chains.
 9. **Immersive kiosk:** no OS chrome; the vertical swipe-down for Settings and the horizontal deck swipe are the only *global* gestures (the suggestion toast adds its own local horizontal swipe, §6.5) — do not design a screen that fights them (e.g. a full-page vertical carousel).
-10. **Signage should never blank** — but note this is a *target*, not current behaviour: today a signage display still carries the deck chrome and still runs the idle overlay (§8.4). Design for the intended end state and flag the gap.
+10. **Signage never blanks**: a signage display shows its board alone, without deck chrome, and skips the idle overlay (§8.4).
 
 **Strong conventions worth keeping**
 
@@ -1329,10 +1322,10 @@ Deck stays on screen; after 2 s a warning banner appears; after 10 s a modal ove
 
 **Known weak spots — a redesign is explicitly welcome here**
 
-- The **signage info panel** is a shell, and it does not yet suppress the deck chrome or the idle overlay (§8.4).
+- The **signage info panel** shows the sky, the clock and the weather; its announcements and the day's schedule need a content source in the backend (#1355, #1356) (§8.4).
 - **10 device-detail screens are registered placeholders** showing only a "detail preparing" message — alarm, door, lock, outlet, pump, robot vacuum, sprinkler, switcher, valve, water heater (§12, tier 2). The shell is already correct, so designs drop straight in.
 - The **lock screen** is a plain black rectangle; there is no PIN keypad implemented in the display app today despite the concept appearing in older docs.
-- **All nine time surfaces are 24-hour, and the timezone setting is unwired**; both settings are surfaced in Settings › Language but consumed by nothing (§20).
+- **Most time surfaces are 24-hour, and the timezone setting is unwired**: only the sky panel and the signage clock follow the 12/24-hour setting, and nothing applies the timezone (§20).
 - **The sky panel ignores the temperature-unit override**, rendering a bare `°` while the weather tiles and detail page convert correctly (§8.1).
 - **Climate Auto mode is disabled in the Climate *domain view* only**, pending a dual-setpoint control. The **room-overview** climate mode dialog still offers Auto and applies it (§8.1) — so the two surfaces disagree about whether Auto exists.
 - **Auxiliary-only Climate rooms are a dead end** (§17): the deck keeps the page because `isActuator` accepts the `auxiliary` role, but the page has no actuators to show, so it renders not-configured forever while the fan/humidifier it *does* have sits unreachable behind the auxiliary sheet.

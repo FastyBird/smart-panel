@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:fastybird_smart_panel/core/services/screen_power.dart';
 import 'package:fastybird_smart_panel/modules/displays/presentation/lock.dart';
 import 'package:fastybird_smart_panel/modules/displays/presentation/screen_saver.dart';
@@ -20,6 +22,12 @@ class InactivityOverlayProvider {
   final OverlayManager _overlayManager;
   final ScreenPowerService _screenPowerService;
 
+  /// True while the panel must not sleep (a signage board).
+  final bool Function()? _keepAwake;
+
+  /// Notifies when [_keepAwake] may have changed.
+  final Listenable? _keepAwakeChanges;
+
   bool _isInitialized = false;
   Timer? _inactivityTimer;
   bool _wasActive = false;
@@ -33,8 +41,12 @@ class InactivityOverlayProvider {
   InactivityOverlayProvider({
     required OverlayManager overlayManager,
     ScreenPowerService? screenPowerService,
+    bool Function()? keepAwake,
+    Listenable? keepAwakeChanges,
   })  : _overlayManager = overlayManager,
-        _screenPowerService = screenPowerService ?? ScreenPowerService();
+        _screenPowerService = screenPowerService ?? ScreenPowerService(),
+        _keepAwake = keepAwake,
+        _keepAwakeChanges = keepAwakeChanges;
 
   /// Initialize by registering the overlay entry and starting the timer.
   void init() {
@@ -51,6 +63,7 @@ class InactivityOverlayProvider {
 
     // Listen to overlay manager to detect user dismissal
     _overlayManager.addListener(_onOverlayChanged);
+    _keepAwakeChanges?.addListener(_onKeepAwakeChanged);
 
     resetTimer();
   }
@@ -72,6 +85,7 @@ class InactivityOverlayProvider {
     }
 
     _overlayManager.removeListener(_onOverlayChanged);
+    _keepAwakeChanges?.removeListener(_onKeepAwakeChanged);
     _overlayManager.unregister(InactivityOverlayIds.inactivity);
   }
 
@@ -102,6 +116,13 @@ class InactivityOverlayProvider {
   }
 
   void _onInactivityTimeout() {
+    // A signage board never sleeps; it may become one later, so ask again
+    // next time.
+    if (_keepAwake?.call() ?? false) {
+      resetTimer();
+      return;
+    }
+
     // Skip if a full-screen overlay is already active (system action, connection error, etc.)
     if (_overlayManager.hasActiveFullScreen) {
       resetTimer();
@@ -133,6 +154,15 @@ class InactivityOverlayProvider {
         _screenPowerService.screenOff();
       }
     }
+  }
+
+  /// A display that has to stay awake (it became a signage board) while it
+  /// sleeps wakes up: the overlay goes as if it were tapped away.
+  void _onKeepAwakeChanged() {
+    if (!(_keepAwake?.call() ?? false)) return;
+    if (!_overlayManager.isActive(InactivityOverlayIds.inactivity)) return;
+
+    _overlayManager.hide(InactivityOverlayIds.inactivity);
   }
 
   /// Detect when the inactivity overlay is dismissed by the user

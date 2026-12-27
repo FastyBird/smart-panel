@@ -179,6 +179,12 @@ strict:
   # DR-23: the Buddy chat, the voice screen, the wake-word pill and the Buddy
   # button.
   - lib/modules/buddy/presentation/
+  # DR-23: the screen saver and flip clock, the lock screen, the burn-in drift
+  # and the signage board.
+  - lib/modules/displays/presentation/
+  - lib/core/widgets/flip_clock.dart
+  - lib/core/widgets/burn_in_drift.dart
+  - lib/plugins/spaces-signage-info-panel/
 
 # Generated code is never checked.
 exclude:

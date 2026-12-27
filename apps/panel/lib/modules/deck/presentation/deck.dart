@@ -45,6 +45,9 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
   PageController? _pageController;
   int _currentIndex = 0;
   bool _initialized = false;
+
+  /// Whether the deck shown is a signage board (no PageView).
+  bool _isSignage = false;
   bool _swipeBlocked = false;
   bool _isCrossfading = false;
   bool _openingSettings = false;
@@ -132,12 +135,24 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
   Future<void> _crossfadeToPage(int index) async {
     if (_isCrossfading) return;
     _isCrossfading = true;
+    final controller = _pageController;
 
     // Fade out
     await _fadeController.reverse();
 
+    // The deck may have changed meanwhile (the display became a signage
+    // board, and maybe stopped being one): give up, and leave the page view
+    // visible.
     if (!mounted) {
       _isCrossfading = false;
+      return;
+    }
+    if (_pageController != controller || _pageController?.hasClients != true) {
+      // A page view built meanwhile has swiping off: turn it back on.
+      setState(() {
+        _isCrossfading = false;
+      });
+      _fadeController.value = 1.0;
       return;
     }
 
@@ -247,11 +262,35 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
           final startIndex = deckService.startIndex;
           _pageController = PageController(initialPage: startIndex);
           _currentIndex = startIndex;
+          _isSignage = deckService.isSignage;
           _initialized = true;
           _updateTrackedItem(deckService, startIndex);
           // Fire initial page activation event after first frame
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _fireDeckPageActivatedEvent(deckService, startIndex);
+          });
+        }
+
+        // Entering or leaving signage swaps the whole deck: it starts afresh
+        // at its start page with a new page controller, and that page is
+        // announced (a Security page that went away no longer holds back
+        // security alerts).
+        if (deckService.isSignage != _isSignage) {
+          final startIndex = deckService.startIndex;
+          final previous = _pageController;
+          _pageController = PageController(initialPage: startIndex);
+          _currentIndex = startIndex;
+          _isSignage = deckService.isSignage;
+          _updateTrackedItem(deckService, startIndex);
+          // A crossfade under way belongs to the old deck: cancel it (its
+          // fade-out never completes), so the new deck navigates at once.
+          _isCrossfading = false;
+          _fadeController.value = 1.0;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            previous?.dispose();
+            if (mounted) {
+              _fireDeckPageActivatedEvent(deckService, _currentIndex);
+            }
           });
         }
 
@@ -271,6 +310,12 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
               _pageController?.jumpToPage(_currentIndex);
             }
           });
+        }
+
+        // A signage board stands alone: no bar or dock, no pull handle, no
+        // Buddy or suggestions. Settings stay a swipe down away.
+        if (deckService.isSignage) {
+          return Scaffold(body: widgets[_currentIndex]);
         }
 
         return Scaffold(
