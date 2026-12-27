@@ -161,6 +161,38 @@ void main() {
     expect(security.onScreen, isFalse);
   });
 
+  testWidgets('a jump under way when the board comes leaves the deck working', (
+    tester,
+  ) async {
+    await pump(tester);
+
+    // A distant page: the deck fades out, jumps, fades in.
+    events.fire(NavigateToDeckItemEvent('entry'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    deck.become(List.of(_board), signage: true);
+    await tester.pumpAndSettle();
+    expect(find.text('page Board'), findsOneWidget);
+
+    deck.become(List.of(_views), signage: false);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    events.fire(NavigateToDeckItemEvent('entry'));
+    await tester.pumpAndSettle();
+    expect(find.text('page Door'), findsOneWidget);
+    final fade = tester.widget<FadeTransition>(
+      find
+          .ancestor(
+            of: find.byType(PageView),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    );
+    expect(fade.opacity.value, 1);
+  });
+
   testWidgets('back from signage, the deck starts at its start page and the '
       'dock marks it', (tester) async {
     // A home page set on the display: the deck starts at its second page.

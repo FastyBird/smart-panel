@@ -139,8 +139,15 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
     // Fade out
     await _fadeController.reverse();
 
+    // The page view may have gone meanwhile (the display became a signage
+    // board): give up, and leave the next page view visible.
     if (!mounted) {
       _isCrossfading = false;
+      return;
+    }
+    if (_pageController?.hasClients != true) {
+      _isCrossfading = false;
+      _fadeController.value = 1.0;
       return;
     }
 

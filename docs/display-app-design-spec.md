@@ -290,11 +290,13 @@ The deck is a flat, ordered list of full-screen pages, built fresh whenever anyt
 
 ```
 [ system views for the assigned space ]   ← space-type dependent, may be empty
-[ Security view ]                          ← always present
+[ Security view ]                          ← always present (not on signage)
 [ Energy view ]                            ← only when energy is supported AND
                                              the space has no Energy domain view
 [ dashboard page 1 … n ]                   ← sorted by the page's `order` field
 ```
+
+A **signage** space is the exception: its deck is the board alone, with no Security view, Energy view or dashboard pages (§8.4).
 
 **System views by space type:**
 
