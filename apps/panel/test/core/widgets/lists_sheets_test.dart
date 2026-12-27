@@ -1165,7 +1165,7 @@ void main() {
             (AppTone.warning, AppStatus.warning),
             (AppTone.danger, AppStatus.danger),
             (AppTone.ok, AppStatus.ok),
-            (AppTone.climate, AppStatus.info),
+            (AppTone.info, AppStatus.info),
             (AppTone.climate, AppStatus.info),
           ]) {
             await _pump(
