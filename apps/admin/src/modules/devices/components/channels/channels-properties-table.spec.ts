@@ -16,7 +16,10 @@ vi.mock('vue-i18n', () => ({
 vi.mock('../../../../common', async () => {
 	const actual = await vi.importActual('../../../../common');
 
-	return { ...actual, useNumberFormat: () => ({ format: (value: number) => String(value) }) };
+	return {
+		...actual,
+		useNumberFormat: () => ({ format: (value: number, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat('en-US', options).format(value) }),
+	};
 });
 
 const mountTable = (props: Record<string, unknown> = {}) =>
@@ -56,6 +59,7 @@ describe('ChannelsPropertiesTable', () => {
 	it.each([
 		[{ dataType: 'uchar', format: [0, 100] }, '0 – 100'],
 		[{ dataType: 'float', format: [0, null] }, '≥ 0'],
+		[{ dataType: 'float', format: [0.0001, 0.0004] }, '0.0001 – 0.0004'],
 		[{ dataType: 'float', format: [null, 16] }, '≤ 16'],
 		[{ dataType: 'enum', format: ['off', 'on', 'auto'] }, 'off, on, auto'],
 		[{ dataType: 'bool', format: null }, '—'],

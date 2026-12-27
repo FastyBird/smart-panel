@@ -50,7 +50,7 @@
 			v-else
 			class="text-help m-0"
 		>
-			{{ props.loading ? t('devicesModule.texts.devices.loadingActivity') : t('devicesModule.texts.devices.noActivity') }}
+			{{ emptyText }}
 		</p>
 	</el-card>
 </template>
@@ -84,7 +84,8 @@ const DOTS: Record<StatusTagStatus, string> = {
 };
 
 const props = withDefaults(defineProps<IDeviceRecentActivityProps>(), {
-	loading: false,
+	loaded: false,
+	failed: false,
 });
 
 const emit = defineEmits<{
@@ -96,4 +97,12 @@ const { t, locale } = useI18n();
 const now = useNow({ interval: 30_000 });
 
 const entries = computed<ILogEntry[]>((): ILogEntry[] => props.logs.slice(0, 3));
+
+const emptyText = computed<string>((): string => {
+	if (props.failed) {
+		return t('devicesModule.texts.devices.activityNotLoaded');
+	}
+
+	return props.loaded ? t('devicesModule.texts.devices.noActivity') : t('devicesModule.texts.devices.loadingActivity');
+});
 </script>

@@ -250,6 +250,7 @@
 			"liveStateEmptyHint": "Zařízení nemá žádný kanál s hodnotou k zobrazení.",
 			"noActivity": "Žádná nedávná aktivita",
 			"loadingActivity": "Načítání aktivity…",
+			"activityNotLoaded": "Aktivitu se nepodařilo načíst",
 			"activityWithoutMessage": "Záznam bez zprávy",
 			"notInRoom": "Není v místnosti"
 		},

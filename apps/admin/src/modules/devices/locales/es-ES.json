@@ -250,6 +250,7 @@
 			"liveStateEmptyHint": "El dispositivo no tiene ningún canal con un valor que mostrar.",
 			"noActivity": "Sin actividad reciente",
 			"loadingActivity": "Cargando actividad…",
+			"activityNotLoaded": "No se pudo cargar la actividad",
 			"activityWithoutMessage": "Entrada de registro sin mensaje",
 			"notInRoom": "En ninguna habitación"
 		},

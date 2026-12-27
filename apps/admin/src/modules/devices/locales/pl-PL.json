@@ -250,6 +250,7 @@
 			"liveStateEmptyHint": "Urządzenie nie ma kanału z wartością do wyświetlenia.",
 			"noActivity": "Brak ostatniej aktywności",
 			"loadingActivity": "Wczytywanie aktywności…",
+			"activityNotLoaded": "Nie udało się wczytać aktywności",
 			"activityWithoutMessage": "Wpis dziennika bez wiadomości",
 			"notInRoom": "Brak pomieszczenia"
 		},

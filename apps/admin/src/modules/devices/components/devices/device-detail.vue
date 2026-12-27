@@ -71,7 +71,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RouteLocationRaw } from 'vue-router';
 
@@ -163,11 +163,16 @@ const items = computed<KvGridItem[]>((): KvGridItem[] => [
 	{ label: t('devicesModule.table.devices.columns.type.title'), value: plugin.value?.name ?? props.device.type },
 ]);
 
-onBeforeMount((): void => {
-	if (props.device.roomId && !spacesLoaded.value) {
-		fetchSpaces().catch((): void => {
-			// The room is then shown as a dash; the rest of the page does not need it
-		});
-	}
-});
+// The device may get its first room while its page is open
+watch(
+	(): string | null => props.device.roomId,
+	(roomId): void => {
+		if (roomId && !spacesLoaded.value) {
+			fetchSpaces().catch((): void => {
+				// The room is then shown as a dash; the rest of the page does not need it
+			});
+		}
+	},
+	{ immediate: true }
+);
 </script>

@@ -223,7 +223,7 @@ const range = (property: IChannelProperty): string => {
 		return property.format.filter((item) => item !== null).join(', ');
 	}
 
-	const [min, max] = property.format.map((item) => (typeof item === 'number' ? format(item) : null));
+	const [min, max] = property.format.map((item) => (typeof item === 'number' ? format(item, { maximumFractionDigits: 10 }) : null));
 
 	if (min && max) {
 		return `${min} – ${max}`;

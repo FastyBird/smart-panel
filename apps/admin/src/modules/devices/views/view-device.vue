@@ -246,7 +246,8 @@
 
 									<device-recent-activity
 										:logs="sharedDeviceLogs.logs.value"
-										:loading="sharedDeviceLogs.isLoading.value"
+										:loaded="sharedDeviceLogs.loaded.value"
+										:failed="sharedDeviceLogs.failed.value"
 										@show-logs="activeTab = 'logs'"
 									/>
 								</div>

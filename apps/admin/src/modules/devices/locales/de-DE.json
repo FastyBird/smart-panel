@@ -250,6 +250,7 @@
 			"liveStateEmptyHint": "Das Gerät hat keinen Kanal mit einem anzeigbaren Wert.",
 			"noActivity": "Keine Aktivität in letzter Zeit",
 			"loadingActivity": "Aktivität wird geladen…",
+			"activityNotLoaded": "Aktivität konnte nicht geladen werden",
 			"activityWithoutMessage": "Protokolleintrag ohne Nachricht",
 			"notInRoom": "Keinem Raum zugeordnet"
 		},

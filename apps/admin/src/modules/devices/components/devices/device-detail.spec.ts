@@ -108,4 +108,16 @@ describe('DeviceDetail', () => {
 		expect(wrapper.findComponent(RouterLinkStub).props('to')).toEqual({ name: SpacesRouteNames.SPACES_EDIT, params: { id: 'room-1' } });
 		expect(spaces.fetch).toHaveBeenCalledTimes(2);
 	});
+
+	it('loads the rooms when the device gets its first one while its page is open', async () => {
+		spaces.fetch.mockClear();
+
+		const wrapper = render('virtual');
+
+		expect(spaces.fetch).not.toHaveBeenCalled();
+
+		await wrapper.setProps({ device: { ...(wrapper.props() as { device: IDevice }).device, roomId: 'room-1' } });
+
+		expect(spaces.fetch).toHaveBeenCalledTimes(1);
+	});
 });

@@ -250,6 +250,7 @@
 			"liveStateEmptyHint": "The device has no channel with a value to show.",
 			"noActivity": "No recent activity",
 			"loadingActivity": "Loading activity…",
+			"activityNotLoaded": "Activity could not be loaded",
 			"activityWithoutMessage": "Log entry without a message",
 			"notInRoom": "Not in a room"
 		},
