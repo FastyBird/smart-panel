@@ -114,6 +114,24 @@ describe('CamerasOverview', () => {
 		await expect(wrapper.vm.refresh()).resolves.toBeUndefined();
 	});
 
+	it('stops watching the relay with the last camera, and starts again with the next one', async () => {
+		const wrapper = await render();
+
+		mocks.cameras.value = [];
+		await flushPromises();
+
+		expect(mocks.release).toHaveBeenCalledTimes(1);
+
+		mocks.cameras.value = [{ deviceId: 'b' }];
+		await flushPromises();
+
+		expect(mocks.startPolling).toHaveBeenCalledTimes(2);
+
+		wrapper.unmount();
+
+		expect(mocks.release).toHaveBeenCalledTimes(2);
+	});
+
 	it('does not take a camera that has not reported its state for an offline one', async () => {
 		mocks.cameras.value = [{ deviceId: 'a' }, { deviceId: 'b' }];
 		mocks.devices = { a: { status: { online: false, status: 'unknown' } }, b: { status: { online: true, status: 'connected' } } };

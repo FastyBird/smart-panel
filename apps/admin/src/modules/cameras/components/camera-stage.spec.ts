@@ -199,6 +199,20 @@ describe('CameraStage', () => {
 		expect(mocks.retry).not.toHaveBeenCalled();
 	});
 
+	it('can still be stopped when the camera loses its live view while it plays', async () => {
+		const wrapper = mountStage();
+
+		await enter('playing');
+		await wrapper.setProps({ camera: camera({ liveView: false }) });
+		await find(wrapper, 'play').trigger('click');
+
+		expect(mocks.stop).toHaveBeenCalledTimes(1);
+
+		await enter('snapshot');
+
+		expect(find(wrapper, 'play').attributes('disabled')).toBeDefined();
+	});
+
 	it('cannot be played while offline, or without live view', async () => {
 		const wrapper = mountStage();
 
