@@ -561,7 +561,11 @@ const { getElement: getDevicePluginElement } = useDevicesPlugins();
 const categorySections = useDeviceCategorySections(device);
 // Where a category section's module shows the device as well: a camera on the Cameras page
 const sectionLinks = computed(() =>
-	categorySections.value.flatMap(({ link }) => (device.value && link ? [{ label: t(link.label), icon: link.icon, to: link.to(device.value) }] : []))
+	categorySections.value.flatMap(({ link }) => {
+		const to = device.value && link ? link.to(device.value) : null;
+
+		return link && to ? [{ label: t(link.label), icon: link.icon, to }] : [];
+	})
 );
 const deviceDetailTabs = computed(() =>
 	device.value

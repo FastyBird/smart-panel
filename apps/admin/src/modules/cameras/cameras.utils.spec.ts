@@ -177,6 +177,7 @@ describe('cameras.utils', (): void => {
 		['HEVC', 'H.265'],
 		['aac', 'AAC'],
 		['vp9', 'vp9'],
+		['constructor', 'constructor'],
 		[null, null],
 	])('spells the codec %s as %s', (codec, label): void => {
 		expect(codecLabel(codec)).toBe(label);

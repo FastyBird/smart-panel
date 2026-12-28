@@ -109,8 +109,8 @@ export interface IDeviceCategorySection {
 	id: string;
 	categories: DevicesModuleDeviceCategory[];
 	component: Component;
-	/** A button in the page header that opens the device on the module's own page; `label` is a locale key. */
-	link?: { label: string; icon: string; to: (device: IDevice) => RouteLocationRaw };
+	/** A button in the page header that opens the device on the module's own page; `label` is a locale key. No button when `to` gives `null`. */
+	link?: { label: string; icon: string; to: (device: IDevice) => RouteLocationRaw | null };
 	order?: number;
 }
 

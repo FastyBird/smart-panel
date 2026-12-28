@@ -169,8 +169,8 @@ const currentProfile = computed<ICameraProfile | null>(() => availableProfiles.v
 
 const isPlaying = computed<boolean>(() => playerState.value === 'playing');
 
-// A session is open or being opened: the button ends it
-const isActive = computed<boolean>(() => ['requesting', 'connecting', 'playing'].includes(playerState.value));
+// A session is open, being opened or tried again on its own: the button ends it
+const isActive = computed<boolean>(() => ['requesting', 'connecting', 'playing'].includes(playerState.value) || (player.value?.retrying ?? false));
 
 const canPlay = computed<boolean>(() => isLiveViewAvailable(props.camera) && !['offline', 'module_disabled'].includes(playerState.value));
 

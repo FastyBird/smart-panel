@@ -56,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink, useRouter } from 'vue-router';
 
@@ -65,6 +65,7 @@ import { ElCard } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { injectStoresManager } from '../../../common';
+import { DevicesModuleDeviceConnectionStatus } from '../../../openapi.constants';
 import { devicesStoreKey } from '../../devices/store/keys';
 import { RouteNames } from '../cameras.constants';
 import { useCamerasSnapshotInterval } from '../composables/useCamerasSnapshotInterval';
@@ -93,9 +94,14 @@ const { intervalMs } = useCamerasSnapshotInterval();
 
 const cameras = computed<ICamera[]>(() => camerasStore.findAll());
 
-const isOnline = (camera: ICamera): boolean | null => devicesStore.findById(camera.deviceId)?.status.online ?? null;
+// Unknown until the devices are loaded, and for a device that has not reported its state yet
+const isOnline = (camera: ICamera): boolean | null => {
+	const device = devicesStore.findById(camera.deviceId);
 
-// Known once the devices are loaded
+	return device === null || device.status.status === DevicesModuleDeviceConnectionStatus.unknown ? null : device.status.online;
+};
+
+// Told once the state of every camera is known
 const onlineCount = computed<number | null>(() => {
 	const states = cameras.value.map(isOnline);
 
@@ -107,40 +113,44 @@ const onOpen = (deviceId: string): void => {
 };
 
 let releasePolling: (() => void) | null = null;
-let left = false;
 
-/** Reads the cameras and their devices again; it fails only when the panel shows cameras that could not be read again */
-const refresh = async (): Promise<void> => {
-	let failure: unknown = null;
+// Only a panel with cameras needs their devices and the relay state; the cameras can also come later, with a refresh of
+// the store after a reconnect
+watch(
+	(): boolean => cameras.value.length > 0,
+	(shown: boolean): void => {
+		if (shown && releasePolling === null) {
+			releasePolling = relayStatusStore.startPolling();
 
-	try {
-		await camerasStore.fetch();
-	} catch (error: unknown) {
-		// The cameras page explains what is wrong; the overview shows the cameras it knows, or no panel
-		failure = error;
-	}
-
-	if (left || cameras.value.length === 0) {
-		return;
-	}
-
-	releasePolling ??= relayStatusStore.startPolling();
-
-	await devicesStore.fetch();
-
-	if (failure !== null) {
-		throw failure;
-	}
-};
+			devicesStore.fetch().catch((): void => undefined);
+		}
+	},
+	{ immediate: true }
+);
 
 onMounted((): void => {
-	refresh().catch((): void => undefined);
+	// The cameras page explains what is wrong; the overview shows the cameras it knows, or no panel
+	camerasStore.fetch().catch((): void => undefined);
 });
 
 onBeforeUnmount((): void => {
-	left = true;
 	releasePolling?.();
 });
+
+/** Reads the cameras and their devices again; it fails only when the panel shows cameras that could not be read again */
+const refresh = async (): Promise<void> => {
+	const [read] = await Promise.allSettled([camerasStore.fetch()]);
+
+	if (cameras.value.length === 0) {
+		return;
+	}
+
+	await devicesStore.fetch();
+
+	if (read.status === 'rejected') {
+		throw read.reason;
+	}
+};
 
 defineExpose({ refresh });
 </script>
