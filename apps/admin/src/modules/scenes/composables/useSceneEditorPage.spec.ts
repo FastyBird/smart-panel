@@ -63,4 +63,15 @@ describe('useSceneEditorPage', () => {
 		expect(await leaveGuard()).toBe(true);
 		expect(confirm).not.toHaveBeenCalled();
 	});
+
+	it('holds the browser back while a save is running, also when nothing was changed', () => {
+		const page = setup();
+		const prevented = (): boolean => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+		expect(prevented()).toBe(false);
+
+		page.remoteFormResult.value = FormResult.WORKING;
+
+		expect(prevented()).toBe(true);
+	});
 });

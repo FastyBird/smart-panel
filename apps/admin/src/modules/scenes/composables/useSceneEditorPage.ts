@@ -49,11 +49,13 @@ export const useSceneEditorPage = ({ editableAfterSave = true }: { editableAfter
 		void router.push({ name: RouteNames.SCENES });
 	};
 
+	const running = (): boolean => saving.value && !leaving.value;
+
 	const unsaved = (): boolean => !leaving.value && !done.value && formChanged.value;
 
 	const confirmLeave = async (): Promise<boolean> => {
 		// A save on its way cannot be taken back, so there is nothing to discard until it is answered
-		if (saving.value && !leaving.value) {
+		if (running()) {
 			return false;
 		}
 
@@ -81,7 +83,7 @@ export const useSceneEditorPage = ({ editableAfterSave = true }: { editableAfter
 
 	// Reload, a closed tab or another site: only the browser itself can ask there
 	useEventListener(window, 'beforeunload', (event: BeforeUnloadEvent): void => {
-		if (unsaved()) {
+		if (running() || unsaved()) {
 			event.preventDefault();
 			// Still what some browsers need to show their prompt
 			event.returnValue = '';

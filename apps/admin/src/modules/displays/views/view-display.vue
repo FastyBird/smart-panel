@@ -367,6 +367,11 @@ onBeforeUnmount((): void => {
 });
 
 const onEdit = async (): Promise<void> => {
+	// A second click would end the lock of the first one early
+	if (openingEdit.value) {
+		return;
+	}
+
 	const { id } = props;
 
 	openingEdit.value = true;

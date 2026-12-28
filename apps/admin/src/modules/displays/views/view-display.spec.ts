@@ -638,8 +638,12 @@ describe('ViewDisplay', () => {
 
 		expect(overview.props('disabled')).toBe(false);
 
+		settled.mockClear();
 		await wrapper.find('[data-test-id="display-edit"]').trigger('click');
+		await wrapper.find('[data-test-id="display-edit"]').trigger('click');
+		await flushPromises();
 
+		expect(settled).toHaveBeenCalledTimes(1);
 		expect(overview.props('disabled')).toBe(true);
 
 		await router.push('/displays');
