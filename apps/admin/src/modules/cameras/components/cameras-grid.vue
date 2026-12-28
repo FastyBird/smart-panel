@@ -215,6 +215,16 @@ const openRequested = (): void => {
 	void router.replace({ query: { ...route.query, camera: undefined } });
 };
 
+// The address can also change on the open page, such as with Back; until the cameras are read, `load` looks at it
+watch(
+	(): unknown => route.query.camera,
+	(): void => {
+		if (loaded.value && loadError.value === null) {
+			openRequested();
+		}
+	}
+);
+
 const load = async (): Promise<void> => {
 	loading.value = true;
 

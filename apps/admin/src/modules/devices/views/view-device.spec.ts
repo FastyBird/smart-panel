@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 	pluginsManager: undefined as unknown as PluginsManager,
 	sections: [] as unknown[],
 	push: vi.fn(),
+	confirmDiscard: vi.fn(() => Promise.resolve(true)),
 	issues: [] as unknown[],
 	controls: [] as unknown[],
 	canAddAnotherChannel: false,
@@ -108,7 +109,7 @@ vi.mock('../../../plugins/devices-virtual/components/components', async () => {
 vi.mock('../../config', () => ({ useConfigPlugins: () => ({ enabled: () => false }) }));
 vi.mock('../devices.mapping', () => ({ deviceChannelsSpecificationOrder: {} }));
 vi.mock('../composables/composables', async () => ({
-	useDiscardGuard: () => ({ confirmDiscard: () => Promise.resolve(true) }),
+	useDiscardGuard: () => ({ confirmDiscard: mocks.confirmDiscard }),
 	useDevicesPlugins: (await import('../composables/useDevicesPlugins')).useDevicesPlugins,
 	useDeviceCategorySections: () => ref(mocks.sections),
 	useDevice: () => ({ device: mocks.device, isLoading: ref(false), fetchDevice: mocks.fetch }),
@@ -357,6 +358,37 @@ describe('ViewDevice plugin detail section mount gate', () => {
 		await wrapper.find('[data-test-id="device-section-link"]').trigger('click');
 
 		expect(mocks.push).toHaveBeenCalledWith({ name: 'cameras', query: { camera: 'device-id' } });
+	});
+
+	it('asks before the link of a category section leaves a changed form', async () => {
+		mocks.push.mockClear();
+		mocks.sections = [
+			{
+				id: 'camera',
+				categories: ['lighting'],
+				component: defineComponent({ template: '<div />' }),
+				link: { label: 'open', icon: 'mdi:cctv', to: () => ({ name: 'cameras' }) },
+			},
+		];
+
+		const wrapper = mountView({ ViewHeader: false });
+		await flushPromises();
+		Object.assign(wrapper.vm, { showDrawer: true, remoteFormChanged: true });
+
+		const actions = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { menu?: { handler: () => void }[] }[];
+
+		mocks.confirmDiscard.mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+		await wrapper.find('[data-test-id="device-section-link"]').trigger('click');
+		actions[1].menu?.[0].handler();
+		await flushPromises();
+
+		expect(mocks.confirmDiscard).toHaveBeenCalledTimes(2);
+		expect(mocks.push).not.toHaveBeenCalled();
+
+		await wrapper.find('[data-test-id="device-section-link"]').trigger('click');
+		await flushPromises();
+
+		expect(mocks.push).toHaveBeenCalledWith({ name: 'cameras' });
 	});
 
 	it('leaves the link out when the module has no page for the device', async () => {

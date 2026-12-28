@@ -161,4 +161,10 @@ describe('DeviceLiveState', () => {
 		]);
 		expect(wrapper.findAllComponents(ElSwitch)).toHaveLength(5);
 	});
+
+	it('does not take an empty reading for a clear one', () => {
+		mocks.properties = { Motion: [property('Motion', 'detected', 'ro', 'bool', '')] };
+
+		expect(mountState({ Motion: 'motion' }, true).text()).not.toContain('devicesModule.texts.devices.clear');
+	});
 });

@@ -208,8 +208,10 @@ const channelCategoryLabel = (channel: IChannel): string => t(`devicesModule.cat
 const rowValue = (property: IChannelProperty): string => {
 	const value = getPropertyValue(property.id);
 
+	const isKnown = value !== null && value !== undefined && value !== '';
+
 	// "Motion: Clear" says more than "Motion: No", once the row no longer names the property
-	if (props.byChannel && property.dataType === DevicesModuleChannelPropertyDataType.bool && value !== null && value !== undefined) {
+	if (props.byChannel && property.dataType === DevicesModuleChannelPropertyDataType.bool && isKnown) {
 		const [yes, no] = property.category === DevicesModuleChannelPropertyCategory.detected ? ['detected', 'clear'] : ['on', 'off'];
 
 		return t(`devicesModule.texts.devices.${isOn(value) ? yes : no}`);
