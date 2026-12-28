@@ -45,6 +45,11 @@ const ALLOWED_IDENTICAL: Record<string, string[]> = {
 	'states.live': ['cs-CZ', 'de-DE', 'es-ES', 'pl-PL', 'sk-SK'],
 	'dialog.fps': ['cs-CZ', 'de-DE', 'es-ES', 'pl-PL', 'sk-SK'],
 	'profiles.columns.fps': ['cs-CZ', 'de-DE', 'es-ES', 'pl-PL', 'sk-SK'],
+	'overview.isOnline': ['cs-CZ', 'de-DE', 'pl-PL', 'sk-SK'],
+	'overview.isOffline': ['cs-CZ', 'de-DE', 'pl-PL', 'sk-SK'],
+	'profiles.columns.videoCodec': ['cs-CZ', 'de-DE', 'sk-SK'],
+	'profiles.columns.audioCodec': ['de-DE', 'es-ES'],
+	'buttons.pause': ['de-DE'],
 	// The correct German word for "version" is "Version".
 	'config.relayPanel.version': ['de-DE'],
 };

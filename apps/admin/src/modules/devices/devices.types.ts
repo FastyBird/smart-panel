@@ -2,6 +2,7 @@
 eslint-disable @typescript-eslint/no-empty-object-type
 */
 import type { Component, ComponentOptionsMixin, DefineComponent } from 'vue';
+import type { RouteLocationRaw } from 'vue-router';
 
 import type { DevicesModuleDeviceCategory } from '../../openapi.constants';
 
@@ -108,6 +109,8 @@ export interface IDeviceCategorySection {
 	id: string;
 	categories: DevicesModuleDeviceCategory[];
 	component: Component;
+	/** A button in the page header that opens the device on the module's own page; `label` is a locale key. No button when `to` gives `null`. */
+	link?: { label: string; icon: string; to: (device: IDevice) => RouteLocationRaw | null };
 	order?: number;
 }
 

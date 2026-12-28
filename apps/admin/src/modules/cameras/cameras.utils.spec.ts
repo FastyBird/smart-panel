@@ -6,8 +6,9 @@ import type { IDevice } from '../devices/store/devices.store.types';
 import { CamerasApiException, CamerasException } from './cameras.exceptions';
 import {
 	buildLiveSocketUrl,
-	cameraProfileLabel,
 	cameraProfileName,
+	codecLabel,
+	formatSnapshotAge,
 	isCameraCategory,
 	isDeviceOffline,
 	isLiveViewAvailable,
@@ -171,21 +172,22 @@ describe('cameras.utils', (): void => {
 		});
 	});
 
-	describe('cameraProfileLabel', (): void => {
-		const t = (key: string): string => `t:${key}`;
-		const base = { id: 'medium', channelId: null, fps: null, videoCodec: 'h264', audioCodec: null, available: true, unavailableReason: null };
+	it.each([
+		['h264', 'H.264'],
+		['HEVC', 'H.265'],
+		['aac', 'AAC'],
+		['vp9', 'vp9'],
+		['constructor', 'constructor'],
+		[null, null],
+	])('spells the codec %s as %s', (codec, label): void => {
+		expect(codecLabel(codec)).toBe(label);
+	});
 
-		it('adds the resolution to the translated name when it is known', (): void => {
-			expect(cameraProfileLabel({ ...base, width: 1280, height: 720 }, t)).toBe('t:camerasModule.profiles.names.medium \u00b7 1280\u00d7720');
-		});
-
-		it('uses the translated name alone when the resolution is not known', (): void => {
-			expect(cameraProfileLabel({ ...base, width: 1280, height: null }, t)).toBe('t:camerasModule.profiles.names.medium');
-			expect(cameraProfileLabel({ ...base, width: null, height: null }, t)).toBe('t:camerasModule.profiles.names.medium');
-		});
-
-		it('falls back to the raw id for an unknown profile', (): void => {
-			expect(cameraProfileLabel({ ...base, id: 'main', width: 640, height: 360 }, t)).toBe('main \u00b7 640\u00d7360');
-		});
+	it.each([
+		[12, '12s ago'],
+		[190, '3m ago'],
+		[7300, '2h ago'],
+	])('tells the age of a %i s old snapshot in one unit', (seconds, text): void => {
+		expect(formatSnapshotAge(seconds, 'en-US')).toBe(text);
 	});
 });

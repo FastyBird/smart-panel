@@ -1,5 +1,5 @@
 /* eslint-disable vue/one-component-per-file, vue/require-prop-types */
-import { computed, defineComponent, h, ref } from 'vue';
+import { computed, defineComponent, h, reactive, ref } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,9 +21,16 @@ const mocks = vi.hoisted(() => ({
 	release: vi.fn(),
 	startPolling: vi.fn(),
 	role: undefined as unknown as { value: string },
+	query: undefined as unknown as Record<string, string>,
+	replace: vi.fn(),
 }));
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+
+vi.mock('vue-router', () => ({
+	useRoute: () => ({ query: mocks.query }),
+	useRouter: () => ({ replace: mocks.replace }),
+}));
 
 vi.mock('../../../common', async () => {
 	const { defineComponent: define, h: render } = await import('vue');
@@ -39,6 +46,7 @@ vi.mock('../../../common', async () => {
 	]);
 
 	return {
+		StatusTag: {},
 		injectStoresManager: () => ({ getStore: (key: symbol) => stores.get(key) }),
 		StateView: define({
 			name: 'StateView',
@@ -66,7 +74,7 @@ const CameraTileStub = defineComponent({
 });
 const CameraLiveDialogStub = defineComponent({
 	name: 'CameraLiveDialog',
-	props: ['modelValue', 'cameras'],
+	props: ['modelValue', 'cameras', 'roomNames'],
 	setup: (props) => () => h('div', { 'data-test-id': 'dialog', 'data-open': String(props.modelValue) }),
 });
 const ElCheckTagStub = defineComponent({
@@ -111,6 +119,7 @@ describe('CamerasGrid', () => {
 		mocks.spacesFetch.mockResolvedValue([]);
 		mocks.startPolling.mockReturnValue(mocks.release);
 		mocks.role = ref(UsersModuleUserRole.admin);
+		mocks.query = reactive({});
 	});
 
 	it('fetches the cameras, devices and spaces on mount', async () => {
@@ -119,6 +128,42 @@ describe('CamerasGrid', () => {
 		expect(mocks.fetch).toHaveBeenCalledTimes(1);
 		expect(mocks.devicesFetch).toHaveBeenCalledTimes(1);
 		expect(mocks.spacesFetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('opens the camera the address asks for, once, and passes the rooms to the live view', async () => {
+		mocks.query = { camera: 'cam-2' };
+
+		const wrapper = await mountGrid();
+		const dialog = wrapper.findComponent(CameraLiveDialogStub);
+
+		expect(dialog.props('modelValue')).toBe('cam-2');
+		expect(dialog.props('roomNames')).toEqual({ 'cam-1': 'Hall', 'cam-2': 'Kitchen room', 'cam-3': null });
+		expect(mocks.replace).toHaveBeenCalledWith({ query: { camera: undefined } });
+	});
+
+	it('opens the camera an address change on the open page asks for', async () => {
+		const wrapper = await mountGrid();
+
+		mocks.query.camera = 'cam-3';
+		await flushPromises();
+
+		expect(wrapper.findComponent(CameraLiveDialogStub).props('modelValue')).toBe('cam-3');
+	});
+
+	it('keeps the camera the address asks for until the cameras can be read', async () => {
+		mocks.fetch.mockRejectedValueOnce(new CamerasApiException('Service unavailable', 503));
+
+		await mountGrid();
+		mocks.query.camera = 'cam-3';
+		await flushPromises();
+
+		expect(mocks.replace).not.toHaveBeenCalled();
+	});
+
+	it('ignores a camera in the address that is not there', async () => {
+		mocks.query = { camera: 'cam-9' };
+
+		expect((await mountGrid()).findComponent(CameraLiveDialogStub).props('modelValue')).toBeNull();
 	});
 
 	it('shows a chip per room that has a camera, plus All', async () => {

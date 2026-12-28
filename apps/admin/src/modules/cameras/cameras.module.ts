@@ -19,7 +19,7 @@ import type { IModulesComponents } from '../config/config.types';
 import { DEVICES_MODULE_NAME } from '../devices/devices.constants';
 import type { IDevicesModuleElementComponents } from '../devices/devices.types';
 
-import { CAMERAS_MODULE_NAME } from './cameras.constants';
+import { CAMERAS_MODULE_NAME, RouteNames } from './cameras.constants';
 import { CameraDeviceSection, CamerasConfigForm } from './components/components';
 import { locales } from './locales';
 import { ModuleRoutes } from './router';
@@ -65,6 +65,12 @@ export default {
 							id: 'camera',
 							categories: [DevicesModuleDeviceCategory.camera, DevicesModuleDeviceCategory.doorbell],
 							component: CameraDeviceSection,
+							link: {
+								label: 'camerasModule.buttons.openInCameras',
+								icon: 'mdi:cctv',
+								// The cameras page leaves hidden devices out, so it could not open one
+								to: (device) => (device.hidden ? null : { name: RouteNames.CAMERAS, query: { camera: device.id } }),
+							},
 							order: 0,
 						},
 					},

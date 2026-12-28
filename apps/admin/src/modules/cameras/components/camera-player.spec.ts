@@ -155,21 +155,26 @@ describe('CameraPlayer', () => {
 		mocks.role = ref(UsersModuleUserRole.admin);
 	});
 
-	it('shows the snapshot age and a play button in the snapshot state', async () => {
+	it('shows the snapshot with a play button in the snapshot state, and leaves its age to the stage around it', async () => {
 		const wrapper = mountPlayer();
 
 		expect(wrapper.find('img').attributes('src')).toBe('blob:snapshot');
-		expect(find(wrapper, 'camera-player-age').text()).toContain('camerasModule.states.snapshotAge|{"seconds":3}');
+		expect(find(wrapper, 'camera-player-age').exists()).toBe(false);
+		expect((wrapper.vm as unknown as { snapshotAge: number }).snapshotAge).toBe(3);
 
 		await find(wrapper, 'camera-player-play').trigger('click');
 
 		expect(mocks.start).toHaveBeenCalledTimes(1);
 	});
 
+	it('shows the snapshot age in a tile', () => {
+		expect(find(mountPlayer({ variant: 'tile' }), 'camera-player-age').text()).toBe('3s ago');
+	});
+
 	it('omits the age when the snapshot is fresh', () => {
 		mocks.snapshot.ageSeconds.value = 0;
 
-		expect(find(mountPlayer(), 'camera-player-age').exists()).toBe(false);
+		expect(find(mountPlayer({ variant: 'tile' }), 'camera-player-age').exists()).toBe(false);
 	});
 
 	it.each(['connecting', 'requesting'] as const)('dims the snapshot and shows a spinner while %s', (state) => {
@@ -193,12 +198,13 @@ describe('CameraPlayer', () => {
 		expect(wrapper.find('img').classes()).not.toContain('is-dimmed');
 	});
 
-	it('shows the LIVE pill and the video while playing', () => {
+	it('shows the video while playing, with the LIVE pill in a tile', () => {
 		setState('playing');
 
-		const wrapper = mountPlayer();
+		const wrapper = mountPlayer({ variant: 'tile' });
 
 		expect(find(wrapper, 'camera-player-live').text()).toBe('camerasModule.states.live');
+		expect(find(mountPlayer(), 'camera-player-live').exists()).toBe(false);
 		expect(wrapper.find('video').isVisible()).toBe(true);
 	});
 
@@ -237,7 +243,6 @@ describe('CameraPlayer', () => {
 		await wrapper.vm.$nextTick();
 
 		expect((wrapper.find('video').element as HTMLVideoElement).paused).toBe(true);
-		expect(find(wrapper, 'camera-player-live').exists()).toBe(true);
 		expect(find(wrapper, 'camera-player-resume').exists()).toBe(true);
 	});
 
@@ -509,6 +514,23 @@ describe('CameraPlayer', () => {
 		expect(find(wrapper, 'camera-player-error').text()).not.toContain('retryingIn');
 	});
 
+	it('tells when it tries again on its own: during the countdown, and while it waits for the relay', () => {
+		const wrapper = mountPlayer();
+		const retrying = (): boolean => (wrapper.vm as unknown as { retrying: boolean }).retrying;
+
+		setState('relay_unavailable');
+		expect(retrying()).toBe(true);
+
+		setState('camera_limit');
+		expect(retrying()).toBe(false);
+
+		setState('error');
+		expect(retrying()).toBe(false);
+
+		mocks.retryInMs.value = 4000;
+		expect(retrying()).toBe(true);
+	});
+
 	it('refreshes the tile snapshot every 10 s and stops refreshing while playing', () => {
 		const wrapper = mountPlayer({ variant: 'tile' });
 		const options = mocks.snapshotArgs[0][1] as { refreshMs: () => number | null; active: () => boolean };
@@ -583,13 +605,19 @@ describe('CameraPlayer', () => {
 		expect(mocks.start).not.toHaveBeenCalled();
 	});
 
+	it('tells the state it starts in', () => {
+		setState('offline');
+
+		expect(mountPlayer().emitted('state-change')).toEqual([['offline']]);
+	});
+
 	it('emits state-change when the state changes', async () => {
 		const wrapper = mountPlayer();
 
 		setState('connecting');
 		await wrapper.vm.$nextTick();
 
-		expect(wrapper.emitted('state-change')).toEqual([['connecting']]);
+		expect(wrapper.emitted('state-change')).toEqual([['snapshot'], ['connecting']]);
 	});
 
 	it('exposes start, stop, retry and the video element', () => {

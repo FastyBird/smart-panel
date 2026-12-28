@@ -75,7 +75,8 @@
 			"selectWizardPlugin": "Wybierz kreator urządzeń",
 			"liveState": "Bieżący stan",
 			"usedIn": "Używane w",
-			"recentActivity": "Ostatnia aktywność"
+			"recentActivity": "Ostatnia aktywność",
+			"channels": "Kanały"
 		},
 		"channels": {
 			"list": "Kanały",
@@ -252,7 +253,11 @@
 			"loadingActivity": "Wczytywanie aktywności…",
 			"activityNotLoaded": "Nie udało się wczytać aktywności",
 			"activityWithoutMessage": "Wpis dziennika bez wiadomości",
-			"notInRoom": "Brak pomieszczenia"
+			"notInRoom": "Brak pomieszczenia",
+			"detected": "Wykryto",
+			"clear": "Brak wykrycia",
+			"on": "Wł.",
+			"off": "Wył."
 		},
 		"channels": {
 			"countChannels": "{count} kanałów | {count} kanał | {count} kanały | {count} kanałów",
@@ -427,7 +432,8 @@
 			},
 			"room": {
 				"title": "Pokój",
-				"placeholder": "Wybierz pokój"
+				"placeholder": "Wybierz pokój",
+				"hint": "Pokój, w którym jest urządzenie. Możesz go później zmienić."
 			},
 			"zones": {
 				"title": "Strefy",

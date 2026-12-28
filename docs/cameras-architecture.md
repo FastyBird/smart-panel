@@ -661,10 +661,10 @@ The admin app's `modules/cameras` renders the module. It reads the REST API abov
 - **Cameras page** (`/cameras`, sidebar entry after Spaces, any signed-in user): a grid of tiles with snapshots that
   refresh only while the browser tab is visible and the tile is on screen. The interval is chosen on the page (5, 10, 30
   or 60 seconds, default 10) and kept per browser in `localStorage` (`fb:cameras:snapshotIntervalMs`); the player in
-  the dialog and in the device section does not refresh its snapshot on a timer. A tile opens the live view dialog, which can switch between
-  cameras. Admins and owners get an "Add camera" button that opens the Devices module's wizard picker. When the camera list cannot be loaded, the page offers Retry.
-- **Device detail section**: a camera or doorbell device shows a camera section with the player and a stream profile
-  selector, plus a table of its profiles. It registers through the Devices module's `deviceCategorySection`
+  the dialog and in the device section does not refresh its snapshot on a timer. A tile opens the live view dialog, which
+  can switch between cameras; `/cameras?camera=<device id>` opens it for one camera. Admins and owners get an "Add camera" button that opens the Devices module's wizard picker. When the camera list cannot be loaded, the page offers Retry.
+- **Device detail section**: a camera or doorbell device shows the same camera stage as the live view dialog (the player
+  with its controls and the profile switch), plus a table of its profiles. It registers through the Devices module's `deviceCategorySection`
   extension point for the `camera` and `doorbell` categories, so the Devices module needs no camera code.
 - **Module settings** (Configuration, Modules, Cameras; admins and owners, like every config route): relay mode
   (managed, external, disabled), the binary path (managed only), the external URL (external only), `max_sessions`

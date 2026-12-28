@@ -10,7 +10,7 @@
 	},
 	"states": {
 		"live": "LIVE",
-		"snapshotAge": "{seconds} s ago",
+		"snapshotTaken": "Snapshot · {age}",
 		"play": "Play live view",
 		"liveOff": "Live view off",
 		"codecUnsupported": "This browser cannot play this stream. Try Chrome, Edge or Safari.",
@@ -40,10 +40,15 @@
 		"addCamera": "Add camera",
 		"retry": "Retry",
 		"openSettings": "Open Cameras settings",
-		"snapshot": "Snapshot",
+		"snapshot": "Download snapshot",
 		"mute": "Mute",
 		"unmute": "Unmute",
-		"fullScreen": "Full screen"
+		"fullScreen": "Full screen",
+		"openCameras": "Open Cameras",
+		"pause": "Pause",
+		"close": "Close live view",
+		"openDevice": "Open device",
+		"openInCameras": "Open in Cameras"
 	},
 	"relayReasons": {
 		"mode_disabled": "Live view is turned off. Snapshots still work.",
@@ -67,26 +72,27 @@
 		"unknown": "This stream is not available."
 	},
 	"profiles": {
+		"title": "Stream profiles",
 		"selector": "Stream profile",
 		"columns": {
 			"name": "Profile",
 			"resolution": "Resolution",
 			"fps": "FPS",
-			"videoCodec": "Video codec",
-			"audioCodec": "Audio codec",
-			"availability": "Availability"
+			"videoCodec": "Video",
+			"audioCodec": "Audio",
+			"availability": "State",
+			"reason": "Reason"
 		},
 		"available": "Available",
 		"unavailable": "Unavailable",
 		"names": {
-			"high": "High quality",
-			"medium": "Medium quality",
-			"low": "Low quality",
-			"package": "Package camera"
+			"high": "High",
+			"medium": "Medium",
+			"low": "Low",
+			"package": "Package"
 		}
 	},
 	"section": {
-		"heading": "Camera",
 		"noStream": "This device does not provide a camera stream.",
 		"noLiveView": "Live view is not available for this camera.",
 		"loadFailed": "Could not load the camera."
@@ -96,7 +102,8 @@
 		"starting": "Starting",
 		"disabled": "Live view off",
 		"unavailable": "Live view unavailable",
-		"unknown": "Live view status unknown"
+		"unknown": "Live view status unknown",
+		"sessions": "{active} / {max} sessions"
 	},
 	"relayStale": "Status could not be refreshed",
 	"grid": {
@@ -108,7 +115,8 @@
 	"dialog": {
 		"switchCamera": "Switch camera",
 		"fps": "{fps} fps",
-		"snapshotFailed": "Could not take a snapshot."
+		"snapshotFailed": "Could not take a snapshot.",
+		"otherCameras": "Other cameras"
 	},
 	"config": {
 		"about": {
@@ -171,5 +179,11 @@
 			"notEdited": "Cameras settings could not be saved.",
 			"invalid": "Some settings are not valid. Check them and try again."
 		}
+	},
+	"overview": {
+		"online": "{online} of {total} online",
+		"note": "Snapshots refresh every {seconds} s; no live video here",
+		"isOnline": "Online",
+		"isOffline": "Offline"
 	}
 }

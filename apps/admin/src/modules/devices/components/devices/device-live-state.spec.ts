@@ -19,6 +19,7 @@ vi.mock('vue-i18n', () => ({
 }));
 
 vi.mock('../../composables/composables', () => ({
+	channelIcon: () => 'mdi:chip',
 	channelPropertyIcon: () => 'mdi:tune',
 	useChannelPropertyLabel: () => ({ propertyLabel: (property: IChannelProperty) => property.category }),
 	useChannelPropertyValue: () => ({
@@ -47,10 +48,11 @@ const property = (channel: string, category: string, permission: string, dataTyp
 	value: { value, lastUpdated: new Date().toISOString(), trend: null },
 });
 
-const mountState = (channels: Record<string, string>) =>
+const mountState = (channels: Record<string, string>, byChannel = false) =>
 	mount(DeviceLiveState, {
 		props: {
 			device: { id: 'device-1' } as IDevice,
+			byChannel,
 			channels: Object.entries(channels).map(([id, category]) => ({ id, name: id, category })) as unknown as IChannel[],
 		},
 	});
@@ -120,5 +122,49 @@ describe('DeviceLiveState', () => {
 		await wrapper.find('[data-test-id="device-live-state-all"]').trigger('click');
 
 		expect(wrapper.emitted('show-properties')).toHaveLength(1);
+	});
+
+	it('shows one row per channel with its main value where asked to', () => {
+		mocks.properties = {
+			Person: [property('Person', 'object_type', 'ro', 'string', 'person'), property('Person', 'detected', 'ro')],
+			Motion: [property('Motion', 'detected', 'ro', 'bool', false)],
+			Microphone: [property('Microphone', 'active', 'ro')],
+			Speech: [property('Speech', 'detected', 'ro', 'bool', null)],
+			Stream: [property('Stream', 'status', 'ro')],
+			...Object.fromEntries([1, 2, 3, 4, 5].map((index) => [`Lamp ${index}`, [property(`Lamp ${index}`, 'on', 'rw')]])),
+		};
+
+		const wrapper = mountState(
+			{
+				Person: 'object_detection',
+				Motion: 'motion',
+				Microphone: 'microphone',
+				Speech: 'sound_detection',
+				Stream: 'camera',
+				...Object.fromEntries([1, 2, 3, 4, 5].map((index) => [`Lamp ${index}`, 'light'])),
+			},
+			true
+		);
+
+		// All of the channels, however many, apart from the stream the camera card shows
+		expect(rows(wrapper)).toEqual(['Person', 'Motion', 'Microphone', 'Speech', 'Lamp 1', 'Lamp 2', 'Lamp 3', 'Lamp 4', 'Lamp 5']);
+		expect(
+			wrapper
+				.findAll('[data-test-id="device-live-state-row"]')
+				.slice(0, 4)
+				.map((row) => row.text())
+		).toEqual([
+			expect.stringContaining('devicesModule.texts.devices.detected'),
+			expect.stringContaining('devicesModule.texts.devices.clear'),
+			expect.stringContaining('devicesModule.texts.devices.on'),
+			expect.stringContaining('null'),
+		]);
+		expect(wrapper.findAllComponents(ElSwitch)).toHaveLength(5);
+	});
+
+	it('does not take an empty reading for a clear one', () => {
+		mocks.properties = { Motion: [property('Motion', 'detected', 'ro', 'bool', '')] };
+
+		expect(mountState({ Motion: 'motion' }, true).text()).not.toContain('devicesModule.texts.devices.clear');
 	});
 });

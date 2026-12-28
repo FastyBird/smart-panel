@@ -9,6 +9,11 @@ import type { ICamera } from '../store';
 
 import CameraTile from './camera-tile.vue';
 
+vi.mock('vue-i18n', () => ({
+	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
+	useI18n: () => ({ t: (key: string) => key }),
+}));
+
 const observers: { callback: IntersectionObserverCallback; observe: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[] = [];
 
 const CameraPlayerStub = defineComponent({
@@ -55,6 +60,19 @@ describe('CameraTile', () => {
 
 	it('omits the room when it is unknown', () => {
 		expect(mountTile(null).find('[data-test-id="camera-tile-room"]').exists()).toBe(false);
+	});
+
+	it('shows a dot for the connection in the compact form, once it is known', async () => {
+		const wrapper = mount(CameraTile, { props: { camera, compact: true, online: true }, global: { stubs: { CameraPlayer: CameraPlayerStub } } });
+		const dot = () => wrapper.find('[data-test-id="camera-tile-dot"]');
+
+		expect(dot().attributes('aria-label')).toBe('camerasModule.overview.isOnline');
+
+		await wrapper.setProps({ online: false });
+		expect(dot().attributes('aria-label')).toBe('camerasModule.overview.isOffline');
+
+		await wrapper.setProps({ online: null });
+		expect(dot().exists()).toBe(false);
 	});
 
 	it('emits open with the device id on click, before child handlers run', async () => {

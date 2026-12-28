@@ -75,7 +75,8 @@
 			"selectWizardPlugin": "Geräteassistent auswählen",
 			"liveState": "Aktueller Zustand",
 			"usedIn": "Verwendet in",
-			"recentActivity": "Letzte Aktivität"
+			"recentActivity": "Letzte Aktivität",
+			"channels": "Kanäle"
 		},
 		"channels": {
 			"list": "Kanäle",
@@ -252,7 +253,11 @@
 			"loadingActivity": "Aktivität wird geladen…",
 			"activityNotLoaded": "Aktivität konnte nicht geladen werden",
 			"activityWithoutMessage": "Protokolleintrag ohne Nachricht",
-			"notInRoom": "Keinem Raum zugeordnet"
+			"notInRoom": "Keinem Raum zugeordnet",
+			"detected": "Erkannt",
+			"clear": "Nichts erkannt",
+			"on": "An",
+			"off": "Aus"
 		},
 		"channels": {
 			"countChannels": "{count} Kanal | {count} Kanäle",
@@ -427,7 +432,8 @@
 			},
 			"room": {
 				"title": "Raum",
-				"placeholder": "Raum auswählen"
+				"placeholder": "Raum auswählen",
+				"hint": "Der Raum, in dem sich das Gerät befindet. Sie können ihn später ändern."
 			},
 			"zones": {
 				"title": "Zonen",

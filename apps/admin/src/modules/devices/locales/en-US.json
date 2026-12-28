@@ -75,7 +75,8 @@
 			"selectWizardPlugin": "Select a device wizard",
 			"liveState": "Live state",
 			"usedIn": "Used in",
-			"recentActivity": "Recent activity"
+			"recentActivity": "Recent activity",
+			"channels": "Channels"
 		},
 		"channels": {
 			"list": "Channels",
@@ -252,7 +253,11 @@
 			"loadingActivity": "Loading activity…",
 			"activityNotLoaded": "Activity could not be loaded",
 			"activityWithoutMessage": "Log entry without a message",
-			"notInRoom": "Not in a room"
+			"notInRoom": "Not in a room",
+			"detected": "Detected",
+			"clear": "Clear",
+			"on": "On",
+			"off": "Off"
 		},
 		"channels": {
 			"countChannels": "{count} channel | {count} channels",
@@ -427,7 +432,8 @@
 			},
 			"room": {
 				"title": "Room",
-				"placeholder": "Select a room"
+				"placeholder": "Select a room",
+				"hint": "The room the device is in. You can change it later."
 			},
 			"zones": {
 				"title": "Zones",
