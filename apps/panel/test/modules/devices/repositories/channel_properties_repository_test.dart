@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/modules/devices/models/property_command.da
 import 'package:fastybird_smart_panel/modules/devices/models/properties/properties.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/channel_properties.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/channels.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/property_command_order.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/property.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
 import 'package:fastybird_smart_panel/plugins/devices-virtual/models/property.dart';
@@ -66,6 +67,36 @@ class _HoldingSocketService extends SocketService {
     ));
 
     return done.future;
+  }
+}
+
+/// A socket that answers every command with the next of [answers].
+class _AnsweringSocketService extends SocketService {
+  final List<SocketCommandResponseModel> answers;
+  final List<Map<String, dynamic>> sent = [];
+
+  /// How long the gateway takes to answer each command.
+  final Duration delay;
+
+  _AnsweringSocketService(this.answers, {this.delay = Duration.zero});
+
+  @override
+  bool get isConnected => true;
+
+  @override
+  Future<void> sendCommand(
+    String event,
+    dynamic data,
+    String handler, {
+    Function(SocketCommandResponseModel?)? onAck,
+  }) async {
+    sent.add(Map.of(data as Map<String, dynamic>));
+    final answer = answers.length > 1 ? answers.removeAt(0) : answers.first;
+    if (delay > Duration.zero) {
+      Timer(delay, () => onAck?.call(answer));
+    } else {
+      onAck?.call(answer);
+    }
   }
 }
 
@@ -450,5 +481,215 @@ void main() {
         expect(socket.lastEvent, isNull);
       },
     );
+  });
+  group('ChannelPropertiesRepository command order', () {
+    const items = [
+      PropertyCommandItem(
+        deviceId: 'dev-1',
+        channelId: 'ch-1',
+        propertyId: 'prop-1',
+        value: 10,
+      ),
+      PropertyCommandItem(
+        deviceId: 'dev-2',
+        channelId: 'ch-2',
+        propertyId: 'prop-2',
+        value: true,
+      ),
+    ];
+
+    ChannelPropertiesRepository repoFor(SocketService socket) =>
+        ChannelPropertiesRepository(
+          apiClient: DevicesModuleClient(Dio(), baseUrl: 'http://localhost'),
+          commandDispatch: CommandDispatchService(socketService: socket),
+          commandOrder: PropertyCommandOrder(session: 'session'),
+        );
+
+    test('a batch carries the order', () async {
+      final socket = _AnsweringSocketService([
+        SocketCommandResponseModel(status: true, message: 'ok'),
+      ]);
+
+      await repoFor(socket).setMultipleValues(properties: items);
+
+      expect(socket.sent.first['order'], {'session': 'session', 'sequence': 1});
+    });
+
+    test('a batch partly replaced by a newer command is no failure', () async {
+      final socket = _AnsweringSocketService([
+        SocketCommandResponseModel(
+          status: false,
+          message: 'Unknown error',
+          data: {
+            'results': [
+              {
+                'device': 'dev-1',
+                'success': true,
+                'superseded': ['prop-1'],
+              },
+              {'device': 'dev-2', 'success': true},
+            ],
+          },
+        ),
+      ]);
+
+      expect(
+        await repoFor(socket).setMultipleValues(properties: items),
+        isTrue,
+      );
+    });
+
+    test('a batch with a real failure still fails', () async {
+      final socket = _AnsweringSocketService([
+        SocketCommandResponseModel(
+          status: false,
+          message: 'Unknown error',
+          data: {
+            'results': [
+              {
+                'device': 'dev-1',
+                'success': true,
+                'superseded': ['prop-1'],
+              },
+              {'device': 'dev-2', 'success': false, 'reason': 'Offline'},
+            ],
+          },
+        ),
+      ]);
+
+      expect(
+        await repoFor(socket).setMultipleValues(properties: items),
+        isFalse,
+      );
+    });
+
+    test(
+      'an older gateway gets the atomic batch again without the order',
+      () async {
+        final socket = _AnsweringSocketService([
+          SocketCommandResponseModel(
+            status: false,
+            message: invalidPayloadReason,
+          ),
+          SocketCommandResponseModel(status: true, message: 'ok'),
+        ]);
+
+        final success = await repoFor(
+          socket,
+        ).setMultipleValues(properties: items, requireAtomicBatch: true);
+
+        expect(success, isTrue);
+        expect(socket.sent, hasLength(2));
+        expect(socket.sent.first.containsKey('order'), isTrue);
+        expect(socket.sent.last.containsKey('order'), isFalse);
+        expect(socket.sent.last['properties'], socket.sent.first['properties']);
+      },
+    );
+
+    const id = 'ce557266-3554-49f9-bd41-56f7c84b1691';
+    const channel = 'ce557266-3554-49f9-bd41-56f7c84b1692';
+
+    ChannelPropertiesRepository switchFor(SocketService socket) {
+      final repo = repoFor(socket);
+      final channels = ChannelsRepository(
+        apiClient: DevicesModuleClient(Dio(), baseUrl: 'http://localhost'),
+        channelPropertiesRepository: repo,
+      );
+      repo.setChannelsRepository(channels);
+      channels.insert([
+        {
+          'id': channel,
+          'type': 'generic',
+          'category': 'switcher',
+          'device': 'ce557266-3554-49f9-bd41-56f7c84b1693',
+          'properties': <Map<String, dynamic>>[],
+        },
+      ]);
+      repo.insert([
+        {
+          'id': id,
+          'channel': channel,
+          'type': 'generic',
+          'category': 'on',
+          'data_type': 'bool',
+          'value': {'value': true},
+        },
+      ]);
+
+      return repo;
+    }
+
+    test(
+      'a write replaced by a newer batch goes back without a failure',
+      () async {
+        final socket = _AnsweringSocketService([
+          SocketCommandResponseModel(
+            status: false,
+            message: supersededCommandReason,
+          ),
+        ]);
+        final repo = switchFor(socket);
+
+        final answer = await repo.setValue(id, false);
+
+        expect(socket.sent.single['order'], isNotNull);
+        expect(answer, isTrue);
+        // The batch keeps its own pending value; the write was not applied.
+        expect(repo.getItem(id)?.value?.value, isTrue);
+      },
+    );
+
+    test('a superseded write keeps a value the gateway reported since', () {
+      fakeAsync((async) {
+        final socket = _AnsweringSocketService([
+          SocketCommandResponseModel(
+            status: false,
+            message: supersededCommandReason,
+          ),
+        ], delay: const Duration(seconds: 1));
+        final repo = switchFor(socket);
+        bool? answer;
+
+        repo.setValue(id, false).then((value) => answer = value);
+        // The debounce sends the write; the newer batch's value is reported
+        // before the superseded answer comes back.
+        async.elapse(const Duration(milliseconds: 500));
+        repo.insert([
+          {
+            'id': id,
+            'channel': channel,
+            'type': 'generic',
+            'category': 'on',
+            'data_type': 'bool',
+            'value': {'value': false},
+          },
+        ]);
+        async.elapse(const Duration(seconds: 2));
+
+        expect(answer, isTrue);
+        expect(repo.getItem(id)?.value?.value, isFalse);
+      });
+    });
+
+    test('each send to an older gateway gets its own deadline', () {
+      fakeAsync((async) {
+        final socket = _AnsweringSocketService([
+          SocketCommandResponseModel(
+            status: false,
+            message: invalidPayloadReason,
+          ),
+          SocketCommandResponseModel(status: true, message: 'ok'),
+        ], delay: const Duration(seconds: 20));
+        final repo = switchFor(socket);
+        bool? answer;
+
+        repo.setValue(id, false).then((value) => answer = value);
+        async.elapse(const Duration(seconds: 45));
+
+        expect(socket.sent, hasLength(2));
+        expect(answer, isTrue);
+        expect(repo.getItem(id)?.value?.value, isFalse);
+      });
+    });
   });
 }

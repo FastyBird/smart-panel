@@ -5,6 +5,7 @@ import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/constants.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/composite_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/property_command_order.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -14,6 +15,7 @@ class CompositeCommandService extends ChangeNotifier {
   final SocketService _socket;
   final CommandDispatchService _dispatch;
   final Dio? _providedDio;
+  final PropertyCommandOrder? _commandOrder;
   final Map<String, _PendingComposite> _pending = {};
   final Map<String, CompositeCommandOutcome> _latest = {};
   final Map<String, String> _latestRequest = {};
@@ -24,9 +26,11 @@ class CompositeCommandService extends ChangeNotifier {
     required SocketService socketService,
     required CommandDispatchService dispatch,
     Dio? dio,
+    PropertyCommandOrder? commandOrder,
   }) : _socket = socketService,
        _dispatch = dispatch,
-       _providedDio = dio {
+       _providedDio = dio,
+       _commandOrder = commandOrder {
     _socket.registerEventHandler(
       'DevicesModule.CompositeCommand.Progress',
       _event,
@@ -73,27 +77,18 @@ class CompositeCommandService extends ChangeNotifier {
       'properties': properties.map((item) => item.toJson()).toList(),
       if (context != null) 'context': context.toJson(),
     };
-    final result = await _dispatch.dispatchComposite(
-      event: DevicesModuleConstants.setPropertyEvent,
-      handler: DevicesModuleEventHandlerName.setProperty,
-      payload: payload,
-      apiFallback: () async {
-        ticket.restDispatched = true;
-        final response = await (_providedDio ?? locator<Dio>())
-            .post<Map<String, dynamic>>(
-              '/modules/devices/property-commands',
-              data: payload,
-              options: Options(
-                receiveTimeout: const Duration(seconds: 35),
-                extra: {'retryExhausted': true},
-              ),
-            );
-        final envelope = response.data;
-        return envelope?['data'] is Map<String, dynamic>
-            ? envelope!['data'] as Map<String, dynamic>
-            : null;
-      },
-    );
+    Future<CommandDispatchResult> dispatch(Map<String, dynamic> payload) =>
+        _dispatch.dispatchComposite(
+          event: DevicesModuleConstants.setPropertyEvent,
+          handler: DevicesModuleEventHandlerName.setProperty,
+          payload: payload,
+          apiFallback: () => _sendViaApi(
+            ticket,
+            _commandOrder?.supported == true ? payload : withoutOrder(payload),
+          ),
+        );
+    final result =
+        await _commandOrder?.send(payload, dispatch) ?? await dispatch(payload);
     final ownsPending = _pending[requestId] == ticket;
     if (ownsPending) {
       _pending.remove(requestId);
@@ -123,6 +118,26 @@ class CompositeCommandService extends ChangeNotifier {
     final outcome = _uncertain(ticket);
     _publish(ticket, outcome);
     return outcome;
+  }
+
+  Future<Map<String, dynamic>?> _sendViaApi(
+    _PendingComposite ticket,
+    Map<String, dynamic> payload,
+  ) async {
+    ticket.restDispatched = true;
+    final response = await (_providedDio ?? locator<Dio>())
+        .post<Map<String, dynamic>>(
+          '/modules/devices/property-commands',
+          data: payload,
+          options: Options(
+            receiveTimeout: const Duration(seconds: 35),
+            extra: {'retryExhausted': true},
+          ),
+        );
+    final envelope = response.data;
+    return envelope?['data'] is Map<String, dynamic>
+        ? envelope!['data'] as Map<String, dynamic>
+        : null;
   }
 
   CompositeCommandOutcome _uncertain(_PendingComposite ticket) =>

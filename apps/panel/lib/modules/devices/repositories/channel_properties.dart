@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/modules/devices/models/property_command.da
 import 'package:fastybird_smart_panel/modules/devices/repositories/channels.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/devices.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/repository.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/property_command_order.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/values.dart';
 import 'package:flutter/foundation.dart';
@@ -57,7 +58,16 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
   ChannelPropertiesRepository({
     required super.apiClient,
     required CommandDispatchService commandDispatch,
-  }) : _commandDispatch = commandDispatch;
+    PropertyCommandOrder? commandOrder,
+  }) : _commandDispatch = commandDispatch,
+       _commandOrder = commandOrder;
+
+  final PropertyCommandOrder? _commandOrder;
+
+  Future<CommandDispatchResult> _send(
+    Map<String, dynamic> payload,
+    Future<CommandDispatchResult> Function(Map<String, dynamic> payload) send,
+  ) => _commandOrder?.send(payload, send) ?? send(payload);
 
   /// Set the channels repository after construction to avoid circular dependency
   void setChannelsRepository(ChannelsRepository channelsRepository) {
@@ -318,18 +328,23 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
 
     try {
       // Use command dispatch with WebSocket primary and API fallback
-      final result = await _commandDispatch
-          .dispatch(
-            event: DevicesModuleConstants.setPropertyEvent,
-            handler: DevicesModuleEventHandlerName.setProperty,
-            payload: payload,
-            apiFallback: () => _setPropertyValueViaApi(
-              channel.id,
-              property.id,
-              property.value?.value,
-            ),
-          )
-          .timeout(writeTimeout);
+      // Each attempt gets its own deadline: an older gateway's refusal is
+      // followed by a second send without the order.
+      final result = await _send(
+        payload,
+        (payload) => _commandDispatch
+            .dispatch(
+              event: DevicesModuleConstants.setPropertyEvent,
+              handler: DevicesModuleEventHandlerName.setProperty,
+              payload: payload,
+              apiFallback: () => _setPropertyValueViaApi(
+                channel.id,
+                property.id,
+                property.value?.value,
+              ),
+            )
+            .timeout(writeTimeout),
+      );
 
       // A hide/delete (or a newer command) invalidates this acknowledgement.
       // It must not revert or clear backups belonging to a restored property.
@@ -345,7 +360,18 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
       }
       _pendingCommands.remove(property.id);
 
-      if (result.success) {
+      // Superseded: writes go one at a time, so a newer batch or composite
+      // command of this panel replaced it. That command keeps its own
+      // pending value, so this one goes back to the gateway's value without
+      // a failure. A value the gateway reported since then stays.
+      if (!result.success && isSupersededAnswer(result)) {
+        if (identical(getItem(property.id)?.valueState, property.valueState)) {
+          _revertValue(id: property.id);
+        }
+        _valueBackup.remove(property.id);
+
+        completer.complete(true);
+      } else if (result.success) {
         if (kDebugMode) {
           debugPrint(
             '[DEVICES MODULE][CHANNEL PROPERTIES] Successfully sent command via ${result.channel.name} for property: ${property.id}, requestId: $requestId',
@@ -463,30 +489,41 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
 
       // The REST fallback sends one property at a time. Climate mode updates
       // must reach the server as one scoped batch or fail without changing mode.
-      final result = requireAtomicBatch
-          ? await _commandDispatch.dispatchWebSocketOnly(
-              event: DevicesModuleConstants.setPropertyEvent,
-              handler: DevicesModuleEventHandlerName.setProperty,
-              payload: payload,
-            )
-          : await _commandDispatch.dispatch(
-              event: DevicesModuleConstants.setPropertyEvent,
-              handler: DevicesModuleEventHandlerName.setProperty,
-              payload: payload,
-              apiFallback: () => _setMultiplePropertiesViaApi(properties),
-            );
+      final result = await _send(
+        payload,
+        (payload) async => requireAtomicBatch
+            ? await _commandDispatch.dispatchWebSocketOnly(
+                    event: DevicesModuleConstants.setPropertyEvent,
+                    handler: DevicesModuleEventHandlerName.setProperty,
+                    payload: payload,
+                  ) ??
+                  CommandDispatchResult(
+                    success: false,
+                    reason: 'atomic transport unavailable',
+                    channel: CommandDispatchChannel.websocket,
+                    sent: false,
+                  )
+            : await _commandDispatch.dispatch(
+                event: DevicesModuleConstants.setPropertyEvent,
+                handler: DevicesModuleEventHandlerName.setProperty,
+                payload: payload,
+                apiFallback: () => _setMultiplePropertiesViaApi(properties),
+              ),
+      );
 
-      if (result?.success == true) {
+      // Properties a newer command replaced are not a failure: that command
+      // carries their value.
+      if (result.success || isSupersededAnswer(result)) {
         if (kDebugMode) {
           debugPrint(
-            '[DEVICES MODULE][CHANNEL PROPERTIES] Successfully sent batch command via ${result?.channel.name} for ${properties.length} properties, requestId: $requestId',
+            '[DEVICES MODULE][CHANNEL PROPERTIES] Successfully sent batch command via ${result.channel.name} for ${properties.length} properties, requestId: $requestId',
           );
         }
         return true;
       } else {
         if (kDebugMode) {
           debugPrint(
-            '[DEVICES MODULE][CHANNEL PROPERTIES] Failed batch command for ${properties.length} properties, reason: ${result?.reason ?? 'atomic transport unavailable'}',
+            '[DEVICES MODULE][CHANNEL PROPERTIES] Failed batch command for ${properties.length} properties, reason: ${result.reason}',
           );
         }
         return false;

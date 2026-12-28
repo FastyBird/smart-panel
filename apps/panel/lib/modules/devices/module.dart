@@ -14,6 +14,7 @@ import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occ
 import 'package:fastybird_smart_panel/modules/devices/services/device_control_state.service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/composite_command_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/role_control_state_repository.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/property_command_order.dart';
 import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
 import 'package:fastybird_smart_panel/plugins/devices-home-assistant/plugin.dart';
 import 'package:fastybird_smart_panel/plugins/devices-modbus/plugin.dart';
@@ -68,9 +69,14 @@ class DevicesModuleService {
     // 3. DevicesRepository (depends on ChannelsRepository for embedded data)
     // 4. Set ChannelsRepository in ChannelPropertiesRepository (for setValue command)
 
+    // One numbering for every property command of the panel, so the gateway
+    // can drop an older command that arrives after a newer one.
+    final commandOrder = PropertyCommandOrder(socketService: socketService);
+
     _channelPropertiesRepository = ChannelPropertiesRepository(
       apiClient: apiClient.devicesModule,
       commandDispatch: CommandDispatchService(socketService: socketService),
+      commandOrder: commandOrder,
     );
     _channelControlsRepository = ChannelControlsRepository(
       apiClient: apiClient.devicesModule,
@@ -119,6 +125,7 @@ class DevicesModuleService {
     _compositeCommands = CompositeCommandService(
       socketService: socketService,
       dispatch: CommandDispatchService(socketService: socketService),
+      commandOrder: commandOrder,
     );
     _devicesService = DevicesService(
       devicesRepository: _devicesRepository,
