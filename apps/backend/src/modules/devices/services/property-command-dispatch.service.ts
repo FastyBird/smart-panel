@@ -643,14 +643,21 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			ownDeadline + (options.structureWaitMs ?? 0),
 		);
 		let deadline = Math.min(latest, ownDeadline);
-		/** Moves the deadline by the time the structure was waited for. Channels that wait together move it once. */
-		const outsideBudget = async <T>(operation: Promise<T>): Promise<T> => {
-			const startedAt = Date.now();
-			const before = deadline;
+		let waiting = 0;
+		let countedTo = 0;
+		const countWait = () => {
+			if (waiting > 0) deadline = Math.min(latest, deadline + Date.now() - countedTo);
+			countedTo = Date.now();
+		};
+		/** Moves the deadline by the time the structure was waited for. Time that channels wait together counts once. */
+		const outsideBudget = async <T>(operation: Promise<T>, onLateResult?: (result: T) => void): Promise<T> => {
+			countWait();
+			waiting++;
 			try {
-				return await this.withCompositeDeadline(operation, latest);
+				return await this.withCompositeDeadline(operation, latest, onLateResult);
 			} finally {
-				deadline = Math.max(deadline, Math.min(latest, before + Date.now() - startedAt));
+				countWait();
+				waiting--;
 			}
 		};
 		if (Date.now() >= deadline) return { success: false, reason: 'Composite command deadline exceeded' };
@@ -673,6 +680,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 							options.commandEntry,
 						),
 					),
+					(late) => late.dispose?.(),
 				);
 				plan = {
 					...plan,
@@ -687,7 +695,14 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		} catch (error) {
 			return { success: false, reason: error instanceof Error ? error.message : 'Invalid composite plan' };
 		}
-		if (options.confirmCurrent && !(await options.confirmCurrent())) {
+		let isWithdrawn: boolean;
+		try {
+			isWithdrawn = options.confirmCurrent !== undefined && !(await options.confirmCurrent());
+		} catch (error) {
+			plan.dispose?.();
+			throw error;
+		}
+		if (isWithdrawn) {
 			plan.dispose?.();
 			return { success: false, reason: WITHDRAWN_REASON };
 		}

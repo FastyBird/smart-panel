@@ -271,6 +271,7 @@ describe('PropertyCommandDispatchService', () => {
 		describe('of a group command', () => {
 			const group = { ...sourceProperty, id: 'group' } as ChannelPropertyEntity;
 			let release: () => void;
+			let dispose: jest.Mock;
 			let send: jest.Mock;
 
 			const dispatchGroup = (
@@ -284,6 +285,7 @@ describe('PropertyCommandDispatchService', () => {
 							revision: 1,
 							children: [{ memberId: 'member', requestedPropertyId: group.id, update: update() }],
 							isCurrent: () => Promise.resolve(true),
+							dispose,
 						}),
 				});
 				platform.prepareCompositeBatch = jest.fn((updates) => {
@@ -313,6 +315,32 @@ describe('PropertyCommandDispatchService', () => {
 
 			beforeEach(() => {
 				send = jest.fn().mockReturnValue(true);
+				dispose = jest.fn();
+			});
+
+			it('lets go of a plan that comes only after the longest wait', async () => {
+				const result = dispatchGroup('plan');
+
+				await jest.advanceTimersByTimeAsync(31_000);
+				await expect(result).resolves.toMatchObject({ success: false });
+				expect(dispose).not.toHaveBeenCalled();
+
+				release();
+				await jest.advanceTimersByTimeAsync(0);
+
+				expect(dispose).toHaveBeenCalledTimes(1);
+				expect(send).not.toHaveBeenCalled();
+			});
+
+			it('lets go of the plan when it cannot be told whether the command still counts', async () => {
+				const result = dispatchGroup('plan', () => Promise.reject(new Error('No database')));
+				const settled = result.catch((error: unknown) => error);
+
+				release();
+				await jest.advanceTimersByTimeAsync(0);
+
+				await expect(settled).resolves.toEqual(new Error('No database'));
+				expect(dispose).toHaveBeenCalledTimes(1);
 			});
 
 			it.each(['plan', 'admission'] as const)(
