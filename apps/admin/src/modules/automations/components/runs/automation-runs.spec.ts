@@ -188,10 +188,8 @@ describe('automation run components', (): void => {
 			expect(items[1]?.attributes('aria-pressed')).toBe('true');
 
 			await items[0]?.trigger('click');
-			await wrapper.find('[data-test-id="reload-runs"]').trigger('click');
 
 			expect(wrapper.emitted('select')).toEqual([[first.id]]);
-			expect(wrapper.emitted('reload')).toHaveLength(1);
 		});
 
 		it('lists ten runs at first and the next ten on Load more, and always the run that is shown', async (): Promise<void> => {

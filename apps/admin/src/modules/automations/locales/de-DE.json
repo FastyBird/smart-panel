@@ -15,8 +15,7 @@
 		"subHeadings": {
 			"list": "Lassen Sie Ihr Smart Home selbstständig handeln",
 			"add": "Jetzt benennen, den Ablauf danach zeichnen",
-			"adjustFilters": "Automationen nach verschiedenen Kriterien filtern",
-			"flow": "Blöcke auf der Arbeitsfläche platzieren und verbinden"
+			"adjustFilters": "Automationen nach verschiedenen Kriterien filtern"
 		},
 		"breadcrumbs": {
 			"automations": "Automationen",
@@ -178,6 +177,9 @@
 			},
 			"remove": {
 				"title": "Entfernen"
+			},
+			"settings": {
+				"title": "Name und Einstellungen"
 			}
 		},
 		"messages": {
@@ -367,7 +369,7 @@
 				}
 			},
 			"texts": {
-				"readonly": "Auf kleinen Bildschirmen schreibgeschützt",
+				"readonly": "Um den Ablauf zu ändern, öffnen Sie diese Automation auf einem Tablet oder Computer.",
 				"confirmDiscardDraft": "Eine Eingabe im Formular dieses Blocks ist unvollständig oder kein gültiges JSON und wurde daher nicht übernommen. Möchten Sie sie verwerfen?",
 				"unsaved": "Ungespeicherte Änderungen",
 				"noNodeTypes": "Es sind keine Blöcke verfügbar.",
@@ -375,10 +377,17 @@
 				"unknownNodeType": "Dieser Block ist nicht mehr verfügbar",
 				"unknownNodeTypeHint": "Der Blocktyp „{type}“ wird nicht mehr angeboten, vermutlich weil das Plugin, das ihn bereitgestellt hat, entfernt oder deaktiviert wurde. Entfernen Sie den Block oder stellen Sie das Plugin wieder her.",
 				"separateFlows": "Diese Automation enthält mehrere Abläufe, die nicht miteinander verbunden sind. Im Modus „Neu starten“ stoppt ein Auslöser eines Ablaufs auch die anderen, daher gehören unabhängige Abläufe in getrennte Automationen.",
-				"errorCount": "Fehler: {count}",
-				"warningCount": "Warnungen: {count}",
 				"noSteps": "Der Ablauf hat noch keine Schritte.",
-				"steps": "Schritte des Ablaufs"
+				"steps": "Schritte des Ablaufs",
+				"searchBlocks": "Blöcke suchen",
+				"noMatchingBlocks": "Kein Block entspricht der Suche.",
+				"problemsTab": "Probleme · {count}",
+				"runsTab": "Läufe · {count}",
+				"problemsCount": "{count} Problem | {count} Probleme",
+				"blocksCount": "{count} Block | {count} Blöcke",
+				"mode": "Modus: {mode}",
+				"nodeId": "Block-ID",
+				"noProblems": "Keine Probleme gefunden."
 			},
 			"buttons": {
 				"undo": {
@@ -388,13 +397,22 @@
 					"title": "Wiederholen"
 				},
 				"removeSelected": {
-					"title": "Entfernen"
+					"title": "Auswahl entfernen"
 				},
 				"removeNode": {
 					"title": "Block entfernen"
 				},
 				"addBlock": {
 					"title": "Block hinzufügen"
+				},
+				"selectNode": {
+					"title": "Block auswählen"
+				},
+				"collapsePanel": {
+					"title": "Bereich einklappen"
+				},
+				"expandPanel": {
+					"title": "Bereich ausklappen"
 				}
 			},
 			"form": {
@@ -853,9 +871,6 @@
 					"description": "Führt den gespeicherten Ablauf jetzt aus, als hätte sein Auslöser angesprochen, und zeigt ihn auf der Arbeitsfläche.",
 					"startAt": "Starten bei: {trigger}"
 				},
-				"history": {
-					"title": "Verlauf der Läufe"
-				},
 				"reload": {
 					"title": "Erneut laden"
 				},
@@ -923,7 +938,9 @@
 				"truncated": "Dieser Lauf hat zu viel getan, um alles aufzubewahren: Die letzten Blöcke, die er erreicht hat, können fehlen.",
 				"otherRevision": "Dieser Lauf ging durch eine frühere Version des Ablaufs; seitdem geänderte Blöcke passen evtl. nicht zu dem, was er getan hat.",
 				"unsaved": "Der Ablauf auf der Arbeitsfläche hat ungespeicherte Änderungen; der Lauf ging durch die gespeicherte Version.",
-				"missingNodes": "Einige Blöcke, die dieser Lauf erreicht hat, sind nicht mehr im Ablauf."
+				"missingNodes": "Einige Blöcke, die dieser Lauf erreicht hat, sind nicht mehr im Ablauf.",
+				"lastRun": "Letzter Lauf {time}",
+				"neverRun": "Noch nicht gelaufen"
 			},
 			"nodes": {
 				"started": "Hat den Lauf gestartet",

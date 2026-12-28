@@ -43,6 +43,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-display.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.DISPLAYS,
 			guards: {
 				authenticated: true,
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],

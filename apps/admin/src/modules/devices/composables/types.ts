@@ -69,7 +69,8 @@ export interface IUseChannelsDataSource {
 }
 
 export interface IUseChannelsActions {
-	remove: (id: IChannel['id']) => Promise<void>;
+	/** Asks first; whether the channel was removed */
+	remove: (id: IChannel['id']) => Promise<boolean>;
 }
 
 export interface IUseChannelIcon {

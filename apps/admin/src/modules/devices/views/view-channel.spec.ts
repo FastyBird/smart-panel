@@ -1,4 +1,6 @@
 /* eslint-disable vue/one-component-per-file -- stubs of the child components */
+import type { Ref } from 'vue';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, shallowMount } from '@vue/test-utils';
@@ -15,6 +17,10 @@ const mocks = vi.hoisted(() => ({
 	routerPush: vi.fn(),
 	confirmDiscard: vi.fn(() => Promise.resolve(true)),
 	validUuid: true,
+	canAddProperty: true,
+	removeChannel: vi.fn<() => Promise<boolean>>(() => Promise.resolve(true)),
+	channel: null as unknown as Ref<{ id: string; name: string } | null>,
+	warning: vi.fn(),
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -59,13 +65,14 @@ vi.mock('../../../common', async () => {
 		ViewError: stub,
 		ViewHeader: defineComponent({
 			name: 'ViewHeader',
+			props: ['actions'],
 			setup:
 				(_, { slots }) =>
 				() =>
 					h('div', slots.default?.()),
 		}),
 		provideEditDrawer: (open: () => boolean) => ({ opened: open(), inDrawer: ref(true), mode: ref('drawer'), drawerSize: ref('640px') }),
-		useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }),
+		useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), warning: mocks.warning, info: vi.fn() }),
 		useUuid: () => ({ validate: () => mocks.validUuid }),
 	};
 });
@@ -86,11 +93,12 @@ vi.mock('../composables/composables', async () => {
 	return {
 		channelIcon: () => 'mdi:chip',
 		useChannel: () => ({
-			channel: ref({ id: '00000000-0000-4000-8000-000000000003', name: 'Light' }),
+			channel: (mocks.channel = ref({ id: '00000000-0000-4000-8000-000000000003', name: 'Light' })),
 			isLoading: ref(false),
 			fetchChannel: vi.fn(() => Promise.resolve()),
 		}),
-		useChannelSpecification: () => ({ canAddAnotherProperty: ref(true) }),
+		useChannelSpecification: () => ({ canAddAnotherProperty: ref(mocks.canAddProperty) }),
+		useChannelsActions: () => ({ remove: mocks.removeChannel }),
 		useChannelsPropertiesActions: () => ({ remove: vi.fn() }),
 		useChannelsPropertiesDataSource: () => ({
 			properties: ref([]),
@@ -114,6 +122,101 @@ vi.mock('../composables/composables', async () => {
 describe('ViewChannel', () => {
 	afterEach(() => {
 		mocks.validUuid = true;
+		mocks.canAddProperty = true;
+		vi.clearAllMocks();
+	});
+
+	it('asks about a changed form before it removes the channel', async () => {
+		const wrapper = shallowMount(ViewChannel, { props: { id: CHANNEL_ID } });
+
+		await flushPromises();
+
+		const vm = wrapper.vm as unknown as { onChannelRemove: () => Promise<void>; showDrawer: boolean; remoteFormChanged: boolean };
+
+		vm.showDrawer = true;
+		vm.remoteFormChanged = true;
+		mocks.confirmDiscard.mockResolvedValueOnce(false);
+
+		await vm.onChannelRemove();
+
+		expect(mocks.removeChannel).not.toHaveBeenCalled();
+	});
+
+	it.each([true, false])('leaves the page only once its channel is really removed: %s', async (removed) => {
+		let answer: (removed: boolean) => void = () => {};
+
+		mocks.removeChannel.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+		const wrapper = shallowMount(ViewChannel, { props: { id: CHANNEL_ID } });
+
+		await flushPromises();
+
+		const channel = mocks.channel.value;
+
+		void (wrapper.vm as unknown as { onChannelRemove: () => Promise<void> }).onChannelRemove();
+		await flushPromises();
+
+		// The store drops the channel at once
+		mocks.channel.value = null;
+		await flushPromises();
+
+		expect(mocks.routerPush).not.toHaveBeenCalled();
+		expect(mocks.routerReplace).not.toHaveBeenCalled();
+
+		mocks.channel.value = removed ? null : channel;
+		answer(removed);
+		await flushPromises();
+
+		expect(mocks.routerPush.mock.calls).toEqual(removed ? [[{ name: RouteNames.CHANNELS }]] : []);
+		expect(mocks.warning).not.toHaveBeenCalled();
+	});
+
+	it('removes once at a time and stays on the page opened meanwhile', async () => {
+		let answer: (removed: boolean) => void = () => {};
+
+		mocks.removeChannel.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+		const wrapper = shallowMount(ViewChannel, { props: { id: CHANNEL_ID } });
+
+		await flushPromises();
+
+		const vm = wrapper.vm as unknown as { onChannelRemove: () => Promise<void> };
+
+		void vm.onChannelRemove();
+		await flushPromises();
+		await vm.onChannelRemove();
+
+		expect(mocks.removeChannel).toHaveBeenCalledTimes(1);
+
+		wrapper.unmount();
+		answer(true);
+		await flushPromises();
+
+		expect(mocks.routerPush).not.toHaveBeenCalled();
+	});
+
+	it.each([true, false])('edits and removes the channel from the phone app bar, with a property left to add or not: %s', async (canAddProperty) => {
+		mocks.canAddProperty = canAddProperty;
+
+		const wrapper = shallowMount(ViewChannel, { props: { id: CHANNEL_ID } });
+
+		await flushPromises();
+
+		const [edit, more] = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as {
+			label: string;
+			menu?: { label: string; handler: () => void }[];
+		}[];
+
+		expect(edit?.label).toBe('devicesModule.buttons.edit.title');
+		expect(more?.menu?.map((item) => item.label)).toEqual([
+			...(canAddProperty ? ['devicesModule.buttons.addProperty.title'] : []),
+			'devicesModule.buttons.remove.title',
+		]);
+
+		more?.menu?.at(-1)?.handler();
+		await flushPromises();
+
+		expect(mocks.removeChannel).toHaveBeenCalledWith(CHANNEL_ID);
 	});
 
 	// Not found hides the view header, and the channel route has no parent view, so the state is the page's only heading

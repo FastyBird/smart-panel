@@ -8,6 +8,8 @@ import type { AutomationRunNodeState } from '../../automations.trace';
 import type { IAutomationNodeSummaryProps } from './automation-node-form.types';
 
 export interface IAutomationNodeCardProps {
+	// A card on the canvas, or a step of the list on phone
+	variant?: 'card' | 'step';
 	// Null for a card that is not offered any more
 	kind?: AutomationNodeKind | null;
 	kindLabel: string;

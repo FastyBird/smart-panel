@@ -79,6 +79,51 @@ describe('AutomationPalette', (): void => {
 		expect(wrapper.find('[data-test-palette="plugin.card"]').attributes('title')).toBe('About A plugin card');
 	});
 
+	it('opens When and Then first, and folds a group on its heading', async (): Promise<void> => {
+		createWrapper();
+
+		const open = (): (string | undefined)[] =>
+			wrapper.findAll('[data-test-id="palette-group"]').map((heading) => heading.attributes('aria-expanded'));
+
+		expect(open()).toEqual(['true', 'false', 'true', 'false']);
+
+		await wrapper.get('[data-test-group="condition"] [data-test-id="palette-group"]').trigger('click');
+		await wrapper.get('[data-test-group="trigger"] [data-test-id="palette-group"]').trigger('click');
+
+		expect(open()).toEqual(['false', 'true', 'true', 'false']);
+	});
+
+	it('finds blocks by name in every group, open or not', async (): Promise<void> => {
+		createWrapper();
+
+		// There before it says anything, or a screen reader would not announce it
+		expect(wrapper.get('[role="status"]').text()).toBe('');
+
+		await wrapper.get('input').setValue('wait A');
+
+		expect(wrapper.findAll('[data-test-palette]').map((item) => item.attributes('data-test-palette'))).toEqual(['flow.delay']);
+		expect(wrapper.get('[data-test-id="palette-group"]').attributes('aria-expanded')).toBe('true');
+
+		await wrapper.get('input').setValue('nothing like this');
+
+		expect(wrapper.get('[role="status"]').text()).toBe('automations.editor.texts.noMatchingBlocks');
+	});
+
+	it('folds a group of results for that search only', async (): Promise<void> => {
+		createWrapper();
+
+		const heading = () => wrapper.get('[data-test-group="action"] [data-test-id="palette-group"]');
+
+		await wrapper.get('input').setValue('send');
+		await heading().trigger('click');
+
+		expect(heading().attributes('aria-expanded')).toBe('false');
+
+		await wrapper.get('input').setValue('');
+
+		expect(heading().attributes('aria-expanded')).toBe('true');
+	});
+
 	it('leaves out a group nothing is offered for and says so when nothing is offered at all', async (): Promise<void> => {
 		createWrapper({ nodeTypes: nodeTypes.filter((item) => item.kind !== AutomationNodeKind.flow) });
 

@@ -4,38 +4,6 @@
 		:aria-label="t('automations.runs.headings.history')"
 		data-test-id="automation-run-history"
 	>
-		<div class="automation-run-history__header">
-			<span class="font-600">{{ t('automations.runs.headings.history') }}</span>
-			<el-tag
-				v-if="props.runs.length > 0"
-				size="small"
-				type="info"
-				disable-transitions
-			>
-				{{ props.runs.length }}
-			</el-tag>
-			<el-icon
-				v-if="props.loading"
-				class="is-loading"
-				:size="14"
-			>
-				<icon icon="mdi:loading" />
-			</el-icon>
-			<div class="grow-1" />
-			<el-button
-				link
-				size="small"
-				:disabled="props.loading"
-				:aria-label="t('automations.runs.buttons.reload.title')"
-				data-test-id="reload-runs"
-				@click="emit('reload')"
-			>
-				<template #icon>
-					<icon icon="mdi:refresh" />
-				</template>
-			</el-button>
-		</div>
-
 		<!-- The runs read before stay listed when a later read fails: they may be out of date -->
 		<div
 			v-if="props.failed"
@@ -54,10 +22,7 @@
 			{{ props.loading ? t('automations.runs.texts.loading') : t('automations.runs.texts.empty') }}
 		</div>
 
-		<el-scrollbar
-			v-if="props.runs.length > 0"
-			max-height="200px"
-		>
+		<template v-if="props.runs.length > 0">
 			<ul class="automation-run-history__items">
 				<li
 					v-for="item in items"
@@ -115,7 +80,7 @@
 					{{ t('automations.runs.buttons.loadMore.title', { count: Math.min(RUNS_PAGE, hiddenCount) }) }}
 				</el-button>
 			</div>
-		</el-scrollbar>
+		</template>
 	</section>
 </template>
 
@@ -123,7 +88,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElIcon, ElScrollbar, ElTag } from 'element-plus';
+import { ElButton, ElIcon } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
@@ -152,7 +117,6 @@ const props = withDefaults(defineProps<IAutomationRunHistoryProps>(), {
 
 const emit = defineEmits<{
 	(e: 'select', runId: string): void;
-	(e: 'reload'): void;
 }>();
 
 const { t } = useI18n();
@@ -203,35 +167,25 @@ const items = computed<IRunItem[]>((): IRunItem[] =>
 
 <style scoped lang="scss">
 .automation-run-history {
-	flex: none;
-	border-top: 1px solid var(--el-border-color);
-	background-color: var(--el-bg-color);
 	font-size: var(--el-font-size-small);
 
-	&__header {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 6px 12px;
-		color: var(--el-text-color-primary);
-	}
-
 	&__empty {
-		padding: 0 12px 10px;
+		padding: 10px 14px;
 		color: var(--el-text-color-secondary);
 	}
 
 	&__items {
 		margin: 0;
-		padding: 0 8px 8px;
+		padding: 6px 10px;
 		list-style: none;
 	}
 
 	&__item {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 10px;
 		width: 100%;
+		min-height: 32px;
 		padding: 4px;
 		border: none;
 		border-radius: var(--el-border-radius-base);

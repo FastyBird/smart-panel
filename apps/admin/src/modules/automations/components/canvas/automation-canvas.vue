@@ -48,7 +48,7 @@
 				>
 					<span
 						v-if="portsOf(nodeProps.id, nodeProps.data.type).outputs.length > 1"
-						class="automation-canvas__port-label"
+						:class="['automation-canvas__port-label', `automation-canvas__port-label--${edgeTone(port)}`]"
 						:style="{ top: handleOffset(index, portsOf(nodeProps.id, nodeProps.data.type).outputs.length) }"
 					>
 						{{ portLabel(port) }}
@@ -67,12 +67,12 @@
 
 			<background
 				variant="dots"
-				:gap="20"
+				:gap="16"
 				:size="1.5"
-				:color="colors.background"
+				:color="dotColor"
 			/>
 			<controls
-				position="bottom-left"
+				:position="props.controlsPosition"
 				:show-interactive="false"
 			/>
 		</vue-flow>
@@ -96,9 +96,7 @@ import {
 	ConnectionMode,
 	type Edge,
 	type EdgeChange,
-	type GraphNode,
 	Handle,
-	MarkerType,
 	type Node,
 	type NodeChange,
 	Position,
@@ -108,12 +106,7 @@ import {
 import '@vue-flow/core/dist/style.css';
 import { useMutationObserver } from '@vueuse/core';
 
-import {
-	AUTOMATION_GRAPH_MAX_NODES,
-	AUTOMATION_NODE_DRAG_MIME,
-	type AutomationConnectionRejection,
-	AutomationNodeKind,
-} from '../../automations.constants';
+import { AUTOMATION_GRAPH_MAX_NODES, AUTOMATION_NODE_DRAG_MIME, type AutomationConnectionRejection } from '../../automations.constants';
 import {
 	type IAutomationConnectionCandidate,
 	createGraphId,
@@ -129,7 +122,6 @@ import type { IAutomationGraph, IAutomationGraphEdge, IAutomationGraphNode } fro
 import type { IAutomationNodeType, IAutomationNodeTypePorts } from '../../store/node-types.store.types';
 
 import {
-	type AutomationEdgeTone,
 	DEFAULT_SOURCE_PORT,
 	DEFAULT_TARGET_PORT,
 	type IAutomationCanvasNodeData,
@@ -139,7 +131,7 @@ import {
 	toCanvasNode,
 	toGraph,
 } from './automation-canvas.mapping';
-import type { IAutomationCanvasColors, IAutomationCanvasProps } from './automation-canvas.types';
+import type { IAutomationCanvasProps } from './automation-canvas.types';
 import type { IAutomationNodeCardProps, IAutomationNodeCardRun } from './automation-node-card.types';
 import AutomationNodeCard from './automation-node-card.vue';
 
@@ -152,9 +144,9 @@ const props = withDefaults(defineProps<IAutomationCanvasProps>(), {
 	summaryComponent: undefined,
 	nodeDomain: undefined,
 	readonly: false,
-	initialView: 'fit',
 	run: null,
 	coveredRight: 0,
+	controlsPosition: 'bottom-left',
 });
 
 const emit = defineEmits<{
@@ -166,6 +158,10 @@ const emit = defineEmits<{
 const { kindLabel, nodeTitle, nodeIcon, nodeSummary, portLabel } = useAutomationNodePresentation();
 
 const { nodeRunText } = useAutomationRunPresentation();
+
+// The size of a card, for one that is not drawn yet
+const NODE_WIDTH = 220;
+const NODE_HEIGHT = 76;
 
 const flowId = `automation-canvas-${useId()}`;
 
@@ -252,42 +248,26 @@ const runOf = (id: string): IAutomationNodeCardRun | null | undefined => {
 const takenEdges = computed<Set<string> | null>((): Set<string> | null => (props.run ? new Set(props.run.overlay.takenEdges) : null));
 
 /*
- * Colours. The arrowheads and the background pattern are drawn by the library from the values it is
- * given, where a stylesheet cannot reach them (and a CSS variable does not resolve in an SVG attribute),
- * so the Element Plus variables are read here and handed over as props. They are read again whenever the
- * theme class on the document changes.
+ * The background pattern is drawn by the library from the colour it is given, where a stylesheet cannot reach it
+ * (and a CSS variable does not resolve in an SVG attribute), so the Element Plus variable is read here. It is read
+ * again whenever the theme class on the document changes.
  */
 
-// Without the variable (a document without the theme) the library draws in the text colour
-const readColor = (name: string, fallback = 'currentColor'): string => {
+const readDotColor = (): string => {
 	const value = getComputedStyle(container.value ?? document.documentElement)
-		.getPropertyValue(name)
+		.getPropertyValue('--el-border-color')
 		.trim();
 
-	return value !== '' ? value : fallback;
+	// Without the variable (a document without the theme) the library draws in the text colour
+	return value !== '' ? value : 'currentColor';
 };
 
-const readColors = (): IAutomationCanvasColors => ({
-	background: readColor('--el-border-color-darker'),
-	edges: {
-		default: readColor('--el-text-color-secondary'),
-		positive: readColor('--el-color-success'),
-		negative: readColor('--el-color-danger'),
-		muted: readColor('--el-color-info'),
-	},
-	issues: {
-		error: readColor('--el-color-danger'),
-		warning: readColor('--el-color-warning'),
-	},
-	run: readColor('--el-color-primary'),
-});
-
-const colors = ref<IAutomationCanvasColors>(readColors());
+const dotColor = ref<string>(readDotColor());
 
 useMutationObserver(
 	typeof document === 'undefined' ? null : document.documentElement,
 	(): void => {
-		colors.value = readColors();
+		dotColor.value = readDotColor();
 	},
 	{ attributes: true, attributeFilter: ['class', 'style'] }
 );
@@ -311,35 +291,28 @@ const toFlowNode = (node: IAutomationGraphNode): Node<IAutomationCanvasNodeData>
 	};
 };
 
-const edgeAppearance = (id: string, sourcePort: string): Pick<Edge, 'class' | 'markerEnd'> => {
-	const tone: AutomationEdgeTone = edgeTone(sourcePort);
+const edgeClass = (id: string, sourcePort: string): string => {
 	const issue = severities.value.edges.get(id);
 	const taken = takenEdges.value === null ? null : takenEdges.value.has(id);
 
-	return {
-		class: [
-			'automation-canvas__edge',
-			`automation-canvas__edge--${tone}`,
-			...(issue ? [`automation-canvas__edge--${issue}`] : []),
-			...(taken === null ? [] : [taken ? 'automation-canvas__edge--taken' : 'automation-canvas__edge--not-taken']),
-		].join(' '),
-		markerEnd: {
-			type: MarkerType.ArrowClosed,
-			color: taken === true ? colors.value.run : issue ? colors.value.issues[issue] : colors.value.edges[tone],
-		},
-	};
+	return [
+		'automation-canvas__edge',
+		`automation-canvas__edge--${edgeTone(sourcePort)}`,
+		...(issue ? [`automation-canvas__edge--${issue}`] : []),
+		...(taken === null ? [] : [taken ? 'automation-canvas__edge--taken' : 'automation-canvas__edge--not-taken']),
+	].join(' ');
 };
 
 const toFlowEdge = (edge: IAutomationGraphEdge): Edge => ({
 	...toCanvasEdge(edge),
-	...edgeAppearance(edge.id, edge.source_port),
+	type: 'smoothstep',
+	class: edgeClass(edge.id, edge.source_port),
 });
 
-// The colour of an arrowhead, the outline of a refused edge and the mark of a taken one are part of the edge
-// the library holds
-watch([colors, severities, takenEdges], (): void => {
+// The mark of a refused edge and of a taken one are part of the edge the library holds
+watch([severities, takenEdges], (): void => {
 	for (const edge of getEdges.value) {
-		Object.assign(edge, edgeAppearance(edge.id, edge.sourceHandle ?? DEFAULT_SOURCE_PORT));
+		edge.class = edgeClass(edge.id, edge.sourceHandle ?? DEFAULT_SOURCE_PORT);
 	}
 });
 
@@ -541,21 +514,11 @@ watch(
 );
 
 /*
- * Initial view. Fitting the whole graph is what a wide screen wants; at phone width it makes every card
- * unreadable, so there the view starts at the first trigger instead.
+ * Initial view: the whole graph.
  */
 
 // An empty canvas has nothing to show: the first card added to it must not make the view jump
 let viewInitialised = props.graph.nodes.length === 0;
-
-const showFirstTrigger = (): void => {
-	const nodes = getNodes.value as GraphNode<IAutomationCanvasNodeData>[];
-	const first = nodes.find((node) => lookup(node.data.type)?.kind === AutomationNodeKind.trigger) ?? nodes[0];
-
-	if (first) {
-		void setViewport({ x: 16 - first.position.x, y: 16 - first.position.y, zoom: 1 });
-	}
-};
 
 onNodesInitialized((): void => {
 	if (viewInitialised) {
@@ -564,12 +527,8 @@ onNodesInitialized((): void => {
 
 	viewInitialised = true;
 
-	if (props.initialView === 'first-trigger') {
-		showFirstTrigger();
-	} else {
-		// Never beyond full size: a flow of one or two cards would otherwise fill the whole canvas
-		void fitView({ maxZoom: 1, padding: 0.15 });
-	}
+	// Never beyond full size: a flow of one or two cards would otherwise fill the whole canvas
+	void fitView({ maxZoom: 1, padding: 0.15 });
 });
 
 /*
@@ -583,13 +542,13 @@ const freePosition = (position: { x: number; y: number }): { x: number; y: numbe
 	const occupied = getNodes.value.map((node) => ({
 		x: node.position.x,
 		y: node.position.y,
-		width: node.dimensions.width || 280,
-		height: node.dimensions.height || 56,
+		width: node.dimensions.width || NODE_WIDTH,
+		height: node.dimensions.height || NODE_HEIGHT,
 	}));
 
 	return findFreePosition(position, occupied, {
-		width: Math.max(280, ...occupied.map((area) => area.width)),
-		height: Math.max(56, ...occupied.map((area) => area.height)),
+		width: Math.max(NODE_WIDTH, ...occupied.map((area) => area.width)),
+		height: Math.max(NODE_HEIGHT, ...occupied.map((area) => area.height)),
 	});
 };
 
@@ -610,8 +569,8 @@ const addNode = (type: string, position?: { x: number; y: number }): string | nu
 		const rect = container.value?.getBoundingClientRect();
 
 		target = screenToFlowCoordinate({
-			x: (rect?.left ?? 0) + (rect?.width ?? 0) / 2 - 140,
-			y: (rect?.top ?? 0) + (rect?.height ?? 0) / 2 - 30,
+			x: (rect?.left ?? 0) + (rect?.width ?? 0) / 2 - NODE_WIDTH / 2,
+			y: (rect?.top ?? 0) + (rect?.height ?? 0) / 2 - NODE_HEIGHT / 2,
 		});
 	}
 
@@ -692,8 +651,8 @@ const focusNode = (id: string): void => {
 
 	// Centred in the part of the canvas that is not covered
 	void setCenter(
-		node.position.x + (node.dimensions.width || 280) / 2 + props.coveredRight / 2 / zoom,
-		node.position.y + (node.dimensions.height || 56) / 2,
+		node.position.x + (node.dimensions.width || NODE_WIDTH) / 2 + props.coveredRight / 2 / zoom,
+		node.position.y + (node.dimensions.height || NODE_HEIGHT) / 2,
 		{
 			zoom,
 			duration: 200,
@@ -718,8 +677,8 @@ const revealNode = (id: string): void => {
 
 	const left = node.position.x * viewport.zoom + viewport.x;
 	const top = node.position.y * viewport.zoom + viewport.y;
-	const right = left + (node.dimensions.width || 280) * viewport.zoom;
-	const bottom = top + (node.dimensions.height || 56) * viewport.zoom;
+	const right = left + (node.dimensions.width || NODE_WIDTH) * viewport.zoom;
+	const bottom = top + (node.dimensions.height || NODE_HEIGHT) * viewport.zoom;
 
 	let dx = 0;
 	let dy = 0;
@@ -738,7 +697,7 @@ const revealNode = (id: string): void => {
 };
 
 onMounted((): void => {
-	colors.value = readColors();
+	dotColor.value = readDotColor();
 });
 
 // A block dragged out of the palette by touch (a long press): added where the finger lifted, when that is over the
@@ -784,14 +743,16 @@ defineExpose({
  * every colour to an Element Plus CSS variable, so the `dark` class on <html> is all dark mode needs.
  */
 .automation-canvas {
+	--automation-canvas-line: var(--el-text-color-placeholder);
+
 	position: relative;
 	width: 100%;
 	height: 100%;
 	min-height: 0;
-	background-color: var(--el-bg-color-page);
+	background-color: var(--el-fill-color-lighter);
 
 	.vue-flow__node-automation {
-		border-radius: var(--el-border-radius-base);
+		border-radius: 8px;
 		cursor: grab;
 
 		&.dragging {
@@ -805,11 +766,12 @@ defineExpose({
 	}
 
 	.vue-flow__handle {
-		width: 12px;
-		height: 12px;
-		border: 2px solid var(--el-bg-color-overlay);
+		box-sizing: border-box;
+		width: 10px;
+		height: 10px;
+		border: 2px solid var(--automation-canvas-line);
 		border-radius: 50%;
-		background-color: var(--el-text-color-secondary);
+		background-color: var(--el-bg-color);
 
 		// A bigger hit area for fingers without changing how the handle looks
 		&::after {
@@ -824,58 +786,47 @@ defineExpose({
 
 		&.connecting,
 		&.connectionindicator:hover {
+			border-color: var(--el-color-primary);
 			background-color: var(--el-color-primary);
 		}
 
 		&.valid {
+			border-color: var(--el-color-success);
 			background-color: var(--el-color-success);
 		}
 	}
 
-	&__handle--positive {
-		background-color: var(--el-color-success) !important;
-	}
-
-	&__handle--muted {
-		background-color: var(--el-color-info) !important;
-	}
-
-	&__handle--negative {
-		background-color: var(--el-color-danger) !important;
-	}
-
+	// Outside the card, over the line that leaves the port
 	&__port-label {
 		position: absolute;
-		right: 12px;
-		transform: translateY(-50%);
+		left: calc(100% + 9px);
+		transform: translateY(calc(-100% - 2px));
 		color: var(--el-text-color-secondary);
-		font-size: 10px;
-		line-height: 1;
+		font-size: 11px;
+		font-weight: 600;
+		line-height: 12px;
+		white-space: nowrap;
 		pointer-events: none;
+
+		&--positive {
+			color: var(--fb-status-ok-text);
+		}
+
+		&--negative {
+			color: var(--fb-status-danger-text);
+		}
 	}
 
 	.vue-flow__edge-path,
 	.vue-flow__connection-path {
 		fill: none;
-		stroke: var(--el-text-color-secondary);
+		stroke: var(--automation-canvas-line);
 		stroke-width: 2;
 	}
 
 	// The wider invisible stroke the library adds for hit testing, made finger sized
 	.vue-flow__edge-interaction {
 		stroke-width: 24;
-	}
-
-	&__edge--positive .vue-flow__edge-path {
-		stroke: var(--el-color-success);
-	}
-
-	&__edge--negative .vue-flow__edge-path {
-		stroke: var(--el-color-danger);
-	}
-
-	&__edge--muted .vue-flow__edge-path {
-		stroke: var(--el-color-info);
 	}
 
 	&__edge--warning .vue-flow__edge-path {
@@ -913,18 +864,19 @@ defineExpose({
 
 	.vue-flow__controls {
 		overflow: hidden;
-		border: 1px solid var(--el-border-color);
+		border: 1px solid var(--el-border-color-lighter);
 		border-radius: var(--el-border-radius-base);
-		box-shadow: var(--el-box-shadow-lighter);
+		box-shadow: none;
 	}
 
 	.vue-flow__controls-button {
-		width: 20px;
-		height: 20px;
-		padding: 8px;
+		box-sizing: border-box;
+		width: 32px;
+		height: 32px;
+		padding: 0;
 		border: none;
 		border-bottom: 1px solid var(--el-border-color-lighter);
-		background-color: var(--el-bg-color-overlay);
+		background-color: var(--el-bg-color);
 		color: var(--el-text-color-regular);
 		cursor: pointer;
 
@@ -940,6 +892,11 @@ defineExpose({
 			max-width: 14px;
 			max-height: 14px;
 			fill: currentcolor;
+		}
+
+		@media (pointer: coarse) {
+			width: 40px;
+			height: 40px;
 		}
 	}
 

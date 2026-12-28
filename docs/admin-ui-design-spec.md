@@ -179,7 +179,7 @@ Element Plus directly. Props are the minimum the designs need.
 
 | Component | Props · slots | Replaces |
 | --- | --- | --- |
-| `view-header` (update) | `icon`, `title`, `subtitle`, `back?: RouteLocation` · slots `actions`, `tags` | current `view-header.vue`; also the phone app-bar teleport (one source for both) |
+| `view-header` (update) | `icon`, `title`, `subtitle`, `back?: RouteLocation` · slots `actions`, `tags`, `subtitle` (tags beside the text; the phone app bar shows the `subtitle` prop) | current `view-header.vue`; also the phone app-bar teleport (one source for both) |
 | `app-bar` (update) | `title`, `subtitle`, `left: 'menu' \| 'back' \| 'close'`, `actions: {icon, label, handler}[]` (max 2) or `primaryLabel` · dark sidebar colour, sentence case · `variant: 'drawer'` (used by `app-bar-scope`) is the light 64 px header of a drawer or docked form: `icon` on a 36 px circle, title, subtitle, Close | red app bar with uppercase buttons |
 | `list-filter-bar` | `search`, `quickFilters`, `activeCount` · slots `filters` (drawer body), `bulk`, `end` (a list-wide control such as a view toggle) · emits `reset` | per-module filter cards and bulk toolbars |
 | `state-view` | `kind: 'empty' \| 'loading' \| 'error' \| 'not-found'`, `icon`, `title`, `description`, `headingLevel: 1 \| 2` (default 2; 1 only where the state is the whole page, such as the 404) · slots `action`, and `icon` and `description` for content that is already markup | `el-result`, `empty-state`, `entity-not-found` (all removed) and ad-hoc grey text |
@@ -191,7 +191,7 @@ Element Plus directly. Props are the minimum the designs need.
 | `type-picker` | `options: {id, icon, name, description, badge?, disabled?}[]`, `modelValue` · dialog, skipped when there is one option | the six plugin-type pickers |
 | `wizard-shell` | `steps: {id, label}[]`, `current`, `canContinue`, `selectedCount?`, `skippable?` · default slot = step body · emits `back`, `next`, `cancel` | per-wizard steppers and footers |
 | `domain-icon` | `domain: 'lights' \| 'climate' \| 'covers' \| 'media' \| 'sensors' \| 'energy' \| 'cameras'`, `size` | ad-hoc domain icons in spaces, scenes, automations |
-| `list-pagination` | `page`, `size` (both `v-model`), `total`, `pageCount?`, `countOnly?` · "1–10 of 48" on the left, pages and page size on the right; phone keeps the pages only | `el-pagination` at the foot of each list card |
+| `list-pagination` | `page`, `size` (both `v-model`), `total`, `pageCount?`, `countOnly?` · "1–10 of 48" on the left, pages and page size on the right; phone keeps the pages only, and past five of them the arrows with "3 / 67" between | `el-pagination` at the foot of each list card |
 | `table-selection-column` | `itemName: (row) => string`, `selectable?` · checkboxes named "Select all" and "Select <name>" | `el-table-column type="selection"` (its checkboxes all read "Select this row") |
 
 Plugins also get `plugin-form-section` and `test-connection` (section 7).
@@ -279,6 +279,24 @@ notification bell, language, the theme switch, and the account chip (28 px initi
 the user menu. When space runs short, only the chip gives way: the name truncates at 240 px and hides below tablet
 landscape, leaving the initials. The sidebar's Notifications item shows the same unread count as the bell: a red count badge, or an
 8 px dot on the 64 px rail.
+
+**Channels list (template 1).** The subtitle counts the channels and the devices they are on ("662 channels on 105
+devices"). It filters by one device and one category at a time. The table shows the channel, its device (a link), the
+category in words rather than its code, and the number of properties; there is no selection column, as nothing can be
+done to several channels at once. Channels belong to Devices: the breadcrumb goes through it, and the sidebar keeps
+Devices marked. A detail route whose list is another sidebar item names it in `meta.menuItem`.
+
+**Automation editor (template 8).** The header has the status next to the name, and "Unsaved changes", the mode, the
+room and the number of blocks under it. On the right are the Enabled switch, undo, redo and remove, the number of
+problems (only when there are any), Test, Save, and ⋯ with Name and settings, Export YAML, View as YAML and Remove.
+Blocks are white cards 220 px wide with their kind (When, And, Then, Flow) as a small caption; colour is left for what
+matters: the selection, a problem, the result of a run. Connections have no arrowheads: they leave a block on its right
+side and enter the next one on its left. The palette can be searched, and And and Flow are folded until they are
+needed. The bottom panel floats over the canvas with two tabs, Problems and Runs; it opens by itself when a problem
+turns up. The inspector ends with the ID of the block, what the block did in the run on the canvas, and Remove block.
+On tablet portrait the canvas beside the inspector is not dimmed, so another block can be picked straight away. On
+phone the flow is a timeline of steps in a card, with a line only between two steps that follow each other, under a
+card with the Enabled switch and the last run; Test and ⋯ are in the app bar.
 
 ## 6. Screen sizes, touch and keyboard
 

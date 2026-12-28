@@ -52,6 +52,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-location.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.WEATHER_LOCATIONS,
 			guards: {
 				authenticated: true,
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],

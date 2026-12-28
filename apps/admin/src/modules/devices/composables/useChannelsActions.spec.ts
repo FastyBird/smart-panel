@@ -1,3 +1,4 @@
+import { ElMessageBox } from 'element-plus';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DevicesException } from '../devices.exceptions';
@@ -64,8 +65,22 @@ describe('useChannelsActions', () => {
 	it('calls remove when confirmed', async () => {
 		const { remove } = useChannelsActions();
 
-		await remove('2');
-
+		expect(await remove('2')).toBe(true);
 		expect(mockRemove).toHaveBeenCalledWith({ id: '2' });
+	});
+
+	it('says that the channel was not removed when the server refuses or the user does', async () => {
+		const { remove } = useChannelsActions();
+
+		mockRemove.mockRejectedValueOnce(new Error('Refused'));
+
+		expect(await remove('2')).toBe(false);
+		expect(mockError).toHaveBeenCalledWith('devicesModule.messages.channels.notRemoved');
+
+		vi.mocked(ElMessageBox.confirm).mockRejectedValueOnce('cancel');
+		mockRemove.mockClear();
+
+		expect(await remove('2')).toBe(false);
+		expect(mockRemove).not.toHaveBeenCalled();
 	});
 });

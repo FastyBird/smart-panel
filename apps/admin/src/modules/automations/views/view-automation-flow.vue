@@ -7,20 +7,194 @@
 
 		<view-header
 			:title="automation?.name ?? t('automations.headings.flow')"
-			:subtitle="t('automations.subHeadings.flow')"
+			:subtitle="editing ? summary : undefined"
 			:icon="AUTOMATION_FLOW_ICON"
 			:back-disabled="saving"
+			:actions="appBarActions"
 			@back="onClose"
 		>
-			<template #actions>
-				<el-button
-					link
-					class="mr-2"
-					:disabled="saving"
-					@click="onClose"
+			<template
+				v-if="editing && automation"
+				#tags
+			>
+				<el-tooltip
+					:content="t(`automations.statuses.${automation.status}.description`)"
+					placement="bottom"
 				>
-					{{ t('automations.buttons.backToList.title') }}
+					<status-tag
+						:status="AUTOMATION_STATUS_TAGS[automation.status]"
+						:label="t(`automations.statuses.${automation.status}.title`)"
+						data-test-id="flow-status"
+					/>
+				</el-tooltip>
+			</template>
+
+			<template
+				v-if="editing && automation"
+				#subtitle
+			>
+				<div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+					<el-tag
+						v-if="hasUnsaved"
+						type="warning"
+						size="small"
+						disable-transitions
+						data-test-id="unsaved-tag"
+					>
+						{{ t('automations.editor.texts.unsaved') }}
+					</el-tag>
+					<el-tooltip
+						:content="t(`automations.modes.${automation.mode}.description`)"
+						placement="bottom"
+					>
+						<el-tag
+							type="info"
+							size="small"
+							effect="plain"
+							disable-transitions
+						>
+							{{ t('automations.editor.texts.mode', { mode: t(`automations.modes.${automation.mode}.title`) }) }}
+						</el-tag>
+					</el-tooltip>
+					<span class="text-help">{{ summary }}</span>
+				</div>
+			</template>
+
+			<template
+				v-if="editing && automation"
+				#actions
+			>
+				<!-- The switch follows the store: it moves once the backend has accepted the change -->
+				<el-switch
+					:model-value="automation.enabled"
+					:loading="saving"
+					:active-text="t('automations.fields.enabled')"
+					:aria-label="t('automations.fields.enabled')"
+					class="mr-1"
+					data-test-id="toggle-automation"
+					@change="(value: string | number | boolean): void => onToggleEnabled(value === true)"
+				/>
+
+				<el-button-group class="flex">
+					<el-tooltip
+						:content="t('automations.editor.buttons.undo.title')"
+						placement="bottom"
+					>
+						<el-button
+							:disabled="!canUndo"
+							:aria-label="t('automations.editor.buttons.undo.title')"
+							data-test-id="undo"
+							@click="onUndo"
+						>
+							<template #icon>
+								<icon icon="mdi:undo" />
+							</template>
+						</el-button>
+					</el-tooltip>
+					<el-tooltip
+						:content="t('automations.editor.buttons.redo.title')"
+						placement="bottom"
+					>
+						<el-button
+							:disabled="!canRedo"
+							:aria-label="t('automations.editor.buttons.redo.title')"
+							data-test-id="redo"
+							@click="onRedo"
+						>
+							<template #icon>
+								<icon icon="mdi:redo" />
+							</template>
+						</el-button>
+					</el-tooltip>
+					<el-tooltip
+						:content="t('automations.editor.buttons.removeSelected.title')"
+						placement="bottom"
+					>
+						<el-button
+							:disabled="selectedNodeIds.length + selectedEdgeIds.length === 0"
+							:aria-label="t('automations.editor.buttons.removeSelected.title')"
+							data-test-id="remove-selected"
+							@click="canvas?.removeSelected()"
+						>
+							<template #icon>
+								<icon icon="mdi:trash-can-outline" />
+							</template>
+						</el-button>
+					</el-tooltip>
+				</el-button-group>
+
+				<el-button
+					v-if="shownIssues.length > 0"
+					:type="shownIssues.some((issue) => issue.severity === 'error') ? 'danger' : 'warning'"
+					plain
+					class="ml-0!"
+					data-test-id="show-problems"
+					@click="showPanelTab('problems')"
+				>
+					<template #icon>
+						<icon icon="mdi:alert-outline" />
+					</template>
+					{{ t('automations.editor.texts.problemsCount', { count: shownIssues.length }, shownIssues.length) }}
 				</el-button>
+
+				<automation-test-button
+					:triggers="testTriggers"
+					:disabled-reason="testDisabledReason"
+					:loading="testing"
+					@test="onTest"
+				/>
+
+				<el-button
+					type="primary"
+					class="ml-0!"
+					:loading="saving"
+					:disabled="saving || !isDirty || draftInvalid"
+					data-test-id="save-flow"
+					@click="onSave"
+				>
+					{{ t('automations.buttons.save.title') }}
+				</el-button>
+
+				<el-tooltip
+					:content="t('automations.buttons.more.title')"
+					placement="top"
+				>
+					<el-dropdown
+						trigger="click"
+						placement="bottom-end"
+						data-test-id="flow-menu"
+						@command="onMenuCommand"
+					>
+						<el-button
+							:loading="exporting(automation.id)"
+							:aria-label="t('automations.buttons.more.title')"
+							class="ml-0!"
+							data-test-id="flow-more"
+						>
+							<template #icon>
+								<icon icon="mdi:dots-horizontal" />
+							</template>
+						</el-button>
+
+						<template #dropdown>
+							<el-dropdown-menu>
+								<el-dropdown-item
+									v-for="item in menuItems"
+									:key="item.command"
+									:command="item.command"
+									:divided="item.command === 'remove'"
+									:class="{ 'text-danger!': item.command === 'remove' }"
+									:data-test-id="`flow-${item.command}`"
+								>
+									<template #icon>
+										<icon :icon="item.icon" />
+									</template>
+									{{ item.label }}
+								</el-dropdown-item>
+							</el-dropdown-menu>
+						</template>
+					</el-dropdown>
+				</el-tooltip>
 			</template>
 		</view-header>
 
@@ -72,352 +246,238 @@
 
 		<div
 			v-else
-			class="automation-flow flex flex-col grow-1 min-h-0 overflow-hidden lt-sm:mx-1 sm:mx-2 lt-sm:mb-1 sm:mb-2 mt-2"
+			class="page-pad flex flex-col grow-1 min-h-0 box-border overflow-hidden"
 		>
-			<div class="automation-flow__bar flex flex-row flex-wrap items-center gap-2 px-3 py-2">
-				<template v-if="!readonly">
-					<!-- Tablet portrait: the palette waits behind this button, in a sheet from the bottom -->
-					<el-button
-						v-if="isTabletPortrait"
-						type="primary"
-						plain
-						data-test-id="add-block"
-						@click="paletteSheet = true"
-					>
-						<template #icon>
-							<icon icon="mdi:plus" />
-						</template>
-						{{ t('automations.editor.buttons.addBlock.title') }}
-					</el-button>
-
-					<el-button-group>
-						<el-tooltip
-							:content="t('automations.editor.buttons.undo.title')"
-							placement="bottom"
-						>
-							<el-button
-								:disabled="!canUndo"
-								:aria-label="t('automations.editor.buttons.undo.title')"
-								data-test-id="undo"
-								@click="onUndo"
-							>
-								<template #icon>
-									<icon icon="mdi:undo" />
-								</template>
-							</el-button>
-						</el-tooltip>
-						<el-tooltip
-							:content="t('automations.editor.buttons.redo.title')"
-							placement="bottom"
-						>
-							<el-button
-								:disabled="!canRedo"
-								:aria-label="t('automations.editor.buttons.redo.title')"
-								data-test-id="redo"
-								@click="onRedo"
-							>
-								<template #icon>
-									<icon icon="mdi:redo" />
-								</template>
-							</el-button>
-						</el-tooltip>
-					</el-button-group>
-
-					<el-button
-						type="danger"
-						plain
-						:disabled="selectedNodeIds.length + selectedEdgeIds.length === 0"
-						data-test-id="remove-selected"
-						@click="canvas?.removeSelected()"
-					>
-						<template #icon>
-							<icon icon="mdi:trash-can-outline" />
-						</template>
-						{{ t('automations.editor.buttons.removeSelected.title') }}
-					</el-button>
-				</template>
-
-				<el-tag
-					v-else
-					type="info"
-					disable-transitions
-					data-test-id="readonly-tag"
-				>
-					{{ t('automations.editor.texts.readonly') }}
-				</el-tag>
-
-				<el-tag
-					v-if="hasUnsaved"
-					type="warning"
-					disable-transitions
-					data-test-id="unsaved-tag"
-				>
-					{{ t('automations.editor.texts.unsaved') }}
-				</el-tag>
-
-				<div class="grow-1" />
-
-				<el-tooltip
-					:content="t(`automations.modes.${automation.mode}.description`)"
-					placement="bottom"
-				>
-					<el-tag
-						type="info"
-						disable-transitions
-					>
-						{{ t(`automations.modes.${automation.mode}.title`) }}
-					</el-tag>
-				</el-tooltip>
-
-				<el-tooltip
-					v-if="automation.status !== AutomationStatus.ok"
-					:content="t(`automations.statuses.${automation.status}.description`)"
-					placement="bottom"
-				>
-					<el-tag
-						:type="AUTOMATION_STATUS_COLORS[automation.status]"
-						disable-transitions
-					>
-						{{ t(`automations.statuses.${automation.status}.title`) }}
-					</el-tag>
-				</el-tooltip>
-
-				<!-- The switch follows the store: it moves once the backend has accepted the change -->
-				<el-switch
-					:model-value="automation.enabled"
-					:loading="saving"
-					:active-text="t('automations.fields.enabled')"
-					:aria-label="t('automations.fields.enabled')"
-					data-test-id="toggle-automation"
-					@change="(value: string | number | boolean): void => onToggleEnabled(value === true)"
-				/>
-
-				<automation-test-button
-					:triggers="testTriggers"
-					:disabled-reason="testDisabledReason"
-					:loading="testing"
-					@test="onTest"
-				/>
-
-				<el-tooltip
-					:content="t('automations.runs.buttons.history.title')"
-					placement="bottom"
-				>
-					<el-button
-						:type="showHistory ? 'primary' : 'default'"
-						:plain="showHistory"
-						:aria-label="t('automations.runs.buttons.history.title')"
-						:aria-pressed="showHistory"
-						data-test-id="toggle-run-history"
-						@click="onToggleHistory"
-					>
-						<template #icon>
-							<icon icon="mdi:history" />
-						</template>
-					</el-button>
-				</el-tooltip>
-
-				<el-dropdown
-					trigger="click"
-					data-test-id="flow-yaml-menu"
-					@command="onYamlCommand"
-				>
-					<el-button
-						:loading="exporting(automation.id)"
-						:aria-label="t('automations.buttons.exportYaml.title')"
-						data-test-id="flow-yaml"
-					>
-						<template #icon>
-							<icon icon="mdi:code-braces" />
-						</template>
-						YAML
-					</el-button>
-
-					<template #dropdown>
-						<el-dropdown-menu>
-							<el-dropdown-item
-								command="export"
-								data-test-id="flow-export-yaml"
-							>
-								{{ t('automations.buttons.exportYaml.title') }}
-							</el-dropdown-item>
-							<el-dropdown-item
-								command="view"
-								data-test-id="flow-view-yaml"
-							>
-								{{ t('automations.buttons.viewYaml.title') }}
-							</el-dropdown-item>
-						</el-dropdown-menu>
-					</template>
-				</el-dropdown>
-
-				<el-button
-					v-if="!readonly"
-					type="primary"
-					:loading="saving"
-					:disabled="saving || !isDirty || draftInvalid"
-					data-test-id="save-flow"
-					@click="onSave"
-				>
-					{{ t('automations.buttons.save.title') }}
-				</el-button>
-			</div>
-
-			<el-alert
-				v-if="conflict"
-				:title="t('automations.editor.conflict.title')"
-				type="warning"
-				:closable="false"
-				show-icon
-				class="automation-flow__alert"
-				data-test-id="conflict-alert"
+			<div
+				class="automation-flow"
+				:class="{ 'automation-flow--steps': readonly }"
 			>
-				<p class="mt-0 mb-2">{{ t('automations.editor.conflict.description') }}</p>
-				<el-button
-					size="small"
-					:disabled="saving"
-					data-test-id="conflict-reload"
-					@click="onReloadLatest"
-				>
-					{{ t('automations.editor.conflict.reload') }}
-				</el-button>
-				<el-button
-					size="small"
+				<el-alert
+					v-if="conflict"
+					:title="t('automations.editor.conflict.title')"
 					type="warning"
-					:loading="saving"
-					data-test-id="conflict-overwrite"
-					@click="onOverwrite"
+					:closable="false"
+					show-icon
+					class="automation-flow__alert"
+					data-test-id="conflict-alert"
 				>
-					{{ t('automations.editor.conflict.overwrite') }}
-				</el-button>
-			</el-alert>
+					<p class="mt-0 mb-2">{{ t('automations.editor.conflict.description') }}</p>
+					<el-button
+						size="small"
+						:disabled="saving"
+						data-test-id="conflict-reload"
+						@click="onReloadLatest"
+					>
+						{{ t('automations.editor.conflict.reload') }}
+					</el-button>
+					<el-button
+						size="small"
+						type="warning"
+						:loading="saving"
+						data-test-id="conflict-overwrite"
+						@click="onOverwrite"
+					>
+						{{ t('automations.editor.conflict.overwrite') }}
+					</el-button>
+				</el-alert>
 
-			<el-alert
-				v-if="hasSeparateFlows"
-				:title="t('automations.editor.texts.separateFlows')"
-				type="warning"
-				show-icon
-				class="automation-flow__alert"
-				data-test-id="separate-flows-alert"
-			/>
+				<el-alert
+					v-if="hasSeparateFlows"
+					:title="t('automations.editor.texts.separateFlows')"
+					type="warning"
+					show-icon
+					class="automation-flow__alert"
+					data-test-id="separate-flows-alert"
+				/>
 
-			<automation-status-explanation
-				v-if="automation.status !== AutomationStatus.ok"
-				:status="automation.status"
-				:runtime="runtime"
-				:graph="graph"
-				:node-types="nodeTypes"
-				@focus="onFocusNode"
-			/>
+				<automation-status-explanation
+					v-if="automation.status !== AutomationStatus.ok"
+					:status="automation.status"
+					:runtime="runtime"
+					:graph="graph"
+					:node-types="nodeTypes"
+					@focus="onFocusNode"
+				/>
 
-			<div class="relative flex flex-row grow-1 min-h-0">
-				<!-- Template 8: the palette is 240 px, 208 px on tablet landscape; on tablet portrait it is a sheet -->
-				<el-scrollbar
-					v-if="!readonly && !isTabletPortrait"
-					:style="{ flexBasis: isTabletLandscape ? '208px' : '240px' }"
-					class="automation-flow__palette"
-				>
+				<div class="relative flex flex-row grow-1 min-h-0">
+					<!-- Template 8: the palette is 240 px, 208 px on tablet landscape; on tablet portrait it is a sheet -->
 					<automation-palette
+						v-if="!readonly && !isTabletPortrait"
 						:node-types="nodeTypes"
+						:style="{ flexBasis: isTabletLandscape ? '208px' : '240px' }"
+						class="automation-flow__palette"
 						@add="onPaletteAdd"
 						@drop="onPaletteDrop"
 					/>
-				</el-scrollbar>
 
-				<div class="flex flex-col grow-1 min-w-0 min-h-0">
-					<!-- A run laid over the canvas is only looked at: it never reaches the graph or its undo history -->
-					<automation-run-summary
-						v-if="shown"
-						:shown="shown"
-						:graph="graph"
-						:node-types="nodeTypes"
-						:revision="automation.revision"
-						:unsaved="hasUnsaved"
-						@focus="onFocusNode"
-						@close="closeRun"
-					/>
-
-					<!-- Phone: the flow is read as a list of steps; it is edited from tablet portrait up -->
+					<!-- Phone: the flow is read as a list of steps; it is edited from tablet portrait up (canvas PhoneAutomationView) -->
 					<el-scrollbar
 						v-if="readonly"
 						class="grow-1 min-h-0"
 					>
-						<automation-step-list
-							ref="stepList"
-							:graph="graph"
-							:node-types="nodeTypes"
-							:issues="shownIssues"
-							:summary-component="getCardComponent"
-							:node-domain="nodeDomain"
-							:run="canvasRun"
-						/>
+						<div class="flex flex-col gap-3">
+							<div class="automation-flow__card flex items-center gap-3 px-3.5 py-3">
+								<div class="flex flex-col flex-1 min-w-0">
+									<span class="text-card-title">{{ t('automations.fields.enabled') }}</span>
+									<span class="text-help">{{ lastRun }}</span>
+								</div>
+								<el-tag
+									v-if="hasUnsaved"
+									type="warning"
+									size="small"
+									disable-transitions
+									data-test-id="unsaved-tag"
+								>
+									{{ t('automations.editor.texts.unsaved') }}
+								</el-tag>
+								<el-switch
+									:model-value="automation.enabled"
+									:loading="saving"
+									:aria-label="t('automations.fields.enabled')"
+									data-test-id="toggle-automation"
+									@change="(value: string | number | boolean): void => onToggleEnabled(value === true)"
+								/>
+							</div>
+
+							<automation-run-summary
+								v-if="shown"
+								:shown="shown"
+								:graph="graph"
+								:node-types="nodeTypes"
+								:revision="automation.revision"
+								:unsaved="hasUnsaved"
+								class="automation-flow__card"
+								@focus="onFocusNode"
+								@close="closeRun"
+							/>
+
+							<div class="automation-flow__card">
+								<automation-step-list
+									ref="stepList"
+									:graph="graph"
+									:node-types="nodeTypes"
+									:issues="shownIssues"
+									:summary-component="getCardComponent"
+									:node-domain="nodeDomain"
+									:run="canvasRun"
+								/>
+							</div>
+
+							<automation-bottom-panel
+								v-model:tab="panelTab"
+								v-model:open="panelOpen"
+								v-bind="bottomPanelProps"
+								@focus="onFocusNode"
+								@select="onReplay"
+								@reload="fetchRuns"
+							/>
+
+							<div
+								class="flex items-start gap-2.5 px-3.5 py-3 rounded-lg bg-fill text-help"
+								data-test-id="readonly-note"
+							>
+								<icon
+									icon="mdi:information-outline"
+									class="flex-none mt-0.5"
+									width="18"
+									height="18"
+									aria-hidden="true"
+								/>
+								{{ t('automations.editor.texts.readonly') }}
+							</div>
+						</div>
 					</el-scrollbar>
 
 					<div
 						v-else
-						class="grow-1 min-h-0"
+						class="flex flex-col grow-1 min-w-0 min-h-0"
 					>
-						<automation-canvas
-							:key="`${automation.id}-${readonly ? 'view' : 'edit'}`"
-							ref="canvas"
+						<!-- A run laid over the canvas is only looked at: it never reaches the graph or its undo history -->
+						<automation-run-summary
+							v-if="shown"
+							:shown="shown"
 							:graph="graph"
 							:node-types="nodeTypes"
-							:issues="shownIssues"
-							:summary-component="getCardComponent"
-							:node-domain="nodeDomain"
-							:covered-right="isTabletPortrait && panelNode !== null ? INSPECTOR_WIDTH : 0"
-							:readonly="readonly"
-							:initial-view="readonly ? 'first-trigger' : 'fit'"
-							:run="canvasRun"
-							@update:graph="onGraphUpdate"
-							@select="onSelect"
-							@reject="onReject"
+							:revision="automation.revision"
+							:unsaved="hasUnsaved"
+							@focus="onFocusNode"
+							@close="closeRun"
 						/>
+
+						<div class="relative grow-1 min-h-0">
+							<automation-canvas
+								:key="automation.id"
+								ref="canvas"
+								:graph="graph"
+								:node-types="nodeTypes"
+								:issues="shownIssues"
+								:summary-component="getCardComponent"
+								:node-domain="nodeDomain"
+								:covered-right="isTabletPortrait && panelNode !== null ? INSPECTOR_WIDTH : 0"
+								:controls-position="isTabletPortrait ? 'top-left' : 'bottom-left'"
+								:run="canvasRun"
+								@update:graph="onGraphUpdate"
+								@select="onSelect"
+								@reject="onReject"
+							/>
+
+							<!-- What lies over the lower edge of the canvas: clicks next to it still reach the canvas -->
+							<div
+								class="automation-flow__dock"
+								:class="{ 'automation-flow__dock--wide': isTabletPortrait }"
+							>
+								<!-- Tablet portrait: the palette waits behind this button, in a sheet from the bottom -->
+								<el-button
+									v-if="isTabletPortrait"
+									type="primary"
+									round
+									class="self-start"
+									data-test-id="add-block"
+									@click="paletteSheet = true"
+								>
+									<template #icon>
+										<icon icon="mdi:plus" />
+									</template>
+									{{ t('automations.editor.buttons.addBlock.title') }}
+								</el-button>
+
+								<automation-bottom-panel
+									v-model:tab="panelTab"
+									v-model:open="panelOpen"
+									v-bind="bottomPanelProps"
+									class="automation-flow__panel"
+									@focus="onFocusNode"
+									@select="onReplay"
+									@reload="fetchRuns"
+								/>
+							</div>
+						</div>
 					</div>
 
-					<automation-issues-list
-						v-if="shownIssues.length > 0"
-						:issues="shownIssues"
-						:graph="graph"
-						:node-types="nodeTypes"
-						@focus="onFocusNode"
-					/>
-
-					<automation-run-history
-						v-if="showHistory"
-						:runs="runs"
-						:selected-run-id="shown?.runId ?? null"
-						:loading="runsLoading"
-						:failed="runsLoadFailed"
-						:graph="graph"
-						:node-types="nodeTypes"
-						@select="onReplay"
-						@reload="fetchRuns"
+					<!--
+						Template 8: the inspector, 340 px beside the canvas (360 px on wide); on tablet portrait it lies over the canvas
+						as a drawer. One panel in every layout: turning a tablet keeps the form, and what was typed in it, as it is.
+						Rebuilt when text that did not parse is given up. On phone it is only hidden, so what is typed in it is still
+						there once there is room to edit again.
+					-->
+					<automation-node-panel
+						v-if="panelNode"
+						v-show="!readonly"
+						:key="`${panelNode.id}:${draftResets}`"
+						:node="panelNode"
+						:node-type="getNodeType(panelNode.type)"
+						:issues="panelIssues"
+						:form="getFormComponent(panelNode.type)"
+						:disabled="reloading || readonly"
+						:run="canvasRun"
+						:class="{ 'automation-flow__inspector--overlay': isTabletPortrait }"
+						:style="{ '--automation-inspector-width': `${sizeClass === 'wd' ? INSPECTOR_WIDTH_WIDE : INSPECTOR_WIDTH}px` }"
+						@update:config="onConfigUpdate"
+						@update:invalid="setDraftInvalid"
+						@remove="onRemoveNode"
+						@close="onClosePanel"
 					/>
 				</div>
-
-				<!--
-					Template 8: the inspector, 340 px beside the canvas (360 px on wide); on tablet portrait it lies over the canvas
-					as a drawer. One panel in every layout: turning a tablet keeps the form, and what was typed in it, as it is.
-					Rebuilt when text that did not parse is given up. On phone it is only hidden, so what is typed in it is still
-					there once there is room to edit again.
-				-->
-				<automation-node-panel
-					v-if="panelNode"
-					v-show="!readonly"
-					:key="`${panelNode.id}:${draftResets}`"
-					:node="panelNode"
-					:node-type="getNodeType(panelNode.type)"
-					:issues="panelIssues"
-					:form="getFormComponent(panelNode.type)"
-					:disabled="reloading || readonly"
-					:class="{ 'automation-flow__inspector--overlay': isTabletPortrait }"
-					:style="{ '--automation-inspector-width': `${sizeClass === 'wd' ? INSPECTOR_WIDTH_WIDE : INSPECTOR_WIDTH}px` }"
-					@update:config="onConfigUpdate"
-					@update:invalid="setDraftInvalid"
-					@remove="onRemoveNode"
-					@close="onClosePanel"
-				/>
 			</div>
 
 			<!-- Tablet portrait: Add block opens the palette as a sheet; a block tapped or dragged out closes it -->
@@ -427,6 +487,8 @@
 				direction="btt"
 				size="60%"
 				append-to-body
+				header-class="mb-0!"
+				body-class="px-2! pt-0! pb-0!"
 				data-test-id="palette-sheet"
 			>
 				<automation-palette
@@ -447,7 +509,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeMount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationNormalized, type RouteLocationResolvedGeneric, onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router';
@@ -470,10 +532,10 @@ import {
 import { Icon } from '@iconify/vue';
 import { useEventListener } from '@vueuse/core';
 
-import { AppBreadcrumbs, StateView, ViewHeader, useFlashMessage, useSizeClass } from '../../../common';
+import { type AppBarAction, AppBreadcrumbs, StateView, StatusTag, ViewHeader, useFlashMessage, useSizeClass } from '../../../common';
 import {
 	AUTOMATION_FLOW_ICON,
-	AUTOMATION_STATUS_COLORS,
+	AUTOMATION_STATUS_TAGS,
 	type AutomationConnectionRejection,
 	AutomationNodeKind,
 	AutomationStatus,
@@ -482,16 +544,17 @@ import {
 import { AutomationsApiException, AutomationsTriggerRefusedException } from '../automations.exceptions';
 import { issueNodeIds } from '../automations.graph';
 import {
+	AutomationBottomPanel,
+	type AutomationBottomPanelTab,
 	AutomationCanvas,
-	AutomationIssuesList,
 	AutomationNodePanel,
 	AutomationPalette,
-	AutomationRunHistory,
 	AutomationRunSummary,
 	AutomationStatusExplanation,
 	AutomationStepList,
 	AutomationTestButton,
 	AutomationYamlDialog,
+	type IAutomationBottomPanelProps,
 	type IAutomationCanvasRun,
 	type IAutomationTestTrigger,
 } from '../components/components';
@@ -503,6 +566,8 @@ import {
 	useAutomationNodeTypes,
 	useAutomationRunPresentation,
 	useAutomationRunTrace,
+	useAutomationSpaces,
+	useAutomationsActions,
 } from '../composables/composables';
 import { findSelfTriggeringWrites } from '../nodes/nodes.rules';
 import type { IAutomationGraph, IAutomationGraphIssue, IAutomationGraphNode } from '../store/automations.store.types';
@@ -574,7 +639,11 @@ const {
 	graph,
 });
 
-const { nodeLabel, outcomeText, refusalText } = useAutomationRunPresentation();
+const { nodeLabel, dateText, outcomeText, refusalText } = useAutomationRunPresentation();
+
+const { getSpaceName, fetchSpaces } = useAutomationSpaces();
+
+const { remove } = useAutomationsActions();
 
 useMeta({
 	title: t('automations.headings.flow'),
@@ -595,6 +664,36 @@ const notFound = ref<boolean>(false);
 // Editing needs room for the canvas: on phone the flow is read as a list of steps, and the automation can be enabled
 // or disabled, but not changed (spec section 6)
 const readonly = computed<boolean>((): boolean => isPhone.value);
+
+// The flow is on screen: the header has its status and its actions
+const editing = computed<boolean>((): boolean => ready.value && !loadFailed.value && !notFound.value && automation.value !== null);
+
+// "Bathroom · 5 blocks"
+const summary = computed<string>((): string =>
+	[
+		getSpaceName(automation.value?.spaceId ?? null),
+		t('automations.editor.texts.blocksCount', { count: graph.value.nodes.length }, graph.value.nodes.length),
+	]
+		.filter(Boolean)
+		.join(' · ')
+);
+
+// Read only for the name of the room in the header
+watch(
+	(): string | null => automation.value?.spaceId ?? null,
+	(spaceId: string | null): void => {
+		if (spaceId !== null) {
+			fetchSpaces().catch((): void => {});
+		}
+	},
+	{ immediate: true }
+);
+
+const lastRun = computed<string>((): string =>
+	automation.value?.lastTriggeredAt
+		? t('automations.runs.texts.lastRun', { time: dateText(automation.value.lastTriggeredAt) })
+		: t('automations.runs.texts.neverRun')
+);
 
 const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneric }[]>(
 	(): { label: string; route: RouteLocationResolvedGeneric }[] => [
@@ -855,22 +954,103 @@ const onOverwrite = (): void => {
  * run it starts is followed on the canvas, and a past run can be laid over it from the history.
  */
 
-const showHistory = ref<boolean>(false);
+const panelTab = ref<AutomationBottomPanelTab>('problems');
+const panelOpen = ref<boolean>(false);
+
+const bottomPanelProps = computed<IAutomationBottomPanelProps>(
+	(): IAutomationBottomPanelProps => ({
+		issues: shownIssues.value,
+		runs: runs.value,
+		selectedRunId: shown.value?.runId ?? null,
+		runsLoading: runsLoading.value,
+		runsFailed: runsLoadFailed.value,
+		graph: graph.value,
+		nodeTypes: nodeTypes.value,
+	})
+);
+
+const showPanelTab = (tab: AutomationBottomPanelTab): void => {
+	panelTab.value = tab;
+	panelOpen.value = true;
+};
+
+// A problem that turned up is shown at once; one that is gone leaves the panel as it is
+// (every check brings the whole list anew, so a problem is known by what it is about)
+watch(
+	(): string[] =>
+		shownIssues.value.map(({ severity, code, field, node_id, node_ids, edge_id }) =>
+			JSON.stringify([severity, code, field, node_id, node_ids, edge_id])
+		),
+	(problems: string[], before: string[] | undefined): void => {
+		if (problems.some((problem) => !before?.includes(problem))) {
+			showPanelTab('problems');
+		}
+	},
+	{ immediate: true }
+);
+
+// Runs that could not be read are read again when they are asked for
+watch(
+	(): boolean => panelOpen.value && panelTab.value === 'runs',
+	(asked: boolean): void => {
+		if (asked && runsLoadFailed.value) {
+			void fetchRuns();
+		}
+	}
+);
 
 // The stored automation as YAML: exported as a file, or shown read only
 const { exporting, exportAutomation } = useAutomationExport();
 
 const showYaml = ref<boolean>(false);
 
-const onYamlCommand = (command: string): void => {
+type MenuCommand = 'edit' | 'export-yaml' | 'view-yaml' | 'remove';
+
+const menuItems = computed<{ command: MenuCommand; icon: string; label: string }[]>((): { command: MenuCommand; icon: string; label: string }[] => [
+	{ command: 'edit', icon: 'mdi:pencil-outline', label: t('automations.buttons.settings.title') },
+	{ command: 'export-yaml', icon: 'mdi:download-outline', label: t('automations.buttons.exportYaml.title') },
+	{ command: 'view-yaml', icon: 'mdi:code-braces', label: t('automations.buttons.viewYaml.title') },
+	{ command: 'remove', icon: 'mdi:trash-can-outline', label: t('automations.buttons.remove.title') },
+]);
+
+// The automation is gone: there is nothing left to ask about on the way out
+let removed = false;
+
+// Another page may be open by the time a removal is answered: it is not left for the list then
+let left = false;
+
+onBeforeUnmount((): void => {
+	left = true;
+});
+
+const onRemove = async (id: string): Promise<void> => {
+	// Turned down or refused, the page stays: also when somebody else removed the automation meanwhile, as what is
+	// unsaved is then still asked about
+	if ((await remove(id)) && !left) {
+		removed = true;
+
+		router.push({ name: RouteNames.AUTOMATIONS });
+	}
+};
+
+const onMenuCommand = (command: MenuCommand): void => {
 	if (!automation.value) {
 		return;
 	}
 
-	if (command === 'export') {
-		void exportAutomation(automation.value.id);
-	} else {
-		showYaml.value = true;
+	switch (command) {
+		case 'edit':
+			router.push({ name: RouteNames.AUTOMATIONS_EDIT, params: { id: automation.value.id } });
+			break;
+		case 'export-yaml':
+			void exportAutomation(automation.value.id);
+			break;
+		case 'view-yaml':
+			showYaml.value = true;
+			break;
+		case 'remove':
+			void onRemove(automation.value.id);
+			break;
 	}
 };
 
@@ -911,7 +1091,10 @@ const testDisabledReason = computed<string | null>((): string | null => {
 });
 
 const onTest = async (nodeId?: string): Promise<void> => {
+	// The app bar on phone has no room for the reason, so it is told when the button is pressed
 	if (testDisabledReason.value !== null) {
+		flashMessage.info(testDisabledReason.value);
+
 		return;
 	}
 
@@ -930,13 +1113,32 @@ const onTest = async (nodeId?: string): Promise<void> => {
 	}
 };
 
-const onToggleHistory = (): void => {
-	showHistory.value = !showHistory.value;
-
-	if (showHistory.value && runsLoadFailed.value) {
-		void fetchRuns();
+// Phone: Test and the menu are in the app bar
+const appBarActions = computed<AppBarAction[]>((): AppBarAction[] => {
+	if (!editing.value) {
+		return [];
 	}
-};
+
+	const testAction = { icon: 'mdi:play-outline', label: t('automations.runs.buttons.test.title'), loading: testing.value };
+
+	return [
+		testTriggers.value.length > 1 && testDisabledReason.value === null
+			? {
+					...testAction,
+					menu: testTriggers.value.map((trigger) => ({
+						icon: 'mdi:play-outline',
+						label: t('automations.runs.buttons.test.startAt', { trigger: trigger.label }),
+						handler: (): void => void onTest(trigger.id),
+					})),
+				}
+			: { ...testAction, handler: (): void => void onTest() },
+		{
+			icon: 'mdi:dots-horizontal',
+			label: t('automations.buttons.more.title'),
+			menu: menuItems.value.map((item) => ({ icon: item.icon, label: item.label, handler: (): void => onMenuCommand(item.command) })),
+		},
+	];
+});
 
 const onReplay = (runId: string): void => {
 	// Picked again: laid off the canvas
@@ -1012,6 +1214,10 @@ useEventListener(window, 'beforeunload', (event: BeforeUnloadEvent): void => {
 });
 
 const confirmLeave = async (): Promise<boolean> => {
+	if (removed) {
+		return true;
+	}
+
 	// A save on its way cannot be taken back: leaving now would look like discarding what is then saved anyway
 	if (saving.value) {
 		return false;
@@ -1076,13 +1282,28 @@ onBeforeMount(loadEditor);
 
 <style scoped lang="scss">
 .automation-flow {
-	border: 1px solid var(--el-border-color);
-	border-radius: var(--el-border-radius-base);
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	border: 1px solid var(--el-border-color-lighter);
+	border-radius: 8px;
 	background-color: var(--el-bg-color);
 
-	&__bar {
-		flex: none;
-		border-bottom: 1px solid var(--el-border-color);
+	// Phone: cards of their own on the page instead of one around everything
+	&--steps {
+		gap: 12px;
+		border: 0;
+		border-radius: 0;
+		background-color: transparent;
+	}
+
+	&__card {
+		overflow: hidden;
+		border: 1px solid var(--el-border-color-lighter);
+		border-radius: 8px;
+		background-color: var(--el-bg-color);
 	}
 
 	&__alert {
@@ -1091,8 +1312,35 @@ onBeforeMount(loadEditor);
 	}
 
 	&__palette {
-		flex: 0 0 230px;
-		border-right: 1px solid var(--el-border-color);
+		flex: 0 0 240px;
+		border-right: 1px solid var(--el-border-color-lighter);
+	}
+
+	// Right of the zoom buttons, which are 32 px wide and 15 px from the edge
+	&__dock {
+		position: absolute;
+		right: 16px;
+		bottom: 15px;
+		left: 63px;
+		z-index: 6;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		pointer-events: none;
+
+		> * {
+			pointer-events: auto;
+		}
+
+		&--wide {
+			left: 16px;
+		}
+	}
+
+	&__panel {
+		width: 100%;
+		max-width: 640px;
+		box-shadow: var(--fb-shadow-overlay);
 	}
 
 	// Tablet portrait: the inspector lies over the canvas, as a drawer from the right
@@ -1103,6 +1351,12 @@ onBeforeMount(loadEditor);
 		bottom: 0;
 		z-index: 10;
 		box-shadow: var(--fb-shadow-overlay);
+	}
+
+	@media (pointer: coarse) {
+		&__dock:not(&__dock--wide) {
+			left: 71px;
+		}
 	}
 }
 </style>

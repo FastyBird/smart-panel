@@ -80,6 +80,13 @@ describe('ViewHeader.vue', () => {
 		expect(wrapper.find('[data-test-id="tag"]').exists()).toBe(true);
 	});
 
+	it('takes tags next to the subtitle in its place', () => {
+		const { wrapper } = render({ title: 'Bathroom fan', subtitle: '5 blocks' }, { subtitle: '<span data-test-id="unsaved">Unsaved</span> 5 blocks' });
+
+		expect(wrapper.find('[data-test-id="unsaved"]').exists()).toBe(true);
+		expect(wrapper.text().match(/5 blocks/g)).toHaveLength(1);
+	});
+
 	it('links the back arrow to the back route', () => {
 		const { wrapper } = render({ title: 'Living room lamp', back: { name: 'devices' } });
 

@@ -15,8 +15,7 @@
 		"subHeadings": {
 			"list": "Deje que su hogar inteligente actúe por sí solo",
 			"add": "Póngale nombre ahora y dibuje su flujo después",
-			"adjustFilters": "Filtre las automatizaciones según varios criterios",
-			"flow": "Coloque bloques en el lienzo y conéctelos"
+			"adjustFilters": "Filtre las automatizaciones según varios criterios"
 		},
 		"breadcrumbs": {
 			"automations": "Automatizaciones",
@@ -178,6 +177,9 @@
 			},
 			"remove": {
 				"title": "Eliminar"
+			},
+			"settings": {
+				"title": "Nombre y ajustes"
 			}
 		},
 		"messages": {
@@ -367,7 +369,7 @@
 				}
 			},
 			"texts": {
-				"readonly": "Solo lectura en pantallas pequeñas",
+				"readonly": "Para cambiar el flujo, abra esta automatización en una tableta u ordenador.",
 				"confirmDiscardDraft": "Parte de lo introducido en el formulario de este bloque está incompleto o no es JSON válido, por lo que no se ha aplicado. ¿Desea descartarlo?",
 				"unsaved": "Cambios sin guardar",
 				"noNodeTypes": "No hay bloques disponibles.",
@@ -375,10 +377,17 @@
 				"unknownNodeType": "Este bloque ya no está disponible",
 				"unknownNodeTypeHint": "El tipo de bloque «{type}» ya no se ofrece, probablemente porque el plugin que lo proporcionaba se eliminó o se deshabilitó. Elimine el bloque o restaure el plugin.",
 				"separateFlows": "Esta automatización contiene varios flujos que no están conectados entre sí. En el modo Reiniciar, un disparador de un flujo detiene también los demás, por lo que los flujos no relacionados deben ir en automatizaciones separadas.",
-				"errorCount": "Errores: {count}",
-				"warningCount": "Advertencias: {count}",
 				"noSteps": "El flujo aún no tiene pasos.",
-				"steps": "Pasos del flujo"
+				"steps": "Pasos del flujo",
+				"searchBlocks": "Buscar bloques",
+				"noMatchingBlocks": "Ningún bloque coincide con la búsqueda.",
+				"problemsTab": "Problemas · {count}",
+				"runsTab": "Ejecuciones · {count}",
+				"problemsCount": "{count} problema | {count} problemas",
+				"blocksCount": "{count} bloque | {count} bloques",
+				"mode": "Modo: {mode}",
+				"nodeId": "ID del bloque",
+				"noProblems": "No se han encontrado problemas."
 			},
 			"buttons": {
 				"undo": {
@@ -388,13 +397,22 @@
 					"title": "Rehacer"
 				},
 				"removeSelected": {
-					"title": "Eliminar"
+					"title": "Eliminar selección"
 				},
 				"removeNode": {
 					"title": "Eliminar bloque"
 				},
 				"addBlock": {
 					"title": "Añadir bloque"
+				},
+				"selectNode": {
+					"title": "Seleccionar bloque"
+				},
+				"collapsePanel": {
+					"title": "Contraer el panel"
+				},
+				"expandPanel": {
+					"title": "Desplegar el panel"
 				}
 			},
 			"form": {
@@ -853,9 +871,6 @@
 					"description": "Ejecuta ahora el flujo guardado, como si su disparador se hubiera activado, y lo sigue en el lienzo.",
 					"startAt": "Empezar en: {trigger}"
 				},
-				"history": {
-					"title": "Historial de ejecuciones"
-				},
 				"reload": {
 					"title": "Volver a cargar"
 				},
@@ -923,7 +938,9 @@
 				"truncated": "Esta ejecución hizo demasiado para guardarlo todo: pueden faltar los últimos bloques a los que llegó.",
 				"otherRevision": "Esta ejecución recorrió una versión anterior del flujo; los bloques cambiados desde entonces pueden no coincidir con lo que hizo.",
 				"unsaved": "El flujo del lienzo tiene cambios sin guardar; la ejecución recorrió la versión guardada.",
-				"missingNodes": "Algunos bloques a los que llegó esta ejecución ya no están en el flujo."
+				"missingNodes": "Algunos bloques a los que llegó esta ejecución ya no están en el flujo.",
+				"lastRun": "Última ejecución {time}",
+				"neverRun": "Aún no se ha ejecutado"
 			},
 			"nodes": {
 				"started": "Inició la ejecución",

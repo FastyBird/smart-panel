@@ -1,4 +1,4 @@
-import { defineComponent } from 'vue';
+import { defineComponent, nextTick, ref } from 'vue';
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +18,9 @@ vi.mock('vue-i18n', () => ({
 	}),
 }));
 
+const fetchingScenes = ref<boolean>(false);
+const fetchingDevices = ref<boolean>(false);
+
 vi.mock('../../composables/useAutomationNodeLookups', () => ({
 	useAutomationNodeLookups: () => ({
 		device: () => null,
@@ -25,6 +28,9 @@ vi.mock('../../composables/useAutomationNodeLookups', () => ({
 		property: () => null,
 		scene: (id: string) => (id === 's-evening' ? { name: 'Evening' } : null),
 		automation: () => null,
+		fetchingDevices,
+		fetchingScenes,
+		fetchingAutomations: ref(false),
 		ensureDevices: mocks.ensureDevices,
 		ensureScenes: mocks.ensureScenes,
 		ensureAutomations: mocks.ensureAutomations,
@@ -47,6 +53,34 @@ describe('AutomationNodeSummary', (): void => {
 		expect(wrapper.text()).toBe('automations.editor.summaries.sceneRun {"scene":"Evening"}');
 		expect(mocks.ensureScenes).toHaveBeenCalled();
 		expect(mocks.ensureDevices).not.toHaveBeenCalled();
+	});
+
+	it('waits for a name that is still being read, and says it is unknown only after that', async (): Promise<void> => {
+		fetchingScenes.value = true;
+
+		const props = { nodeType: nodeType('scene.run'), config: { scene_id: 's-gone' } };
+		const wrapper = mount(AutomationNodeSummary, { props });
+
+		expect(wrapper.text()).toBe('…');
+
+		fetchingScenes.value = false;
+		await nextTick();
+
+		expect(wrapper.text()).toContain('unknownScene');
+	});
+
+	it('waits for the devices of a card that sets several values as well', async (): Promise<void> => {
+		fetchingDevices.value = true;
+
+		const config = { writes: [{ device_id: 'd1', channel_id: 'c1', property_id: 'p1', value: true }] };
+		const wrapper = mount(AutomationNodeSummary, { props: { nodeType: nodeType('device.property.set'), config } });
+
+		expect(wrapper.text()).toBe('…');
+
+		fetchingDevices.value = false;
+		await nextTick();
+
+		expect(wrapper.text()).not.toBe('…');
 	});
 
 	it('reads the devices for a device card', (): void => {

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
 import { AutomationNodeKind } from '../../automations.constants';
+import type { IAutomationRunNodeOverlay } from '../../automations.trace';
 import type { IAutomationGraphIssue } from '../../store/automations.store.types';
 import type { IAutomationNodeType } from '../../store/node-types.store.types';
 
@@ -93,6 +94,36 @@ describe('AutomationNodePanel', (): void => {
 		const form = wrapper.findComponent(AutomationNodeGenericForm);
 
 		expect(form.props()).toMatchObject({ nodeType: delay, config: { seconds: 30 }, disabled: false });
+	});
+
+	it('shows the ID of the block and what it did in the run on the canvas', async (): Promise<void> => {
+		await createWrapper();
+
+		expect(wrapper.get('[data-test-id="node-id"]').text()).toContain('d1');
+		expect(wrapper.find('[data-test-id="node-run-result"]').exists()).toBe(false);
+
+		const overlay: IAutomationRunNodeOverlay = {
+			nodeId: 'd1',
+			state: 'passed',
+			kind: AutomationNodeKind.flow,
+			outputs: ['out'],
+			observed: null,
+			reason: null,
+			result: null,
+			refused: false,
+			timedOut: false,
+			parked: true,
+			delayMs: 30_000,
+			visits: 1,
+			elapsedMs: 30_000,
+		};
+
+		await wrapper.setProps({ run: { overlay: { nodes: { d1: overlay }, takenEdges: [] }, ended: true } });
+
+		const result = wrapper.get('[data-test-id="node-run-result"]');
+
+		expect(result.classes()).toContain('automation-node-panel__run--passed');
+		expect(result.text()).toMatch(/nodes\.waited .*30/);
 	});
 
 	it('passes on what the form changes, and the wish to remove or close', async (): Promise<void> => {
@@ -206,7 +237,7 @@ describe('AutomationIssuesList', (): void => {
 		wrapper.unmount();
 	});
 
-	it('lists every issue, what stops the save first, and counts them', (): void => {
+	it('lists every issue, what stops the save first', (): void => {
 		wrapper = mount(AutomationIssuesList, { props: { issues, graph, nodeTypes: [delay] } });
 
 		expect(wrapper.findAll('[data-test-issue]').map((item) => item.attributes('data-test-issue'))).toEqual([
@@ -215,8 +246,6 @@ describe('AutomationIssuesList', (): void => {
 			'cycle',
 			'unreachable_node',
 		]);
-		expect(wrapper.find('[data-test-id="issues-errors"]').text()).toBe('automations.editor.texts.errorCount {"count":3}');
-		expect(wrapper.find('[data-test-id="issues-warnings"]').text()).toBe('automations.editor.texts.warningCount {"count":1}');
 	});
 
 	it('names the node of an issue and leads to it', async (): Promise<void> => {
@@ -237,14 +266,5 @@ describe('AutomationIssuesList', (): void => {
 
 		// Of the nodes of a cycle the first one that is still on the canvas
 		expect(wrapper.emitted('focus')).toEqual([['d1'], ['t1']]);
-	});
-
-	it('can be folded away', async (): Promise<void> => {
-		wrapper = mount(AutomationIssuesList, { props: { issues, graph, nodeTypes: [delay] } });
-
-		await wrapper.find('.automation-issues-list__header').trigger('click');
-
-		expect(wrapper.findAll('[data-test-issue]')).toHaveLength(0);
-		expect(wrapper.find('[data-test-id="issues-errors"]').exists()).toBe(true);
 	});
 });

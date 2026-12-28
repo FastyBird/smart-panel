@@ -1,3 +1,4 @@
+export type * from './automation-bottom-panel.types';
 export type * from './automation-canvas.types';
 export type * from './automation-issues-list.types';
 export type * from './automation-node-card.types';

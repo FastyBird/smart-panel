@@ -77,6 +77,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-device.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.DEVICES,
 			guards: {
 				authenticated: true,
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
@@ -177,6 +178,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-channels.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.DEVICES,
 			guards: {
 				authenticated: true,
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
@@ -221,6 +223,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-channel.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.DEVICES,
 			guards: {
 				authenticated: true,
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],

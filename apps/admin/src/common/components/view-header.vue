@@ -55,12 +55,15 @@
 				<h1 class="m-0 text-title">{{ props.title }}</h1>
 				<slot name="tags" />
 			</div>
-			<span
-				v-if="props.subtitle"
-				class="text-help"
-			>
-				{{ props.subtitle }}
-			</span>
+			<!-- Tags next to the text, such as Unsaved in the automation editor; the phone app bar keeps to the text -->
+			<slot name="subtitle">
+				<span
+					v-if="props.subtitle"
+					class="text-help"
+				>
+					{{ props.subtitle }}
+				</span>
+			</slot>
 		</div>
 
 		<div

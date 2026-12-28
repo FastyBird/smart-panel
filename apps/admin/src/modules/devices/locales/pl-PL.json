@@ -81,8 +81,7 @@
 			"list": "Kanały",
 			"add": "Dodaj kanał",
 			"edit": "Edytuj kanał",
-			"remove": "Usunąć kanał?",
-			"adjustFilters": "Filtruj kanały"
+			"remove": "Usunąć kanał?"
 		},
 		"channelsProperties": {
 			"add": "Dodaj właściwość kanału",
@@ -105,10 +104,10 @@
 		},
 		"channels": {
 			"list": "Zarządzaj kanałami urządzeń smart panelu",
+			"counts": "{channels} na {devices}",
 			"add": "Dodaj nowy kanał urządzenia smart panelu",
 			"edit": "Edytuj kanał urządzenia smart panelu",
-			"detail": "Szczegóły kanału",
-			"adjustFilters": "Dostosuj filtry wyświetlania"
+			"detail": "Szczegóły kanału"
 		},
 		"channelsProperties": {
 			"add": "Dodaj nową właściwość kanału smart panelu",
@@ -145,6 +144,7 @@
 		"channels": {
 			"notFound": "Kanał, którego szukasz, nie istnieje lub mógł zostać usunięty.",
 			"notLoaded": "Nie udało się wczytać kanału. Spróbuj ponownie później.",
+			"devicesNotLoaded": "Nie udało się wczytać urządzeń, więc brakuje ich nazw i filtra Urządzenie.",
 			"notLoadedForDevice": "Nie udało się wczytać kanałów dla tego urządzenia.",
 			"created": "Nowy kanał został pomyślnie dodany.",
 			"notCreated": "Coś poszło nie tak. Nie udało się utworzyć kanału.",
@@ -255,6 +255,8 @@
 			"notInRoom": "Brak pomieszczenia"
 		},
 		"channels": {
+			"countChannels": "{count} kanałów | {count} kanał | {count} kanały | {count} kanałów",
+			"countDevices": "{count} urządzeniach | {count} urządzeniu | {count} urządzeniach | {count} urządzeniach",
 			"noChannels": "Nie masz skonfigurowanych żadnych kanałów urządzeń",
 			"noFilteredChannels": "Nie znaleziono kanałów pasujących do aktywnych kryteriów filtra",
 			"loadingChannels": "Ładowanie kanałów...",
@@ -592,14 +594,17 @@
 		},
 		"channels": {
 			"columns": {
-				"name": {
-					"title": "Nazwa"
+				"channel": {
+					"title": "Kanał"
 				},
 				"device": {
 					"title": "Urządzenie"
 				},
 				"category": {
 					"title": "Kategoria"
+				},
+				"properties": {
+					"title": "Właściwości"
 				}
 			}
 		},
@@ -652,12 +657,6 @@
 			},
 			"validation": {
 				"title": "Filtruj według statusu walidacji"
-			}
-		},
-		"channels": {
-			"category": {
-				"title": "Filtruj według kategorii kanału",
-				"placeholder": "Wybierz jedną lub więcej"
 			}
 		},
 		"channelsProperties": {

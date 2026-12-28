@@ -9,28 +9,22 @@
 
 	<ol
 		v-else
-		class="flex flex-col gap-2 m-0 p-3 list-none"
+		class="automation-step-list"
 		:aria-label="t('automations.editor.texts.steps')"
 		data-test-id="automation-step-list"
 	>
 		<li
-			v-for="(step, index) in steps"
+			v-for="step in steps"
 			:key="step.id"
 			:ref="(el) => setStepRef(step.id, el)"
 			:data-step-id="step.id"
-			class="flex items-start gap-2"
+			:class="['automation-step-list__step', { 'automation-step-list__step--leads-on': step.leadsOn }]"
 			data-test-id="automation-step"
 		>
-			<span
-				class="flex items-center justify-center shrink-0 w-6 h-6 mt-2 rounded-full bg-fill text-[12px] font-600 text-regular"
-				aria-hidden="true"
-			>
-				{{ index + 1 }}
-			</span>
 			<automation-node-card
 				v-bind="step.card"
+				variant="step"
 				:selected="step.id === focusedId"
-				class="flex-1 min-w-0"
 			/>
 		</li>
 	</ol>
@@ -144,13 +138,15 @@ const ordered = computed<IAutomationGraphNode[]>((): IAutomationGraphNode[] => {
 
 const severities = computed(() => mapIssueSeverities(props.issues));
 
-const steps = computed<{ id: string; card: IAutomationNodeCardProps }[]>(() =>
-	ordered.value.map((node) => {
+const steps = computed<{ id: string; leadsOn: boolean; card: IAutomationNodeCardProps }[]>(() =>
+	ordered.value.map((node, index) => {
 		const nodeType = lookup(node.type);
 		const component = nodeType !== null ? (props.summaryComponent?.(node.type) ?? null) : null;
 
 		return {
 			id: node.id,
+			// The next step in the list can belong to another branch, or to nothing at all
+			leadsOn: props.graph.edges.some((edge) => edge.source === node.id && edge.target === ordered.value[index + 1]?.id),
 			card: {
 				kind: nodeType?.kind ?? null,
 				kindLabel: kindLabel(nodeType?.kind ?? null),
@@ -166,3 +162,29 @@ const steps = computed<{ id: string; card: IAutomationNodeCardProps }[]>(() =>
 	})
 );
 </script>
+
+<style scoped lang="scss">
+.automation-step-list {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	margin: 0;
+	padding: 14px;
+	list-style: none;
+
+	&__step {
+		position: relative;
+	}
+
+	// The line from the ring of a step to the ring of the next one, when the one leads to the other
+	&__step--leads-on::before {
+		position: absolute;
+		top: 36px;
+		bottom: -16px;
+		left: 17px;
+		width: 2px;
+		background-color: var(--el-border-color);
+		content: '';
+	}
+}
+</style>

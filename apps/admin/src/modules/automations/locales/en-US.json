@@ -15,8 +15,7 @@
 		"subHeadings": {
 			"list": "Let your smart home act on its own",
 			"add": "Name it now, draw its flow afterwards",
-			"adjustFilters": "Filter automations by various criteria",
-			"flow": "Place blocks on the canvas and connect them"
+			"adjustFilters": "Filter automations by various criteria"
 		},
 		"breadcrumbs": {
 			"automations": "Automations",
@@ -178,6 +177,9 @@
 			},
 			"remove": {
 				"title": "Remove"
+			},
+			"settings": {
+				"title": "Name and settings"
 			}
 		},
 		"messages": {
@@ -367,7 +369,7 @@
 				}
 			},
 			"texts": {
-				"readonly": "Read-only on a small screen",
+				"readonly": "To change the flow, open this automation on a tablet or computer.",
 				"confirmDiscardDraft": "Something entered in the form of this block is incomplete or not valid JSON, so it has not been applied. Do you want to discard it?",
 				"unsaved": "Unsaved changes",
 				"noNodeTypes": "No blocks are available.",
@@ -375,10 +377,17 @@
 				"unknownNodeType": "This block is no longer available",
 				"unknownNodeTypeHint": "The block type \"{type}\" is not offered any more, most likely because the plugin that provided it was removed or disabled. Remove the block, or bring the plugin back.",
 				"separateFlows": "This automation holds several flows that are not connected to each other. In the Restart mode a trigger of one flow also stops the others, so unrelated flows belong to separate automations.",
-				"errorCount": "Errors: {count}",
-				"warningCount": "Warnings: {count}",
 				"noSteps": "The flow has no steps yet.",
-				"steps": "Steps of the flow"
+				"steps": "Steps of the flow",
+				"searchBlocks": "Search blocks",
+				"noMatchingBlocks": "No blocks match the search.",
+				"problemsTab": "Problems · {count}",
+				"runsTab": "Runs · {count}",
+				"problemsCount": "{count} problem | {count} problems",
+				"blocksCount": "{count} block | {count} blocks",
+				"mode": "Mode: {mode}",
+				"nodeId": "Block ID",
+				"noProblems": "No problems found."
 			},
 			"buttons": {
 				"undo": {
@@ -388,13 +397,22 @@
 					"title": "Redo"
 				},
 				"removeSelected": {
-					"title": "Remove"
+					"title": "Remove selected"
 				},
 				"removeNode": {
 					"title": "Remove block"
 				},
 				"addBlock": {
 					"title": "Add block"
+				},
+				"selectNode": {
+					"title": "Select block"
+				},
+				"collapsePanel": {
+					"title": "Collapse the panel"
+				},
+				"expandPanel": {
+					"title": "Expand the panel"
 				}
 			},
 			"form": {
@@ -853,9 +871,6 @@
 					"description": "Run the saved flow now, as if its trigger had fired, and follow it on the canvas.",
 					"startAt": "Start at: {trigger}"
 				},
-				"history": {
-					"title": "Run history"
-				},
 				"reload": {
 					"title": "Load again"
 				},
@@ -923,7 +938,9 @@
 				"truncated": "This run did too much to keep all of it: the last blocks it reached may be missing.",
 				"otherRevision": "This run walked an earlier version of the flow; blocks changed since may not match what it did.",
 				"unsaved": "The flow on the canvas has unsaved changes; the run walked the saved version.",
-				"missingNodes": "Some blocks this run reached are no longer in the flow."
+				"missingNodes": "Some blocks this run reached are no longer in the flow.",
+				"lastRun": "Last run {time}",
+				"neverRun": "Has not run yet"
 			},
 			"nodes": {
 				"started": "Started the run",

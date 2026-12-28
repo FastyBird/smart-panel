@@ -21,7 +21,15 @@
 			:total="props.total"
 			:page-count="props.pageCount ?? undefined"
 			:class="isPhone ? 'mx-auto' : 'ml-auto'"
-		/>
+		>
+			<!-- Shown on phone only, when the pages do not fit side by side -->
+			<span
+				class="px-3 text-body tabular-nums"
+				data-test-id="list-pagination-page"
+			>
+				{{ page }} / {{ pages }}
+			</span>
+		</el-pagination>
 	</div>
 </template>
 
@@ -55,9 +63,14 @@ const { isPhone } = useSizeClass();
 // Pages with a varying number of rows have no range to name, so the pager says the total instead
 const uneven = computed<boolean>((): boolean => typeof props.pageCount === 'number');
 
+const pages = computed<number>((): number => props.pageCount ?? Math.max(1, Math.ceil(props.total / size.value)));
+
+// As many page buttons as a 360 px phone holds next to the arrows
+const PHONE_PAGES = 5;
+
 const layout = computed<string>((): string => {
 	if (isPhone.value) {
-		return 'prev, pager, next';
+		return pages.value > PHONE_PAGES ? 'prev, slot, next' : 'prev, pager, next';
 	}
 
 	return uneven.value ? 'total, prev, pager, next, sizes' : 'prev, pager, next, sizes';

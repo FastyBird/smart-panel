@@ -261,6 +261,11 @@ const entriesOf = (items: RouteRecord[]): INavigationEntry[] =>
 const activeName = computed<string | undefined>((): string | undefined => {
 	const matched = new Set(route.matched.map((record) => record.name));
 
+	// A detail page is a route next to its list, not below it: `meta.menuItem` says which entry it belongs to
+	if (typeof route.meta.menuItem === 'string') {
+		matched.add(route.meta.menuItem);
+	}
+
 	for (const section of sections.value) {
 		for (const item of section.items) {
 			if (!matched.has(item.name)) {

@@ -81,8 +81,7 @@
 			"list": "Channels",
 			"add": "Add channel",
 			"edit": "Edit channel",
-			"remove": "Remove channel?",
-			"adjustFilters": "Filter channels"
+			"remove": "Remove channel?"
 		},
 		"channelsProperties": {
 			"add": "Add channel property",
@@ -105,10 +104,10 @@
 		},
 		"channels": {
 			"list": "Manage smart panel devices channels",
+			"counts": "{channels} on {devices}",
 			"add": "Add new smart panel device channel",
 			"edit": "Edit smart panel device channel",
-			"detail": "Channel detail",
-			"adjustFilters": "Adjust display filters"
+			"detail": "Channel detail"
 		},
 		"channelsProperties": {
 			"add": "Add new smart panel channel property",
@@ -145,6 +144,7 @@
 		"channels": {
 			"notFound": "The channel you are looking for doesn’t exist or may have been removed.",
 			"notLoaded": "Failed to load channel. Please try again later.",
+			"devicesNotLoaded": "Failed to load the devices, so their names and the Device filter are missing.",
 			"notLoadedForDevice": "Failed to load channels for this device.",
 			"created": "New channel added successfully.",
 			"notCreated": "Something went wrong. Unable to create the channel.",
@@ -255,6 +255,8 @@
 			"notInRoom": "Not in a room"
 		},
 		"channels": {
+			"countChannels": "{count} channel | {count} channels",
+			"countDevices": "{count} device | {count} devices",
 			"noChannels": "You don't have configured any device channel",
 			"noFilteredChannels": "No channels found matching the active filter criteria",
 			"loadingChannels": "Loading channels...",
@@ -592,14 +594,17 @@
 		},
 		"channels": {
 			"columns": {
-				"name": {
-					"title": "Name"
+				"channel": {
+					"title": "Channel"
 				},
 				"device": {
 					"title": "Device"
 				},
 				"category": {
 					"title": "Category"
+				},
+				"properties": {
+					"title": "Properties"
 				}
 			}
 		},
@@ -652,12 +657,6 @@
 			},
 			"validation": {
 				"title": "Filter by validation status"
-			}
-		},
-		"channels": {
-			"category": {
-				"title": "Filter by channel category",
-				"placeholder": "Select one or more"
 			}
 		},
 		"channelsProperties": {

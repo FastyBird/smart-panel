@@ -144,7 +144,14 @@ test.describe('automation editor: the reference scenario', () => {
 	const addCard = async (type: string, x: number, y: number): Promise<string> => {
 		const before = await canvas.locator('.vue-flow__node').count();
 
-		await page.locator(`[data-test-palette="${type}"]`).dragTo(canvas, { targetPosition: { x, y } });
+		const block = page.locator(`[data-test-palette="${type}"]`);
+
+		// And and Flow are folded at first
+		if (!(await block.isVisible())) {
+			await page.locator('[data-test-group]').filter({ has: block }).locator('[data-test-id="palette-group"]').click();
+		}
+
+		await block.dragTo(canvas, { targetPosition: { x, y } });
 
 		await expect(canvas.locator('.vue-flow__node')).toHaveCount(before + 1);
 

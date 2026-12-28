@@ -81,8 +81,7 @@
 			"list": "Canales",
 			"add": "Añadir canal",
 			"edit": "Editar canal",
-			"remove": "¿Eliminar canal?",
-			"adjustFilters": "Filtrar canales"
+			"remove": "¿Eliminar canal?"
 		},
 		"channelsProperties": {
 			"add": "Añadir propiedad del canal",
@@ -105,10 +104,10 @@
 		},
 		"channels": {
 			"list": "Gestionar canales de dispositivos del panel inteligente",
+			"counts": "{channels} en {devices}",
 			"add": "Añadir nuevo canal de dispositivo del panel inteligente",
 			"edit": "Editar canal de dispositivo del panel inteligente",
-			"detail": "Detalles del canal",
-			"adjustFilters": "Ajustar filtros de visualización"
+			"detail": "Detalles del canal"
 		},
 		"channelsProperties": {
 			"add": "Añadir nueva propiedad de canal del panel inteligente",
@@ -145,6 +144,7 @@
 		"channels": {
 			"notFound": "El canal que busca no existe o pudo haber sido eliminado.",
 			"notLoaded": "Error al cargar el canal. Por favor inténtelo de nuevo más tarde.",
+			"devicesNotLoaded": "No se han podido cargar los dispositivos, así que faltan sus nombres y el filtro Dispositivo.",
 			"notLoadedForDevice": "Error al cargar los canales de este dispositivo.",
 			"created": "Nuevo canal añadido correctamente.",
 			"notCreated": "Algo salió mal. No se pudo crear el canal.",
@@ -255,6 +255,8 @@
 			"notInRoom": "En ninguna habitación"
 		},
 		"channels": {
+			"countChannels": "{count} canal | {count} canales",
+			"countDevices": "{count} dispositivo | {count} dispositivos",
 			"noChannels": "No tiene ningún canal de dispositivo configurado",
 			"noFilteredChannels": "No se encontraron canales que coincidan con los criterios de filtro activos",
 			"loadingChannels": "Cargando canales...",
@@ -592,14 +594,17 @@
 		},
 		"channels": {
 			"columns": {
-				"name": {
-					"title": "Nombre"
+				"channel": {
+					"title": "Canal"
 				},
 				"device": {
 					"title": "Dispositivo"
 				},
 				"category": {
 					"title": "Categoría"
+				},
+				"properties": {
+					"title": "Propiedades"
 				}
 			}
 		},
@@ -652,12 +657,6 @@
 			},
 			"validation": {
 				"title": "Filtrar por estado de validación"
-			}
-		},
-		"channels": {
-			"category": {
-				"title": "Filtrar por categoría de canal",
-				"placeholder": "Seleccionar uno o más"
 			}
 		},
 		"channelsProperties": {

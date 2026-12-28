@@ -67,6 +67,61 @@ describe('Channels Store snapshots and PATCH requests', () => {
 		store.set({ id: channelId, data: transformChannelResponse(rawResponse(), ChannelSchema) });
 	});
 
+	it('brings a channel back when its removal does not reach the server', async () => {
+		backendClient.DELETE.mockRejectedValueOnce(new Error('Unreachable'));
+
+		const removal = store.remove({ id: channelId });
+
+		expect(store.findById(channelId)).toBeNull();
+		await expect(removal).rejects.toThrow('Unreachable');
+		expect(store.findById(channelId)?.name).toBe('Channel');
+	});
+
+	it('brings a channel back when its removal is refused and it cannot be read again', async () => {
+		backendClient.DELETE.mockResolvedValueOnce({ error: {}, response: { status: 500 } });
+		backendClient.GET.mockRejectedValueOnce(new Error('Unreachable'));
+
+		await expect(store.remove({ id: channelId })).rejects.toThrow();
+		expect(store.findById(channelId)?.name).toBe('Channel');
+	});
+
+	it('does not bring back a channel that is gone from the server', async () => {
+		backendClient.DELETE.mockResolvedValueOnce({ error: {}, response: { status: 404 } });
+		backendClient.GET.mockResolvedValueOnce({ error: {}, response: { status: 404 } });
+
+		await expect(store.remove({ id: channelId })).rejects.toThrow();
+		expect(store.findById(channelId)).toBeNull();
+
+		store.set({ id: channelId, data: transformChannelResponse(rawResponse(), ChannelSchema) });
+		backendClient.DELETE.mockImplementationOnce(() => {
+			// Somebody else removed it meanwhile
+			store.unset({ id: channelId });
+
+			return Promise.reject(new Error('Unreachable'));
+		});
+
+		await expect(store.remove({ id: channelId })).rejects.toThrow('Unreachable');
+		expect(store.findById(channelId)).toBeNull();
+	});
+
+	it('does not bring back a channel the server does not know, or whose device is gone, when the read after it fails', async () => {
+		backendClient.DELETE.mockResolvedValueOnce({ error: {}, response: { status: 404 } });
+		backendClient.GET.mockRejectedValueOnce(new Error('Unreachable'));
+
+		await expect(store.remove({ id: channelId })).rejects.toThrow();
+		expect(store.findById(channelId)).toBeNull();
+
+		store.set({ id: channelId, data: transformChannelResponse(rawResponse(), ChannelSchema) });
+		backendClient.DELETE.mockImplementationOnce(() => {
+			store.unset({ deviceId });
+
+			return Promise.reject(new Error('Unreachable'));
+		});
+
+		await expect(store.remove({ id: channelId })).rejects.toThrow('Unreachable');
+		expect(store.findById(channelId)).toBeNull();
+	});
+
 	it.each([undefined, deviceId])('sends only the supplied fields for device scope %s', async (scope) => {
 		backendClient.PATCH.mockResolvedValue(response(rawResponse({ name: 'Renamed' })));
 		await store.edit({ id: channelId, deviceId: scope, data: { type: 'some-channel', name: 'Renamed' } });

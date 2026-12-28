@@ -1,72 +1,81 @@
 <template>
+	<!-- Template 1: one card with the filter bar, the table (a row list on phone) and the pagination -->
 	<el-card
 		shadow="never"
-		class="px-1 py-2 shrink-0"
-		body-class="p-0!"
+		class="flex flex-col flex-grow min-h-0 overflow-hidden"
+		body-class="p-0! flex flex-col flex-grow min-h-0 overflow-hidden"
 	>
-		<channels-filter
-			v-model:filters="innerFilters"
-			:filters-active="props.filtersActive"
-			@reset-filters="emit('reset-filters')"
-			@adjust-list="emit('adjust-list')"
+		<!-- Two filters are all there are, so the bar holds both and there is no filters drawer on desktop -->
+		<list-filter-bar
+			ref="filterBar"
+			v-model:search="search"
+			:search-placeholder="t('devicesModule.fields.channels.search.placeholder')"
+			:quick-filters="quickFilters"
+			:active-count="activeCount"
+			@quick-filter="onQuickFilter"
+			@reset="emit('reset-filters')"
 		/>
-	</el-card>
 
-	<div
-		ref="wrapper"
-		class="flex-grow overflow-hidden"
-	>
-		<el-card
-			shadow="never"
-			class="max-h-full flex flex-col overflow-hidden box-border"
-			body-class="p-0! max-h-full overflow-hidden flex flex-col"
+		<!-- The rows scroll inside the card, so the pagination below stays reachable -->
+		<div
+			v-if="isPhone"
+			class="flex-grow min-h-0 overflow-y-auto"
+			data-test-id="channels-row-list-scroll"
+		>
+			<channels-row-list
+				:items="props.items"
+				:devices="props.devices"
+				:loading="props.loading"
+				:filters-active="props.filtersActive"
+				@detail="(id: IChannel['id']) => emit('detail', id)"
+				@reset-filters="emit('reset-filters')"
+			/>
+		</div>
+
+		<div
+			v-else
+			ref="wrapper"
+			class="flex-grow min-h-0 overflow-hidden"
 		>
 			<channels-table
-				v-model:filters="innerFilters"
 				v-model:sort-by="sortBy"
 				v-model:sort-dir="sortDir"
 				:items="props.items"
+				:devices="props.devices"
+				:properties-count="props.propertiesCount"
 				:total-rows="props.totalRows"
 				:loading="props.loading"
 				:filters-active="props.filtersActive"
 				:table-height="tableHeight"
-				@detail="onDetail"
-				@edit="onEdit"
-				@remove="onRemove"
-				@reset-filters="onResetFilters"
+				@detail="(id: IChannel['id']) => emit('detail', id)"
+				@edit="(id: IChannel['id']) => emit('edit', id)"
+				@remove="(id: IChannel['id']) => emit('remove', id)"
+				@reset-filters="emit('reset-filters')"
 			/>
+		</div>
 
-			<div
-				ref="paginator"
-				class="flex justify-center w-full py-4"
-			>
-				<el-pagination
-					v-model:current-page="paginatePage"
-					v-model:page-size="paginateSize"
-					v-pagination-sizes-label="t('application.pagination.pageSize')"
-					:layout="isMDDevice ? 'total, sizes, prev, pager, next, jumper' : 'total, sizes, prev, pager, next'"
-					:total="props.allItems.length"
-					@size-change="onPaginatePageSize"
-					@current-change="onPaginatePage"
-				/>
-			</div>
-		</el-card>
-	</div>
+		<list-pagination
+			v-model:page="paginatePage"
+			v-model:size="paginateSize"
+			:total="props.allItems.length"
+		/>
+	</el-card>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElCard, ElPagination } from 'element-plus';
+import { ElCard } from 'element-plus';
+import { orderBy } from 'natural-orderby';
 
-import { useVModel } from '@vueuse/core';
+import { useElementSize, useVModel } from '@vueuse/core';
 
-import { useBreakpoints, vPaginationSizesLabel } from '../../../../common';
+import { ListFilterBar, type ListFilterBarQuickFilter, ListPagination, useSizeClass } from '../../../../common';
 import type { IChannelsFilter } from '../../composables/types';
 import type { IChannel } from '../../store/channels.store.types';
 
-import ChannelsFilter from './channels-filter.vue';
+import ChannelsRowList from './channels-row-list.vue';
 import ChannelsTable from './channels-table.vue';
 import { type IListChannelsProps } from './list-channels.types';
 
@@ -80,7 +89,6 @@ const emit = defineEmits<{
 	(e: 'detail', id: IChannel['id']): void;
 	(e: 'edit', id: IChannel['id']): void;
 	(e: 'remove', id: IChannel['id']): void;
-	(e: 'adjust-list'): void;
 	(e: 'reset-filters'): void;
 	(e: 'update:filters', filters: IChannelsFilter): void;
 	(e: 'update:paginate-size', size: number): void;
@@ -91,111 +99,68 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-const { isMDDevice } = useBreakpoints();
-
-let observer: ResizeObserver | null = null;
-
-const wrapper = ref<HTMLElement | null>(null);
-const paginator = ref<HTMLElement | null>(null);
+const { isPhone } = useSizeClass();
 
 const innerFilters = useVModel(props, 'filters', emit);
+const sortBy = useVModel(props, 'sortBy', emit, { eventName: 'update:sort-by' });
+const sortDir = useVModel(props, 'sortDir', emit, { eventName: 'update:sort-dir' });
+const paginatePage = useVModel(props, 'paginatePage', emit, { eventName: 'update:paginate-page' });
+const paginateSize = useVModel(props, 'paginateSize', emit, { eventName: 'update:paginate-size' });
 
-const sortBy = ref<'name' | 'description' | 'category' | undefined>(props.sortBy);
+const wrapper = ref<HTMLElement | null>(null);
 
-const sortDir = ref<'asc' | 'desc' | null>(props.sortDir);
+// The table scrolls inside the room the card leaves it
+const { height: tableHeight } = useElementSize(wrapper);
 
-const paginatePage = ref<number>(props.paginatePage);
+const filterBar = ref<InstanceType<typeof ListFilterBar> | null>(null);
 
-const paginateSize = ref<number>(props.paginateSize);
-
-const tableHeight = ref<number>(250);
-
-const onDetail = (id: IChannel['id']): void => {
-	emit('detail', id);
-};
-
-const onEdit = (id: IChannel['id']): void => {
-	emit('edit', id);
-};
-
-const onRemove = (id: IChannel['id']): void => {
-	emit('remove', id);
-};
-
-const onResetFilters = (): void => {
-	emit('reset-filters');
-};
-
-const onPaginatePageSize = (size: number): void => {
-	emit('update:paginate-size', size);
-};
-
-const onPaginatePage = (page: number): void => {
-	emit('update:paginate-page', page);
-};
-
-onMounted((): void => {
-	if (!wrapper.value) {
-		return;
-	}
-
-	const updateHeight = () => {
-		tableHeight.value = wrapper.value!.clientHeight - paginator.value!.clientHeight;
-	};
-
-	if (typeof window !== 'undefined' && 'ResizeObserver' in window) {
-		observer = new ResizeObserver(updateHeight);
-		observer.observe(wrapper.value);
-	}
-
-	updateHeight();
+const search = computed<string>({
+	get: (): string => innerFilters.value.search ?? '',
+	set: (value: string): void => {
+		innerFilters.value.search = value === '' ? undefined : value;
+	},
 });
 
-onBeforeUnmount((): void => {
-	if (observer && wrapper.value) {
-		observer.unobserve(wrapper.value);
-	}
-});
+const quickFilters = computed<ListFilterBarQuickFilter[]>((): ListFilterBarQuickFilter[] => [
+	{
+		id: 'device',
+		label: t('devicesModule.table.channels.columns.device.title'),
+		options: orderBy(
+			props.devices.map((device) => ({ value: device.id, label: device.name })),
+			[(option) => option.label],
+			['asc']
+		),
+		value: innerFilters.value.devices[0] ?? null,
+	},
+	{
+		id: 'category',
+		label: t('devicesModule.table.channels.columns.category.title'),
+		options: orderBy(
+			props.categories.map((category) => ({ value: category, label: t(`devicesModule.categories.channels.${category}`) })),
+			[(option) => option.label],
+			['asc']
+		),
+		value: innerFilters.value.categories[0] ?? null,
+	},
+]);
 
-watch(
-	(): 'name' | 'description' | 'category' | undefined => sortBy.value,
-	(val: 'name' | 'description' | 'category' | undefined): void => {
-		emit('update:sort-by', val);
-	}
+// Active filters, the search excluded: it is visible in the bar on its own
+const activeCount = computed<number>(
+	(): number => (innerFilters.value.devices.length > 0 ? 1 : 0) + (innerFilters.value.categories.length > 0 ? 1 : 0)
 );
 
-watch(
-	(): 'asc' | 'desc' | null => sortDir.value,
-	(val: 'asc' | 'desc' | null): void => {
-		emit('update:sort-dir', val);
+const onQuickFilter = (id: string, value: string | null): void => {
+	if (id === 'device') {
+		innerFilters.value.devices = value === null ? [] : [value];
+	} else if (id === 'category') {
+		innerFilters.value.categories = value === null ? [] : [value as IChannel['category']];
 	}
-);
+};
 
-watch(
-	(): number => props.paginatePage,
-	(val: number): void => {
-		paginatePage.value = val;
-	}
-);
+// The phone app bar's Search action moves focus to the search field
+const focusSearch = (): void => {
+	filterBar.value?.focusSearch();
+};
 
-watch(
-	(): number => props.paginateSize,
-	(val: number): void => {
-		paginateSize.value = val;
-	}
-);
-
-watch(
-	(): 'asc' | 'desc' | null => props.sortDir,
-	(val: 'asc' | 'desc' | null): void => {
-		sortDir.value = val;
-	}
-);
-
-watch(
-	(): 'name' | 'description' | 'category' | undefined => props.sortBy,
-	(val: 'name' | 'description' | 'category' | undefined): void => {
-		sortBy.value = val;
-	}
-);
+defineExpose({ focusSearch });
 </script>

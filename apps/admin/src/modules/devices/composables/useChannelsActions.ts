@@ -22,54 +22,46 @@ export const useChannelsActions = (): IUseChannelsActions => {
 		return channelsStore.findById(id);
 	};
 
-	const remove = async (id: IChannel['id']): Promise<void> => {
+	const remove = async (id: IChannel['id']): Promise<boolean> => {
 		const channel = getChannel(id);
 
 		if (channel === null) {
 			throw new DevicesException("Something went wrong, channel can't be loaded");
 		}
 
-		ElMessageBox.confirm(t('devicesModule.texts.channels.confirmRemove', { channel: channel.name }), t('devicesModule.headings.channels.remove'), {
-			confirmButtonText: t('devicesModule.buttons.yes.title'),
-			cancelButtonText: t('devicesModule.buttons.no.title'),
-			type: 'warning',
-		})
-			.then(async (): Promise<void> => {
-				try {
-					await channelsStore.remove({ id: channel.id });
-
-					flashMessage.success(
-						t('devicesModule.messages.channels.removed', {
-							channel: channel.name,
-						})
-					);
-				} catch (error: unknown) {
-					if (error instanceof DevicesApiException && error.code === 404) {
-						const errorMessage = t('devicesModule.messages.channels.notFound', {
-							channel: channel.name,
-						});
-
-						flashMessage.error(errorMessage);
-					} else {
-						if (error instanceof DevicesApiException && error.code === 422) {
-							flashMessage.error(error.message);
-						} else {
-							const errorMessage = t('devicesModule.messages.channels.notRemoved', {
-								channel: channel.name,
-							});
-
-							flashMessage.error(errorMessage);
-						}
-					}
+		try {
+			await ElMessageBox.confirm(
+				t('devicesModule.texts.channels.confirmRemove', { channel: channel.name }),
+				t('devicesModule.headings.channels.remove'),
+				{
+					confirmButtonText: t('devicesModule.buttons.yes.title'),
+					cancelButtonText: t('devicesModule.buttons.no.title'),
+					type: 'warning',
 				}
-			})
-			.catch((): void => {
-				flashMessage.info(
-					t('devicesModule.messages.channels.removeCanceled', {
-						channel: channel.name,
-					})
-				);
-			});
+			);
+		} catch {
+			flashMessage.info(t('devicesModule.messages.channels.removeCanceled', { channel: channel.name }));
+
+			return false;
+		}
+
+		try {
+			await channelsStore.remove({ id: channel.id });
+
+			flashMessage.success(t('devicesModule.messages.channels.removed', { channel: channel.name }));
+
+			return true;
+		} catch (error: unknown) {
+			if (error instanceof DevicesApiException && error.code === 404) {
+				flashMessage.error(t('devicesModule.messages.channels.notFound', { channel: channel.name }));
+			} else if (error instanceof DevicesApiException && error.code === 422) {
+				flashMessage.error(error.message);
+			} else {
+				flashMessage.error(t('devicesModule.messages.channels.notRemoved', { channel: channel.name }));
+			}
+
+			return false;
+		}
 	};
 
 	return {
