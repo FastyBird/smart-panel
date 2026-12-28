@@ -46,29 +46,16 @@ vi.mock('../../auth/composables/useSession', () => ({
 	useSession: () => ({ profile: computed(() => ({ role: mocks.role.value })) }),
 }));
 
-const CameraPlayerStub = defineComponent({
-	name: 'CameraPlayer',
-	props: ['deviceId', 'profile', 'variant', 'snapshotActive'],
+const CameraStageStub = defineComponent({
+	name: 'CameraStage',
+	props: ['camera', 'subtitle', 'snapshotActive'],
 	setup: (_, { expose }) => {
 		expose({ stop: mocks.stop });
 
-		return () => h('div', { 'data-test-id': 'camera-player-stub' });
+		return () => h('div', { 'data-test-id': 'camera-stage-stub' });
 	},
 });
 
-const ElSelectStub = defineComponent({
-	name: 'ElSelect',
-	props: ['modelValue'],
-	setup:
-		(_, { slots }) =>
-		() =>
-			h('div', { 'data-test-id': 'select' }, slots.default?.()),
-});
-const ElOptionStub = defineComponent({
-	name: 'ElOption',
-	props: ['value', 'label'],
-	setup: (props) => () => h('i', { 'data-test-id': 'profile-option', title: props.label }, String(props.value)),
-});
 const CameraProfilesTableStub = defineComponent({
 	name: 'CameraProfilesTable',
 	props: ['camera'],
@@ -104,10 +91,8 @@ const mountSection = async (props: { active?: boolean } = {}): Promise<VueWrappe
 		props: { device, ...props },
 		global: {
 			stubs: {
-				CameraPlayer: CameraPlayerStub,
+				CameraStage: CameraStageStub,
 				CameraProfilesTable: CameraProfilesTableStub,
-				ElSelect: ElSelectStub,
-				ElOption: ElOptionStub,
 				RouterLink: { template: '<a data-test-id="settings-link"><slot /></a>' },
 				Icon: true,
 			},
@@ -127,45 +112,14 @@ describe('CameraDeviceSection', () => {
 		mocks.get.mockImplementation(() => Promise.resolve(mocks.cameras['cam-1']));
 	});
 
-	it('lists only available profiles in the selector and selects the first one', async () => {
+	it('shows the stage of the camera and its profiles', async () => {
 		mocks.cameras['cam-1'] = camera();
 
 		const wrapper = await mountSection();
 
-		expect(wrapper.findAll('[data-test-id="profile-option"]').map((option) => option.text())).toEqual(['high', 'medium']);
-		expect(wrapper.findComponent(CameraPlayerStub).props()).toMatchObject({ deviceId: 'cam-1', profile: 'high', variant: 'large' });
+		expect(wrapper.findComponent(CameraStageStub).props()).toMatchObject({ camera: { deviceId: 'cam-1' }, subtitle: null, snapshotActive: true });
+		expect(wrapper.find('[data-test-id="profiles-table"]').exists()).toBe(true);
 		expect(mocks.get).toHaveBeenCalledWith({ deviceId: 'cam-1' });
-	});
-
-	it('renders the profiles table', async () => {
-		mocks.cameras['cam-1'] = camera();
-
-		expect((await mountSection()).find('[data-test-id="profiles-table"]').exists()).toBe(true);
-	});
-
-	it('labels the profiles by translated name and resolution like the live dialog', async () => {
-		mocks.cameras['cam-1'] = camera({ profiles: [profile('high'), { ...profile('medium'), width: null, height: null }] });
-
-		const wrapper = await mountSection();
-
-		expect(wrapper.findAll('[data-test-id="profile-option"]').map((option) => option.attributes('title'))).toEqual([
-			'camerasModule.profiles.names.high \u00b7 1280\u00d7720',
-			'camerasModule.profiles.names.medium',
-		]);
-	});
-
-	it.each([
-		['without an available profile', { profiles: [profile('high', false, 'camera_offline')] }],
-		['with live view turned off', { liveView: false }],
-	])('leaves a camera %s to the player and offers no profile selector', async (_, overrides) => {
-		mocks.cameras['cam-1'] = camera(overrides);
-
-		const wrapper = await mountSection();
-
-		// The player shows the snapshot and the reason itself; the section keeps no second snapshot of its own.
-		expect(wrapper.findComponent(CameraPlayerStub).exists()).toBe(true);
-		expect(wrapper.find('[data-test-id="select"]').exists()).toBe(false);
-		expect(wrapper.find('img').exists()).toBe(false);
 	});
 
 	it('stops the player and pauses snapshots while its tab is hidden', async () => {
@@ -173,13 +127,13 @@ describe('CameraDeviceSection', () => {
 
 		const wrapper = await mountSection();
 
-		expect(wrapper.findComponent(CameraPlayerStub).props('snapshotActive')).toBe(true);
+		expect(wrapper.findComponent(CameraStageStub).props('snapshotActive')).toBe(true);
 		expect(mocks.stop).not.toHaveBeenCalled();
 
 		await wrapper.setProps({ active: false });
 
 		expect(mocks.stop).toHaveBeenCalledTimes(1);
-		expect(wrapper.findComponent(CameraPlayerStub).props('snapshotActive')).toBe(false);
+		expect(wrapper.findComponent(CameraStageStub).props('snapshotActive')).toBe(false);
 	});
 
 	it('shows the empty state on 404', async () => {
@@ -188,7 +142,7 @@ describe('CameraDeviceSection', () => {
 		const wrapper = await mountSection();
 
 		expect(wrapper.find('[data-test-id="state-title"]').text()).toBe('camerasModule.section.noStream');
-		expect(wrapper.findComponent(CameraPlayerStub).exists()).toBe(false);
+		expect(wrapper.findComponent(CameraStageStub).exists()).toBe(false);
 	});
 
 	it('shows the module turned off state on a disabled module 404', async () => {
@@ -221,7 +175,7 @@ describe('CameraDeviceSection', () => {
 
 		expect(mocks.get).toHaveBeenCalledTimes(2);
 		expect(wrapper.find('[data-test-id="state-title"]').exists()).toBe(false);
-		expect(wrapper.findComponent(CameraPlayerStub).exists()).toBe(true);
+		expect(wrapper.findComponent(CameraStageStub).exists()).toBe(true);
 	});
 
 	it.each([
@@ -240,7 +194,7 @@ describe('CameraDeviceSection', () => {
 		await flushPromises();
 
 		expect(wrapper.find('[data-test-id="state-title"]').exists()).toBe(false);
-		expect(wrapper.findComponent(CameraPlayerStub).exists()).toBe(true);
+		expect(wrapper.findComponent(CameraStageStub).exists()).toBe(true);
 		expect(mocks.get).toHaveBeenCalledTimes(1);
 	});
 

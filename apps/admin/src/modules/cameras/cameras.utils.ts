@@ -88,11 +88,20 @@ type Translate = (key: string) => string;
 export const cameraProfileName = (profile: Pick<ICameraProfile, 'id'>, t: Translate): string =>
 	(KNOWN_CAMERA_PROFILES as readonly string[]).includes(profile.id) ? t(`camerasModule.profiles.names.${profile.id}`) : profile.id;
 
-/** The readable label of a stream profile: its translated name, followed by its resolution when known. */
-export const cameraProfileLabel = (profile: ICameraProfile, t: Translate): string => {
-	const name = cameraProfileName(profile, t);
+const CODEC_LABELS: Record<string, string> = { h264: 'H.264', avc: 'H.264', h265: 'H.265', hevc: 'H.265', aac: 'AAC', opus: 'Opus', flac: 'FLAC' };
 
-	return profile.width != null && profile.height != null ? `${name} \u00b7 ${profile.width}\u00d7${profile.height}` : name;
+/** The usual spelling of a codec a provider reports, `h264` as "H.264"; an unknown one stays as it is. */
+export const codecLabel = (codec: string | null): string | null => (codec !== null ? (CODEC_LABELS[codec.trim().toLowerCase()] ?? codec) : null);
+
+/** How long ago a snapshot was taken, in the largest unit that fits: "12s ago", "3m ago". */
+export const formatSnapshotAge = (seconds: number, locale: string): string => {
+	const format = new Intl.RelativeTimeFormat(locale, { style: 'narrow' });
+
+	if (seconds < 60) {
+		return format.format(-seconds, 'second');
+	}
+
+	return seconds < 3600 ? format.format(-Math.floor(seconds / 60), 'minute') : format.format(-Math.floor(seconds / 3600), 'hour');
 };
 
 /**

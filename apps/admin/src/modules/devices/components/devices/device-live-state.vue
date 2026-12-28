@@ -7,7 +7,9 @@
 	>
 		<template #header>
 			<div class="flex items-center justify-between gap-3">
-				<h2 class="text-card-title m-0">{{ t('devicesModule.headings.devices.liveState') }}</h2>
+				<h2 class="text-card-title m-0">
+					{{ byChannel ? t('devicesModule.headings.devices.channels') : t('devicesModule.headings.devices.liveState') }}
+				</h2>
 				<span
 					v-if="updated"
 					class="text-help truncate"
@@ -32,15 +34,27 @@
 					aria-hidden="true"
 				>
 					<icon
-						:icon="channelPropertyIcon(property.category)"
+						:icon="byChannel ? channelIcon(channel.category) : channelPropertyIcon(property.category)"
 						width="18"
 						height="18"
 					/>
 				</span>
 
 				<span class="flex flex-col flex-1 min-w-0">
-					<span class="text-row-title truncate">{{ propertyLabel(property) }}</span>
-					<span class="text-help truncate">{{ channel.name }}</span>
+					<span class="text-row-title truncate">{{ byChannel ? channel.name : propertyLabel(property) }}</span>
+					<span
+						v-if="!byChannel"
+						class="text-help truncate"
+					>
+						{{ channel.name }}
+					</span>
+					<!-- What kind of channel it is, unless its name says just that -->
+					<span
+						v-else-if="channelCategoryLabel(channel) !== channel.name"
+						class="text-help truncate"
+					>
+						{{ channelCategoryLabel(channel) }}
+					</span>
 				</span>
 
 				<el-switch
@@ -55,7 +69,7 @@
 					class="text-[16px] leading-[24px] font-600 text-default tabular-nums truncate max-w-1/2"
 					:title="exactValue(property, getPropertyValue(property.id))"
 				>
-					{{ displayValue(property, getPropertyValue(property.id)) }}
+					{{ rowValue(property) }}
 				</span>
 			</li>
 		</ul>
@@ -102,6 +116,7 @@ import {
 } from '../../../../openapi.constants';
 import { formatRelativeTime } from '../../../notifications/notifications.utils';
 import {
+	channelIcon,
 	channelPropertyIcon,
 	useChannelPropertyLabel,
 	useChannelPropertyValue,
@@ -128,7 +143,9 @@ const GUARDED_CHANNELS: DevicesModuleChannelCategory[] = [
 	DevicesModuleChannelCategory.valve,
 ];
 
-const props = defineProps<IDeviceLiveStateProps>();
+const props = withDefaults(defineProps<IDeviceLiveStateProps>(), {
+	byChannel: false,
+});
 
 const emit = defineEmits<{
 	(e: 'show-properties'): void;
@@ -167,7 +184,39 @@ const rows = computed<{ property: IChannelProperty; channel: IChannel }[]>(() =>
 	)
 );
 
-const visibleRows = computed(() => rows.value.slice(0, MAX_ROWS));
+// The value a channel is there for; without one of these, its first
+const MAIN_PROPERTIES: DevicesModuleChannelPropertyCategory[] = [
+	DevicesModuleChannelPropertyCategory.detected,
+	DevicesModuleChannelPropertyCategory.event,
+	DevicesModuleChannelPropertyCategory.on,
+];
+
+const visibleRows = computed(() => {
+	if (!props.byChannel) {
+		return rows.value.slice(0, MAX_ROWS);
+	}
+
+	return props.channels.flatMap((channel) => {
+		const own = rows.value.filter((row) => row.channel.id === channel.id);
+
+		return own.find(({ property }) => MAIN_PROPERTIES.includes(property.category)) ?? own[0] ?? [];
+	});
+});
+
+const channelCategoryLabel = (channel: IChannel): string => t(`devicesModule.categories.channels.${channel.category}`);
+
+const rowValue = (property: IChannelProperty): string => {
+	const value = getPropertyValue(property.id);
+
+	// "Motion: Clear" says more than "Motion: No", once the row no longer names the property
+	if (props.byChannel && property.dataType === DevicesModuleChannelPropertyDataType.bool && value !== null && value !== undefined) {
+		const [yes, no] = property.category === DevicesModuleChannelPropertyCategory.detected ? ['detected', 'clear'] : ['on', 'off'];
+
+		return t(`devicesModule.texts.devices.${isOn(value) ? yes : no}`);
+	}
+
+	return displayValue(property, value);
+};
 
 const updated = computed<string | null>((): string | null => {
 	const latest = Math.max(0, ...rows.value.map(({ property }) => (property.value?.lastUpdated ? new Date(property.value.lastUpdated).getTime() : 0)));

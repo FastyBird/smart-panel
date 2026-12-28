@@ -14,6 +14,21 @@
 				<!-- Spec section 4 (DeviceDetail): a labelled Edit and one more menu with the other actions -->
 				<div class="flex items-center gap-2">
 					<el-button
+						v-for="link in sectionLinks"
+						:key="link.label"
+						class="ml-0!"
+						data-test-id="device-section-link"
+						@click="router.push(link.to)"
+					>
+						<template #icon>
+							<icon :icon="link.icon" />
+						</template>
+
+						{{ link.label }}
+					</el-button>
+
+					<el-button
+						class="ml-0!"
 						data-test-id="device-edit"
 						@click="onDeviceEdit"
 					>
@@ -159,55 +174,57 @@
 									</div>
 								</template>
 
-							<el-table
-								:data="validationIssues"
-								class="w-full"
-							>
-								<el-table-column
-									:label="t('devicesModule.validation.table.severity')"
-									prop="severity"
-									:width="100"
+								<el-table
+									:data="validationIssues"
+									class="w-full"
 								>
-									<template #default="scope">
-										<status-tag
-											:status="scope.row.severity === 'error' ? 'danger' : 'warn'"
-											:label="
-												scope.row.severity === 'error' ? t('devicesModule.validation.severity.error') : t('devicesModule.validation.severity.warning')
-											"
-										/>
-									</template>
-								</el-table-column>
-								<el-table-column
-									:label="t('devicesModule.validation.table.type')"
-									prop="type"
-									:width="150"
-								>
-									<template #default="scope">
-										{{ t(`devicesModule.validation.issueTypes.${scope.row.type}`, scope.row.type) }}
-									</template>
-								</el-table-column>
-								<el-table-column
-									:label="t('devicesModule.validation.table.message')"
-									prop="message"
-								/>
-								<el-table-column
-									:label="t('devicesModule.validation.table.channel')"
-									prop="channelCategory"
-									:width="150"
-								>
-									<template #default="scope">
-										<template v-if="scope.row.channelCategory">
-											{{ t(`devicesModule.categories.channels.${scope.row.channelCategory}`, scope.row.channelCategory) }}
+									<el-table-column
+										:label="t('devicesModule.validation.table.severity')"
+										prop="severity"
+										:width="100"
+									>
+										<template #default="scope">
+											<status-tag
+												:status="scope.row.severity === 'error' ? 'danger' : 'warn'"
+												:label="
+													scope.row.severity === 'error'
+														? t('devicesModule.validation.severity.error')
+														: t('devicesModule.validation.severity.warning')
+												"
+											/>
 										</template>
-										<span
-											v-else
-											class="text-muted"
-										>
-											-
-										</span>
-									</template>
-								</el-table-column>
-							</el-table>
+									</el-table-column>
+									<el-table-column
+										:label="t('devicesModule.validation.table.type')"
+										prop="type"
+										:width="150"
+									>
+										<template #default="scope">
+											{{ t(`devicesModule.validation.issueTypes.${scope.row.type}`, scope.row.type) }}
+										</template>
+									</el-table-column>
+									<el-table-column
+										:label="t('devicesModule.validation.table.message')"
+										prop="message"
+									/>
+									<el-table-column
+										:label="t('devicesModule.validation.table.channel')"
+										prop="channelCategory"
+										:width="150"
+									>
+										<template #default="scope">
+											<template v-if="scope.row.channelCategory">
+												{{ t(`devicesModule.categories.channels.${scope.row.channelCategory}`, scope.row.channelCategory) }}
+											</template>
+											<span
+												v-else
+												class="text-muted"
+											>
+												-
+											</span>
+										</template>
+									</el-table-column>
+								</el-table>
 							</el-card>
 
 							<!-- The main column: what a category adds (a camera's picture), or the values. The side column has the rest -->
@@ -238,6 +255,7 @@
 										v-if="categorySections.length > 0"
 										:key="device.id"
 										:device="device"
+										by-channel
 										:channels="sortedChannels"
 										@show-properties="activeTab = 'properties'"
 									/>
@@ -541,6 +559,10 @@ const deviceId = computed(() => props.id);
 const { device, isLoading, fetchDevice } = useDevice({ id: deviceId });
 const { getElement: getDevicePluginElement } = useDevicesPlugins();
 const categorySections = useDeviceCategorySections(device);
+// Where a category section's module shows the device as well: a camera on the Cameras page
+const sectionLinks = computed(() =>
+	categorySections.value.flatMap(({ link }) => (device.value && link ? [{ label: t(link.label), icon: link.icon, to: link.to(device.value) }] : []))
+);
 const deviceDetailTabs = computed(() =>
 	device.value
 		? (getDevicePluginElement(device.value.type)?.components?.deviceDetailTabs ?? []).filter((tab) => !tab.visible || tab.visible(device.value!))
@@ -864,6 +886,7 @@ const phoneActions = computed<AppBarAction[]>((): AppBarAction[] => [
 		icon: 'mdi:dots-horizontal',
 		label: t('devicesModule.buttons.more.title'),
 		menu: [
+			...sectionLinks.value.map(({ icon, label, to }) => ({ icon, label, handler: () => void router.push(to) })),
 			...(isDeviceRoute.value && canAddAnotherChannel.value
 				? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.addChannel.title'), handler: () => void onChannelAdd() }]
 				: []),

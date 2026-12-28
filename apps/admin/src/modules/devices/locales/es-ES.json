@@ -75,7 +75,8 @@
 			"selectWizardPlugin": "Seleccionar asistente de dispositivo",
 			"liveState": "Estado actual",
 			"usedIn": "Se usa en",
-			"recentActivity": "Actividad reciente"
+			"recentActivity": "Actividad reciente",
+			"channels": "Canales"
 		},
 		"channels": {
 			"list": "Canales",
@@ -252,7 +253,11 @@
 			"loadingActivity": "Cargando actividad…",
 			"activityNotLoaded": "No se pudo cargar la actividad",
 			"activityWithoutMessage": "Entrada de registro sin mensaje",
-			"notInRoom": "En ninguna habitación"
+			"notInRoom": "En ninguna habitación",
+			"detected": "Detectado",
+			"clear": "Sin detección",
+			"on": "Activado",
+			"off": "Desactivado"
 		},
 		"channels": {
 			"countChannels": "{count} canal | {count} canales",
@@ -427,7 +432,8 @@
 			},
 			"room": {
 				"title": "Habitación",
-				"placeholder": "Seleccionar una habitación"
+				"placeholder": "Seleccionar una habitación",
+				"hint": "La habitación en la que está el dispositivo. Puedes cambiarla más tarde."
 			},
 			"zones": {
 				"title": "Zonas",

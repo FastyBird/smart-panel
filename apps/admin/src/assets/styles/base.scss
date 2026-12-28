@@ -298,6 +298,16 @@ body {
 	--fb-status-primary-border: #c9d8f2;
 	// Critical severity = filled danger tag with white text (the only filled tag).
 
+	// Camera stage: the frame around a picture is dark in both themes
+	--fb-stage-bg: #0d0e10;
+	--fb-stage-bar: #16171a;
+	--fb-stage-fill: rgba(255, 255, 255, 0.12);
+	--fb-stage-fill-strong: rgba(255, 255, 255, 0.24);
+	--fb-stage-text-muted: rgba(255, 255, 255, 0.7);
+	--fb-stage-live: #c62828;
+	--fb-stage-scrim: rgba(10, 12, 16, 0.72);
+	--fb-stage-pill: rgba(13, 14, 16, 0.72); // a label over the picture itself
+
 	// Domain colours, shared with the wall display. Icon tiles only, never status.
 	--fb-domain-lights: #a35600;
 	--fb-domain-lights-soft: #fdf1e2;

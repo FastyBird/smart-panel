@@ -10,7 +10,7 @@
 	},
 	"states": {
 		"live": "LIVE",
-		"snapshotAge": "{seconds} s temu",
+		"snapshotTaken": "Zrzut · {age}",
 		"play": "Odtwórz podgląd na żywo",
 		"liveOff": "Podgląd na żywo wyłączony",
 		"codecUnsupported": "Ta przeglądarka nie może odtworzyć tego strumienia. Spróbuj użyć Chrome, Edge lub Safari.",
@@ -40,10 +40,15 @@
 		"addCamera": "Dodaj kamerę",
 		"retry": "Spróbuj ponownie",
 		"openSettings": "Otwórz ustawienia kamer",
-		"snapshot": "Zrzut",
+		"snapshot": "Pobierz zrzut",
 		"mute": "Wycisz",
 		"unmute": "Włącz dźwięk",
-		"fullScreen": "Pełny ekran"
+		"fullScreen": "Pełny ekran",
+		"openCameras": "Otwórz kamery",
+		"pause": "Wstrzymaj",
+		"close": "Zamknij podgląd na żywo",
+		"openDevice": "Otwórz urządzenie",
+		"openInCameras": "Otwórz w Kamerach"
 	},
 	"relayReasons": {
 		"mode_disabled": "Podgląd na żywo jest wyłączony. Zdjęcia nadal działają.",
@@ -67,26 +72,27 @@
 		"unknown": "Ten strumień jest niedostępny."
 	},
 	"profiles": {
+		"title": "Profile strumienia",
 		"selector": "Profil strumienia",
 		"columns": {
 			"name": "Profil",
 			"resolution": "Rozdzielczość",
 			"fps": "FPS",
-			"videoCodec": "Kodek wideo",
-			"audioCodec": "Kodek audio",
-			"availability": "Dostępność"
+			"videoCodec": "Wideo",
+			"audioCodec": "Dźwięk",
+			"availability": "Stan",
+			"reason": "Powód"
 		},
 		"available": "Dostępny",
 		"unavailable": "Niedostępny",
 		"names": {
-			"high": "Wysoka jakość",
-			"medium": "Średnia jakość",
-			"low": "Niska jakość",
-			"package": "Kamera paczek"
+			"high": "Wysoka",
+			"medium": "Średnia",
+			"low": "Niska",
+			"package": "Paczki"
 		}
 	},
 	"section": {
-		"heading": "Kamera",
 		"noStream": "To urządzenie nie udostępnia strumienia z kamery.",
 		"noLiveView": "Podgląd na żywo jest niedostępny dla tej kamery.",
 		"loadFailed": "Nie udało się załadować kamery."
@@ -96,7 +102,8 @@
 		"starting": "Uruchamianie",
 		"disabled": "Podgląd na żywo wyłączony",
 		"unavailable": "Podgląd na żywo niedostępny",
-		"unknown": "Stan podglądu na żywo nieznany"
+		"unknown": "Stan podglądu na żywo nieznany",
+		"sessions": "{active} / {max} sesji"
 	},
 	"relayStale": "Nie udało się odświeżyć stanu",
 	"grid": {
@@ -108,7 +115,8 @@
 	"dialog": {
 		"switchCamera": "Przełącz kamerę",
 		"fps": "{fps} fps",
-		"snapshotFailed": "Nie udało się wykonać zrzutu."
+		"snapshotFailed": "Nie udało się wykonać zrzutu.",
+		"otherCameras": "Inne kamery"
 	},
 	"config": {
 		"about": {
@@ -171,5 +179,11 @@
 			"notEdited": "Nie udało się zapisać ustawień kamer.",
 			"invalid": "Niektóre ustawienia są nieprawidłowe. Sprawdź je i spróbuj ponownie."
 		}
+	},
+	"overview": {
+		"online": "{online} z {total} online",
+		"note": "Zrzuty odświeżają się co {seconds} s; tutaj bez obrazu na żywo",
+		"isOnline": "Online",
+		"isOffline": "Offline"
 	}
 }

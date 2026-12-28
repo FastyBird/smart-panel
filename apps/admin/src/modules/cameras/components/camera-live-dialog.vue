@@ -3,94 +3,71 @@
 		:model-value="camera !== null"
 		:title="camera?.name ?? ''"
 		:fullscreen="isTabletLandscape"
-		width="min(960px, 95vw)"
+		:show-close="false"
+		width="min(1040px, 95vw)"
+		class="camera-live-dialog"
+		modal-class="camera-live-dialog-scrim"
 		destroy-on-close
 		append-to-body
 		data-test-id="camera-live-dialog"
 		@update:model-value="onDialogChange"
 	>
 		<template v-if="camera !== null">
-			<div class="camera-live-dialog__toolbar">
-				<el-segmented
-					v-if="profileOptions.length > 1"
-					:model-value="selectedProfile ?? undefined"
-					:options="profileOptions"
-					:aria-label="t('camerasModule.profiles.selector')"
-					data-test-id="camera-live-dialog-profiles"
-					@update:model-value="onProfileChange"
-				/>
-
-				<div class="camera-live-dialog__actions">
-					<el-button
-						:loading="snapshot.loading.value"
-						data-test-id="camera-live-dialog-snapshot"
-						@click="onSnapshot"
-					>
-						<template #icon>
-							<icon icon="mdi:camera-outline" />
-						</template>
-						{{ t('camerasModule.buttons.snapshot') }}
-					</el-button>
-
-					<el-button
-						:disabled="!isPlaying"
-						data-test-id="camera-live-dialog-mute"
-						@click="muted = !muted"
-					>
-						<template #icon>
-							<icon :icon="muted ? 'mdi:volume-off' : 'mdi:volume-high'" />
-						</template>
-						{{ muted ? t('camerasModule.buttons.unmute') : t('camerasModule.buttons.mute') }}
-					</el-button>
-
-					<el-button
-						data-test-id="camera-live-dialog-fullscreen"
-						@click="onFullscreen"
-					>
-						<template #icon>
-							<icon icon="mdi:fullscreen" />
-						</template>
-						{{ t('camerasModule.buttons.fullScreen') }}
-					</el-button>
-
-					<el-select
-						v-if="hasOtherCameras"
-						:model-value="camera.deviceId"
-						:aria-label="t('camerasModule.dialog.switchCamera')"
-						:placeholder="t('camerasModule.dialog.switchCamera')"
-						class="camera-live-dialog__switcher"
-						data-test-id="camera-live-dialog-switcher"
-						@update:model-value="onSwitchCamera"
-					>
-						<el-option
-							v-for="item in cameras"
-							:key="item.deviceId"
-							:value="item.deviceId"
-							:label="item.name"
-						/>
-					</el-select>
-				</div>
-			</div>
-
-			<camera-player
+			<camera-stage
 				:key="camera.deviceId"
-				ref="player"
-				:device-id="camera.deviceId"
-				:profile="selectedProfile"
-				variant="large"
+				ref="stage"
+				v-model:muted="muted"
+				:camera="camera"
+				:subtitle="roomNames[camera.deviceId]"
+				:class="{ 'is-filled': isTabletLandscape }"
 				auto-start
-				:muted="muted"
-				@state-change="playerState = $event"
-				@mime-change="mime = $event"
-			/>
-
-			<p
-				v-if="isPlaying"
-				class="camera-live-dialog__transport"
-				data-test-id="camera-live-dialog-transport"
 			>
-				{{ transport }}
-			</p>
+				<template #actions>
+					<button
+						type="button"
+						class="camera-stage__button"
+						:title="t('camerasModule.buttons.close')"
+						:aria-label="t('camerasModule.buttons.close')"
+						data-test-id="camera-live-dialog-close"
+						@click="close"
+					>
+						<icon icon="mdi:close" />
+					</button>
+				</template>
+			</camera-stage>
+
+			<div class="camera-live-dialog__footer">
+				<div
+					v-if="hasOtherCameras"
+					class="flex flex-wrap items-center gap-2"
+					role="group"
+					:aria-label="t('camerasModule.dialog.switchCamera')"
+					data-test-id="camera-live-dialog-switcher"
+				>
+					<span aria-hidden="true">{{ t('camerasModule.dialog.otherCameras') }}</span>
+
+					<button
+						v-for="item in cameras"
+						:key="item.deviceId"
+						type="button"
+						class="camera-live-dialog__camera"
+						:aria-pressed="item.deviceId === camera.deviceId"
+						data-test-id="camera-live-dialog-camera"
+						@click="onSwitchCamera(item.deviceId)"
+					>
+						{{ item.name }}
+					</button>
+				</div>
+
+				<router-link
+					v-if="canOpenSettings"
+					:to="{ name: DevicesRouteNames.DEVICE, params: { id: camera.deviceId } }"
+					class="camera-live-dialog__link"
+					data-test-id="camera-live-dialog-device"
+				>
+					{{ t('camerasModule.buttons.openDevice') }}
+				</router-link>
+			</div>
 		</template>
 	</el-dialog>
 </template>
@@ -99,77 +76,43 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElDialog, ElOption, ElSegmented, ElSelect } from 'element-plus';
+import { ElDialog } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { useFlashMessage } from '../../../common';
-import { cameraProfileLabel } from '../cameras.utils';
-import { useCameraSnapshot } from '../composables/useCameraSnapshot';
-import { describeMime } from '../live/codecs';
-import type { LiveViewState } from '../live/live-view-machine';
-import type { ICamera, ICameraProfile } from '../store';
+import { RouteNames as DevicesRouteNames } from '../../devices/devices.constants';
+import { useCamerasSettingsLink } from '../composables/useCamerasSettingsLink';
+import type { ICamera } from '../store';
 
 import type { ICameraLiveDialogProps } from './camera-live-dialog.types';
-import CameraPlayer from './camera-player.vue';
+import CameraStage from './camera-stage.vue';
 
 defineOptions({
 	name: 'CameraLiveDialog',
 });
 
-const props = defineProps<ICameraLiveDialogProps>();
+const props = withDefaults(defineProps<ICameraLiveDialogProps>(), {
+	roomNames: () => ({}),
+});
 
 const emit = defineEmits<{
 	(e: 'update:modelValue', value: string | null): void;
 }>();
 
 const { t } = useI18n();
-const flashMessage = useFlashMessage();
+// The device page is open to the same people as the settings
+const { canOpenSettings } = useCamerasSettingsLink();
 
-const player = ref<InstanceType<typeof CameraPlayer> | null>(null);
-const selectedProfile = ref<string | null>(null);
+const stage = ref<InstanceType<typeof CameraStage> | null>(null);
 const muted = ref(true);
-const mime = ref<string | null>(null);
-const playerState = ref<LiveViewState | null>(null);
 const isTabletLandscape = ref(false);
 
 const camera = computed<ICamera | null>(() => props.cameras.find((item) => item.deviceId === props.modelValue) ?? null);
 
-const availableProfiles = computed<ICameraProfile[]>(() => camera.value?.profiles.filter((profile) => profile.available) ?? []);
-
-const profileOptions = computed(() =>
-	availableProfiles.value.map((profile) => ({
-		label: cameraProfileLabel(profile, t),
-		value: profile.id,
-	}))
-);
-
-// Mute and the transport line describe a running stream, so they wait until one is playing.
-const isPlaying = computed<boolean>(() => playerState.value === 'playing');
-
-// The switcher lists every camera, the open one too, so its selected value has a name; with no other camera it is hidden.
 const hasOtherCameras = computed<boolean>(() => props.cameras.some((item) => item.deviceId !== props.modelValue));
 
-const currentProfile = computed<ICameraProfile | null>(() => availableProfiles.value.find((profile) => profile.id === selectedProfile.value) ?? null);
-
-// Used only for the Snapshot button: it never refreshes on its own.
-const snapshot = useCameraSnapshot(() => camera.value?.deviceId ?? '', {
-	profile: () => selectedProfile.value,
-	refreshMs: null,
-	active: () => false,
-});
-
-const transport = computed<string>(() => {
-	const codecs = mime.value !== null ? describeMime(mime.value) : { video: null, audio: null };
-	const profile = currentProfile.value;
-	const resolution = profile?.width != null && profile.height != null ? `${profile.width}×${profile.height}` : null;
-	const fps = profile?.fps != null ? t('camerasModule.dialog.fps', { fps: profile.fps }) : null;
-
-	return ['MSE', codecs.video, codecs.audio, resolution, fps].filter((part): part is string => part !== null).join(' · ');
-});
-
 const stopPlayer = (): void => {
-	player.value?.stop();
+	stage.value?.stop();
 };
 
 const close = (): void => {
@@ -183,69 +126,18 @@ const onDialogChange = (open: boolean): void => {
 	}
 };
 
-const onProfileChange = (value: string | number | boolean): void => {
-	selectedProfile.value = String(value);
-};
-
 const onSwitchCamera = (deviceId: string): void => {
 	if (deviceId !== props.modelValue) {
 		emit('update:modelValue', deviceId);
 	}
 };
 
-const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-
-const onSnapshot = async (): Promise<void> => {
-	if (camera.value === null) {
-		return;
-	}
-
-	const deviceId = camera.value.deviceId;
-	const result = await snapshot.reload({ hq: true });
-
-	// Another camera or profile, or a newer reload, cancelled this one: it neither failed nor produced an image.
-	if (result === 'superseded' || camera.value?.deviceId !== deviceId) {
-		return;
-	}
-
-	// A failed reload keeps the previous image; downloading it would pass it off as a fresh one.
-	if (result === 'failed' || snapshot.url.value === null) {
-		flashMessage.error(t('camerasModule.dialog.snapshotFailed'));
-
-		return;
-	}
-
-	const extension = EXTENSIONS[snapshot.mimeType.value ?? ''] ?? 'jpg';
-	const link = document.createElement('a');
-
-	link.href = snapshot.url.value;
-	link.download = `${camera.value.name}-${new Date().toISOString().replace(/[:.]/g, '-')}.${extension}`;
-	link.click();
-};
-
-const onFullscreen = (): void => {
-	const element = (player.value?.$el ?? null) as HTMLElement | null;
-
-	void element?.requestFullscreen?.()?.catch((): void => undefined);
-};
-
+// The open camera was removed: clear the model so the stale id cannot reopen the dialog.
 watch(
 	camera,
-	(next, previous) => {
-		// The open camera was removed: clear the model so the stale id cannot reopen the dialog.
+	(next) => {
 		if (next === null && props.modelValue !== null) {
 			emit('update:modelValue', null);
-
-			return;
-		}
-
-		if (next?.deviceId !== previous?.deviceId) {
-			mime.value = null;
-			playerState.value = null;
-		}
-
-		if (!next?.profiles.some((profile) => profile.available && profile.id === selectedProfile.value)) {
-			selectedProfile.value = next?.profiles.find((profile) => profile.available)?.id ?? null;
 		}
 	},
 	{ immediate: true }
@@ -283,30 +175,87 @@ onBeforeUnmount(() => {
 });
 </script>
 
+<style>
+/* Darker than under an ordinary dialog: the other cameras stand right on it, in white */
+.camera-live-dialog-scrim {
+	background-color: var(--fb-stage-scrim) !important;
+}
+
+/* The stage is the dialog: no surface, header or padding of its own */
+.camera-live-dialog.el-dialog {
+	--el-dialog-bg-color: transparent;
+	--el-dialog-padding-primary: 0;
+	box-shadow: none;
+}
+
+.camera-live-dialog.el-dialog.is-fullscreen {
+	--el-dialog-bg-color: var(--fb-stage-bg);
+}
+
+.camera-live-dialog.is-fullscreen .el-dialog__body {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+.camera-live-dialog.is-fullscreen .camera-stage {
+	flex: 1;
+	min-height: 0;
+}
+
+.camera-live-dialog .el-dialog__header {
+	display: none;
+}
+</style>
+
 <style scoped>
-.camera-live-dialog__toolbar {
+.camera-live-dialog__footer {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 8px;
-	margin-bottom: 12px;
+	gap: 8px 16px;
+	padding: 10px 0;
+	color: var(--el-color-white);
+	font-size: 13px;
 }
 
-.camera-live-dialog__actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
+.is-fullscreen .camera-live-dialog__footer {
+	padding: 10px 16px;
 }
 
-.camera-live-dialog__switcher {
-	width: 180px;
+.camera-live-dialog__camera {
+	height: 30px;
+	padding: 0 12px;
+	border: 1px solid var(--fb-stage-text-muted);
+	border-radius: 15px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
 }
 
-.camera-live-dialog__transport {
-	margin: 8px 0 0;
-	font-size: var(--el-font-size-small);
-	color: var(--el-text-color-secondary);
+.camera-live-dialog__camera:hover,
+.camera-live-dialog__camera[aria-pressed='true'] {
+	background-color: var(--fb-stage-fill-strong);
+}
+
+.camera-live-dialog__camera:focus-visible,
+.camera-live-dialog__link:focus-visible {
+	outline: 2px solid var(--el-color-white);
+	outline-offset: 2px;
+}
+
+.camera-live-dialog__link {
+	margin-left: auto;
+	color: inherit;
+	text-decoration: underline;
+}
+
+@media (pointer: coarse) {
+	.camera-live-dialog__camera {
+		height: 44px;
+		border-radius: 22px;
+	}
 }
 </style>

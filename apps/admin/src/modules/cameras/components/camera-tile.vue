@@ -19,7 +19,27 @@
 		/>
 
 		<div class="camera-tile__caption">
-			<strong class="camera-tile__name">{{ camera.name }}</strong>
+			<span
+				v-if="compact"
+				class="flex items-center gap-1.5 min-w-0 text-help"
+			>
+				<span
+					v-if="online !== null"
+					class="camera-tile__dot"
+					:class="{ 'is-online': online }"
+					:title="t(online ? 'camerasModule.overview.isOnline' : 'camerasModule.overview.isOffline')"
+					:aria-label="t(online ? 'camerasModule.overview.isOnline' : 'camerasModule.overview.isOffline')"
+					role="img"
+					data-test-id="camera-tile-dot"
+				/>
+				<span class="camera-tile__name text-default">{{ camera.name }}</span>
+			</span>
+			<strong
+				v-else
+				class="camera-tile__name"
+			>
+				{{ camera.name }}
+			</strong>
 
 			<span
 				v-if="roomName"
@@ -34,6 +54,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import CameraPlayer from './camera-player.vue';
 import type { ICameraTileProps } from './camera-tile.types';
@@ -42,7 +63,13 @@ defineOptions({
 	name: 'CameraTile',
 });
 
-defineProps<ICameraTileProps>();
+withDefaults(defineProps<ICameraTileProps>(), {
+	roomName: null,
+	online: null,
+	compact: false,
+});
+
+const { t } = useI18n();
 
 const emit = defineEmits<{
 	(e: 'open', deviceId: string): void;
@@ -100,6 +127,18 @@ onBeforeUnmount(() => {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.camera-tile__dot {
+	flex-shrink: 0;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background-color: var(--fb-status-info-text);
+}
+
+.camera-tile__dot.is-online {
+	background-color: var(--fb-status-ok-text);
 }
 
 .camera-tile__room {

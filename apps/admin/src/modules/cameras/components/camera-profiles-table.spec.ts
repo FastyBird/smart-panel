@@ -8,6 +8,10 @@ import CameraProfilesTable from './camera-profiles-table.vue';
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
+vi.mock('../../../common', () => ({
+	StatusTag: { name: 'StatusTag', props: ['status', 'label'], template: '<span :data-status="status">{{ label }}</span>' },
+}));
+
 const camera = (profiles: Partial<ICamera['profiles'][number]>[]): ICamera => ({
 	deviceId: 'cam-1',
 	name: 'Front door',
@@ -43,15 +47,21 @@ describe('CameraProfilesTable', () => {
 		expect(text).toContain('camerasModule.profiles.names.high');
 		expect(text).toContain('1280 × 720');
 		expect(text).toContain('25');
-		expect(text).toContain('h264');
-		expect(text).toContain('aac');
+		expect(text).toContain('H.264');
+		expect(text).toContain('AAC');
 		expect(text).toContain('camerasModule.profiles.available');
 	});
 
-	it('shows a dash for missing values', async () => {
-		const text = await tableText(camera([{ width: null, height: null, fps: null, videoCodec: null, audioCodec: null }]));
+	it('shows a dash for a missing value, and leaves out a column nothing is known for', async () => {
+		const missing = { width: null, height: null, fps: null, videoCodec: null, audioCodec: null };
 
-		expect(text.match(/—/g)?.length).toBe(4);
+		expect((await tableText(camera([missing, {}]))).match(/—/g)?.length).toBe(4);
+
+		const text = await tableText(camera([missing]));
+
+		expect(text).not.toContain('—');
+		expect(text).not.toContain('camerasModule.profiles.columns.resolution');
+		expect(text).not.toContain('camerasModule.profiles.columns.reason');
 	});
 
 	it('shows the reason sentence for stream_not_enabled', async () => {

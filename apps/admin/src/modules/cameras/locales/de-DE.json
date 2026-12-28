@@ -10,7 +10,7 @@
 	},
 	"states": {
 		"live": "LIVE",
-		"snapshotAge": "vor {seconds} s",
+		"snapshotTaken": "Standbild · {age}",
 		"play": "Live-Ansicht abspielen",
 		"liveOff": "Live-Ansicht aus",
 		"codecUnsupported": "Dieser Browser kann diesen Stream nicht abspielen. Versuchen Sie Chrome, Edge oder Safari.",
@@ -40,10 +40,15 @@
 		"addCamera": "Kamera hinzufügen",
 		"retry": "Erneut versuchen",
 		"openSettings": "Kameraeinstellungen öffnen",
-		"snapshot": "Standbild",
+		"snapshot": "Standbild herunterladen",
 		"mute": "Stumm",
 		"unmute": "Ton an",
-		"fullScreen": "Vollbild"
+		"fullScreen": "Vollbild",
+		"openCameras": "Kameras öffnen",
+		"pause": "Pause",
+		"close": "Live-Ansicht schließen",
+		"openDevice": "Gerät öffnen",
+		"openInCameras": "In Kameras öffnen"
 	},
 	"relayReasons": {
 		"mode_disabled": "Die Live-Ansicht ist ausgeschaltet. Schnappschüsse funktionieren weiterhin.",
@@ -67,26 +72,27 @@
 		"unknown": "Dieser Stream ist nicht verfügbar."
 	},
 	"profiles": {
+		"title": "Stream-Profile",
 		"selector": "Stream-Profil",
 		"columns": {
 			"name": "Profil",
 			"resolution": "Auflösung",
 			"fps": "FPS",
-			"videoCodec": "Video-Codec",
-			"audioCodec": "Audio-Codec",
-			"availability": "Verfügbarkeit"
+			"videoCodec": "Video",
+			"audioCodec": "Audio",
+			"availability": "Status",
+			"reason": "Grund"
 		},
 		"available": "Verfügbar",
 		"unavailable": "Nicht verfügbar",
 		"names": {
-			"high": "Hohe Qualität",
-			"medium": "Mittlere Qualität",
-			"low": "Niedrige Qualität",
-			"package": "Paketkamera"
+			"high": "Hoch",
+			"medium": "Mittel",
+			"low": "Niedrig",
+			"package": "Paket"
 		}
 	},
 	"section": {
-		"heading": "Kamera",
 		"noStream": "Dieses Gerät stellt keinen Kamera-Stream bereit.",
 		"noLiveView": "Für diese Kamera ist keine Live-Ansicht verfügbar.",
 		"loadFailed": "Die Kamera konnte nicht geladen werden."
@@ -96,7 +102,8 @@
 		"starting": "Startet",
 		"disabled": "Live-Ansicht aus",
 		"unavailable": "Live-Ansicht nicht verfügbar",
-		"unknown": "Status der Live-Ansicht unbekannt"
+		"unknown": "Status der Live-Ansicht unbekannt",
+		"sessions": "{active} / {max} Sitzungen"
 	},
 	"relayStale": "Status konnte nicht aktualisiert werden",
 	"grid": {
@@ -108,7 +115,8 @@
 	"dialog": {
 		"switchCamera": "Kamera wechseln",
 		"fps": "{fps} fps",
-		"snapshotFailed": "Das Standbild konnte nicht aufgenommen werden."
+		"snapshotFailed": "Das Standbild konnte nicht aufgenommen werden.",
+		"otherCameras": "Weitere Kameras"
 	},
 	"config": {
 		"about": {
@@ -171,5 +179,11 @@
 			"notEdited": "Die Kameraeinstellungen konnten nicht gespeichert werden.",
 			"invalid": "Einige Einstellungen sind ungültig. Prüfen Sie sie und versuchen Sie es erneut."
 		}
+	},
+	"overview": {
+		"online": "{online} von {total} online",
+		"note": "Schnappschüsse alle {seconds} s; hier kein Live-Video",
+		"isOnline": "Online",
+		"isOffline": "Offline"
 	}
 }
