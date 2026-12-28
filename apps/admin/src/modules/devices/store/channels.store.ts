@@ -663,6 +663,8 @@ export const useChannels = defineStore<'devices_module-channels', ChannelsStoreS
 
 		forget(payload.id);
 
+		const removedAt = mutationTokenById[payload.id];
+
 		if (recordToRemove?.draft) {
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 		} else {
@@ -711,6 +713,15 @@ export const useChannels = defineStore<'devices_module-channels', ChannelsStoreS
 				}
 
 				throw new DevicesApiException(errorReason, response.status);
+			} catch (error: unknown) {
+				const gone = error instanceof DevicesApiException && error.code === 404;
+
+				// The server could not be reached, so the channel is still there, unless an event said otherwise meanwhile
+				if (recordToRemove && !gone && !(payload.id in data.value) && mutationTokenById[payload.id] === removedAt) {
+					data.value[payload.id] = recordToRemove;
+				}
+
+				throw error;
 			} finally {
 				semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
 			}
