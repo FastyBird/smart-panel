@@ -55,7 +55,9 @@ describe('useSceneEditorPage', () => {
 		await flushPromises();
 		page.remoteFormResult.value = FormResult.NONE;
 
-		expect(page.saving.value).toBe(!editableAfterSave);
+		// Nothing is running any more, so the buttons that leave work again
+		expect(page.saving.value).toBe(false);
+		expect(page.locked.value).toBe(!editableAfterSave);
 
 		// Everything is saved, so the way out is open
 		expect(await leaveGuard()).toBe(true);

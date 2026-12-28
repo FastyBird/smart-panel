@@ -13,6 +13,8 @@ export interface IUseSceneEditorPage {
 	remoteFormResult: Ref<FormResultType>;
 	formChanged: Ref<boolean>;
 	saving: ComputedRef<boolean>;
+	/** The form takes no changes and no save: while one is running, and for good once a new scene was created */
+	locked: ComputedRef<boolean>;
 	/** Back to the list */
 	leave: () => void;
 }
@@ -35,14 +37,19 @@ export const useSceneEditorPage = ({ editableAfterSave = true }: { editableAfter
 	// Saved and on the way to the list, which a guard can hold up or refuse
 	const leaving = ref<boolean>(false);
 
-	// The form takes no changes from Save until the page is left, or until the save or the leaving failed
+	// Saved, on a page that must not save again
+	const done = ref<boolean>(false);
+
+	// From Save until the page is left, or until the save or the leaving failed
 	const saving = computed<boolean>((): boolean => leaving.value || remoteFormResult.value === FormResult.WORKING);
+
+	const locked = computed<boolean>((): boolean => saving.value || done.value);
 
 	const leave = (): void => {
 		void router.push({ name: RouteNames.SCENES });
 	};
 
-	const unsaved = (): boolean => !leaving.value && formChanged.value;
+	const unsaved = (): boolean => !leaving.value && !done.value && formChanged.value;
 
 	const confirmLeave = async (): Promise<boolean> => {
 		// A save on its way cannot be taken back, so there is nothing to discard until it is answered
@@ -87,6 +94,7 @@ export const useSceneEditorPage = ({ editableAfterSave = true }: { editableAfter
 		}
 
 		leaving.value = true;
+		done.value = !editableAfterSave;
 
 		// A guard can keep the page open (the session could not be refreshed): it is then an editor like before
 		let left = false;
@@ -97,7 +105,7 @@ export const useSceneEditorPage = ({ editableAfterSave = true }: { editableAfter
 			// Not left, as when it is refused
 		}
 
-		leaving.value = left || !editableAfterSave;
+		leaving.value = left;
 	});
 
 	return {
@@ -105,6 +113,7 @@ export const useSceneEditorPage = ({ editableAfterSave = true }: { editableAfter
 		remoteFormResult,
 		formChanged,
 		saving,
+		locked,
 		leave,
 	};
 };

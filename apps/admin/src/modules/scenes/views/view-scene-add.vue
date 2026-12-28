@@ -6,7 +6,7 @@
 		:subtitle="t('scenes.subHeadings.list')"
 		icon="mdi:play-box-multiple-outline"
 		:left="isPhone ? 'close' : 'back'"
-		:primary="{ label: t('scenes.buttons.save.title'), handler: () => (remoteFormSubmit = true), loading: saving, disabled: saving }"
+		:primary="{ label: t('scenes.buttons.save.title'), handler: () => (remoteFormSubmit = true), loading: saving, disabled: locked }"
 		@back="leave"
 	/>
 
@@ -18,7 +18,7 @@
 			<!-- What is saved is the form as it was when Save was pressed, so it takes no changes until that is done -->
 			<scene-add-form
 				:id="sceneId"
-				:inert="saving"
+				:inert="locked"
 				v-model:remote-form-submit="remoteFormSubmit"
 				v-model:remote-form-result="remoteFormResult"
 				v-model:remote-form-changed="formChanged"
@@ -29,6 +29,7 @@
 			v-if="!isPhone"
 			:dirty="formChanged"
 			:saving="saving"
+			:can-save="!locked"
 			@save="remoteFormSubmit = true"
 			@discard="leave"
 			@close="leave"
@@ -61,7 +62,7 @@ const { isPhone } = useSizeClass();
 
 useMeta({ title: t('scenes.headings.add') });
 
-const { remoteFormSubmit, remoteFormResult, formChanged, saving, leave } = useSceneEditorPage({ editableAfterSave: false });
+const { remoteFormSubmit, remoteFormResult, formChanged, saving, locked, leave } = useSceneEditorPage({ editableAfterSave: false });
 
 const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
 
