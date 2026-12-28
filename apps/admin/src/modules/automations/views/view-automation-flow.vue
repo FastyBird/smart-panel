@@ -509,7 +509,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeMount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationNormalized, type RouteLocationResolvedGeneric, onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router';
@@ -1016,10 +1016,17 @@ const menuItems = computed<{ command: MenuCommand; icon: string; label: string }
 // The automation is gone: there is nothing left to ask about on the way out
 let removed = false;
 
+// Another page may be open by the time a removal is answered: it is not left for the list then
+let left = false;
+
+onBeforeUnmount((): void => {
+	left = true;
+});
+
 const onRemove = async (id: string): Promise<void> => {
 	// Turned down or refused, the page stays: also when somebody else removed the automation meanwhile, as what is
 	// unsaved is then still asked about
-	if (await remove(id)) {
+	if ((await remove(id)) && !left) {
 		removed = true;
 
 		router.push({ name: RouteNames.AUTOMATIONS });

@@ -141,7 +141,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeMount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeMount, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
@@ -406,7 +406,18 @@ const onResetFilters = (): void => {
 // only once it is really gone
 let removing = false;
 
+// Another page may be open by the time a removal is answered: it is not left for the list then
+let left = false;
+
+onBeforeUnmount((): void => {
+	left = true;
+});
+
 const onChannelRemove = async (): Promise<void> => {
+	if (removing) {
+		return;
+	}
+
 	// A form open next to the page goes with the channel
 	if (!(await canReplaceOpenForm())) {
 		return;
@@ -415,7 +426,9 @@ const onChannelRemove = async (): Promise<void> => {
 	removing = true;
 
 	try {
-		if ((await channelsActions.remove(props.id)) || channel.value === null) {
+		const removed = await channelsActions.remove(props.id);
+
+		if (!left && (removed || channel.value === null)) {
 			void router.push({ name: RouteNames.CHANNELS });
 		}
 	} finally {

@@ -1264,6 +1264,22 @@ describe('ViewAutomationFlow', (): void => {
 		expect(confirm).not.toHaveBeenCalled();
 	});
 
+	it('stays on the page opened meanwhile when a removal is answered late', async (): Promise<void> => {
+		let answer: (removed: boolean) => void = () => {};
+
+		await createWrapper();
+
+		mocks.remove.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		mocks.routerPush.mockClear();
+
+		wrapper.unmount();
+		answer(true);
+		await flushPromises();
+
+		expect(mocks.routerPush).not.toHaveBeenCalled();
+	});
+
 	it('offers the same menu in the app bar on phone', async (): Promise<void> => {
 		mocks.isMDDevice = false;
 

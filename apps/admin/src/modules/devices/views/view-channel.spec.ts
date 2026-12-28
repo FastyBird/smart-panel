@@ -171,6 +171,30 @@ describe('ViewChannel', () => {
 		expect(mocks.warning).not.toHaveBeenCalled();
 	});
 
+	it('removes once at a time and stays on the page opened meanwhile', async () => {
+		let answer: (removed: boolean) => void = () => {};
+
+		mocks.removeChannel.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+		const wrapper = shallowMount(ViewChannel, { props: { id: CHANNEL_ID } });
+
+		await flushPromises();
+
+		const vm = wrapper.vm as unknown as { onChannelRemove: () => Promise<void> };
+
+		void vm.onChannelRemove();
+		await flushPromises();
+		await vm.onChannelRemove();
+
+		expect(mocks.removeChannel).toHaveBeenCalledTimes(1);
+
+		wrapper.unmount();
+		answer(true);
+		await flushPromises();
+
+		expect(mocks.routerPush).not.toHaveBeenCalled();
+	});
+
 	it.each([true, false])('edits and removes the channel from the phone app bar, with a property left to add or not: %s', async (canAddProperty) => {
 		mocks.canAddProperty = canAddProperty;
 
