@@ -150,7 +150,7 @@ export const useSceneAddForm = <TForm extends ISceneAddForm = ISceneAddForm>({ i
 		return option?.label ?? type;
 	};
 
-	const initialModel: Reactive<TForm> = deepClone<Reactive<TForm>>(toRaw(model));
+	let initialModel: Reactive<TForm> = deepClone<Reactive<TForm>>(toRaw(model));
 
 	const formEl = ref<FormInstance | undefined>(undefined);
 
@@ -233,6 +233,10 @@ export const useSceneAddForm = <TForm extends ISceneAddForm = ISceneAddForm>({ i
 		timer = window.setTimeout(clear, 2000);
 
 		flashMessage.success(t('scenes.messages.created'));
+
+		formChanged.value = false;
+
+		initialModel = deepClone<Reactive<TForm>>(toRaw(model));
 
 		return 'added';
 	};

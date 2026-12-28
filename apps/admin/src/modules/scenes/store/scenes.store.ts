@@ -403,8 +403,6 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			semaphore.value.fetching.item.push(payload.id);
 
-			const existingRecord = data.value.get(payload.id);
-
 			const startMark = actionsStore.changeMark();
 			const sceneReadMark = order.mark();
 
@@ -446,10 +444,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 				return scene ?? transformed;
 			} catch (e) {
-				if (existingRecord && !gone()) {
-					return existingRecord;
-				}
-
+				// Also when the store holds the scene: the reader has to know that it was not read again
 				throw e instanceof ScenesApiException && e.code === 404 ? e : new ScenesApiException('Failed to get scene.', null, e as Error);
 			} finally {
 				semaphore.value.fetching.item = semaphore.value.fetching.item.filter((id) => id !== payload.id);

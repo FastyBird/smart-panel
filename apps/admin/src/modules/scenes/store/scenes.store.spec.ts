@@ -128,6 +128,19 @@ describe('Scenes store', () => {
 		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
 	});
 
+	it('says that a scene it holds could not be read again, and keeps it', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: sceneRes(SCENE_ID, []) } });
+
+		await scenesStore.get({ id: SCENE_ID });
+
+		mockBackendClient.GET.mockRejectedValueOnce(new Error('Unreachable'));
+
+		await expect(scenesStore.get({ id: SCENE_ID })).rejects.toThrow('Failed to get scene.');
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Morning');
+	});
+
 	it('drops cached actions the scene actions response no longer has', async () => {
 		const actionsStore = useScenesActionsStore();
 

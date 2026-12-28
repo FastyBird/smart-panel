@@ -29,16 +29,24 @@ export const useSceneEditorPage = (): IUseSceneEditorPage => {
 	const remoteFormResult = ref<FormResultType>(FormResult.NONE);
 	const formChanged = ref<boolean>(false);
 
-	// The form still counts its values as changes right after they were saved
-	let saved = false;
+	// Saved and on the way to the list, which a guard can hold up or refuse
+	const leaving = ref<boolean>(false);
+
+	// The form takes no changes from Save until the page is left, or until the save or the leaving failed
+	const saving = computed<boolean>((): boolean => leaving.value || remoteFormResult.value === FormResult.WORKING);
 
 	const leave = (): void => {
 		void router.push({ name: RouteNames.SCENES });
 	};
 
-	const unsaved = (): boolean => !saved && formChanged.value;
+	const unsaved = (): boolean => !leaving.value && formChanged.value;
 
 	const confirmLeave = async (): Promise<boolean> => {
+		// A save on its way cannot be taken back, so there is nothing to discard until it is answered
+		if (saving.value && !leaving.value) {
+			return false;
+		}
+
 		if (!unsaved()) {
 			return true;
 		}
@@ -75,13 +83,13 @@ export const useSceneEditorPage = (): IUseSceneEditorPage => {
 			return;
 		}
 
-		saved = true;
+		leaving.value = true;
 
-		// A guard can keep the page open (the session could not be refreshed): what is changed from here on is unsaved
+		// A guard can keep the page open (the session could not be refreshed): it is then an editor like before
 		try {
-			saved = !(await router.push({ name: RouteNames.SCENES }));
+			leaving.value = !(await router.push({ name: RouteNames.SCENES }));
 		} catch {
-			saved = false;
+			leaving.value = false;
 		}
 	});
 
@@ -89,7 +97,7 @@ export const useSceneEditorPage = (): IUseSceneEditorPage => {
 		remoteFormSubmit,
 		remoteFormResult,
 		formChanged,
-		saving: computed<boolean>((): boolean => remoteFormResult.value === FormResult.WORKING),
+		saving,
 		leave,
 	};
 };

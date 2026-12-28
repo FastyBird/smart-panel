@@ -136,7 +136,30 @@ describe('ViewSceneEdit', () => {
 
 		expect(form.attributes('inert')).toBe('true');
 
+		// Nor can it be left: the save would go on behind a page that said its changes are discarded
+		form.vm.$emit('update:remote-form-changed', true);
+		expect(await leaveGuard()).toBe(false);
+		expect(confirm).not.toHaveBeenCalled();
+
 		form.vm.$emit('update:remote-form-result', FormResult.ERROR);
+		await flushPromises();
+
+		expect(form.attributes('inert')).not.toBe('true');
+	});
+
+	it('stays closed for changes until the page is left after a save', async () => {
+		const form = (await mountPage()).findComponent({ name: 'SceneEditForm' });
+		let arrive: (failure?: unknown) => void = () => {};
+
+		push.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+		form.vm.$emit('update:remote-form-result', FormResult.OK);
+		await flushPromises();
+		form.vm.$emit('update:remote-form-result', FormResult.NONE);
+		await flushPromises();
+
+		expect(form.attributes('inert')).toBe('true');
+
+		arrive({ type: 4 });
 		await flushPromises();
 
 		expect(form.attributes('inert')).not.toBe('true');
