@@ -588,13 +588,19 @@ describe('CameraPlayer', () => {
 		expect(mocks.start).not.toHaveBeenCalled();
 	});
 
+	it('tells the state it starts in', () => {
+		setState('offline');
+
+		expect(mountPlayer().emitted('state-change')).toEqual([['offline']]);
+	});
+
 	it('emits state-change when the state changes', async () => {
 		const wrapper = mountPlayer();
 
 		setState('connecting');
 		await wrapper.vm.$nextTick();
 
-		expect(wrapper.emitted('state-change')).toEqual([['connecting']]);
+		expect(wrapper.emitted('state-change')).toEqual([['snapshot'], ['connecting']]);
 	});
 
 	it('exposes start, stop, retry and the video element', () => {

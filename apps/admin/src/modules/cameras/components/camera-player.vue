@@ -177,7 +177,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from 'vue';
+import { computed, onMounted, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElButton, ElIcon, ElLink, ElTag } from 'element-plus';
@@ -364,7 +364,14 @@ watch(state, (next) => {
 });
 watch(mime, (next) => emit('mime-change', next));
 
-defineExpose({ start: startLive, stop, retry, video, snapshotAge });
+// The live view can leave the snapshot during setup (an automatic start, a device already offline), before the watcher
+// above is there to tell
+onMounted((): void => emit('state-change', state.value));
+
+// It failed and tries again on its own shortly
+const retrying = computed<boolean>(() => state.value === 'error' && retryInMs.value !== null);
+
+defineExpose({ start: startLive, stop, retry, video, snapshotAge, retrying });
 </script>
 
 <style scoped>

@@ -56,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink, useRouter } from 'vue-router';
 
@@ -65,6 +65,7 @@ import { ElCard } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { injectStoresManager } from '../../../common';
+import { DevicesModuleDeviceConnectionStatus } from '../../../openapi.constants';
 import { devicesStoreKey } from '../../devices/store/keys';
 import { RouteNames } from '../cameras.constants';
 import { useCamerasSnapshotInterval } from '../composables/useCamerasSnapshotInterval';
@@ -93,9 +94,14 @@ const { intervalMs } = useCamerasSnapshotInterval();
 
 const cameras = computed<ICamera[]>(() => camerasStore.findAll());
 
-const isOnline = (camera: ICamera): boolean | null => devicesStore.findById(camera.deviceId)?.status.online ?? null;
+// Unknown until the devices are loaded, and for a device that has not reported its state yet
+const isOnline = (camera: ICamera): boolean | null => {
+	const device = devicesStore.findById(camera.deviceId);
 
-// Known once the devices are loaded
+	return device === null || device.status.status === DevicesModuleDeviceConnectionStatus.unknown ? null : device.status.online;
+};
+
+// Told once the state of every camera is known
 const onlineCount = computed<number | null>(() => {
 	const states = cameras.value.map(isOnline);
 
@@ -107,26 +113,27 @@ const onOpen = (deviceId: string): void => {
 };
 
 let releasePolling: (() => void) | null = null;
-let left = false;
 
-onMounted(async (): Promise<void> => {
-	try {
-		await camerasStore.fetch();
-	} catch {
-		// The cameras page explains what is wrong; the overview shows the cameras it knows, or no panel
-	}
+// Only a panel with cameras needs their devices and the relay state; the cameras can also come later, with a refresh of
+// the store after a reconnect
+watch(
+	(): boolean => cameras.value.length > 0,
+	(shown: boolean): void => {
+		if (shown && releasePolling === null) {
+			releasePolling = relayStatusStore.startPolling();
 
-	if (left || cameras.value.length === 0) {
-		return;
-	}
+			devicesStore.fetch().catch((): void => undefined);
+		}
+	},
+	{ immediate: true }
+);
 
-	releasePolling = relayStatusStore.startPolling();
-
-	await devicesStore.fetch().catch((): void => undefined);
+onMounted((): void => {
+	// The cameras page explains what is wrong; the overview shows the cameras it knows, or no panel
+	camerasStore.fetch().catch((): void => undefined);
 });
 
 onBeforeUnmount((): void => {
-	left = true;
 	releasePolling?.();
 });
 </script>

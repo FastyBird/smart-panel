@@ -68,7 +68,8 @@ export default {
 							link: {
 								label: 'camerasModule.buttons.openInCameras',
 								icon: 'mdi:cctv',
-								to: (device) => ({ name: RouteNames.CAMERAS, query: { camera: device.id } }),
+								// The cameras page leaves hidden devices out, so it could not open one
+								to: (device) => (device.hidden ? null : { name: RouteNames.CAMERAS, query: { camera: device.id } }),
 							},
 							order: 0,
 						},

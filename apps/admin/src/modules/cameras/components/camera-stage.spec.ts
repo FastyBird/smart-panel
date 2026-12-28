@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 	url: undefined as unknown as { value: string | null },
 	mimeType: undefined as unknown as { value: string | null },
 	snapshotAge: undefined as unknown as { value: number | null },
+	retrying: undefined as unknown as { value: boolean },
 	emitMime: undefined as unknown as (mime: string | null) => void,
 	emitState: undefined as unknown as (state: string) => void,
 }));
@@ -44,7 +45,7 @@ vi.mock('./camera-player.vue', async () => {
 			setup(_, { expose, emit }) {
 				mocks.emitMime = (mime: string | null) => emit('mime-change', mime);
 				mocks.emitState = (state: string) => emit('state-change', state);
-				expose({ start: mocks.start, stop: mocks.stop, retry: mocks.retry, snapshotAge: mocks.snapshotAge });
+				expose({ start: mocks.start, stop: mocks.stop, retry: mocks.retry, snapshotAge: mocks.snapshotAge, retrying: mocks.retrying });
 
 				return () => render('div', { 'data-test-id': 'camera-player-stub' });
 			},
@@ -118,6 +119,7 @@ describe('CameraStage', () => {
 		mocks.url = ref<string | null>('blob:snap');
 		mocks.mimeType = ref<string | null>('image/png');
 		mocks.snapshotAge = ref<number | null>(12);
+		mocks.retrying = ref(false);
 		// A reload of this click sets a new image, as the real composable does.
 		mocks.reload.mockImplementation(async () => {
 			mocks.url.value = 'blob:fresh';
@@ -183,6 +185,18 @@ describe('CameraStage', () => {
 		await enter('error');
 		await find(wrapper, 'play').trigger('click');
 		expect(mocks.retry).toHaveBeenCalledTimes(1);
+	});
+
+	it('ends the automatic retry of a failed live view with the play button', async () => {
+		const wrapper = mountStage();
+
+		mocks.retrying.value = true;
+		await enter('error');
+		await find(wrapper, 'play').trigger('click');
+
+		expect(find(wrapper, 'play').attributes('title')).toBe('camerasModule.buttons.pause');
+		expect(mocks.stop).toHaveBeenCalledTimes(1);
+		expect(mocks.retry).not.toHaveBeenCalled();
 	});
 
 	it('cannot be played while offline, or without live view', async () => {

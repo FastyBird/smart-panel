@@ -358,4 +358,20 @@ describe('ViewDevice plugin detail section mount gate', () => {
 
 		expect(mocks.push).toHaveBeenCalledWith({ name: 'cameras', query: { camera: 'device-id' } });
 	});
+
+	it('leaves the link out when the module has no page for the device', async () => {
+		mocks.sections = [
+			{
+				id: 'camera',
+				categories: ['lighting'],
+				component: defineComponent({ template: '<div />' }),
+				link: { label: 'open', icon: 'mdi:cctv', to: () => null },
+			},
+		];
+
+		const wrapper = mountView({ ViewHeader: false });
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="device-section-link"]').exists()).toBe(false);
+	});
 });
