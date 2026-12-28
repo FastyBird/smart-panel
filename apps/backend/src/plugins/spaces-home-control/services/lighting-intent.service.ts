@@ -16,6 +16,7 @@ import { IDevicePropertyData } from '../../../modules/devices/platforms/device.p
 import { CompositePropertyCommandRegistryService } from '../../../modules/devices/services/composite-property-command.registry.service';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
 import {
+	COMMAND_STRUCTURE_WAIT_MS,
 	COMPOSITE_INTENT_FINISH_MARGIN_MS,
 	PropertyCommandDispatchService,
 } from '../../../modules/devices/services/property-command-dispatch.service';
@@ -294,7 +295,11 @@ export class LightingIntentService extends SpaceIntentBaseService {
 			},
 			targets,
 			value: this.buildLightingIntentValue(intent),
-			ttlMs: this.getLightingIntentTtlMs(lights),
+			// An activity saves the thermostat at the same time, and a light waits until that save releases the device
+			// structure. That wait comes on top of the time the lights themselves need.
+			ttlMs:
+				this.getLightingIntentTtlMs(lights) +
+				(this.commandContext.getStore().activityCurrent ? COMMAND_STRUCTURE_WAIT_MS : 0),
 		});
 		this.commandContext.getStore().id = intentRecord.id;
 		this.commandContext.getStore().deadline = intentRecord.expiresAt.getTime() - COMPOSITE_INTENT_FINISH_MARGIN_MS;
@@ -903,16 +908,19 @@ export class LightingIntentService extends SpaceIntentBaseService {
 					intentId: context?.id,
 					commandEntry: context?.entry,
 					isRequestCurrent: context?.selectionCurrent,
+					confirmCurrent: context?.activityCurrent,
 					deadlineAt,
 					ttlMs: Math.min(
 						await this.compositeCommands.estimateTimeoutMs(commands, context?.entry),
 						deadlineAt ? Math.max(1, deadlineAt - Date.now()) : 30_000,
 					),
+					structureWaitMs: context?.activityCurrent ? COMMAND_STRUCTURE_WAIT_MS : 0,
 				})
 			: await this.propertyCommandDispatchService.dispatchBatch(commands, {
 					intentId: context?.id,
 					commandEntry: context?.entry,
 					isRequestCurrent: context?.selectionCurrent,
+					confirmCurrent: context?.activityCurrent,
 					deadlineAt,
 				});
 		if (result.composite && context) context.outcomes.push(result.composite);

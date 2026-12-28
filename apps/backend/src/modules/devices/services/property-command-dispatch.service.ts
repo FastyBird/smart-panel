@@ -61,9 +61,14 @@ const COMPOSITE_RECHECK_MS = 250;
 
 const PLATFORM_SILENT_REASON = 'The device did not answer in time';
 
+const WITHDRAWN_REASON = 'Command withdrawn before dispatch';
+
 const STRUCTURE_BUSY_REASON = 'Device structure is busy, the command was not sent';
 
 export const COMPOSITE_INTENT_FINISH_MARGIN_MS = 100;
+
+/** Runs work under the structure lock; the work ends at `deadlineAt` when given. */
+type UnderStructure = <T>(work: (deadlineAt?: number) => Promise<T>) => Promise<T>;
 
 class CompositeAdmissionSnapshotChangedError extends Error {}
 class CompositeDeadlineExceededError extends Error {}
@@ -79,7 +84,11 @@ export interface PropertyCommandDispatchOptions {
 	readonly commandEntry?: PropertyCommandEntrySnapshot;
 	/** Internal caller selection fence, captured before room/budget metadata awaits. */
 	readonly isRequestCurrent?: () => boolean;
+	/** Asked again after each wait for the device structure, so a command withdrawn meanwhile is not sent. */
+	readonly confirmCurrent?: () => Promise<boolean>;
 	readonly ttlMs?: number;
+	/** How long a composite may wait for the device structure without using up its `ttlMs`. */
+	readonly structureWaitMs?: number;
 	/** Internal absolute bound for a composite admission; never supplied by a public DTO. */
 	readonly deadlineAt?: number;
 	/** Internal stricter acknowledgement policy for expanded physical leaves. */
@@ -260,6 +269,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			(admission?.isRequestCurrent?.() ?? admission?.isCurrent() ?? true);
 		const isLeafCurrent = (update: IDevicePropertyData) =>
 			isCurrent() && (options.commandEntry?.isActive(update) ?? true) && (admission?.isCurrent(update) ?? true);
+		const isConfirmed = async () => (await options.confirmCurrent?.()) ?? true;
 		if (!isCurrent()) return { success: false, reason: 'Command admission changed or expired' };
 		if (updates.length === 0) {
 			return { success: true };
@@ -314,7 +324,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 
 							return true;
 						},
-						structureWaitMs,
+						(work) => this.sharedStructure(structureWaitMs, work),
 					)
 				)?.map(({ handle }) => handle);
 		} catch (error) {
@@ -372,6 +382,10 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			for (const update of admissionUpdates) {
 				await options.commandEntry?.assertAllowed(update);
 				await admission?.assertAllowed(update);
+			}
+			if (!(await isConfirmed())) {
+				this.failOwned(handles);
+				return { success: false, reason: WITHDRAWN_REASON };
 			}
 			if (hasSuperseded()) {
 				this.failOwned(handles);
@@ -434,6 +448,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						try {
 							success = await this.sharedStructure(Math.max(0, structureDeadlineAt - Date.now()), async () => {
 								for (const update of batch) await admission?.assertAllowed(update);
+								if (!(await isConfirmed())) return false;
 								if (!guard() || this.platformRegistryService.get(batch[0].device) !== owner) return false;
 								endDispatch = this.admissionGuards?.beginDispatch(batch);
 								mayHaveSent = true;
@@ -457,6 +472,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						try {
 							success =
 								!!prepared &&
+								(await isConfirmed()) &&
 								guard() &&
 								prepared.isCurrent() &&
 								(await this.runPlatform(
@@ -623,11 +639,56 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		if (options.commandEntry && !options.commandEntry.isActive())
 			return { success: false, reason: 'Command entry snapshot expired or exceeded bounds' };
 		const id = randomUUID();
-		const deadline = Math.min(
+		const ownDeadline = Date.now() + Math.min(options.ttlMs ?? 10_000, 30_000);
+		const latest = Math.min(
 			options.commandEntry?.deadlineAt ?? Infinity,
 			options.deadlineAt ?? Infinity,
-			Date.now() + Math.min(options.ttlMs ?? 10_000, 30_000),
+			ownDeadline + (options.structureWaitMs ?? 0),
 		);
+		let deadline = Math.min(latest, ownDeadline);
+		let waiting = 0;
+		let countedTo = 0;
+		const countWait = () => {
+			if (waiting > 0) deadline = Math.min(latest, deadline + Date.now() - countedTo);
+			countedTo = Date.now();
+		};
+		/**
+		 * Runs work under the structure lock. Only the wait for the lock moves the deadline, and time that channels wait
+		 * together counts once; the work itself is the command's own and ends with its deadline. When the longest wait is
+		 * over, the request leaves the queue and the work never starts.
+		 */
+		const underStructure = async <T>(
+			work: (deadlineAt: number) => Promise<T>,
+			onLateResult?: (result: T) => void,
+		): Promise<T> => {
+			let counted = true;
+			const endWait = () => {
+				if (!counted) return;
+				counted = false;
+				countWait();
+				waiting--;
+			};
+			countWait();
+			waiting++;
+			try {
+				return await new Promise<T>((resolve, reject) => {
+					this.sharedStructure(Math.max(0, latest - Date.now()), () => {
+						endWait();
+						const running = work(deadline);
+						this.withCompositeDeadline(running, deadline, onLateResult).then(resolve, reject);
+
+						// The caller goes on at the deadline; the structure stays as it is until the work has ended
+						return running;
+					}).catch(reject);
+				});
+			} catch (error) {
+				if (!(error instanceof DeviceStructureLockWaitTimeoutError)) throw error;
+				this.warnStructureBusy(error);
+				throw new CompositeDeadlineExceededError('Composite deadline exceeded');
+			} finally {
+				endWait();
+			}
+		};
 		if (Date.now() >= deadline) return { success: false, reason: 'Composite command deadline exceeded' };
 		const planner = updates.map((update) => this.composites?.get(update.property)).find(Boolean);
 		let plan: Awaited<ReturnType<typeof planner.plan>>;
@@ -641,14 +702,13 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					isDispatchCurrent: () => this.propertyMetadata.getGeneration() === metadataGeneration,
 				};
 			} else {
-				plan = await this.withCompositeDeadline(
-					this.structureLock.runShared(() =>
+				plan = await underStructure(
+					() =>
 						planner.plan(
 							updates.filter((update) => planner.canHandle(update.property)),
 							options.commandEntry,
 						),
-					),
-					deadline,
+					(late) => late.dispose?.(),
 				);
 				plan = {
 					...plan,
@@ -662,6 +722,19 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			}
 		} catch (error) {
 			return { success: false, reason: error instanceof Error ? error.message : 'Invalid composite plan' };
+		}
+		let isWithdrawn: boolean;
+		try {
+			isWithdrawn =
+				options.confirmCurrent !== undefined && !(await this.withCompositeDeadline(options.confirmCurrent(), deadline));
+		} catch (error) {
+			plan.dispose?.();
+			if (error instanceof CompositeDeadlineExceededError) return { success: false, reason: error.message };
+			throw error;
+		}
+		if (isWithdrawn) {
+			plan.dispose?.();
+			return { success: false, reason: WITHDRAWN_REASON };
 		}
 		if (!plan.children.length || plan.children.length > 2048) {
 			plan.dispose?.();
@@ -1058,36 +1131,36 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					if (splitSuperseded()) continue;
 					let motorAvailable = true;
 					// Keep compound RGB/HS requests in the same prepared physical channel batch.
-					const admitted = await this.withCompositeDeadline(
-						this.admitWindows(
-							channel.map((leaf) => leaf.update),
-							{
-								intentId: options.intentId,
-								ttlMs: deadline - Date.now(),
-								deadlineAt: deadline,
-								requiresLiveEvidence: true,
+					const admitted = await this.admitWindows(
+						channel.map((leaf) => leaf.update),
+						{
+							intentId: options.intentId,
+							// Read once the structure is held: until then the wait for it still moves the deadline
+							get ttlMs() {
+								return deadline - Date.now();
 							},
-							new Map(
-								channel.map((leaf) => [
-									this.valueSourceRegistry.resolve(leaf.update.property),
-									[
-										() => !isLeafSuperseded(leaf),
-										...leaf.indexes.flatMap((index) =>
-											plan.children[index].admissionCheck ? [plan.children[index].admissionCheck] : [],
-										),
-									],
-								]),
-							),
-							prepared.coverAction,
-							(eligible) => {
-								if (!options.order) return true;
-								// Only a channel that is ready to be sent counts as a newer command.
-								if (eligible !== channel.length || !prepared.isCurrent() || !(options.isRequestCurrent?.() ?? true))
-									return false;
-								return (motorAvailable = admitChannel(channel));
-							},
+							requiresLiveEvidence: true,
+						},
+						new Map(
+							channel.map((leaf) => [
+								this.valueSourceRegistry.resolve(leaf.update.property),
+								[
+									() => !isLeafSuperseded(leaf),
+									...leaf.indexes.flatMap((index) =>
+										plan.children[index].admissionCheck ? [plan.children[index].admissionCheck] : [],
+									),
+								],
+							]),
 						),
-						deadline,
+						prepared.coverAction,
+						(eligible) => {
+							if (!options.order) return true;
+							// Only a channel that is ready to be sent counts as a newer command.
+							if (eligible !== channel.length || !prepared.isCurrent() || !(options.isRequestCurrent?.() ?? true))
+								return false;
+							return (motorAvailable = admitChannel(channel));
+						},
+						underStructure,
 					);
 					handles = admitted?.map((window) => window.handle) ?? [];
 					// A newer command may have taken one leaf while the next one was admitted.
@@ -1164,6 +1237,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 									mayHaveSent ||= admitted;
 									return admitted;
 								},
+								options.confirmCurrent,
 							),
 						]),
 						deadline,
@@ -1333,6 +1407,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		handles: readonly PropertyCommandWindowHandle[],
 		prepared: PreparedCompositeDeviceBatch,
 		isAdmitted: () => boolean,
+		confirmCurrent?: () => Promise<boolean>,
 	): Promise<PropertyCommandDispatchResult> {
 		if (
 			this.disposed ||
@@ -1340,6 +1415,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			!(await this.verifyPreopenedWindows(updates, handles, prepared.coverAction))
 		)
 			return { success: false, reason: 'Prepared provider target changed before dispatch' };
+		// The last thing awaited before the send: both the admission and the check above may wait for the structure
+		if (confirmCurrent && !(await confirmCurrent())) return { success: false, reason: WITHDRAWN_REASON };
 		const action = prepared.coverAction;
 		const context =
 			action && validCoverAction(action, updates)
@@ -1394,13 +1471,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 	async prepareApiCommand(update: IDevicePropertyData, ttlMs: number): Promise<PreparedApiPropertyCommand | null> {
 		if (isCoverControl(update)) return null;
 		// Bounded like a dispatch: a stuck structure holder fails the preparation instead of the request.
-		const admitted = await this.admitWindows(
-			[update],
-			{ ttlMs },
-			undefined,
-			undefined,
-			undefined,
-			Math.min(ttlMs, COMMAND_STRUCTURE_WAIT_MS),
+		const admitted = await this.admitWindows([update], { ttlMs }, undefined, undefined, undefined, (work) =>
+			this.sharedStructure(Math.min(ttlMs, COMMAND_STRUCTURE_WAIT_MS), work),
 		);
 		const first = admitted?.[0];
 
@@ -1443,9 +1515,9 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		checks?: ReadonlyMap<string, readonly (() => boolean)[]>,
 		cover?: PreparedCoverAction,
 		admit?: (eligible: number) => boolean,
-		structureWaitMs?: number,
+		underStructure: UnderStructure = (work) => this.sharedStructure(undefined, work),
 	): Promise<readonly AdmittedWindow[] | null> {
-		return this.sharedStructure(structureWaitMs, async () => {
+		return underStructure(async (deadlineAt = options.deadlineAt) => {
 			const requestedByCanonical = new Map<string, IDevicePropertyData[]>();
 
 			for (const update of updates) {
@@ -1466,7 +1538,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				}
 
 				return this.propertyStateCoordinator.run(ids[index], async () => {
-					if (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) return null;
+					if (deadlineAt !== undefined && Date.now() >= deadlineAt) return null;
 					const admission = await this.createAdmission(ids[index], requestedByCanonical.get(ids[index]), cover);
 
 					if (admission === null) return null;
@@ -1481,7 +1553,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					this.disposed ||
 					!(options.commandEntry?.isActive() ?? true) ||
 					!(options.isRequestCurrent?.() ?? true) ||
-					(options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) ||
+					(deadlineAt !== undefined && Date.now() >= deadlineAt) ||
 					// Opening a window now would take the property back from the newer command.
 					updates.some((update) => this.isSuperseded(update, options.order))
 				) {

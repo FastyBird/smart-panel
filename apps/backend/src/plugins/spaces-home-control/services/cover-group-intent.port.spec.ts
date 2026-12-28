@@ -79,6 +79,13 @@ describe('covers room port to core composites', () => {
 			expect(releaseCommandEntry).toHaveBeenCalledWith(entry);
 		},
 	);
+	it('lets the dispatcher ask whether the activity behind the command still counts', async () => {
+		const confirmCurrent = () => Promise.resolve(true);
+		const command = { type: CoversIntentType.STOP };
+		const prepared = await port.prepare([group], command, record() as never, undefined, confirmCurrent);
+		await prepared.run();
+		expect(dispatchBatch).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ confirmCurrent }));
+	});
 	it('leaves ordinary-only commands on the existing path', async () => {
 		expect(await port.execute([cover('raw', false)], { type: CoversIntentType.OPEN }, record() as never)).toBeNull();
 		expect(dispatchBatch).not.toHaveBeenCalled();

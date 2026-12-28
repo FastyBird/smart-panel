@@ -283,6 +283,7 @@ export class CoversIntentService extends SpaceIntentBaseService {
 			intent,
 			intentRecord,
 			entry,
+			this.activityContext.getStore(),
 		);
 		const remainingCovers = groupPlan?.remaining ?? covers;
 		const options = groupPlan?.ordinaryOptions;
@@ -968,7 +969,10 @@ export class CoversIntentService extends SpaceIntentBaseService {
 		}
 
 		try {
-			const { success } = await this.propertyCommandDispatchService.dispatchBatch(commands, options);
+			const { success } = await this.propertyCommandDispatchService.dispatchBatch(
+				commands,
+				current ? { ...options, confirmCurrent: current } : options,
+			);
 
 			if (!success) {
 				this.logger.error(`Command execution failed for device id=${cover.device.id}`);
@@ -1012,7 +1016,10 @@ export class CoversIntentService extends SpaceIntentBaseService {
 		];
 
 		try {
-			const { success } = await this.propertyCommandDispatchService.dispatchBatch(commands, options);
+			const { success } = await this.propertyCommandDispatchService.dispatchBatch(
+				commands,
+				current ? { ...options, confirmCurrent: current } : options,
+			);
 
 			if (!success) {
 				this.logger.error(`Stop command execution failed for device id=${cover.device.id}`);
