@@ -291,8 +291,16 @@ class DeviceStateSlider {
     null => max,
   };
 
-  double get share =>
-      _last > min ? ((value - min) / (_last - min)).clamp(0.0, 1.0) : 0.0;
+  double get share {
+    // The stops are even, though the last one may be closer: count stops.
+    if (endsOnMax && divisions != null) {
+      if (value >= max) return 1.0;
+
+      return ((value - min) / step / divisions!).clamp(0.0, 1.0);
+    }
+
+    return _last > min ? ((value - min) / (_last - min)).clamp(0.0, 1.0) : 0.0;
+  }
 
   /// The value at [share] of the range, on a step.
   double valueAt(double share) {

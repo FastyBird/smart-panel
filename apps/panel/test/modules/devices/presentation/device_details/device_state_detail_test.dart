@@ -2207,31 +2207,44 @@ void main() {
     testWidgets('a timer reaches the longest time the device takes', (
       tester,
     ) async {
-      await pump(
-        tester,
-        device(Kind.fan, [
-          channel('fan', Ch.fan, [
-            const P(Prop.valueOn, true, writable: true),
-            P(
-              Prop.timer,
-              0,
-              unit: 's',
-              writable: true,
-              format: NumberListFormatType([0, 18120]),
-              step: 60,
-            ),
-          ]),
+      DeviceView view(num time) => device(Kind.fan, [
+        channel('fan', Ch.fan, [
+          const P(Prop.valueOn, true, writable: true),
+          P(
+            Prop.timer,
+            time,
+            unit: 's',
+            writable: true,
+            format: NumberListFormatType([0, 18120]),
+            step: 60,
+          ),
         ]),
+      ]);
+      Future<void> openSlider() async {
+        await tap(tester, key('row-fan-timer'));
+        await tester.pumpAndSettle();
+        final other = find.descendant(
+          of: find.byType(AppDialog),
+          matching: find.text('Other time'),
+        );
+        await tester.ensureVisible(other);
+        await tester.tap(other);
+        await tester.pumpAndSettle();
+      }
+
+      // Five hours sits on the stop before the last.
+      await pump(tester, view(18000));
+      await openSlider();
+      expect(
+        tester.widget<AppSlider>(key('row-slider')).value,
+        closeTo(60 / 61, 1e-9),
       );
-      await tap(tester, key('row-fan-timer'));
+      await tester.tapAt(Offset.zero);
       await tester.pumpAndSettle();
-      final other = find.descendant(
-        of: find.byType(AppDialog),
-        matching: find.text('Other time'),
-      );
-      await tester.ensureVisible(other);
-      await tester.tap(other);
-      await tester.pumpAndSettle();
+
+      controlState.clear(deviceId, 'fan', 'fan-timer');
+      await pump(tester, view(0));
+      await openSlider();
 
       // By five minutes, and the last stop is the device's last minute.
       expect(tester.widget<AppSlider>(key('row-slider')).divisions, 61);
