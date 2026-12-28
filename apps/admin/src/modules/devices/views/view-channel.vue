@@ -407,6 +407,11 @@ const onResetFilters = (): void => {
 let removing = false;
 
 const onChannelRemove = async (): Promise<void> => {
+	// A form open next to the page goes with the channel
+	if (!(await canReplaceOpenForm())) {
+		return;
+	}
+
 	removing = true;
 
 	try {

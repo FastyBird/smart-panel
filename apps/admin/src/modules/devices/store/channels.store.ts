@@ -663,7 +663,9 @@ export const useChannels = defineStore<'devices_module-channels', ChannelsStoreS
 
 		forget(payload.id);
 
-		const removedAt = mutationTokenById[payload.id];
+		const removedAt = mutationToken;
+		// What the server said of the removal: a read after it can fail for another reason
+		let removalStatus: number | undefined;
 
 		if (recordToRemove?.draft) {
 			semaphore.value.deleting = semaphore.value.deleting.filter((item) => item !== payload.id);
@@ -686,6 +688,8 @@ export const useChannels = defineStore<'devices_module-channels', ChannelsStoreS
 				}
 
 				const { error, response } = apiResponse;
+
+				removalStatus = response.status;
 
 				if (response.status === 204) {
 					const channelsControlsStore = storesManager.getStore(channelsControlsStoreKey);
@@ -714,10 +718,11 @@ export const useChannels = defineStore<'devices_module-channels', ChannelsStoreS
 
 				throw new DevicesApiException(errorReason, response.status);
 			} catch (error: unknown) {
-				const gone = error instanceof DevicesApiException && error.code === 404;
+				const gone = removalStatus === 404 || (error instanceof DevicesApiException && error.code === 404);
 
-				// The server could not be reached, so the channel is still there, unless an event said otherwise meanwhile
-				if (recordToRemove && !gone && !(payload.id in data.value) && mutationTokenById[payload.id] === removedAt) {
+				// The server could not be reached, so the channel is still there, unless an event about it or its device said
+				// otherwise meanwhile
+				if (recordToRemove && !gone && !(payload.id in data.value) && unchangedSince(recordToRemove, removedAt)) {
 					data.value[payload.id] = recordToRemove;
 				}
 

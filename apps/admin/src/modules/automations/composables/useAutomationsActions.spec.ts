@@ -86,7 +86,7 @@ describe('useAutomationsActions', () => {
 		it('removes the automation once confirmed', async () => {
 			const { remove } = useAutomationsActions();
 
-			await remove('2');
+			expect(await remove('2')).toBe(true);
 
 			expect(mockStore.remove).toHaveBeenCalledWith({ id: '2' });
 			expect(mockFlash.success).toHaveBeenCalledWith('automations.messages.removed');
@@ -97,7 +97,7 @@ describe('useAutomationsActions', () => {
 
 			const { remove } = useAutomationsActions();
 
-			await remove('2');
+			expect(await remove('2')).toBe(false);
 
 			expect(mockStore.remove).not.toHaveBeenCalled();
 			expect(mockFlash.info).toHaveBeenCalledWith('automations.messages.removeCanceled');
@@ -108,7 +108,7 @@ describe('useAutomationsActions', () => {
 
 			const { remove } = useAutomationsActions();
 
-			await remove('2');
+			expect(await remove('2')).toBe(false);
 
 			expect(mockFlash.error).toHaveBeenCalledWith('automations.messages.notRemoved');
 			expect(mockFlash.success).not.toHaveBeenCalled();

@@ -40,7 +40,7 @@ export const useAutomationsActions = (): IUseAutomationsActions => {
 		return automation;
 	};
 
-	const remove = async (id: IAutomation['id']): Promise<void> => {
+	const remove = async (id: IAutomation['id']): Promise<boolean> => {
 		const automation = findOrThrow(id);
 
 		try {
@@ -52,19 +52,23 @@ export const useAutomationsActions = (): IUseAutomationsActions => {
 		} catch {
 			flashMessage.info(t('automations.messages.removeCanceled', { automation: automation.name }));
 
-			return;
+			return false;
 		}
 
 		try {
 			await automationsStore.remove({ id: automation.id });
 
 			flashMessage.success(t('automations.messages.removed', { automation: automation.name }));
+
+			return true;
 		} catch (error: unknown) {
 			if (error instanceof AutomationsApiException && error.code === 422) {
 				flashMessage.error(error.message);
 			} else {
 				flashMessage.error(t('automations.messages.notRemoved', { automation: automation.name }));
 			}
+
+			return false;
 		}
 	};
 

@@ -1231,11 +1231,32 @@ describe('ViewAutomationFlow', (): void => {
 		expect(mocks.remove).toHaveBeenCalledWith(automationId);
 		expect(mocks.routerPush).not.toHaveBeenCalled();
 
-		mocks.remove.mockImplementationOnce(async (): Promise<void> => {
+		// Turned down after somebody else removed it: what is unsaved is still asked about
+		const automation = editor.automation.value;
+
+		mocks.remove.mockImplementationOnce(async (): Promise<boolean> => {
 			editor.automation.value = null;
+
+			return false;
+		});
+		menu.vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(mocks.routerPush).not.toHaveBeenCalled();
+		confirm.mockRejectedValueOnce('cancel');
+		await expect(mocks.leaveGuard?.()).resolves.toBe(false);
+		confirm.mockClear();
+
+		editor.automation.value = automation;
+		await flushPromises();
+
+		mocks.remove.mockImplementationOnce(async (): Promise<boolean> => {
+			editor.automation.value = null;
+
+			return true;
 		});
 
-		menu.vm.$emit('command', 'remove');
+		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
 		await flushPromises();
 
 		expect(mocks.routerPush).toHaveBeenCalledWith({ name: RouteNames.AUTOMATIONS });
@@ -1296,6 +1317,13 @@ describe('ViewAutomationFlow', (): void => {
 		expect(wrapper.find('[data-test-id="issues-stub"]').exists()).toBe(false);
 
 		editor.issues.value = [{ ...unreachable, code: 'invalid_config' }];
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="issues-stub"]').exists()).toBe(true);
+
+		// The same problem, now one that stops the automation
+		await wrapper.get('[data-test-id="toggle-panel"]').trigger('click');
+		editor.issues.value = [{ ...unreachable, code: 'invalid_config', severity: 'error', blocking: true }];
 		await flushPromises();
 
 		expect(wrapper.find('[data-test-id="issues-stub"]').exists()).toBe(true);

@@ -126,6 +126,22 @@ describe('ViewChannel', () => {
 		vi.clearAllMocks();
 	});
 
+	it('asks about a changed form before it removes the channel', async () => {
+		const wrapper = shallowMount(ViewChannel, { props: { id: CHANNEL_ID } });
+
+		await flushPromises();
+
+		const vm = wrapper.vm as unknown as { onChannelRemove: () => Promise<void>; showDrawer: boolean; remoteFormChanged: boolean };
+
+		vm.showDrawer = true;
+		vm.remoteFormChanged = true;
+		mocks.confirmDiscard.mockResolvedValueOnce(false);
+
+		await vm.onChannelRemove();
+
+		expect(mocks.removeChannel).not.toHaveBeenCalled();
+	});
+
 	it.each([true, false])('leaves the page only once its channel is really removed: %s', async (removed) => {
 		let answer: (removed: boolean) => void = () => {};
 
@@ -138,6 +154,7 @@ describe('ViewChannel', () => {
 		const channel = mocks.channel.value;
 
 		void (wrapper.vm as unknown as { onChannelRemove: () => Promise<void> }).onChannelRemove();
+		await flushPromises();
 
 		// The store drops the channel at once
 		mocks.channel.value = null;
@@ -173,6 +190,7 @@ describe('ViewChannel', () => {
 		]);
 
 		more?.menu?.at(-1)?.handler();
+		await flushPromises();
 
 		expect(mocks.removeChannel).toHaveBeenCalledWith(CHANNEL_ID);
 	});

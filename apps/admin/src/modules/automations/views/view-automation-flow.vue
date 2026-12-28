@@ -977,7 +977,10 @@ const showPanelTab = (tab: AutomationBottomPanelTab): void => {
 // A problem that turned up is shown at once; one that is gone leaves the panel as it is
 // (every check brings the whole list anew, so a problem is known by what it is about)
 watch(
-	(): string[] => shownIssues.value.map(({ code, field, node_id, node_ids, edge_id }) => JSON.stringify([code, field, node_id, node_ids, edge_id])),
+	(): string[] =>
+		shownIssues.value.map(({ severity, code, field, node_id, node_ids, edge_id }) =>
+			JSON.stringify([severity, code, field, node_id, node_ids, edge_id])
+		),
 	(problems: string[], before: string[] | undefined): void => {
 		if (problems.some((problem) => !before?.includes(problem))) {
 			showPanelTab('problems');
@@ -1014,10 +1017,9 @@ const menuItems = computed<{ command: MenuCommand; icon: string; label: string }
 let removed = false;
 
 const onRemove = async (id: string): Promise<void> => {
-	await remove(id);
-
-	// Turned down or refused, the automation is still there
-	if (automation.value === null) {
+	// Turned down or refused, the page stays: also when somebody else removed the automation meanwhile, as what is
+	// unsaved is then still asked about
+	if (await remove(id)) {
 		removed = true;
 
 		router.push({ name: RouteNames.AUTOMATIONS });

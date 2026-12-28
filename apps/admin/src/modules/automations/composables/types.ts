@@ -85,7 +85,8 @@ export interface IUseAutomationsDataSource {
 
 export interface IUseAutomationsActions {
 	updating: ComputedRef<IAutomation['id'][]>;
-	remove: (id: IAutomation['id']) => Promise<void>;
+	/** Asks first; whether the automation was removed */
+	remove: (id: IAutomation['id']) => Promise<boolean>;
 	setEnabled: (id: IAutomation['id'], enabled: boolean) => Promise<boolean>;
 }
 
