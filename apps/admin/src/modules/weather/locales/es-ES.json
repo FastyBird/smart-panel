@@ -3,26 +3,26 @@
 		"title": "Tiempo"
 	},
 	"headings": {
-		"weather": "Clima",
 		"aboutPrimaryLocation": "Ubicación principal",
 		"locations": "Ubicaciones meteorológicas",
-		"forecast": "Pronóstico",
 		"hourlyForecast": "Pronóstico por horas",
 		"addLocation": "Añadir ubicación",
 		"editLocation": "Editar ubicación",
 		"deleteLocation": "Eliminar ubicación",
 		"bulkDeleteLocations": "Eliminar ubicaciones",
 		"discard": "Descartar cambios",
-		"unsupportedProvider": "Proveedor no compatible"
+		"unsupportedProvider": "Proveedor no compatible",
+		"current": "Condiciones actuales",
+		"forecastDays": "Pronóstico · {count} días | Pronóstico · {count} día | Pronóstico · {count} días",
+		"location": "Ubicación"
 	},
 	"subHeadings": {
 		"locations": "Gestionar ubicaciones de datos meteorológicos",
-		"locationDetail": "Información meteorológica de {location}",
 		"addLocation": "Añadir una nueva ubicación meteorológica",
 		"editLocation": "Editar detalles de la ubicación"
 	},
 	"breadcrumbs": {
-		"locations": "Ubicaciones",
+		"locations": "Tiempo",
 		"locationDetail": "{location}",
 		"addLocation": "Añadir ubicación",
 		"editLocation": "Editar ubicación"
@@ -132,10 +132,17 @@
 		"weatherError": "No se puede cargar el clima",
 		"weatherErrorDescription": "No se pudieron cargar los datos meteorológicos para esta ubicación. Por favor verifica tu configuración de API e inténtalo de nuevo.",
 		"locationDetail": {
-			"feelsLike": "Sensación térmica",
 			"humidity": "Humedad",
 			"wind": "Viento",
-			"pressure": "Presión"
+			"pressure": "Presión",
+			"condition": "{condition} · sensación de {temperature}",
+			"sunrise": "Amanecer",
+			"sunset": "Atardecer",
+			"updated": "Actualizado",
+			"provider": "Proveedor",
+			"coordinates": "Coordenadas",
+			"usedBy": "Usada por",
+			"displays": "Ninguna pantalla | {count} pantalla | {count} pantallas"
 		},
 		"misc": {
 			"loadingLocations": "Cargando ubicaciones...",
@@ -144,7 +151,11 @@
 			"noLocationsHint": "Añada una ubicación para mostrar su tiempo en las pantallas.",
 			"loadingWeather": "Cargando el tiempo…",
 			"loadingLocation": "Cargando la ubicación…"
-		}
+		},
+		"rainInBlue": "Lluvia en azul",
+		"now": "Ahora",
+		"today": "Hoy",
+		"primaryLocation": "Ubicación principal"
 	},
 	"filters": {
 		"locations": {
@@ -267,5 +278,15 @@
 	"sections": {
 		"general": "General",
 		"identifiers": "Identificadores"
+	},
+	"wind": {
+		"n": "N",
+		"ne": "NE",
+		"e": "E",
+		"se": "SE",
+		"s": "S",
+		"sw": "SO",
+		"w": "O",
+		"nw": "NO"
 	}
 }

@@ -133,3 +133,10 @@ export interface IUseKeyboardOffset {
 export interface IUseClipboard {
 	copy: (text: string) => Promise<boolean>;
 }
+
+export interface IUseDayTime {
+	/** "Today 09:12", or the date with the time for any other day */
+	formatDayTime: (date: Date) => string;
+	/** The time only, "09:12" */
+	formatTime: (date: Date) => string;
+}

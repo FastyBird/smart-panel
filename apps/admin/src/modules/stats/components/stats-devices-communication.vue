@@ -1,11 +1,13 @@
 <template>
 	<stat-tile
-		icon="mdi:swap-vertical"
+		icon="mdi:refresh"
 		:label="t('statsModule.headings.devicesCommunication')"
 		:value="devicesModuleSection ? format(devicesModuleSection.updatesToday.value, { maximumFractionDigits: 0 }) : ''"
+		:hint="t('statsModule.fields.devicesCommunication.today')"
 		:last-updated="devicesModuleSection?.updatesToday.lastUpdated ?? null"
 		:stale="isStale"
 		:loading="props.loading"
+		:to="{ name: DevicesModuleRouteNames.DEVICES }"
 	/>
 </template>
 
@@ -14,7 +16,8 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useNumberFormat } from '../../../common';
-import { STALE_MS } from '../stats.constants';
+import { RouteNames as DevicesModuleRouteNames } from '../../devices';
+import { isStaleSince } from '../stats.utils';
 
 import StatTile from './stat-tile.vue';
 import type { IStatsDevicesCommunicationProps } from './stats-devices-communication.types';
@@ -30,9 +33,5 @@ const props = withDefaults(defineProps<IStatsDevicesCommunicationProps>(), {
 const { t } = useI18n();
 const { format } = useNumberFormat();
 
-const isStale = computed<boolean>((): boolean => {
-	const lu = props.devicesModuleSection?.updatesToday.lastUpdated ? props.devicesModuleSection?.updatesToday.lastUpdated.getTime() : 0;
-
-	return lu ? Date.now() - lu > STALE_MS : true;
-});
+const isStale = computed<boolean>((): boolean => isStaleSince(props.devicesModuleSection?.updatesToday.lastUpdated));
 </script>

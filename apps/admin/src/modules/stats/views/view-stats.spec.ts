@@ -7,9 +7,12 @@ import ViewStats from './view-stats.vue';
 const mocks = vi.hoisted(() => ({
 	fetchStats: vi.fn(),
 	fetchSystemInfo: vi.fn(),
-	fetchConfigApp: vi.fn(),
-	fetchSystemLogs: vi.fn(),
-	refreshSystemLogs: vi.fn(),
+	fetchLogs: vi.fn(),
+	fetchDisplays: vi.fn(),
+	fetchBackups: vi.fn(),
+	fetchStatus: vi.fn(),
+	logs: [] as { id: string; ts: string }[],
+	admin: true,
 	flashError: vi.fn(),
 }));
 
@@ -42,42 +45,56 @@ vi.mock('../../../common', async () => {
 		},
 	});
 
-	return { AppBreadcrumbs: Stub, ViewHeader: HeaderStub, useFlashMessage: () => ({ error: mocks.flashError }) };
-});
-
-vi.mock('../../config', async () => {
-	const { ref } = await import('vue');
-
-	return { useConfigApp: () => ({ configApp: ref(null), fetchConfigApp: mocks.fetchConfigApp, isLoading: ref(false) }) };
+	return {
+		AppBreadcrumbs: Stub,
+		ViewHeader: HeaderStub,
+		injectStoresManager: () => ({ getStore: () => ({ findAll: () => mocks.logs, fetch: mocks.fetchLogs }) }),
+		useFlashMessage: () => ({ error: mocks.flashError }),
+		useLogger: () => ({ error: vi.fn() }),
+	};
 });
 
 vi.mock('../../system', async () => {
 	const { ref } = await import('vue');
 
 	return {
-		RouteNames: { SYSTEM_LOGS: 'system-logs' },
+		RouteNames: { SYSTEM_INFO: 'system-info' },
 		useSystemInfo: () => ({ systemInfo: ref(null), fetchSystemInfo: mocks.fetchSystemInfo, isLoading: ref(false) }),
-		useSystemLogsDataSource: () => ({
-			systemLogs: ref([]),
-			fetchSystemLogs: mocks.fetchSystemLogs,
-			areLoading: ref(false),
-			refreshSystemLogs: mocks.refreshSystemLogs,
-			resetFilter: vi.fn(),
-			filters: ref({}),
-			filtersActive: ref(false),
+		useBackups: () => ({ backups: ref([]), failed: ref(false), fetchBackups: mocks.fetchBackups }),
+		useUpdateStatus: () => ({
+			currentVersion: ref('1.0.0'),
+			latestVersion: ref('1.0.0'),
+			updateAvailable: ref(false),
+			lastChecked: ref(null),
+			changelogUrl: ref(null),
+			isUpdating: ref(false),
+			readFailed: ref(false),
+			fetchStatus: mocks.fetchStatus,
 		}),
 	};
 });
 
-vi.mock('../../weather', () => ({
-	WeatherDay: { render: () => null },
-}));
+vi.mock('../../system/store/keys', () => ({ logsEntriesStoreKey: Symbol('logs') }));
+
+vi.mock('../../displays', async () => {
+	const { ref } = await import('vue');
+
+	return { useDisplays: () => ({ displays: ref([]), isLoaded: ref(true), fetchDisplays: mocks.fetchDisplays }) };
+});
+
+vi.mock('../../cameras/components/components', () => ({ CamerasOverview: { render: () => null } }));
+
+vi.mock('../composables/useIsAdmin', async () => {
+	const { ref } = await import('vue');
+
+	return { useIsAdmin: () => ({ isAdmin: ref(mocks.admin) }) };
+});
 
 vi.mock('../components/components', () => {
 	const Stub = { render: () => null };
 
 	return {
-		ApplicationLogs: Stub,
+		ApplicationLogs: { name: 'ApplicationLogs', props: ['systemLogs', 'loading', 'failed'], render: () => null },
 		ApplicationOverview: Stub,
 		QuickLinks: Stub,
 		StatsCpu: Stub,
@@ -101,11 +118,13 @@ describe('ViewStats', () => {
 	let wrapper: VueWrapper;
 
 	beforeEach(() => {
-		for (const mock of [mocks.fetchStats, mocks.fetchSystemInfo, mocks.fetchConfigApp, mocks.fetchSystemLogs, mocks.refreshSystemLogs]) {
+		for (const mock of [mocks.fetchStats, mocks.fetchSystemInfo, mocks.fetchLogs, mocks.fetchDisplays, mocks.fetchBackups, mocks.fetchStatus]) {
 			mock.mockReset().mockResolvedValue(undefined);
 		}
 
 		mocks.flashError.mockReset();
+		mocks.logs = [];
+		mocks.admin = true;
 	});
 
 	afterEach(() => {
@@ -118,13 +137,14 @@ describe('ViewStats', () => {
 
 		mocks.fetchStats.mockClear();
 		mocks.fetchSystemInfo.mockClear();
+		mocks.fetchLogs.mockClear();
 
 		await wrapper.find('[data-test-id="overview-refresh"]').trigger('click');
 		await flushPromises();
 
 		expect(mocks.fetchStats).toHaveBeenCalledTimes(1);
 		expect(mocks.fetchSystemInfo).toHaveBeenCalledTimes(1);
-		expect(mocks.refreshSystemLogs).toHaveBeenCalledTimes(1);
+		expect(mocks.fetchLogs).toHaveBeenCalledTimes(1);
 		expect(mocks.flashError).not.toHaveBeenCalled();
 	});
 
@@ -180,5 +200,42 @@ describe('ViewStats', () => {
 		await flushPromises();
 
 		expect(mocks.flashError).toHaveBeenCalledWith('statsModule.texts.refreshFailed');
+	});
+
+	it('shows the five newest log lines, newest first', async () => {
+		mocks.logs = [3, 1, 6, 2, 5, 4].map((minute) => ({ id: String(minute), ts: `2026-12-28T10:0${minute}:00Z` }));
+
+		wrapper = mount(ViewStats);
+		await flushPromises();
+
+		const lines = wrapper.findComponent({ name: 'ApplicationLogs' }).props('systemLogs') as { id: string }[];
+
+		expect(lines.map((line) => line.id)).toEqual(['6', '5', '4', '3', '2']);
+	});
+
+	it('keeps the rest of the page when the logs cannot be read', async () => {
+		mocks.fetchLogs.mockRejectedValue(new Error('offline'));
+
+		wrapper = mount(ViewStats);
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'ApplicationLogs' }).props()).toMatchObject({ loading: false, failed: true });
+		expect(mocks.flashError).not.toHaveBeenCalled();
+	});
+
+	it('reads the backups only for those who may', async () => {
+		wrapper = mount(ViewStats);
+		await flushPromises();
+
+		expect(mocks.fetchBackups).toHaveBeenCalledTimes(1);
+
+		mocks.admin = false;
+		mocks.fetchBackups.mockClear();
+
+		wrapper.unmount();
+		wrapper = mount(ViewStats);
+		await flushPromises();
+
+		expect(mocks.fetchBackups).not.toHaveBeenCalled();
 	});
 });

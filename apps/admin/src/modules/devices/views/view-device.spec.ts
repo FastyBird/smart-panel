@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 	tab: 'plugin:virtual',
 	pluginsManager: undefined as unknown as PluginsManager,
 	sections: [] as unknown[],
+	push: vi.fn(),
 	issues: [] as unknown[],
 	controls: [] as unknown[],
 	canAddAnotherChannel: false,
@@ -29,7 +30,7 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock('vue-meta', () => ({ useMeta: () => ({ meta: {} }) }));
 vi.mock('vue-router', () => ({
 	useRoute: () => ({ name: RouteNames.DEVICE, path: '/devices/test', matched: [], query: { tab: mocks.tab } }),
-	useRouter: () => ({ push: vi.fn(), replace: vi.fn(), resolve: vi.fn((route) => route) }),
+	useRouter: () => ({ push: mocks.push, replace: vi.fn(), resolve: vi.fn((route) => route) }),
 }));
 
 vi.mock('../../../common', async () => {
@@ -337,5 +338,24 @@ describe('ViewDevice plugin detail section mount gate', () => {
 
 		expect(section.exists()).toBe(true);
 		expect(section.props('active')).toBe(active);
+	});
+
+	it('links the page of the module that adds a category section', async () => {
+		const to = (device: IDevice) => ({ name: 'cameras', query: { camera: device.id } });
+
+		mocks.sections = [
+			{ id: 'camera', categories: ['lighting'], component: defineComponent({ template: '<div />' }), link: { label: 'open', icon: 'mdi:cctv', to } },
+		];
+
+		const wrapper = mountView({ ViewHeader: false });
+		await flushPromises();
+
+		const actions = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { menu?: { label: string }[] }[];
+
+		expect(actions[1].menu?.[0].label).toBe('open');
+
+		await wrapper.find('[data-test-id="device-section-link"]').trigger('click');
+
+		expect(mocks.push).toHaveBeenCalledWith({ name: 'cameras', query: { camera: 'device-id' } });
 	});
 });

@@ -3,26 +3,26 @@
 		"title": "Weather"
 	},
 	"headings": {
-		"weather": "Weather",
 		"aboutPrimaryLocation": "Primary location",
 		"locations": "Weather locations",
-		"forecast": "Forecast",
 		"hourlyForecast": "Hourly forecast",
 		"addLocation": "Add location",
 		"editLocation": "Edit location",
 		"deleteLocation": "Delete location",
 		"bulkDeleteLocations": "Delete locations",
 		"discard": "Discard changes",
-		"unsupportedProvider": "Unsupported provider"
+		"unsupportedProvider": "Unsupported provider",
+		"current": "Current conditions",
+		"forecastDays": "Forecast · {count} days | Forecast · {count} day | Forecast · {count} days",
+		"location": "Location"
 	},
 	"subHeadings": {
 		"locations": "Manage weather data locations",
-		"locationDetail": "Weather information for {location}",
 		"addLocation": "Add a new weather location",
 		"editLocation": "Edit location details"
 	},
 	"breadcrumbs": {
-		"locations": "Locations",
+		"locations": "Weather",
 		"locationDetail": "{location}",
 		"addLocation": "Add location",
 		"editLocation": "Edit location"
@@ -132,10 +132,17 @@
 		"weatherError": "Unable to Load Weather",
 		"weatherErrorDescription": "Weather data could not be loaded for this location. Please check your API configuration and try again.",
 		"locationDetail": {
-			"feelsLike": "Feels Like",
 			"humidity": "Humidity",
 			"wind": "Wind",
-			"pressure": "Pressure"
+			"pressure": "Pressure",
+			"condition": "{condition} · feels like {temperature}",
+			"sunrise": "Sunrise",
+			"sunset": "Sunset",
+			"updated": "Updated",
+			"provider": "Provider",
+			"coordinates": "Coordinates",
+			"usedBy": "Used by",
+			"displays": "No display | {count} display | {count} displays"
 		},
 		"misc": {
 			"loadingLocations": "Loading locations...",
@@ -144,7 +151,11 @@
 			"noLocationsHint": "Add a location to show its weather on the displays.",
 			"loadingWeather": "Loading the weather…",
 			"loadingLocation": "Loading the location…"
-		}
+		},
+		"rainInBlue": "Rain in blue",
+		"now": "Now",
+		"today": "Today",
+		"primaryLocation": "Primary location"
 	},
 	"filters": {
 		"locations": {
@@ -267,5 +278,15 @@
 	"sections": {
 		"general": "General",
 		"identifiers": "Identifiers"
+	},
+	"wind": {
+		"n": "N",
+		"ne": "NE",
+		"e": "E",
+		"se": "SE",
+		"s": "S",
+		"sw": "SW",
+		"w": "W",
+		"nw": "NW"
 	}
 }

@@ -3,26 +3,26 @@
 		"title": "Wetter"
 	},
 	"headings": {
-		"weather": "Wetter",
 		"aboutPrimaryLocation": "Primärer Standort",
 		"locations": "Wetterstandorte",
-		"forecast": "Vorhersage",
 		"hourlyForecast": "Stundenvorhersage",
 		"addLocation": "Standort hinzufügen",
 		"editLocation": "Standort bearbeiten",
 		"deleteLocation": "Standort löschen",
 		"bulkDeleteLocations": "Standorte löschen",
 		"discard": "Änderungen verwerfen",
-		"unsupportedProvider": "Nicht unterstützter Anbieter"
+		"unsupportedProvider": "Nicht unterstützter Anbieter",
+		"current": "Aktuelles Wetter",
+		"forecastDays": "Vorhersage · {count} Tage | Vorhersage · {count} Tag | Vorhersage · {count} Tage",
+		"location": "Standort"
 	},
 	"subHeadings": {
 		"locations": "Wetterdaten-Standorte verwalten",
-		"locationDetail": "Wetterinformationen für {location}",
 		"addLocation": "Neuen Wetterstandort hinzufügen",
 		"editLocation": "Standortdetails bearbeiten"
 	},
 	"breadcrumbs": {
-		"locations": "Standorte",
+		"locations": "Wetter",
 		"locationDetail": "{location}",
 		"addLocation": "Standort hinzufügen",
 		"editLocation": "Standort bearbeiten"
@@ -132,10 +132,17 @@
 		"weatherError": "Wetter konnte nicht geladen werden",
 		"weatherErrorDescription": "Wetterdaten konnten für diesen Standort nicht geladen werden. Bitte überprüfen Sie Ihre API-Konfiguration und versuchen Sie es erneut.",
 		"locationDetail": {
-			"feelsLike": "Gefühlt wie",
 			"humidity": "Luftfeuchtigkeit",
 			"wind": "Wind",
-			"pressure": "Luftdruck"
+			"pressure": "Luftdruck",
+			"condition": "{condition} · gefühlt {temperature}",
+			"sunrise": "Sonnenaufgang",
+			"sunset": "Sonnenuntergang",
+			"updated": "Aktualisiert",
+			"provider": "Anbieter",
+			"coordinates": "Koordinaten",
+			"usedBy": "Verwendet von",
+			"displays": "Kein Display | {count} Display | {count} Displays"
 		},
 		"misc": {
 			"loadingLocations": "Standorte werden geladen...",
@@ -144,7 +151,11 @@
 			"noLocationsHint": "Fügen Sie einen Standort hinzu, um sein Wetter auf den Displays anzuzeigen.",
 			"loadingWeather": "Wetter wird geladen…",
 			"loadingLocation": "Standort wird geladen…"
-		}
+		},
+		"rainInBlue": "Regen in Blau",
+		"now": "Jetzt",
+		"today": "Heute",
+		"primaryLocation": "Primärer Standort"
 	},
 	"filters": {
 		"locations": {
@@ -267,5 +278,15 @@
 	"sections": {
 		"general": "Allgemein",
 		"identifiers": "Kennungen"
+	},
+	"wind": {
+		"n": "N",
+		"ne": "NO",
+		"e": "O",
+		"se": "SO",
+		"s": "S",
+		"sw": "SW",
+		"w": "W",
+		"nw": "NW"
 	}
 }

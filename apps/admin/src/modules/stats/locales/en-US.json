@@ -4,69 +4,61 @@
 	},
 	"meta": {
 		"stats": {
-			"title": "Application overview"
+			"title": "Overview"
 		}
 	},
-	"breadcrumbs": {
-		"stats": "Overview"
-	},
 	"headings": {
-		"stats": "Application overview",
-		"systemInformation": "System Information",
+		"stats": "Overview",
+		"systemInformation": "System",
 		"applicationOverview": "Smart Panel",
-		"quickLinks": "Quick Links",
+		"quickLinks": "Quick actions",
 		"cpu": "CPU",
 		"memory": "Memory",
 		"uptime": "Uptime",
-		"logs": "Logs",
-		"dashboard": "Smart Panel Pages",
-		"devices": "Connected devices",
-		"devicesCommunication": "Updates today",
-		"spaces": "Smart Panel Spaces"
+		"logs": "Recent log",
+		"dashboard": "Pages",
+		"devices": "Devices",
+		"devicesCommunication": "Updates",
+		"spaces": "Spaces"
 	},
 	"subHeadings": {
 		"stats": "Smart panel system statistics"
 	},
 	"fields": {
 		"systemInformation": {
-			"timezone": {
-				"title": "Timezone"
-			},
 			"operatingSystem": {
 				"title": "OS"
 			},
 			"hostname": {
 				"title": "Hostname"
 			},
-			"ipv4": {
-				"title": "IPv4"
+			"ipAddress": {
+				"title": "IP address"
 			},
-			"ipv6": {
-				"title": "IPv6"
+			"storage": {
+				"title": "Storage",
+				"used": "{used} of {total} {unit}"
 			},
-			"configPath": {
-				"title": "Config path"
+			"lastBackup": {
+				"title": "Last backup"
+			},
+			"displaysOnline": {
+				"title": "Displays online",
+				"count": "{online} of {total}"
 			}
 		},
 		"applicationOverview": {
-			"version": {
-				"title": "Version"
+			"installed": {
+				"title": "Installed"
 			},
-			"apip95": {
-				"title": "API p95 (5m)",
-				"tooltip": "95th percentile API response time (last 5 minutes). Shows how fast 95% of API requests are."
+			"latest": {
+				"title": "Latest"
 			},
-			"webSocket": {
-				"title": "WebSocket",
-				"state": {
-					"connected": "Connected",
-					"disconnected": "Disconnected"
-				}
-			}
-		},
-		"cpu": {
-			"temperature": {
-				"title": "Temp {temperature} {unit}"
+			"channel": {
+				"title": "Channel"
+			},
+			"lastCheck": {
+				"title": "Last check"
 			}
 		},
 		"memory": {
@@ -79,46 +71,67 @@
 				"title": "Process {uptime}"
 			}
 		},
-		"logs": {
-			"levels": {
-				"placeholder": "All levels"
-			}
+		"devices": {
+			"offline": "{offline} offline of {total}",
+			"allOnline": "All online"
+		},
+		"devicesCommunication": {
+			"today": "Today · device messages"
+		},
+		"spaces": {
+			"rooms": "{count} rooms | {count} room | {count} rooms",
+			"zones": "{count} zones | {count} zone | {count} zones"
+		},
+		"dashboard": {
+			"displays": "On no display | On {count} display | On {count} displays"
 		}
 	},
 	"texts": {
 		"refreshFailed": "Could not refresh the overview.",
 		"updated": "Updated {time}",
-		"noLogs": "No any application logs were recorded.",
-		"noFilteredLogs": "No any application logs found matching the active filter criteria",
-		"loadingLogs": "Loading the logs…"
+		"noLogs": "No log lines yet.",
+		"loadingLogs": "Loading the logs…",
+		"stale": "Stale: last updated {time}",
+		"noBackup": "None yet",
+		"logsFailed": "Could not load the log."
 	},
 	"buttons": {
-		"spaces": {
-			"title": "Spaces"
-		},
-		"pages": {
-			"title": "Pages"
-		},
-		"devices": {
-			"title": "Devices"
-		},
-		"config": {
-			"title": "Config"
-		},
-		"docs": {
-			"title": "Docs"
-		},
-		"resetFilters": {
-			"title": "Reset filters"
-		},
 		"refresh": {
 			"title": "Refresh"
 		},
-		"openLogs": {
-			"title": "Open the system logs"
+		"releaseNotes": {
+			"title": "Release notes"
+		},
+		"reviewUpdate": {
+			"title": "Review update"
+		},
+		"viewAll": {
+			"title": "View all"
+		},
+		"addDevice": {
+			"title": "Add device"
+		},
+		"newAutomation": {
+			"title": "New automation"
+		},
+		"displays": {
+			"title": "Displays"
+		},
+		"backups": {
+			"title": "Backups"
 		}
 	},
-	"aria": {
-		"levels": "Log levels"
+	"states": {
+		"update": {
+			"running": "Updating",
+			"unknown": "Update status unknown",
+			"available": "Update available",
+			"upToDate": "Up to date"
+		},
+		"channel": {
+			"stable": "Stable",
+			"beta": "Beta",
+			"alpha": "Alpha"
+		}
 	}
 }

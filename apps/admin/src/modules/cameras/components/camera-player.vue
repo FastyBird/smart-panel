@@ -51,36 +51,37 @@
 			<div class="camera-player__overlay camera-player__overlay--corner">
 				<span
 					v-if="snapshotErrorText !== null"
-					class="camera-player__snapshot-error"
+					class="camera-player__pill truncate"
 					data-test-id="camera-player-snapshot-error"
 				>
 					{{ snapshotErrorText }}
 				</span>
 
-				<el-tag
-					v-else-if="snapshotAge !== null"
-					size="small"
-					effect="dark"
-					class="camera-player__age"
+				<!-- Around the large player the stage tells the age and LIVE -->
+				<span
+					v-else-if="snapshotAge !== null && variant === 'tile'"
+					class="camera-player__pill"
 					data-test-id="camera-player-age"
 				>
-					{{ t('camerasModule.states.snapshotAge', { seconds: snapshotAge }) }}
-				</el-tag>
+					{{ formatSnapshotAge(snapshotAge, locale) }}
+				</span>
+			</div>
 
-				<el-button
-					v-if="controls && liveAvailable"
-					circle
-					type="primary"
-					size="large"
+			<div
+				v-if="controls && liveAvailable"
+				class="camera-player__overlay"
+			>
+				<button
+					type="button"
 					class="camera-player__play"
-					:aria-label="t('camerasModule.states.play')"
 					data-test-id="camera-player-play"
 					@click="startLive"
 				>
-					<el-icon :size="24">
+					<span class="camera-player__play-icon">
 						<icon icon="mdi:play-outline" />
-					</el-icon>
-				</el-button>
+					</span>
+					<span class="camera-player__pill">{{ t('camerasModule.states.play') }}</span>
+				</button>
 			</div>
 		</template>
 
@@ -100,32 +101,29 @@
 		</template>
 
 		<template v-else-if="state === 'playing'">
-			<el-tag
-				type="danger"
-				size="small"
-				effect="dark"
-				class="camera-player__live"
+			<span
+				v-if="variant === 'tile'"
+				class="camera-player__pill camera-player__live"
 				data-test-id="camera-player-live"
 			>
 				{{ t('camerasModule.states.live') }}
-			</el-tag>
+			</span>
 
 			<div
 				v-if="paused && controls"
 				class="camera-player__overlay"
 			>
-				<el-button
-					circle
-					type="primary"
-					size="large"
-					:aria-label="t('camerasModule.states.play')"
+				<button
+					type="button"
+					class="camera-player__play"
 					data-test-id="camera-player-resume"
 					@click="onResume"
 				>
-					<el-icon :size="24">
+					<span class="camera-player__play-icon">
 						<icon icon="mdi:play-outline" />
-					</el-icon>
-				</el-button>
+					</span>
+					<span class="camera-player__pill">{{ t('camerasModule.states.play') }}</span>
+				</button>
 			</div>
 		</template>
 
@@ -187,7 +185,7 @@ import { ElButton, ElIcon, ElLink, ElTag } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { injectStoresManager } from '../../../common';
-import { isLiveViewAvailable } from '../cameras.utils';
+import { formatSnapshotAge, isLiveViewAvailable } from '../cameras.utils';
 import { type CameraSnapshotError, useCameraSnapshot } from '../composables/useCameraSnapshot';
 import { useCamerasSettingsLink } from '../composables/useCamerasSettingsLink';
 import { useCamerasSnapshotInterval } from '../composables/useCamerasSnapshotInterval';
@@ -366,7 +364,7 @@ watch(state, (next) => {
 });
 watch(mime, (next) => emit('mime-change', next));
 
-defineExpose({ start: startLive, stop, retry, video });
+defineExpose({ start: startLive, stop, retry, video, snapshotAge });
 </script>
 
 <style scoped>
@@ -403,9 +401,44 @@ defineExpose({ start: startLive, stop, retry, video });
 
 .camera-player__overlay--corner {
 	align-items: flex-end;
-	justify-content: flex-end;
-	gap: var(--el-component-size-small, 8px);
+	justify-content: flex-start;
 	padding: 8px;
+}
+
+.camera-player__play {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.camera-player__play-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 64px;
+	height: 64px;
+	border-radius: 50%;
+	background-color: var(--fb-stage-pill);
+	font-size: 32px;
+}
+
+.camera-player__play:hover .camera-player__play-icon {
+	background-color: var(--fb-stage-bg);
+}
+
+.camera-player__play:focus-visible {
+	outline: none;
+}
+
+.camera-player__play:focus-visible .camera-player__play-icon {
+	outline: 2px solid var(--el-color-white);
+	outline-offset: 2px;
 }
 
 .camera-player__overlay--message {
@@ -435,25 +468,21 @@ defineExpose({ start: startLive, stop, retry, video });
 	border-radius: var(--el-border-radius-small);
 }
 
+/* A label over the picture: white on its own dark backing, whatever is behind it */
+.camera-player__pill {
+	padding: 2px 8px;
+	border-radius: 11px;
+	background-color: var(--fb-stage-pill);
+	font-size: var(--el-font-size-extra-small);
+	font-weight: 600;
+	line-height: 18px;
+}
+
 .camera-player__live {
 	position: absolute;
 	top: 8px;
 	left: 8px;
-}
-
-.camera-player__age,
-.camera-player__snapshot-error {
-	margin-right: auto;
-}
-
-.camera-player__snapshot-error {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	padding: 2px 8px;
-	font-size: var(--el-font-size-extra-small);
-	background-color: var(--el-overlay-color-light);
-	border-radius: var(--el-border-radius-small);
+	background-color: var(--fb-stage-live);
 }
 
 .camera-player__notice {

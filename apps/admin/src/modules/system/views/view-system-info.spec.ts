@@ -56,7 +56,7 @@ vi.mock('../components/components', async () => {
 		AboutApplication: stub('AboutApplication'),
 		ManageSystem: stub('ManageSystem'),
 		SystemHealthBanner: stub('SystemHealthBanner', ['throttleStatus']),
-		SystemInfoDetail: stub('SystemInfoDetail', ['systemInfo', 'throttleStatus']),
+		SystemInfoDetail: stub('SystemInfoDetail', ['systemInfo', 'throttleStatus', 'configPath']),
 		UpdateStatus: stub('UpdateStatus'),
 		SystemTabs: stub('SystemTabs', ['active', 'backupsCount']),
 	};
@@ -72,6 +72,12 @@ vi.mock('../composables/composables', async () => {
 		useSystemInfo: () => ({ systemInfo: mocks.systemInfo, isLoading: ref(false), fetchSystemInfo: mocks.fetchSystemInfo }),
 		useThrottleStatus: () => ({ throttleStatus: mocks.throttleStatus, isLoading: ref(false), fetchThrottleStatus: mocks.fetchThrottleStatus }),
 	};
+});
+
+vi.mock('../../config', async () => {
+	const { ref } = await import('vue');
+
+	return { useConfigApp: () => ({ configApp: ref({ path: '/etc/smart-panel' }), fetchConfigApp: vi.fn(() => Promise.resolve()) }) };
 });
 
 const HEALTHY: IThrottleStatus = { undervoltage: false, frequencyCapping: false, throttling: false, softTempLimit: false };
@@ -92,6 +98,7 @@ describe('ViewSystemInfo', () => {
 
 		expect(wrapper.findComponent({ name: 'SystemHealthBanner' }).props('throttleStatus')).toEqual(HEALTHY);
 		expect(wrapper.findComponent({ name: 'SystemInfoDetail' }).props('throttleStatus')).toEqual(HEALTHY);
+		expect(wrapper.findComponent({ name: 'SystemInfoDetail' }).props('configPath')).toBe('/etc/smart-panel');
 	});
 
 	it('shows the System tabs with Info active', async () => {

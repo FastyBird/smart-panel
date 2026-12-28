@@ -70,6 +70,7 @@
 		<system-info-detail
 			:system-info="systemInfo"
 			:throttle-status="currentThrottleStatus"
+			:config-path="configApp?.path"
 		/>
 
 		<settings-section
@@ -101,6 +102,7 @@ import { ElButton } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { AppBreadcrumbs, SettingsLayout, type SettingsLayoutSection, SettingsSection, StateView, ViewHeader, useFlashMessage } from '../../../common';
+import { useConfigApp } from '../../config';
 import { AboutApplication, ManageSystem, SystemHealthBanner, SystemInfoDetail, SystemTabs, UpdateStatus } from '../components/components';
 import { useSystemInfo, useThrottleStatus } from '../composables/composables';
 import type { IThrottleStatus } from '../store/throttle-status.store.types';
@@ -115,6 +117,7 @@ const { t } = useI18n();
 const flashMessage = useFlashMessage();
 
 const { systemInfo, fetchSystemInfo } = useSystemInfo();
+const { configApp, fetchConfigApp } = useConfigApp();
 const { throttleStatus, fetchThrottleStatus } = useThrottleStatus();
 
 // The system information could not be read; the throttle status is optional, a board without it shows N/A
@@ -181,6 +184,9 @@ const onRefresh = (): void => {
 // read while one is running, which would read as a failure
 onBeforeMount((): void => {
 	onRefresh();
+
+	// Only one row shows it: without it that row says N/A
+	fetchConfigApp().catch((): void => undefined);
 });
 
 useMeta({

@@ -77,8 +77,8 @@ vi.mock('../composables/useWeatherLocationsPlugins', () => ({
 	useWeatherLocationsPlugins: () => ({ options: ref([{ value: 'weather-open-meteo', label: 'Open-Meteo' }]) }),
 }));
 
-vi.mock('../components/location-summary.vue', () => ({
-	default: { name: 'LocationSummary', props: ['location', 'primary', 'providerName'], template: '<div />' },
+vi.mock('../components/location-info.vue', () => ({
+	default: { name: 'LocationInfo', props: ['location', 'primary', 'providerName'], template: '<div />' },
 }));
 
 vi.mock('../components/location-detail.vue', () => ({
@@ -134,7 +134,7 @@ const mountAt = async (path: string) => {
 	return { wrapper, router };
 };
 
-const WEATHER = { current: {}, hourlyForecast: [{}], forecast: [] };
+const WEATHER = { current: {}, hourlyForecast: [{}], forecast: [{}] };
 
 enableAutoUnmount(afterEach);
 
@@ -153,15 +153,15 @@ describe('ViewLocation', () => {
 		storeRemoving.value = false;
 	});
 
-	it('shows the summary with the provider and the primary flag, then the current weather and the forecasts', async () => {
+	it('shows the current weather, the forecasts, and the location with its provider and the primary flag', async () => {
 		const { wrapper } = await mountAt('/weather/location/location-1');
-		const summary = wrapper.findComponent({ name: 'LocationSummary' });
+		const info = wrapper.findComponent({ name: 'LocationInfo' });
 
-		expect(summary.props('providerName')).toBe('Open-Meteo');
-		expect(summary.props('primary')).toBe(true);
-		expect(wrapper.find('[data-test-id="location-current-card"]').exists()).toBe(true);
-		expect(wrapper.find('[data-test-id="location-hourly-card"]').exists()).toBe(true);
-		expect(wrapper.find('[data-test-id="location-forecast-card"]').exists()).toBe(true);
+		expect(info.props('providerName')).toBe('Open-Meteo');
+		expect(info.props('primary')).toBe(true);
+		expect(wrapper.findComponent({ name: 'LocationDetail' }).exists()).toBe(true);
+		expect(wrapper.findComponent({ name: 'LocationHourlyForecast' }).exists()).toBe(true);
+		expect(wrapper.findComponent({ name: 'LocationForecast' }).exists()).toBe(true);
 	});
 
 	it('keeps the location editable when its weather does not load, and retries on request', async () => {
@@ -171,7 +171,7 @@ describe('ViewLocation', () => {
 		const { wrapper, router } = await mountAt('/weather/location/location-1');
 
 		expect(wrapper.find('[data-kind="error"]').exists()).toBe(true);
-		expect(wrapper.findComponent({ name: 'LocationSummary' }).exists()).toBe(true);
+		expect(wrapper.findComponent({ name: 'LocationInfo' }).exists()).toBe(true);
 
 		// The page load asked once; Retry asks again
 		expect(fetchLocationWeather).toHaveBeenCalledTimes(1);
@@ -234,7 +234,7 @@ describe('ViewLocation', () => {
 		await flushPromises();
 
 		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION_DETAIL_EDIT);
-		expect(wrapper.findComponent({ name: 'LocationSummary' }).exists()).toBe(false);
+		expect(wrapper.findComponent({ name: 'LocationInfo' }).exists()).toBe(false);
 		expect(wrapper.findComponent(RoutedForm).exists()).toBe(true);
 
 		router.back();
@@ -424,27 +424,30 @@ describe('ViewLocation', () => {
 		expect(remove).toHaveBeenCalledWith('location-1', expect.objectContaining({ onConfirmed: expect.any(Function) }));
 	});
 
-	it.each([true, false])('closes the edit form before the removal is confirmed, so nothing typed meanwhile is lost (changed: %s)', async (changed) => {
-		primaryLocationId.value = 'location-2';
+	it.each([true, false])(
+		'closes the edit form before the removal is confirmed, so nothing typed meanwhile is lost (changed: %s)',
+		async (changed) => {
+			primaryLocationId.value = 'location-2';
 
-		confirm.mockResolvedValue('confirm');
+			confirm.mockResolvedValue('confirm');
 
-		// Still waiting for the removal to be confirmed
-		remove.mockImplementation(() => new Promise<boolean>(() => {}));
+			// Still waiting for the removal to be confirmed
+			remove.mockImplementation(() => new Promise<boolean>(() => {}));
 
-		const { wrapper, router } = await mountAt('/weather/location/location-1/edit');
+			const { wrapper, router } = await mountAt('/weather/location/location-1/edit');
 
-		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', changed);
-		await flushPromises();
+			wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', changed);
+			await flushPromises();
 
-		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
-		await flushPromises();
+			wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+			await flushPromises();
 
-		expect(confirm).toHaveBeenCalledTimes(changed ? 1 : 0);
-		expect(remove).toHaveBeenCalledTimes(1);
-		expect(wrapper.findComponent(RoutedForm).exists()).toBe(false);
-		expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION);
-	});
+			expect(confirm).toHaveBeenCalledTimes(changed ? 1 : 0);
+			expect(remove).toHaveBeenCalledTimes(1);
+			expect(wrapper.findComponent(RoutedForm).exists()).toBe(false);
+			expect(router.currentRoute.value.name).toBe(RouteNames.WEATHER_LOCATION);
+		}
+	);
 
 	it('does not remove another location when the page moved on while the discard dialog was open', async () => {
 		primaryLocationId.value = 'location-3';

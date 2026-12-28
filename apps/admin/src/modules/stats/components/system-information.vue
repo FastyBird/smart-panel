@@ -1,22 +1,19 @@
 <template>
-	<!-- Template 6: the System information panel -->
+	<!-- Template 6: the System panel -->
 	<el-card
 		v-loading="props.loading"
 		shadow="never"
-		body-class="flex flex-col gap-3 p-4!"
+		body-class="p-4!"
 		data-test-id="system-information"
 	>
-		<span class="text-card-title">{{ t('statsModule.headings.systemInformation') }}</span>
+		<template #header>
+			<h2 class="text-card-title m-0">{{ t('statsModule.headings.systemInformation') }}</h2>
+		</template>
 
 		<kv-grid
 			:items="items"
 			:cols="2"
-		/>
-
-		<copy-field
-			v-if="props.configApp?.path"
-			:value="props.configApp.path"
-			:label="t('statsModule.fields.systemInformation.configPath.title')"
+			class="grid-cols-2! gap-x-4! gap-y-3.5!"
 		/>
 	</el-card>
 </template>
@@ -27,7 +24,8 @@ import { useI18n } from 'vue-i18n';
 
 import { ElCard, vLoading } from 'element-plus';
 
-import { CopyField, KvGrid, type KvGridItem } from '../../../common';
+import { KvGrid, type KvGridItem, useDayTime, useNumberFormat } from '../../../common';
+import { useIsAdmin } from '../composables/useIsAdmin';
 
 import type { ISystemInformationProps } from './system-information.types';
 
@@ -40,29 +38,43 @@ const props = withDefaults(defineProps<ISystemInformationProps>(), {
 });
 
 const { t } = useI18n();
+const { format } = useNumberFormat();
+const { formatDayTime } = useDayTime();
+const { isAdmin } = useIsAdmin();
 
-const network = computed<string>((): string => props.systemInfo?.defaultNetwork.interface ?? '');
+const gigabytes = (bytes: number): string => format(bytes / 1024 ** 3, { maximumFractionDigits: 1 });
+
+const storage = computed<string | null>((): string | null => {
+	const disk = props.systemInfo?.primaryStorage;
+
+	return disk
+		? t('statsModule.fields.systemInformation.storage.used', { used: gigabytes(disk.used), total: gigabytes(disk.size), unit: 'GB' })
+		: null;
+});
 
 const items = computed<KvGridItem[]>((): KvGridItem[] => [
-	{ label: t('statsModule.fields.systemInformation.timezone.title'), value: props.systemInfo?.os.timezone },
 	{
 		label: t('statsModule.fields.systemInformation.operatingSystem.title'),
-		value: [props.systemInfo?.os.distro, props.systemInfo?.os.platform, props.systemInfo?.os.release].filter((part) => part).join(' '),
+		value: [props.systemInfo?.os.distro, props.systemInfo?.os.release].filter((part) => part).join(' '),
 	},
-	{ label: t('statsModule.fields.systemInformation.hostname.title'), value: props.systemInfo?.defaultNetwork.hostname, mono: true },
+	{ label: t('statsModule.fields.systemInformation.hostname.title'), value: props.systemInfo?.defaultNetwork.hostname },
+	{ label: t('statsModule.fields.systemInformation.ipAddress.title'), value: props.systemInfo?.defaultNetwork.ip4 },
+	{ label: t('statsModule.fields.systemInformation.storage.title'), value: storage.value },
+	// Only admins and owners may read the backups
+	...(isAdmin.value
+		? [
+				{
+					label: t('statsModule.fields.systemInformation.lastBackup.title'),
+					value: props.lastBackup ? formatDayTime(props.lastBackup) : props.lastBackup === null ? t('statsModule.texts.noBackup') : null,
+				},
+			]
+		: []),
 	{
-		label: network.value
-			? `${t('statsModule.fields.systemInformation.ipv4.title')} (${network.value})`
-			: t('statsModule.fields.systemInformation.ipv4.title'),
-		value: props.systemInfo?.defaultNetwork.ip4,
-		mono: true,
-	},
-	{
-		label: network.value
-			? `${t('statsModule.fields.systemInformation.ipv6.title')} (${network.value})`
-			: t('statsModule.fields.systemInformation.ipv6.title'),
-		value: props.systemInfo?.defaultNetwork.ip6,
-		mono: true,
+		label: t('statsModule.fields.systemInformation.displaysOnline.title'),
+		value:
+			props.displaysTotal === null
+				? null
+				: t('statsModule.fields.systemInformation.displaysOnline.count', { online: props.displaysOnline, total: props.displaysTotal }),
 	},
 ]);
 </script>

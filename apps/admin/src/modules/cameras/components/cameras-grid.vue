@@ -113,6 +113,7 @@
 		<camera-live-dialog
 			v-model="openId"
 			:cameras="cameras"
+			:room-names="roomNames"
 		/>
 	</div>
 </template>
@@ -120,6 +121,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 
 import { ElAlert, ElButton, ElCheckTag, ElLink } from 'element-plus';
 
@@ -140,6 +142,8 @@ defineOptions({
 });
 
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 
 const storesManager = injectStoresManager();
 const camerasStore = storesManager.getStore(camerasStoreKey);
@@ -164,6 +168,10 @@ const roomNameOf = (camera: ICamera): string | null => {
 
 	return roomId !== null ? (spacesStore.findById(roomId)?.name ?? null) : null;
 };
+
+const roomNames = computed<Record<string, string | null>>(() =>
+	Object.fromEntries(cameras.value.map((camera) => [camera.deviceId, roomNameOf(camera)]))
+);
 
 const rooms = computed<{ id: string; name: string }[]>(() => {
 	const found = new Map<string, string>();
@@ -191,6 +199,22 @@ watch(rooms, (next) => {
 	}
 });
 
+// A link from another screen names the camera to open, `?camera=<device id>`; the address drops it once read, so closing
+// the live view and reloading the page does not open it again
+const openRequested = (): void => {
+	const requested = route.query.camera;
+
+	if (typeof requested !== 'string') {
+		return;
+	}
+
+	if (cameras.value.some((camera) => camera.deviceId === requested)) {
+		openId.value = requested;
+	}
+
+	void router.replace({ query: { ...route.query, camera: undefined } });
+};
+
 const load = async (): Promise<void> => {
 	loading.value = true;
 
@@ -207,6 +231,8 @@ const load = async (): Promise<void> => {
 
 	loadError.value = null;
 	loaded.value = true;
+
+	openRequested();
 
 	// The rooms only decorate the grid; the cameras show without them.
 	await Promise.allSettled([devicesStore.fetch(), spacesStore.fetch()]);

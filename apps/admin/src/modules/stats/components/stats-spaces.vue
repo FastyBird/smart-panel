@@ -3,7 +3,9 @@
 		icon="mdi:home-group"
 		:label="t('statsModule.headings.spaces')"
 		:value="firstLoadFinished ? String(totalCount) : spacesFailed ? '—' : ''"
+		:hint="hint"
 		:loading="props.loading || (!firstLoadFinished && !spacesFailed)"
+		:to="{ name: SpacesModuleRouteNames.SPACES }"
 	/>
 </template>
 
@@ -11,7 +13,7 @@
 import { computed, onBeforeMount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useSpaces } from '../../spaces';
+import { SpaceType, RouteNames as SpacesModuleRouteNames, useSpaces } from '../../spaces';
 
 import StatTile from './stat-tile.vue';
 import type { IStatsSpacesProps } from './stats-spaces.types';
@@ -34,6 +36,19 @@ const spacesFailed = ref<boolean>(false);
 const nonDraftSpaces = computed(() => spaces.value.filter((space) => !space.draft));
 
 const totalCount = computed<number>(() => nonDraftSpaces.value.length);
+
+const countOf = (type: SpaceType): number => nonDraftSpaces.value.filter((space) => space.type === type).length;
+
+const hint = computed<string | undefined>((): string | undefined => {
+	if (!firstLoadFinished.value) {
+		return undefined;
+	}
+
+	const rooms = countOf(SpaceType.ROOM);
+	const zones = countOf(SpaceType.ZONE);
+
+	return `${t('statsModule.fields.spaces.rooms', { count: rooms }, rooms)} · ${t('statsModule.fields.spaces.zones', { count: zones }, zones)}`;
+});
 
 onBeforeMount(() => {
 	fetchSpaces().catch((): void => {

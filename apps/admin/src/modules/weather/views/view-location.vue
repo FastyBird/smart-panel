@@ -4,8 +4,8 @@
 	<view-header
 		v-if="isLocationRoute || inDrawer"
 		:title="location?.name ?? t('weatherModule.meta.locations.detail.title')"
-		:subtitle="t('weatherModule.subHeadings.locationDetail', { location: location?.name ?? '' })"
-		icon="mdi:map-marker-outline"
+		:subtitle="providerName"
+		icon="mdi:weather-partly-cloudy"
 		:actions="appBarActions"
 		@back="onBack"
 	>
@@ -73,17 +73,11 @@
 			:before-close="onCloseDrawer"
 			@close="onCloseDrawer()"
 		>
-			<!-- Template 3: the summary card, then a card per part of the weather; the page scrolls as one -->
+			<!-- Template 3: the current conditions, then a card per part of the weather; the page scrolls as one -->
 			<div
 				v-if="location"
 				class="flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto [&>*]:shrink-0"
 			>
-				<location-summary
-					:location="location"
-					:primary="isPrimary"
-					:provider-name="providerName"
-				/>
-
 				<state-view
 					v-if="isWeatherLoading && !weather"
 					kind="loading"
@@ -110,45 +104,32 @@
 					</template>
 				</state-view>
 
-				<div
+				<location-detail
 					v-else
-					class="grid grid-cols-1 tl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-4 items-start"
-				>
-					<el-card
-						shadow="never"
-						body-class="flex flex-col gap-3 p-4!"
-						data-test-id="location-current-card"
-					>
-						<span class="text-card-title">{{ t('weatherModule.headings.weather') }}</span>
+					:current="weather.current"
+					:primary="isPrimary"
+				/>
 
-						<location-detail :current="weather.current" />
-					</el-card>
+				<!-- The location itself shows whether its weather loads or not -->
+				<div class="grid grid-cols-1 tl:grid-cols-2 gap-4 items-start">
+					<location-forecast
+						v-if="shownWeather && shownWeather.forecast.length > 0"
+						:forecast="shownWeather.forecast"
+					/>
 
 					<div class="flex flex-col gap-4 min-w-0">
-						<el-card
-							v-if="weather.hourlyForecast && weather.hourlyForecast.length > 0"
-							shadow="never"
-							body-class="flex flex-col gap-3 p-4!"
-							data-test-id="location-hourly-card"
-						>
-							<span class="text-card-title">{{ t('weatherModule.headings.hourlyForecast') }}</span>
+						<location-hourly-forecast
+							v-if="shownWeather?.hourlyForecast && shownWeather.hourlyForecast.length > 0"
+							:hourly-forecast="shownWeather.hourlyForecast"
+							:sunrise="shownWeather.current.sunrise"
+							:sunset="shownWeather.current.sunset"
+						/>
 
-							<location-hourly-forecast
-								:hourly-forecast="weather.hourlyForecast"
-								:sunrise="weather.current?.sunrise"
-								:sunset="weather.current?.sunset"
-							/>
-						</el-card>
-
-						<el-card
-							shadow="never"
-							body-class="flex flex-col gap-3 p-4!"
-							data-test-id="location-forecast-card"
-						>
-							<span class="text-card-title">{{ t('weatherModule.headings.forecast') }}</span>
-
-							<location-forecast :forecast="weather.forecast" />
-						</el-card>
+						<location-info
+							:location="location"
+							:primary="isPrimary"
+							:provider-name="providerName"
+						/>
 					</div>
 				</div>
 			</div>
@@ -218,7 +199,7 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElButton, ElCard, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessageBox, ElTooltip } from 'element-plus';
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElMessageBox, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
@@ -227,9 +208,9 @@ import { useConfigModule } from '../../config';
 import LocationDetail from '../components/location-detail.vue';
 import LocationForecast from '../components/location-forecast.vue';
 import LocationHourlyForecast from '../components/location-hourly-forecast.vue';
-import LocationSummary from '../components/location-summary.vue';
+import LocationInfo from '../components/location-info.vue';
 import { useLocation } from '../composables/useLocation';
-import { useLocationWeather } from '../composables/useLocationWeather';
+import { type ILocationWeatherDetail, useLocationWeather } from '../composables/useLocationWeather';
 import { useLocationsActions } from '../composables/useLocationsActions';
 import { useWeatherLocationsPlugins } from '../composables/useWeatherLocationsPlugins';
 import { RouteNames, WEATHER_MODULE_NAME } from '../weather.constants';
@@ -291,6 +272,9 @@ const providerName = computed<string>((): string => {
 
 	return providerOptions.value.find((option) => option.value === type)?.label ?? type;
 });
+
+// Weather read before a failed refresh is not shown as current
+const shownWeather = computed<ILocationWeatherDetail | null>((): ILocationWeatherDetail | null => (hasWeatherError.value ? null : weather.value));
 
 const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneric }[]>(
 	(): { label: string; route: RouteLocationResolvedGeneric }[] => {

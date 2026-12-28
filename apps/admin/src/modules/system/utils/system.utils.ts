@@ -1,7 +1,7 @@
 import type { StatusTagStatus } from '../../../common';
 import type { IThrottleStatus } from '../store/throttle-status.store.types';
 
-/** "3d 04:12:09", or "04:12:09" under a day; the overview's Uptime tile reads the same */
+/** "3d 04:12:09", or "04:12:09" under a day */
 export const formatUptime = (seconds?: number | null): string | null => {
 	if (seconds === null || seconds === undefined || Number.isNaN(seconds)) {
 		return null;

@@ -162,6 +162,9 @@
 		},
 		"standalone": {
 			"links": "Projektlinks"
+		},
+		"dayTime": {
+			"today": "Heute {time}"
 		}
 	}
 }

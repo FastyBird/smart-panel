@@ -107,6 +107,10 @@ name, never as status:
 | Energy | `#2e7d32` | `#e8f3e9` | `#6cc070` | `#1d2e1f` |
 | Cameras | `#3949ab` | `#e8eaf6` | `#7986cb` | `#1f2340` |
 
+**Camera stage.** The frame around a camera's picture is dark in both themes and has tokens of its own:
+`--fb-stage-bg`, `--fb-stage-bar`, `--fb-stage-fill`, `--fb-stage-fill-strong`, `--fb-stage-text-muted`,
+`--fb-stage-live`, `--fb-stage-pill` (a label over the picture) and `--fb-stage-scrim` (behind the live view dialog).
+
 **Notification severity** maps to info, warning and danger tags. Critical is the only filled tag (danger fill,
 white text).
 
@@ -235,14 +239,29 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 the product under the device's name ("Shelly Plus 1PM · firmware 1.4.4") and has category, integration, room (a link)
 and serial number next to it. The Overview tab has two columns, 2:1: the live state (or what a category adds, such as
 a camera's picture, with the live state moved to the side column), then where the device is used and its last three log
-entries. An on/off value is switched right there. Other writable values (a child lock too) and everything of
+entries. For a category with content of its own (a camera) the side card is called Channels and has one row per channel
+with its main value ("Person detection: Clear"), and the header gets a button to the page of the module that adds it
+("Open in Cameras"). An on/off value is switched right there. Other writable values (a child lock too) and everything of
 locks, doors, valves and alarms only show their value, so a stray click cannot change them, and are controlled from
 the Control form. A value the device has not reported is a dash, never "off".
+
+**Weather location detail (template 3).** The header has the provider under the name of the location. First the current
+conditions with the feels-like temperature, humidity, wind, pressure and the sun. Under it two columns from tablet
+landscape: the daily forecast, a row per day whose bar spans its low to its high on the scale of the whole forecast,
+beside the next hours and the location itself (provider, coordinates, how many displays use it). The rain of a day is in
+millimetres; providers give no chance of rain. The location stays on the page when its weather does not load.
 
 **Display detail (template 3).** The Overview tab shows the device information, the peripherals and the display
 settings. The settings there apply at once ("Applied live"): one change is saved at a time and only the newest waiting
 value is sent, and a failed save puts the control back and says so. The controls are locked while the edit form is
 open, so the two never save against each other. The Access tokens tab counts its tokens.
+
+**Overview (template 6).** A stat tile has four rows of a fixed height (label, figure, note, meter), so the figures line up
+whether a tile has a note and a meter or not. The meter turns to warning from 75 % and to danger from 90 %. The tile
+links the screen behind its figure. An old figure gets a warning icon with the time it was measured. Under the tiles are
+the snapshots of up to four cameras, then two columns, 2:1: the Smart Panel version and the five newest log lines, beside
+the system facts and the quick actions. "Review update" opens the System page, which starts the update after a
+confirmation. Only admins and owners get the links, the quick actions and the time of the last backup.
 
 **Scene editor (template 4 exception).** Adding and editing a scene is a full page at every size, not a drawer: a
 General card (about a third of the width) and an Actions card beside it, stacked below tablet landscape. An action is
@@ -392,12 +411,17 @@ stream is listed with live view off. Backend reference: [`cameras-architecture.m
 | Screen | Route or place | Content |
 | --- | --- | --- |
 | Cameras grid | Cameras | tiles `minmax(320px, 1fr)` (300 px on tablet), space filter chips, relay chip; snapshots refresh every 10 s |
-| Live view | dialog over the grid; full screen on tablet landscape | profile switch, snapshot, mute, full screen, transport line ("MSE · H.264 · AAC · 1280×720 · 25 fps"; latency is not measured), other-camera switcher |
-| Device detail camera section | device detail of any camera or doorbell | player above the channels; stream profiles table with resolution, fps, video and audio codec, and the unavailable reason as a sentence |
+| Live view | dialog over the grid, `/cameras?camera=<device id>` opens it; full screen on tablet landscape | the camera stage; under it a button per camera to switch to, and "Open device" |
+| Device detail camera section | device detail of any camera or doorbell | the camera stage; a Stream profiles card with resolution, fps, video and audio codec (a column nothing is known for is left out), the state, and the unavailable reason as a sentence |
 | Cameras module settings | Configuration › Modules › Cameras | relay mode Managed / External / Disabled, binary path, external URL, sessions 1–32 (default 8), per camera 1–16 (default 4), relay status panel |
 | Protect settings | Configuration › Plugins › UniFi Protect | discovered consoles, host and port, write-only API key, certificate trust, collapsed Advanced section, Test connection, connection status panel |
 | Protect adoption wizard | Devices › Adopt from UniFi Protect | space and stream quality per device, non-blocking warnings, partial success with retry |
 | Elsewhere | Notifications, Automations, Overview, Onboarding | notification rows with an "Open camera" link; "Front door: person detected" block summary; Overview panel with snapshots and relay state (no live streams); Protect pre-ticked in onboarding when discovered |
+
+**Camera stage.** One frame around the large player: a title bar with the name, the room and either "LIVE" with the
+running time or the age of the snapshot; the picture; a control bar with play and pause, mute, the profile switch, the
+transport line ("MSE · H.264 · AAC · 1280×720 · 25 fps"; latency is not measured), download snapshot and full screen,
+which shows the whole stage. Pause ends the session and goes back to the snapshot.
 
 **Live view states.** One player component with the same nine states in the tile and the large player: snapshot
 (with its age), connecting (dimmed snapshot and spinner), playing (LIVE pill), codec unsupported (names the

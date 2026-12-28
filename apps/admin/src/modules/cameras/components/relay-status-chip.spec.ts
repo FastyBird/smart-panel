@@ -1,4 +1,4 @@
-/* eslint-disable vue/one-component-per-file, vue/require-prop-types */
+/* eslint-disable vue/require-prop-types */
 import { computed, defineComponent, h } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,19 +19,15 @@ const mocks = vi.hoisted(() => ({ role: undefined as unknown as { value: string 
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
+vi.mock('../../../common', () => ({
+	StatusTag: { name: 'StatusTag', props: ['status', 'label'], template: '<span :data-status="status">{{ label }}</span>' },
+}));
+
 vi.mock('../../auth/composables/useSession', () => ({
 	useSession: () => ({ profile: computed(() => ({ role: mocks.role.value })) }),
 }));
 
 const RouterLinkStub = { props: ['to'], template: '<a data-test-id="settings-link" :data-to="JSON.stringify(to)"><slot /></a>' };
-const ElTagStub = defineComponent({
-	name: 'ElTag',
-	props: ['type'],
-	setup:
-		(props, { slots }) =>
-		() =>
-			h('span', { 'data-test-id': 'relay-status-chip', 'data-type': props.type }, slots.default?.()),
-});
 const ElTooltipStub = defineComponent({
 	name: 'ElTooltip',
 	props: ['content', 'disabled'],
@@ -49,7 +45,7 @@ const status = (state: CamerasModuleDataRelayStatusState, reason: CamerasModuleD
 const mountChip = (value: IRelayStatus | null, stale = false): VueWrapper =>
 	mount(RelayStatusChip, {
 		props: { status: value, stale },
-		global: { stubs: { RouterLink: RouterLinkStub, ElTag: ElTagStub, ElTooltip: ElTooltipStub } },
+		global: { stubs: { RouterLink: RouterLinkStub, ElTooltip: ElTooltipStub } },
 	});
 
 describe('RelayStatusChip', () => {
@@ -58,15 +54,15 @@ describe('RelayStatusChip', () => {
 	});
 
 	it.each([
-		[CamerasModuleDataRelayStatusState.running, 'success', 'camerasModule.relayChip.running'],
-		[CamerasModuleDataRelayStatusState.starting, 'warning', 'camerasModule.relayChip.starting'],
+		[CamerasModuleDataRelayStatusState.running, 'ok', 'camerasModule.relayChip.running'],
+		[CamerasModuleDataRelayStatusState.starting, 'warn', 'camerasModule.relayChip.starting'],
 		[CamerasModuleDataRelayStatusState.disabled, 'info', 'camerasModule.relayChip.disabled'],
 		[CamerasModuleDataRelayStatusState.unavailable, 'danger', 'camerasModule.relayChip.unavailable'],
 		[CamerasModuleDataRelayStatusState.error, 'danger', 'camerasModule.relayChip.unavailable'],
 	])('renders the %s state as a %s tag', (state, type, text) => {
 		const chip = mountChip(status(state)).find('[data-test-id="relay-status-chip"]');
 
-		expect(chip.attributes('data-type')).toBe(type);
+		expect(chip.attributes('data-status')).toBe(type);
 		expect(chip.text()).toBe(text);
 	});
 
@@ -74,7 +70,7 @@ describe('RelayStatusChip', () => {
 		const wrapper = mountChip(null, true);
 		const chip = wrapper.find('[data-test-id="relay-status-chip"]');
 
-		expect(chip.attributes('data-type')).toBe('info');
+		expect(chip.attributes('data-status')).toBe('info');
 		expect(chip.text()).toBe('camerasModule.relayChip.unknown');
 		expect(wrapper.find('[data-tooltip]').attributes('data-tooltip')).toBe('camerasModule.relayStale');
 	});
@@ -83,7 +79,7 @@ describe('RelayStatusChip', () => {
 		const wrapper = mountChip(status(CamerasModuleDataRelayStatusState.running), true);
 		const chip = wrapper.find('[data-test-id="relay-status-chip"]');
 
-		expect(chip.attributes('data-type')).toBe('info');
+		expect(chip.attributes('data-status')).toBe('info');
 		expect(chip.text()).toBe('camerasModule.relayChip.unknown');
 		expect(wrapper.find('[data-tooltip]').attributes('data-tooltip')).toBe('camerasModule.relayStale');
 	});
@@ -120,6 +116,15 @@ describe('RelayStatusChip', () => {
 
 		expect(wrapper.find('[data-test-id="relay-status-chip-link"]').exists()).toBe(false);
 		expect(wrapper.find('[data-test-id="relay-status-chip"]').exists()).toBe(true);
+	});
+
+	it('adds the live views in use where it is asked for them', () => {
+		const wrapper = mount(RelayStatusChip, {
+			props: { status: status(CamerasModuleDataRelayStatusState.running), sessions: true },
+			global: { stubs: { RouterLink: RouterLinkStub, ElTooltip: ElTooltipStub } },
+		});
+
+		expect(wrapper.find('[data-test-id="relay-status-chip"]').text()).toContain('camerasModule.relayChip.sessions');
 	});
 
 	it('renders nothing before the status is known', () => {

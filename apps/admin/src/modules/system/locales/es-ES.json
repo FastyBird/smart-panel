@@ -530,7 +530,10 @@
 		"undervoltage": "Bajo voltaje detectado",
 		"frequencyCapping": "Frecuencia limitada",
 		"throttling": "Limitación de CPU activa",
-		"softTempLimit": "Límite suave de temperatura alcanzado"
+		"softTempLimit": "Límite suave de temperatura alcanzado",
+		"timezone": "Zona horaria",
+		"hostname": "Nombre de host",
+		"configPath": "Ruta de configuración"
 	},
 	"states": {
 		"ok": "Todo correcto",

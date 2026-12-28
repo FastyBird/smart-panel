@@ -3,26 +3,26 @@
 		"title": "Počasí"
 	},
 	"headings": {
-		"weather": "Počasí",
 		"aboutPrimaryLocation": "Primární lokace",
 		"locations": "Meteorologické lokace",
-		"forecast": "Předpověď",
 		"hourlyForecast": "Hodinová předpověď",
 		"addLocation": "Přidat lokaci",
 		"editLocation": "Upravit lokaci",
 		"deleteLocation": "Smazat lokaci",
 		"bulkDeleteLocations": "Smazat lokace",
 		"discard": "Zahodit změny",
-		"unsupportedProvider": "Nepodporovaný poskytovatel"
+		"unsupportedProvider": "Nepodporovaný poskytovatel",
+		"current": "Aktuální počasí",
+		"forecastDays": "Předpověď · {count} dní | Předpověď · {count} den | Předpověď · {count} dny | Předpověď · {count} dní",
+		"location": "Místo"
 	},
 	"subHeadings": {
 		"locations": "Správa lokací meteorologických dat",
-		"locationDetail": "Informace o počasí pro {location}",
 		"addLocation": "Přidat novou meteorologickou lokaci",
 		"editLocation": "Upravit podrobnosti lokace"
 	},
 	"breadcrumbs": {
-		"locations": "Lokace",
+		"locations": "Počasí",
 		"locationDetail": "{location}",
 		"addLocation": "Přidat lokaci",
 		"editLocation": "Upravit lokaci"
@@ -132,10 +132,17 @@
 		"weatherError": "Nelze načíst počasí",
 		"weatherErrorDescription": "Data o počasí se nepodařilo načíst pro tuto lokaci. Zkontrolujte prosím konfiguraci API a zkuste to znovu.",
 		"locationDetail": {
-			"feelsLike": "Pocitová teplota",
 			"humidity": "Vlhkost",
 			"wind": "Vítr",
-			"pressure": "Tlak"
+			"pressure": "Tlak",
+			"condition": "{condition} · pocitově {temperature}",
+			"sunrise": "Východ slunce",
+			"sunset": "Západ slunce",
+			"updated": "Aktualizováno",
+			"provider": "Poskytovatel",
+			"coordinates": "Souřadnice",
+			"usedBy": "Používá",
+			"displays": "Žádný displej | {count} displej | {count} displeje | {count} displejů"
 		},
 		"misc": {
 			"loadingLocations": "Načítání lokací...",
@@ -144,7 +151,11 @@
 			"noLocationsHint": "Přidejte lokaci, jejíž počasí se zobrazí na displejích.",
 			"loadingWeather": "Načítání počasí…",
 			"loadingLocation": "Načítání lokace…"
-		}
+		},
+		"rainInBlue": "Déšť modře",
+		"now": "Teď",
+		"today": "Dnes",
+		"primaryLocation": "Hlavní místo"
 	},
 	"filters": {
 		"locations": {
@@ -267,5 +278,15 @@
 	"sections": {
 		"general": "Obecné",
 		"identifiers": "Identifikátory"
+	},
+	"wind": {
+		"n": "S",
+		"ne": "SV",
+		"e": "V",
+		"se": "JV",
+		"s": "J",
+		"sw": "JZ",
+		"w": "Z",
+		"nw": "SZ"
 	}
 }

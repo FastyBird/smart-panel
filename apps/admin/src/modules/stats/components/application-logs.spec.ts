@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mount } from '@vue/test-utils';
 
@@ -6,70 +6,67 @@ import { SystemModuleLogEntryType } from '../../../openapi.constants';
 
 import ApplicationLogs from './application-logs.vue';
 
+const mocks = vi.hoisted(() => ({ admin: true }));
+
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
 	useI18n: () => ({ t: (key: string) => key }),
 }));
 
-const line = (type: SystemModuleLogEntryType, message: string) => ({ ts: '2026-11-25T10:00:00Z', type, tag: 'api', message });
+vi.mock('../composables/useIsAdmin', async () => {
+	const { ref } = await import('vue');
+
+	return { useIsAdmin: () => ({ isAdmin: ref(mocks.admin) }) };
+});
+
+vi.mock('../../../common', () => ({
+	useDayTime: () => ({ formatDayTime: () => 'Today 10:00', formatTime: () => '10:00' }),
+	StateView: { name: 'StateView', props: ['kind', 'title'], template: '<div :data-kind="kind">{{ title }}</div>' },
+	StatusTag: { name: 'StatusTag', props: ['status', 'label'], template: '<span :data-status="status">{{ label }}</span>' },
+}));
+
+vi.mock('../../system', () => ({ RouteNames: { SYSTEM_LOGS: 'system-logs' } }));
+
+const line = (id: string, type: SystemModuleLogEntryType, message: string) => ({ id, ts: '2026-11-25T10:00:00Z', type, tag: 'api', message });
 
 const render = (props: Record<string, unknown> = {}) =>
 	mount(ApplicationLogs, {
-		props: { systemLogs: [], filters: { levels: [] }, filtersActive: false, loading: false, ...props } as never,
-		global: {
-			stubs: {
-				ElTooltip: { template: '<div><slot /></div>' },
-				ElSelect: { template: '<div />' },
-				StateView: { name: 'StateView', props: ['kind', 'title'], template: '<div :data-kind="kind">{{ title }}<slot name="action" /></div>' },
-				StatusTag: { name: 'StatusTag', props: ['status', 'label'], template: '<span :data-status="status" />' },
-			},
-		},
+		props: { systemLogs: [], ...props } as never,
+		global: { stubs: { RouterLink: { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' } } },
 	});
 
 describe('ApplicationLogs', () => {
-	it('tags each line by its level: failures as danger, warnings as warn, the rest neutral', () => {
+	beforeEach(() => {
+		mocks.admin = true;
+	});
+
+	it('shows each line with its time, source and level: failures as danger, warnings as warn, the rest neutral', () => {
 		const wrapper = render({
 			systemLogs: [
-				line(SystemModuleLogEntryType.error, 'Broken'),
-				line(SystemModuleLogEntryType.warn, 'Careful'),
-				line(SystemModuleLogEntryType.success, 'Done'),
-				line(SystemModuleLogEntryType.info, 'Note'),
+				line('1', SystemModuleLogEntryType.error, 'Broken'),
+				line('2', SystemModuleLogEntryType.warn, 'Careful'),
+				line('3', SystemModuleLogEntryType.success, 'Done'),
+				line('4', SystemModuleLogEntryType.info, 'Note'),
 			],
 		});
 
 		expect(wrapper.findAll('[data-status]').map((tag) => tag.attributes('data-status'))).toEqual(['danger', 'warn', 'ok', 'info']);
-		expect(wrapper.text()).toContain('[api]');
-		expect(wrapper.text()).toContain('Broken');
+		expect(wrapper.get('[data-test-id="application-logs-row"]').text()).toMatch(/10:00.*api.*Broken/s);
 	});
 
-	it('leaves the Tab stop of the list to the scroll region watcher, so a short list gets none', () => {
-		const wrapper = render({ systemLogs: [line(SystemModuleLogEntryType.info, 'Note')] });
-		const list = wrapper.find('[data-test-id="application-logs-list"]');
-
-		expect(list.attributes('tabindex')).toBeUndefined();
-		expect(list.attributes('data-scroll-region')).toBeDefined();
-		expect(list.attributes('aria-label')).toBe('statsModule.headings.logs');
+	it.each([
+		[{}, 'empty', 'statsModule.texts.noLogs'],
+		[{ loading: true }, 'loading', 'statsModule.texts.loadingLogs'],
+		[{ failed: true }, 'error', 'statsModule.texts.logsFailed'],
+	])('says why there are no lines: %o', (props, kind, title) => {
+		expect(render(props).get(`[data-kind="${kind}"]`).text()).toBe(title);
 	});
 
-	it('says when there are no lines, and offers to reset an active filter', async () => {
-		expect(render().get('[data-kind="empty"]').text()).toContain('statsModule.texts.noLogs');
+	it('links the whole log for those who may open it', () => {
+		expect(render().get('[data-test-id="application-logs-open"]').attributes('data-to')).toBe('{"name":"system-logs"}');
 
-		const filtered = render({ filtersActive: true });
+		mocks.admin = false;
 
-		expect(filtered.get('[data-kind="empty"]').text()).toContain('statsModule.texts.noFilteredLogs');
-
-		await filtered.get('[data-kind="empty"] button').trigger('click');
-
-		expect(filtered.emitted('reset')).toHaveLength(1);
-	});
-
-	it('refreshes and opens the system logs from its buttons', async () => {
-		const wrapper = render();
-
-		await wrapper.get('[data-test-id="application-logs-refresh"]').trigger('click');
-		await wrapper.get('[data-test-id="application-logs-open"]').trigger('click');
-
-		expect(wrapper.emitted('refresh')).toHaveLength(1);
-		expect(wrapper.emitted('detail')).toHaveLength(1);
+		expect(render().find('[data-test-id="application-logs-open"]').exists()).toBe(false);
 	});
 });

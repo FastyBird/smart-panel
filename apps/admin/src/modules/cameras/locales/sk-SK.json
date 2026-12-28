@@ -10,7 +10,7 @@
 	},
 	"states": {
 		"live": "LIVE",
-		"snapshotAge": "pred {seconds} s",
+		"snapshotTaken": "Snímka · {age}",
 		"play": "Prehrať živý náhľad",
 		"liveOff": "Živé zobrazenie vypnuté",
 		"codecUnsupported": "Tento prehliadač nedokáže prehrať tento stream. Skúste Chrome, Edge alebo Safari.",
@@ -40,10 +40,15 @@
 		"addCamera": "Pridať kameru",
 		"retry": "Skúsiť znova",
 		"openSettings": "Otvoriť nastavenia kamier",
-		"snapshot": "Snímka",
+		"snapshot": "Stiahnuť snímku",
 		"mute": "Stlmiť",
 		"unmute": "Zapnúť zvuk",
-		"fullScreen": "Celá obrazovka"
+		"fullScreen": "Celá obrazovka",
+		"openCameras": "Otvoriť kamery",
+		"pause": "Pozastaviť",
+		"close": "Zavrieť živý náhľad",
+		"openDevice": "Otvoriť zariadenie",
+		"openInCameras": "Otvoriť v kamerách"
 	},
 	"relayReasons": {
 		"mode_disabled": "Živý náhľad je vypnutý. Snímky stále fungujú.",
@@ -67,26 +72,27 @@
 		"unknown": "Tento stream nie je dostupný."
 	},
 	"profiles": {
+		"title": "Profily streamu",
 		"selector": "Profil streamu",
 		"columns": {
 			"name": "Profil",
 			"resolution": "Rozlíšenie",
 			"fps": "FPS",
-			"videoCodec": "Video kodek",
-			"audioCodec": "Audio kodek",
-			"availability": "Dostupnosť"
+			"videoCodec": "Video",
+			"audioCodec": "Zvuk",
+			"availability": "Stav",
+			"reason": "Dôvod"
 		},
 		"available": "Dostupný",
 		"unavailable": "Nedostupný",
 		"names": {
-			"high": "Vysoká kvalita",
-			"medium": "Stredná kvalita",
-			"low": "Nízka kvalita",
-			"package": "Kamera na balíky"
+			"high": "Vysoká",
+			"medium": "Stredná",
+			"low": "Nízka",
+			"package": "Balíky"
 		}
 	},
 	"section": {
-		"heading": "Kamera",
 		"noStream": "Toto zariadenie neposkytuje stream z kamery.",
 		"noLiveView": "Pre túto kameru nie je živý náhľad dostupný.",
 		"loadFailed": "Kameru sa nepodarilo načítať."
@@ -96,7 +102,8 @@
 		"starting": "Spúšťa sa",
 		"disabled": "Živé zobrazenie vypnuté",
 		"unavailable": "Živé zobrazenie nie je dostupné",
-		"unknown": "Stav živého zobrazenia neznámy"
+		"unknown": "Stav živého zobrazenia neznámy",
+		"sessions": "{active} / {max} relácií"
 	},
 	"relayStale": "Stav sa nepodarilo obnoviť",
 	"grid": {
@@ -108,7 +115,8 @@
 	"dialog": {
 		"switchCamera": "Prepnúť kameru",
 		"fps": "{fps} fps",
-		"snapshotFailed": "Snímku sa nepodarilo vytvoriť."
+		"snapshotFailed": "Snímku sa nepodarilo vytvoriť.",
+		"otherCameras": "Ďalšie kamery"
 	},
 	"config": {
 		"about": {
@@ -171,5 +179,11 @@
 			"notEdited": "Nastavenie kamier sa nepodarilo uložiť.",
 			"invalid": "Niektoré nastavenia nie sú platné. Skontrolujte ich a skúste to znova."
 		}
+	},
+	"overview": {
+		"online": "{online} z {total} online",
+		"note": "Snímky sa obnovujú každých {seconds} s; živé video tu nie je",
+		"isOnline": "Online",
+		"isOffline": "Offline"
 	}
 }

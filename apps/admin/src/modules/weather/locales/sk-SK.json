@@ -7,26 +7,26 @@
 		"title": "Počasie"
 	},
 	"headings": {
-		"weather": "Počasie",
 		"aboutPrimaryLocation": "Primárna poloha",
 		"locations": "Polohy počasia",
-		"forecast": "Predpoveď",
 		"hourlyForecast": "Hodinová predpoveď",
 		"addLocation": "Pridať polohu",
 		"editLocation": "Upraviť polohu",
 		"deleteLocation": "Odstrániť polohu",
 		"bulkDeleteLocations": "Odstrániť polohy",
 		"discard": "Zahodiť zmeny",
-		"unsupportedProvider": "Nepodporovaný poskytovateľ"
+		"unsupportedProvider": "Nepodporovaný poskytovateľ",
+		"current": "Aktuálne počasie",
+		"forecastDays": "Predpoveď · {count} dní | Predpoveď · {count} deň | Predpoveď · {count} dni | Predpoveď · {count} dní",
+		"location": "Miesto"
 	},
 	"subHeadings": {
 		"locations": "Spravujte polohy údajov o počasí",
-		"locationDetail": "Informácie o počasí pre {location}",
 		"addLocation": "Pridať novú polohu počasia",
 		"editLocation": "Upraviť detaily polohy"
 	},
 	"breadcrumbs": {
-		"locations": "Polohy",
+		"locations": "Počasie",
 		"locationDetail": "{location}",
 		"addLocation": "Pridať polohu",
 		"editLocation": "Upraviť polohu"
@@ -57,20 +57,48 @@
 		}
 	},
 	"buttons": {
-		"addLocation": { "title": "Pridať polohu" },
-		"save": { "title": "Uložiť" },
-		"cancel": { "title": "Zrušiť" },
-		"discard": { "title": "Zahodiť" },
-		"resetFilters": { "title": "Resetovať filtre" },
-		"yes": { "title": "Áno" },
-		"no": { "title": "Nie" },
-		"detail": { "title": "Detail" },
-		"retry": { "title": "Skúsiť znova" },
-		"back": { "title": "Späť" },
-		"edit": { "title": "Upraviť" },
-		"more": { "title": "Ďalšie akcie" },
-		"remove": { "title": "Odobrať" },
-		"keepEditing": { "title": "Pokračovať v úpravách" }
+		"addLocation": {
+			"title": "Pridať polohu"
+		},
+		"save": {
+			"title": "Uložiť"
+		},
+		"cancel": {
+			"title": "Zrušiť"
+		},
+		"discard": {
+			"title": "Zahodiť"
+		},
+		"resetFilters": {
+			"title": "Resetovať filtre"
+		},
+		"yes": {
+			"title": "Áno"
+		},
+		"no": {
+			"title": "Nie"
+		},
+		"detail": {
+			"title": "Detail"
+		},
+		"retry": {
+			"title": "Skúsiť znova"
+		},
+		"back": {
+			"title": "Späť"
+		},
+		"edit": {
+			"title": "Upraviť"
+		},
+		"more": {
+			"title": "Ďalšie akcie"
+		},
+		"remove": {
+			"title": "Odobrať"
+		},
+		"keepEditing": {
+			"title": "Pokračovať v úpravách"
+		}
 	},
 	"aria": {
 		"edit": "Upraviť {location}",
@@ -78,7 +106,9 @@
 	},
 	"fields": {
 		"locations": {
-			"search": { "placeholder": "Vyhľadať polohy..." },
+			"search": {
+				"placeholder": "Vyhľadať polohy..."
+			},
 			"provider": {
 				"title": "Poskytovateľ počasia",
 				"placeholder": "Vyberte poskytovateľa údajov o počasí"
@@ -87,9 +117,13 @@
 				"title": "Názov polohy",
 				"placeholder": "napr. Domov, Kancelária, Chata",
 				"description": "Priateľský názov pre túto polohu",
-				"validation": { "required": "Názov polohy je povinný" }
+				"validation": {
+					"required": "Názov polohy je povinný"
+				}
 			},
-			"id": { "title": "Interný identifikátor" }
+			"id": {
+				"title": "Interný identifikátor"
+			}
 		},
 		"config": {
 			"primaryLocation": {
@@ -106,10 +140,17 @@
 		"weatherError": "Nepodarilo sa načítať počasie",
 		"weatherErrorDescription": "Údaje o počasí sa nepodarilo načítať pre túto polohu. Skontrolujte konfiguráciu API a skúste to znova.",
 		"locationDetail": {
-			"feelsLike": "Pocitová teplota",
 			"humidity": "Vlhkosť",
 			"wind": "Vietor",
-			"pressure": "Tlak"
+			"pressure": "Tlak",
+			"condition": "{condition} · pocitovo {temperature}",
+			"sunrise": "Východ slnka",
+			"sunset": "Západ slnka",
+			"updated": "Aktualizované",
+			"provider": "Poskytovateľ",
+			"coordinates": "Súradnice",
+			"usedBy": "Používa",
+			"displays": "Žiadny displej | {count} displej | {count} displeje | {count} displejov"
 		},
 		"misc": {
 			"loadingLocations": "Načítavanie polôh...",
@@ -118,14 +159,23 @@
 			"noLocationsHint": "Pridajte polohu, ktorej počasie sa zobrazí na displejoch.",
 			"loadingWeather": "Načítava sa počasie…",
 			"loadingLocation": "Načítava sa poloha…"
-		}
+		},
+		"rainInBlue": "Dážď modrou",
+		"now": "Teraz",
+		"today": "Dnes",
+		"primaryLocation": "Hlavné miesto"
 	},
 	"filters": {
 		"locations": {
-			"types": { "title": "Poskytovateľ počasia" },
+			"types": {
+				"title": "Poskytovateľ počasia"
+			},
 			"primary": {
 				"title": "Stav primárnej polohy",
-				"values": { "primary": "Primárna", "secondary": "Sekundárna" }
+				"values": {
+					"primary": "Primárna",
+					"secondary": "Sekundárna"
+				}
 			}
 		}
 	},
@@ -142,17 +192,36 @@
 				"title": "Stav",
 				"updated": "Aktualizované {time}"
 			},
-			"weather": { "title": "Počasie", "failed": "Zlyhanie", "error": "Nepodarilo sa načítať údaje o počasí. Skontrolujte konfiguráciu API." },
-			"type": { "title": "Poskytovateľ" },
-			"primary": { "title": "Primárna", "values": { "yes": "Áno" } }
+			"weather": {
+				"title": "Počasie",
+				"failed": "Zlyhanie",
+				"error": "Nepodarilo sa načítať údaje o počasí. Skontrolujte konfiguráciu API."
+			},
+			"type": {
+				"title": "Poskytovateľ"
+			},
+			"primary": {
+				"title": "Primárna",
+				"values": {
+					"yes": "Áno"
+				}
+			}
 		}
 	},
 	"meta": {
 		"locations": {
-			"list": { "title": "Polohy počasia" },
-			"detail": { "title": "Detail polohy počasia" },
-			"add": { "title": "Pridať polohu počasia" },
-			"edit": { "title": "Upraviť polohu počasia" }
+			"list": {
+				"title": "Polohy počasia"
+			},
+			"detail": {
+				"title": "Detail polohy počasia"
+			},
+			"add": {
+				"title": "Pridať polohu počasia"
+			},
+			"edit": {
+				"title": "Upraviť polohu počasia"
+			}
 		}
 	},
 	"conditions": {
@@ -211,5 +280,15 @@
 		"brokenClouds": "Oblačno s premenou",
 		"overcastClouds": "Zamračené",
 		"unknown": "Neznáme"
+	},
+	"wind": {
+		"n": "S",
+		"ne": "SV",
+		"e": "V",
+		"se": "JV",
+		"s": "J",
+		"sw": "JZ",
+		"w": "Z",
+		"nw": "SZ"
 	}
 }

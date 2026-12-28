@@ -4,69 +4,61 @@
 	},
 	"meta": {
 		"stats": {
-			"title": "Resumen de la aplicación"
+			"title": "Resumen"
 		}
 	},
-	"breadcrumbs": {
-		"stats": "Resumen"
-	},
 	"headings": {
-		"stats": "Resumen de la aplicación",
-		"systemInformation": "Información del sistema",
+		"stats": "Resumen",
+		"systemInformation": "Sistema",
 		"applicationOverview": "Panel inteligente",
-		"quickLinks": "Accesos rápidos",
+		"quickLinks": "Acciones rápidas",
 		"cpu": "UPC",
 		"memory": "Memoria",
 		"uptime": "Tiempo activo",
-		"logs": "Registros",
-		"dashboard": "Páginas del Smart Panel",
-		"devices": "Dispositivos conectados",
-		"devicesCommunication": "Actualizaciones hoy",
-		"spaces": "Espacios del Smart Panel"
+		"logs": "Registro reciente",
+		"dashboard": "Páginas",
+		"devices": "Dispositivos",
+		"devicesCommunication": "Actualizaciones",
+		"spaces": "Espacios"
 	},
 	"subHeadings": {
 		"stats": "Estadísticas del sistema del panel inteligente"
 	},
 	"fields": {
 		"systemInformation": {
-			"timezone": {
-				"title": "Zona horaria"
-			},
 			"operatingSystem": {
 				"title": "SO"
 			},
 			"hostname": {
 				"title": "Nombre de host"
 			},
-			"ipv4": {
-				"title": "IPv4"
+			"ipAddress": {
+				"title": "Dirección IP"
 			},
-			"ipv6": {
-				"title": "IPv6"
+			"storage": {
+				"title": "Almacenamiento",
+				"used": "{used} de {total} {unit}"
 			},
-			"configPath": {
-				"title": "Ruta de configuración"
+			"lastBackup": {
+				"title": "Última copia de seguridad"
+			},
+			"displaysOnline": {
+				"title": "Pantallas en línea",
+				"count": "{online} de {total}"
 			}
 		},
 		"applicationOverview": {
-			"version": {
-				"title": "Versión"
+			"installed": {
+				"title": "Instalada"
 			},
-			"apip95": {
-				"title": "API p95 (5m)",
-				"tooltip": "Tiempo de respuesta API en el percentil 95 (últimos 5 minutos). Muestra la velocidad del 95% de las solicitudes API."
+			"latest": {
+				"title": "Última"
 			},
-			"webSocket": {
-				"title": "WebSocket",
-				"state": {
-					"connected": "Conectado",
-					"disconnected": "Desconectado"
-				}
-			}
-		},
-		"cpu": {
-			"temperature": {
-				"title": "Temp {temperature} {unit}"
+			"channel": {
+				"title": "Canal"
+			},
+			"lastCheck": {
+				"title": "Última comprobación"
 			}
 		},
 		"memory": {
@@ -79,46 +71,67 @@
 				"title": "Proceso {uptime}"
 			}
 		},
-		"logs": {
-			"levels": {
-				"placeholder": "Todos los niveles"
-			}
+		"devices": {
+			"offline": "{offline} de {total} sin conexión",
+			"allOnline": "Todos en línea"
+		},
+		"devicesCommunication": {
+			"today": "Hoy · mensajes de dispositivos"
+		},
+		"spaces": {
+			"rooms": "{count} habitaciones | {count} habitación | {count} habitaciones",
+			"zones": "{count} zonas | {count} zona | {count} zonas"
+		},
+		"dashboard": {
+			"displays": "En ninguna pantalla | En {count} pantalla | En {count} pantallas"
 		}
 	},
 	"texts": {
 		"refreshFailed": "No se pudo actualizar el resumen.",
 		"updated": "Actualizado {time}",
-		"noLogs": "No se han registrado registros de la aplicación.",
-		"noFilteredLogs": "No se encontraron registros de la aplicación que coincidan con los criterios de filtro activos",
-		"loadingLogs": "Cargando los registros…"
+		"noLogs": "Todavía no hay registros.",
+		"loadingLogs": "Cargando los registros…",
+		"stale": "Desactualizado: última actualización {time}",
+		"noBackup": "Ninguna todavía",
+		"logsFailed": "No se pudo cargar el registro."
 	},
 	"buttons": {
-		"spaces": {
-			"title": "Espacios"
-		},
-		"pages": {
-			"title": "Páginas"
-		},
-		"devices": {
-			"title": "Dispositivos"
-		},
-		"config": {
-			"title": "Configuración"
-		},
-		"docs": {
-			"title": "Documentos"
-		},
-		"resetFilters": {
-			"title": "Restablecer filtros"
-		},
 		"refresh": {
 			"title": "Actualizar"
 		},
-		"openLogs": {
-			"title": "Abrir los registros del sistema"
+		"releaseNotes": {
+			"title": "Notas de la versión"
+		},
+		"reviewUpdate": {
+			"title": "Ver la actualización"
+		},
+		"viewAll": {
+			"title": "Ver todo"
+		},
+		"addDevice": {
+			"title": "Añadir dispositivo"
+		},
+		"newAutomation": {
+			"title": "Nueva automatización"
+		},
+		"displays": {
+			"title": "Pantallas"
+		},
+		"backups": {
+			"title": "Copias de seguridad"
 		}
 	},
-	"aria": {
-		"levels": "Niveles de registro"
+	"states": {
+		"update": {
+			"running": "Actualizando",
+			"unknown": "Estado de actualización desconocido",
+			"available": "Actualización disponible",
+			"upToDate": "Actualizado"
+		},
+		"channel": {
+			"stable": "Estable",
+			"beta": "Beta",
+			"alpha": "Alfa"
+		}
 	}
 }

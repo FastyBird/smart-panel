@@ -10,7 +10,7 @@
 	},
 	"states": {
 		"live": "LIVE",
-		"snapshotAge": "hace {seconds} s",
+		"snapshotTaken": "Captura · {age}",
 		"play": "Reproducir vista en directo",
 		"liveOff": "Vista en directo desactivada",
 		"codecUnsupported": "Este navegador no puede reproducir esta transmisión. Prueba con Chrome, Edge o Safari.",
@@ -40,10 +40,15 @@
 		"addCamera": "Añadir cámara",
 		"retry": "Reintentar",
 		"openSettings": "Abrir ajustes de cámaras",
-		"snapshot": "Captura",
+		"snapshot": "Descargar captura",
 		"mute": "Silenciar",
 		"unmute": "Activar sonido",
-		"fullScreen": "Pantalla completa"
+		"fullScreen": "Pantalla completa",
+		"openCameras": "Abrir cámaras",
+		"pause": "Pausar",
+		"close": "Cerrar vista en directo",
+		"openDevice": "Abrir dispositivo",
+		"openInCameras": "Abrir en Cámaras"
 	},
 	"relayReasons": {
 		"mode_disabled": "La vista en directo está desactivada. Las instantáneas siguen funcionando.",
@@ -67,26 +72,27 @@
 		"unknown": "Esta transmisión no está disponible."
 	},
 	"profiles": {
+		"title": "Perfiles de transmisión",
 		"selector": "Perfil de transmisión",
 		"columns": {
 			"name": "Perfil",
 			"resolution": "Resolución",
 			"fps": "FPS",
-			"videoCodec": "Códec de vídeo",
-			"audioCodec": "Códec de audio",
-			"availability": "Disponibilidad"
+			"videoCodec": "Vídeo",
+			"audioCodec": "Audio",
+			"availability": "Estado",
+			"reason": "Motivo"
 		},
 		"available": "Disponible",
 		"unavailable": "No disponible",
 		"names": {
-			"high": "Calidad alta",
-			"medium": "Calidad media",
-			"low": "Calidad baja",
-			"package": "Cámara de paquetes"
+			"high": "Alta",
+			"medium": "Media",
+			"low": "Baja",
+			"package": "Paquetes"
 		}
 	},
 	"section": {
-		"heading": "Cámara",
 		"noStream": "Este dispositivo no ofrece una transmisión de cámara.",
 		"noLiveView": "La vista en directo no está disponible para esta cámara.",
 		"loadFailed": "No se pudo cargar la cámara."
@@ -96,7 +102,8 @@
 		"starting": "Iniciando",
 		"disabled": "Vista en directo desactivada",
 		"unavailable": "Vista en directo no disponible",
-		"unknown": "Estado de la vista en directo desconocido"
+		"unknown": "Estado de la vista en directo desconocido",
+		"sessions": "{active} / {max} sesiones"
 	},
 	"relayStale": "No se pudo actualizar el estado",
 	"grid": {
@@ -108,7 +115,8 @@
 	"dialog": {
 		"switchCamera": "Cambiar de cámara",
 		"fps": "{fps} fps",
-		"snapshotFailed": "No se pudo tomar la captura."
+		"snapshotFailed": "No se pudo tomar la captura.",
+		"otherCameras": "Otras cámaras"
 	},
 	"config": {
 		"about": {
@@ -171,5 +179,11 @@
 			"notEdited": "No se pudieron guardar los ajustes de cámaras.",
 			"invalid": "Algunos ajustes no son válidos. Revísalos e inténtalo de nuevo."
 		}
+	},
+	"overview": {
+		"online": "{online} de {total} en línea",
+		"note": "Las capturas se actualizan cada {seconds} s; aquí no hay vídeo en directo",
+		"isOnline": "En línea",
+		"isOffline": "Sin conexión"
 	}
 }

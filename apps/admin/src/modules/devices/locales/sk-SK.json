@@ -75,7 +75,8 @@
 			"selectWizardPlugin": "Vybrať sprievodcu zariadením",
 			"liveState": "Aktuálny stav",
 			"usedIn": "Použité v",
-			"recentActivity": "Posledná aktivita"
+			"recentActivity": "Posledná aktivita",
+			"channels": "Kanály"
 		},
 		"channels": {
 			"list": "Kanály",
@@ -252,7 +253,11 @@
 			"loadingActivity": "Načítavanie aktivity…",
 			"activityNotLoaded": "Aktivitu sa nepodarilo načítať",
 			"activityWithoutMessage": "Záznam bez správy",
-			"notInRoom": "Nie je v miestnosti"
+			"notInRoom": "Nie je v miestnosti",
+			"detected": "Zistené",
+			"clear": "Pokoj",
+			"on": "Zapnuté",
+			"off": "Vypnuté"
 		},
 		"channels": {
 			"countChannels": "{count} kanálov | {count} kanál | {count} kanály | {count} kanálov",
@@ -427,7 +432,8 @@
 			},
 			"room": {
 				"title": "Miestnosť",
-				"placeholder": "Vyberte miestnosť"
+				"placeholder": "Vyberte miestnosť",
+				"hint": "Miestnosť, v ktorej zariadenie je. Neskôr ju môžete zmeniť."
 			},
 			"zones": {
 				"title": "Zóny",

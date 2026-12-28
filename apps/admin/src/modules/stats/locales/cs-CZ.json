@@ -4,69 +4,61 @@
 	},
 	"meta": {
 		"stats": {
-			"title": "Přehled aplikace"
+			"title": "Přehled"
 		}
 	},
-	"breadcrumbs": {
-		"stats": "Přehled"
-	},
 	"headings": {
-		"stats": "Přehled aplikace",
-		"systemInformation": "Systémové informace",
+		"stats": "Přehled",
+		"systemInformation": "Systém",
 		"applicationOverview": "Smart Panel",
-		"quickLinks": "Rychlé odkazy",
+		"quickLinks": "Rychlé akce",
 		"cpu": "CPU",
 		"memory": "Paměť",
 		"uptime": "Doba běhu",
-		"logs": "Logy",
-		"dashboard": "Stránky Smart Panelu",
-		"devices": "Připojená zařízení",
-		"devicesCommunication": "Aktualizace dnes",
-		"spaces": "Prostory Smart Panelu"
+		"logs": "Poslední záznamy",
+		"dashboard": "Stránky",
+		"devices": "Zařízení",
+		"devicesCommunication": "Aktualizace",
+		"spaces": "Prostory"
 	},
 	"subHeadings": {
 		"stats": "Systémové statistiky Smart panelu"
 	},
 	"fields": {
 		"systemInformation": {
-			"timezone": {
-				"title": "Časové pásmo"
-			},
 			"operatingSystem": {
 				"title": "OS"
 			},
 			"hostname": {
 				"title": "Název hostitele"
 			},
-			"ipv4": {
-				"title": "IPv4"
+			"ipAddress": {
+				"title": "IP adresa"
 			},
-			"ipv6": {
-				"title": "IPv6"
+			"storage": {
+				"title": "Úložiště",
+				"used": "{used} z {total} {unit}"
 			},
-			"configPath": {
-				"title": "Cesta ke konfiguraci"
+			"lastBackup": {
+				"title": "Poslední záloha"
+			},
+			"displaysOnline": {
+				"title": "Displeje online",
+				"count": "{online} z {total}"
 			}
 		},
 		"applicationOverview": {
-			"version": {
-				"title": "Verze"
+			"installed": {
+				"title": "Nainstalováno"
 			},
-			"apip95": {
-				"title": "API p95 (5m)",
-				"tooltip": "95. percentil doby odezvy API (posledních 5 minut). Ukazuje, jak rychle je zpracováno 95 % API požadavků."
+			"latest": {
+				"title": "Nejnovější"
 			},
-			"webSocket": {
-				"title": "WebSocket",
-				"state": {
-					"connected": "Připojeno",
-					"disconnected": "Odpojeno"
-				}
-			}
-		},
-		"cpu": {
-			"temperature": {
-				"title": "Teplota {temperature} {unit}"
+			"channel": {
+				"title": "Kanál"
+			},
+			"lastCheck": {
+				"title": "Poslední kontrola"
 			}
 		},
 		"memory": {
@@ -79,46 +71,67 @@
 				"title": "Proces {uptime}"
 			}
 		},
-		"logs": {
-			"levels": {
-				"placeholder": "Všechny úrovně"
-			}
+		"devices": {
+			"offline": "{offline} offline z {total}",
+			"allOnline": "Všechna online"
+		},
+		"devicesCommunication": {
+			"today": "Dnes · zprávy zařízení"
+		},
+		"spaces": {
+			"rooms": "{count} místností | {count} místnost | {count} místnosti | {count} místností",
+			"zones": "{count} zón | {count} zóna | {count} zóny | {count} zón"
+		},
+		"dashboard": {
+			"displays": "Na žádném displeji | Na {count} displeji | Na {count} displejích | Na {count} displejích"
 		}
 	},
 	"texts": {
 		"refreshFailed": "Přehled se nepodařilo obnovit.",
 		"updated": "Aktualizováno {time}",
-		"noLogs": "Nebyly zaznamenány žádné aplikační logy.",
-		"noFilteredLogs": "Nebyly nalezeny žádné aplikační logy odpovídající aktivním kritériím filtru",
-		"loadingLogs": "Načítání záznamů…"
+		"noLogs": "Zatím žádné záznamy.",
+		"loadingLogs": "Načítání záznamů…",
+		"stale": "Zastaralé: naposledy aktualizováno {time}",
+		"noBackup": "Zatím žádná",
+		"logsFailed": "Záznamy se nepodařilo načíst."
 	},
 	"buttons": {
-		"spaces": {
-			"title": "Prostory"
-		},
-		"pages": {
-			"title": "Stránky"
-		},
-		"devices": {
-			"title": "Zařízení"
-		},
-		"config": {
-			"title": "Konfigurace"
-		},
-		"docs": {
-			"title": "Dokumentace"
-		},
-		"resetFilters": {
-			"title": "Resetovat filtry"
-		},
 		"refresh": {
 			"title": "Obnovit"
 		},
-		"openLogs": {
-			"title": "Otevřít systémové záznamy"
+		"releaseNotes": {
+			"title": "Poznámky k vydání"
+		},
+		"reviewUpdate": {
+			"title": "Zobrazit aktualizaci"
+		},
+		"viewAll": {
+			"title": "Zobrazit vše"
+		},
+		"addDevice": {
+			"title": "Přidat zařízení"
+		},
+		"newAutomation": {
+			"title": "Nová automatizace"
+		},
+		"displays": {
+			"title": "Displeje"
+		},
+		"backups": {
+			"title": "Zálohy"
 		}
 	},
-	"aria": {
-		"levels": "Úrovně záznamů"
+	"states": {
+		"update": {
+			"running": "Probíhá aktualizace",
+			"unknown": "Stav aktualizace neznámý",
+			"available": "Dostupná aktualizace",
+			"upToDate": "Aktuální"
+		},
+		"channel": {
+			"stable": "Stabilní",
+			"beta": "Beta",
+			"alpha": "Alfa"
+		}
 	}
 }

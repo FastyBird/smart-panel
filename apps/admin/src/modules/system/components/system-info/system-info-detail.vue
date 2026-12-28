@@ -81,7 +81,9 @@ defineOptions({
 	name: 'SystemInfoDetail',
 });
 
-const props = defineProps<ISystemInfoDetailProps>();
+const props = withDefaults(defineProps<ISystemInfoDetailProps>(), {
+	configPath: null,
+});
 
 const { t } = useI18n();
 const { format } = useNumberFormat();
@@ -114,10 +116,13 @@ const os = computed<KvGridItem[]>(() => [
 	{ label: t('systemModule.systemInfo.osPlatform'), value: props.systemInfo?.os.platform },
 	{ label: t('systemModule.systemInfo.osDistro'), value: props.systemInfo?.os.distro },
 	{ label: t('systemModule.systemInfo.osRelease'), value: props.systemInfo?.os.release, mono: true },
+	{ label: t('systemModule.systemInfo.timezone'), value: props.systemInfo?.os.timezone },
 	{ label: t('systemModule.systemInfo.uptime'), value: formatUptime(props.systemInfo?.os.uptime), mono: true },
+	{ label: t('systemModule.systemInfo.configPath'), value: props.configPath, mono: true },
 ]);
 
 const network = computed<KvGridItem[]>(() => [
+	{ label: t('systemModule.systemInfo.hostname'), value: props.systemInfo?.defaultNetwork.hostname, mono: true },
 	{ label: t('systemModule.systemInfo.networkInterface'), value: props.systemInfo?.defaultNetwork.interface, mono: true },
 	{ label: t('systemModule.systemInfo.ip4Address'), value: props.systemInfo?.defaultNetwork.ip4, mono: true },
 	{ label: t('systemModule.systemInfo.ip6Address'), value: props.systemInfo?.defaultNetwork.ip6, mono: true },
