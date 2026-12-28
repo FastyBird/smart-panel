@@ -220,7 +220,7 @@ class BuddyService extends ChangeNotifier {
 	// ============================================
 
 	/// Accept a suggestion
-	Future<bool> acceptSuggestion(String suggestionId) async {
+	Future<SuggestionFeedbackOutcome> acceptSuggestion(String suggestionId) async {
 		return _buddyRepository.submitSuggestionFeedback(
 			suggestionId,
 			'applied',
@@ -228,7 +228,7 @@ class BuddyService extends ChangeNotifier {
 	}
 
 	/// Dismiss a suggestion
-	Future<bool> dismissSuggestion(String suggestionId) async {
+	Future<SuggestionFeedbackOutcome> dismissSuggestion(String suggestionId) async {
 		return _buddyRepository.submitSuggestionFeedback(
 			suggestionId,
 			'dismissed',

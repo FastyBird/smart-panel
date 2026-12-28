@@ -4490,6 +4490,12 @@ class AppLocalizationsCs extends AppLocalizations {
   String get suggestion_dismiss => 'Zavřít';
 
   @override
+  String get suggestion_apply_failed => 'Nepodařilo se to použít';
+
+  @override
+  String get suggestion_try_again => 'Zkusit znovu';
+
+  @override
   String get security_ring_alarm => 'Poplach';
 
   @override

@@ -20,6 +20,7 @@ class _Suggestion implements AppSuggestion {
     this.isWarning = false,
     this.id = 'evening',
     this.title = 'It is getting dark',
+    this.applyFailed = false,
   });
 
   @override
@@ -42,6 +43,9 @@ class _Suggestion implements AppSuggestion {
 
   @override
   String get actionLabel => 'Turn on';
+
+  @override
+  final bool applyFailed;
 }
 
 class _Provider implements SuggestionProvider {
@@ -52,7 +56,8 @@ class _Provider implements SuggestionProvider {
   String get providerId => 'test';
 
   @override
-  void onSuggestionTapped(AppSuggestion suggestion) => tapped.add(suggestion.id);
+  void onSuggestionTapped(AppSuggestion suggestion) =>
+      tapped.add(suggestion.id);
 
   @override
   void onSuggestionDismissed(AppSuggestion suggestion) =>
@@ -307,7 +312,9 @@ void main() {
       expect(paragraph.didExceedMaxLines, isFalse, reason: label);
       expect(
         tester.getSize(text).height,
-        greaterThanOrEqualTo(AppSpacings.scale(SuggestionCardMetrics.text) * scale),
+        greaterThanOrEqualTo(
+          AppSpacings.scale(SuggestionCardMetrics.text) * scale,
+        ),
         reason: label,
       );
       expect(button.contains(tester.getRect(text).center), isTrue);
@@ -528,5 +535,43 @@ void main() {
 
     service.dismissCurrent(sendFeedback: false);
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('a suggestion that could not be applied comes back, says so '
+      'and tries again', (tester) async {
+    await pump(tester);
+    service.enqueue(_Suggestion(), providerId: 'test');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Turn on'));
+    // The provider learns it failed while the card slides out.
+    service.enqueue(_Suggestion(applyFailed: true), providerId: 'test');
+    await tester.pumpAndSettle();
+
+    expect(find.text('It is getting dark'), findsOneWidget);
+    expect(find.text('Turn on the evening lights?'), findsNothing);
+    expect(find.text('Couldn’t apply it'), findsOneWidget);
+    expect(find.text('Dismiss'), findsOneWidget);
+
+    final decoration = tester
+        .widgetList<Container>(
+          find.descendant(
+            of: find.byType(SuggestionCard),
+            matching: find.byType(Container),
+          ),
+        )
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>()
+        .first;
+
+    expect(
+      (decoration.border! as Border).top.color,
+      AppStatusPalette.of(Brightness.light, AppStatus.warning).border,
+    );
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(provider.tapped, ['evening', 'evening']);
   });
 }

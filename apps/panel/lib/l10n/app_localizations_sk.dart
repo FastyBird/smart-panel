@@ -4500,6 +4500,12 @@ class AppLocalizationsSk extends AppLocalizations {
   String get suggestion_dismiss => 'Zavrieť';
 
   @override
+  String get suggestion_apply_failed => 'Nepodarilo sa to použiť';
+
+  @override
+  String get suggestion_try_again => 'Skúsiť znova';
+
+  @override
   String get security_ring_alarm => 'Poplach';
 
   @override

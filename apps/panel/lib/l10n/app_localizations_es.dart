@@ -4503,6 +4503,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get suggestion_dismiss => 'Descartar';
 
   @override
+  String get suggestion_apply_failed => 'No se pudo aplicar';
+
+  @override
+  String get suggestion_try_again => 'Reintentar';
+
+  @override
   String get security_ring_alarm => 'Alarma';
 
   @override

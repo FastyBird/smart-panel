@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/features/suggestions/types/suggestion.dart';
+import 'package:fastybird_smart_panel/features/suggestions/services/suggestion_notification_service.dart';
 import 'package:fastybird_smart_panel/features/suggestions/services/suggestion_provider.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/suggestion.dart';
 import 'package:fastybird_smart_panel/modules/buddy/service.dart';
@@ -11,7 +12,10 @@ import 'package:fastybird_smart_panel/modules/buddy/service.dart';
 class BuddyAppSuggestion implements AppSuggestion {
 	final BuddySuggestionModel model;
 
-	BuddyAppSuggestion(this.model);
+	@override
+	final bool applyFailed;
+
+	BuddyAppSuggestion(this.model, {this.applyFailed = false});
 
 	@override
 	String get id => model.id;
@@ -38,6 +42,7 @@ class BuddyAppSuggestion implements AppSuggestion {
 /// Suggestion provider for the buddy module.
 ///
 /// Tapping a buddy suggestion sends `applied` feedback via [BuddyService].
+/// One the gateway could not apply is shown again, as failed.
 /// Dismissing sends `dismissed` feedback via [BuddyService].
 class BuddySuggestionProvider implements SuggestionProvider {
 	@override
@@ -51,7 +56,20 @@ class BuddySuggestionProvider implements SuggestionProvider {
 
 		try {
 			final service = locator<BuddyService>();
-			await service.acceptSuggestion(suggestion.id);
+			final outcome = await service.acceptSuggestion(suggestion.id);
+
+			// Not applied: the suggestion stays active on the gateway, so it
+			// comes back on the panel, saying so, to try again or dismiss.
+			if (outcome == SuggestionFeedbackOutcome.failed &&
+					suggestion is BuddyAppSuggestion) {
+				locator<SuggestionNotificationService>().enqueue(
+					BuddyAppSuggestion(suggestion.model, applyFailed: true),
+					providerId: providerId,
+				);
+
+				return;
+			}
+
 			service.removeSuggestion(suggestion.id);
 		} catch (_) {
 			// BuddyService not available or feedback failed

@@ -4514,6 +4514,12 @@ class AppLocalizationsDe extends AppLocalizations {
   String get suggestion_dismiss => 'Verwerfen';
 
   @override
+  String get suggestion_apply_failed => 'Konnte nicht angewendet werden';
+
+  @override
+  String get suggestion_try_again => 'Erneut versuchen';
+
+  @override
   String get security_ring_alarm => 'Alarm';
 
   @override

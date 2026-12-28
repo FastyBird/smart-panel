@@ -4467,6 +4467,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get suggestion_dismiss => 'Dismiss';
 
   @override
+  String get suggestion_apply_failed => 'Couldn’t apply it';
+
+  @override
+  String get suggestion_try_again => 'Try again';
+
+  @override
   String get security_ring_alarm => 'Alarm';
 
   @override

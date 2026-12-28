@@ -4539,6 +4539,12 @@ class AppLocalizationsPl extends AppLocalizations {
   String get suggestion_dismiss => 'Odrzuć';
 
   @override
+  String get suggestion_apply_failed => 'Nie udało się zastosować';
+
+  @override
+  String get suggestion_try_again => 'Spróbuj ponownie';
+
+  @override
   String get security_ring_alarm => 'Alarm';
 
   @override

@@ -1362,6 +1362,8 @@
   "system_reset_failed_message": "Niektoré nastavenia už môžu byť vymazané. Skôr než budete pokračovať, skontrolujte ich.",
   "system_gateway_reset_failed_message": "Niektoré nastavenia brány už môžu byť vymazané. Skôr než budete pokračovať, skontrolujte ich.",
   "suggestion_dismiss": "Zavrieť",
+  "suggestion_apply_failed": "Nepodarilo sa to použiť",
+  "suggestion_try_again": "Skúsiť znova",
   "security_ring_alarm": "Poplach",
   "security_ring_entry_delay": "Príchodové oneskorenie",
   "security_ring_silenced": "Poplach stíšený",

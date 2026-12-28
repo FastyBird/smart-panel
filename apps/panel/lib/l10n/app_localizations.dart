@@ -8152,6 +8152,18 @@ abstract class AppLocalizations {
   /// **'Dismiss'**
   String get suggestion_dismiss;
 
+  /// Suggestion card line in place of the reason when accepting the suggestion could not be applied
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t apply it'**
+  String get suggestion_apply_failed;
+
+  /// Suggestion card action that tries again to apply a suggestion that could not be applied
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get suggestion_try_again;
+
   /// Alarm status ring: the alarm sounds
   ///
   /// In en, this message translates to:
