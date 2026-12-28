@@ -95,7 +95,9 @@ class DeviceStateRow {
   /// What the row lets choose from: a tap opens it in a dialog.
   final DeviceStateChoice? choice;
 
-  /// The slider a tap opens in a dialog, for a number the row sets.
+  /// The slider a tap opens in a dialog, for a number the row sets. With a
+  /// [choice] that has an [DeviceStateChoice.other] option, that option
+  /// opens it.
   final DeviceStateSlider? slider;
 
   /// Whether a tap on the row does something.
@@ -112,9 +114,14 @@ class DeviceStateChoice {
     required this.options,
     required this.onChosen,
     this.selected,
+    this.other,
   });
 
   final List<({String id, String label})> options;
+
+  /// The name of the last option, which opens the row's slider for a value
+  /// between [options]; null for none.
+  final String? other;
 
   /// The id of the value it has; null when it is none of [options].
   final String? selected;
@@ -231,6 +238,7 @@ class DeviceStateSlider {
     this.unit,
     this.caption,
     this.track,
+    this.endsOnMax = false,
     ValueChanged<double>? onChanged,
   }) : _onChanged = onChanged;
 
@@ -238,6 +246,10 @@ class DeviceStateSlider {
   final double min;
   final double max;
   final double step;
+
+  /// Whether the last stop is [max] even off a step: for a step coarser than
+  /// the values the device takes, so its longest one stays in reach.
+  final bool endsOnMax;
 
   /// What it sets, for screen readers.
   final String label;
@@ -264,7 +276,9 @@ class DeviceStateSlider {
   /// The whole steps that fit in the range; null for a slider without steps.
   int? get _steps => step > 0 && max > min
       // A range of three steps of 0.1 counts 2.9999999999999996.
-      ? ((max - min) / step + 1e-6).floor()
+      ? endsOnMax
+            ? ((max - min) / step - 1e-6).ceil()
+            : ((max - min) / step + 1e-6).floor()
       : null;
 
   /// The steps to snap to; null for a slider that snaps to none.
@@ -272,12 +286,26 @@ class DeviceStateSlider {
 
   /// The last step of the range: 96 of 0 to 100 by 8, as 100 is none.
   double get _last => switch (divisions) {
+    _ when endsOnMax => max,
     final steps? => math.min(max, min + steps * step),
     null => max,
   };
 
-  double get share =>
-      _last > min ? ((value - min) / (_last - min)).clamp(0.0, 1.0) : 0.0;
+  double get share {
+    // The stops are even, though the last one may be closer: count stops.
+    if (endsOnMax && divisions != null) {
+      final steps = divisions!;
+      final regular = min + (steps - 1) * step;
+      if (value >= max) return 1.0;
+      if (value > regular) {
+        return (steps - 1 + (value - regular) / (max - regular)) / steps;
+      }
+
+      return ((value - min) / step / steps).clamp(0.0, 1.0);
+    }
+
+    return _last > min ? ((value - min) / (_last - min)).clamp(0.0, 1.0) : 0.0;
+  }
 
   /// The value at [share] of the range, on a step.
   double valueAt(double share) {

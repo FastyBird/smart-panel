@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:event_bus/event_bus.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
@@ -2082,16 +2083,18 @@ void main() {
         );
         await tap(tester, key('row-fan-timer'));
         await tester.pumpAndSettle();
+        final options = tester
+            .widget<AppSelectionList<String>>(
+              find.byType(AppSelectionList<String>),
+            )
+            .options;
         expect(
-          tester
-              .widget<AppSelectionList<String>>(
-                find.byType(AppSelectionList<String>),
-              )
-              .options
-              .map((o) => o.value),
+          options.take(options.length - 1).map((o) => o.value),
           offers,
           reason: '$min to $max by $step',
         );
+        // The last option opens the slider.
+        expect(options.last.label, 'Other time');
         await tester.tapAt(Offset.zero);
         await tester.pumpAndSettle();
       }
@@ -2142,8 +2145,264 @@ void main() {
             )
             .options
             .map((o) => o.label),
-        ['Off', '30m', '1h', '2h'],
+        ['Off', '30m', '1h', '2h', 'Other time'],
       );
+    });
+
+    testWidgets('a timer is set to any time between the presets', (
+      tester,
+    ) async {
+      DeviceView view(num time) => device(Kind.fan, [
+        channel('fan', Ch.fan, [
+          const P(Prop.valueOn, true, writable: true),
+          P(
+            Prop.timer,
+            time,
+            unit: 's',
+            writable: true,
+            format: NumberListFormatType([0, 86400]),
+            step: 60,
+          ),
+        ]),
+      ]);
+      await pump(tester, view(0));
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      final other = find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.text('Other time'),
+      );
+      await tester.ensureVisible(other);
+      await tester.tap(other);
+      await tester.pumpAndSettle();
+
+      final slider = tester.widget<AppSlider>(key('row-slider'));
+      // A day by five minutes, so a finger can pick a time.
+      expect(slider.divisions, 288);
+      // 45 minutes of a day, and 13 hours: between and above the presets.
+      await slide(tester, 'row-slider', 45 / 1440);
+      expect(sent, [('fan-timer', 2700)]);
+      await tester.pump(_settled);
+      await slide(tester, 'row-slider', 780 / 1440);
+      expect(sent.last, ('fan-timer', 46800));
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+
+      // A time between the presets is the other one.
+      controlState.clear(deviceId, 'fan', 'fan-timer');
+      await pump(tester, view(2700));
+      expect(valueOf(tester, 'fan-timer'), '45m');
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      final list = tester.widget<AppSelectionList<String>>(
+        find.byType(AppSelectionList<String>),
+      );
+      expect(
+        list.options.firstWhere((o) => o.value == list.currentValue).label,
+        'Other time',
+      );
+    });
+
+    testWidgets('a timer reaches the longest time the device takes', (
+      tester,
+    ) async {
+      DeviceView view(num time) => device(Kind.fan, [
+        channel('fan', Ch.fan, [
+          const P(Prop.valueOn, true, writable: true),
+          P(
+            Prop.timer,
+            time,
+            unit: 's',
+            writable: true,
+            format: NumberListFormatType([0, 18120]),
+            step: 60,
+          ),
+        ]),
+      ]);
+      Future<void> openSlider() async {
+        await tap(tester, key('row-fan-timer'));
+        await tester.pumpAndSettle();
+        final other = find.descendant(
+          of: find.byType(AppDialog),
+          matching: find.text('Other time'),
+        );
+        await tester.ensureVisible(other);
+        await tester.tap(other);
+        await tester.pumpAndSettle();
+      }
+
+      // Five hours sits on the stop before the last, and a time in the
+      // shorter last stop by its share of it.
+      for (final (time, share) in [(18000, 60 / 61), (18060, 60.5 / 61)]) {
+        controlState.clear(deviceId, 'fan', 'fan-timer');
+        await pump(tester, view(time));
+        await openSlider();
+        expect(
+          tester.widget<AppSlider>(key('row-slider')).value,
+          closeTo(share, 1e-9),
+          reason: '$time',
+        );
+        await tester.tapAt(Offset.zero);
+        await tester.pumpAndSettle();
+      }
+
+      controlState.clear(deviceId, 'fan', 'fan-timer');
+      await pump(tester, view(0));
+      await openSlider();
+
+      // By five minutes, and the last stop is the device's last minute.
+      expect(tester.widget<AppSlider>(key('row-slider')).divisions, 61);
+      await slide(tester, 'row-slider', 1);
+      expect(sent, [('fan-timer', 18120)]);
+      await tester.pump(_settled);
+      await slide(tester, 'row-slider', 60 / 61);
+      expect(sent.last, ('fan-timer', 18000));
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+    });
+
+    testWidgets('a timer of whole hours is set by whole hours', (tester) async {
+      await pump(
+        tester,
+        device(Kind.fan, [
+          channel('fan', Ch.fan, [
+            const P(Prop.valueOn, true, writable: true),
+            P(
+              Prop.timer,
+              0,
+              unit: 'h',
+              writable: true,
+              format: NumberListFormatType([0, 24]),
+              dataType: DevicesModuleDataType.uint,
+            ),
+          ]),
+        ]),
+      );
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<AppSelectionList<String>>(
+              find.byType(AppSelectionList<String>),
+            )
+            .options
+            .map((o) => o.label),
+        ['Off', '1h', '2h', '4h', '8h', '12h', 'Other time'],
+      );
+      final other = find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.text('Other time'),
+      );
+      await tester.ensureVisible(other);
+      await tester.tap(other);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<AppSlider>(key('row-slider')).divisions, 24);
+      await slide(tester, 'row-slider', 5 / 24);
+      expect(sent, [('fan-timer', 5)]);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+    });
+
+    testWidgets('a timer stays within what its type holds', (tester) async {
+      // A day in a ushort, as the channel specification has it.
+      await pump(
+        tester,
+        device(Kind.fan, [
+          channel('fan', Ch.fan, [
+            const P(Prop.valueOn, true, writable: true),
+            P(
+              Prop.timer,
+              0,
+              unit: 's',
+              writable: true,
+              format: NumberListFormatType([0, 86400]),
+              step: 60,
+              dataType: DevicesModuleDataType.ushort,
+            ),
+          ]),
+        ]),
+      );
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      final other = find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.text('Other time'),
+      );
+      await tester.ensureVisible(other);
+      await tester.tap(other);
+      await tester.pumpAndSettle();
+
+      await slide(tester, 'row-slider', 1);
+      expect(sent, [('fan-timer', 65520)]);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+    });
+
+    testWidgets('a timer by minutes in hours is sent on its step', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.fan, [
+          channel('fan', Ch.fan, [
+            const P(Prop.valueOn, true, writable: true),
+            P(
+              Prop.timer,
+              0,
+              unit: 'h',
+              writable: true,
+              format: NumberListFormatType([0, 24]),
+              step: 1 / 60,
+            ),
+          ]),
+        ]),
+      );
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      final other = find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.text('Other time'),
+      );
+      await tester.ensureVisible(other);
+      await tester.tap(other);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<AppSlider>(key('row-slider')).divisions, 288);
+      await slide(tester, 'row-slider', 1 / 288);
+      // Five minutes, not cut to 0.0833 off the step of a minute.
+      expect(sent.single.$1, 'fan-timer');
+      expect(sent.single.$2 as num, closeTo(5 / 60, 1e-12));
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+    });
+
+    testWidgets('a timer the device only reports has no other time', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.fan, [
+          channel('fan', Ch.fan, [
+            const P(Prop.valueOn, true, writable: true),
+            P(
+              Prop.timer,
+              2700,
+              unit: 's',
+              format: NumberListFormatType([0, 86400]),
+            ),
+          ]),
+        ]),
+      );
+      expect(valueOf(tester, 'fan-timer'), '45m');
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Other time'), findsNothing);
     });
 
     testWidgets('a choice open while the device goes offline sends nothing', (

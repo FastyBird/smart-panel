@@ -616,6 +616,7 @@
   "device_fan_timer": "Časovač ventilátoru",
   "device_fan_lock": "Zámek ventilátoru",
   "device_timer": "Časovač",
+  "device_timer_other": "Jiný čas",
   "device_child_lock": "Dětský zámek",
   "device_oscillation": "Oscilace",
   "device_direction": "Směr",

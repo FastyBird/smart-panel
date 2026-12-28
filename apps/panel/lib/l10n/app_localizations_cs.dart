@@ -2087,6 +2087,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get device_timer => 'Časovač';
 
   @override
+  String get device_timer_other => 'Jiný čas';
+
+  @override
   String get device_child_lock => 'Dětský zámek';
 
   @override

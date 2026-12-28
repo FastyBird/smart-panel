@@ -2088,6 +2088,9 @@ class AppLocalizationsSk extends AppLocalizations {
   String get device_timer => 'Časovač';
 
   @override
+  String get device_timer_other => 'Iný čas';
+
+  @override
   String get device_child_lock => 'Detská poistka';
 
   @override

@@ -2113,6 +2113,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get device_timer => 'Czasomierz';
 
   @override
+  String get device_timer_other => 'Inny czas';
+
+  @override
   String get device_child_lock => 'Blokada rodzicielska';
 
   @override

@@ -1,4 +1,5 @@
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
@@ -519,15 +520,26 @@ class AirDeviceControls {
       'h' || 'hour' || 'hours' => 1 / 60,
       _ => 60.0,
     };
-    final range = _rangeOf(property, max: 720 * perMinute);
+    final declared = _rangeOf(property, max: 720 * perMinute);
+    // The gateway refuses what the type cannot hold, as a day in a ushort.
+    final most = _mostOf(property.dataType);
+    final range = (
+      min: declared.min,
+      max: most != null && most < declared.max ? most : declared.max,
+    );
+    // The longest time the device takes: the range's last step.
+    final unit = _timerUnit(property);
+    final longest = unit == null
+        ? range.max
+        : range.min + ((range.max - range.min) / unit + 1e-6).floor() * unit;
+    String format(double value) =>
+        FanUtils.formatMinutes(l, (value / perMinute).ceil());
 
     return [
       DeviceStateRow(
         id: property.id,
         label: label ?? l.device_timer,
-        value: time == null
-            ? DeviceStateRows.unknown
-            : FanUtils.formatMinutes(l, (time / perMinute).ceil()),
+        value: time == null ? DeviceStateRows.unknown : format(time),
         tone: time == null || time == 0
             ? DeviceStateTone.dim
             : DeviceStateTone.plain,
@@ -536,7 +548,7 @@ class AirDeviceControls {
             ? DeviceStateChoice(
                 options: [
                   for (final minutes in _timerMinutes)
-                    if (_takes(property, range, minutes * perMinute))
+                    if (_takes(unit, range, minutes * perMinute))
                       (
                         id: '${_whole(minutes * perMinute)}',
                         label: FanUtils.formatMinutes(l, minutes),
@@ -544,23 +556,93 @@ class AirDeviceControls {
                 ],
                 selected: time == null ? null : '${_whole(time)}',
                 onChosen: (id) => control.set(channel, property, num.parse(id)),
+                other: l.device_timer_other,
+              )
+            : null,
+        slider: property.isWritable
+            ? DeviceStateSlider(
+                value: time ?? range.min,
+                min: range.min,
+                max: longest,
+                // By minutes when they are whole steps of the device.
+                step: _timerStep(
+                  unit == null || perMinute % unit == 0 ? perMinute : unit,
+                  (range.min, longest),
+                ),
+                label: label ?? l.device_timer,
+                format: format,
+                endsOnMax: true,
+                onChanged: (value) => control.set(
+                  channel,
+                  property,
+                  _onGrid(value, unit, range.min),
+                ),
               )
             : null,
       ),
     ];
   }
 
-  /// Whether [property] accepts [value]: in its [range] and on a step, which
-  /// counts from the start of the range.
+  /// The most a whole number of [type] holds; null for no limit to mind.
+  static double? _mostOf(DevicesModuleDataType type) => switch (type) {
+    DevicesModuleDataType.char => 127,
+    DevicesModuleDataType.uchar => 255,
+    DevicesModuleDataType.short => 32767,
+    DevicesModuleDataType.ushort => 65535,
+    _ => null,
+  };
+
+  /// [value] on the grid of [unit] from [min], so a step of a minute in
+  /// hours is sent whole and not cut to a few decimals.
+  static num _onGrid(double value, double? unit, double min) {
+    if (unit == null) return _whole(value);
+    final exact = min + ((value - min) / unit).round() * unit;
+
+    return exact == exact.roundToDouble() ? exact.toInt() : exact;
+  }
+
+  /// The most stops the timer's slider has: a day by five minutes.
+  static const int _timerStops = 288;
+
+  /// The step a timer is set by: the device's own, or a whole one for a
+  /// whole number; null for any value.
+  static double? _timerUnit(ChannelPropertyView property) {
+    final own = property.step ?? 0;
+    if (own > 0) return own;
+
+    return switch (property.dataType) {
+      DevicesModuleDataType.char ||
+      DevicesModuleDataType.uchar ||
+      DevicesModuleDataType.short ||
+      DevicesModuleDataType.ushort ||
+      DevicesModuleDataType.valueInt ||
+      DevicesModuleDataType.uint => 1,
+      _ => null,
+    };
+  }
+
+  /// The slider's step for a timer: [unit] times the first of a few round counts that keeps a long range
+  /// to [_timerStops] stops a finger can pick.
+  static double _timerStep(double unit, (double, double) range) {
+    final (min, max) = range;
+    final stops = (max - min) / unit;
+    for (final times in const [1, 5, 10, 15, 30, 60]) {
+      if (stops / times <= _timerStops) return unit * times;
+    }
+
+    return unit * (stops / _timerStops).ceil();
+  }
+
+  /// Whether a timer set by [unit] takes [value]: in its [range] and on a
+  /// step, which counts from the start of the range.
   static bool _takes(
-    ChannelPropertyView property,
+    double? unit,
     ({double min, double max}) range,
     double value,
   ) {
     if (value < range.min || value > range.max) return false;
-    final step = property.step ?? 0;
-    if (step <= 0) return true;
-    final steps = (value - range.min) / step;
+    if (unit == null) return true;
+    final steps = (value - range.min) / unit;
 
     return (steps - steps.round()).abs() < 1e-6;
   }

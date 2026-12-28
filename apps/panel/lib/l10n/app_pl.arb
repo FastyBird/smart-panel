@@ -617,6 +617,7 @@
   "device_fan_timer": "Czasomierz wentylatora",
   "device_fan_lock": "Blokada wentylatora",
   "device_timer": "Czasomierz",
+  "device_timer_other": "Inny czas",
   "device_child_lock": "Blokada rodzicielska",
   "device_oscillation": "Oscylacja",
   "device_direction": "Kierunek",

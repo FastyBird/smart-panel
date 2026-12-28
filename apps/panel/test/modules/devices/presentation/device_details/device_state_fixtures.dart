@@ -62,6 +62,7 @@ class P {
     this.at,
     this.format,
     this.step,
+    this.dataType,
   });
 
   final Prop category;
@@ -75,6 +76,9 @@ class P {
   final FormatType? format;
   final double? step;
 
+  /// The type the value tells when null.
+  final DevicesModuleDataType? dataType;
+
   ChannelPropertyView build(String channel) {
     final id = '$channel-${category.json}';
     final permission = [
@@ -82,12 +86,14 @@ class P {
           ? DevicesModulePermissionType.rw
           : DevicesModulePermissionType.ro,
     ];
-    final type = switch (value) {
-      bool() => DevicesModuleDataType.valueBool,
-      num() => DevicesModuleDataType.float,
-      String() => DevicesModuleDataType.valueEnum,
-      _ => DevicesModuleDataType.unknown,
-    };
+    final type =
+        dataType ??
+        switch (value) {
+          bool() => DevicesModuleDataType.valueBool,
+          num() => DevicesModuleDataType.float,
+          String() => DevicesModuleDataType.valueEnum,
+          _ => DevicesModuleDataType.unknown,
+        };
     final state = value == null
         ? null
         : PropertyValueState(value: ValueType.fromJson(value), lastUpdated: at);
