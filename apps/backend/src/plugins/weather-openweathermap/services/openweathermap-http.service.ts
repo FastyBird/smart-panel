@@ -179,6 +179,8 @@ export class OpenWeatherMapHttpService {
 			{
 				temps: number[];
 				feels_like: number[];
+				rain: number | undefined;
+				snow: number | undefined;
 				segments: {
 					morn: number[];
 					day: number[];
@@ -197,6 +199,8 @@ export class OpenWeatherMapHttpService {
 				dailyData[dayStr] = {
 					temps: [],
 					feels_like: [],
+					rain: undefined,
+					snow: undefined,
 					segments: {
 						morn: [],
 						day: [],
@@ -224,6 +228,10 @@ export class OpenWeatherMapHttpService {
 			dailyData[dayStr].temps.push(entry.main.temp);
 			dailyData[dayStr].feels_like.push(entry.main.feels_like);
 			dailyData[dayStr].segments[partOfDay].push(entry.main.temp);
+
+			// Each entry covers three hours; the day gets the sum of its entries. A dry entry has no volume at all
+			dailyData[dayStr].rain = this.addVolume(dailyData[dayStr].rain, entry.rain?.['3h']);
+			dailyData[dayStr].snow = this.addVolume(dailyData[dayStr].snow, entry.snow?.['3h']);
 		});
 
 		return Object.entries(dailyData).map(([date, data]) =>
@@ -256,8 +264,8 @@ export class OpenWeatherMapHttpService {
 					gust: data.item.wind.gust,
 				},
 				clouds: data.item.clouds.all,
-				rain: data.item.rain && '3h' in data.item.rain ? data.item.rain['3h'] : undefined,
-				snow: data.item.snow && '3h' in data.item.snow ? data.item.snow['3h'] : undefined,
+				rain: data.rain,
+				snow: data.snow,
 				sunrise: undefined,
 				sunset: undefined,
 				moonrise: undefined,
@@ -265,6 +273,10 @@ export class OpenWeatherMapHttpService {
 				dayTime: new Date(date),
 			}),
 		);
+	}
+
+	private addVolume(total: number | undefined, volume: number | undefined): number | undefined {
+		return volume === undefined ? total : (total ?? 0) + volume;
 	}
 
 	private average(values: number[]): number | undefined {
