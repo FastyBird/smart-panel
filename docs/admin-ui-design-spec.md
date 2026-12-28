@@ -187,7 +187,7 @@ Element Plus directly. Props are the minimum the designs need.
 | `kv-grid` | `items: {label, value, mono?, href?}[]`, `cols` (2–4) · default slot takes `kv-grid-row` (`label`, `mono?`, value in its slot) for values that need markup: tags, links, test ids | `el-descriptions`, hand-made info grids |
 | `copy-field` | `value`, `mono = true`, `label` · copy button with tooltip and toast | URL, token and ID boxes in MCP, remote access, devices |
 | `secret-input` | `modelValue`, `savedHint` (for example "ends in …k3Fq") · Replace button reveals an empty input | masked inputs that echo secrets |
-| `form-footer` | `dirty`, `saving`, `canSave`, `showSaved?` · emits `save`, `discard`, `close` · 56 px sticky, 20 px side padding, sticky shadow · status on the left ("Unsaved changes" in warning text while dirty; "All changes saved" in muted text while clean when `showSaved`), then Close (clean) or Discard as a text button (dirty), Save primary rightmost | drawer footers in each module |
+| `form-footer` | `dirty`, `saving`, `canSave`, `showSaved?` · emits `save`, `discard`, `close` · 56 px sticky, 20 px side padding, sticky shadow · status on the left ("Unsaved changes" in warning text while dirty; "All changes saved" in muted text while clean when `showSaved`), then Close (clean) or Discard as a text button (dirty), Save primary rightmost · slot `before-save` for one more button between them ("Test scene") | drawer footers in each module |
 | `type-picker` | `options: {id, icon, name, description, badge?, disabled?}[]`, `modelValue` · dialog, skipped when there is one option | the six plugin-type pickers |
 | `wizard-shell` | `steps: {id, label}[]`, `current`, `canContinue`, `selectedCount?`, `skippable?` · default slot = step body · emits `back`, `next`, `cancel` | per-wizard steppers and footers |
 | `domain-icon` | `domain: 'lights' \| 'climate' \| 'covers' \| 'media' \| 'sensors' \| 'energy' \| 'cameras'`, `size` | ad-hoc domain icons in spaces, scenes, automations |
@@ -223,7 +223,7 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 | 1 List page | header · one card with filter bar, table and pagination | app bar with search and add, row list | Devices, Displays, Users, Scenes, Weather, Pages, Automations |
 | 2 Catalogue | header · filter card · grid `minmax(280px, 1fr)` | single column of cards | Extensions, remote-access providers, templates |
 | 3 Detail | header · summary card · `el-tabs` with icons · cards per tab | summary and scrolling tabs | Device, Display, Weather location, Extension |
-| 4 Edit / create | tablet landscape and up: 640 px drawer over the list; wide: the drawer docks beside the list; tablet portrait: full-width drawer | own route: full page, app bar with close and Save | every add and edit, plugin forms |
+| 4 Edit / create | tablet landscape and up: 640 px drawer over the list; wide: the drawer docks beside the list; tablet portrait: full-width drawer | own route: full page, app bar with close and Save | every add and edit, plugin forms; Scenes use a page of their own (below) |
 | 5 Settings / status | header · one health banner · anchor nav 168 px (desktop and up) · section cards | banner and stacked cards | Remote access, MCP, Configuration, Spaces configure |
 | 6 Dashboard | stat tiles `minmax(150px, 1fr)` · panels 2:1 | tiles 2 per row | Overview |
 | 7 Two-pane | list 320 px and content, independent scroll (tablet landscape and up) | list, then content as its own route (also tablet portrait) | Buddy, Notifications, logs |
@@ -238,6 +238,19 @@ a camera's picture, with the live state moved to the side column), then where th
 entries. An on/off value is switched right there. Other writable values (a child lock too) and everything of
 locks, doors, valves and alarms only show their value, so a stray click cannot change them, and are controlled from
 the Control form. A value the device has not reported is a dash, never "off".
+
+**Display detail (template 3).** The Overview tab shows the device information, the peripherals and the display
+settings. The settings there apply at once ("Applied live"): one change is saved at a time and only the newest waiting
+value is sent, and a failed save puts the control back and says so. The controls are locked while the edit form is
+open, so the two never save against each other. The Access tokens tab counts its tokens.
+
+**Scene editor (template 4 exception).** Adding and editing a scene is a full page at every size, not a drawer: a
+General card (about a third of the width) and an Actions card beside it, stacked below tablet landscape. An action is
+added and edited in place, in a bordered panel in the list; only one is open at a time, and the scene cannot be saved
+until it is applied or cancelled. Leaving in any way (Back, Discard, a breadcrumb, the menu, the browser) asks first
+while there are unsaved changes. The footer has "Test scene", which runs the saved scene and is off while there are
+unsaved changes; the phone app bar only has Save. A run in which some actions failed ends with a warning that counts
+them, not with the success message.
 
 **List page rows (template 1).** Activating a row opens the record's primary view (its detail page or its
 configuration page) when it has one, and the Edit drawer otherwise; Edit stays in the row actions either way. A
@@ -254,7 +267,7 @@ on a control inside a row (switch, checkbox, link, popover trigger, action butto
 | Devices, Channels, Displays, Pages, Weather locations, Extensions | detail page |
 | Spaces | configure page when the space type has one, otherwise Edit |
 | Automations | flow editor |
-| Scenes, Users, MCP clients | Edit (no detail page; scenes that cannot be edited open nothing) |
+| Scenes, Users, MCP clients | Edit (no detail page; a scene opens its editor page, and one that cannot be edited opens nothing) |
 
 Page padding is 12 px on phone, 16 px from tablet portrait, 24 px from desktop (`page-pad`); card gap 16 px. Long
 lists keep pagination; only chronological feeds (notifications, run history, chat) use "Load more". The body's top
@@ -346,7 +359,7 @@ props and the `pluginConfigEditForm` props and events (`Admin*` types, see [`ext
 | `deviceCategorySection` (module slot: a module registers it, not a plugin; see [`admin-devices-architecture.md`](admin-devices-architecture.md)) | the device page, the Overview tab and the section order (`order`) | the registering module renders its content for the listed device categories, as cards above the channel list | render chrome, a tab or a save footer |
 | `deviceDetailTabs` | tab with icon and label (≤ 16 characters) | cards only inside the tab | bare tables or full-width forms |
 | `providerCard` | card frame, equal heights, active = 2 px primary border | icon, name, `status-tag`, one line, up to 2 endpoints (mono), one action | extra buttons; the action opens the plugin's `wizard-shell` |
-| `sceneActionCard` | list, add row with device → channel → property picker | value summary chip and edit form | colour the row; the host adds `domain-icon` |
+| `sceneActionCard` | list, bordered row with edit and remove buttons, panel for the add and edit form | value summary chip, add and edit form with the device → channel → property picker | colour the row; the host adds `domain-icon` |
 | `tilePreview` | grid cell, selection ring (2 px primary), resize handles | the tile drawn in the wall display's tokens (Roboto, radius 6, display surfaces) for the target display's theme | use admin tokens inside the tile |
 
 Setup wizards outside Devices (HomeKit, Cloudflare Tunnel, Tailscale, Buddy) use `wizard-shell` with their own step

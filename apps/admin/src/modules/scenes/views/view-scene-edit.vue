@@ -1,87 +1,121 @@
 <template>
+	<app-breadcrumbs :items="breadcrumbs" />
+
 	<view-header
 		:title="t('scenes.headings.edit')"
-		:subtitle="scene?.name ?? t('scenes.subHeadings.list')"
-		icon="mdi:pencil-outline"
-		left="close"
-		:primary="scene ? { label: t('scenes.buttons.save.title'), handler: () => (remoteFormSubmit = true) } : undefined"
-		@back="formChanged ? onDiscard() : onClose()"
+		:subtitle="subtitle"
+		icon="mdi:play-box-multiple-outline"
+		:left="isPhone ? 'close' : 'back'"
+		:primary="
+			ready && !loadFailed && !notFound && scene
+				? { label: t('scenes.buttons.save.title'), handler: () => (remoteFormSubmit = true), loading: saving, disabled: saving }
+				: undefined
+		"
+		@back="leave"
 	/>
 
-	<div class="flex flex-col overflow-hidden h-full">
-		<!-- Loading State -->
-		<div
-			v-if="isLoading || !sceneReady"
-			class="flex items-center justify-center h-full"
-		>
-			<el-icon
-				class="is-loading"
-				:size="32"
-			>
-				<icon icon="mdi:loading" />
-			</el-icon>
-		</div>
+	<state-view
+		v-if="!ready"
+		kind="loading"
+		icon="mdi:play-box-multiple-outline"
+		:title="t('scenes.texts.loadingScene')"
+	/>
 
-		<!-- Not Found State -->
-		<div
-			v-else-if="!scene"
-			class="flex flex-col items-center justify-center h-full gap-4 p-4"
-		>
-			<el-icon
-				:size="48"
-				class="text-muted"
-			>
-				<icon icon="mdi:playlist-remove" />
-			</el-icon>
-			<div class="text-secondary">{{ t('scenes.messages.notFound') }}</div>
+	<state-view
+		v-else-if="loadFailed"
+		kind="error"
+		icon="mdi:play-box-multiple-outline"
+		:title="t('scenes.messages.loadFailed')"
+	>
+		<template #action>
 			<el-button
-				type="primary"
-				@click="onClose"
+				plain
+				@click="load"
+			>
+				{{ t('scenes.buttons.retry.title') }}
+			</el-button>
+		</template>
+	</state-view>
+
+	<state-view
+		v-else-if="!scene || notFound"
+		kind="not-found"
+		icon="mdi:play-box-multiple-outline"
+		:title="t('scenes.messages.notFound')"
+	>
+		<template #action>
+			<el-button
+				plain
+				@click="leave"
 			>
 				{{ t('scenes.buttons.backToList.title') }}
 			</el-button>
-		</div>
-
-		<!-- Form -->
-		<template v-else>
-			<el-scrollbar class="form-body grow-1 p-3 tp:p-6">
-				<scene-edit-form
-					:key="scene.id"
-					v-model:remote-form-submit="remoteFormSubmit"
-					v-model:remote-form-result="remoteFormResult"
-					v-model:remote-form-changed="formChanged"
-					:scene="scene"
-				/>
-			</el-scrollbar>
-
-			<!-- Wherever the phone app bar is not there to carry Save: in the drawer, and on a page kept open past 720 px -->
-			<form-footer
-				v-show="inDrawer || !isPhone"
-				:dirty="formChanged"
-				:saving="remoteFormResult === FormResult.WORKING"
-				:can-save="formChanged && remoteFormResult !== FormResult.WORKING"
-				@save="remoteFormSubmit = true"
-				@discard="onDiscard"
-				@close="onClose"
-			/>
 		</template>
+	</state-view>
+
+	<div
+		v-else
+		class="flex flex-col flex-1 min-h-0"
+	>
+		<el-scrollbar
+			class="form-body flex-1"
+			view-class="page-pad box-border"
+		>
+			<!-- What is saved is the form as it was when Save was pressed, so it takes no changes until that is done -->
+			<scene-edit-form
+				:key="scene.id"
+				:inert="saving"
+				v-model:remote-form-submit="remoteFormSubmit"
+				v-model:remote-form-result="remoteFormResult"
+				v-model:remote-form-changed="formChanged"
+				:scene="scene"
+			/>
+		</el-scrollbar>
+
+		<form-footer
+			v-if="!isPhone"
+			:dirty="formChanged"
+			:saving="saving"
+			:can-save="formChanged && !saving"
+			@save="remoteFormSubmit = true"
+			@discard="leave"
+			@close="leave"
+		>
+			<!-- What runs is the saved scene, so there is nothing to test while the form holds changes -->
+			<template #before-save>
+				<el-button
+					v-if="scene.enabled && scene.triggerable"
+					:disabled="formChanged || saving"
+					:loading="running.includes(scene.id)"
+					data-test-id="scene-test"
+					@click="run(scene)"
+				>
+					<template #icon>
+						<icon icon="mdi:play-outline" />
+					</template>
+					{{ t('scenes.buttons.test.title') }}
+				</el-button>
+			</template>
+		</form-footer>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, ref, watch } from 'vue';
+import { computed, onBeforeMount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { useMeta } from 'vue-meta';
+import { type RouteLocationResolvedGeneric, useRouter } from 'vue-router';
 
-import { ElButton, ElIcon, ElMessageBox, ElScrollbar } from 'element-plus';
+import { ElButton, ElScrollbar } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { FormFooter, ViewHeader, useEditDrawer, useSizeClass } from '../../../common';
+import { AppBreadcrumbs, FormFooter, StateView, ViewHeader, useSizeClass } from '../../../common';
 import { useSpaces } from '../../spaces/composables';
 import SceneEditForm from '../components/scenes/scene-edit-form.vue';
-import { useScene } from '../composables/composables';
-import { FormResult, type FormResultType, RouteNames } from '../scenes.constants';
+import { useScene, useSceneEditorPage, useSceneRun } from '../composables/composables';
+import { RouteNames } from '../scenes.constants';
+import { ScenesApiException } from '../scenes.exceptions';
 
 import type { IViewSceneEditProps } from './view-scene-edit.types';
 
@@ -91,90 +125,67 @@ defineOptions({
 
 const props = defineProps<IViewSceneEditProps>();
 
-const emit = defineEmits<{
-	(e: 'update:remote-form-changed', formChanged: boolean): void;
-}>();
-
 const { t } = useI18n();
 const router = useRouter();
-
-// Template 4: in the drawer from tablet portrait up, its own page on phone
-const { inDrawer } = useEditDrawer();
 const { isPhone } = useSizeClass();
 
-const { scene, isLoading, fetchScene } = useScene({ id: props.id });
+useMeta({ title: t('scenes.headings.edit') });
 
-const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
+const { scene, fetchScene } = useScene({ id: props.id });
+const { running, run } = useSceneRun();
+const { remoteFormSubmit, remoteFormResult, formChanged, saving, leave } = useSceneEditorPage();
 
-// Track if we've finished loading the full scene for editing
-const sceneReady = ref<boolean>(false);
+const { fetchSpaces, findById: findSpaceById, firstLoadFinished: spacesLoaded } = useSpaces();
 
-const remoteFormSubmit = ref<boolean>(false);
-const remoteFormResult = ref<FormResultType>(FormResult.NONE);
-const formChanged = ref<boolean>(props.remoteFormChanged ?? false);
+// The form copies the actions once, so it waits for them
+const ready = ref<boolean>(false);
 
-const onDiscard = (): void => {
-	ElMessageBox.confirm(t('scenes.texts.confirmDiscard'), t('scenes.headings.discard'), {
-		confirmButtonText: t('scenes.buttons.yes.title'),
-		cancelButtonText: t('scenes.buttons.no.title'),
-		type: 'warning',
-	})
-		.then((): void => {
-			if (inDrawer.value) {
-				router.replace({ name: RouteNames.SCENES });
-			} else {
-				router.push({ name: RouteNames.SCENES });
-			}
-		})
-		.catch((): void => {
-			// Just ignore it
-		});
-};
+// Without its actions the form would offer the scene as an empty one
+const loadFailed = ref<boolean>(false);
 
-const onClose = (): void => {
-	if (inDrawer.value) {
-		router.replace({ name: RouteNames.SCENES });
-	} else {
-		router.push({ name: RouteNames.SCENES });
+// The store can still hold a scene the server no longer has
+const notFound = ref<boolean>(false);
+
+const subtitle = computed<string>((): string => {
+	if (!scene.value) {
+		return t('scenes.subHeadings.list');
+	}
+
+	const space = scene.value.primarySpaceId ? findSpaceById(scene.value.primarySpaceId)?.name : t('scenes.fields.wholeHome');
+
+	return [scene.value.name, space].filter(Boolean).join(' · ');
+});
+
+const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneric }[]>(
+	(): { label: string; route: RouteLocationResolvedGeneric }[] => [
+		{ label: t('scenes.breadcrumbs.scenes'), route: router.resolve({ name: RouteNames.SCENES }) },
+		{
+			label: scene.value?.name ?? t('scenes.headings.edit'),
+			route: router.resolve({ name: RouteNames.SCENES_EDIT, params: { id: props.id } }),
+		},
+	]
+);
+
+const load = async (): Promise<void> => {
+	ready.value = false;
+	loadFailed.value = false;
+	notFound.value = false;
+
+	try {
+		await fetchScene();
+	} catch (error: unknown) {
+		notFound.value = error instanceof ScenesApiException && error.code === 404;
+		loadFailed.value = !notFound.value;
+	} finally {
+		ready.value = true;
 	}
 };
 
-watch(
-	(): FormResultType => remoteFormResult.value,
-	(val: FormResultType): void => {
-		if (val === FormResult.OK) {
-			if (inDrawer.value) {
-				router.replace({ name: RouteNames.SCENES });
-			} else {
-				router.push({ name: RouteNames.SCENES });
-			}
-		}
-	}
-);
-
-watch(
-	(): boolean => props.remoteFormChanged,
-	(val: boolean): void => {
-		if (val !== undefined) {
-			formChanged.value = val;
-		}
-	},
-	{ immediate: true }
-);
-
-watch(
-	(): boolean => formChanged.value,
-	(val: boolean): void => {
-		emit('update:remote-form-changed', val);
-	}
-);
-
-onBeforeMount(async () => {
+onBeforeMount((): void => {
 	if (!spacesLoaded.value) {
 		fetchSpaces();
 	}
 
-	await fetchScene();
-	sceneReady.value = true;
+	load();
 });
 </script>

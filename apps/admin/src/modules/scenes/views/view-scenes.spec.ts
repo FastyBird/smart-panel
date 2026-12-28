@@ -1,5 +1,5 @@
 /* eslint-disable vue/one-component-per-file */
-import { computed, defineComponent, h, ref } from 'vue';
+import { defineComponent, h, onMounted, ref } from 'vue';
 import { type Router, RouterView, createMemoryHistory, createRouter } from 'vue-router';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,13 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
 import { RouteNames } from '../scenes.constants';
-import { ScenesApiException, ScenesUnconfirmedException } from '../scenes.exceptions';
 
 import ViewScenes from './view-scenes.vue';
 
-const confirm = vi.fn();
-const triggerScene = vi.fn();
-const flash = { success: vi.fn(), warning: vi.fn(), error: vi.fn() };
+const run = vi.fn();
 
 vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key }),
@@ -25,7 +22,7 @@ vi.mock('vue-meta', () => ({
 
 vi.mock('element-plus', () => ({
 	ElButton: { name: 'ElButton', template: '<button><slot /></button>' },
-	ElMessageBox: { confirm: (...args: unknown[]) => confirm(...args) },
+	ElMessageBox: { confirm: vi.fn() },
 }));
 
 vi.mock('@iconify/vue', () => ({
@@ -35,10 +32,7 @@ vi.mock('@iconify/vue', () => ({
 vi.mock('../../../common', () => ({
 	AppBreadcrumbs: { name: 'AppBreadcrumbs', template: '<div />' },
 	ViewHeader: { name: 'ViewHeader', template: '<div />' },
-	ViewError: { name: 'ViewError', template: '<div><slot /></div>' },
-	EditDrawerLayout: { name: 'EditDrawerLayout', template: '<div><slot /><slot name="form" /></div>' },
-	provideEditDrawer: () => ({ inDrawer: computed<boolean>(() => true) }),
-	useFlashMessage: () => flash,
+	useFlashMessage: () => ({ success: vi.fn(), error: vi.fn() }),
 }));
 
 vi.mock('../../spaces/composables', () => ({
@@ -46,7 +40,8 @@ vi.mock('../../spaces/composables', () => ({
 }));
 
 vi.mock('../composables/composables', () => ({
-	useScenes: () => ({ triggerScene: (...args: unknown[]) => triggerScene(...args), removeScene: vi.fn() }),
+	useScenes: () => ({ removeScene: vi.fn() }),
+	useSceneRun: () => ({ running: ref([]), run }),
 	useScenesActions: () => ({ bulkRemove: vi.fn(), bulkEnable: vi.fn(), bulkDisable: vi.fn() }),
 	useScenesDataSource: () => ({
 		fetchScenes: vi.fn().mockResolvedValue(undefined),
@@ -68,15 +63,13 @@ vi.mock('../components/components', () => ({
 	ListScenes: { name: 'ListScenes', emits: ['edit', 'trigger'], template: '<div />' },
 }));
 
-// The routed form: records the dirty state it was mounted with, so a test can tell what the host handed it
-const mountedWith: boolean[] = [];
+// The routed editor: counts its mounts, so a test can tell a fresh one from a reused one
+const mounted = vi.fn();
 
 const RoutedForm = defineComponent({
 	name: 'RoutedForm',
-	props: { remoteFormChanged: { type: Boolean, default: false } },
-	emits: ['update:remote-form-changed'],
-	setup(props) {
-		mountedWith.push(props.remoteFormChanged);
+	setup() {
+		onMounted(() => mounted());
 
 		return (): ReturnType<typeof h> => h('form');
 	},
@@ -114,83 +107,35 @@ enableAutoUnmount(afterEach);
 
 describe('ViewScenes', () => {
 	beforeEach(() => {
-		mountedWith.length = 0;
-		confirm.mockReset();
-		triggerScene.mockReset();
-		Object.values(flash).forEach((show) => show.mockReset());
+		mounted.mockReset();
+		run.mockReset();
 	});
 
-	it('does not call a scene failed when only its answer is missing', async () => {
+	it('runs the scene of the row', async () => {
 		const { wrapper } = await mountAt('/scenes');
-		const trigger = async (): Promise<void> => {
-			wrapper.findComponent({ name: 'ListScenes' }).vm.$emit('trigger', 'scene-a');
-			await flushPromises();
-		};
 
-		triggerScene.mockRejectedValueOnce(new ScenesUnconfirmedException('No answer'));
-		await trigger();
+		wrapper.findComponent({ name: 'ListScenes' }).vm.$emit('trigger', 'scene-a');
 
-		expect(flash.warning).toHaveBeenCalledWith('scenes.messages.triggerUnconfirmed');
-		expect(flash.error).not.toHaveBeenCalled();
-
-		triggerScene.mockRejectedValueOnce(new ScenesApiException('Refused'));
-		await trigger();
-
-		expect(flash.warning).toHaveBeenCalledTimes(1);
-		expect(flash.error).toHaveBeenCalledWith('scenes.messages.triggerFailed');
+		expect(run).toHaveBeenCalledWith({ id: 'scene-a', name: 'Scene A' });
 	});
 
-	it('opens the next scene clean after a changed form is discarded', async () => {
-		const { wrapper, router } = await mountAt('/scenes/scene-a');
+	it('opens a scene on a page of its own in place of the list', async () => {
+		const { wrapper, router } = await mountAt('/scenes');
 
-		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', true);
-		confirm.mockResolvedValue(true);
-
-		wrapper.findComponent({ name: 'ListScenes' }).vm.$emit('edit', 'scene-b');
+		wrapper.findComponent({ name: 'ListScenes' }).vm.$emit('edit', 'scene-a');
 		await flushPromises();
 
-		expect(confirm).toHaveBeenCalledTimes(1);
-		expect(router.currentRoute.value.params.id).toBe('scene-b');
-		expect(mountedWith).toEqual([false, false]);
-
-		// The fresh form is not dirty, so opening another scene does not ask again
-		wrapper.findComponent({ name: 'ListScenes' }).vm.$emit('edit', 'scene-c');
-		await flushPromises();
-
-		expect(confirm).toHaveBeenCalledTimes(1);
-		expect(router.currentRoute.value.params.id).toBe('scene-c');
+		expect(router.currentRoute.value.name).toBe(RouteNames.SCENES_EDIT);
+		expect(wrapper.findComponent(RoutedForm).exists()).toBe(true);
+		expect(wrapper.findComponent({ name: 'ListScenes' }).exists()).toBe(false);
 	});
 
-	it('keeps the changed form when the discard is declined', async () => {
-		const { wrapper, router } = await mountAt('/scenes/scene-a');
+	it('mounts a new editor for another scene', async () => {
+		const { router } = await mountAt('/scenes/scene-a');
 
-		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', true);
-		confirm.mockRejectedValue('cancel');
-
-		wrapper.findComponent({ name: 'ListScenes' }).vm.$emit('edit', 'scene-b');
+		await router.push('/scenes/scene-b');
 		await flushPromises();
 
-		expect(router.currentRoute.value.params.id).toBe('scene-a');
-
-		// Still changed: the next attempt asks again
-		wrapper.findComponent({ name: 'ListScenes' }).vm.$emit('edit', 'scene-b');
-		await flushPromises();
-
-		expect(confirm).toHaveBeenCalledTimes(2);
-	});
-
-	it('opens Add clean after the editor left for the list on its own', async () => {
-		const { wrapper, router } = await mountAt('/scenes/scene-a');
-
-		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', true);
-
-		// The editor's own Close or Discard navigates back to the list
-		await router.replace({ name: RouteNames.SCENES });
-		await flushPromises();
-
-		await router.replace({ name: RouteNames.SCENES_ADD });
-		await flushPromises();
-
-		expect(mountedWith).toEqual([false, false]);
+		expect(mounted).toHaveBeenCalledTimes(2);
 	});
 });

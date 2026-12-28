@@ -118,6 +118,7 @@ import { computed, onBeforeMount, useSlots, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElFormItem, ElOption, ElOptionGroup, ElSelect, useNamespace } from 'element-plus';
+import { groupBy } from 'lodash';
 import { orderBy } from 'natural-orderby';
 
 import { DevicesModuleChannelPropertyPermissions } from '../../../../openapi.constants';
@@ -263,16 +264,17 @@ const otherDevicesOptions = computed<{ value: IDevice['id']; label: string }[]>(
 });
 
 const channelsOptions = computed<{ value: IChannel['id']; label: string }[]>(() => {
+	// Without a device `channels` holds every channel of the home, and there is nothing to pick from yet.
+	if (!props.deviceId) {
+		return [];
+	}
+
 	// A channel is left out only when its properties are known and none of them passes the filters.
 	// `properties` holds the selected channel alone, so the siblings are judged by what the store knows
 	// of them; a channel whose properties were not loaded yet stays on offer.
-	const channelsToShow = hasPropertyFilter.value
-		? channels.value.filter((channel) => {
-				const known = knownProperties.value.filter((property) => property.channel === channel.id);
+	const known = hasPropertyFilter.value ? groupBy(knownProperties.value, 'channel') : {};
 
-				return known.length === 0 || known.some(isPropertyOffered);
-			})
-		: channels.value;
+	const channelsToShow = channels.value.filter((channel) => !known[channel.id] || known[channel.id].some(isPropertyOffered));
 
 	return orderBy<IChannel>(channelsToShow, [(channel: IChannel) => channel.name.toLowerCase()], ['asc']).map((channel) => ({
 		value: channel.id,

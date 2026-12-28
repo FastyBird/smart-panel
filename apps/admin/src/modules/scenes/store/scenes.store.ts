@@ -403,8 +403,6 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 			semaphore.value.fetching.item.push(payload.id);
 
-			const existingRecord = data.value.get(payload.id);
-
 			const startMark = actionsStore.changeMark();
 			const sceneReadMark = order.mark();
 
@@ -412,12 +410,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			const gone = (): boolean => order.removedSince(payload.id, sceneReadMark) || order.omittedSince(payload.id, sceneReadMark);
 
 			try {
-				const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
+				const { data: responseData, response } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
 					params: { path: { id: payload.id } },
 				});
 
 				if (typeof responseData === 'undefined') {
-					throw new ScenesApiException('Received unexpected response.');
+					// The status tells a scene that is gone from one that could not be read
+					throw new ScenesApiException('Received unexpected response.', response?.status ?? null);
 				}
 
 				const sceneData = responseData.data;
@@ -446,10 +445,7 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 				return scene ?? transformed;
 			} catch (e) {
-				if (existingRecord && !gone()) {
-					return existingRecord;
-				}
-
+				// Also when the store holds the scene: the reader has to know that it was not read again
 				throw e instanceof ScenesApiException && e.code === 404 ? e : new ScenesApiException('Failed to get scene.', null, e as Error);
 			} finally {
 				semaphore.value.fetching.item = semaphore.value.fetching.item.filter((id) => id !== payload.id);
@@ -1159,6 +1155,9 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 
 		semaphore.value.triggering.push(payload.id);
 
+		// The server also answers with success when only some of the actions failed
+		let counts: Partial<Pick<ISceneExecutionResult, 'total_actions' | 'successful_actions' | 'failed_actions'>> = {};
+
 		try {
 			const result = await sendCommand(
 				CommandType.TRIGGER_SCENE,
@@ -1166,7 +1165,10 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 					sceneId: payload.id,
 				},
 				CommandHandlerName.TRIGGER_SCENE,
-				SCENE_TRIGGER_ANSWER_TIMEOUT
+				SCENE_TRIGGER_ANSWER_TIMEOUT,
+				(data: unknown): void => {
+					counts = data ?? {};
+				}
 			).catch((error: unknown) => {
 				// Without a connection nothing was sent. Otherwise only the answer is missing, and the trigger time follows
 				// with the SCENE_TRIGGERED event once the scene has finished
@@ -1189,17 +1191,17 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 				void readBacks.confirm([payload.id]);
 			}
 
-			const actions = actionsStore.findForScene(payload.id);
+			const { total_actions = actionsStore.findForScene(payload.id).length, failed_actions = 0 } = counts;
 
 			return {
 				scene_id: payload.id,
-				status: SceneExecutionResultStatus.completed,
+				status: failed_actions > 0 ? SceneExecutionResultStatus.partially_completed : SceneExecutionResultStatus.completed,
 				triggered_at: new Date().toISOString(),
 				completed_at: new Date().toISOString(),
 				triggered_by: payload.source || 'websocket',
-				total_actions: actions.length,
-				successful_actions: actions.length,
-				failed_actions: 0,
+				total_actions,
+				successful_actions: counts.successful_actions ?? total_actions - failed_actions,
+				failed_actions,
 				action_results: [],
 				error: null,
 			};

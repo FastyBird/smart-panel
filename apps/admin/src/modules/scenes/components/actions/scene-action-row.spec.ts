@@ -52,9 +52,6 @@ const mountRow = async (overrides: Record<string, unknown> = {}) => {
 		global: {
 			stubs: {
 				ElTooltip: { template: '<slot />' },
-				ElDropdown: { name: 'ElDropdown', emits: ['command'], template: '<div><slot /><slot name="dropdown" /></div>' },
-				ElDropdownMenu: { template: '<div><slot /></div>' },
-				ElDropdownItem: { template: '<div v-bind="$attrs"><slot /></div>' },
 			},
 		},
 	});
@@ -132,7 +129,7 @@ describe('SceneActionRow', () => {
 		const wrapper = await mountRow();
 
 		await wrapper.find('[data-test-id="edit-scene-action"]').trigger('click');
-		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+		await wrapper.find('[data-test-id="remove-scene-action"]').trigger('click');
 
 		expect(wrapper.emitted('edit')).toHaveLength(1);
 		expect(wrapper.emitted('remove')).toHaveLength(1);

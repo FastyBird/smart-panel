@@ -83,8 +83,7 @@
 		},
 		"displays": {
 			"id": {
-				"title": "Interný identifikátor",
-				"placeholder": "ID displeja"
+				"title": "Interný identifikátor"
 			},
 			"name": {
 				"title": "Názov",
@@ -119,7 +118,7 @@
 				}
 			},
 			"screenLockDuration": {
-				"title": "Trvanie uzamknutia obrazovky",
+				"title": "Uzamknúť po",
 				"options": {
 					"15s": "15 sekúnd",
 					"30s": "30 sekúnd",
@@ -144,16 +143,8 @@
 				"title": "Zobraziť zvonenie pri dverách",
 				"description": "Keď niekto zazvoní, prebudí tento displej a zobrazí kameru zvončeka."
 			},
-			"audio": {
-				"speaker": {
-					"title": "Reproduktor (zvukový výstup)"
-				},
-				"microphone": {
-					"title": "Mikrofón (zvukový vstup)"
-				}
-			},
 			"speaker": {
-				"title": "Reproduktor povolený"
+				"title": "Reproduktor"
 			},
 			"speakerVolume": {
 				"title": "Hlasitosť reproduktora",
@@ -162,17 +153,17 @@
 				}
 			},
 			"microphone": {
-				"title": "Mikrofón povolený"
+				"title": "Mikrofón"
 			},
 			"microphoneVolume": {
-				"title": "Hlasitosť mikrofónu",
+				"title": "Citlivosť mikrofónu",
 				"validation": {
 					"range": "Hlasitosť musí byť medzi 0 a 100"
 				}
 			},
 			"homeMode": {
 				"title": "Režim domovskej stránky",
-				"description": "Ako sa určuje domovská stránka pri spustení displeja",
+				"description": "Čo displej otvorí po spustení. Automaticky otvorí prehľad priradeného priestoru.",
 				"options": {
 					"autoSpace": "Automaticky",
 					"explicit": "Explicitne"
@@ -181,7 +172,7 @@
 			"homePageId": {
 				"title": "Domovská stránka",
 				"placeholder": "Vyberte domovskú stránku",
-				"description": "Stránka zobrazená pri spustení displeja (použije sa iba keď je režim domovskej stránky Explicitný)",
+				"description": "Stránka, ktorá sa otvorí po spustení displeja.",
 				"validation": {
 					"required": "Domovská stránka je povinná keď je režim domovskej stránky Explicitný"
 				}
@@ -189,7 +180,7 @@
 			"spaceId": {
 				"title": "Priradený priestor",
 				"placeholder": "Vyberte priestor",
-				"description": "Priestor, ku ktorému je tento displej priradený. Typ priestoru určuje, čo panel zobrazuje.",
+				"description": "Typ priestoru určuje, čo displej zobrazuje.",
 				"validation": {
 					"required": "Priestor musí byť priradený, keď sa domovská stránka odvodzuje z priestoru."
 				}
@@ -253,7 +244,7 @@
 			"weatherLocationId": {
 				"title": "Poloha počasia",
 				"placeholder": "Predvolené systémové (primárna poloha)",
-				"description": "Prepísať polohu počasia pre tento displej. Ponechajte prázdne na použitie primárnej polohy z konfigurácie počasia."
+				"description": "Prázdne pole použije primárnu polohu z konfigurácie počasia."
 			}
 		}
 	},
@@ -350,115 +341,110 @@
 			"general": {
 				"title": "Všeobecné"
 			},
-			"layout": {
-				"title": "Rozloženie",
-				"badge": "Pokročilé",
-				"description": "Pokročilé nastavenia ovládajúce, koľko dlaždíc sa zobrazí na obrazovke a ako sú usporiadané v mriežke."
-			},
-			"appearance": {
-				"title": "Vzhľad"
-			},
 			"homePage": {
-				"title": "Domovská stránka",
-				"autoSpaceHint": "V <strong>automatickom režime</strong> displej otvorí predvolené systémové zobrazenie pre typ priradeného priestoru."
+				"title": "Domovská stránka"
+			},
+			"screen": {
+				"title": "Obrazovka"
+			},
+			"audio": {
+				"title": "Zvuk"
 			},
 			"weather": {
-				"title": "Poloha počasia",
-				"description": "Prepísať polohu počasia pre tento displej. Ak nie je nastavená, použije sa primárna poloha z konfigurácie počasia."
+				"title": "Poloha počasia"
 			},
 			"units": {
 				"title": "Prepísanie jednotiek",
-				"description": "Prepísať celosystémové merné jednotky pre tento displej. Ponechajte prázdne na použitie systémového predvoleného nastavenia."
+				"description": "Prázdna jednotka použije predvolené nastavenie systému."
 			},
-			"audio": {
-				"title": "Zvuk",
-				"badge": "Pokročilé"
+			"layout": {
+				"title": "Rozloženie",
+				"description": "Koľko dlaždíc sa zmestí na obrazovku a aké sú veľké."
+			},
+			"identifiers": {
+				"title": "Identifikátory"
 			}
 		}
 	},
 	"detail": {
-		"title": "Detail displeja",
+		"title": "Nástenný displej",
+		"summary": {
+			"assigned": "Priradený k priestoru {space} · domovská stránka: {page}",
+			"unassigned": "Nepriradený k priestoru · domovská stránka: {page}",
+			"selectedPage": "Vybraná stránka",
+			"spaceOverview": "Prehľad priestoru"
+		},
 		"info": {
-			"version": "Verzia",
-			"build": "Zostavenie",
+			"title": "Informácie o zariadení",
+			"version": "Verzia aplikácie",
+			"versionWithBuild": "{version} (zostavenie {build})",
 			"resolution": "Rozlíšenie",
+			"orientation": {
+				"landscape": "na šírku",
+				"portrait": "na výšku",
+				"square": "štvorec"
+			},
 			"pixelRatio": "Pomer pixelov",
-			"gridSize": "Veľkosť mriežky",
-			"registeredFromIp": "Registrovaná IP",
-			"currentIpAddress": "Aktuálna IP"
+			"currentIpAddress": "Aktuálna IP",
+			"macAddress": "MAC adresa",
+			"registeredFromIp": "Registrovaný z",
+			"layout": "Rozloženie",
+			"layoutValue": "{cols} × {rows} dlaždíc, {unit} px",
+			"registered": "Registrovaný"
 		},
 		"settings": {
 			"title": "Nastavenia displeja",
-			"gridSize": "Veľkosť mriežky",
-			"darkMode": "Tmavý režim",
+			"live": "Prejaví sa hneď",
+			"locked": "Uzamknuté, kým je otvorený formulár",
 			"brightness": "Jas",
-			"screenLockDuration": "Trvanie uzamknutia obrazovky",
+			"darkMode": "Tmavý režim",
+			"darkModeHint": "Iba tento displej, nie administrácia.",
 			"screenSaver": "Šetrič obrazovky",
+			"screenSaverHint": "Preklápacie hodiny po uplynutí času uzamknutia.",
 			"screenPowerOff": "Vypnutie obrazovky",
+			"screenPowerOffHint": "Vypne obrazovku, keď je uzamknutá.",
 			"doorbellOverlay": "Zobraziť zvonenie pri dverách",
-			"speakerEnabled": "Reproduktor povolený",
-			"speakerVolume": "Hlasitosť reproduktora",
-			"microphoneEnabled": "Mikrofón povolený",
-			"microphoneVolume": "Hlasitosť mikrofónu"
+			"screenLockDuration": "Uzamknúť po"
 		},
 		"peripherals": {
 			"title": "Periférie",
-			"audioOutput": "Zvukový výstup",
-			"audioOutputVolume": "Hlasitosť zvukového výstupu",
-			"audioInput": "Zvukový vstup",
-			"audioInputVolume": "Hlasitosť zvukového vstupu"
-		},
-		"audio": {
-			"speaker": {
-				"title": "Reproduktor (zvukový výstup)"
-			},
-			"microphone": {
-				"title": "Mikrofón (zvukový vstup)"
-			}
+			"speaker": "Reproduktor",
+			"speakerHint": "Prehráva odpovede Buddyho a upozornenia.",
+			"speakerVolume": "Hlasitosť reproduktora",
+			"microphone": "Mikrofón",
+			"microphoneHint": "Slúži na aktivačné slovo a hlasové zadávanie.",
+			"microphoneVolume": "Citlivosť mikrofónu"
 		},
 		"tokens": {
 			"title": "Prístupové tokeny",
-			"description": "Spravujte prístupové tokeny pre tento displej. Každý displej by mal mať maximálne jeden aktívny token.",
+			"info": "Displeje sa prihlasujú tokenom, nie používateľom.",
+			"infoDescription": "Odobratie displej odhlási a ten sa musí znova zaregistrovať.",
 			"noTokens": "Žiadne aktívne tokeny",
+			"noTokensHint": "Displej dostane token pri registrácii. Po jeho odobratí sa displej musí zaregistrovať znova.",
+			"loading": "Načítavajú sa prístupové tokeny…",
 			"revokeConfirm": "Naozaj chcete odobrať prístupový token? Displej sa bude musieť znovu zaregistrovať.",
 			"revoked": "Token bol úspešne odobratý",
-			"loading": "Načítavajú sa prístupové tokeny…",
-			"noTokensHint": "Displej dostane token pri registrácii. Po jeho odobratí sa displej musí zaregistrovať znova.",
+			"revokeError": "Prístupový token sa nepodarilo odobrať",
 			"status": {
 				"active": "Aktívny",
+				"expired": "Vypršal",
 				"revoked": "Odobratý"
 			},
 			"fields": {
-				"id": "ID tokenu",
+				"name": "Token",
 				"created": "Vytvorené",
+				"lastUsed": "Naposledy použitý",
 				"expires": "Platnosť do"
 			},
 			"never": "Nikdy",
-			"revokeError": "Prístupový token sa nepodarilo odobrať"
-		},
-		"spaceContext": {
-			"title": "Kontext priestoru",
-			"homeMode": "Režim domovskej stránky",
-			"assignedSpace": "Priradený priestor",
-			"notAssigned": "Nepriradený",
-			"initialView": "Počiatočné zobrazenie",
-			"selectedPage": "Vybraná stránka",
-			"hint": "Hlavné zobrazenia tohto displeja sú generované automaticky na základe typu priradeného priestoru.",
-			"homeModes": {
-				"auto_space": "Automaticky",
-				"explicit": "Explicitne"
-			},
-			"initialViews": {
-				"spaceOverview": "Prehľad priestoru"
-			}
+			"neverUsed": "Bez záznamu o použití",
+			"loadFailed": "Prístupové tokeny sa nepodarilo načítať",
+			"retry": "Skúsiť znova"
 		},
 		"tabs": {
 			"overview": "Prehľad",
-			"tokens": "Prístupové tokeny"
-		},
-		"values": {
-			"enabled": "Zapnuté",
-			"disabled": "Vypnuté"
+			"tokens": "Prístupové tokeny",
+			"tokensCount": "Prístupové tokeny · {count}"
 		}
 	},
 	"messages": {

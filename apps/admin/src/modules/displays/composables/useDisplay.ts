@@ -20,6 +20,9 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 
 	const tokens = ref<IDisplayToken[]>([]);
 
+	// An empty list after a failed read says nothing about the tokens the display has
+	const tokensLoaded = ref<boolean>(false);
+
 	const display = computed<IDisplay | null>((): IDisplay | null => {
 		if (id.value === null) {
 			return null;
@@ -51,18 +54,35 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 		}
 	};
 
+	// Only the newest read counts, and none sent before the tokens were revoked
+	let tokensRead = 0;
+
 	const fetchTokens = async (): Promise<void> => {
 		if (id.value === null) {
 			return;
 		}
 
+		const read = ++tokensRead;
+
 		try {
 			const result = await displaysStore?.getTokens({ id: id.value });
+
+			if (read !== tokensRead) {
+				return;
+			}
+
 			tokens.value = result ?? [];
+			tokensLoaded.value = true;
 		} catch (error) {
 			logger.error('Failed to fetch display tokens:', error);
+
+			if (read !== tokensRead) {
+				return;
+			}
+
 			// Don't throw - allow UI to continue, but clear tokens on error
 			tokens.value = [];
+			tokensLoaded.value = false;
 		}
 	};
 
@@ -102,7 +122,9 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 		const result = await displaysStore?.revokeToken({ id: id.value });
 
 		if (result) {
+			tokensRead++;
 			tokens.value = [];
+			tokensLoaded.value = true;
 		}
 
 		return result ?? false;
@@ -126,6 +148,7 @@ export const useDisplay = (id: Ref<IDisplay['id'] | null>): IUseDisplay => {
 	return {
 		display,
 		tokens,
+		tokensLoaded,
 		isLoading,
 		isRemoving,
 		fetchDisplay,

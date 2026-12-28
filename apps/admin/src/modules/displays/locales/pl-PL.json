@@ -83,8 +83,7 @@
 		},
 		"displays": {
 			"id": {
-				"title": "Identyfikator wewnętrzny",
-				"placeholder": "ID wyświetlacza"
+				"title": "Identyfikator wewnętrzny"
 			},
 			"name": {
 				"title": "Nazwa",
@@ -119,7 +118,7 @@
 				}
 			},
 			"screenLockDuration": {
-				"title": "Czas blokady ekranu",
+				"title": "Zablokuj po",
 				"options": {
 					"15s": "15 sekund",
 					"30s": "30 sekund",
@@ -144,16 +143,8 @@
 				"title": "Pokazuj dzwonek do drzwi",
 				"description": "Wybudza ten wyświetlacz i pokazuje kamerę dzwonka, gdy ktoś zadzwoni."
 			},
-			"audio": {
-				"speaker": {
-					"title": "Głośnik (wyjście audio)"
-				},
-				"microphone": {
-					"title": "Mikrofon (wejście audio)"
-				}
-			},
 			"speaker": {
-				"title": "Głośnik włączony"
+				"title": "Głośnik"
 			},
 			"speakerVolume": {
 				"title": "Głośność głośnika",
@@ -162,17 +153,17 @@
 				}
 			},
 			"microphone": {
-				"title": "Mikrofon włączony"
+				"title": "Mikrofon"
 			},
 			"microphoneVolume": {
-				"title": "Głośność mikrofonu",
+				"title": "Czułość mikrofonu",
 				"validation": {
 					"range": "Głośność musi wynosić od 0 do 100"
 				}
 			},
 			"homeMode": {
 				"title": "Tryb strony głównej",
-				"description": "Jak strona główna jest określana przy uruchomieniu wyświetlacza",
+				"description": "Co wyświetlacz otwiera po uruchomieniu. Automatyczny otwiera przegląd przypisanej przestrzeni.",
 				"options": {
 					"autoSpace": "Automatyczny",
 					"explicit": "Jawny"
@@ -181,7 +172,7 @@
 			"homePageId": {
 				"title": "Strona główna",
 				"placeholder": "Wybierz stronę główną",
-				"description": "Strona wyświetlana przy uruchomieniu wyświetlacza (używana tylko gdy tryb strony głównej jest Jawny)",
+				"description": "Strona otwierana po uruchomieniu wyświetlacza.",
 				"validation": {
 					"required": "Strona główna jest wymagana gdy tryb strony głównej jest Jawny"
 				}
@@ -189,7 +180,7 @@
 			"spaceId": {
 				"title": "Przypisana przestrzeń",
 				"placeholder": "Wybierz przestrzeń",
-				"description": "Przestrzeń, do której jest przypisany ten wyświetlacz. Typ przestrzeni decyduje o tym, co panel wyświetla.",
+				"description": "Typ przestrzeni decyduje o tym, co pokazuje wyświetlacz.",
 				"validation": {
 					"required": "Gdy strona startowa jest ustalana automatycznie na podstawie przestrzeni, przestrzeń musi być przypisana."
 				}
@@ -253,7 +244,7 @@
 			"weatherLocationId": {
 				"title": "Lokalizacja pogody",
 				"placeholder": "Domyślna systemowa (lokalizacja główna)",
-				"description": "Nadpisz lokalizację pogody dla tego wyświetlacza. Pozostaw puste, aby użyć głównej lokalizacji z konfiguracji pogody."
+				"description": "Pozostaw puste, aby użyć głównej lokalizacji z konfiguracji pogody."
 			}
 		}
 	},
@@ -350,115 +341,110 @@
 			"general": {
 				"title": "Ogólne"
 			},
-			"layout": {
-				"title": "Układ",
-				"badge": "Zaawansowane",
-				"description": "Zaawansowane ustawienia kontrolujące ile kafelków jest wyświetlanych na ekranie i jak są ułożone w siatce."
-			},
-			"appearance": {
-				"title": "Wygląd"
-			},
 			"homePage": {
-				"title": "Strona główna",
-				"autoSpaceHint": "W <strong>trybie automatycznym</strong> wyświetlacz otwiera domyślny widok systemowy dla typu przypisanej przestrzeni."
+				"title": "Strona główna"
+			},
+			"screen": {
+				"title": "Ekran"
+			},
+			"audio": {
+				"title": "Audio"
 			},
 			"weather": {
-				"title": "Lokalizacja pogody",
-				"description": "Nadpisz lokalizację pogody dla tego wyświetlacza. Gdy nie jest ustawiona, zostanie użyta główna lokalizacja z konfiguracji pogody."
+				"title": "Lokalizacja pogody"
 			},
 			"units": {
 				"title": "Nadpisania jednostek",
-				"description": "Nadpisz systemowe jednostki miar dla tego wyświetlacza. Pozostaw puste, aby użyć domyślnych ustawień systemowych."
+				"description": "Pusta jednostka oznacza domyślne ustawienie systemu."
 			},
-			"audio": {
-				"title": "Audio",
-				"badge": "Zaawansowane"
+			"layout": {
+				"title": "Układ",
+				"description": "Ile kafelków mieści się na ekranie i jakiej są wielkości."
+			},
+			"identifiers": {
+				"title": "Identyfikatory"
 			}
 		}
 	},
 	"detail": {
-		"title": "Szczegóły wyświetlacza",
+		"title": "Wyświetlacz ścienny",
+		"summary": {
+			"assigned": "Przypisano do: {space} · strona główna: {page}",
+			"unassigned": "Bez przypisanej przestrzeni · strona główna: {page}",
+			"selectedPage": "Wybrana strona",
+			"spaceOverview": "Przegląd przestrzeni"
+		},
 		"info": {
-			"version": "Wersja",
-			"build": "Kompilacja",
+			"title": "Informacje o urządzeniu",
+			"version": "Wersja aplikacji",
+			"versionWithBuild": "{version} (kompilacja {build})",
 			"resolution": "Rozdzielczość",
+			"orientation": {
+				"landscape": "poziomo",
+				"portrait": "pionowo",
+				"square": "kwadrat"
+			},
 			"pixelRatio": "Współczynnik pikseli",
-			"gridSize": "Rozmiar siatki",
-			"registeredFromIp": "IP rejestracji",
-			"currentIpAddress": "Bieżący IP"
+			"currentIpAddress": "Bieżący IP",
+			"macAddress": "Adres MAC",
+			"registeredFromIp": "Zarejestrowano z",
+			"layout": "Układ",
+			"layoutValue": "{cols} × {rows} kafelków, {unit} px",
+			"registered": "Zarejestrowano"
 		},
 		"settings": {
 			"title": "Ustawienia wyświetlacza",
-			"gridSize": "Rozmiar siatki",
-			"darkMode": "Tryb ciemny",
+			"live": "Działa od razu",
+			"locked": "Zablokowane, gdy formularz jest otwarty",
 			"brightness": "Jasność",
-			"screenLockDuration": "Czas blokady ekranu",
+			"darkMode": "Tryb ciemny",
+			"darkModeHint": "Tylko ten wyświetlacz, nie panel administracyjny.",
 			"screenSaver": "Wygaszacz ekranu",
+			"screenSaverHint": "Zegar klapkowy po czasie blokady.",
 			"screenPowerOff": "Wyłączenie ekranu",
+			"screenPowerOffHint": "Wyłącza ekran, gdy jest zablokowany.",
 			"doorbellOverlay": "Pokazuj dzwonek do drzwi",
-			"speakerEnabled": "Głośnik włączony",
-			"speakerVolume": "Głośność głośnika",
-			"microphoneEnabled": "Mikrofon włączony",
-			"microphoneVolume": "Głośność mikrofonu"
+			"screenLockDuration": "Zablokuj po"
 		},
 		"peripherals": {
 			"title": "Urządzenia peryferyjne",
-			"audioOutput": "Wyjście audio",
-			"audioOutputVolume": "Głośność wyjścia audio",
-			"audioInput": "Wejście audio",
-			"audioInputVolume": "Głośność wejścia audio"
-		},
-		"audio": {
-			"speaker": {
-				"title": "Głośnik (wyjście audio)"
-			},
-			"microphone": {
-				"title": "Mikrofon (wejście audio)"
-			}
+			"speaker": "Głośnik",
+			"speakerHint": "Odtwarza odpowiedzi Buddy i powiadomienia.",
+			"speakerVolume": "Głośność głośnika",
+			"microphone": "Mikrofon",
+			"microphoneHint": "Do słowa aktywującego i wprowadzania głosowego.",
+			"microphoneVolume": "Czułość mikrofonu"
 		},
 		"tokens": {
 			"title": "Tokeny dostępu",
-			"description": "Zarządzaj tokenami dostępu tego wyświetlacza. Każdy wyświetlacz powinien mieć najwyżej jeden aktywny token.",
+			"info": "Wyświetlacze logują się tokenem, a nie kontem użytkownika.",
+			"infoDescription": "Unieważnienie wylogowuje wyświetlacz; musi się on zarejestrować ponownie.",
 			"noTokens": "Brak aktywnych tokenów",
+			"noTokensHint": "Wyświetlacz otrzymuje token podczas rejestracji. Po jego unieważnieniu wyświetlacz musi zarejestrować się ponownie.",
+			"loading": "Wczytywanie tokenów dostępu…",
 			"revokeConfirm": "Czy na pewno chcesz unieważnić token dostępu? Wyświetlacz będzie musiał się ponownie zarejestrować.",
 			"revoked": "Token pomyślnie unieważniony",
-			"loading": "Wczytywanie tokenów dostępu…",
-			"noTokensHint": "Wyświetlacz otrzymuje token podczas rejestracji. Po jego unieważnieniu wyświetlacz musi zarejestrować się ponownie.",
+			"revokeError": "Nie udało się unieważnić tokenu dostępu",
 			"status": {
 				"active": "Aktywny",
+				"expired": "Wygasły",
 				"revoked": "Unieważniony"
 			},
 			"fields": {
-				"id": "ID tokenu",
+				"name": "Token",
 				"created": "Utworzono",
+				"lastUsed": "Ostatnio użyty",
 				"expires": "Wygasa"
 			},
 			"never": "Nigdy",
-			"revokeError": "Nie udało się unieważnić tokenu dostępu"
-		},
-		"spaceContext": {
-			"title": "Kontekst przestrzeni",
-			"homeMode": "Tryb strony głównej",
-			"assignedSpace": "Przypisana przestrzeń",
-			"notAssigned": "Nie przypisano",
-			"initialView": "Widok początkowy",
-			"selectedPage": "Wybrana strona",
-			"hint": "Główne widoki tego wyświetlacza są generowane automatycznie na podstawie typu przypisanej przestrzeni.",
-			"homeModes": {
-				"auto_space": "Automatyczny",
-				"explicit": "Jawny"
-			},
-			"initialViews": {
-				"spaceOverview": "Przegląd przestrzeni"
-			}
+			"neverUsed": "Brak zapisu użycia",
+			"loadFailed": "Nie udało się wczytać tokenów dostępu",
+			"retry": "Spróbuj ponownie"
 		},
 		"tabs": {
 			"overview": "Przegląd",
-			"tokens": "Tokeny dostępu"
-		},
-		"values": {
-			"enabled": "Włączone",
-			"disabled": "Wyłączone"
+			"tokens": "Tokeny dostępu",
+			"tokensCount": "Tokeny dostępu · {count}"
 		}
 	},
 	"messages": {

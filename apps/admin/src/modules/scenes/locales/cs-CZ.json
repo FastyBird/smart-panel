@@ -87,19 +87,19 @@
 			"confirmBulkDisable": "Opravdu chcete zakázat {count} vybraných scén?",
 			"actionsCount": "Žádné akce | {count} akce | {count} akce | {count} akcí",
 			"lastTriggered": "Naposledy spuštěno",
-			"order": "#"
+			"order": "#",
+			"loadingScene": "Načítání scény..."
 		},
 		"edit": {
 			"sections": {
 				"general": {
-					"title": "Obecné",
-					"hint": "<strong>Scény jsou ruční předvolby</strong>, které aplikují více akcí zařízení najednou. Nikdy se nespouštějí automaticky a nemají podmínky."
+					"title": "Obecné"
 				},
 				"actions": {
-					"title": "Akce",
+					"titleCount": "Akce · {count}",
+					"order": "Provádějí se postupně",
 					"emptyTitle": "Zatím nebyly přidány žádné akce",
-					"emptyDescription": "Přidejte jednu nebo více akcí zařízení, které se spustí při aktivaci této scény.",
-					"helperText": "Můžete ovládat světla, vypínače, klimatizační zařízení a další."
+					"emptyDescription": "Každá akce při spuštění scény nastaví jednu hodnotu jednoho zařízení."
 				}
 			}
 		},
@@ -110,7 +110,7 @@
 				"rooms": "Místnosti",
 				"zones": "Zóny"
 			},
-			"name": "Název scény",
+			"name": "Název",
 			"namePlaceholder": "Zadejte název scény",
 			"nameRequired": "Název scény je povinný",
 			"category": "Kategorie",
@@ -139,7 +139,12 @@
 			"valueRequired": "Hodnota je povinná",
 			"actionValueRequired": "Akce {number}: Hodnota je povinná",
 			"addAction": "Přidat akci",
-			"editAction": "Upravit akci"
+			"editAction": "Upravit akci",
+			"categoryHint": "Místnosti na displejích zobrazují nejdřív filmové, relaxační a noční scény.",
+			"enabledHint": "Vypnutá scéna se na displejích nenabízí.",
+			"newAction": "Nová akce",
+			"applyAction": "Použít",
+			"actionOpen": "Nejdřív dokončete nebo zrušte otevřenou akci"
 		},
 		"buttons": {
 			"add": {
@@ -160,9 +165,6 @@
 			"no": {
 				"title": "Ne"
 			},
-			"close": {
-				"title": "Zavřít"
-			},
 			"backToList": {
 				"title": "Zpět na seznam"
 			},
@@ -177,6 +179,12 @@
 			},
 			"more": {
 				"title": "Další"
+			},
+			"test": {
+				"title": "Vyzkoušet scénu"
+			},
+			"retry": {
+				"title": "Zkusit znovu"
 			}
 		},
 		"messages": {
@@ -185,6 +193,7 @@
 				"notEdited": "Nepodařilo se aktualizovat konfiguraci modulu scén"
 			},
 			"triggered": "Scéna \"{name}\" byla úspěšně spuštěna",
+			"triggeredPartially": "Scéna „{name}“ proběhla jen částečně. Neúspěšné akce: {failed} z {total}.",
 			"triggerFailed": "Nepodařilo se spustit scénu",
 			"triggerUnconfirmed": "Scéna „{name}“ stále běží nebo nepotvrdila výsledek. Před dalším spuštěním zkontrolujte zařízení.",
 			"confirmDelete": "Opravdu chcete smazat scénu \"{name}\"?",
@@ -206,7 +215,8 @@
 			"bulkEnableCanceled": "Operace povolení zrušena",
 			"bulkDisabled": "Úspěšně zakázáno {count} scén",
 			"bulkDisableFailed": "Nepodařilo se zakázat {count} scén",
-			"bulkDisableCanceled": "Operace zakázání zrušena"
+			"bulkDisableCanceled": "Operace zakázání zrušena",
+			"loadFailed": "Scénu se nepodařilo načíst"
 		},
 		"categories": {
 			"generic": "Obecná",
@@ -229,7 +239,7 @@
 			"edit": "Upravit {scene}",
 			"more": "Další akce pro {scene}",
 			"editAction": "Upravit {action}",
-			"moreAction": "Další akce pro {action}"
+			"removeAction": "Smazat {action}"
 		},
 		"actions": {
 			"missing": "Zařízení nebo vlastnost odstraněna",

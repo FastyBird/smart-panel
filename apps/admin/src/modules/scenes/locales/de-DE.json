@@ -87,19 +87,19 @@
 			"confirmBulkDisable": "Sind Sie sicher, dass Sie {count} ausgewählte Szene(n) deaktivieren möchten?",
 			"actionsCount": "Keine Aktionen | {count} Aktion | {count} Aktionen",
 			"lastTriggered": "Zuletzt ausgelöst",
-			"order": "#"
+			"order": "#",
+			"loadingScene": "Szene wird geladen..."
 		},
 		"edit": {
 			"sections": {
 				"general": {
-					"title": "Allgemein",
-					"hint": "<strong>Szenen sind manuelle Voreinstellungen</strong>, die mehrere Geräteaktionen gleichzeitig anwenden. Sie laufen nie automatisch ab und haben keine Bedingungen."
+					"title": "Allgemein"
 				},
 				"actions": {
-					"title": "Aktionen",
+					"titleCount": "Aktionen · {count}",
+					"order": "Laufen nacheinander ab",
 					"emptyTitle": "Noch keine Aktionen hinzugefügt",
-					"emptyDescription": "Fügen Sie eine oder mehrere Geräteaktionen hinzu, die ausgeführt werden, wenn diese Szene aktiviert wird.",
-					"helperText": "Sie können Lichter, Schalter, Klimageräte und mehr steuern."
+					"emptyDescription": "Jede Aktion setzt beim Ausführen der Szene einen Wert eines Geräts."
 				}
 			}
 		},
@@ -110,7 +110,7 @@
 				"rooms": "Räume",
 				"zones": "Zonen"
 			},
-			"name": "Szenenname",
+			"name": "Name",
 			"namePlaceholder": "Szenennamen eingeben",
 			"nameRequired": "Szenenname ist erforderlich",
 			"category": "Kategorie",
@@ -139,7 +139,12 @@
 			"valueRequired": "Wert ist erforderlich",
 			"actionValueRequired": "Aktion {number}: Wert ist erforderlich",
 			"addAction": "Aktion hinzufügen",
-			"editAction": "Aktion bearbeiten"
+			"editAction": "Aktion bearbeiten",
+			"categoryHint": "Räume auf den Displays zeigen Film-, Entspannungs- und Nachtszenen zuerst.",
+			"enabledHint": "Eine deaktivierte Szene wird auf den Displays nicht angeboten.",
+			"newAction": "Neue Aktion",
+			"applyAction": "Übernehmen",
+			"actionOpen": "Schließen Sie die offene Aktion zuerst ab oder brechen Sie sie ab"
 		},
 		"buttons": {
 			"add": {
@@ -160,9 +165,6 @@
 			"no": {
 				"title": "Nein"
 			},
-			"close": {
-				"title": "Schließen"
-			},
 			"backToList": {
 				"title": "Zurück zur Liste"
 			},
@@ -177,6 +179,12 @@
 			},
 			"more": {
 				"title": "Mehr"
+			},
+			"test": {
+				"title": "Szene testen"
+			},
+			"retry": {
+				"title": "Erneut versuchen"
 			}
 		},
 		"messages": {
@@ -185,6 +193,7 @@
 				"notEdited": "Aktualisierung der Szenenmodul-Konfiguration fehlgeschlagen"
 			},
 			"triggered": "Szene \"{name}\" erfolgreich ausgelöst",
+			"triggeredPartially": "Die Szene „{name}“ wurde nur teilweise ausgeführt. Fehlgeschlagene Aktionen: {failed} von {total}.",
 			"triggerFailed": "Auslösen der Szene fehlgeschlagen",
 			"triggerUnconfirmed": "Die Szene „{name}“ läuft noch oder hat ihr Ergebnis nicht bestätigt. Prüfen Sie die Geräte, bevor Sie sie erneut auslösen.",
 			"confirmDelete": "Sind Sie sicher, dass Sie die Szene \"{name}\" löschen möchten?",
@@ -206,7 +215,8 @@
 			"bulkEnableCanceled": "Aktivierungsvorgang abgebrochen",
 			"bulkDisabled": "{count} Szene(n) erfolgreich deaktiviert",
 			"bulkDisableFailed": "Deaktivieren von {count} Szene(n) fehlgeschlagen",
-			"bulkDisableCanceled": "Deaktivierungsvorgang abgebrochen"
+			"bulkDisableCanceled": "Deaktivierungsvorgang abgebrochen",
+			"loadFailed": "Die Szene konnte nicht geladen werden"
 		},
 		"categories": {
 			"generic": "Allgemein",
@@ -229,7 +239,7 @@
 			"edit": "{scene} bearbeiten",
 			"more": "Weitere Aktionen für {scene}",
 			"editAction": "{action} bearbeiten",
-			"moreAction": "Weitere Aktionen für {action}"
+			"removeAction": "{action} löschen"
 		},
 		"actions": {
 			"missing": "Gerät oder Eigenschaft entfernt",

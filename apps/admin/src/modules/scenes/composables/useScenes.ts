@@ -4,7 +4,7 @@ import { storeToRefs } from 'pinia';
 
 import { injectStoresManager } from '../../../common';
 import { scenesStoreKey } from '../store/keys';
-import type { IScene } from '../store/scenes.store.types';
+import type { IScene, ISceneExecutionResult } from '../store/scenes.store.types';
 
 interface IUseScenes {
 	scenes: ComputedRef<IScene[]>;
@@ -14,7 +14,7 @@ interface IUseScenes {
 	getScene: (id: IScene['id']) => Promise<IScene>;
 	findById: (id: IScene['id']) => IScene | null;
 	findBySpace: (primarySpaceId: IScene['primarySpaceId']) => IScene[];
-	triggerScene: (id: IScene['id'], source?: string) => Promise<void>;
+	triggerScene: (id: IScene['id'], source?: string) => Promise<ISceneExecutionResult>;
 	removeScene: (id: IScene['id']) => Promise<void>;
 }
 
@@ -49,8 +49,8 @@ export const useScenes = (): IUseScenes => {
 		return scenesStore.findBySpace(primarySpaceId);
 	};
 
-	const triggerScene = async (id: IScene['id'], source?: string): Promise<void> => {
-		await scenesStore.trigger({ id, source });
+	const triggerScene = async (id: IScene['id'], source?: string): Promise<ISceneExecutionResult> => {
+		return scenesStore.trigger({ id, source });
 	};
 
 	const removeScene = async (id: IScene['id']): Promise<void> => {

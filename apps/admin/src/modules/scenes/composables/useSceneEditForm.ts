@@ -280,6 +280,9 @@ export const useSceneEditForm = <TForm extends ISceneEditForm = ISceneEditForm>(
 			throw new ScenesValidationException('Failed to validate edit scene model.');
 		}
 
+		// The end of an earlier failure's message must not end the state of this save
+		window.clearTimeout(timer);
+
 		formResult.value = FormResult.WORKING;
 
 		try {

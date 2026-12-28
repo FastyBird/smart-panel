@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { ref } from 'vue';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mount } from '@vue/test-utils';
 
@@ -7,6 +9,15 @@ import LocalSceneActionCard from './local-scene-action-card.vue';
 vi.mock('vue-i18n', () => ({
 	useI18n: () => ({
 		t: (key: string) => ({ 'scenesLocalPlugin.actionCard.on': 'On', 'scenesLocalPlugin.actionCard.off': 'Off' })[key] ?? key,
+	}),
+}));
+
+const properties = ref<{ id: string; unit: string | null }[]>([]);
+
+vi.mock('../../../modules/devices', () => ({
+	useChannelsProperties: () => ({ properties }),
+	useChannelPropertyValue: () => ({
+		displayValue: (property: { unit: string | null }, value: unknown) => [value, property.unit].filter(Boolean).join(' '),
 	}),
 }));
 
@@ -27,6 +38,18 @@ const chipText = (action: Record<string, unknown>): string =>
 		.text();
 
 describe('LocalSceneActionCard', () => {
+	beforeEach(() => {
+		properties.value = [];
+	});
+
+	it('adds the unit of the property once it is known', () => {
+		expect(chipText(createAction({ value: 40 }))).toBe('40');
+
+		properties.value = [{ id: 'property-1', unit: '%' }];
+
+		expect(chipText(createAction({ value: 40 }))).toBe('40 %');
+	});
+
 	it('shows only the value: the host draws the device, channel and property', () => {
 		const wrapper = mount(LocalSceneActionCard, { props: { action: createAction({ value: 40 }) as never } });
 

@@ -87,19 +87,19 @@
 			"confirmBulkDisable": "Czy na pewno chcesz wyłączyć {count} wybranych scen?",
 			"actionsCount": "Brak akcji | {count} akcja | {count} akcje | {count} akcji",
 			"lastTriggered": "Ostatnio uruchomiona",
-			"order": "#"
+			"order": "#",
+			"loadingScene": "Wczytywanie sceny..."
 		},
 		"edit": {
 			"sections": {
 				"general": {
-					"title": "Ogólne",
-					"hint": "<strong>Sceny to ręczne presety</strong>, które stosują wiele akcji urządzeń jednocześnie. Nigdy nie uruchamiają się automatycznie i nie mają warunków."
+					"title": "Ogólne"
 				},
 				"actions": {
-					"title": "Akcje",
+					"titleCount": "Akcje · {count}",
+					"order": "Wykonywane po kolei",
 					"emptyTitle": "Nie dodano jeszcze żadnych akcji",
-					"emptyDescription": "Dodaj jedną lub więcej akcji urządzenia, które zostaną wykonane po aktywacji tej sceny.",
-					"helperText": "Możesz sterować oświetleniem, przełącznikami, urządzeniami klimatycznymi i innymi."
+					"emptyDescription": "Każda akcja ustawia jedną wartość jednego urządzenia po uruchomieniu sceny."
 				}
 			}
 		},
@@ -110,7 +110,7 @@
 				"rooms": "Pokoje",
 				"zones": "Strefy"
 			},
-			"name": "Nazwa sceny",
+			"name": "Nazwa",
 			"namePlaceholder": "Wprowadź nazwę sceny",
 			"nameRequired": "Nazwa sceny jest wymagana",
 			"category": "Kategoria",
@@ -139,7 +139,12 @@
 			"valueRequired": "Wartość jest wymagana",
 			"actionValueRequired": "Akcja {number}: Wartość jest wymagana",
 			"addAction": "Dodaj akcję",
-			"editAction": "Edytuj akcję"
+			"editAction": "Edytuj akcję",
+			"categoryHint": "Pokoje na wyświetlaczach pokazują najpierw sceny filmowe, relaksacyjne i nocne.",
+			"enabledHint": "Wyłączona scena nie jest dostępna na wyświetlaczach.",
+			"newAction": "Nowa akcja",
+			"applyAction": "Zastosuj",
+			"actionOpen": "Najpierw dokończ lub anuluj otwartą akcję"
 		},
 		"buttons": {
 			"add": {
@@ -160,9 +165,6 @@
 			"no": {
 				"title": "Nie"
 			},
-			"close": {
-				"title": "Zamknij"
-			},
 			"backToList": {
 				"title": "Powrót do listy"
 			},
@@ -177,6 +179,12 @@
 			},
 			"more": {
 				"title": "Więcej"
+			},
+			"test": {
+				"title": "Przetestuj scenę"
+			},
+			"retry": {
+				"title": "Spróbuj ponownie"
 			}
 		},
 		"messages": {
@@ -185,6 +193,7 @@
 				"notEdited": "Nie udało się zaktualizować konfiguracji modułu scen"
 			},
 			"triggered": "Scena \"{name}\" została pomyślnie uruchomiona",
+			"triggeredPartially": "Scena „{name}” została wykonana tylko częściowo. Nieudane akcje: {failed} z {total}.",
 			"triggerFailed": "Nie udało się uruchomić sceny",
 			"triggerUnconfirmed": "Scena „{name}” nadal działa lub nie potwierdziła wyniku. Sprawdź urządzenia, zanim uruchomisz ją ponownie.",
 			"confirmDelete": "Czy na pewno chcesz usunąć scenę \"{name}\"?",
@@ -206,7 +215,8 @@
 			"bulkEnableCanceled": "Operacja włączania została anulowana",
 			"bulkDisabled": "Pomyślnie wyłączono {count} scen",
 			"bulkDisableFailed": "Nie udało się wyłączyć {count} scen",
-			"bulkDisableCanceled": "Operacja wyłączania została anulowana"
+			"bulkDisableCanceled": "Operacja wyłączania została anulowana",
+			"loadFailed": "Nie udało się wczytać sceny"
 		},
 		"categories": {
 			"generic": "Ogólna",
@@ -229,7 +239,7 @@
 			"edit": "Edytuj {scene}",
 			"more": "Więcej akcji dla {scene}",
 			"editAction": "Edytuj {action}",
-			"moreAction": "Więcej akcji dla {action}"
+			"removeAction": "Usuń {action}"
 		},
 		"actions": {
 			"missing": "Urządzenie lub właściwość usunięte",

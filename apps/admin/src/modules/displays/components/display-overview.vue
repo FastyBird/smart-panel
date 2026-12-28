@@ -1,148 +1,227 @@
 <template>
-	<!-- Template 3, the Overview tab: one card per group, side by side where the page is wide enough -->
+	<!-- Template 3, the Overview tab: what the display is, and the settings that apply as soon as they change -->
 	<div
-		class="grid grid-cols-1 tl:grid-cols-2 wd:grid-cols-3 gap-4 items-start"
+		class="grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-4 items-start"
 		data-test-id="display-overview"
 	>
+		<el-card
+			shadow="never"
+			data-test-id="display-overview-info"
+		>
+			<template #header>
+				<h2 class="text-card-title m-0">{{ t('displaysModule.detail.info.title') }}</h2>
+			</template>
+
+			<kv-grid
+				:items="info"
+				:cols="2"
+			/>
+		</el-card>
+
 		<el-card
 			v-for="section in sections"
 			:key="section.id"
 			shadow="never"
-			body-class="flex flex-col gap-3 p-4!"
+			body-class="flex flex-col gap-4"
 			:data-test-id="`display-overview-${section.id}`"
 		>
-			<div class="flex items-center gap-2">
-				<icon
-					:icon="section.icon"
-					width="20"
-					height="20"
-					class="text-secondary"
-					aria-hidden="true"
-				/>
-				<span class="text-card-title">{{ section.title }}</span>
-			</div>
+			<template #header>
+				<div class="flex items-center justify-between gap-3">
+					<h2 class="text-card-title m-0">{{ section.title }}</h2>
+					<span class="text-help truncate">
+						{{ props.disabled ? t('displaysModule.detail.settings.locked') : t('displaysModule.detail.settings.live') }}
+					</span>
+				</div>
+			</template>
 
-			<kv-grid
-				:items="section.items"
-				:cols="2"
-			/>
-
-			<span
-				v-if="section.hint"
-				class="text-help"
+			<template
+				v-for="control in section.controls"
+				:key="control.key"
 			>
-				{{ section.hint }}
-			</span>
+				<percent-slider
+					v-if="control.kind === 'level'"
+					:model-value="moving[control.key] ?? settings[control.key]"
+					:label="control.label"
+					:disabled="props.disabled || control.disabled"
+					:data-test-id="`display-setting-${control.key}`"
+					@update:model-value="(value: number) => (moving[control.key] = value)"
+					@change="(value: number) => onLevel(control.key, value)"
+				/>
+
+				<div
+					v-else
+					class="flex items-start gap-3"
+				>
+					<div class="flex flex-col flex-1 min-w-0">
+						<span class="text-row-title">{{ control.label }}</span>
+						<span class="text-help">{{ control.hint }}</span>
+					</div>
+					<el-switch
+						:model-value="settings[control.key]"
+						:aria-label="control.label"
+						:disabled="props.disabled"
+						class="h-[22px]!"
+						:data-test-id="`display-setting-${control.key}`"
+						@change="(value: string | number | boolean) => save({ [control.key]: Boolean(value) })"
+					/>
+				</div>
+			</template>
+
+			<div
+				v-if="section.id === 'settings'"
+				class="flex items-center gap-3"
+			>
+				<span class="text-row-title flex-1 min-w-0">{{ t('displaysModule.detail.settings.screenLockDuration') }}</span>
+				<el-select
+					:model-value="settings.screenLockDuration"
+					:aria-label="t('displaysModule.detail.settings.screenLockDuration')"
+					:disabled="props.disabled"
+					class="w-[140px]!"
+					data-test-id="display-setting-screenLockDuration"
+					@change="(value: number) => save({ screenLockDuration: value })"
+				>
+					<el-option
+						v-for="option in SCREEN_LOCK_DURATION_OPTIONS"
+						:key="option.value"
+						:value="option.value"
+						:label="t(`displaysModule.fields.displays.screenLockDuration.options.${option.labelKey}`)"
+					/>
+				</el-select>
+			</div>
 		</el-card>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, reactive } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElCard } from 'element-plus';
-
-import { Icon } from '@iconify/vue';
+import { ElCard, ElOption, ElSelect, ElSwitch } from 'element-plus';
 
 import { KvGrid, type KvGridItem } from '../../../common';
-import { usePages } from '../../dashboard/composables/composables';
-import { useSpaces } from '../../spaces/composables';
+import { useDisplayLiveSettings } from '../composables/composables';
 import { SCREEN_LOCK_DURATION_OPTIONS } from '../displays.constants';
 import type { IDisplay } from '../store/displays.store.types';
+
+import { isLocalAddress } from './displays-status';
+import PercentSlider from './percent-slider.vue';
 
 defineOptions({
 	name: 'DisplayOverview',
 });
 
-const props = defineProps<{ display: IDisplay }>();
+// Disabled while the edit form is open: it holds the same settings and would save its own values over these
+const props = defineProps<{ display: IDisplay; disabled?: boolean }>();
 
-const { t } = useI18n();
+type LevelKey = 'brightness' | 'speakerVolume' | 'microphoneVolume';
+type SwitchKey = 'darkMode' | 'screenSaver' | 'screenPowerOff' | 'doorbellOverlay' | 'speaker' | 'microphone';
 
-const { findById: findSpaceById } = useSpaces();
-const { pages } = usePages();
+type Control = { kind: 'level'; key: LevelKey; label: string; disabled?: boolean } | { kind: 'switch'; key: SwitchKey; label: string; hint: string };
 
-type Section = { id: string; icon: string; title: string; items: KvGridItem[]; hint?: string };
+type Section = { id: 'peripherals' | 'settings'; title: string; controls: Control[] };
 
-const onOff = (value: boolean): string => (value ? t('displaysModule.detail.values.enabled') : t('displaysModule.detail.values.disabled'));
+const { t, locale } = useI18n();
 
-const screenLockDuration = (seconds: number): string => {
-	const match = SCREEN_LOCK_DURATION_OPTIONS.find((option) => option.value === seconds);
+const { settings, save, settled } = useDisplayLiveSettings((): IDisplay => props.display);
 
-	return match ? t(`displaysModule.fields.displays.screenLockDuration.options.${match.labelKey}`) : `${seconds} s`;
+// The edit form copies the display when it opens, so the page waits for the changes made here first
+defineExpose({ settled });
+
+// Where a handle is while it moves; the setting is saved once it is let go
+const moving = reactive<Partial<Record<LevelKey, number>>>({});
+
+const onLevel = (key: LevelKey, value: number): void => {
+	delete moving[key];
+
+	if (value !== settings.value[key]) {
+		save({ [key]: value });
+	}
 };
 
-const assignedSpaceName = computed<string | null>((): string | null =>
-	props.display.spaceId ? (findSpaceById(props.display.spaceId)?.name ?? null) : null
-);
+const info = computed<KvGridItem[]>((): KvGridItem[] => {
+	const { macAddress, registeredFromIp, cols, rows, unitSize, createdAt } = props.display;
+	const isLocal = registeredFromIp !== null && isLocalAddress(registeredFromIp);
 
-// An explicit home page names it; otherwise the panel opens the default view for the space's type
-const initialView = computed<string>((): string => {
-	if (props.display.homeMode === 'explicit' && props.display.homePageId) {
-		return pages.value.find((page) => page.id === props.display.homePageId)?.title ?? t('displaysModule.detail.spaceContext.selectedPage');
-	}
-
-	return t('displaysModule.detail.spaceContext.initialViews.spaceOverview');
+	return [
+		{ label: t('displaysModule.detail.info.macAddress'), value: macAddress, mono: true },
+		{
+			label: t('displaysModule.detail.info.registeredFromIp'),
+			value: isLocal ? t('displaysModule.table.columns.local') : registeredFromIp,
+			mono: registeredFromIp !== null && !isLocal,
+		},
+		{ label: t('displaysModule.detail.info.layout'), value: t('displaysModule.detail.info.layoutValue', { cols, rows, unit: unitSize }) },
+		{ label: t('displaysModule.detail.info.registered'), value: new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(createdAt) },
+	];
 });
 
 const sections = computed<Section[]>((): Section[] => {
-	const display = props.display;
+	const { audioOutputSupported, audioInputSupported } = props.display;
 
-	const result: Section[] = [
+	const peripherals: Control[] = [];
+
+	// Only the peripherals the display has
+	if (audioOutputSupported) {
+		peripherals.push(
+			{
+				kind: 'switch',
+				key: 'speaker',
+				label: t('displaysModule.detail.peripherals.speaker'),
+				hint: t('displaysModule.detail.peripherals.speakerHint'),
+			},
+			{ kind: 'level', key: 'speakerVolume', label: t('displaysModule.detail.peripherals.speakerVolume'), disabled: !settings.value.speaker }
+		);
+	}
+
+	if (audioInputSupported) {
+		peripherals.push(
+			{
+				kind: 'switch',
+				key: 'microphone',
+				label: t('displaysModule.detail.peripherals.microphone'),
+				hint: t('displaysModule.detail.peripherals.microphoneHint'),
+			},
+			{
+				kind: 'level',
+				key: 'microphoneVolume',
+				label: t('displaysModule.detail.peripherals.microphoneVolume'),
+				disabled: !settings.value.microphone,
+			}
+		);
+	}
+
+	return [
+		...(peripherals.length > 0 ? [{ id: 'peripherals' as const, title: t('displaysModule.detail.peripherals.title'), controls: peripherals }] : []),
 		{
 			id: 'settings',
-			icon: 'mdi:cog-outline',
 			title: t('displaysModule.detail.settings.title'),
-			items: [
-				{ label: t('displaysModule.detail.settings.gridSize'), value: `${display.cols}×${display.rows}` },
-				{ label: t('displaysModule.detail.settings.brightness'), value: `${display.brightness} %` },
-				{ label: t('displaysModule.detail.settings.darkMode'), value: onOff(display.darkMode) },
-				{ label: t('displaysModule.detail.settings.screenLockDuration'), value: screenLockDuration(display.screenLockDuration) },
-				{ label: t('displaysModule.detail.settings.screenSaver'), value: onOff(display.screenSaver) },
-				{ label: t('displaysModule.detail.settings.screenPowerOff'), value: onOff(display.screenPowerOff) },
-				{ label: t('displaysModule.detail.settings.doorbellOverlay'), value: onOff(display.doorbellOverlay) },
+			controls: [
+				{ kind: 'level', key: 'brightness', label: t('displaysModule.detail.settings.brightness') },
+				{
+					kind: 'switch',
+					key: 'darkMode',
+					label: t('displaysModule.detail.settings.darkMode'),
+					hint: t('displaysModule.detail.settings.darkModeHint'),
+				},
+				{
+					kind: 'switch',
+					key: 'screenSaver',
+					label: t('displaysModule.detail.settings.screenSaver'),
+					hint: t('displaysModule.detail.settings.screenSaverHint'),
+				},
+				{
+					kind: 'switch',
+					key: 'screenPowerOff',
+					label: t('displaysModule.detail.settings.screenPowerOff'),
+					hint: t('displaysModule.detail.settings.screenPowerOffHint'),
+				},
+				{
+					kind: 'switch',
+					key: 'doorbellOverlay',
+					label: t('displaysModule.detail.settings.doorbellOverlay'),
+					hint: t('displaysModule.fields.displays.doorbellOverlay.description'),
+				},
 			],
 		},
 	];
-
-	// Only the peripherals the display has
-	if (display.audioOutputSupported || display.audioInputSupported) {
-		result.push({
-			id: 'peripherals',
-			icon: 'mdi:usb',
-			title: t('displaysModule.detail.peripherals.title'),
-			items: [
-				...(display.audioOutputSupported
-					? [
-							{ label: t('displaysModule.detail.peripherals.audioOutput'), value: onOff(display.speaker) },
-							{ label: t('displaysModule.detail.peripherals.audioOutputVolume'), value: `${display.speakerVolume} %` },
-						]
-					: []),
-				...(display.audioInputSupported
-					? [
-							{ label: t('displaysModule.detail.peripherals.audioInput'), value: onOff(display.microphone) },
-							{ label: t('displaysModule.detail.peripherals.audioInputVolume'), value: `${display.microphoneVolume} %` },
-						]
-					: []),
-			],
-		});
-	}
-
-	result.push({
-		id: 'space',
-		icon: 'mdi:home-map-marker',
-		title: t('displaysModule.detail.spaceContext.title'),
-		items: [
-			{ label: t('displaysModule.detail.spaceContext.homeMode'), value: t(`displaysModule.detail.spaceContext.homeModes.${display.homeMode}`) },
-			{
-				label: t('displaysModule.detail.spaceContext.assignedSpace'),
-				value: assignedSpaceName.value ?? t('displaysModule.detail.spaceContext.notAssigned'),
-			},
-			{ label: t('displaysModule.detail.spaceContext.initialView'), value: initialView.value },
-		],
-		hint: t('displaysModule.detail.spaceContext.hint'),
-	});
-
-	return result;
 });
 </script>

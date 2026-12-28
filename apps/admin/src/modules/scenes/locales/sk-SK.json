@@ -87,19 +87,19 @@
 			"confirmBulkDisable": "Naozaj chcete zakázať {count} vybraných scén?",
 			"actionsCount": "Žiadne akcie | {count} akcia | {count} akcie | {count} akcií",
 			"lastTriggered": "Naposledy spustené",
-			"order": "#"
+			"order": "#",
+			"loadingScene": "Načítava sa scéna..."
 		},
 		"edit": {
 			"sections": {
 				"general": {
-					"title": "Všeobecné",
-					"hint": "<strong>Scény sú manuálne predvoľby</strong>, ktoré aplikujú viacero akcií zariadení naraz. Nikdy sa nespúšťajú automaticky a nemajú žiadne podmienky."
+					"title": "Všeobecné"
 				},
 				"actions": {
-					"title": "Akcie",
+					"titleCount": "Akcie · {count}",
+					"order": "Vykonávajú sa postupne",
 					"emptyTitle": "Zatiaľ neboli pridané žiadne akcie",
-					"emptyDescription": "Pridajte jednu alebo viac akcií zariadení, ktoré sa vykonajú pri aktivácii tejto scény.",
-					"helperText": "Môžete ovládať svetlá, prepínače, klimatizačné zariadenia a ďalšie."
+					"emptyDescription": "Každá akcia pri spustení scény nastaví jednu hodnotu jedného zariadenia."
 				}
 			}
 		},
@@ -110,7 +110,7 @@
 				"rooms": "Miestnosti",
 				"zones": "Zóny"
 			},
-			"name": "Názov scény",
+			"name": "Názov",
 			"namePlaceholder": "Zadajte názov scény",
 			"nameRequired": "Názov scény je povinný",
 			"category": "Kategória",
@@ -139,7 +139,12 @@
 			"valueRequired": "Hodnota je povinná",
 			"actionValueRequired": "Akcia {number}: Hodnota je povinná",
 			"addAction": "Pridať akciu",
-			"editAction": "Upraviť akciu"
+			"editAction": "Upraviť akciu",
+			"categoryHint": "Miestnosti na displejoch zobrazujú najprv filmové, relaxačné a nočné scény.",
+			"enabledHint": "Vypnutá scéna sa na displejoch neponúka.",
+			"newAction": "Nová akcia",
+			"applyAction": "Použiť",
+			"actionOpen": "Najprv dokončite alebo zrušte otvorenú akciu"
 		},
 		"buttons": {
 			"add": {
@@ -160,9 +165,6 @@
 			"no": {
 				"title": "Nie"
 			},
-			"close": {
-				"title": "Zavrieť"
-			},
 			"backToList": {
 				"title": "Späť na zoznam"
 			},
@@ -177,6 +179,12 @@
 			},
 			"more": {
 				"title": "Viac"
+			},
+			"test": {
+				"title": "Vyskúšať scénu"
+			},
+			"retry": {
+				"title": "Skúsiť znova"
 			}
 		},
 		"messages": {
@@ -185,6 +193,7 @@
 				"notEdited": "Nepodarilo sa aktualizovať konfiguráciu modulu scén"
 			},
 			"triggered": "Scéna \"{name}\" bola úspešne spustená",
+			"triggeredPartially": "Scéna „{name}“ prebehla len čiastočne. Neúspešné akcie: {failed} z {total}.",
 			"triggerFailed": "Nepodarilo sa spustiť scénu",
 			"triggerUnconfirmed": "Scéna „{name}“ stále beží alebo nepotvrdila výsledok. Pred ďalším spustením skontrolujte zariadenia.",
 			"confirmDelete": "Naozaj chcete odstrániť scénu \"{name}\"?",
@@ -206,7 +215,8 @@
 			"bulkEnableCanceled": "Operácia povolenia bola zrušená",
 			"bulkDisabled": "Úspešne zakázaných {count} scén",
 			"bulkDisableFailed": "Nepodarilo sa zakázať {count} scén",
-			"bulkDisableCanceled": "Operácia zakázania bola zrušená"
+			"bulkDisableCanceled": "Operácia zakázania bola zrušená",
+			"loadFailed": "Scénu sa nepodarilo načítať"
 		},
 		"categories": {
 			"generic": "Všeobecné",
@@ -229,7 +239,7 @@
 			"edit": "Upraviť {scene}",
 			"more": "Ďalšie akcie pre {scene}",
 			"editAction": "Upraviť {action}",
-			"moreAction": "Ďalšie akcie pre {action}"
+			"removeAction": "Odstrániť {action}"
 		},
 		"actions": {
 			"missing": "Zariadenie alebo vlastnosť odstránená",

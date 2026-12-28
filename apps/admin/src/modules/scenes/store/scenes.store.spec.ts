@@ -128,6 +128,24 @@ describe('Scenes store', () => {
 		expect(actionsStore.findForScene(SCENE_ID).map((action) => action.id)).toEqual([KEPT_ACTION_ID]);
 	});
 
+	it('says that a scene it holds could not be read again, and keeps it', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValueOnce({ data: { data: sceneRes(SCENE_ID, []) } });
+
+		await scenesStore.get({ id: SCENE_ID });
+
+		mockBackendClient.GET.mockRejectedValueOnce(new Error('Unreachable'));
+
+		await expect(scenesStore.get({ id: SCENE_ID })).rejects.toThrow('Failed to get scene.');
+		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Morning');
+
+		// Gone is not the same as unreadable
+		mockBackendClient.GET.mockResolvedValueOnce({ error: {}, response: { status: 404 } });
+
+		await expect(scenesStore.get({ id: SCENE_ID })).rejects.toMatchObject({ code: 404 });
+	});
+
 	it('drops cached actions the scene actions response no longer has', async () => {
 		const actionsStore = useScenesActionsStore();
 
@@ -2115,6 +2133,28 @@ describe('Scenes store', () => {
 		await scenesStore.fetch();
 
 		expect(scenesStore.findById(SCENE_ID)?.lastTriggeredAt).toEqual(new Date('2026-12-09T09:00:00Z'));
+	});
+
+	it('reports how many actions of a scene failed', async () => {
+		const scenesStore = useScenesStore();
+
+		mockBackendClient.GET.mockResolvedValue({ data: { data: [sceneRes(SCENE_ID, [])] } });
+		await scenesStore.fetch();
+
+		mockSendCommand.mockImplementationOnce((...args: unknown[]) => {
+			(args[4] as (data: unknown) => void)({ total_actions: 5, successful_actions: 3, failed_actions: 2 });
+
+			return Promise.resolve(true);
+		});
+
+		expect(await scenesStore.trigger({ id: SCENE_ID })).toMatchObject({
+			status: 'partially_completed',
+			total_actions: 5,
+			successful_actions: 3,
+			failed_actions: 2,
+		});
+
+		mockBackendClient.GET.mockReset();
 	});
 
 	it('waits for the answer to a trigger as long as a slow scene may run', async () => {
