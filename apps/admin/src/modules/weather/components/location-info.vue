@@ -17,7 +17,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount } from 'vue';
+import { computed, onBeforeMount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElCard } from 'element-plus';
@@ -36,6 +36,8 @@ const props = defineProps<ILocationInfoProps>();
 const { t } = useI18n();
 
 const { displays, isLoaded, fetchDisplays } = useDisplays();
+
+const displaysFailed = ref<boolean>(false);
 
 // Four decimals are some ten metres. A location of a provider that finds the place by its name has no coordinates
 const coordinates = computed<string | null>((): string | null => {
@@ -58,12 +60,14 @@ const items = computed<KvGridItem[]>((): KvGridItem[] => [
 	...(coordinates.value !== null ? [{ label: t('weatherModule.texts.locationDetail.coordinates'), value: coordinates.value, mono: true }] : []),
 	{
 		label: t('weatherModule.texts.locationDetail.usedBy'),
-		value: isLoaded.value ? t('weatherModule.texts.locationDetail.displays', { count: usedBy.value }, usedBy.value) : null,
+		value: isLoaded.value && !displaysFailed.value ? t('weatherModule.texts.locationDetail.displays', { count: usedBy.value }, usedBy.value) : null,
 	},
 ]);
 
 onBeforeMount((): void => {
-	// Only one row needs the displays: without them it says N/A
-	fetchDisplays().catch((): void => undefined);
+	// Only one row needs the displays: without them, or with only those of an earlier read, it says N/A
+	fetchDisplays().catch((): void => {
+		displaysFailed.value = true;
+	});
 });
 </script>
