@@ -273,6 +273,7 @@ describe('PropertyCommandDispatchService', () => {
 			let release: () => void;
 			let dispose: jest.Mock;
 			let send: jest.Mock;
+			let planned: jest.Mock;
 			let planningMs: number;
 
 			const dispatchGroup = (
@@ -282,6 +283,7 @@ describe('PropertyCommandDispatchService', () => {
 				composites.register({
 					canHandle: (property) => property.id === group.id,
 					plan: async () => {
+						planned();
 						if (planningMs > 0) await new Promise((resolve) => setTimeout(resolve, planningMs));
 
 						return {
@@ -320,6 +322,7 @@ describe('PropertyCommandDispatchService', () => {
 			beforeEach(() => {
 				send = jest.fn().mockReturnValue(true);
 				dispose = jest.fn();
+				planned = jest.fn();
 				planningMs = 0;
 			});
 
@@ -354,17 +357,40 @@ describe('PropertyCommandDispatchService', () => {
 				expect(send).not.toHaveBeenCalled();
 			});
 
-			it('lets go of a plan that comes only after the longest wait', async () => {
+			it('does not start to plan once the longest wait is over', async () => {
 				const result = dispatchGroup('plan');
 
 				await jest.advanceTimersByTimeAsync(31_000);
 				await expect(result).resolves.toMatchObject({ success: false });
-				expect(dispose).not.toHaveBeenCalled();
 
 				release();
 				await jest.advanceTimersByTimeAsync(0);
 
-				expect(dispose).toHaveBeenCalledTimes(1);
+				expect(planned).not.toHaveBeenCalled();
+				expect(send).not.toHaveBeenCalled();
+			});
+
+			it.each([0, 5_000])('opens its windows on the time of the command, after a wait of %i ms', async (waitMs) => {
+				const result = dispatchGroup('admission');
+				const answered = jest.fn();
+				let read: () => void = () => {};
+
+				void result.then(answered);
+				// The state of the light cannot be read
+				jest
+					.spyOn(service as unknown as { createAdmission: () => Promise<unknown> }, 'createAdmission')
+					.mockImplementationOnce(() => new Promise((resolve) => (read = () => resolve(null))));
+
+				await jest.advanceTimersByTimeAsync(waitMs);
+				expect(answered).not.toHaveBeenCalled();
+
+				release();
+				await jest.advanceTimersByTimeAsync(1_100);
+
+				expect(answered).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
+
+				read();
+				await jest.advanceTimersByTimeAsync(0);
 				expect(send).not.toHaveBeenCalled();
 			});
 
