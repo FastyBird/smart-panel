@@ -71,6 +71,7 @@
 			v-if="open"
 			:id="`${id}-content`"
 			role="tabpanel"
+			tabindex="0"
 			:aria-labelledby="`${id}-${tab}`"
 		>
 			<el-scrollbar max-height="200px">

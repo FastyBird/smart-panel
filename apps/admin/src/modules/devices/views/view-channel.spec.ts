@@ -1,4 +1,6 @@
 /* eslint-disable vue/one-component-per-file -- stubs of the child components */
+import type { Ref } from 'vue';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { flushPromises, shallowMount } from '@vue/test-utils';
@@ -16,7 +18,9 @@ const mocks = vi.hoisted(() => ({
 	confirmDiscard: vi.fn(() => Promise.resolve(true)),
 	validUuid: true,
 	canAddProperty: true,
-	removeChannel: vi.fn(() => Promise.resolve()),
+	removeChannel: vi.fn<() => Promise<boolean>>(() => Promise.resolve(true)),
+	channel: null as unknown as Ref<{ id: string; name: string } | null>,
+	warning: vi.fn(),
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -68,7 +72,7 @@ vi.mock('../../../common', async () => {
 					h('div', slots.default?.()),
 		}),
 		provideEditDrawer: (open: () => boolean) => ({ opened: open(), inDrawer: ref(true), mode: ref('drawer'), drawerSize: ref('640px') }),
-		useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }),
+		useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), warning: mocks.warning, info: vi.fn() }),
 		useUuid: () => ({ validate: () => mocks.validUuid }),
 	};
 });
@@ -89,7 +93,7 @@ vi.mock('../composables/composables', async () => {
 	return {
 		channelIcon: () => 'mdi:chip',
 		useChannel: () => ({
-			channel: ref({ id: '00000000-0000-4000-8000-000000000003', name: 'Light' }),
+			channel: (mocks.channel = ref({ id: '00000000-0000-4000-8000-000000000003', name: 'Light' })),
 			isLoading: ref(false),
 			fetchChannel: vi.fn(() => Promise.resolve()),
 		}),
@@ -119,6 +123,35 @@ describe('ViewChannel', () => {
 	afterEach(() => {
 		mocks.validUuid = true;
 		mocks.canAddProperty = true;
+		vi.clearAllMocks();
+	});
+
+	it.each([true, false])('leaves the page only once its channel is really removed: %s', async (removed) => {
+		let answer: (removed: boolean) => void = () => {};
+
+		mocks.removeChannel.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+		const wrapper = shallowMount(ViewChannel, { props: { id: CHANNEL_ID } });
+
+		await flushPromises();
+
+		const channel = mocks.channel.value;
+
+		void (wrapper.vm as unknown as { onChannelRemove: () => Promise<void> }).onChannelRemove();
+
+		// The store drops the channel at once
+		mocks.channel.value = null;
+		await flushPromises();
+
+		expect(mocks.routerPush).not.toHaveBeenCalled();
+		expect(mocks.routerReplace).not.toHaveBeenCalled();
+
+		mocks.channel.value = removed ? null : channel;
+		answer(removed);
+		await flushPromises();
+
+		expect(mocks.routerPush.mock.calls).toEqual(removed ? [[{ name: RouteNames.CHANNELS }]] : []);
+		expect(mocks.warning).not.toHaveBeenCalled();
 	});
 
 	it.each([true, false])('edits and removes the channel from the phone app bar, with a property left to add or not: %s', async (canAddProperty) => {

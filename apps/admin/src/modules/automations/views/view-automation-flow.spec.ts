@@ -1275,6 +1275,32 @@ describe('ViewAutomationFlow', (): void => {
 		expect(wrapper.find('[data-test-id="issues-stub"]').exists()).toBe(true);
 	});
 
+	it('keeps the problems closed when a check brings the same ones, and opens them for another one in their place', async (): Promise<void> => {
+		const unreachable: IAutomationGraphIssue = {
+			severity: 'warning',
+			code: 'unreachable_node',
+			message: 'Unreachable.',
+			node_id: 't1',
+			blocking: false,
+		};
+
+		await createWrapper();
+
+		editor.issues.value = [unreachable];
+		await flushPromises();
+		await wrapper.get('[data-test-id="toggle-panel"]').trigger('click');
+
+		editor.issues.value = [{ ...unreachable }];
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="issues-stub"]').exists()).toBe(false);
+
+		editor.issues.value = [{ ...unreachable, code: 'invalid_config' }];
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="issues-stub"]').exists()).toBe(true);
+	});
+
 	it('names the room and counts the blocks in the header, and reads the rooms only when there is one to name', async (): Promise<void> => {
 		await createWrapper();
 

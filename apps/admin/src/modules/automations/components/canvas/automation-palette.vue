@@ -22,11 +22,12 @@
 
 		<el-scrollbar class="flex-1 min-h-0">
 			<div class="automation-palette__groups">
+				<!-- Always there, so that a screen reader says it when a search finds nothing -->
 				<span
-					v-if="groups.length === 0"
-					class="text-help"
+					:class="groups.length === 0 ? 'text-help' : 'sr-only'"
+					role="status"
 				>
-					{{ props.nodeTypes.length === 0 ? t('automations.editor.texts.noNodeTypes') : t('automations.editor.texts.noMatchingBlocks') }}
+					{{ emptyText }}
 				</span>
 
 				<div
@@ -213,6 +214,14 @@ const groups = computed<IPaletteGroup[]>((): IPaletteGroup[] =>
 		})
 	).filter((group) => group.items.length > 0)
 );
+
+const emptyText = computed<string>((): string => {
+	if (groups.value.length > 0) {
+		return '';
+	}
+
+	return t(props.nodeTypes.length === 0 ? 'automations.editor.texts.noNodeTypes' : 'automations.editor.texts.noMatchingBlocks');
+});
 
 const onAdd = (type: string): void => {
 	if (!props.disabled) {

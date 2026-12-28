@@ -975,10 +975,11 @@ const showPanelTab = (tab: AutomationBottomPanelTab): void => {
 };
 
 // A problem that turned up is shown at once; one that is gone leaves the panel as it is
+// (every check brings the whole list anew, so a problem is known by what it is about)
 watch(
-	(): number => shownIssues.value.length,
-	(count: number, before: number | undefined): void => {
-		if (count > (before ?? 0)) {
+	(): string[] => shownIssues.value.map(({ code, field, node_id, node_ids, edge_id }) => JSON.stringify([code, field, node_id, node_ids, edge_id])),
+	(problems: string[], before: string[] | undefined): void => {
+		if (problems.some((problem) => !before?.includes(problem))) {
 			showPanelTab('problems');
 		}
 	},

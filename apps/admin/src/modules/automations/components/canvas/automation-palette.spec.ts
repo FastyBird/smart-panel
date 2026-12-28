@@ -96,6 +96,9 @@ describe('AutomationPalette', (): void => {
 	it('finds blocks by name in every group, open or not', async (): Promise<void> => {
 		createWrapper();
 
+		// There before it says anything, or a screen reader would not announce it
+		expect(wrapper.get('[role="status"]').text()).toBe('');
+
 		await wrapper.get('input').setValue('wait A');
 
 		expect(wrapper.findAll('[data-test-palette]').map((item) => item.attributes('data-test-palette'))).toEqual(['flow.delay']);
@@ -103,7 +106,7 @@ describe('AutomationPalette', (): void => {
 
 		await wrapper.get('input').setValue('nothing like this');
 
-		expect(wrapper.text()).toContain('automations.editor.texts.noMatchingBlocks');
+		expect(wrapper.get('[role="status"]').text()).toBe('automations.editor.texts.noMatchingBlocks');
 	});
 
 	it('folds a group of results for that search only', async (): Promise<void> => {

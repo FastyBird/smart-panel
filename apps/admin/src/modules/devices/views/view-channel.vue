@@ -402,14 +402,17 @@ const onResetFilters = (): void => {
 	resetFilter();
 };
 
-// Removed from here: the page leaves without the warning that somebody else did it
+// The store drops the channel before the server answers and brings it back when the server refuses, so the page is left
+// only once it is really gone
 let removing = false;
 
 const onChannelRemove = async (): Promise<void> => {
 	removing = true;
 
 	try {
-		await channelsActions.remove(props.id);
+		if ((await channelsActions.remove(props.id)) || channel.value === null) {
+			void router.push({ name: RouteNames.CHANNELS });
+		}
 	} finally {
 		removing = false;
 	}
@@ -550,11 +553,11 @@ watch(
 		if (val !== null) {
 			wasChannelLoaded.value = true;
 			meta.title = t('devicesModule.meta.channels.detail.title', { channel: channel.value?.name });
+		} else if (removing) {
+			return;
 		} else if (wasChannelLoaded.value && !isLoading.value) {
 			// Channel was previously loaded but is now null - it was deleted
-			if (!removing) {
-				flashMessage.warning(t('devicesModule.messages.channels.deletedWhileEditing'), { duration: 0 });
-			}
+			flashMessage.warning(t('devicesModule.messages.channels.deletedWhileEditing'), { duration: 0 });
 			// Redirect to channels list (we can't access device ID from deleted channel)
 			if (inDrawer.value) {
 				router.replace({ name: RouteNames.CHANNELS });

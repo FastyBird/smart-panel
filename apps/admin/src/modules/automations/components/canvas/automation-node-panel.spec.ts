@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
 import { AutomationNodeKind } from '../../automations.constants';
+import type { IAutomationRunNodeOverlay } from '../../automations.trace';
 import type { IAutomationGraphIssue } from '../../store/automations.store.types';
 import type { IAutomationNodeType } from '../../store/node-types.store.types';
 
@@ -101,9 +102,28 @@ describe('AutomationNodePanel', (): void => {
 		expect(wrapper.get('[data-test-id="node-id"]').text()).toContain('d1');
 		expect(wrapper.find('[data-test-id="node-run-result"]').exists()).toBe(false);
 
-		await wrapper.setProps({ run: { overlay: { nodes: { d1: { state: 'done', elapsedMs: 0 } }, edges: {} }, ended: true } } as never);
+		const overlay: IAutomationRunNodeOverlay = {
+			nodeId: 'd1',
+			state: 'passed',
+			kind: AutomationNodeKind.flow,
+			outputs: ['out'],
+			observed: null,
+			reason: null,
+			result: null,
+			refused: false,
+			timedOut: false,
+			parked: true,
+			delayMs: 30_000,
+			visits: 1,
+			elapsedMs: 30_000,
+		};
 
-		expect(wrapper.find('[data-test-id="node-run-result"]').exists()).toBe(true);
+		await wrapper.setProps({ run: { overlay: { nodes: { d1: overlay }, takenEdges: [] }, ended: true } });
+
+		const result = wrapper.get('[data-test-id="node-run-result"]');
+
+		expect(result.classes()).toContain('automation-node-panel__run--passed');
+		expect(result.text()).toMatch(/nodes\.waited .*30/);
 	});
 
 	it('passes on what the form changes, and the wish to remove or close', async (): Promise<void> => {
