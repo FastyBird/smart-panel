@@ -99,8 +99,9 @@ import { RouterLink } from 'vue-router';
 import { ElCard, ElProgress, ElSkeleton, ElSkeletonItem, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
+import { useNow } from '@vueuse/core';
 
-import { formatRelative } from '../../../common';
+import { formatRelativeTime } from '../../notifications/notifications.utils';
 import { useIsAdmin } from '../composables/useIsAdmin';
 
 import type { IStatTileProps } from './stat-tile.types';
@@ -120,7 +121,7 @@ const props = withDefaults(defineProps<IStatTileProps>(), {
 	to: undefined,
 });
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const { isAdmin } = useIsAdmin();
 
@@ -135,8 +136,14 @@ const linked = computed<boolean>((): boolean => props.to !== undefined && isAdmi
 
 const figure = computed<string>((): string => (props.value === '' ? '' : [props.value, props.unit].filter((part) => part).join(' ')));
 
+const now = useNow({ interval: 30_000 });
+
 const updated = computed<string>((): string =>
-	props.lastUpdated ? t(props.stale ? 'statsModule.texts.stale' : 'statsModule.texts.updated', { time: formatRelative(props.lastUpdated) }) : ''
+	props.lastUpdated
+		? t(props.stale ? 'statsModule.texts.stale' : 'statsModule.texts.updated', {
+				time: formatRelativeTime(props.lastUpdated, locale.value, now.value),
+			})
+		: ''
 );
 </script>
 

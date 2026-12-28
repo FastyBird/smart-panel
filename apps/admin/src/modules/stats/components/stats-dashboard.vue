@@ -16,6 +16,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { RouteNames as DashboardModuleRouteNames, usePages } from '../../dashboard';
+import { pageDisplayIds } from '../../dashboard/dashboard.utils';
 import { useDisplays } from '../../displays';
 import { isStaleSince } from '../stats.utils';
 
@@ -42,7 +43,9 @@ const hint = computed<string | undefined>((): string | undefined => {
 		return undefined;
 	}
 
-	const count = displays.value.filter((display) => pages.value.some((page) => !page.displays?.length || page.displays.includes(display.id))).length;
+	const known = displays.value.map((display) => display.id);
+	const chosen = pages.value.map((page) => pageDisplayIds(page, known));
+	const count = known.filter((id) => chosen.some((ids) => ids.length === 0 || ids.includes(id))).length;
 
 	return t('statsModule.fields.dashboard.displays', { count }, count);
 });

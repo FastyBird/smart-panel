@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mount } from '@vue/test-utils';
 
@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ admin: true }));
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
-	useI18n: () => ({ t: (key: string) => key }),
+	useI18n: () => ({ t: (key: string, params?: { time: string }) => (params ? `${key}|${params.time}` : key), locale: { value: 'en-US' } }),
 }));
 
 vi.mock('../composables/useIsAdmin', async () => {
@@ -31,6 +31,10 @@ const render = (props: Record<string, unknown> = {}) =>
 describe('StatTile', () => {
 	beforeEach(() => {
 		mocks.admin = true;
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
 	});
 
 	it('shows the figure with its label and hint', () => {
@@ -58,6 +62,21 @@ describe('StatTile', () => {
 		const stale = render({ lastUpdated: new Date(0), stale: true });
 
 		expect(stale.get('[data-test-id="stat-tile-updated"]').classes()).toContain('text-warning');
+	});
+
+	it('counts the age of the figure on while no newer one comes', async () => {
+		vi.useFakeTimers();
+
+		const wrapper = render({ lastUpdated: new Date() });
+		const age = (): string | undefined => wrapper.get('[data-test-id="stat-tile-updated"]').attributes('aria-label');
+
+		expect(age()).toBe('statsModule.texts.updated|now');
+
+		await vi.advanceTimersByTimeAsync(120_000);
+
+		expect(age()).toBe('statsModule.texts.updated|2 minutes ago');
+
+		wrapper.unmount();
 	});
 
 	it('draws a usage bar only for a figure that has one, kept between 0 and 100', () => {

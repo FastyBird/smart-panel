@@ -28,7 +28,7 @@
 			class="flex items-center gap-4"
 		>
 			<a
-				v-if="props.changelogUrl"
+				v-if="isAdmin && props.changelogUrl"
 				:href="props.changelogUrl"
 				class="text-link no-underline hover:underline"
 				target="_blank"
