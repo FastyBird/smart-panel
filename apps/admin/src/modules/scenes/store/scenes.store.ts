@@ -410,12 +410,13 @@ export const useScenesStore = defineStore<'scenes_module-scenes', ScenesStoreSet
 			const gone = (): boolean => order.removedSince(payload.id, sceneReadMark) || order.omittedSince(payload.id, sceneReadMark);
 
 			try {
-				const { data: responseData } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
+				const { data: responseData, response } = await backend.client.GET(`/${MODULES_PREFIX}/${SCENES_MODULE_PREFIX}/scenes/{id}`, {
 					params: { path: { id: payload.id } },
 				});
 
 				if (typeof responseData === 'undefined') {
-					throw new ScenesApiException('Received unexpected response.');
+					// The status tells a scene that is gone from one that could not be read
+					throw new ScenesApiException('Received unexpected response.', response?.status ?? null);
 				}
 
 				const sceneData = responseData.data;

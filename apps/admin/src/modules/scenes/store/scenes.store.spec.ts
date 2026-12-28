@@ -139,6 +139,11 @@ describe('Scenes store', () => {
 
 		await expect(scenesStore.get({ id: SCENE_ID })).rejects.toThrow('Failed to get scene.');
 		expect(scenesStore.findById(SCENE_ID)?.name).toBe('Morning');
+
+		// Gone is not the same as unreadable
+		mockBackendClient.GET.mockResolvedValueOnce({ error: {}, response: { status: 404 } });
+
+		await expect(scenesStore.get({ id: SCENE_ID })).rejects.toMatchObject({ code: 404 });
 	});
 
 	it('drops cached actions the scene actions response no longer has', async () => {

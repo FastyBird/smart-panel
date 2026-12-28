@@ -61,7 +61,7 @@ const { isPhone } = useSizeClass();
 
 useMeta({ title: t('scenes.headings.add') });
 
-const { remoteFormSubmit, remoteFormResult, formChanged, saving, leave } = useSceneEditorPage();
+const { remoteFormSubmit, remoteFormResult, formChanged, saving, leave } = useSceneEditorPage({ editableAfterSave: false });
 
 const { fetchSpaces, firstLoadFinished: spacesLoaded } = useSpaces();
 

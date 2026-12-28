@@ -20,8 +20,11 @@ export interface IUseSceneEditorPage {
 /**
  * What the page of a new scene and the page of an existing one share: the state of the form in it and the way out.
  * Leaving in any way (Back, Discard, a breadcrumb, the menu, the browser) asks first while there are unsaved changes.
+ *
+ * `editableAfterSave`: whether the form can be saved once more when the page could not be left after a save. The page of
+ * a new scene would create it again, so it stays locked, with every way out of it open.
  */
-export const useSceneEditorPage = (): IUseSceneEditorPage => {
+export const useSceneEditorPage = ({ editableAfterSave = true }: { editableAfterSave?: boolean } = {}): IUseSceneEditorPage => {
 	const { t } = useI18n();
 	const router = useRouter();
 
@@ -86,11 +89,15 @@ export const useSceneEditorPage = (): IUseSceneEditorPage => {
 		leaving.value = true;
 
 		// A guard can keep the page open (the session could not be refreshed): it is then an editor like before
+		let left = false;
+
 		try {
-			leaving.value = !(await router.push({ name: RouteNames.SCENES }));
+			left = !(await router.push({ name: RouteNames.SCENES }));
 		} catch {
-			leaving.value = false;
+			// Not left, as when it is refused
 		}
+
+		leaving.value = left || !editableAfterSave;
 	});
 
 	return {
