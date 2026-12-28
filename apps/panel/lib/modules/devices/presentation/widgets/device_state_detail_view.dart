@@ -238,6 +238,7 @@ class DeviceStateSlider {
     this.unit,
     this.caption,
     this.track,
+    this.endsOnMax = false,
     ValueChanged<double>? onChanged,
   }) : _onChanged = onChanged;
 
@@ -245,6 +246,10 @@ class DeviceStateSlider {
   final double min;
   final double max;
   final double step;
+
+  /// Whether the last stop is [max] even off a step: for a step coarser than
+  /// the values the device takes, so its longest one stays in reach.
+  final bool endsOnMax;
 
   /// What it sets, for screen readers.
   final String label;
@@ -271,7 +276,9 @@ class DeviceStateSlider {
   /// The whole steps that fit in the range; null for a slider without steps.
   int? get _steps => step > 0 && max > min
       // A range of three steps of 0.1 counts 2.9999999999999996.
-      ? ((max - min) / step + 1e-6).floor()
+      ? endsOnMax
+            ? ((max - min) / step - 1e-6).ceil()
+            : ((max - min) / step + 1e-6).floor()
       : null;
 
   /// The steps to snap to; null for a slider that snaps to none.
@@ -279,6 +286,7 @@ class DeviceStateSlider {
 
   /// The last step of the range: 96 of 0 to 100 by 8, as 100 is none.
   double get _last => switch (divisions) {
+    _ when endsOnMax => max,
     final steps? => math.min(max, min + steps * step),
     null => max,
   };

@@ -1,4 +1,5 @@
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
+import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_property_category.dart';
 import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
@@ -520,6 +521,11 @@ class AirDeviceControls {
       _ => 60.0,
     };
     final range = _rangeOf(property, max: 720 * perMinute);
+    // The longest time the device takes: the range's last step.
+    final unit = _timerUnit(property);
+    final longest = unit == null
+        ? range.max
+        : range.min + ((range.max - range.min) / unit + 1e-6).floor() * unit;
     String format(double value) =>
         FanUtils.formatMinutes(l, (value / perMinute).ceil());
 
@@ -536,7 +542,7 @@ class AirDeviceControls {
             ? DeviceStateChoice(
                 options: [
                   for (final minutes in _timerMinutes)
-                    if (_takes(property, range, minutes * perMinute))
+                    if (_takes(unit, range, minutes * perMinute))
                       (
                         id: '${_whole(minutes * perMinute)}',
                         label: FanUtils.formatMinutes(l, minutes),
@@ -551,10 +557,15 @@ class AirDeviceControls {
             ? DeviceStateSlider(
                 value: time ?? range.min,
                 min: range.min,
-                max: range.max,
-                step: _timerStep(property, range, perMinute),
+                max: longest,
+                // By minutes when they are whole steps of the device.
+                step: _timerStep(
+                  unit == null || perMinute % unit == 0 ? perMinute : unit,
+                  (range.min, longest),
+                ),
                 label: label ?? l.device_timer,
                 format: format,
+                endsOnMax: true,
                 onChanged: (value) =>
                     control.set(channel, property, _whole(value)),
               )
@@ -566,35 +577,45 @@ class AirDeviceControls {
   /// The most stops the timer's slider has: a day by five minutes.
   static const int _timerStops = 288;
 
-  /// The slider's step for a timer: the device's own (a minute when it has
-  /// none), times the first of a few round counts that keeps a long range to
-  /// [_timerStops] stops a finger can pick.
-  static double _timerStep(
-    ChannelPropertyView property,
-    ({double min, double max}) range,
-    double perMinute,
-  ) {
+  /// The step a timer is set by: the device's own, or a whole one for a
+  /// whole number; null for any value.
+  static double? _timerUnit(ChannelPropertyView property) {
     final own = property.step ?? 0;
-    final step = own > 0 ? own : perMinute;
-    final stops = (range.max - range.min) / step;
-    for (final times in const [1, 5, 10, 15, 30, 60]) {
-      if (stops / times <= _timerStops) return step * times;
-    }
+    if (own > 0) return own;
 
-    return step * (stops / _timerStops).ceil();
+    return switch (property.dataType) {
+      DevicesModuleDataType.char ||
+      DevicesModuleDataType.uchar ||
+      DevicesModuleDataType.short ||
+      DevicesModuleDataType.ushort ||
+      DevicesModuleDataType.valueInt ||
+      DevicesModuleDataType.uint => 1,
+      _ => null,
+    };
   }
 
-  /// Whether [property] accepts [value]: in its [range] and on a step, which
-  /// counts from the start of the range.
+  /// The slider's step for a timer: [unit] times the first of a few round counts that keeps a long range
+  /// to [_timerStops] stops a finger can pick.
+  static double _timerStep(double unit, (double, double) range) {
+    final (min, max) = range;
+    final stops = (max - min) / unit;
+    for (final times in const [1, 5, 10, 15, 30, 60]) {
+      if (stops / times <= _timerStops) return unit * times;
+    }
+
+    return unit * (stops / _timerStops).ceil();
+  }
+
+  /// Whether a timer set by [unit] takes [value]: in its [range] and on a
+  /// step, which counts from the start of the range.
   static bool _takes(
-    ChannelPropertyView property,
+    double? unit,
     ({double min, double max}) range,
     double value,
   ) {
     if (value < range.min || value > range.max) return false;
-    final step = property.step ?? 0;
-    if (step <= 0) return true;
-    final steps = (value - range.min) / step;
+    if (unit == null) return true;
+    final steps = (value - range.min) / unit;
 
     return (steps - steps.round()).abs() < 1e-6;
   }
