@@ -1,3 +1,4 @@
+export { default as AutomationBottomPanel } from './automation-bottom-panel.vue';
 export { default as AutomationCanvas } from './automation-canvas.vue';
 export { default as AutomationIssuesList } from './automation-issues-list.vue';
 export { default as AutomationNodeCard } from './automation-node-card.vue';

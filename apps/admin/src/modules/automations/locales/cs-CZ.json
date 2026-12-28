@@ -15,8 +15,7 @@
 		"subHeadings": {
 			"list": "Nechte chytrou domácnost jednat samostatně",
 			"add": "Teď ji pojmenujte, průběh nakreslíte potom",
-			"adjustFilters": "Filtrujte automatizace podle různých kritérií",
-			"flow": "Umístěte bloky na plátno a propojte je"
+			"adjustFilters": "Filtrujte automatizace podle různých kritérií"
 		},
 		"breadcrumbs": {
 			"automations": "Automatizace",
@@ -178,6 +177,9 @@
 			},
 			"remove": {
 				"title": "Odstranit"
+			},
+			"settings": {
+				"title": "Název a nastavení"
 			}
 		},
 		"messages": {
@@ -367,7 +369,7 @@
 				}
 			},
 			"texts": {
-				"readonly": "Na malé obrazovce jen pro čtení",
+				"readonly": "Pro úpravu toku otevřete tuto automatizaci na tabletu nebo počítači.",
 				"confirmDiscardDraft": "Část údajů ve formuláři tohoto bloku je neúplná nebo není platný JSON, a proto nebyla použita. Chcete ji zahodit?",
 				"unsaved": "Neuložené změny",
 				"noNodeTypes": "Nejsou k dispozici žádné bloky.",
@@ -375,10 +377,17 @@
 				"unknownNodeType": "Tento blok už není k dispozici",
 				"unknownNodeTypeHint": "Typ bloku „{type}“ už není nabízen, nejspíš proto, že byl odebrán nebo zakázán plugin, který jej poskytoval. Blok odeberte, nebo plugin vraťte.",
 				"separateFlows": "Tato automatizace obsahuje několik průběhů, které spolu nejsou propojeny. V režimu Restartovat spouštěč jednoho průběhu zastaví i ostatní, proto nesouvisející průběhy patří do samostatných automatizací.",
-				"errorCount": "Chyby: {count}",
-				"warningCount": "Varování: {count}",
 				"noSteps": "Tok zatím nemá žádné kroky.",
-				"steps": "Kroky toku"
+				"steps": "Kroky toku",
+				"searchBlocks": "Hledat bloky",
+				"noMatchingBlocks": "Hledání neodpovídá žádný blok.",
+				"problemsTab": "Problémy · {count}",
+				"runsTab": "Běhy · {count}",
+				"problemsCount": "{count} problémů | {count} problém | {count} problémy | {count} problémů",
+				"blocksCount": "{count} bloků | {count} blok | {count} bloky | {count} bloků",
+				"mode": "Režim: {mode}",
+				"nodeId": "ID bloku",
+				"noProblems": "Nebyly nalezeny žádné problémy."
 			},
 			"buttons": {
 				"undo": {
@@ -388,13 +397,22 @@
 					"title": "Znovu"
 				},
 				"removeSelected": {
-					"title": "Odebrat"
+					"title": "Odebrat vybrané"
 				},
 				"removeNode": {
 					"title": "Odebrat blok"
 				},
 				"addBlock": {
 					"title": "Přidat blok"
+				},
+				"selectNode": {
+					"title": "Vybrat blok"
+				},
+				"collapsePanel": {
+					"title": "Sbalit panel"
+				},
+				"expandPanel": {
+					"title": "Rozbalit panel"
 				}
 			},
 			"form": {
@@ -853,9 +871,6 @@
 					"description": "Spustí uložený průběh hned teď, jako by se ozval jeho spouštěč, a ukáže ho na plátně.",
 					"startAt": "Začít od: {trigger}"
 				},
-				"history": {
-					"title": "Historie běhů"
-				},
 				"reload": {
 					"title": "Načíst znovu"
 				},
@@ -923,7 +938,9 @@
 				"truncated": "Tento běh toho udělal příliš mnoho, než aby se dal uložit celý: poslední bloky, ke kterým došel, mohou chybět.",
 				"otherRevision": "Tento běh prošel starší verzí průběhu; bloky změněné od té doby nemusí odpovídat tomu, co udělal.",
 				"unsaved": "Průběh na plátně má neuložené změny; běh prošel uloženou verzí.",
-				"missingNodes": "Některé bloky, ke kterým tento běh došel, už v průběhu nejsou."
+				"missingNodes": "Některé bloky, ke kterým tento běh došel, už v průběhu nejsou.",
+				"lastRun": "Poslední běh {time}",
+				"neverRun": "Zatím neproběhla"
 			},
 			"nodes": {
 				"started": "Spustil běh",

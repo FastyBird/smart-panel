@@ -9,31 +9,20 @@
 			the right (ADR 0003, decision 1).
 		-->
 		<header class="automation-node-panel__header">
-			<el-icon
-				:size="22"
-				class="flex-none"
-			>
-				<icon :icon="nodeIcon(props.node.type, props.nodeType)" />
-			</el-icon>
-			<div class="min-w-0 grow-1">
-				<el-text
-					size="small"
-					type="info"
-					tag="div"
-					class="uppercase leading-4!"
-				>
-					{{ kindLabel(props.nodeType?.kind ?? null) }}
-				</el-text>
-				<el-text
-					tag="div"
-					class="font-600!"
-					truncated
-				>
-					{{ title }}
-				</el-text>
+			<icon
+				:icon="nodeIcon(props.node.type, props.nodeType)"
+				class="flex-none text-secondary"
+				width="18"
+				height="18"
+				aria-hidden="true"
+			/>
+			<div class="flex flex-col flex-1 min-w-0">
+				<span class="automation-node-panel__kind">{{ kindLabel(props.nodeType?.kind ?? null) }}</span>
+				<span class="text-card-title truncate">{{ title }}</span>
 			</div>
 			<el-button
-				link
+				text
+				circle
 				:aria-label="t('automations.buttons.close.title')"
 				data-test-id="close-node-panel"
 				@click="emit('close')"
@@ -45,16 +34,13 @@
 		</header>
 
 		<el-scrollbar class="grow-1 min-h-0">
-			<div class="p-3">
-				<el-text
+			<div class="flex flex-col p-4">
+				<p
 					v-if="description"
-					tag="p"
-					size="small"
-					type="info"
-					class="mt-0! mb-3! leading-4!"
+					class="mt-0 mb-4 text-help"
 				>
 					{{ description }}
-				</el-text>
+				</p>
 
 				<el-alert
 					v-for="(issue, index) in generalIssues"
@@ -98,6 +84,29 @@
 					@update:config="(config: Record<string, unknown>, field: string): void => emit('update:config', config, field)"
 					@update:invalid="(invalid: boolean): void => emit('update:invalid', invalid)"
 				/>
+
+				<copy-field
+					:label="t('automations.editor.texts.nodeId')"
+					:value="props.node.id"
+					class="mt-2"
+					data-test-id="node-id"
+				/>
+
+				<!-- What the block did in the run laid over the canvas -->
+				<div
+					v-if="runResult"
+					:class="['automation-node-panel__run', `automation-node-panel__run--${runResult.state}`]"
+					data-test-id="node-run-result"
+				>
+					<icon
+						:icon="runResult.state === 'failed' ? 'mdi:close' : runResult.state === 'passed' ? 'mdi:check' : 'mdi:progress-clock'"
+						class="flex-none"
+						width="16"
+						height="16"
+						aria-hidden="true"
+					/>
+					<span class="min-w-0 text-default">{{ runResult.text }}</span>
+				</div>
 			</div>
 		</el-scrollbar>
 
@@ -107,8 +116,7 @@
 		>
 			<el-button
 				type="danger"
-				plain
-				size="small"
+				text
 				data-test-id="remove-node"
 				@click="emit('remove')"
 			>
@@ -125,12 +133,15 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElIcon, ElScrollbar, ElText } from 'element-plus';
+import { ElAlert, ElButton, ElScrollbar } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
+import { CopyField } from '../../../../common';
 import { describeConfigSchema, issueFieldKey } from '../../automations.config-schema';
+import type { AutomationRunNodeState } from '../../automations.trace';
 import { useAutomationNodePresentation } from '../../composables/useAutomationNodePresentation';
+import { useAutomationRunPresentation } from '../../composables/useAutomationRunPresentation';
 import { AUTOMATION_SAFETY_ISSUE_CODE } from '../../nodes/nodes.constants';
 import type { IAutomationGraphIssue } from '../../store/automations.store.types';
 
@@ -144,6 +155,7 @@ defineOptions({
 const props = withDefaults(defineProps<IAutomationNodePanelProps>(), {
 	issues: () => [],
 	form: null,
+	run: null,
 	disabled: false,
 });
 
@@ -158,6 +170,14 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const { kindLabel, nodeTitle, nodeDescription, nodeIcon, issueText } = useAutomationNodePresentation();
+
+const { nodeRunText } = useAutomationRunPresentation();
+
+const runResult = computed<{ state: AutomationRunNodeState; text: string } | null>((): { state: AutomationRunNodeState; text: string } | null => {
+	const overlay = props.run?.overlay.nodes[props.node.id];
+
+	return props.run && overlay ? { state: overlay.state, text: nodeRunText(overlay, props.run.ended) } : null;
+});
 
 const title = computed<string>((): string => nodeTitle(props.node.type, props.nodeType));
 
@@ -198,7 +218,7 @@ const fieldErrors = computed<Record<string, string[]>>((): Record<string, string
 	flex-direction: column;
 	width: var(--automation-inspector-width, 340px);
 	min-height: 0;
-	border-left: 1px solid var(--el-border-color);
+	border-left: 1px solid var(--el-border-color-lighter);
 	background-color: var(--el-bg-color);
 
 	&__header {
@@ -206,16 +226,48 @@ const fieldErrors = computed<Record<string, string[]>>((): Record<string, string
 		flex: none;
 		align-items: center;
 		gap: 10px;
-		padding: 10px 12px;
+		padding: 12px 16px;
 		border-bottom: 1px solid var(--el-border-color-lighter);
+	}
+
+	&__kind {
+		color: var(--el-text-color-secondary);
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.05em;
+		line-height: 14px;
+		text-transform: uppercase;
+	}
+
+	&__run {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-top: 16px;
+		padding: 10px 12px;
+		border: 1px solid var(--fb-status-info-border);
+		border-radius: var(--el-border-radius-base);
+		background-color: var(--fb-status-info-soft);
+		color: var(--fb-status-info-text);
+		font-size: 13px;
+
+		&--passed {
+			border-color: var(--fb-status-ok-border);
+			background-color: var(--fb-status-ok-soft);
+			color: var(--fb-status-ok-text);
+		}
+
+		&--failed {
+			border-color: var(--fb-status-danger-border);
+			background-color: var(--fb-status-danger-soft);
+			color: var(--fb-status-danger-text);
+		}
 	}
 
 	&__footer {
 		display: flex;
 		flex: none;
-		justify-content: flex-end;
-		padding: 8px 12px;
-		border-top: 1px solid var(--el-border-color-lighter);
+		padding: 8px 12px 12px;
 	}
 }
 </style>

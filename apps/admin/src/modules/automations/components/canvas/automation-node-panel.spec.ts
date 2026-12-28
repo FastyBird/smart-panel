@@ -95,6 +95,17 @@ describe('AutomationNodePanel', (): void => {
 		expect(form.props()).toMatchObject({ nodeType: delay, config: { seconds: 30 }, disabled: false });
 	});
 
+	it('shows the ID of the block and what it did in the run on the canvas', async (): Promise<void> => {
+		await createWrapper();
+
+		expect(wrapper.get('[data-test-id="node-id"]').text()).toContain('d1');
+		expect(wrapper.find('[data-test-id="node-run-result"]').exists()).toBe(false);
+
+		await wrapper.setProps({ run: { overlay: { nodes: { d1: { state: 'done', elapsedMs: 0 } }, edges: {} }, ended: true } } as never);
+
+		expect(wrapper.find('[data-test-id="node-run-result"]').exists()).toBe(true);
+	});
+
 	it('passes on what the form changes, and the wish to remove or close', async (): Promise<void> => {
 		await createWrapper();
 
@@ -206,7 +217,7 @@ describe('AutomationIssuesList', (): void => {
 		wrapper.unmount();
 	});
 
-	it('lists every issue, what stops the save first, and counts them', (): void => {
+	it('lists every issue, what stops the save first', (): void => {
 		wrapper = mount(AutomationIssuesList, { props: { issues, graph, nodeTypes: [delay] } });
 
 		expect(wrapper.findAll('[data-test-issue]').map((item) => item.attributes('data-test-issue'))).toEqual([
@@ -215,8 +226,6 @@ describe('AutomationIssuesList', (): void => {
 			'cycle',
 			'unreachable_node',
 		]);
-		expect(wrapper.find('[data-test-id="issues-errors"]').text()).toBe('automations.editor.texts.errorCount {"count":3}');
-		expect(wrapper.find('[data-test-id="issues-warnings"]').text()).toBe('automations.editor.texts.warningCount {"count":1}');
 	});
 
 	it('names the node of an issue and leads to it', async (): Promise<void> => {
@@ -237,14 +246,5 @@ describe('AutomationIssuesList', (): void => {
 
 		// Of the nodes of a cycle the first one that is still on the canvas
 		expect(wrapper.emitted('focus')).toEqual([['d1'], ['t1']]);
-	});
-
-	it('can be folded away', async (): Promise<void> => {
-		wrapper = mount(AutomationIssuesList, { props: { issues, graph, nodeTypes: [delay] } });
-
-		await wrapper.find('.automation-issues-list__header').trigger('click');
-
-		expect(wrapper.findAll('[data-test-issue]')).toHaveLength(0);
-		expect(wrapper.find('[data-test-id="issues-errors"]').exists()).toBe(true);
 	});
 });

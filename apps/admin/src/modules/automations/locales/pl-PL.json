@@ -15,8 +15,7 @@
 		"subHeadings": {
 			"list": "Pozwól, aby inteligentny dom działał samodzielnie",
 			"add": "Teraz nadaj nazwę, przebieg narysujesz później",
-			"adjustFilters": "Filtruj automatyzacje według różnych kryteriów",
-			"flow": "Umieść bloki na płótnie i połącz je"
+			"adjustFilters": "Filtruj automatyzacje według różnych kryteriów"
 		},
 		"breadcrumbs": {
 			"automations": "Automatyzacje",
@@ -178,6 +177,9 @@
 			},
 			"remove": {
 				"title": "Usuń"
+			},
+			"settings": {
+				"title": "Nazwa i ustawienia"
 			}
 		},
 		"messages": {
@@ -367,7 +369,7 @@
 				}
 			},
 			"texts": {
-				"readonly": "Na małym ekranie tylko do odczytu",
+				"readonly": "Aby zmienić przepływ, otwórz tę automatyzację na tablecie lub komputerze.",
 				"confirmDiscardDraft": "Część danych w formularzu tego bloku jest niekompletna lub nie jest poprawnym JSON, więc nie została zastosowana. Czy chcesz ją odrzucić?",
 				"unsaved": "Niezapisane zmiany",
 				"noNodeTypes": "Brak dostępnych bloków.",
@@ -375,10 +377,17 @@
 				"unknownNodeType": "Ten blok nie jest już dostępny",
 				"unknownNodeTypeHint": "Typ bloku „{type}” nie jest już oferowany, najpewniej dlatego, że wtyczka, która go dostarczała, została usunięta lub wyłączona. Usuń blok albo przywróć wtyczkę.",
 				"separateFlows": "Ta automatyzacja zawiera kilka przebiegów, które nie są ze sobą połączone. W trybie „Uruchom ponownie” wyzwalacz jednego przebiegu zatrzymuje także pozostałe, dlatego niepowiązane przebiegi powinny być osobnymi automatyzacjami.",
-				"errorCount": "Błędy: {count}",
-				"warningCount": "Ostrzeżenia: {count}",
 				"noSteps": "Przepływ nie ma jeszcze kroków.",
-				"steps": "Kroki przepływu"
+				"steps": "Kroki przepływu",
+				"searchBlocks": "Szukaj bloków",
+				"noMatchingBlocks": "Żaden blok nie pasuje do wyszukiwania.",
+				"problemsTab": "Problemy · {count}",
+				"runsTab": "Uruchomienia · {count}",
+				"problemsCount": "{count} problemów | {count} problem | {count} problemy | {count} problemów",
+				"blocksCount": "{count} bloków | {count} blok | {count} bloki | {count} bloków",
+				"mode": "Tryb: {mode}",
+				"nodeId": "ID bloku",
+				"noProblems": "Nie znaleziono problemów."
 			},
 			"buttons": {
 				"undo": {
@@ -388,13 +397,22 @@
 					"title": "Ponów"
 				},
 				"removeSelected": {
-					"title": "Usuń"
+					"title": "Usuń zaznaczone"
 				},
 				"removeNode": {
 					"title": "Usuń blok"
 				},
 				"addBlock": {
 					"title": "Dodaj blok"
+				},
+				"selectNode": {
+					"title": "Wybierz blok"
+				},
+				"collapsePanel": {
+					"title": "Zwiń panel"
+				},
+				"expandPanel": {
+					"title": "Rozwiń panel"
 				}
 			},
 			"form": {
@@ -853,9 +871,6 @@
 					"description": "Uruchamia teraz zapisany przebieg, jakby zadziałał jego wyzwalacz, i pokazuje go na kanwie.",
 					"startAt": "Zacznij od: {trigger}"
 				},
-				"history": {
-					"title": "Historia uruchomień"
-				},
 				"reload": {
 					"title": "Wczytaj ponownie"
 				},
@@ -923,7 +938,9 @@
 				"truncated": "To uruchomienie zrobiło zbyt wiele, by zachować wszystko: może brakować ostatnich bloków, do których doszło.",
 				"otherRevision": "To uruchomienie przeszło przez wcześniejszą wersję przebiegu; bloki zmienione od tego czasu mogą nie odpowiadać temu, co zrobiło.",
 				"unsaved": "Przebieg na kanwie ma niezapisane zmiany; uruchomienie przeszło przez zapisaną wersję.",
-				"missingNodes": "Niektórych bloków, do których doszło to uruchomienie, nie ma już w przebiegu."
+				"missingNodes": "Niektórych bloków, do których doszło to uruchomienie, nie ma już w przebiegu.",
+				"lastRun": "Ostatnie uruchomienie {time}",
+				"neverRun": "Jeszcze nie uruchomiono"
 			},
 			"nodes": {
 				"started": "Rozpoczął uruchomienie",

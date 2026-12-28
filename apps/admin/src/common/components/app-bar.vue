@@ -74,6 +74,7 @@
 					:disabled="action.disabled || action.loading"
 					trigger="click"
 					placement="bottom-end"
+					class="text-inherit!"
 					data-test-id="app-bar-action-menu"
 					@command="(index: number) => action.menu?.[index]?.handler()"
 				>

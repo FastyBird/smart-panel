@@ -91,7 +91,7 @@ test.describe('automation editor: test and trace', () => {
 
 		// ---- The history ---------------------------------------------------------------------------------------
 
-		await page.locator('[data-test-id="toggle-run-history"]').click();
+		await page.locator('[data-test-id="panel-tab-runs"]').click();
 
 		const item = page.locator(`[data-test-id="run-item"][data-test-run="${RUN_ID}"]`);
 

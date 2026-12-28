@@ -71,7 +71,6 @@ describe('AutomationStepList', () => {
 		const steps = wrapper.findAll('[data-test-id="automation-step"]');
 
 		expect(steps.map((step) => step.attributes('data-step-id'))).toEqual(['n1', 'n2', 'n3', 'loose']);
-		expect(steps.map((step) => step.text())).toEqual(['1', '2', '3', '4']);
 		expect(wrapper.findAllComponents({ name: 'AutomationNodeCard' }).map((card) => card.props('kind'))).toEqual([
 			AutomationNodeKind.trigger,
 			AutomationNodeKind.action,

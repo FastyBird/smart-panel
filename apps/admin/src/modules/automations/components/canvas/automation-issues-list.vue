@@ -4,80 +4,49 @@
 		:aria-label="t('automations.editor.headings.issues')"
 		data-test-id="automation-issues-list"
 	>
-		<button
-			type="button"
-			class="automation-issues-list__header"
-			:aria-expanded="expanded"
-			@click="expanded = !expanded"
-		>
-			<el-icon :size="16">
-				<icon :icon="expanded ? 'mdi:chevron-down' : 'mdi:chevron-up'" />
-			</el-icon>
-			<span class="font-600">{{ t('automations.editor.headings.issues') }}</span>
-			<el-tag
-				v-if="errorCount > 0"
-				type="danger"
-				size="small"
-				disable-transitions
-				data-test-id="issues-errors"
+		<ul class="automation-issues-list__items">
+			<li
+				v-for="(item, index) in items"
+				:key="index"
+				class="automation-issues-list__item"
+				:data-test-issue="item.issue.code"
 			>
-				{{ t('automations.editor.texts.errorCount', { count: errorCount }) }}
-			</el-tag>
-			<el-tag
-				v-if="warningCount > 0"
-				type="warning"
-				size="small"
-				disable-transitions
-				data-test-id="issues-warnings"
-			>
-				{{ t('automations.editor.texts.warningCount', { count: warningCount }) }}
-			</el-tag>
-		</button>
-
-		<el-scrollbar
-			v-if="expanded"
-			max-height="160px"
-		>
-			<ul class="automation-issues-list__items">
-				<li
-					v-for="(item, index) in items"
-					:key="index"
-					class="automation-issues-list__item"
-					:class="`automation-issues-list__item--${item.issue.severity}`"
-					:data-test-issue="item.issue.code"
-				>
-					<el-icon
-						:size="16"
-						class="flex-none mt-[1px]"
+				<status-tag
+					:status="item.issue.severity === 'error' ? 'danger' : 'warn'"
+					:label="t(`automations.editor.severities.${item.issue.severity === 'error' ? 'error' : 'warning'}`)"
+					class="flex-none"
+				/>
+				<span class="flex-1 min-w-0">
+					<strong
+						v-if="item.nodeId !== null"
+						class="font-600"
 					>
-						<icon :icon="item.issue.severity === 'error' ? 'mdi:alert-circle-outline' : 'mdi:alert-outline'" />
-					</el-icon>
-					<div class="min-w-0">
-						<el-link
-							v-if="item.nodeId !== null"
-							underline="never"
-							class="font-600! mr-1"
-							data-test-id="issue-node"
-							@click="emit('focus', item.nodeId)"
-						>
-							{{ item.nodeLabel }}
-						</el-link>
-						<span>{{ item.text }}</span>
-					</div>
-				</li>
-			</ul>
-		</el-scrollbar>
+						{{ item.nodeLabel }}
+					</strong>
+					{{ item.text }}
+				</span>
+				<el-button
+					v-if="item.nodeId !== null"
+					link
+					type="primary"
+					class="flex-none"
+					data-test-id="issue-node"
+					@click="emit('focus', item.nodeId)"
+				>
+					{{ t('automations.editor.buttons.selectNode.title') }}
+				</el-button>
+			</li>
+		</ul>
 	</section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElIcon, ElLink, ElScrollbar, ElTag } from 'element-plus';
+import { ElButton } from 'element-plus';
 
-import { Icon } from '@iconify/vue';
-
+import { StatusTag } from '../../../../common';
 import { issueNodeIds } from '../../automations.graph';
 import { useAutomationNodePresentation } from '../../composables/useAutomationNodePresentation';
 import type { IAutomationGraphIssue } from '../../store/automations.store.types';
@@ -106,12 +75,6 @@ const { t } = useI18n();
 
 const { issueText, nodeTitle } = useAutomationNodePresentation();
 
-const expanded = ref<boolean>(true);
-
-const errorCount = computed<number>((): number => props.issues.filter((issue) => issue.severity === 'error').length);
-
-const warningCount = computed<number>((): number => props.issues.length - errorCount.value);
-
 // What stops the save comes first
 const items = computed<IIssueItem[]>((): IIssueItem[] =>
 	[...props.issues]
@@ -132,45 +95,21 @@ const items = computed<IIssueItem[]>((): IIssueItem[] =>
 
 <style scoped lang="scss">
 .automation-issues-list {
-	flex: none;
-	border-top: 1px solid var(--el-border-color);
-	background-color: var(--el-bg-color);
-	font-size: var(--el-font-size-small);
-
-	&__header {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-		padding: 6px 12px;
-		border: none;
-		background: none;
-		color: var(--el-text-color-primary);
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
-	}
+	color: var(--el-text-color-primary);
+	font-size: 13.5px;
+	line-height: 18px;
 
 	&__items {
 		margin: 0;
-		padding: 0 12px 8px;
+		padding: 4px 14px;
 		list-style: none;
 	}
 
 	&__item {
 		display: flex;
-		gap: 8px;
-		padding: 3px 0;
-		color: var(--el-text-color-regular);
-		line-height: 1.4;
-
-		&--error .el-icon {
-			color: var(--el-color-danger);
-		}
-
-		&--warning .el-icon {
-			color: var(--el-color-warning);
-		}
+		align-items: center;
+		gap: 10px;
+		padding: 6px 0;
 	}
 }
 </style>

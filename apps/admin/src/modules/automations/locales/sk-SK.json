@@ -15,8 +15,7 @@
 		"subHeadings": {
 			"list": "Nechajte inteligentnú domácnosť konať samostatne",
 			"add": "Teraz ju pomenujte, priebeh nakreslíte potom",
-			"adjustFilters": "Filtrujte automatizácie podľa rôznych kritérií",
-			"flow": "Umiestnite bloky na plátno a prepojte ich"
+			"adjustFilters": "Filtrujte automatizácie podľa rôznych kritérií"
 		},
 		"breadcrumbs": {
 			"automations": "Automatizácie",
@@ -178,6 +177,9 @@
 			},
 			"remove": {
 				"title": "Odstrániť"
+			},
+			"settings": {
+				"title": "Názov a nastavenia"
 			}
 		},
 		"messages": {
@@ -367,7 +369,7 @@
 				}
 			},
 			"texts": {
-				"readonly": "Na malej obrazovke len na čítanie",
+				"readonly": "Ak chcete zmeniť tok, otvorte túto automatizáciu na tablete alebo počítači.",
 				"confirmDiscardDraft": "Časť údajov vo formulári tohto bloku je neúplná alebo nie je platný JSON, a preto nebola použitá. Chcete ju zahodiť?",
 				"unsaved": "Neuložené zmeny",
 				"noNodeTypes": "Nie sú k dispozícii žiadne bloky.",
@@ -375,10 +377,17 @@
 				"unknownNodeType": "Tento blok už nie je k dispozícii",
 				"unknownNodeTypeHint": "Typ bloku „{type}“ sa už neponúka, najskôr preto, že bol odobratý alebo zakázaný plugin, ktorý ho poskytoval. Blok odoberte, alebo plugin vráťte.",
 				"separateFlows": "Táto automatizácia obsahuje niekoľko priebehov, ktoré nie sú navzájom prepojené. V režime Reštartovať spúšťač jedného priebehu zastaví aj ostatné, preto nesúvisiace priebehy patria do samostatných automatizácií.",
-				"errorCount": "Chyby: {count}",
-				"warningCount": "Varovania: {count}",
 				"noSteps": "Tok zatiaľ nemá žiadne kroky.",
-				"steps": "Kroky toku"
+				"steps": "Kroky toku",
+				"searchBlocks": "Hľadať bloky",
+				"noMatchingBlocks": "Hľadaniu nezodpovedá žiadny blok.",
+				"problemsTab": "Problémy · {count}",
+				"runsTab": "Behy · {count}",
+				"problemsCount": "{count} problémov | {count} problém | {count} problémy | {count} problémov",
+				"blocksCount": "{count} blokov | {count} blok | {count} bloky | {count} blokov",
+				"mode": "Režim: {mode}",
+				"nodeId": "ID bloku",
+				"noProblems": "Nenašli sa žiadne problémy."
 			},
 			"buttons": {
 				"undo": {
@@ -388,13 +397,22 @@
 					"title": "Znova"
 				},
 				"removeSelected": {
-					"title": "Odobrať"
+					"title": "Odstrániť vybrané"
 				},
 				"removeNode": {
 					"title": "Odobrať blok"
 				},
 				"addBlock": {
 					"title": "Pridať blok"
+				},
+				"selectNode": {
+					"title": "Vybrať blok"
+				},
+				"collapsePanel": {
+					"title": "Zbaliť panel"
+				},
+				"expandPanel": {
+					"title": "Rozbaliť panel"
 				}
 			},
 			"form": {
@@ -853,9 +871,6 @@
 					"description": "Spustí uložený priebeh hneď teraz, ako keby sa ozval jeho spúšťač, a ukáže ho na plátne.",
 					"startAt": "Začať od: {trigger}"
 				},
-				"history": {
-					"title": "História behov"
-				},
 				"reload": {
 					"title": "Načítať znova"
 				},
@@ -923,7 +938,9 @@
 				"truncated": "Tento beh toho urobil príliš veľa, než aby sa dal uložiť celý: posledné bloky, ku ktorým došiel, môžu chýbať.",
 				"otherRevision": "Tento beh prešiel staršou verziou priebehu; bloky zmenené odvtedy nemusia zodpovedať tomu, čo urobil.",
 				"unsaved": "Priebeh na plátne má neuložené zmeny; beh prešiel uloženou verziou.",
-				"missingNodes": "Niektoré bloky, ku ktorým tento beh došiel, už v priebehu nie sú."
+				"missingNodes": "Niektoré bloky, ku ktorým tento beh došiel, už v priebehu nie sú.",
+				"lastRun": "Posledný beh {time}",
+				"neverRun": "Zatiaľ neprebehla"
 			},
 			"nodes": {
 				"started": "Spustil beh",

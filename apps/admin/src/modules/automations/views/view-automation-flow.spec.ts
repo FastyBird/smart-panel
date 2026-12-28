@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
+import type { AppBarAction } from '../../../common';
 import {
 	AutomationMode,
 	AutomationNodeKind,
@@ -43,6 +44,8 @@ const mocks = vi.hoisted(() => ({
 	flash: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 	fetchNodeTypes: vi.fn(),
 	exportAutomation: vi.fn(),
+	fetchSpaces: vi.fn(),
+	remove: vi.fn(),
 	canvas: { addNode: vi.fn(), addNodeAt: vi.fn(), removeNode: vi.fn(), removeSelected: vi.fn(), focusNode: vi.fn(), revealNode: vi.fn() },
 	editor: null as unknown,
 	runs: null as unknown,
@@ -139,14 +142,24 @@ vi.mock('../../../common', async () => {
 	const Stub = defineComponent({
 		inheritAttrs: false,
 		setup(_, { slots }) {
-			return () => h('div', [slots.default?.(), slots.actions?.()]);
+			return () => h('div', slots.default?.());
+		},
+	});
+
+	// On phone the header is the app bar: it takes `actions` and shows none of the slots
+	const HeaderStub = defineComponent({
+		name: 'ViewHeader',
+		props: { title: { type: String, required: true }, subtitle: { type: String, default: undefined }, actions: { type: Array, default: () => [] } },
+		emits: ['back'],
+		setup(_, { slots }) {
+			return () => h('div', md.value || tp.value ? [slots.tags?.(), slots.subtitle?.(), slots.actions?.()] : []);
 		},
 	});
 
 	return {
 		AppBreadcrumbs: Stub,
 		AppBarScope: Stub,
-		ViewHeader: Stub,
+		ViewHeader: HeaderStub,
 		// Editable from tablet portrait up; on phone the flow is read as a list of steps
 		useSizeClass: () => ({
 			sizeClass: vueComputed(() => (tp.value ? 'tp' : md.value ? 'dt' : 'phone')),
@@ -157,6 +170,7 @@ vi.mock('../../../common', async () => {
 			isTouch: vueComputed(() => false),
 		}),
 		StateView: (await import('../../../common/components/state-view.vue')).default,
+		StatusTag: (await import('../../../common/components/status-tag.vue')).default,
 		useFlashMessage: () => mocks.flash,
 	};
 });
@@ -167,6 +181,7 @@ vi.mock('../composables/composables', () => ({
 	useAutomationRunTrace: () => mocks.runs,
 	useAutomationRunPresentation: () => ({
 		nodeLabel: (nodeId: string) => `label:${nodeId}`,
+		dateText: (date: Date) => date.toISOString(),
 		outcomeText: (outcome: string) => `outcome:${outcome}`,
 		refusalText: (refusal: string | null) => `refusal:${refusal}`,
 	}),
@@ -179,6 +194,8 @@ vi.mock('../composables/composables', () => ({
 				? { type, kind: AutomationNodeKind.trigger, name: type, description: '', ports: { inputs: [], outputs: ['out'] }, configSchema: {} }
 				: null,
 	}),
+	useAutomationSpaces: () => ({ getSpaceName: (id: string | null) => (id === null ? null : `space:${id}`), fetchSpaces: mocks.fetchSpaces }),
+	useAutomationsActions: () => ({ remove: mocks.remove }),
 	useAutomationNodeDomain: () => ({ nodeDomain: () => undefined }),
 	useAutomationNodePlugins: () => ({
 		getFormComponent: () => null,
@@ -190,14 +207,13 @@ vi.mock('../components/components', async () => {
 	const { defineComponent, h } = await import('vue');
 
 	return {
+		AutomationBottomPanel: (await import('../components/canvas/automation-bottom-panel.vue')).default,
 		AutomationCanvas: defineComponent({
 			name: 'AutomationCanvas',
 			props: {
 				graph: { type: Object, required: true },
 				nodeTypes: { type: Array, required: true },
 				issues: { type: Array, required: true },
-				readonly: { type: Boolean, required: true },
-				initialView: { type: String, required: true },
 				run: { type: Object, required: false, default: null },
 				coveredRight: { type: Number, required: false, default: 0 },
 			},
@@ -233,12 +249,6 @@ vi.mock('../components/components', async () => {
 			emits: ['update:config', 'update:invalid', 'remove', 'close'],
 			template: '<div data-test-id="panel-stub" />',
 		}),
-		AutomationIssuesList: defineComponent({
-			name: 'AutomationIssuesList',
-			props: { issues: { type: Array, required: true } },
-			emits: ['focus'],
-			template: '<div data-test-id="issues-stub" />',
-		}),
 		AutomationTestButton: defineComponent({
 			name: 'AutomationTestButton',
 			props: {
@@ -248,17 +258,6 @@ vi.mock('../components/components', async () => {
 			},
 			emits: ['test'],
 			template: '<div data-test-id="test-button-stub" />',
-		}),
-		AutomationRunHistory: defineComponent({
-			name: 'AutomationRunHistory',
-			props: {
-				runs: { type: Array, required: true },
-				selectedRunId: { type: String, required: false, default: null },
-				loading: { type: Boolean, default: false },
-				failed: { type: Boolean, default: false },
-			},
-			emits: ['select', 'reload'],
-			template: '<div data-test-id="run-history-stub" />',
 		}),
 		AutomationRunSummary: defineComponent({
 			name: 'AutomationRunSummary',
@@ -288,6 +287,37 @@ vi.mock('../components/components', async () => {
 			},
 			emits: ['focus'],
 			template: '<div data-test-id="status-explanation-stub" />',
+		}),
+	};
+});
+
+vi.mock('../components/canvas/automation-issues-list.vue', async () => {
+	const { defineComponent } = await import('vue');
+
+	return {
+		default: defineComponent({
+			name: 'AutomationIssuesList',
+			props: { issues: { type: Array, required: true } },
+			emits: ['focus'],
+			template: '<div data-test-id="issues-stub" />',
+		}),
+	};
+});
+
+vi.mock('../components/runs/automation-run-history.vue', async () => {
+	const { defineComponent } = await import('vue');
+
+	return {
+		default: defineComponent({
+			name: 'AutomationRunHistory',
+			props: {
+				runs: { type: Array, required: true },
+				selectedRunId: { type: String, required: false, default: null },
+				loading: { type: Boolean, default: false },
+				failed: { type: Boolean, default: false },
+			},
+			emits: ['select'],
+			template: '<div data-test-id="run-history-stub" />',
 		}),
 	};
 });
@@ -388,6 +418,8 @@ describe('ViewAutomationFlow', (): void => {
 		await flushPromises();
 	};
 
+	const appBarActions = (): AppBarAction[] => wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as AppBarAction[];
+
 	const canvas = (): VueWrapper => wrapper.findComponent({ name: 'AutomationCanvas' }) as unknown as VueWrapper;
 
 	const press = (key: string, modifiers: KeyboardEventInit = { ctrlKey: true }, target: EventTarget = window): KeyboardEvent => {
@@ -405,6 +437,7 @@ describe('ViewAutomationFlow', (): void => {
 		mocks.leaveGuard = null;
 		mocks.updateGuard = null;
 		mocks.fetchNodeTypes.mockResolvedValue(undefined);
+		mocks.fetchSpaces.mockResolvedValue(undefined);
 
 		editor = createEditor();
 		mocks.editor = editor;
@@ -425,7 +458,7 @@ describe('ViewAutomationFlow', (): void => {
 		expect(mocks.fetchNodeTypes).toHaveBeenCalledTimes(1);
 		expect(editor.load).toHaveBeenCalledTimes(1);
 		expect(wrapper.find('[data-test-id="palette-stub"]').exists()).toBe(true);
-		expect(canvas().props()).toMatchObject({ graph, readonly: false, initialView: 'fit' });
+		expect(canvas().props()).toMatchObject({ graph, coveredRight: 0 });
 		expect(wrapper.find('[data-test-id="save-flow"]').exists()).toBe(true);
 	});
 
@@ -483,7 +516,7 @@ describe('ViewAutomationFlow', (): void => {
 		expect(wrapper.find('[data-test-id="palette-stub"]').exists()).toBe(false);
 		expect(wrapper.find('[data-test-id="save-flow"]').exists()).toBe(false);
 		expect(wrapper.find('[data-test-id="undo"]').exists()).toBe(false);
-		expect(wrapper.find('[data-test-id="readonly-tag"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="readonly-note"]').exists()).toBe(true);
 		// Enabling and disabling stays possible
 		expect(wrapper.find('[data-test-id="toggle-automation"]').exists()).toBe(true);
 
@@ -1150,10 +1183,7 @@ describe('ViewAutomationFlow', (): void => {
 	it('goes back to the list', async (): Promise<void> => {
 		await createWrapper();
 
-		await wrapper
-			.findAll('button')
-			.find((button) => button.text() === 'automations.buttons.backToList.title')
-			?.trigger('click');
+		wrapper.findComponent({ name: 'ViewHeader' }).vm.$emit('back');
 
 		expect(mocks.routerPush).toHaveBeenCalledWith({ name: RouteNames.AUTOMATIONS });
 	});
@@ -1163,7 +1193,7 @@ describe('ViewAutomationFlow', (): void => {
 
 		const menu = wrapper.findComponent({ name: 'ElDropdown' });
 
-		menu.vm.$emit('command', 'export');
+		menu.vm.$emit('command', 'export-yaml');
 
 		expect(mocks.exportAutomation).toHaveBeenCalledWith(editor.automation.value?.id);
 
@@ -1171,13 +1201,93 @@ describe('ViewAutomationFlow', (): void => {
 
 		expect(dialog.props('visible')).toBe(false);
 
-		menu.vm.$emit('command', 'view');
+		menu.vm.$emit('command', 'view-yaml');
 
 		await flushPromises();
 
 		expect(dialog.props('visible')).toBe(true);
 		expect(dialog.props('automationId')).toBe(editor.automation.value?.id);
 		expect(dialog.props('unsaved')).toBe(false);
+	});
+
+	it('opens the settings and removes the automation from the menu, asking nothing more once it is gone', async (): Promise<void> => {
+		const confirm = vi.spyOn(ElMessageBox, 'confirm');
+
+		await createWrapper();
+
+		const menu = wrapper.findComponent({ name: 'ElDropdown' });
+
+		menu.vm.$emit('command', 'edit');
+
+		expect(mocks.routerPush).toHaveBeenCalledWith({ name: RouteNames.AUTOMATIONS_EDIT, params: { id: automationId } });
+
+		mocks.routerPush.mockClear();
+		editor.isDirty.value = true;
+
+		// Turned down: it stays open
+		menu.vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(mocks.remove).toHaveBeenCalledWith(automationId);
+		expect(mocks.routerPush).not.toHaveBeenCalled();
+
+		mocks.remove.mockImplementationOnce(async (): Promise<void> => {
+			editor.automation.value = null;
+		});
+
+		menu.vm.$emit('command', 'remove');
+		await flushPromises();
+
+		expect(mocks.routerPush).toHaveBeenCalledWith({ name: RouteNames.AUTOMATIONS });
+		await expect(mocks.leaveGuard?.()).resolves.toBe(true);
+		expect(confirm).not.toHaveBeenCalled();
+	});
+
+	it('offers the same menu in the app bar on phone', async (): Promise<void> => {
+		mocks.isMDDevice = false;
+
+		await createWrapper();
+
+		appBarActions()[1]
+			?.menu?.find((item) => item.label === 'automations.buttons.exportYaml.title')
+			?.handler();
+
+		expect(mocks.exportAutomation).toHaveBeenCalledWith(automationId);
+	});
+
+	it('opens the problems when one turns up, and again from the header', async (): Promise<void> => {
+		await createWrapper();
+
+		expect(wrapper.find('[data-test-id="show-problems"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="issues-stub"]').exists()).toBe(false);
+
+		editor.issues.value = [{ severity: 'warning', code: 'unreachable_node', message: 'Unreachable.', node_id: 't1', blocking: false }];
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="issues-stub"]').exists()).toBe(true);
+
+		await wrapper.get('[data-test-id="toggle-panel"]').trigger('click');
+
+		expect(wrapper.find('[data-test-id="issues-stub"]').exists()).toBe(false);
+
+		await wrapper.get('[data-test-id="show-problems"]').trigger('click');
+
+		expect(wrapper.find('[data-test-id="issues-stub"]').exists()).toBe(true);
+	});
+
+	it('names the room and counts the blocks in the header, and reads the rooms only when there is one to name', async (): Promise<void> => {
+		await createWrapper();
+
+		const subtitle = (): unknown => wrapper.findComponent({ name: 'ViewHeader' }).props('subtitle');
+
+		expect(mocks.fetchSpaces).not.toHaveBeenCalled();
+		expect(subtitle()).toBe('automations.editor.texts.blocksCount');
+
+		(editor.automation.value as IAutomation).spaceId = 's1';
+		await flushPromises();
+
+		expect(mocks.fetchSpaces).toHaveBeenCalledTimes(1);
+		expect(subtitle()).toBe('space:s1 · automations.editor.texts.blocksCount');
 	});
 
 	describe('test and trace', (): void => {
@@ -1240,15 +1350,39 @@ describe('ViewAutomationFlow', (): void => {
 			expect(runs.test).not.toHaveBeenCalled();
 		});
 
-		it('is offered below the md breakpoint too, where the flow is read-only', async (): Promise<void> => {
+		it('is offered in the app bar on phone, which tells the reason once it is pressed', async (): Promise<void> => {
 			mocks.isMDDevice = false;
-			enable();
 
 			await createWrapper();
 
-			expect(testButton().exists()).toBe(true);
-			expect((testButton().props() as Record<string, unknown>).disabledReason).toBeNull();
-			expect(wrapper.find('[data-test-id="toggle-run-history"]').exists()).toBe(true);
+			appBarActions()[0]?.handler?.();
+			await flushPromises();
+
+			expect(mocks.flash.info).toHaveBeenCalledWith('automations.runs.test.disabled.disabled');
+			expect(runs.test).not.toHaveBeenCalled();
+
+			enable();
+			await flushPromises();
+
+			appBarActions()[0]?.handler?.();
+			await flushPromises();
+
+			expect(runs.test).toHaveBeenCalledTimes(1);
+
+			// With more triggers the button opens a menu of them
+			editor.graph.value = {
+				...graph,
+				nodes: [...graph.nodes, { id: 't2', type: 'time.of-day', position: { x: 0, y: 200 }, config: {} }],
+			};
+			await flushPromises();
+
+			expect(appBarActions()[0]?.handler).toBeUndefined();
+
+			appBarActions()[0]?.menu?.[1]?.handler();
+			await flushPromises();
+
+			expect(runs.test).toHaveBeenLastCalledWith('t2');
+			expect(wrapper.find('[data-test-id="panel-tab-runs"]').exists()).toBe(true);
 		});
 
 		it('tells when the test did not start, and why the backend refused it', async (): Promise<void> => {
@@ -1287,13 +1421,13 @@ describe('ViewAutomationFlow', (): void => {
 			expect(runs.fetchRuns).toHaveBeenCalledTimes(1);
 			expect(wrapper.find('[data-test-id="run-history-stub"]').exists()).toBe(false);
 
-			await wrapper.find('[data-test-id="toggle-run-history"]').trigger('click');
+			await wrapper.find('[data-test-id="panel-tab-runs"]').trigger('click');
 
 			const history = wrapper.findComponent({ name: 'AutomationRunHistory' });
 
 			expect(history.props('runs')).toEqual(runs.runs.value);
 
-			history.vm.$emit('reload');
+			await wrapper.get('[data-test-id="reload-runs"]').trigger('click');
 
 			expect(runs.fetchRuns).toHaveBeenCalledTimes(2);
 		});
@@ -1304,7 +1438,7 @@ describe('ViewAutomationFlow', (): void => {
 			runs.runs.value = [run];
 
 			await createWrapper();
-			await wrapper.find('[data-test-id="toggle-run-history"]').trigger('click');
+			await wrapper.find('[data-test-id="panel-tab-runs"]').trigger('click');
 
 			wrapper.findComponent({ name: 'AutomationRunHistory' }).vm.$emit('select', run.id);
 
