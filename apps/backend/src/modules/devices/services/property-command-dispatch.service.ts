@@ -1128,10 +1128,6 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 						);
 						continue;
 					}
-					if (options.confirmCurrent && !(await this.withCompositeDeadline(options.confirmCurrent(), deadline))) {
-						setPending('superseded', WITHDRAWN_REASON);
-						continue;
-					}
 					if (
 						handles.some(
 							(handle) => this.commandWindowService.peekGeneration(handle.canonicalPropertyId) !== handle.generation,
@@ -1195,6 +1191,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 									mayHaveSent ||= admitted;
 									return admitted;
 								},
+								options.confirmCurrent,
 							),
 						]),
 						deadline,
@@ -1364,6 +1361,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		handles: readonly PropertyCommandWindowHandle[],
 		prepared: PreparedCompositeDeviceBatch,
 		isAdmitted: () => boolean,
+		confirmCurrent?: () => Promise<boolean>,
 	): Promise<PropertyCommandDispatchResult> {
 		if (
 			this.disposed ||
@@ -1371,6 +1369,8 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			!(await this.verifyPreopenedWindows(updates, handles, prepared.coverAction))
 		)
 			return { success: false, reason: 'Prepared provider target changed before dispatch' };
+		// The last thing awaited before the send: both the admission and the check above may wait for the structure
+		if (confirmCurrent && !(await confirmCurrent())) return { success: false, reason: WITHDRAWN_REASON };
 		const action = prepared.coverAction;
 		const context =
 			action && validCoverAction(action, updates)

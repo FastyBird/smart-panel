@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/unbound-method */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DataSource } from 'typeorm';
 
 import { Logger } from '@nestjs/common';
@@ -272,7 +273,10 @@ describe('PropertyCommandDispatchService', () => {
 			let release: () => void;
 			let send: jest.Mock;
 
-			const dispatchGroup = (heldFrom: 'plan' | 'admission', confirmCurrent?: () => Promise<boolean>) => {
+			const dispatchGroup = (
+				heldFrom: 'plan' | 'admission' | 'verification',
+				confirmCurrent?: () => Promise<boolean>,
+			) => {
 				composites.register({
 					canHandle: (property) => property.id === group.id,
 					plan: () =>
@@ -291,6 +295,14 @@ describe('PropertyCommandDispatchService', () => {
 					});
 				});
 				if (heldFrom === 'plan') release = holdStructure();
+				if (heldFrom === 'verification') {
+					// A structure change that arrives once the window is open, before the last check of the target
+					const outside = AsyncLocalStorage.snapshot();
+					const stop = windows.observeGeneration(() => {
+						stop();
+						outside(() => (release = holdStructure()));
+					});
+				}
 
 				return service.dispatchBatch([{ ...update(), property: group }], {
 					ttlMs: 1_000,
@@ -323,13 +335,13 @@ describe('PropertyCommandDispatchService', () => {
 				},
 			);
 
-			it.each(['plan', 'admission'] as const)(
+			it.each(['plan', 'admission', 'verification'] as const)(
 				'is not sent when withdrawn during a wait before the %s',
 				async (heldFrom) => {
 					let current = true;
 					const result = dispatchGroup(heldFrom, () => Promise.resolve(current));
 
-					await jest.advanceTimersByTimeAsync(5_000);
+					await jest.advanceTimersByTimeAsync(500);
 					current = false;
 					release();
 					await jest.advanceTimersByTimeAsync(100);
