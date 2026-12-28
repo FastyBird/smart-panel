@@ -15,8 +15,10 @@
 			class="form-body flex-1"
 			view-class="page-pad box-border"
 		>
+			<!-- What is saved is the form as it was when Save was pressed, so it takes no changes until that is done -->
 			<scene-add-form
 				:id="sceneId"
+				:inert="saving"
 				v-model:remote-form-submit="remoteFormSubmit"
 				v-model:remote-form-result="remoteFormResult"
 				v-model:remote-form-changed="formChanged"

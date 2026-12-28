@@ -128,6 +128,36 @@ describe('ViewSceneEdit', () => {
 		expect(confirm).toHaveBeenCalledTimes(2);
 	});
 
+	it('takes no changes while it saves', async () => {
+		const form = (await mountPage()).findComponent({ name: 'SceneEditForm' });
+
+		form.vm.$emit('update:remote-form-result', FormResult.WORKING);
+		await flushPromises();
+
+		expect(form.attributes('inert')).toBe('true');
+
+		form.vm.$emit('update:remote-form-result', FormResult.ERROR);
+		await flushPromises();
+
+		expect(form.attributes('inert')).not.toBe('true');
+	});
+
+	it.each([
+		['is refused', () => push.mockResolvedValueOnce({ type: 4 })],
+		['fails', () => push.mockRejectedValueOnce(new Error('chunk'))],
+	])('protects later changes when leaving after a save %s', async (_, prepare) => {
+		const form = (await mountPage()).findComponent({ name: 'SceneEditForm' });
+
+		prepare();
+		form.vm.$emit('update:remote-form-result', FormResult.OK);
+		await flushPromises();
+
+		form.vm.$emit('update:remote-form-changed', true);
+		confirm.mockRejectedValueOnce('cancel');
+
+		expect(await leaveGuard()).toBe(false);
+	});
+
 	it('asks before another scene replaces unsaved changes, and has the browser ask before the page unloads', async () => {
 		const wrapper = await mountPage();
 		const to = (id: string): Route => ({ params: { id } });

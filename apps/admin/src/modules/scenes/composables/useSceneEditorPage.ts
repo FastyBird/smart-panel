@@ -70,10 +70,18 @@ export const useSceneEditorPage = (): IUseSceneEditorPage => {
 		}
 	});
 
-	watch(remoteFormResult, (result: FormResultType): void => {
-		if (result === FormResult.OK) {
-			saved = true;
-			leave();
+	watch(remoteFormResult, async (result: FormResultType): Promise<void> => {
+		if (result !== FormResult.OK) {
+			return;
+		}
+
+		saved = true;
+
+		// A guard can keep the page open (the session could not be refreshed): what is changed from here on is unsaved
+		try {
+			saved = !(await router.push({ name: RouteNames.SCENES }));
+		} catch {
+			saved = false;
 		}
 	});
 
