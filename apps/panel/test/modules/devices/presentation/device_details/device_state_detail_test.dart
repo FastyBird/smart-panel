@@ -2083,18 +2083,18 @@ void main() {
         );
         await tap(tester, key('row-fan-timer'));
         await tester.pumpAndSettle();
+        final options = tester
+            .widget<AppSelectionList<String>>(
+              find.byType(AppSelectionList<String>),
+            )
+            .options;
         expect(
-          tester
-              .widget<AppSelectionList<String>>(
-                find.byType(AppSelectionList<String>),
-              )
-              .options
-              .map((o) => o.value)
-              // The last option opens the slider.
-              .take(offers.length),
+          options.take(options.length - 1).map((o) => o.value),
           offers,
           reason: '$min to $max by $step',
         );
+        // The last option opens the slider.
+        expect(options.last.label, 'Other time');
         await tester.tapAt(Offset.zero);
         await tester.pumpAndSettle();
       }
@@ -2232,15 +2232,20 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      // Five hours sits on the stop before the last.
-      await pump(tester, view(18000));
-      await openSlider();
-      expect(
-        tester.widget<AppSlider>(key('row-slider')).value,
-        closeTo(60 / 61, 1e-9),
-      );
-      await tester.tapAt(Offset.zero);
-      await tester.pumpAndSettle();
+      // Five hours sits on the stop before the last, and a time in the
+      // shorter last stop by its share of it.
+      for (final (time, share) in [(18000, 60 / 61), (18060, 60.5 / 61)]) {
+        controlState.clear(deviceId, 'fan', 'fan-timer');
+        await pump(tester, view(time));
+        await openSlider();
+        expect(
+          tester.widget<AppSlider>(key('row-slider')).value,
+          closeTo(share, 1e-9),
+          reason: '$time',
+        );
+        await tester.tapAt(Offset.zero);
+        await tester.pumpAndSettle();
+      }
 
       controlState.clear(deviceId, 'fan', 'fan-timer');
       await pump(tester, view(0));

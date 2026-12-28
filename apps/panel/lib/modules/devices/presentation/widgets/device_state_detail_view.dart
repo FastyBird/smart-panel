@@ -294,9 +294,14 @@ class DeviceStateSlider {
   double get share {
     // The stops are even, though the last one may be closer: count stops.
     if (endsOnMax && divisions != null) {
+      final steps = divisions!;
+      final regular = min + (steps - 1) * step;
       if (value >= max) return 1.0;
+      if (value > regular) {
+        return (steps - 1 + (value - regular) / (max - regular)) / steps;
+      }
 
-      return ((value - min) / step / divisions!).clamp(0.0, 1.0);
+      return ((value - min) / step / steps).clamp(0.0, 1.0);
     }
 
     return _last > min ? ((value - min) / (_last - min)).clamp(0.0, 1.0) : 0.0;
