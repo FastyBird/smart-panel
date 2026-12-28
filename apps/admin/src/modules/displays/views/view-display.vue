@@ -105,7 +105,7 @@
 							ref="overview"
 							:key="display.id"
 							:display="display"
-							:disabled="showDrawer"
+							:disabled="showDrawer || openingEdit"
 						/>
 					</el-tab-pane>
 
@@ -182,7 +182,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, provide, ref, watch } from 'vue';
+import { computed, onBeforeMount, onBeforeUnmount, provide, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
@@ -356,22 +356,34 @@ const onCloseDrawer = async (done?: () => void): Promise<void> => {
 	done?.();
 };
 
+// The live settings take no changes from Edit until the form is open
+const openingEdit = ref<boolean>(false);
+
+// The user can be on another page by the time the live settings are saved
+let left = false;
+
+onBeforeUnmount((): void => {
+	left = true;
+});
+
 const onEdit = async (): Promise<void> => {
 	const { id } = props;
 
-	// The form sends all settings back: opened before a live change is saved, it would undo that change
-	await overview.value?.settled();
+	openingEdit.value = true;
 
-	if (showDrawer.value || isRemoving.value || props.id !== id || !isDetailRoute.value) {
-		return;
-	}
+	try {
+		// The form sends all settings back: opened before a live change is saved, it would undo that change
+		await overview.value?.settled();
 
-	const to = { name: RouteNames.DISPLAY_EDIT, params: { id: props.id } };
+		if (left || showDrawer.value || isRemoving.value || props.id !== id || !isDetailRoute.value) {
+			return;
+		}
 
-	if (inDrawer.value) {
-		router.replace(to);
-	} else {
-		router.push(to);
+		const to = { name: RouteNames.DISPLAY_EDIT, params: { id: props.id } };
+
+		await (inDrawer.value ? router.replace(to) : router.push(to));
+	} finally {
+		openingEdit.value = false;
 	}
 };
 

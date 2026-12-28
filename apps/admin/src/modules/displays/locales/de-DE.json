@@ -427,6 +427,7 @@
 			"revokeError": "Das Zugriffstoken konnte nicht widerrufen werden",
 			"status": {
 				"active": "Aktiv",
+				"expired": "Abgelaufen",
 				"revoked": "Widerrufen"
 			},
 			"fields": {

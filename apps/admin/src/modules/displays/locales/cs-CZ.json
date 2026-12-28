@@ -427,6 +427,7 @@
 			"revokeError": "Přístupový token se nepodařilo odvolat",
 			"status": {
 				"active": "Aktivní",
+				"expired": "Vypršel",
 				"revoked": "Odvolaný"
 			},
 			"fields": {

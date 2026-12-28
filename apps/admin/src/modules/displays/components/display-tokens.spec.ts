@@ -98,6 +98,18 @@ describe('DisplayTokens', () => {
 		]);
 	});
 
+	it('tells an expired token from an active one', async () => {
+		isPhone.value = true;
+		tokens.value = [token({ expires_at: '2020-01-01T00:00:00Z' }), token({ id: 'token-2', expires_at: '2999-01-01T00:00:00Z' })];
+
+		const wrapper = await mountTokens();
+
+		expect(wrapper.findAllComponents({ name: 'StatusTag' }).map((tag) => tag.props('label'))).toEqual([
+			'displaysModule.detail.tokens.status.expired',
+			'displaysModule.detail.tokens.status.active',
+		]);
+	});
+
 	it('revokes only after the confirmation names the action', async () => {
 		const wrapper = await mountTokens();
 

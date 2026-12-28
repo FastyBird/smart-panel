@@ -193,10 +193,18 @@ const lastUsed = (token: IDisplayToken): string =>
 
 const expires = (token: IDisplayToken): string => (token.expires_at ? formatDate(token.expires_at) : t('displaysModule.detail.tokens.never'));
 
-const state = (token: IDisplayToken): { status: StatusTagStatus; label: string } =>
-	token.revoked
-		? { status: 'danger', label: t('displaysModule.detail.tokens.status.revoked') }
-		: { status: 'ok', label: t('displaysModule.detail.tokens.status.active') };
+const state = (token: IDisplayToken): { status: StatusTagStatus; label: string } => {
+	if (token.revoked) {
+		return { status: 'danger', label: t('displaysModule.detail.tokens.status.revoked') };
+	}
+
+	// The list keeps expired tokens, and not every screen size has room for the date
+	if (token.expires_at && new Date(token.expires_at).getTime() <= Date.now()) {
+		return { status: 'warn', label: t('displaysModule.detail.tokens.status.expired') };
+	}
+
+	return { status: 'ok', label: t('displaysModule.detail.tokens.status.active') };
+};
 
 // Revoke is destructive: the dialog repeats the action, and the display has to register again afterwards
 const onRevoke = async (): Promise<void> => {

@@ -199,6 +199,9 @@ export const useSceneAddForm = <TForm extends ISceneAddForm = ISceneAddForm>({ i
 			throw new ScenesValidationException('Failed to validate create scene model.');
 		}
 
+		// The end of an earlier failure's message must not end the state of this save
+		window.clearTimeout(timer);
+
 		formResult.value = FormResult.WORKING;
 
 		const errorMessage = t('scenes.messages.createFailed');

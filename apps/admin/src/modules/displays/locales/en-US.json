@@ -427,6 +427,7 @@
 			"revokeError": "The access token could not be revoked",
 			"status": {
 				"active": "Active",
+				"expired": "Expired",
 				"revoked": "Revoked"
 			},
 			"fields": {

@@ -81,7 +81,7 @@ vi.mock('../composables/composables', () => ({
 
 vi.mock('../components/display-summary.vue', () => ({ default: { name: 'DisplaySummary', template: '<div />' } }));
 vi.mock('../components/display-overview.vue', () => ({
-	default: { name: 'DisplayOverview', template: '<div />', methods: { settled: () => settled() } },
+	default: { name: 'DisplayOverview', props: ['disabled'], template: '<div />', methods: { settled: () => settled() } },
 }));
 vi.mock('../components/display-tokens.vue', () => ({ default: { name: 'DisplayTokens', template: '<div />' } }));
 
@@ -341,25 +341,28 @@ describe('ViewDisplay', () => {
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY_EDIT);
 	});
 
-	it.each([true, false])('closes the edit form before the removal is confirmed, so nothing typed meanwhile is lost (changed: %s)', async (changed) => {
-		confirm.mockResolvedValue('confirm');
+	it.each([true, false])(
+		'closes the edit form before the removal is confirmed, so nothing typed meanwhile is lost (changed: %s)',
+		async (changed) => {
+			confirm.mockResolvedValue('confirm');
 
-		// Still waiting for the removal to be confirmed
-		remove.mockImplementation(() => new Promise<boolean>(() => {}));
+			// Still waiting for the removal to be confirmed
+			remove.mockImplementation(() => new Promise<boolean>(() => {}));
 
-		const { wrapper, router } = await mountAt(`/display/${ID}/edit`);
+			const { wrapper, router } = await mountAt(`/display/${ID}/edit`);
 
-		wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', changed);
-		await flushPromises();
+			wrapper.findComponent(RoutedForm).vm.$emit('update:remote-form-changed', changed);
+			await flushPromises();
 
-		wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
-		await flushPromises();
+			wrapper.findComponent({ name: 'ElDropdown' }).vm.$emit('command', 'remove');
+			await flushPromises();
 
-		expect(confirm).toHaveBeenCalledTimes(changed ? 1 : 0);
-		expect(remove).toHaveBeenCalledTimes(1);
-		expect(wrapper.findComponent(RoutedForm).exists()).toBe(false);
-		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
-	});
+			expect(confirm).toHaveBeenCalledTimes(changed ? 1 : 0);
+			expect(remove).toHaveBeenCalledTimes(1);
+			expect(wrapper.findComponent(RoutedForm).exists()).toBe(false);
+			expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY);
+		}
+	);
 
 	it('does not remove another display when the page moved on while the discard dialog was open', async () => {
 		let acceptDiscard: () => void = () => {};
@@ -623,6 +626,30 @@ describe('ViewDisplay', () => {
 		await flushPromises();
 
 		expect(router.currentRoute.value.name).toBe(RouteNames.DISPLAY_EDIT);
+	});
+
+	it('locks the live settings while Edit waits, and does not open the form once the page was left', async () => {
+		let finish: () => void = () => {};
+
+		settled.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+
+		const { wrapper, router } = await mountAt(`/display/${ID}`);
+		const overview = wrapper.findComponent({ name: 'DisplayOverview' });
+
+		expect(overview.props('disabled')).toBe(false);
+
+		await wrapper.find('[data-test-id="display-edit"]').trigger('click');
+
+		expect(overview.props('disabled')).toBe(true);
+
+		await router.push('/displays');
+		await router.push(`/display/${OTHER_ID}`);
+		await flushPromises();
+
+		finish();
+		await flushPromises();
+
+		expect(router.currentRoute.value.fullPath).toBe(`/display/${OTHER_ID}`);
 	});
 
 	it('shows the not-found state, not the deleted warning, when the page moves on to a display ID that is missing', async () => {

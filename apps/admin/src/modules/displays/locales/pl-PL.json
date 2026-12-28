@@ -427,6 +427,7 @@
 			"revokeError": "Nie udało się unieważnić tokenu dostępu",
 			"status": {
 				"active": "Aktywny",
+				"expired": "Wygasły",
 				"revoked": "Unieważniony"
 			},
 			"fields": {
