@@ -346,6 +346,24 @@ describe('PropertyCommandDispatchService', () => {
 				expect(send).not.toHaveBeenCalled();
 			});
 
+			it('keeps the structure unchanged until planning that ran out of time has ended', async () => {
+				planningMs = 3_000;
+				const result = dispatchGroup('plan');
+				const changed = jest.fn();
+
+				release();
+				await jest.advanceTimersByTimeAsync(1_100);
+				await expect(result).resolves.toMatchObject({ success: false });
+
+				const change = structureLock.runExclusive(() => Promise.resolve(changed()));
+				await jest.advanceTimersByTimeAsync(1_000);
+				expect(changed).not.toHaveBeenCalled();
+
+				await jest.advanceTimersByTimeAsync(1_000);
+				await change;
+				expect(changed).toHaveBeenCalledTimes(1);
+			});
+
 			it('does not wait past its deadline to be told whether the command still counts', async () => {
 				const result = dispatchGroup('plan', () => new Promise<boolean>(() => {}));
 

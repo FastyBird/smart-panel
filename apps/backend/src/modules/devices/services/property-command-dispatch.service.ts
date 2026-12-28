@@ -671,10 +671,15 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			countWait();
 			waiting++;
 			try {
-				return await this.sharedStructure(Math.max(0, latest - Date.now()), () => {
-					endWait();
+				return await new Promise<T>((resolve, reject) => {
+					this.sharedStructure(Math.max(0, latest - Date.now()), () => {
+						endWait();
+						const running = work(deadline);
+						this.withCompositeDeadline(running, deadline, onLateResult).then(resolve, reject);
 
-					return this.withCompositeDeadline(work(deadline), deadline, onLateResult);
+						// The caller goes on at the deadline; the structure stays as it is until the work has ended
+						return running;
+					}).catch(reject);
 				});
 			} catch (error) {
 				if (!(error instanceof DeviceStructureLockWaitTimeoutError)) throw error;
