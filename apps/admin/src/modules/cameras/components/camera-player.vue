@@ -368,8 +368,8 @@ watch(mime, (next) => emit('mime-change', next));
 // above is there to tell
 onMounted((): void => emit('state-change', state.value));
 
-// It failed and tries again on its own shortly
-const retrying = computed<boolean>(() => state.value === 'error' && retryInMs.value !== null);
+// It failed and tries again on its own: shortly, or once the relay is back
+const retrying = computed<boolean>(() => state.value === 'relay_unavailable' || (state.value === 'error' && retryInMs.value !== null));
 
 defineExpose({ start: startLive, stop, retry, video, snapshotAge, retrying });
 </script>

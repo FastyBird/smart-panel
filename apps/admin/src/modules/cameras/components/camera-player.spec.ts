@@ -514,6 +514,23 @@ describe('CameraPlayer', () => {
 		expect(find(wrapper, 'camera-player-error').text()).not.toContain('retryingIn');
 	});
 
+	it('tells when it tries again on its own: during the countdown, and while it waits for the relay', () => {
+		const wrapper = mountPlayer();
+		const retrying = (): boolean => (wrapper.vm as unknown as { retrying: boolean }).retrying;
+
+		setState('relay_unavailable');
+		expect(retrying()).toBe(true);
+
+		setState('camera_limit');
+		expect(retrying()).toBe(false);
+
+		setState('error');
+		expect(retrying()).toBe(false);
+
+		mocks.retryInMs.value = 4000;
+		expect(retrying()).toBe(true);
+	});
+
 	it('refreshes the tile snapshot every 10 s and stops refreshing while playing', () => {
 		const wrapper = mountPlayer({ variant: 'tile' });
 		const options = mocks.snapshotArgs[0][1] as { refreshMs: () => number | null; active: () => boolean };

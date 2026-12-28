@@ -53,7 +53,7 @@
 			<button
 				type="button"
 				class="camera-stage__button"
-				:disabled="!canPlay"
+				:disabled="!isActive && !canPlay"
 				:title="isActive ? t('camerasModule.buttons.pause') : t('camerasModule.states.play')"
 				:aria-label="isActive ? t('camerasModule.buttons.pause') : t('camerasModule.states.play')"
 				data-test-id="camera-stage-play"
@@ -169,7 +169,7 @@ const currentProfile = computed<ICameraProfile | null>(() => availableProfiles.v
 
 const isPlaying = computed<boolean>(() => playerState.value === 'playing');
 
-// A session is open, being opened or tried again on its own: the button ends it
+// A session is open, being opened or tried again on its own: the button ends it, also once no new one can be started
 const isActive = computed<boolean>(() => ['requesting', 'connecting', 'playing'].includes(playerState.value) || (player.value?.retrying ?? false));
 
 const canPlay = computed<boolean>(() => isLiveViewAvailable(props.camera) && !['offline', 'module_disabled'].includes(playerState.value));

@@ -123,6 +123,9 @@ watch(
 			releasePolling = relayStatusStore.startPolling();
 
 			devicesStore.fetch().catch((): void => undefined);
+		} else if (!shown) {
+			releasePolling?.();
+			releasePolling = null;
 		}
 	},
 	{ immediate: true }
