@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { computed, effectScope } from 'vue';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDayTime } from './useDayTime';
 
@@ -19,6 +21,10 @@ describe('useDayTime', () => {
 		mocks.config = null;
 	});
 
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it('uses the clock of the system configuration, or the one of the language until it is known', () => {
 		expect(useDayTime().formatTime(at(15))).toMatch(/^03:05\sPM$/);
 
@@ -35,5 +41,25 @@ describe('useDayTime', () => {
 
 		expect(useDayTime().formatDayTime(at(9))).toBe('Today 09:05');
 		expect(useDayTime().formatDayTime(at(9, new Date(2026, 0, 2)))).toBe('Jan 2, 2026, 09:05');
+	});
+
+	it('stops calling the day today once it is over', () => {
+		vi.useFakeTimers({ now: new Date(2026, 0, 2, 23, 59, 45) });
+		mocks.config = { timeFormat: '24h' };
+
+		const scope = effectScope();
+		const label = scope.run(() => {
+			const { formatDayTime } = useDayTime();
+
+			return computed(() => formatDayTime(at(9, new Date(2026, 0, 2))));
+		})!;
+
+		expect(label.value).toBe('Today 09:05');
+
+		vi.advanceTimersByTime(30_000);
+
+		expect(label.value).toBe('Jan 2, 2026, 09:05');
+
+		scope.stop();
 	});
 });

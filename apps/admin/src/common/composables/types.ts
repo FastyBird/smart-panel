@@ -139,4 +139,6 @@ export interface IUseDayTime {
 	formatDayTime: (date: Date) => string;
 	/** The time only, "09:12" */
 	formatTime: (date: Date) => string;
+	/** Changes at midnight on a page that stays open */
+	isToday: (date: Date) => boolean;
 }

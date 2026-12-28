@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type VueWrapper, flushPromises, shallowMount } from '@vue/test-utils';
 
+import { CamerasApiException } from '../cameras.exceptions';
+
 import CamerasOverview from './cameras-overview.vue';
 
 const mocks = vi.hoisted(() => ({
@@ -97,7 +99,9 @@ describe('CamerasOverview', () => {
 		expect(mocks.startPolling).toHaveBeenCalledTimes(1);
 	});
 
-	it('fails the refresh when the cameras it shows could not be read', async () => {
+	it.each([[[{ deviceId: 'a' }]], [[]]])('fails the refresh when the cameras could not be read, also when it knows none (%j)', async (known) => {
+		mocks.cameras.value = known;
+
 		const wrapper = await render();
 
 		mocks.fetch.mockRejectedValueOnce(new Error('offline'));
@@ -105,9 +109,9 @@ describe('CamerasOverview', () => {
 		await expect(wrapper.vm.refresh()).rejects.toThrow('offline');
 	});
 
-	it('has nothing to refresh in a home without cameras or with the module turned off', async () => {
+	it('has nothing to refresh with the module turned off', async () => {
 		mocks.cameras.value = [];
-		mocks.fetch.mockRejectedValue(new Error('Not found'));
+		mocks.fetch.mockRejectedValue(new CamerasApiException('Cameras module is disabled', 404));
 
 		const wrapper = await render();
 

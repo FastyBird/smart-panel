@@ -68,6 +68,7 @@ import { injectStoresManager } from '../../../common';
 import { DevicesModuleDeviceConnectionStatus } from '../../../openapi.constants';
 import { devicesStoreKey } from '../../devices/store/keys';
 import { RouteNames } from '../cameras.constants';
+import { isModuleDisabledException } from '../cameras.utils';
 import { useCamerasSnapshotInterval } from '../composables/useCamerasSnapshotInterval';
 import type { ICamera } from '../store';
 import { camerasStoreKey, relayStatusStoreKey } from '../store/keys';
@@ -140,17 +141,15 @@ onBeforeUnmount((): void => {
 	releasePolling?.();
 });
 
-/** Reads the cameras and their devices again; it fails only when the panel shows cameras that could not be read again */
+/** Reads the cameras and their devices again; a module that is turned off has none, any other failed read is told */
 const refresh = async (): Promise<void> => {
 	const [read] = await Promise.allSettled([camerasStore.fetch()]);
 
-	if (cameras.value.length === 0) {
-		return;
+	if (cameras.value.length > 0) {
+		await devicesStore.fetch();
 	}
 
-	await devicesStore.fetch();
-
-	if (read.status === 'rejected') {
+	if (read.status === 'rejected' && !isModuleDisabledException(read.reason)) {
 		throw read.reason;
 	}
 };

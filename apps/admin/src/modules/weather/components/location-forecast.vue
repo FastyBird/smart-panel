@@ -76,7 +76,7 @@ import { ElCard, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { useNumberFormat } from '../../../common';
+import { useDayTime, useNumberFormat } from '../../../common';
 import { useWeatherFormat } from '../composables/useWeatherFormat';
 import type { IWeatherForecast } from '../store/weather-forecast.store.types';
 import { getWeatherIcon } from '../utils/utils';
@@ -91,6 +91,7 @@ const props = defineProps<ILocationForecastProps>();
 
 const { t, locale } = useI18n();
 
+const { isToday } = useDayTime();
 const { format } = useNumberFormat();
 const { formatCondition, formatDegrees } = useWeatherFormat();
 
@@ -121,9 +122,7 @@ const barOf = (day: IWeatherForecast[number]): StyleValue | null => {
 };
 
 const dayName = (date: Date): string =>
-	date.toDateString() === new Date().toDateString()
-		? t('weatherModule.texts.today')
-		: new Intl.DateTimeFormat(locale.value, { weekday: 'short' }).format(date);
+	isToday(date) ? t('weatherModule.texts.today') : new Intl.DateTimeFormat(locale.value, { weekday: 'short' }).format(date);
 </script>
 
 <style scoped>

@@ -1,6 +1,8 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useNow } from '@vueuse/core';
+
 import { configModulesStoreKey } from '../../modules/config/store/keys';
 import { injectStoresManager } from '../services/store';
 
@@ -18,15 +20,20 @@ export const useDayTime = (): IUseDayTime => {
 		return config?.timeFormat === '24h' ? 'h23' : config?.timeFormat === '12h' ? 'h12' : undefined;
 	});
 
+	const now = useNow({ interval: 30_000 });
+
+	// The day only, so that nothing is formatted again before midnight
+	const today = computed<string>((): string => now.value.toDateString());
+
+	const isToday = (date: Date): boolean => date.toDateString() === today.value;
+
 	const format = (date: Date, options: Intl.DateTimeFormatOptions): string =>
 		new Intl.DateTimeFormat(locale.value, { ...options, hourCycle: hourCycle.value }).format(date);
 
 	const formatTime = (date: Date): string => format(date, { hour: '2-digit', minute: '2-digit' });
 
 	const formatDayTime = (date: Date): string =>
-		date.toDateString() === new Date().toDateString()
-			? t('application.dayTime.today', { time: formatTime(date) })
-			: format(date, { dateStyle: 'medium', timeStyle: 'short' });
+		isToday(date) ? t('application.dayTime.today', { time: formatTime(date) }) : format(date, { dateStyle: 'medium', timeStyle: 'short' });
 
-	return { formatDayTime, formatTime };
+	return { formatDayTime, formatTime, isToday };
 };

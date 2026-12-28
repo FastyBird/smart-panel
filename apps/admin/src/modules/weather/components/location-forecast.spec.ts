@@ -8,7 +8,10 @@ import LocationForecast from './location-forecast.vue';
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: { value: 'en-US' } }) }));
 
-vi.mock('../../../common', () => ({ useNumberFormat: () => ({ format: (value: number) => String(value) }) }));
+vi.mock('../../../common', () => ({
+	useDayTime: () => ({ isToday: (date: Date) => date.toDateString() === new Date().toDateString() }),
+	useNumberFormat: () => ({ format: (value: number) => String(value) }),
+}));
 
 vi.mock('../composables/useWeatherFormat', () => ({
 	useWeatherFormat: () => ({ formatCondition: () => 'Clear', formatDegrees: (value?: number) => (value === undefined ? '—' : `${value}°`) }),
