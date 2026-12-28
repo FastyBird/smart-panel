@@ -18,7 +18,7 @@
 						:key="link.label"
 						class="ml-0!"
 						data-test-id="device-section-link"
-						@click="router.push(link.to)"
+						@click="onSectionLink(link.to)"
 					>
 						<template #icon>
 							<icon :icon="link.icon" />
@@ -732,6 +732,12 @@ const onCloseDrawer = (done?: () => void): void => {
 	}
 };
 
+const onSectionLink = async (to: RouteLocationRaw): Promise<void> => {
+	if (await canReplaceOpenForm(to)) {
+		void router.push(to);
+	}
+};
+
 const onDeviceEdit = async (): Promise<void> => {
 	if (!(await canReplaceOpenForm({ name: RouteNames.DEVICE_EDIT, params: { id: props.id } }))) {
 		return;
@@ -890,7 +896,7 @@ const phoneActions = computed<AppBarAction[]>((): AppBarAction[] => [
 		icon: 'mdi:dots-horizontal',
 		label: t('devicesModule.buttons.more.title'),
 		menu: [
-			...sectionLinks.value.map(({ icon, label, to }) => ({ icon, label, handler: () => void router.push(to) })),
+			...sectionLinks.value.map(({ icon, label, to }) => ({ icon, label, handler: () => void onSectionLink(to) })),
 			...(isDeviceRoute.value && canAddAnotherChannel.value
 				? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.addChannel.title'), handler: () => void onChannelAdd() }]
 				: []),
