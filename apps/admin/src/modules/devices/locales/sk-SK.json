@@ -81,8 +81,7 @@
 			"list": "Kanály",
 			"add": "Pridať kanál",
 			"edit": "Upraviť kanál",
-			"remove": "Odstrániť kanál?",
-			"adjustFilters": "Filtrovať kanály"
+			"remove": "Odstrániť kanál?"
 		},
 		"channelsProperties": {
 			"add": "Pridať vlastnosť kanála",
@@ -105,10 +104,10 @@
 		},
 		"channels": {
 			"list": "Spravujte kanály zariadení smart panelu",
+			"counts": "{channels} na {devices}",
 			"add": "Pridať nový kanál zariadenia smart panelu",
 			"edit": "Upraviť kanál zariadenia smart panelu",
-			"detail": "Detail kanála",
-			"adjustFilters": "Upraviť filtre zobrazenia"
+			"detail": "Detail kanála"
 		},
 		"channelsProperties": {
 			"add": "Pridať novú vlastnosť kanála smart panelu",
@@ -255,6 +254,8 @@
 			"notInRoom": "Nie je v miestnosti"
 		},
 		"channels": {
+			"countChannels": "{count} kanálov | {count} kanál | {count} kanály | {count} kanálov",
+			"countDevices": "{count} zariadeniach | {count} zariadení | {count} zariadeniach | {count} zariadeniach",
 			"noChannels": "Nemáte nakonfigurovaný žiadny kanál zariadenia",
 			"noFilteredChannels": "Neboli nájdené žiadne kanály zodpovedajúce aktívnym filtrom",
 			"loadingChannels": "Načítavanie kanálov...",
@@ -592,14 +593,17 @@
 		},
 		"channels": {
 			"columns": {
-				"name": {
-					"title": "Názov"
+				"channel": {
+					"title": "Kanál"
 				},
 				"device": {
 					"title": "Zariadenie"
 				},
 				"category": {
 					"title": "Kategória"
+				},
+				"properties": {
+					"title": "Vlastnosti"
 				}
 			}
 		},
@@ -652,12 +656,6 @@
 			},
 			"validation": {
 				"title": "Filtrovať podľa stavu validácie"
-			}
-		},
-		"channels": {
-			"category": {
-				"title": "Filtrovať podľa kategórie kanála",
-				"placeholder": "Vyberte jednu alebo viac"
 			}
 		},
 		"channelsProperties": {

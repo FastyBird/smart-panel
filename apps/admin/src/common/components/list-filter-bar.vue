@@ -30,8 +30,10 @@
 					:data-filter-id="filter.id"
 					data-test-id="list-filter-bar-quick-filter"
 				>
+					<!-- A long list, such as every device, scrolls inside the menu -->
 					<el-dropdown
 						trigger="click"
+						max-height="320px"
 						@command="(value: string) => emit('quick-filter', filter.id, value === '' ? null : value)"
 					>
 						<button

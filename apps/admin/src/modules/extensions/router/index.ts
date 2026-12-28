@@ -27,6 +27,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-extension-detail.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.EXTENSIONS,
 			guards: {
 				authenticated: true,
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],

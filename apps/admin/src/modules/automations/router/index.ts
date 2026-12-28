@@ -48,6 +48,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-automation-flow-route.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.AUTOMATIONS,
 			guards: { authenticated: true, roles: ROLES },
 			title: () => i18n.global.t('automations.headings.flow'),
 		},

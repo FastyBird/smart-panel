@@ -1,34 +1,27 @@
 <template>
-	<el-link
-		:type="props.filters.devices.includes(channel.device) ? 'danger' : undefined"
-		underline="never"
-		class="font-400!"
-		@click.stop="emit('filter-by', channel.device, !props.filters.devices.includes(channel.device))"
+	<!-- The device's name is a link to it; the row itself opens the channel -->
+	<router-link
+		v-if="props.device"
+		:to="{ name: RouteNames.DEVICE, params: { id: props.device.id } }"
+		class="block truncate text-body text-primary no-underline hover:underline"
+		data-test-id="channel-device"
+		@click.stop
+		@keydown.enter.stop
 	>
-		<el-icon class="el-icon--left">
-			<icon
-				v-if="props.filters.devices.includes(channel.device)"
-				icon="mdi:filter-minus-outline"
-			/>
-			<icon
-				v-else
-				icon="mdi:filter-plus-outline"
-			/>
-		</el-icon>
-
-		{{ device?.name || channel.device }}
-	</el-link>
+		{{ props.device.name }}
+	</router-link>
+	<span
+		v-else
+		class="text-help"
+	>
+		—
+	</span>
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { RouterLink } from 'vue-router';
 
-import { ElIcon, ElLink } from 'element-plus';
-
-import { Icon } from '@iconify/vue';
-
-import { useDevice } from '../../composables/composables';
-import type { IDevice } from '../../store/devices.store.types';
+import { RouteNames } from '../../devices.constants';
 
 import type { IChannelsTableColumnDeviceProps } from './channels-table-column-device.types';
 
@@ -37,16 +30,4 @@ defineOptions({
 });
 
 const props = defineProps<IChannelsTableColumnDeviceProps>();
-
-const emit = defineEmits<{
-	(e: 'filter-by', value: IDevice['id'], add: boolean): void;
-}>();
-
-const { device, fetchDevice } = useDevice({ id: props.channel.device });
-
-onMounted((): void => {
-	fetchDevice().catch(() => {
-		// Could be ignored
-	});
-});
 </script>

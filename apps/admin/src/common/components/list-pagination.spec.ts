@@ -73,4 +73,13 @@ describe('ListPagination', () => {
 		expect(wrapper.find(range).exists()).toBe(false);
 		expect(wrapper.findComponent(ElPagination).props('layout')).toBe('prev, pager, next');
 	});
+
+	it('says the page on phone where the pages do not fit', () => {
+		isPhone.value = true;
+
+		const wrapper = render({ total: 662, page: 3 });
+
+		expect(wrapper.findComponent(ElPagination).props('layout')).toBe('prev, slot, next');
+		expect(wrapper.get('[data-test-id="list-pagination-page"]').text()).toBe('3 / 67');
+	});
 });

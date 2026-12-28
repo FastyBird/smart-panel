@@ -57,6 +57,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-page.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.PAGES,
 			guards: {
 				authenticated: true,
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
@@ -115,6 +116,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-tile.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.PAGES,
 			guards: {
 				authenticated: true,
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],
@@ -173,6 +175,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-page-plugin.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.PAGES,
 			guards: {
 				authenticated: true,
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],

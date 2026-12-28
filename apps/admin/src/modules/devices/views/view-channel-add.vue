@@ -213,6 +213,10 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneri
 			});
 		} else {
 			items.push({
+				label: t('devicesModule.breadcrumbs.devices.list'),
+				route: router.resolve({ name: RouteNames.DEVICES }),
+			});
+			items.push({
 				label: t('devicesModule.breadcrumbs.channels.list'),
 				route: router.resolve({ name: RouteNames.CHANNELS }),
 			});

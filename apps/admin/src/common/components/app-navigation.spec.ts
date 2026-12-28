@@ -73,6 +73,7 @@ const render = async (props: AppNavigationProps = {}, path = '/devices') => {
 		routes: [
 			{ path: '/', name: 'overview', component: {} },
 			{ path: '/devices', name: 'devices', component: {} },
+			{ path: '/device/:id', name: 'device', component: {}, meta: { menuItem: 'devices' } },
 			{ path: '/notifications', name: 'notifications_module-notifications', component: {} },
 			{ path: '/sign-in', name: 'sign-in', component: {} },
 			{
@@ -128,6 +129,12 @@ describe('AppNavigation', () => {
 
 		expect(item(wrapper, 'modules').classes()).toContain('is-nested');
 		expect(item(wrapper, 'settings').classes()).not.toContain('is-nested');
+	});
+
+	it('marks the list a detail page belongs to', async () => {
+		const { wrapper } = await render({}, '/device/1');
+
+		expect(item(wrapper, 'devices').attributes('aria-current')).toBe('page');
 	});
 
 	it('marks the current page', async () => {

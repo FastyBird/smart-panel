@@ -61,6 +61,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		component: () => import('../views/view-space-plugin.vue'),
 		props: true,
 		meta: {
+			menuItem: RouteNames.SPACES,
 			guards: { authenticated: true },
 			title: 'Space plugin',
 			icon: 'mdi:home-group',

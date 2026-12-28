@@ -232,6 +232,10 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneri
 	(): { label: string; route: RouteLocationResolvedGeneric }[] => {
 		return [
 			{
+				label: t('devicesModule.breadcrumbs.devices.list'),
+				route: router.resolve({ name: RouteNames.DEVICES }),
+			},
+			{
 				label: t('devicesModule.breadcrumbs.channels.list'),
 				route: router.resolve({ name: RouteNames.CHANNELS }),
 			},

@@ -4,39 +4,39 @@
 	<view-header
 		v-if="isChannelsListRoute || inDrawer"
 		:title="t('devicesModule.headings.channels.list')"
-		:subtitle="t('devicesModule.subHeadings.channels.list')"
+		:subtitle="subtitle"
 		icon="mdi:chip"
-		:actions="[{ icon: 'mdi:plus', label: t('devicesModule.buttons.add.title'), handler: onChannelCreate }]"
+		:actions="[
+			{ icon: 'mdi:magnify', label: t('devicesModule.fields.channels.search.placeholder'), handler: onSearch },
+			{ icon: 'mdi:plus', label: t('devicesModule.buttons.addChannel.title'), handler: onChannelCreate },
+		]"
 	>
 		<template #actions>
-			<div class="flex items-center">
-				<el-button
-					type="primary"
-					plain
-					class="ml-2!"
-					@click="onChannelCreate"
-				>
-					<template #icon>
-						<icon icon="mdi:plus" />
-					</template>
+			<el-button
+				type="primary"
+				data-test-id="channels-add"
+				@click="onChannelCreate"
+			>
+				<template #icon>
+					<icon icon="mdi:plus" />
+				</template>
 
-					{{ t('devicesModule.buttons.add.title') }}
-				</el-button>
-			</div>
+				{{ t('devicesModule.buttons.addChannel.title') }}
+			</el-button>
 		</template>
 	</view-header>
 
 	<div
 		v-if="isChannelsListRoute || inDrawer"
-		class="page-pad grow-1 flex flex-col gap-2 box-border overflow-hidden"
+		class="page-pad grow-1 flex flex-col box-border overflow-hidden"
 	>
 		<edit-drawer-layout
 			:open="showDrawer"
-			:routeless="adjustList"
 			:before-close="onCloseDrawer"
 			@close="onCloseDrawer()"
 		>
 			<list-channels
+				ref="list"
 				v-model:filters="filters"
 				v-model:sort-by="sortBy"
 				v-model:sort-dir="sortDir"
@@ -44,46 +44,39 @@
 				v-model:paginate-page="paginatePage"
 				:items="channelsPaginated"
 				:all-items="channels"
+				:devices="devices"
+				:properties-count="propertiesCount"
+				:categories="categories"
 				:total-rows="totalRows"
 				:loading="areLoading"
 				:filters-active="filtersActive"
 				@detail="onChannelDetail"
 				@edit="onChannelEdit"
 				@remove="onChannelRemove"
-				@adjust-list="onAdjustList"
 				@reset-filters="onResetFilters"
 			/>
 
 			<template #form>
-				<template v-if="showDrawer">
-					<list-channels-adjust
-						v-if="adjustList"
-						v-model:filters="filters"
-						:filters-active="filtersActive"
-						@reset-filters="onResetFilters"
-					/>
+				<view-error v-if="showDrawer">
+					<template #icon>
+						<icon icon="mdi:chip" />
+					</template>
+					<template #message>
+						{{ t('devicesModule.messages.misc.requestError') }}
+					</template>
 
-					<view-error v-else>
-						<template #icon>
-							<icon icon="mdi:chip" />
-						</template>
-						<template #message>
-							{{ t('devicesModule.messages.misc.requestError') }}
-						</template>
-
-						<suspense>
-							<router-view
-								:key="props.id"
-								v-slot="{ Component }"
-							>
-								<component
-									:is="Component"
-									v-model:remote-form-changed="remoteFormChanged"
-								/>
-							</router-view>
-						</suspense>
-					</view-error>
-				</template>
+					<suspense>
+						<router-view
+							:key="props.id"
+							v-slot="{ Component }"
+						>
+							<component
+								:is="Component"
+								v-model:remote-form-changed="remoteFormChanged"
+							/>
+						</router-view>
+					</suspense>
+				</view-error>
 			</template>
 		</edit-drawer-layout>
 	</div>
@@ -98,21 +91,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeMount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeMount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
 
-import { ElButton, ElMessageBox } from 'element-plus';
+import { ElButton } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, EditDrawerLayout, ViewError, ViewHeader, provideEditDrawer } from '../../../common';
-import { ListChannels, ListChannelsAdjust } from '../components/components';
+import { AppBreadcrumbs, EditDrawerLayout, ViewError, ViewHeader, injectStoresManager, provideEditDrawer } from '../../../common';
+import { ListChannels } from '../components/components';
 import { useChannelsActions, useChannelsDataSource, useDiscardGuard } from '../composables/composables';
 import { RouteNames } from '../devices.constants';
 import { DevicesException } from '../devices.exceptions';
 import type { IChannel } from '../store/channels.store.types';
+import type { IDevice } from '../store/devices.store.types';
+import { channelsPropertiesStoreKey, channelsStoreKey, devicesStoreKey } from '../store/keys';
 
 import type { IViewChannelsProps } from './view-channels.types';
 
@@ -146,10 +141,50 @@ const {
 } = useChannelsDataSource();
 const channelsActions = useChannelsActions();
 
-const mounted = ref<boolean>(false);
+const storesManager = injectStoresManager();
+
+const channelsStore = storesManager.getStore(channelsStoreKey);
+const channelsPropertiesStore = storesManager.getStore(channelsPropertiesStoreKey);
+const devicesStore = storesManager.getStore(devicesStoreKey);
+
+// Read from the store, not `useDevices()`: a channel of a hidden device is listed too, and says whose it is
+const devices = computed<IDevice[]>((): IDevice[] => devicesStore.findAll().filter((device) => !device.draft));
+
+// The channels list brings the properties along; one pass over them serves every row
+const propertiesCount = computed<Record<IChannel['id'], number>>((): Record<IChannel['id'], number> => {
+	const counts: Record<IChannel['id'], number> = {};
+
+	for (const property of channelsPropertiesStore.findAll()) {
+		if (!property.draft) {
+			counts[property.channel] = (counts[property.channel] ?? 0) + 1;
+		}
+	}
+
+	return counts;
+});
+
+const allChannels = computed<IChannel[]>((): IChannel[] => channelsStore.findAll().filter((channel) => !channel.draft));
+
+const categories = computed<IChannel['category'][]>((): IChannel['category'][] => [
+	...new Set([...allChannels.value.map((channel) => channel.category), ...filters.value.categories]),
+]);
+
+const subtitle = computed<string>((): string => {
+	if (allChannels.value.length === 0) {
+		return t('devicesModule.subHeadings.channels.list');
+	}
+
+	const devicesCount = new Set(allChannels.value.map((channel) => channel.device)).size;
+
+	return t('devicesModule.subHeadings.channels.counts', {
+		channels: t('devicesModule.texts.channels.countChannels', { count: allChannels.value.length }, allChannels.value.length),
+		devices: t('devicesModule.texts.channels.countDevices', { count: devicesCount }, devicesCount),
+	});
+});
+
+const list = ref<InstanceType<typeof ListChannels> | null>(null);
 
 const showDrawer = ref<boolean>(false);
-const adjustList = ref<boolean>(false);
 
 const remoteFormChanged = ref<boolean>(false);
 
@@ -166,6 +201,10 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneri
 	(): { label: string; route: RouteLocationResolvedGeneric }[] => {
 		return [
 			{
+				label: t('devicesModule.breadcrumbs.devices.list'),
+				route: router.resolve({ name: RouteNames.DEVICES }),
+			},
+			{
 				label: t('devicesModule.breadcrumbs.channels.list'),
 				route: router.resolve({ name: RouteNames.CHANNELS }),
 			},
@@ -180,55 +219,26 @@ const canReplaceOpenForm = async (to?: RouteLocationRaw): Promise<boolean> => {
 		return false;
 	}
 
-	if (!showDrawer.value || !remoteFormChanged.value || adjustList.value) {
+	if (!showDrawer.value || !remoteFormChanged.value) {
 		return true;
 	}
 
 	return confirmDiscard();
 };
 
-const onCloseDrawer = (done?: () => void): void => {
-	if (adjustList.value) {
-		showDrawer.value = false;
-		adjustList.value = false;
-
-		done?.();
+const closeDrawer = (done?: () => void): void => {
+	if (inDrawer.value) {
+		router.replace({ name: RouteNames.CHANNELS });
 	} else {
-		if (remoteFormChanged.value) {
-			ElMessageBox.confirm(t('devicesModule.texts.misc.confirmDiscard'), t('devicesModule.headings.misc.discard'), {
-				confirmButtonText: t('devicesModule.buttons.yes.title'),
-				cancelButtonText: t('devicesModule.buttons.no.title'),
-				type: 'warning',
-			})
-				.then((): void => {
-					if (inDrawer.value) {
-						router.replace({
-							name: RouteNames.CHANNELS,
-						});
-					} else {
-						router.push({
-							name: RouteNames.CHANNELS,
-						});
-					}
+		router.push({ name: RouteNames.CHANNELS });
+	}
 
-					done?.();
-				})
-				.catch((): void => {
-					// Just ignore it
-				});
-		} else {
-			if (inDrawer.value) {
-				router.replace({
-					name: RouteNames.CHANNELS,
-				});
-			} else {
-				router.push({
-					name: RouteNames.CHANNELS,
-				});
-			}
+	done?.();
+};
 
-			done?.();
-		}
+const onCloseDrawer = async (done?: () => void): Promise<void> => {
+	if (!remoteFormChanged.value || (await confirmDiscard())) {
+		closeDrawer(done);
 	}
 };
 
@@ -291,24 +301,9 @@ const onChannelCreate = async (): Promise<void> => {
 	}
 };
 
-const onAdjustList = async (): Promise<void> => {
-	// A panel without a route: only an open, changed editor needs asking, whatever page is under it
-	if (!(await canReplaceOpenForm())) {
-		return;
-	}
-
-	// Leave an open editor's route first, so closing the adjustment does not leave the URL on a form nobody sees
-	if (showDrawer.value && !adjustList.value) {
-		// A guard that keeps the editor (or another navigation) leaves the adjustment closed
-		if ((await router.replace({ name: RouteNames.CHANNELS })) !== undefined) {
-			return;
-		}
-
-		await nextTick();
-	}
-
-	showDrawer.value = true;
-	adjustList.value = true;
+// The phone app bar's Search action moves focus to the search field
+const onSearch = (): void => {
+	list.value?.focusSearch();
 };
 
 onBeforeMount((): void => {
@@ -318,12 +313,11 @@ onBeforeMount((): void => {
 		throw new DevicesException('Something went wrong', err);
 	});
 
+	// The names of the devices and the Device filter; without them the list still works, so a failure is not one of the list
+	devicesStore.fetch().catch((): void => {});
+
 	showDrawer.value =
 		route.matched.find((matched) => matched.name === RouteNames.CHANNELS_ADD || matched.name === RouteNames.CHANNELS_EDIT) !== undefined;
-});
-
-onMounted((): void => {
-	mounted.value = true;
 });
 
 watch(
@@ -332,9 +326,6 @@ watch(
 		// Another route means another form (the outlet is keyed by it): its changes start from zero. A navigation
 		// that does not happen leaves the open form, and what it says about its changes, as it was
 		remoteFormChanged.value = false;
-
-		// An Add or Edit picked while the adjustment is open shows its form
-		adjustList.value = false;
 
 		showDrawer.value =
 			route.matched.find((matched) => matched.name === RouteNames.CHANNELS_ADD || matched.name === RouteNames.CHANNELS_EDIT) !== undefined;

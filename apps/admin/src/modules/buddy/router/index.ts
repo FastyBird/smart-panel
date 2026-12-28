@@ -42,6 +42,7 @@ export const ModuleRoutes: RouteRecordRaw[] = [
 		name: RouteNames.BUDDY_SETUP,
 		component: () => import('../views/view-buddy-setup.vue'),
 		meta: {
+			menuItem: RouteNames.BUDDY,
 			guards: {
 				authenticated: true,
 				roles: [UsersModuleUserRole.admin, UsersModuleUserRole.owner],

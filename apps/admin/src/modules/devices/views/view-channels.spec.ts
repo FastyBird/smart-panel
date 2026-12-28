@@ -1,9 +1,10 @@
 /* eslint-disable vue/one-component-per-file -- stubs of the child components */
 import { describe, expect, it, vi } from 'vitest';
 
-import { flushPromises, shallowMount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 
 import { RouteNames } from '../devices.constants';
+import { channelsStoreKey, devicesStoreKey } from '../store/keys';
 
 import ViewChannels from './view-channels.vue';
 
@@ -12,10 +13,16 @@ const mocks = vi.hoisted(() => ({
 	routerReplace: vi.fn(),
 	routerPush: vi.fn(),
 	confirmDiscard: vi.fn(() => Promise.resolve(true)),
+	fetchDevices: vi.fn(() => Promise.reject(new Error('unreachable'))),
+	channels: [
+		{ id: 'channel-1', device: 'device-1', category: 'light', draft: false },
+		{ id: 'channel-2', device: 'device-1', category: 'switcher', draft: false },
+		{ id: 'channel-3', device: 'device-2', category: 'light', draft: false },
+	],
 }));
 
 vi.mock('vue-i18n', () => ({
-	useI18n: () => ({ t: (key: string) => key }),
+	useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key} ${Object.values(params).join(' ')}` : key) }),
 }));
 
 vi.mock('vue-meta', () => ({
@@ -46,7 +53,22 @@ vi.mock('../../../common', async () => {
 		AppBreadcrumbs: stub,
 		EditDrawerLayout: stub,
 		ViewError: stub,
-		ViewHeader: stub,
+		ViewHeader: defineComponent({ name: 'ViewHeader', props: ['subtitle', 'actions'], template: '<div />' }),
+		injectStoresManager: () => ({
+			getStore: (key: symbol) => ({
+				fetch: mocks.fetchDevices,
+				findAll: () =>
+					key === channelsStoreKey
+						? mocks.channels
+						: key === devicesStoreKey
+							? [{ id: 'device-1', name: 'Lamp', draft: false, hidden: true }]
+							: [
+									{ id: 'property-1', channel: 'channel-1' },
+									{ id: 'property-2', channel: 'channel-1' },
+									{ id: 'property-3', channel: 'channel-3' },
+								],
+			}),
+		}),
 		provideEditDrawer: (open: () => boolean) => ({ opened: open(), inDrawer: ref(true), mode: ref('drawer'), drawerSize: ref('640px') }),
 	};
 });
@@ -55,8 +77,11 @@ vi.mock('../components/components', async () => {
 	const { defineComponent } = await import('vue');
 
 	return {
-		ListChannels: defineComponent({ name: 'ListChannels', template: '<div />' }),
-		ListChannelsAdjust: defineComponent({ name: 'ListChannelsAdjust', template: '<div />' }),
+		ListChannels: defineComponent({
+			name: 'ListChannels',
+			props: ['devices', 'propertiesCount', 'categories'],
+			template: '<div />',
+		}),
 	};
 });
 
@@ -70,7 +95,7 @@ vi.mock('../composables/composables', async () => {
 			channels: ref([]),
 			channelsPaginated: ref([]),
 			totalRows: ref(0),
-			filters: ref({}),
+			filters: ref({ devices: [], categories: ['valve'] }),
 			filtersActive: ref(false),
 			sortBy: ref(undefined),
 			sortDir: ref(null),
@@ -83,20 +108,36 @@ vi.mock('../composables/composables', async () => {
 	};
 });
 
+const render = async () => {
+	const wrapper = mount(ViewChannels, { global: { stubs: { RouterView: true } } });
+
+	await flushPromises();
+
+	return wrapper;
+};
+
 describe('ViewChannels', () => {
-	// The adjustment has no route of its own: on the base list route it opens at once
-	it('opens the list adjustment from the Channels list', async () => {
-		const wrapper = shallowMount(ViewChannels);
+	it('gives the list the devices, the number of properties and the categories in use', async () => {
+		const list = (await render()).findComponent({ name: 'ListChannels' });
 
-		await flushPromises();
+		// A hidden device too: its channels are listed, so they say whose they are
+		expect(list.props('devices')).toEqual([expect.objectContaining({ id: 'device-1', hidden: true })]);
+		expect(list.props('propertiesCount')).toEqual({ 'channel-1': 2, 'channel-3': 1 });
+		// The category filtered by stays an option even when no channel has it any more
+		expect(list.props('categories')).toEqual(['light', 'switcher', 'valve']);
+	});
 
-		const vm = wrapper.vm as unknown as { onAdjustList: () => Promise<void>; showDrawer: boolean; adjustList: boolean };
+	it('says how many channels are on how many devices', async () => {
+		const subtitle = (await render()).findComponent({ name: 'ViewHeader' }).props('subtitle') as string;
 
-		await vm.onAdjustList();
+		expect(subtitle).toContain('countChannels 3');
+		expect(subtitle).toContain('countDevices 2');
+	});
 
-		expect(vm.showDrawer).toBe(true);
-		expect(vm.adjustList).toBe(true);
-		expect(mocks.confirmDiscard).not.toHaveBeenCalled();
-		expect(mocks.routerReplace).not.toHaveBeenCalled();
+	it('stays usable when the devices cannot be read', async () => {
+		const wrapper = await render();
+
+		expect(mocks.fetchDevices).toHaveBeenCalled();
+		expect(wrapper.findComponent({ name: 'ListChannels' }).exists()).toBe(true);
 	});
 });

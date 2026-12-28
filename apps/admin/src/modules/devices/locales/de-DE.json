@@ -81,8 +81,7 @@
 			"list": "Kanäle",
 			"add": "Kanal hinzufügen",
 			"edit": "Kanal bearbeiten",
-			"remove": "Kanal entfernen?",
-			"adjustFilters": "Kanäle filtern"
+			"remove": "Kanal entfernen?"
 		},
 		"channelsProperties": {
 			"add": "Kanaleigenschaft hinzufügen",
@@ -105,10 +104,10 @@
 		},
 		"channels": {
 			"list": "Smart Panel Gerätekanäle verwalten",
+			"counts": "{channels} auf {devices}",
 			"add": "Neuen Smart Panel Gerätekanal hinzufügen",
 			"edit": "Smart Panel Gerätekanal bearbeiten",
-			"detail": "Kanaldetails",
-			"adjustFilters": "Anzeigefilter anpassen"
+			"detail": "Kanaldetails"
 		},
 		"channelsProperties": {
 			"add": "Neue Smart Panel Kanaleigenschaft hinzufügen",
@@ -255,6 +254,8 @@
 			"notInRoom": "Keinem Raum zugeordnet"
 		},
 		"channels": {
+			"countChannels": "{count} Kanal | {count} Kanäle",
+			"countDevices": "{count} Gerät | {count} Geräten",
 			"noChannels": "Sie haben noch keine Gerätekanäle konfiguriert",
 			"noFilteredChannels": "Keine Kanäle gefunden, die den aktiven Filterkriterien entsprechen",
 			"loadingChannels": "Kanäle werden geladen...",
@@ -592,14 +593,17 @@
 		},
 		"channels": {
 			"columns": {
-				"name": {
-					"title": "Name"
+				"channel": {
+					"title": "Kanal"
 				},
 				"device": {
 					"title": "Gerät"
 				},
 				"category": {
 					"title": "Kategorie"
+				},
+				"properties": {
+					"title": "Eigenschaften"
 				}
 			}
 		},
@@ -652,12 +656,6 @@
 			},
 			"validation": {
 				"title": "Nach Validierungsstatus filtern"
-			}
-		},
-		"channels": {
-			"category": {
-				"title": "Nach Kanalkategorie filtern",
-				"placeholder": "Eine oder mehrere auswählen"
 			}
 		},
 		"channelsProperties": {
