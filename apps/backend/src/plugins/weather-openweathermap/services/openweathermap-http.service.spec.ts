@@ -51,7 +51,7 @@ describe('OpenWeatherMapHttpService', () => {
 		const list = [
 			// The day starts dry
 			entry('2026-12-28T06:00:00Z'),
-			entry('2026-12-28T09:00:00Z', { rain: 1.5 }),
+			entry('2026-12-28T09:00:00Z', { rain: 1.5, snow: 0.25 }),
 			entry('2026-12-28T12:00:00Z', { rain: 2, snow: 0.5 }),
 			entry('2026-12-29T09:00:00Z'),
 		];
@@ -81,7 +81,7 @@ describe('OpenWeatherMapHttpService', () => {
 		const forecast = await service.fetchForecastWeather(location);
 
 		expect(forecast?.map((day) => [day.rain, day.snow])).toEqual([
-			[3.5, 0.5],
+			[3.5, 0.75],
 			[null, null],
 		]);
 	});
