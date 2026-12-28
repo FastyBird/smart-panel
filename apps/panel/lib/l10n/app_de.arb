@@ -617,6 +617,7 @@
   "device_fan_timer": "Ventilator-Timer",
   "device_fan_lock": "Ventilatorsperre",
   "device_timer": "Timer",
+  "device_timer_other": "Andere Zeit",
   "device_child_lock": "Kindersicherung",
   "device_oscillation": "Oszillation",
   "device_direction": "Richtung",

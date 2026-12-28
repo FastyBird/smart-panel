@@ -65,27 +65,47 @@ class DeviceStateDialogs {
     if (row.onTap case final onTap?) {
       onTap();
     } else if (row.choice != null) {
-      unawaited(_choose(context, row));
+      unawaited(_choose(context, row, color));
     } else {
       _showSlider(context, row.id, color);
     }
   }
 
-  Future<void> _choose(BuildContext context, DeviceStateRow row) async {
+  /// The id of the option that opens the slider.
+  static const String _other = '\u0000other';
+
+  Future<void> _choose(
+    BuildContext context,
+    DeviceStateRow row,
+    AppTone color,
+  ) async {
+    final choice = row.choice!;
+    final other = row.slider != null ? choice.other : null;
+    final selected = choice.selected;
+    final isOption = choice.options.any((option) => option.id == selected);
     final chosen = await showAppSelectionDialog<String>(
       context: context,
       title: row.label,
-      currentValue: row.choice?.selected,
+      // A value between the options is the other one.
+      currentValue: isOption || other == null || selected == null
+          ? selected
+          : _other,
       options: [
-        for (final option in row.choice!.options)
+        for (final option in choice.options)
           SelectionOption(value: option.id, label: option.label),
+        if (other != null) SelectionOption(value: _other, label: other),
       ],
       onRoute: track,
     );
     if (chosen == null || !isActive()) return;
-    final choice = rowOf(row.id)?.choice;
-    if (choice == null || choice.options.every((o) => o.id != chosen)) return;
-    choice.onChosen?.call(chosen);
+    if (chosen == _other) {
+      if (context.mounted) _showSlider(context, row.id, color);
+
+      return;
+    }
+    final live = rowOf(row.id)?.choice;
+    if (live == null || live.options.every((o) => o.id != chosen)) return;
+    live.onChosen?.call(chosen);
   }
 
   void _showSlider(BuildContext context, String id, AppTone color) {

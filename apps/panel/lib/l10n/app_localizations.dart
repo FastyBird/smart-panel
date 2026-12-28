@@ -3808,6 +3808,12 @@ abstract class AppLocalizations {
   /// **'Timer'**
   String get device_timer;
 
+  /// Last timer option: opens a slider for a time between the presets
+  ///
+  /// In en, this message translates to:
+  /// **'Other time'**
+  String get device_timer_other;
+
   /// Child lock label
   ///
   /// In en, this message translates to:

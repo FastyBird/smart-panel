@@ -520,14 +520,14 @@ class AirDeviceControls {
       _ => 60.0,
     };
     final range = _rangeOf(property, max: 720 * perMinute);
+    String format(double value) =>
+        FanUtils.formatMinutes(l, (value / perMinute).ceil());
 
     return [
       DeviceStateRow(
         id: property.id,
         label: label ?? l.device_timer,
-        value: time == null
-            ? DeviceStateRows.unknown
-            : FanUtils.formatMinutes(l, (time / perMinute).ceil()),
+        value: time == null ? DeviceStateRows.unknown : format(time),
         tone: time == null || time == 0
             ? DeviceStateTone.dim
             : DeviceStateTone.plain,
@@ -544,10 +544,44 @@ class AirDeviceControls {
                 ],
                 selected: time == null ? null : '${_whole(time)}',
                 onChosen: (id) => control.set(channel, property, num.parse(id)),
+                other: l.device_timer_other,
+              )
+            : null,
+        slider: property.isWritable
+            ? DeviceStateSlider(
+                value: time ?? range.min,
+                min: range.min,
+                max: range.max,
+                step: _timerStep(property, range, perMinute),
+                label: label ?? l.device_timer,
+                format: format,
+                onChanged: (value) =>
+                    control.set(channel, property, _whole(value)),
               )
             : null,
       ),
     ];
+  }
+
+  /// The most stops the timer's slider has: a day by five minutes.
+  static const int _timerStops = 288;
+
+  /// The slider's step for a timer: the device's own (a minute when it has
+  /// none), times the first of a few round counts that keeps a long range to
+  /// [_timerStops] stops a finger can pick.
+  static double _timerStep(
+    ChannelPropertyView property,
+    ({double min, double max}) range,
+    double perMinute,
+  ) {
+    final own = property.step ?? 0;
+    final step = own > 0 ? own : perMinute;
+    final stops = (range.max - range.min) / step;
+    for (final times in const [1, 5, 10, 15, 30, 60]) {
+      if (stops / times <= _timerStops) return step * times;
+    }
+
+    return step * (stops / _timerStops).ceil();
   }
 
   /// Whether [property] accepts [value]: in its [range] and on a step, which

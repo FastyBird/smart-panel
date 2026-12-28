@@ -2637,6 +2637,10 @@
   "@device_timer": {
     "description": "Timer label"
   },
+  "device_timer_other": "Other time",
+  "@device_timer_other": {
+    "description": "Last timer option: opens a slider for a time between the presets"
+  },
   "device_child_lock": "Child Lock",
   "@device_child_lock": {
     "description": "Child lock label"

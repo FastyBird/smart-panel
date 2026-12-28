@@ -95,7 +95,9 @@ class DeviceStateRow {
   /// What the row lets choose from: a tap opens it in a dialog.
   final DeviceStateChoice? choice;
 
-  /// The slider a tap opens in a dialog, for a number the row sets.
+  /// The slider a tap opens in a dialog, for a number the row sets. With a
+  /// [choice] that has an [DeviceStateChoice.other] option, that option
+  /// opens it.
   final DeviceStateSlider? slider;
 
   /// Whether a tap on the row does something.
@@ -112,9 +114,14 @@ class DeviceStateChoice {
     required this.options,
     required this.onChosen,
     this.selected,
+    this.other,
   });
 
   final List<({String id, String label})> options;
+
+  /// The name of the last option, which opens the row's slider for a value
+  /// between [options]; null for none.
+  final String? other;
 
   /// The id of the value it has; null when it is none of [options].
   final String? selected;

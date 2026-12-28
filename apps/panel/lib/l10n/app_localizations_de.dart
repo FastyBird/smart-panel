@@ -2088,6 +2088,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get device_timer => 'Timer';
 
   @override
+  String get device_timer_other => 'Andere Zeit';
+
+  @override
   String get device_child_lock => 'Kindersicherung';
 
   @override

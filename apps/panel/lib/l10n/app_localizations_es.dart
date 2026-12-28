@@ -2090,6 +2090,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get device_timer => 'Temporizador';
 
   @override
+  String get device_timer_other => 'Otro tiempo';
+
+  @override
   String get device_child_lock => 'Bloqueo infantil';
 
   @override

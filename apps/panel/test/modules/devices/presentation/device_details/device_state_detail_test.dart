@@ -2088,7 +2088,9 @@ void main() {
                 find.byType(AppSelectionList<String>),
               )
               .options
-              .map((o) => o.value),
+              .map((o) => o.value)
+              // The last option opens the slider.
+              .take(offers.length),
           offers,
           reason: '$min to $max by $step',
         );
@@ -2142,8 +2144,86 @@ void main() {
             )
             .options
             .map((o) => o.label),
-        ['Off', '30m', '1h', '2h'],
+        ['Off', '30m', '1h', '2h', 'Other time'],
       );
+    });
+
+    testWidgets('a timer is set to any time between the presets', (
+      tester,
+    ) async {
+      DeviceView view(num time) => device(Kind.fan, [
+        channel('fan', Ch.fan, [
+          const P(Prop.valueOn, true, writable: true),
+          P(
+            Prop.timer,
+            time,
+            unit: 's',
+            writable: true,
+            format: NumberListFormatType([0, 86400]),
+            step: 60,
+          ),
+        ]),
+      ]);
+      await pump(tester, view(0));
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      final other = find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.text('Other time'),
+      );
+      await tester.ensureVisible(other);
+      await tester.tap(other);
+      await tester.pumpAndSettle();
+
+      final slider = tester.widget<AppSlider>(key('row-slider'));
+      // A day by five minutes, so a finger can pick a time.
+      expect(slider.divisions, 288);
+      // 45 minutes of a day, and 13 hours: between and above the presets.
+      await slide(tester, 'row-slider', 45 / 1440);
+      expect(sent, [('fan-timer', 2700)]);
+      await tester.pump(_settled);
+      await slide(tester, 'row-slider', 780 / 1440);
+      expect(sent.last, ('fan-timer', 46800));
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+
+      // A time between the presets is the other one.
+      controlState.clear(deviceId, 'fan', 'fan-timer');
+      await pump(tester, view(2700));
+      expect(valueOf(tester, 'fan-timer'), '45m');
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      final list = tester.widget<AppSelectionList<String>>(
+        find.byType(AppSelectionList<String>),
+      );
+      expect(
+        list.options.firstWhere((o) => o.value == list.currentValue).label,
+        'Other time',
+      );
+    });
+
+    testWidgets('a timer the device only reports has no other time', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.fan, [
+          channel('fan', Ch.fan, [
+            const P(Prop.valueOn, true, writable: true),
+            P(
+              Prop.timer,
+              2700,
+              unit: 's',
+              format: NumberListFormatType([0, 86400]),
+            ),
+          ]),
+        ]),
+      );
+      expect(valueOf(tester, 'fan-timer'), '45m');
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Other time'), findsNothing);
     });
 
     testWidgets('a choice open while the device goes offline sends nothing', (
