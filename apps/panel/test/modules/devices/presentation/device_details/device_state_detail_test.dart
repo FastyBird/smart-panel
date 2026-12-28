@@ -2307,6 +2307,81 @@ void main() {
       await tester.pump(_settled);
     });
 
+    testWidgets('a timer stays within what its type holds', (tester) async {
+      // A day in a ushort, as the channel specification has it.
+      await pump(
+        tester,
+        device(Kind.fan, [
+          channel('fan', Ch.fan, [
+            const P(Prop.valueOn, true, writable: true),
+            P(
+              Prop.timer,
+              0,
+              unit: 's',
+              writable: true,
+              format: NumberListFormatType([0, 86400]),
+              step: 60,
+              dataType: DevicesModuleDataType.ushort,
+            ),
+          ]),
+        ]),
+      );
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      final other = find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.text('Other time'),
+      );
+      await tester.ensureVisible(other);
+      await tester.tap(other);
+      await tester.pumpAndSettle();
+
+      await slide(tester, 'row-slider', 1);
+      expect(sent, [('fan-timer', 65520)]);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+    });
+
+    testWidgets('a timer by minutes in hours is sent on its step', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        device(Kind.fan, [
+          channel('fan', Ch.fan, [
+            const P(Prop.valueOn, true, writable: true),
+            P(
+              Prop.timer,
+              0,
+              unit: 'h',
+              writable: true,
+              format: NumberListFormatType([0, 24]),
+              step: 1 / 60,
+            ),
+          ]),
+        ]),
+      );
+      await tap(tester, key('row-fan-timer'));
+      await tester.pumpAndSettle();
+      final other = find.descendant(
+        of: find.byType(AppDialog),
+        matching: find.text('Other time'),
+      );
+      await tester.ensureVisible(other);
+      await tester.tap(other);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<AppSlider>(key('row-slider')).divisions, 288);
+      await slide(tester, 'row-slider', 1 / 288);
+      // Five minutes, not cut to 0.0833 off the step of a minute.
+      expect(sent.single.$1, 'fan-timer');
+      expect(sent.single.$2 as num, closeTo(5 / 60, 1e-12));
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.pump(_settled);
+    });
+
     testWidgets('a timer the device only reports has no other time', (
       tester,
     ) async {

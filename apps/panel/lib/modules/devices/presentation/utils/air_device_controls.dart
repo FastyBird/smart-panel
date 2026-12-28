@@ -520,7 +520,13 @@ class AirDeviceControls {
       'h' || 'hour' || 'hours' => 1 / 60,
       _ => 60.0,
     };
-    final range = _rangeOf(property, max: 720 * perMinute);
+    final declared = _rangeOf(property, max: 720 * perMinute);
+    // The gateway refuses what the type cannot hold, as a day in a ushort.
+    final most = _mostOf(property.dataType);
+    final range = (
+      min: declared.min,
+      max: most != null && most < declared.max ? most : declared.max,
+    );
     // The longest time the device takes: the range's last step.
     final unit = _timerUnit(property);
     final longest = unit == null
@@ -566,12 +572,33 @@ class AirDeviceControls {
                 label: label ?? l.device_timer,
                 format: format,
                 endsOnMax: true,
-                onChanged: (value) =>
-                    control.set(channel, property, _whole(value)),
+                onChanged: (value) => control.set(
+                  channel,
+                  property,
+                  _onGrid(value, unit, range.min),
+                ),
               )
             : null,
       ),
     ];
+  }
+
+  /// The most a whole number of [type] holds; null for no limit to mind.
+  static double? _mostOf(DevicesModuleDataType type) => switch (type) {
+    DevicesModuleDataType.char => 127,
+    DevicesModuleDataType.uchar => 255,
+    DevicesModuleDataType.short => 32767,
+    DevicesModuleDataType.ushort => 65535,
+    _ => null,
+  };
+
+  /// [value] on the grid of [unit] from [min], so a step of a minute in
+  /// hours is sent whole and not cut to a few decimals.
+  static num _onGrid(double value, double? unit, double min) {
+    if (unit == null) return _whole(value);
+    final exact = min + ((value - min) / unit).round() * unit;
+
+    return exact == exact.roundToDouble() ? exact.toInt() : exact;
   }
 
   /// The most stops the timer's slider has: a day by five minutes.
