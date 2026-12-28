@@ -1,16 +1,20 @@
 import { ref } from 'vue';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
 import { FormResult, RouteNames } from '../scenes.constants';
 import { ScenesApiException } from '../scenes.exceptions';
 
 import ViewSceneEdit from './view-scene-edit.vue';
 
+enableAutoUnmount(afterEach);
+
 const push = vi.fn();
+type Route = { params: { id: string } };
 let leaveGuard: () => Promise<boolean> = () => Promise.resolve(true);
+let updateGuard: (to: Route, from: Route) => Promise<boolean> | boolean = () => true;
 const confirm = vi.fn();
 const run = vi.fn();
 const fetchScene = vi.fn();
@@ -27,6 +31,7 @@ vi.mock('vue-meta', () => ({
 vi.mock('vue-router', () => ({
 	useRouter: () => ({ push, resolve: (to: unknown) => to }),
 	onBeforeRouteLeave: (guard: () => Promise<boolean>) => (leaveGuard = guard),
+	onBeforeRouteUpdate: (guard: typeof updateGuard) => (updateGuard = guard),
 }));
 
 vi.mock('element-plus', () => ({
@@ -121,6 +126,26 @@ describe('ViewSceneEdit', () => {
 		expect(push).toHaveBeenCalledWith({ name: RouteNames.SCENES });
 		expect(await leaveGuard()).toBe(true);
 		expect(confirm).toHaveBeenCalledTimes(2);
+	});
+
+	it('asks before another scene replaces unsaved changes, and has the browser ask before the page unloads', async () => {
+		const wrapper = await mountPage();
+		const to = (id: string): Route => ({ params: { id } });
+		const unload = (): boolean => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+		expect(unload()).toBe(true);
+
+		wrapper.findComponent({ name: 'SceneEditForm' }).vm.$emit('update:remote-form-changed', true);
+
+		expect(await updateGuard(to('scene-a'), to('scene-a'))).toBe(true);
+		expect(confirm).not.toHaveBeenCalled();
+
+		confirm.mockRejectedValueOnce('cancel');
+		expect(await updateGuard(to('scene-b'), to('scene-a'))).toBe(false);
+		expect(unload()).toBe(false);
+
+		wrapper.unmount();
+		expect(unload()).toBe(true);
 	});
 
 	it('does not open the form when the scene or its actions could not be read, and reads them again', async () => {

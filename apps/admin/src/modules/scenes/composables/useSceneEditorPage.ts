@@ -1,8 +1,10 @@
 import { type ComputedRef, type Ref, computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { onBeforeRouteLeave, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router';
 
 import { ElMessageBox } from 'element-plus';
+
+import { useEventListener } from '@vueuse/core';
 
 import { FormResult, type FormResultType, RouteNames } from '../scenes.constants';
 
@@ -34,8 +36,10 @@ export const useSceneEditorPage = (): IUseSceneEditorPage => {
 		void router.push({ name: RouteNames.SCENES });
 	};
 
-	onBeforeRouteLeave(async (): Promise<boolean> => {
-		if (saved || !formChanged.value) {
+	const unsaved = (): boolean => !saved && formChanged.value;
+
+	const confirmLeave = async (): Promise<boolean> => {
+		if (!unsaved()) {
 			return true;
 		}
 
@@ -50,6 +54,20 @@ export const useSceneEditorPage = (): IUseSceneEditorPage => {
 		}
 
 		return true;
+	};
+
+	onBeforeRouteLeave(confirmLeave);
+
+	// Another scene replaces the form; a query or hash change keeps it
+	onBeforeRouteUpdate((to, from): Promise<boolean> | boolean => (to.params.id === from.params.id ? true : confirmLeave()));
+
+	// Reload, a closed tab or another site: only the browser itself can ask there
+	useEventListener(window, 'beforeunload', (event: BeforeUnloadEvent): void => {
+		if (unsaved()) {
+			event.preventDefault();
+			// Still what some browsers need to show their prompt
+			event.returnValue = '';
+		}
 	});
 
 	watch(remoteFormResult, (result: FormResultType): void => {
