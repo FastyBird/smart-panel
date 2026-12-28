@@ -35,6 +35,24 @@
 			:before-close="onCloseDrawer"
 			@close="onCloseDrawer()"
 		>
+			<el-alert
+				v-if="devicesFailed"
+				type="warning"
+				:title="t('devicesModule.messages.channels.devicesNotLoaded')"
+				:closable="false"
+				show-icon
+				class="mb-4 shrink-0"
+				data-test-id="channels-devices-error"
+			>
+				<el-button
+					size="small"
+					class="mt-2"
+					@click="loadDevices"
+				>
+					{{ t('devicesModule.buttons.retry.title') }}
+				</el-button>
+			</el-alert>
+
 			<list-channels
 				ref="list"
 				v-model:filters="filters"
@@ -94,9 +112,9 @@
 import { computed, onBeforeMount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
-import { type RouteLocationRaw, type RouteLocationResolvedGeneric, useRoute, useRouter } from 'vue-router';
+import { type RouteLocationRaw, type RouteLocationResolvedGeneric, onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 
-import { ElButton } from 'element-plus';
+import { ElAlert, ElButton } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
@@ -226,6 +244,9 @@ const canReplaceOpenForm = async (to?: RouteLocationRaw): Promise<boolean> => {
 	return confirmDiscard();
 };
 
+// Every way out of the list (the detail or the device of a row, a breadcrumb, the menu) drops the docked form as well
+onBeforeRouteLeave((): Promise<boolean> => canReplaceOpenForm());
+
 const closeDrawer = (done?: () => void): void => {
 	if (inDrawer.value) {
 		router.replace({ name: RouteNames.CHANNELS });
@@ -242,11 +263,7 @@ const onCloseDrawer = async (done?: () => void): Promise<void> => {
 	}
 };
 
-const onChannelDetail = async (id: IChannel['id']): Promise<void> => {
-	if (!(await canReplaceOpenForm())) {
-		return;
-	}
-
+const onChannelDetail = (id: IChannel['id']): void => {
 	router.push({
 		name: RouteNames.CHANNEL,
 		params: {
@@ -306,6 +323,19 @@ const onSearch = (): void => {
 	list.value?.focusSearch();
 };
 
+// The names of the devices and the Device filter: the list works without them, but says that they are missing
+const devicesFailed = ref<boolean>(false);
+
+const loadDevices = async (): Promise<void> => {
+	try {
+		await devicesStore.fetch();
+
+		devicesFailed.value = false;
+	} catch {
+		devicesFailed.value = true;
+	}
+};
+
 onBeforeMount((): void => {
 	fetchChannels().catch((error: unknown): void => {
 		const err = error as Error;
@@ -313,8 +343,7 @@ onBeforeMount((): void => {
 		throw new DevicesException('Something went wrong', err);
 	});
 
-	// The names of the devices and the Device filter; without them the list still works, so a failure is not one of the list
-	devicesStore.fetch().catch((): void => {});
+	void loadDevices();
 
 	showDrawer.value =
 		route.matched.find((matched) => matched.name === RouteNames.CHANNELS_ADD || matched.name === RouteNames.CHANNELS_EDIT) !== undefined;

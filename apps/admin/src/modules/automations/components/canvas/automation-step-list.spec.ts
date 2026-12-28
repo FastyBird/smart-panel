@@ -79,6 +79,23 @@ describe('AutomationStepList', () => {
 		]);
 	});
 
+	it('draws a line only from a step to the next one it leads to', () => {
+		const linked = (wrapper: ReturnType<typeof render>) =>
+			wrapper.findAll('.automation-step-list__step--leads-on').map((step) => step.attributes('data-step-id'));
+
+		expect(linked(render())).toEqual(['n1', 'n2']);
+
+		// Two branches of one step: the second one does not follow the first
+		const branches = graph({
+			edges: [
+				{ id: 'e1', source: 'n1', source_port: 'true', target: 'n2', target_port: 'in' },
+				{ id: 'e2', source: 'n1', source_port: 'false', target: 'n3', target_port: 'in' },
+			],
+		});
+
+		expect(linked(render({ graph: branches }))).toEqual(['n1']);
+	});
+
 	it('marks a step with its issue and its domain', () => {
 		const wrapper = render({
 			issues: [{ code: 'x', severity: 'error', message: 'Broken', node_id: 'n2' }],

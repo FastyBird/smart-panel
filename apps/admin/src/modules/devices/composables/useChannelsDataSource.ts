@@ -62,6 +62,19 @@ export const useChannelsDataSource = (props: IUseChannelsDataSourceProps = {}): 
 		version: 1,
 	});
 
+	// The list offers one device and one category at a time. A link or a saved state from before can hold more, which
+	// would filter by something nobody sees
+	watch(
+		(): boolean => filters.value.devices.length > 1 || filters.value.categories.length > 1,
+		(tooMany: boolean): void => {
+			if (tooMany) {
+				filters.value.devices = filters.value.devices.slice(0, 1);
+				filters.value.categories = filters.value.categories.slice(0, 1);
+			}
+		},
+		{ immediate: true }
+	);
+
 	const filtersActive = computed<boolean>((): boolean => {
 		return (
 			filters.value.search !== defaultChannelsFilter.search ||
@@ -78,7 +91,7 @@ export const useChannelsDataSource = (props: IUseChannelsDataSourceProps = {}): 
 		sort.value.length > 0 ? (sort.value[0]?.by as 'name' | 'description' | 'category') : undefined
 	);
 
-	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? sort.value[0]?.dir ?? null : null);
+	const sortDir = ref<'asc' | 'desc' | null>(sort.value.length > 0 ? (sort.value[0]?.dir ?? null) : null);
 
 	const channels = computed<IChannel[]>((): IChannel[] => {
 		return orderBy<IChannel>(

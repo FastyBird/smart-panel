@@ -144,6 +144,7 @@
 		"channels": {
 			"notFound": "Kanał, którego szukasz, nie istnieje lub mógł zostać usunięty.",
 			"notLoaded": "Nie udało się wczytać kanału. Spróbuj ponownie później.",
+			"devicesNotLoaded": "Nie udało się wczytać urządzeń, więc brakuje ich nazw i filtra Urządzenie.",
 			"notLoadedForDevice": "Nie udało się wczytać kanałów dla tego urządzenia.",
 			"created": "Nowy kanał został pomyślnie dodany.",
 			"notCreated": "Coś poszło nie tak. Nie udało się utworzyć kanału.",

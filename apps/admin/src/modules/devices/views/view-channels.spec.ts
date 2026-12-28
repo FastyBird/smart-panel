@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => ({
 	routerReplace: vi.fn(),
 	routerPush: vi.fn(),
 	confirmDiscard: vi.fn(() => Promise.resolve(true)),
-	fetchDevices: vi.fn(() => Promise.reject(new Error('unreachable'))),
+	fetchDevices: vi.fn(() => Promise.resolve()),
+	leaveGuard: (): Promise<boolean> => Promise.resolve(true),
 	channels: [
 		{ id: 'channel-1', device: 'device-1', category: 'light', draft: false },
 		{ id: 'channel-2', device: 'device-1', category: 'switcher', draft: false },
@@ -30,6 +31,7 @@ vi.mock('vue-meta', () => ({
 }));
 
 vi.mock('vue-router', () => ({
+	onBeforeRouteLeave: (guard: () => Promise<boolean>) => (mocks.leaveGuard = guard),
 	useRoute: () => mocks.route,
 	useRouter: () => ({
 		// Resolves to the path of the base route the page is on
@@ -134,10 +136,31 @@ describe('ViewChannels', () => {
 		expect(subtitle).toContain('countDevices 2');
 	});
 
-	it('stays usable when the devices cannot be read', async () => {
+	it('stays usable when the devices cannot be read, says so and reads them again', async () => {
+		mocks.fetchDevices.mockRejectedValueOnce(new Error('unreachable'));
+
 		const wrapper = await render();
 
-		expect(mocks.fetchDevices).toHaveBeenCalled();
 		expect(wrapper.findComponent({ name: 'ListChannels' }).exists()).toBe(true);
+
+		await wrapper.get('[data-test-id="channels-devices-error"] button').trigger('click');
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="channels-devices-error"]').exists()).toBe(false);
+	});
+
+	it('asks before a link out of the list drops a changed form', async () => {
+		const wrapper = await render();
+		const vm = wrapper.vm as unknown as { showDrawer: boolean; remoteFormChanged: boolean };
+
+		vm.showDrawer = true;
+
+		expect(await mocks.leaveGuard()).toBe(true);
+		expect(mocks.confirmDiscard).not.toHaveBeenCalled();
+
+		vm.remoteFormChanged = true;
+		mocks.confirmDiscard.mockResolvedValueOnce(false);
+
+		expect(await mocks.leaveGuard()).toBe(false);
 	});
 });

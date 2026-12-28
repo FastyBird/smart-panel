@@ -144,6 +144,7 @@
 		"channels": {
 			"notFound": "El canal que busca no existe o pudo haber sido eliminado.",
 			"notLoaded": "Error al cargar el canal. Por favor inténtelo de nuevo más tarde.",
+			"devicesNotLoaded": "No se han podido cargar los dispositivos, así que faltan sus nombres y el filtro Dispositivo.",
 			"notLoadedForDevice": "Error al cargar los canales de este dispositivo.",
 			"created": "Nuevo canal añadido correctamente.",
 			"notCreated": "Algo salió mal. No se pudo crear el canal.",

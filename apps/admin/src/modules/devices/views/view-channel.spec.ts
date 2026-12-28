@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
 	routerPush: vi.fn(),
 	confirmDiscard: vi.fn(() => Promise.resolve(true)),
 	validUuid: true,
+	canAddProperty: true,
+	removeChannel: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -59,6 +61,7 @@ vi.mock('../../../common', async () => {
 		ViewError: stub,
 		ViewHeader: defineComponent({
 			name: 'ViewHeader',
+			props: ['actions'],
 			setup:
 				(_, { slots }) =>
 				() =>
@@ -90,7 +93,8 @@ vi.mock('../composables/composables', async () => {
 			isLoading: ref(false),
 			fetchChannel: vi.fn(() => Promise.resolve()),
 		}),
-		useChannelSpecification: () => ({ canAddAnotherProperty: ref(true) }),
+		useChannelSpecification: () => ({ canAddAnotherProperty: ref(mocks.canAddProperty) }),
+		useChannelsActions: () => ({ remove: mocks.removeChannel }),
 		useChannelsPropertiesActions: () => ({ remove: vi.fn() }),
 		useChannelsPropertiesDataSource: () => ({
 			properties: ref([]),
@@ -114,6 +118,30 @@ vi.mock('../composables/composables', async () => {
 describe('ViewChannel', () => {
 	afterEach(() => {
 		mocks.validUuid = true;
+		mocks.canAddProperty = true;
+	});
+
+	it.each([true, false])('edits and removes the channel from the phone app bar, with a property left to add or not: %s', async (canAddProperty) => {
+		mocks.canAddProperty = canAddProperty;
+
+		const wrapper = shallowMount(ViewChannel, { props: { id: CHANNEL_ID } });
+
+		await flushPromises();
+
+		const [edit, more] = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as {
+			label: string;
+			menu?: { label: string; handler: () => void }[];
+		}[];
+
+		expect(edit?.label).toBe('devicesModule.buttons.edit.title');
+		expect(more?.menu?.map((item) => item.label)).toEqual([
+			...(canAddProperty ? ['devicesModule.buttons.addProperty.title'] : []),
+			'devicesModule.buttons.remove.title',
+		]);
+
+		more?.menu?.at(-1)?.handler();
+
+		expect(mocks.removeChannel).toHaveBeenCalledWith(CHANNEL_ID);
 	});
 
 	// Not found hides the view header, and the channel route has no parent view, so the state is the page's only heading

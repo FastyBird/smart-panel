@@ -7,11 +7,7 @@
 			:title="channel?.name ?? t('devicesModule.subHeadings.channels.detail')"
 			:subtitle="t('devicesModule.subHeadings.channels.detail')"
 			:icon="channelIcon(channel?.category)"
-			:actions="[
-				...(isChannelRoute && canAddAnotherProperty
-					? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.add.title'), handler: onPropertyAdd }]
-					: []),
-			]"
+			:actions="phoneActions"
 			@back="onClose"
 		>
 			<template #actions>
@@ -154,12 +150,23 @@ import { ElButton, ElMessageBox } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, EditDrawerLayout, StateView, ViewError, ViewHeader, provideEditDrawer, useFlashMessage, useUuid } from '../../../common';
+import {
+	type AppBarAction,
+	AppBreadcrumbs,
+	EditDrawerLayout,
+	StateView,
+	ViewError,
+	ViewHeader,
+	provideEditDrawer,
+	useFlashMessage,
+	useUuid,
+} from '../../../common';
 import { ChannelSummary, ListChannelsProperties, ListChannelsPropertiesAdjust } from '../components/components';
 import {
 	channelIcon,
 	useChannel,
 	useChannelSpecification,
+	useChannelsActions,
 	useChannelsPropertiesActions,
 	useChannelsPropertiesDataSource,
 	useDiscardGuard,
@@ -206,6 +213,7 @@ const {
 	fetchProperties,
 	resetFilter,
 } = useChannelsPropertiesDataSource({ channelId: props.id });
+const channelsActions = useChannelsActions();
 const propertiesActions = useChannelsPropertiesActions();
 
 if (!validateUuid(props.id)) {
@@ -394,6 +402,38 @@ const onResetFilters = (): void => {
 	resetFilter();
 };
 
+// Removed from here: the page leaves without the warning that somebody else did it
+let removing = false;
+
+const onChannelRemove = async (): Promise<void> => {
+	removing = true;
+
+	try {
+		await channelsActions.remove(props.id);
+	} finally {
+		removing = false;
+	}
+};
+
+// The app bar takes two actions, so Edit stays on its own and the rest goes to the menu, as on the device
+const phoneActions = computed<AppBarAction[]>((): AppBarAction[] =>
+	channel.value
+		? [
+				{ icon: 'mdi:pencil-outline', label: t('devicesModule.buttons.edit.title'), handler: () => void onChannelEdit() },
+				{
+					icon: 'mdi:dots-horizontal',
+					label: t('devicesModule.buttons.more.title'),
+					menu: [
+						...(canAddAnotherProperty.value
+							? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.addProperty.title'), handler: () => void onPropertyAdd() }]
+							: []),
+						{ icon: 'mdi:trash-can-outline', label: t('devicesModule.buttons.remove.title'), handler: () => void onChannelRemove() },
+					],
+				},
+			]
+		: []
+);
+
 const onClose = async (): Promise<void> => {
 	if (!(await canReplaceOpenForm({ name: RouteNames.CHANNELS }))) {
 		return;
@@ -512,7 +552,9 @@ watch(
 			meta.title = t('devicesModule.meta.channels.detail.title', { channel: channel.value?.name });
 		} else if (wasChannelLoaded.value && !isLoading.value) {
 			// Channel was previously loaded but is now null - it was deleted
-			flashMessage.warning(t('devicesModule.messages.channels.deletedWhileEditing'), { duration: 0 });
+			if (!removing) {
+				flashMessage.warning(t('devicesModule.messages.channels.deletedWhileEditing'), { duration: 0 });
+			}
 			// Redirect to channels list (we can't access device ID from deleted channel)
 			if (inDrawer.value) {
 				router.replace({ name: RouteNames.CHANNELS });

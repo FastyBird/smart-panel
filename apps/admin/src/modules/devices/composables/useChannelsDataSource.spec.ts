@@ -117,6 +117,21 @@ describe('useChannelsDataSource', () => {
 		expect(channels.value).toEqual([mockChannels[1]]);
 	});
 
+	it('keeps one device and one category of a link or a saved state that holds more', () => {
+		const filters = ref({
+			search: 'light',
+			devices: ['device-1', 'device-2'],
+			categories: [DevicesModuleChannelCategory.light, DevicesModuleChannelCategory.fan],
+		});
+
+		(useListQuery as unknown as Mock).mockReturnValue({ ...useListQuery({ key: 'channels' }), filters });
+
+		const { channels } = useChannelsDataSource();
+
+		expect(filters.value).toEqual({ search: 'light', devices: ['device-1'], categories: [DevicesModuleChannelCategory.light] });
+		expect(channels.value.map((channel) => channel.id)).toEqual(['1']);
+	});
+
 	it('returns only channels for deviceId if passed', () => {
 		const { channels } = useChannelsDataSource({ deviceId: 'device-1' });
 

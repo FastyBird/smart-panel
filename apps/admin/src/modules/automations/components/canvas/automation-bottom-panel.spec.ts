@@ -68,6 +68,25 @@ describe('AutomationBottomPanel', (): void => {
 		expect(wrapper.find('[role="tabpanel"]').exists()).toBe(false);
 	});
 
+	it('is one Tab stop, with the arrow keys moving between the tabs', async (): Promise<void> => {
+		createWrapper({ open: true });
+		document.body.appendChild(wrapper.element);
+
+		const [problems, runs] = [wrapper.get('[data-test-id="panel-tab-problems"]'), wrapper.get('[data-test-id="panel-tab-runs"]')];
+
+		expect([problems.attributes('tabindex'), runs.attributes('tabindex')]).toEqual(['0', '-1']);
+
+		await problems.trigger('keydown', { key: 'ArrowRight' });
+
+		expect([problems.attributes('tabindex'), runs.attributes('tabindex')]).toEqual(['-1', '0']);
+		expect(runs.attributes('aria-selected')).toBe('true');
+		expect(document.activeElement).toBe(runs.element);
+
+		await runs.trigger('keydown', { key: 'ArrowLeft' });
+
+		expect(document.activeElement).toBe(problems.element);
+	});
+
 	it('says so when nothing is wrong', (): void => {
 		createWrapper({ issues: [], open: true });
 

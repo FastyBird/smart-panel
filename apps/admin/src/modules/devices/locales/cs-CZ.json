@@ -144,6 +144,7 @@
 		"channels": {
 			"notFound": "Kanál, který hledáte, neexistuje nebo byl odebrán.",
 			"notLoaded": "Nepodařilo se načíst kanál. Zkuste to prosím později.",
+			"devicesNotLoaded": "Zařízení se nepodařilo načíst, chybí proto jejich názvy i filtr Zařízení.",
 			"notLoadedForDevice": "Nepodařilo se načíst kanály pro toto zařízení.",
 			"created": "Nový kanál byl úspěšně přidán.",
 			"notCreated": "Něco se pokazilo. Kanál se nepodařilo vytvořit.",

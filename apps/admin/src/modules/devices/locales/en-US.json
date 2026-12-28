@@ -144,6 +144,7 @@
 		"channels": {
 			"notFound": "The channel you are looking for doesn’t exist or may have been removed.",
 			"notLoaded": "Failed to load channel. Please try again later.",
+			"devicesNotLoaded": "Failed to load the devices, so their names and the Device filter are missing.",
 			"notLoadedForDevice": "Failed to load channels for this device.",
 			"created": "New channel added successfully.",
 			"notCreated": "Something went wrong. Unable to create the channel.",

@@ -4,24 +4,30 @@
 		class="automation-bottom-panel"
 		data-test-id="automation-bottom-panel"
 	>
-		<div
-			:class="['automation-bottom-panel__bar', { 'automation-bottom-panel__bar--open': open }]"
-			role="tablist"
-		>
-			<button
-				v-for="item in tabs"
-				:id="`${id}-${item.key}`"
-				:key="item.key"
-				type="button"
-				role="tab"
-				:aria-selected="open && tab === item.key"
-				:aria-controls="open && tab === item.key ? `${id}-content` : undefined"
-				:class="['automation-bottom-panel__tab', { 'automation-bottom-panel__tab--active': open && tab === item.key }]"
-				:data-test-id="`panel-tab-${item.key}`"
-				@click="onTab(item.key)"
+		<div :class="['automation-bottom-panel__bar', { 'automation-bottom-panel__bar--open': open }]">
+			<!-- One Tab stop; the arrow keys move between the tabs -->
+			<div
+				class="flex items-center gap-1"
+				role="tablist"
+				@keydown.left.prevent="onArrow"
+				@keydown.right.prevent="onArrow"
 			>
-				{{ item.label }}
-			</button>
+				<button
+					v-for="item in tabs"
+					:id="`${id}-${item.key}`"
+					:key="item.key"
+					type="button"
+					role="tab"
+					:tabindex="tab === item.key ? 0 : -1"
+					:aria-selected="open && tab === item.key"
+					:aria-controls="open && tab === item.key ? `${id}-content` : undefined"
+					:class="['automation-bottom-panel__tab', { 'automation-bottom-panel__tab--active': open && tab === item.key }]"
+					:data-test-id="`panel-tab-${item.key}`"
+					@click="onTab(item.key)"
+				>
+					{{ item.label }}
+				</button>
+			</div>
 
 			<span class="flex-1" />
 
@@ -144,6 +150,14 @@ const tabs = computed<{ key: AutomationBottomPanelTab; label: string }[]>((): { 
 const onTab = (key: AutomationBottomPanelTab): void => {
 	tab.value = key;
 	open.value = true;
+};
+
+// There are two tabs, so either arrow leads to the other one
+const onArrow = (): void => {
+	const next = tab.value === 'problems' ? 'runs' : 'problems';
+
+	onTab(next);
+	document.getElementById(`${id}-${next}`)?.focus();
 };
 </script>
 

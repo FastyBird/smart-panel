@@ -106,6 +106,21 @@ describe('AutomationPalette', (): void => {
 		expect(wrapper.text()).toContain('automations.editor.texts.noMatchingBlocks');
 	});
 
+	it('folds a group of results for that search only', async (): Promise<void> => {
+		createWrapper();
+
+		const heading = () => wrapper.get('[data-test-group="action"] [data-test-id="palette-group"]');
+
+		await wrapper.get('input').setValue('send');
+		await heading().trigger('click');
+
+		expect(heading().attributes('aria-expanded')).toBe('false');
+
+		await wrapper.get('input').setValue('');
+
+		expect(heading().attributes('aria-expanded')).toBe('true');
+	});
+
 	it('leaves out a group nothing is offered for and says so when nothing is offered at all', async (): Promise<void> => {
 		createWrapper({ nodeTypes: nodeTypes.filter((item) => item.kind !== AutomationNodeKind.flow) });
 

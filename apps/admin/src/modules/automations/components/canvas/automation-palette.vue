@@ -111,7 +111,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElInput, ElScrollbar } from 'element-plus';
@@ -169,17 +169,24 @@ const query = computed<string>((): string => search.value.trim().toLowerCase());
 // What starts a flow and what it does come first; the conditions and the flow control are a click away
 const open = ref<Set<AutomationNodeKind>>(new Set([AutomationNodeKind.trigger, AutomationNodeKind.action]));
 
-// A search shows what it found, wherever it is
-const isOpen = (kind: AutomationNodeKind): boolean => query.value !== '' || open.value.has(kind);
+// A search shows what it found, wherever it is; a group folded meanwhile is folded for that search only
+const foldedResults = ref<Set<AutomationNodeKind>>(new Set());
+
+watch(query, (): void => {
+	foldedResults.value = new Set();
+});
+
+const isOpen = (kind: AutomationNodeKind): boolean => (query.value !== '' ? !foldedResults.value.has(kind) : open.value.has(kind));
 
 const onToggle = (kind: AutomationNodeKind): void => {
-	const next = new Set(open.value);
+	const kinds = query.value !== '' ? foldedResults : open;
+	const next = new Set(kinds.value);
 
 	if (!next.delete(kind)) {
 		next.add(kind);
 	}
 
-	open.value = next;
+	kinds.value = next;
 };
 
 const matches = (item: IPaletteItem): boolean => query.value === '' || `${item.title} ${item.description}`.toLowerCase().includes(query.value);

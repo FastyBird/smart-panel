@@ -144,6 +144,7 @@
 		"channels": {
 			"notFound": "Der gesuchte Kanal existiert nicht oder wurde entfernt.",
 			"notLoaded": "Kanal konnte nicht geladen werden. Bitte versuchen Sie es später erneut.",
+			"devicesNotLoaded": "Die Geräte konnten nicht geladen werden, daher fehlen ihre Namen und der Filter „Gerät“.",
 			"notLoadedForDevice": "Kanäle für dieses Gerät konnten nicht geladen werden.",
 			"created": "Neuer Kanal erfolgreich hinzugefügt.",
 			"notCreated": "Etwas ist schiefgelaufen. Der Kanal konnte nicht erstellt werden.",

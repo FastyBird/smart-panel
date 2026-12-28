@@ -268,21 +268,22 @@ landscape, leaving the initials. The sidebar's Notifications item shows the same
 8 px dot on the 64 px rail.
 
 **Channels list (template 1).** The subtitle counts the channels and the devices they are on ("662 channels on 105
-devices"). The table shows the channel, its device (a link), the category in words rather than its code, and the number
-of properties; there is no selection column, as nothing can be done to several channels at once. Channels belong to
-Devices: the breadcrumb goes through it, and the sidebar keeps Devices marked. A detail route whose list is another
-sidebar item names it in `meta.menuItem`.
+devices"). It filters by one device and one category at a time. The table shows the channel, its device (a link), the
+category in words rather than its code, and the number of properties; there is no selection column, as nothing can be
+done to several channels at once. Channels belong to Devices: the breadcrumb goes through it, and the sidebar keeps
+Devices marked. A detail route whose list is another sidebar item names it in `meta.menuItem`.
 
 **Automation editor (template 8).** The header has the status next to the name, and "Unsaved changes", the mode, the
 room and the number of blocks under it. On the right are the Enabled switch, undo, redo and remove, the number of
 problems (only when there are any), Test, Save, and ⋯ with Name and settings, Export YAML, View as YAML and Remove.
 Blocks are white cards 220 px wide with their kind (When, And, Then, Flow) as a small caption; colour is left for what
-matters: the selection, a problem, the result of a run. The palette can be searched, and And and Flow are folded until
-they are needed. The bottom panel floats over the canvas with two tabs, Problems and Runs; it opens by itself when a
-problem turns up. The inspector ends with the ID of the block, what the block did in the run on the canvas, and Remove
-block. On tablet portrait the canvas beside the inspector is not dimmed, so another block can be picked straight away.
-On phone the flow is a timeline of steps in a card, under a card with the Enabled switch and the last run; Test and ⋯
-are in the app bar.
+matters: the selection, a problem, the result of a run. Connections have no arrowheads: they leave a block on its right
+side and enter the next one on its left. The palette can be searched, and And and Flow are folded until they are
+needed. The bottom panel floats over the canvas with two tabs, Problems and Runs; it opens by itself when a problem
+turns up. The inspector ends with the ID of the block, what the block did in the run on the canvas, and Remove block.
+On tablet portrait the canvas beside the inspector is not dimmed, so another block can be picked straight away. On
+phone the flow is a timeline of steps in a card, with a line only between two steps that follow each other, under a
+card with the Enabled switch and the last run; Test and ⋯ are in the app bar.
 
 ## 6. Screen sizes, touch and keyboard
 
