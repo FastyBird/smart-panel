@@ -649,15 +649,27 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 			if (waiting > 0) deadline = Math.min(latest, deadline + Date.now() - countedTo);
 			countedTo = Date.now();
 		};
-		/** Moves the deadline by the time the structure was waited for. Time that channels wait together counts once. */
-		const outsideBudget = async <T>(operation: Promise<T>, onLateResult?: (result: T) => void): Promise<T> => {
+		/**
+		 * Moves the deadline by the time the structure was waited for. Time that channels wait together counts once. The
+		 * wait ends with the operation, or as soon as the operation says that it has the structure.
+		 */
+		const outsideBudget = async <T>(
+			operation: (acquired: () => void) => Promise<T>,
+			onLateResult?: (result: T) => void,
+		): Promise<T> => {
+			let counted = true;
+			const acquired = () => {
+				if (!counted) return;
+				counted = false;
+				countWait();
+				waiting--;
+			};
 			countWait();
 			waiting++;
 			try {
-				return await this.withCompositeDeadline(operation, latest, onLateResult);
+				return await this.withCompositeDeadline(operation(acquired), latest, onLateResult);
 			} finally {
-				countWait();
-				waiting--;
+				acquired();
 			}
 		};
 		if (Date.now() >= deadline) return { success: false, reason: 'Composite command deadline exceeded' };
@@ -673,14 +685,23 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					isDispatchCurrent: () => this.propertyMetadata.getGeneration() === metadataGeneration,
 				};
 			} else {
+				const disposeLate = (late: typeof plan) => late.dispose?.();
 				plan = await outsideBudget(
-					this.structureLock.runShared(() =>
-						planner.plan(
-							updates.filter((update) => planner.canHandle(update.property)),
-							options.commandEntry,
-						),
-					),
-					(late) => late.dispose?.(),
+					(acquired) =>
+						this.structureLock.runShared(() => {
+							acquired();
+
+							// Planning is the command's own work, so it runs on the command's own time
+							return this.withCompositeDeadline(
+								planner.plan(
+									updates.filter((update) => planner.canHandle(update.property)),
+									options.commandEntry,
+								),
+								deadline,
+								disposeLate,
+							);
+						}),
+					disposeLate,
 				);
 				plan = {
 					...plan,
@@ -697,9 +718,11 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		}
 		let isWithdrawn: boolean;
 		try {
-			isWithdrawn = options.confirmCurrent !== undefined && !(await options.confirmCurrent());
+			isWithdrawn =
+				options.confirmCurrent !== undefined && !(await this.withCompositeDeadline(options.confirmCurrent(), deadline));
 		} catch (error) {
 			plan.dispose?.();
+			if (error instanceof CompositeDeadlineExceededError) return { success: false, reason: error.message };
 			throw error;
 		}
 		if (isWithdrawn) {
@@ -1101,7 +1124,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 					if (splitSuperseded()) continue;
 					let motorAvailable = true;
 					// Keep compound RGB/HS requests in the same prepared physical channel batch.
-					const admitted = await outsideBudget(
+					const admitted = await outsideBudget(() =>
 						this.admitWindows(
 							channel.map((leaf) => leaf.update),
 							{

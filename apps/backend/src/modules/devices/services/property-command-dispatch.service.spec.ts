@@ -273,6 +273,7 @@ describe('PropertyCommandDispatchService', () => {
 			let release: () => void;
 			let dispose: jest.Mock;
 			let send: jest.Mock;
+			let planningMs: number;
 
 			const dispatchGroup = (
 				heldFrom: 'plan' | 'admission' | 'verification',
@@ -280,13 +281,16 @@ describe('PropertyCommandDispatchService', () => {
 			) => {
 				composites.register({
 					canHandle: (property) => property.id === group.id,
-					plan: () =>
-						Promise.resolve({
+					plan: async () => {
+						if (planningMs > 0) await new Promise((resolve) => setTimeout(resolve, planningMs));
+
+						return {
 							revision: 1,
 							children: [{ memberId: 'member', requestedPropertyId: group.id, update: update() }],
 							isCurrent: () => Promise.resolve(true),
 							dispose,
-						}),
+						};
+					},
 				});
 				platform.prepareCompositeBatch = jest.fn((updates) => {
 					if (heldFrom === 'admission') release = holdStructure();
@@ -316,6 +320,38 @@ describe('PropertyCommandDispatchService', () => {
 			beforeEach(() => {
 				send = jest.fn().mockReturnValue(true);
 				dispose = jest.fn();
+				planningMs = 0;
+			});
+
+			it('plans on the time of the command, not on that of the wait', async () => {
+				planningMs = 3_000;
+				let settled = false;
+				const result = dispatchGroup('plan').finally(() => (settled = true));
+
+				await jest.advanceTimersByTimeAsync(5_000);
+				expect(settled).toBe(false);
+
+				release();
+				await jest.advanceTimersByTimeAsync(1_100);
+
+				expect(settled).toBe(true);
+				await expect(result).resolves.toMatchObject({ success: false });
+
+				await jest.advanceTimersByTimeAsync(2_000);
+
+				expect(dispose).toHaveBeenCalledTimes(1);
+				expect(send).not.toHaveBeenCalled();
+			});
+
+			it('does not wait past its deadline to be told whether the command still counts', async () => {
+				const result = dispatchGroup('plan', () => new Promise<boolean>(() => {}));
+
+				release();
+				await jest.advanceTimersByTimeAsync(1_100);
+
+				await expect(result).resolves.toMatchObject({ success: false });
+				expect(dispose).toHaveBeenCalledTimes(1);
+				expect(send).not.toHaveBeenCalled();
 			});
 
 			it('lets go of a plan that comes only after the longest wait', async () => {
