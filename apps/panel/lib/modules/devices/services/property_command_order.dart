@@ -87,20 +87,27 @@ class PropertyCommandOrder {
       return result;
     }
 
-    if (result.reason != invalidPayloadReason || _supported == true) {
+    // Only an accepted command proves the order passed validation: a
+    // refusal for another reason (such as authorization) says nothing.
+    if (result.success || isSupersededAnswer(result)) {
       _supported = true;
 
       return result;
     }
 
+    if (result.reason != invalidPayloadReason || _supported == true) {
+      return result;
+    }
+
     final plain = await send(payload);
 
-    // Refused again: the command itself is wrong, not the order field.
+    // Accepted without the order: the gateway does not read it. Refused
+    // again, the command itself is wrong, not the order field.
     if (connection == _connection &&
         plain.channel == CommandDispatchChannel.websocket &&
         plain.answered &&
         plain.sent &&
-        plain.reason != invalidPayloadReason) {
+        plain.success) {
       _supported = false;
     }
 

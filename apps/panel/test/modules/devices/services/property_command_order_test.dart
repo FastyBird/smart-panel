@@ -161,6 +161,32 @@ void main() {
       },
     );
 
+    test('learns nothing from a refusal for another reason', () async {
+      final order = PropertyCommandOrder(session: 's');
+      final forbidden = _answer(success: false, reason: 'Forbidden');
+      final gateway = _Gateway([forbidden, _refused, _answer()]);
+
+      await order.send(_payload, gateway.call);
+      expect(order.supported, isFalse);
+
+      // An older gateway's refusal of the order still gets the resend.
+      final result = await order.send(_payload, gateway.call);
+      expect(result.success, isTrue);
+      expect(gateway.received, hasLength(3));
+      expect(gateway.received.last, _payload);
+    });
+
+    test('a plain resend refused for another reason keeps numbering', () async {
+      final order = PropertyCommandOrder(session: 's');
+      final forbidden = _answer(success: false, reason: 'Forbidden');
+      final gateway = _Gateway([_refused, forbidden, _answer()]);
+
+      await order.send(_payload, gateway.call);
+      await order.send(_payload, gateway.call);
+
+      expect(gateway.received[2]['order'], {'session': 's', 'sequence': 2});
+    });
+
     test('is not sent again to a gateway that reads the order', () async {
       final order = PropertyCommandOrder(session: 's');
       final gateway = _Gateway([_answer(), _refused]);
