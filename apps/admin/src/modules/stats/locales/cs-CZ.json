@@ -72,7 +72,7 @@
 			}
 		},
 		"devices": {
-			"offline": "{offline} offline z {total}",
+			"notOnline": "Není online: {offline} z {total}",
 			"allOnline": "Všechna online"
 		},
 		"devicesCommunication": {
@@ -86,6 +86,12 @@
 			"displays": "Na žádném displeji | Na {count} displeji | Na {count} displejích | Na {count} displejích"
 		}
 	},
+	"sources": {
+		"backend": "Backend",
+		"admin": "Administrace",
+		"display": "Displej",
+		"other": "Jiné"
+	},
 	"texts": {
 		"refreshFailed": "Přehled se nepodařilo obnovit.",
 		"updated": "Aktualizováno {time}",
@@ -93,7 +99,8 @@
 		"loadingLogs": "Načítání záznamů…",
 		"stale": "Zastaralé: naposledy aktualizováno {time}",
 		"noBackup": "Zatím žádná",
-		"logsFailed": "Záznamy se nepodařilo načíst."
+		"logsFailed": "Záznamy se nepodařilo načíst.",
+		"logsStale": "Záznamy se nepodařilo obnovit. Tyto řádky mohou být zastaralé."
 	},
 	"buttons": {
 		"refresh": {

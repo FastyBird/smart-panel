@@ -72,7 +72,7 @@
 			}
 		},
 		"devices": {
-			"offline": "{offline} offline z {total}",
+			"notOnline": "Nie je online: {offline} z {total}",
 			"allOnline": "Všetky online"
 		},
 		"devicesCommunication": {
@@ -86,6 +86,12 @@
 			"displays": "Na žiadnom displeji | Na {count} displeji | Na {count} displejoch | Na {count} displejoch"
 		}
 	},
+	"sources": {
+		"backend": "Backend",
+		"admin": "Administrácia",
+		"display": "Displej",
+		"other": "Iné"
+	},
 	"texts": {
 		"refreshFailed": "Prehľad sa nepodarilo obnoviť.",
 		"updated": "Aktualizované {time}",
@@ -93,7 +99,8 @@
 		"loadingLogs": "Načítavajú sa záznamy…",
 		"stale": "Zastarané: naposledy aktualizované {time}",
 		"noBackup": "Zatiaľ žiadna",
-		"logsFailed": "Záznamy sa nepodarilo načítať."
+		"logsFailed": "Záznamy sa nepodarilo načítať.",
+		"logsStale": "Záznamy sa nepodarilo obnoviť. Tieto riadky môžu byť zastarané."
 	},
 	"buttons": {
 		"refresh": {

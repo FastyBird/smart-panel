@@ -109,24 +109,38 @@ const onOpen = (deviceId: string): void => {
 let releasePolling: (() => void) | null = null;
 let left = false;
 
-onMounted(async (): Promise<void> => {
+/** Reads the cameras and their devices again; it fails only when the panel shows cameras that could not be read again */
+const refresh = async (): Promise<void> => {
+	let failure: unknown = null;
+
 	try {
 		await camerasStore.fetch();
-	} catch {
+	} catch (error: unknown) {
 		// The cameras page explains what is wrong; the overview shows the cameras it knows, or no panel
+		failure = error;
 	}
 
 	if (left || cameras.value.length === 0) {
 		return;
 	}
 
-	releasePolling = relayStatusStore.startPolling();
+	releasePolling ??= relayStatusStore.startPolling();
 
-	await devicesStore.fetch().catch((): void => undefined);
+	await devicesStore.fetch();
+
+	if (failure !== null) {
+		throw failure;
+	}
+};
+
+onMounted((): void => {
+	refresh().catch((): void => undefined);
 });
 
 onBeforeUnmount((): void => {
 	left = true;
 	releasePolling?.();
 });
+
+defineExpose({ refresh });
 </script>

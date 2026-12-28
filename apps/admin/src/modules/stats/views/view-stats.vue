@@ -43,7 +43,10 @@
 				:loading="isLoadingStats"
 			/>
 
-			<stats-spaces :loading="isLoadingStats" />
+			<stats-spaces
+				:loading="isLoadingStats"
+				:failed="spacesFailed"
+			/>
 
 			<stats-dashboard
 				:dashboard-module-section="dashboardModuleSection"
@@ -68,7 +71,7 @@
 			/>
 		</div>
 
-		<cameras-overview />
+		<cameras-overview ref="camerasPanel" />
 
 		<div class="grid grid-cols-1 tl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 items-start">
 			<div class="flex flex-col gap-4 min-w-0">
@@ -106,7 +109,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref } from 'vue';
+import { computed, onBeforeMount, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { useRouter } from 'vue-router';
@@ -117,7 +120,9 @@ import { Icon } from '@iconify/vue';
 
 import { AppBreadcrumbs, ViewHeader, injectStoresManager, useFlashMessage, useLogger } from '../../../common';
 import { CamerasOverview } from '../../cameras/components/components';
+import { usePages } from '../../dashboard';
 import { useDisplays } from '../../displays';
+import { useSpaces } from '../../spaces';
 import { type ILogEntry, RouteNames as SystemModuleRouteNames, useBackups, useSystemInfo, useUpdateStatus } from '../../system';
 import { logsEntriesStoreKey } from '../../system/store/keys';
 import {
@@ -148,6 +153,8 @@ const { isAdmin } = useIsAdmin();
 const { stats, fetchStats, isLoading: isLoadingStats } = useStats();
 const { systemInfo, fetchSystemInfo, isLoading: isLoadingSystemInfo } = useSystemInfo();
 const { displays, isLoaded: displaysLoaded, fetchDisplays } = useDisplays();
+const { fetchPages } = usePages();
+const { fetchSpaces } = useSpaces();
 const { backups, failed: backupsFailed, fetchBackups } = useBackups();
 const {
 	currentVersion,
@@ -201,6 +208,20 @@ const fetchLogs = async (): Promise<void> => {
 	}
 };
 
+const spacesFailed = ref<boolean>(false);
+
+const readSpaces = async (): Promise<void> => {
+	try {
+		await fetchSpaces();
+
+		spacesFailed.value = false;
+	} catch (error: unknown) {
+		spacesFailed.value = true;
+
+		throw error;
+	}
+};
+
 const backupsRead = ref<boolean>(false);
 
 const lastBackup = computed<Date | null | undefined>((): Date | null | undefined => {
@@ -217,9 +238,11 @@ const flashMessage = useFlashMessage();
 
 const refreshing = ref<boolean>(false);
 
-// Everything the page shows apart from the tiles and the cameras, which load what they need on their own
+const camerasPanel = useTemplateRef<InstanceType<typeof CamerasOverview>>('camerasPanel');
+
+// Everything the page shows apart from the cameras, whose panel reads them when it is mounted
 const load = async (): Promise<boolean> => {
-	const reads = [fetchStats(), fetchSystemInfo(), fetchLogs(), fetchDisplays(), fetchUpdateStatus()];
+	const reads = [fetchStats(), fetchSystemInfo(), fetchLogs(), fetchDisplays(), fetchPages(), readSpaces(), fetchUpdateStatus()];
 
 	if (isAdmin.value) {
 		reads.push(
@@ -237,7 +260,8 @@ const load = async (): Promise<boolean> => {
 		}
 	}
 
-	return results.every((result) => result.status === 'fulfilled');
+	// The update status and the backups report a failed read by their flag, not by a rejection
+	return results.every((result) => result.status === 'fulfilled') && !updateReadFailed.value && !backupsFailed.value;
 };
 
 const onRefresh = async (): Promise<void> => {
@@ -248,7 +272,15 @@ const onRefresh = async (): Promise<void> => {
 	refreshing.value = true;
 
 	try {
-		if (!(await load())) {
+		const [loaded, camerasLoaded] = await Promise.all([
+			load(),
+			camerasPanel.value?.refresh().then(
+				(): boolean => true,
+				(): boolean => false
+			) ?? true,
+		]);
+
+		if (!loaded || !camerasLoaded) {
 			flashMessage.error(t('statsModule.texts.refreshFailed'));
 		}
 	} finally {

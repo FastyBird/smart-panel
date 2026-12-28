@@ -2,15 +2,15 @@
 	<stat-tile
 		icon="mdi:home-group"
 		:label="t('statsModule.headings.spaces')"
-		:value="firstLoadFinished ? String(totalCount) : spacesFailed ? '—' : ''"
+		:value="firstLoadFinished ? String(totalCount) : props.failed ? '—' : ''"
 		:hint="hint"
-		:loading="props.loading || (!firstLoadFinished && !spacesFailed)"
+		:loading="props.loading || (!firstLoadFinished && !props.failed)"
 		:to="{ name: SpacesModuleRouteNames.SPACES }"
 	/>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { SpaceType, RouteNames as SpacesModuleRouteNames, useSpaces } from '../../spaces';
@@ -24,14 +24,12 @@ defineOptions({
 
 const props = withDefaults(defineProps<IStatsSpacesProps>(), {
 	loading: false,
+	failed: false,
 });
 
 const { t } = useI18n();
 
-const { spaces, fetchSpaces, firstLoadFinished } = useSpaces();
-
-// The spaces could not be loaded: the tile says there is no figure instead of loading for ever
-const spacesFailed = ref<boolean>(false);
+const { spaces, firstLoadFinished } = useSpaces();
 
 const nonDraftSpaces = computed(() => spaces.value.filter((space) => !space.draft));
 
@@ -48,11 +46,5 @@ const hint = computed<string | undefined>((): string | undefined => {
 	const zones = countOf(SpaceType.ZONE);
 
 	return `${t('statsModule.fields.spaces.rooms', { count: rooms }, rooms)} · ${t('statsModule.fields.spaces.zones', { count: zones }, zones)}`;
-});
-
-onBeforeMount(() => {
-	fetchSpaces().catch((): void => {
-		spacesFailed.value = true;
-	});
 });
 </script>

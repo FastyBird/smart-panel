@@ -11,6 +11,11 @@ const mocks = vi.hoisted(() => ({
 	fetchDisplays: vi.fn(),
 	fetchBackups: vi.fn(),
 	fetchStatus: vi.fn(),
+	fetchPages: vi.fn(),
+	fetchSpaces: vi.fn(),
+	refreshCameras: vi.fn(),
+	backupsFailed: undefined as unknown as { value: boolean },
+	updateReadFailed: undefined as unknown as { value: boolean },
 	logs: [] as { id: string; ts: string }[],
 	admin: true,
 	flashError: vi.fn(),
@@ -57,10 +62,13 @@ vi.mock('../../../common', async () => {
 vi.mock('../../system', async () => {
 	const { ref } = await import('vue');
 
+	mocks.backupsFailed = ref(false);
+	mocks.updateReadFailed = ref(false);
+
 	return {
 		RouteNames: { SYSTEM_INFO: 'system-info' },
 		useSystemInfo: () => ({ systemInfo: ref(null), fetchSystemInfo: mocks.fetchSystemInfo, isLoading: ref(false) }),
-		useBackups: () => ({ backups: ref([]), failed: ref(false), fetchBackups: mocks.fetchBackups }),
+		useBackups: () => ({ backups: ref([]), failed: mocks.backupsFailed, fetchBackups: mocks.fetchBackups }),
 		useUpdateStatus: () => ({
 			currentVersion: ref('1.0.0'),
 			latestVersion: ref('1.0.0'),
@@ -68,7 +76,7 @@ vi.mock('../../system', async () => {
 			lastChecked: ref(null),
 			changelogUrl: ref(null),
 			isUpdating: ref(false),
-			readFailed: ref(false),
+			readFailed: mocks.updateReadFailed,
 			fetchStatus: mocks.fetchStatus,
 		}),
 	};
@@ -82,7 +90,23 @@ vi.mock('../../displays', async () => {
 	return { useDisplays: () => ({ displays: ref([]), isLoaded: ref(true), fetchDisplays: mocks.fetchDisplays }) };
 });
 
-vi.mock('../../cameras/components/components', () => ({ CamerasOverview: { render: () => null } }));
+vi.mock('../../dashboard', () => ({ usePages: () => ({ fetchPages: mocks.fetchPages }) }));
+
+vi.mock('../../spaces', () => ({ useSpaces: () => ({ fetchSpaces: mocks.fetchSpaces }) }));
+
+vi.mock('../../cameras/components/components', async () => {
+	const { defineComponent: defineVueComponent } = await import('vue');
+
+	return {
+		CamerasOverview: defineVueComponent({
+			setup(_, { expose }) {
+				expose({ refresh: mocks.refreshCameras });
+
+				return () => null;
+			},
+		}),
+	};
+});
 
 vi.mock('../composables/useIsAdmin', async () => {
 	const { ref } = await import('vue');
@@ -102,7 +126,7 @@ vi.mock('../components/components', () => {
 		StatsDevices: Stub,
 		StatsDevicesCommunication: Stub,
 		StatsMemory: Stub,
-		StatsSpaces: Stub,
+		StatsSpaces: { name: 'StatsSpaces', props: ['loading', 'failed'], render: () => null },
 		StatsUptime: Stub,
 		SystemInformation: Stub,
 	};
@@ -118,11 +142,23 @@ describe('ViewStats', () => {
 	let wrapper: VueWrapper;
 
 	beforeEach(() => {
-		for (const mock of [mocks.fetchStats, mocks.fetchSystemInfo, mocks.fetchLogs, mocks.fetchDisplays, mocks.fetchBackups, mocks.fetchStatus]) {
+		for (const mock of [
+			mocks.fetchStats,
+			mocks.fetchSystemInfo,
+			mocks.fetchLogs,
+			mocks.fetchDisplays,
+			mocks.fetchBackups,
+			mocks.fetchStatus,
+			mocks.fetchPages,
+			mocks.fetchSpaces,
+			mocks.refreshCameras,
+		]) {
 			mock.mockReset().mockResolvedValue(undefined);
 		}
 
 		mocks.flashError.mockReset();
+		mocks.backupsFailed.value = false;
+		mocks.updateReadFailed.value = false;
 		mocks.logs = [];
 		mocks.admin = true;
 	});
@@ -131,13 +167,18 @@ describe('ViewStats', () => {
 		wrapper?.unmount();
 	});
 
-	it('reloads the statistics, the system information and the logs from the header Refresh button', async () => {
+	it('reloads everything the page shows from the header Refresh button', async () => {
 		wrapper = mount(ViewStats);
 		await flushPromises();
 
 		mocks.fetchStats.mockClear();
 		mocks.fetchSystemInfo.mockClear();
 		mocks.fetchLogs.mockClear();
+		mocks.fetchPages.mockClear();
+		mocks.fetchSpaces.mockClear();
+
+		// The cameras panel reads its cameras itself when it is mounted
+		expect(mocks.refreshCameras).not.toHaveBeenCalled();
 
 		await wrapper.find('[data-test-id="overview-refresh"]').trigger('click');
 		await flushPromises();
@@ -145,6 +186,9 @@ describe('ViewStats', () => {
 		expect(mocks.fetchStats).toHaveBeenCalledTimes(1);
 		expect(mocks.fetchSystemInfo).toHaveBeenCalledTimes(1);
 		expect(mocks.fetchLogs).toHaveBeenCalledTimes(1);
+		expect(mocks.fetchPages).toHaveBeenCalledTimes(1);
+		expect(mocks.fetchSpaces).toHaveBeenCalledTimes(1);
+		expect(mocks.refreshCameras).toHaveBeenCalledTimes(1);
 		expect(mocks.flashError).not.toHaveBeenCalled();
 	});
 
@@ -200,6 +244,36 @@ describe('ViewStats', () => {
 		await flushPromises();
 
 		expect(mocks.flashError).toHaveBeenCalledWith('statsModule.texts.refreshFailed');
+	});
+
+	it.each([
+		['the cameras', (): unknown => mocks.refreshCameras.mockRejectedValueOnce(new Error('offline'))],
+		['the update status', (): unknown => mocks.fetchStatus.mockImplementationOnce(() => Promise.resolve((mocks.updateReadFailed.value = true)))],
+		['the backups', (): unknown => mocks.fetchBackups.mockImplementationOnce(() => Promise.resolve((mocks.backupsFailed.value = true)))],
+	])('says so when %s could not be read again', async (_, fail) => {
+		wrapper = mount(ViewStats);
+		await flushPromises();
+
+		fail();
+
+		await wrapper.find('[data-test-id="overview-refresh"]').trigger('click');
+		await flushPromises();
+
+		expect(mocks.flashError).toHaveBeenCalledWith('statsModule.texts.refreshFailed');
+	});
+
+	it('tells the spaces tile that the spaces could not be read, until they are', async () => {
+		mocks.fetchSpaces.mockRejectedValueOnce(new Error('offline'));
+
+		wrapper = mount(ViewStats);
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'StatsSpaces' }).props('failed')).toBe(true);
+
+		await wrapper.find('[data-test-id="overview-refresh"]').trigger('click');
+		await flushPromises();
+
+		expect(wrapper.findComponent({ name: 'StatsSpaces' }).props('failed')).toBe(false);
 	});
 
 	it('shows the five newest log lines, newest first', async () => {

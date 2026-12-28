@@ -261,7 +261,10 @@ whether a tile has a note and a meter or not. The meter turns to warning from 75
 links the screen behind its figure. An old figure gets a warning icon with the time it was measured. Under the tiles are
 the snapshots of up to four cameras, then two columns, 2:1: the Smart Panel version and the five newest log lines, beside
 the system facts and the quick actions. "Review update" opens the System page, which starts the update after a
-confirmation. Only admins and owners get the links, the quick actions and the time of the last backup.
+confirmation. Only admins and owners get the links, the quick actions and the time of the last backup. The
+devices tile counts the devices that are not online: offline ones and ones that have not reported their state. A log line
+names its source and its tag; lines kept after a failed read get a warning above them. Refresh reads everything the
+page shows, the cameras too, and says so when any part of it fails.
 
 **Scene editor (template 4 exception).** Adding and editing a scene is a full page at every size, not a drawer: a
 General card (about a third of the width) and an Actions card beside it, stacked below tablet landscape. An action is

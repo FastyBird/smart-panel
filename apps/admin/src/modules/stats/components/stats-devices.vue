@@ -4,7 +4,7 @@
 		:label="t('statsModule.headings.devices')"
 		:value="devicesModuleSection ? format(devicesModuleSection.onlineNow.value, { maximumFractionDigits: 0 }) : ''"
 		:hint="hint"
-		:hint-danger="offline > 0"
+		:hint-danger="notOnline > 0"
 		:last-updated="devicesModuleSection?.onlineNow.lastUpdated ?? null"
 		:stale="isStale"
 		:loading="props.loading"
@@ -36,15 +36,16 @@ const { format } = useNumberFormat();
 
 const registered = computed<number>((): number => props.devicesModuleSection?.registeredDevices.value ?? 0);
 
-const offline = computed<number>((): number => Math.max(0, registered.value - (props.devicesModuleSection?.onlineNow.value ?? 0)));
+// The backend counts the devices known to be online; the rest is offline or has not reported its state yet
+const notOnline = computed<number>((): number => Math.max(0, registered.value - (props.devicesModuleSection?.onlineNow.value ?? 0)));
 
 const hint = computed<string | undefined>((): string | undefined => {
 	if (registered.value === 0) {
 		return undefined;
 	}
 
-	return offline.value > 0
-		? t('statsModule.fields.devices.offline', { offline: offline.value, total: registered.value })
+	return notOnline.value > 0
+		? t('statsModule.fields.devices.notOnline', { offline: notOnline.value, total: registered.value })
 		: t('statsModule.fields.devices.allOnline');
 });
 

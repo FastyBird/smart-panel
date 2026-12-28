@@ -1,5 +1,7 @@
 <template>
+	<!-- Without an hour still to come there is nothing to forecast -->
 	<el-card
+		v-if="hours.length > 0"
 		shadow="never"
 		body-class="p-4!"
 		data-test-id="location-hourly-card"
@@ -48,6 +50,7 @@ import { useI18n } from 'vue-i18n';
 import { ElCard } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
+import { useNow } from '@vueuse/core';
 
 import { useDayTime } from '../../../common';
 import { useWeatherFormat } from '../composables/useWeatherFormat';
@@ -69,16 +72,17 @@ const { formatCondition, formatDegrees } = useWeatherFormat();
 
 const HOUR_MS = 60 * 60 * 1000;
 
+// The page can stay open for hours: the current hour moves on with the clock
+const now = useNow({ interval: 30_000 });
+
 const isNow = (date: Date): boolean => {
-	const age = Date.now() - date.getTime();
+	const age = now.value.getTime() - date.getTime();
 
 	return age >= 0 && age < HOUR_MS;
 };
 
 // A forecast read a while ago starts with hours that are over
-const hours = computed<IWeatherHourlyForecast>((): IWeatherHourlyForecast => {
-	const upcoming = props.hourlyForecast.filter((hour) => Date.now() - hour.dateTime.getTime() < HOUR_MS);
-
-	return upcoming.length > 0 ? upcoming : props.hourlyForecast;
-});
+const hours = computed<IWeatherHourlyForecast>(
+	(): IWeatherHourlyForecast => props.hourlyForecast.filter((hour) => now.value.getTime() - hour.dateTime.getTime() < HOUR_MS)
+);
 </script>

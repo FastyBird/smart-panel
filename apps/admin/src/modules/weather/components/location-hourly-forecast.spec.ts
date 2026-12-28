@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { mount } from '@vue/test-utils';
 
@@ -27,11 +29,33 @@ const hours = (hourlyForecast: IWeatherHourlyForecast): string[] =>
 		.map((item) => item.text());
 
 describe('LocationHourlyForecast', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it('starts with the current hour, and leaves out the hours that are over', () => {
 		expect(hours([hour(-2), hour(-0.5), hour(0.5)])).toEqual(['weatherModule.texts.now-0.5°', '10:000.5°']);
 	});
 
-	it('shows an old forecast as it is when all of its hours are over', () => {
-		expect(hours([hour(-3), hour(-2)])).toHaveLength(2);
+	it('shows nothing when all of the hours are over', () => {
+		expect(hours([hour(-3), hour(-2)])).toEqual([]);
+	});
+
+	it('moves on with the clock while the page stays open', async () => {
+		vi.useFakeTimers();
+
+		const wrapper = mount(LocationHourlyForecast, {
+			props: { hourlyForecast: [hour(-0.5), hour(0.5)] } as never,
+			global: { stubs: { Icon: true } },
+		});
+
+		expect(wrapper.findAll('[data-test-id="location-hour"]')).toHaveLength(2);
+
+		vi.advanceTimersByTime(45 * 60 * 1000);
+		await nextTick();
+
+		expect(wrapper.findAll('[data-test-id="location-hour"]').map((item) => item.text())).toEqual(['weatherModule.texts.now0.5°']);
+
+		wrapper.unmount();
 	});
 });

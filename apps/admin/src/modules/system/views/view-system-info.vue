@@ -157,7 +157,8 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): {
 const load = async (): Promise<void> => {
 	failed.value = false;
 
-	const [info, throttle] = await Promise.allSettled([fetchSystemInfo(), fetchThrottleStatus()]);
+	// Only one row shows the configuration: without it that row says N/A
+	const [info, throttle] = await Promise.allSettled([fetchSystemInfo(), fetchThrottleStatus(), fetchConfigApp()]);
 
 	failed.value = info.status === 'rejected';
 	throttleFailed.value = throttle.status === 'rejected';
@@ -184,9 +185,6 @@ const onRefresh = (): void => {
 // read while one is running, which would read as a failure
 onBeforeMount((): void => {
 	onRefresh();
-
-	// Only one row shows it: without it that row says N/A
-	fetchConfigApp().catch((): void => undefined);
 });
 
 useMeta({

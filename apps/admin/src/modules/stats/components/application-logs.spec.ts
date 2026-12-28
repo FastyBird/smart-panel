@@ -27,7 +27,14 @@ vi.mock('../../../common', () => ({
 
 vi.mock('../../system', () => ({ RouteNames: { SYSTEM_LOGS: 'system-logs' } }));
 
-const line = (id: string, type: SystemModuleLogEntryType, message: string) => ({ id, ts: '2026-11-25T10:00:00Z', type, tag: 'api', message });
+const line = (id: string, type: SystemModuleLogEntryType, message: string) => ({
+	id,
+	ts: '2026-11-25T10:00:00Z',
+	type,
+	source: 'backend',
+	tag: 'api',
+	message,
+});
 
 const render = (props: Record<string, unknown> = {}) =>
 	mount(ApplicationLogs, {
@@ -51,7 +58,24 @@ describe('ApplicationLogs', () => {
 		});
 
 		expect(wrapper.findAll('[data-status]').map((tag) => tag.attributes('data-status'))).toEqual(['danger', 'warn', 'ok', 'info']);
-		expect(wrapper.get('[data-test-id="application-logs-row"]').text()).toMatch(/10:00.*api.*Broken/s);
+		expect(wrapper.get('[data-test-id="application-logs-row"]').text()).toMatch(/10:00.*statsModule\.sources\.backend · api.*Broken/s);
+	});
+
+	it('names the source of a line without a tag', () => {
+		const wrapper = render({ systemLogs: [{ ...line('1', SystemModuleLogEntryType.info, 'Note'), tag: undefined }] });
+
+		expect(wrapper.get('[data-test-id="application-logs-source"]').text()).toBe('statsModule.sources.backend');
+	});
+
+	it('says that the lines may be old when the last read failed', async () => {
+		const wrapper = render({ systemLogs: [line('1', SystemModuleLogEntryType.info, 'Note')] });
+
+		expect(wrapper.find('[data-test-id="application-logs-stale"]').exists()).toBe(false);
+
+		await wrapper.setProps({ failed: true });
+
+		expect(wrapper.get('[data-test-id="application-logs-stale"]').text()).toBe('statsModule.texts.logsStale');
+		expect(wrapper.findAll('[data-test-id="application-logs-row"]')).toHaveLength(1);
 	});
 
 	it.each([

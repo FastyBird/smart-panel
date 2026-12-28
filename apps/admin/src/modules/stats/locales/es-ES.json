@@ -72,7 +72,7 @@
 			}
 		},
 		"devices": {
-			"offline": "{offline} de {total} sin conexión",
+			"notOnline": "No en línea: {offline} de {total}",
 			"allOnline": "Todos en línea"
 		},
 		"devicesCommunication": {
@@ -86,6 +86,12 @@
 			"displays": "En ninguna pantalla | En {count} pantalla | En {count} pantallas"
 		}
 	},
+	"sources": {
+		"backend": "Backend",
+		"admin": "Administración",
+		"display": "Pantalla",
+		"other": "Otros"
+	},
 	"texts": {
 		"refreshFailed": "No se pudo actualizar el resumen.",
 		"updated": "Actualizado {time}",
@@ -93,7 +99,8 @@
 		"loadingLogs": "Cargando los registros…",
 		"stale": "Desactualizado: última actualización {time}",
 		"noBackup": "Ninguna todavía",
-		"logsFailed": "No se pudo cargar el registro."
+		"logsFailed": "No se pudo cargar el registro.",
+		"logsStale": "No se pudo actualizar el registro. Estas líneas pueden estar desactualizadas."
 	},
 	"buttons": {
 		"refresh": {

@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 	throttleStatus: null as unknown as Ref<IThrottleStatus | null>,
 	fetchSystemInfo: vi.fn(),
 	fetchThrottleStatus: vi.fn(),
+	fetchConfigApp: vi.fn(),
 	error: vi.fn(),
 }));
 
@@ -77,7 +78,7 @@ vi.mock('../composables/composables', async () => {
 vi.mock('../../config', async () => {
 	const { ref } = await import('vue');
 
-	return { useConfigApp: () => ({ configApp: ref({ path: '/etc/smart-panel' }), fetchConfigApp: vi.fn(() => Promise.resolve()) }) };
+	return { useConfigApp: () => ({ configApp: ref({ path: '/etc/smart-panel' }), fetchConfigApp: mocks.fetchConfigApp }) };
 });
 
 const HEALTHY: IThrottleStatus = { undervoltage: false, frequencyCapping: false, throttling: false, softTempLimit: false };
@@ -90,6 +91,22 @@ describe('ViewSystemInfo', () => {
 		mocks.throttleStatus.value = HEALTHY;
 		mocks.fetchSystemInfo.mockResolvedValue(undefined);
 		mocks.fetchThrottleStatus.mockResolvedValue(undefined);
+		mocks.fetchConfigApp.mockResolvedValue(undefined);
+	});
+
+	it('reads the configuration again with Refresh', async () => {
+		mocks.fetchConfigApp.mockRejectedValueOnce(new Error('offline'));
+
+		const wrapper = mount(ViewSystemInfo);
+		await flushPromises();
+
+		const [refresh] = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { handler: () => void }[];
+
+		refresh.handler();
+		await flushPromises();
+
+		expect(mocks.fetchConfigApp).toHaveBeenCalledTimes(2);
+		expect(mocks.error).not.toHaveBeenCalled();
 	});
 
 	it('hands the throttle reading to the banner and the sections', async () => {

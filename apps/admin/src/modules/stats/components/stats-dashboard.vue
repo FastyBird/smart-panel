@@ -12,7 +12,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { RouteNames as DashboardModuleRouteNames, usePages } from '../../dashboard';
@@ -32,12 +32,13 @@ const props = withDefaults(defineProps<IStatsDashboardProps>(), {
 
 const { t } = useI18n();
 
-const { pages, loaded: pagesLoaded, fetchPages } = usePages();
+const { pages, loaded: pagesLoaded } = usePages();
 const { displays, isLoaded: displaysLoaded } = useDisplays();
 
 // The displays that show at least one of the pages; a page with no displays picked shows on all of them
 const hint = computed<string | undefined>((): string | undefined => {
-	if (!pagesLoaded.value || !displaysLoaded.value) {
+	// The pages known before stay in use while they are read again
+	if ((!pagesLoaded.value && pages.value.length === 0) || !displaysLoaded.value) {
 		return undefined;
 	}
 
@@ -47,9 +48,4 @@ const hint = computed<string | undefined>((): string | undefined => {
 });
 
 const isStale = computed<boolean>((): boolean => isStaleSince(props.dashboardModuleSection?.registeredPages.lastUpdated));
-
-onBeforeMount((): void => {
-	// Only the note needs the pages: without them the tile keeps its figure
-	fetchPages().catch((): void => undefined);
-});
 </script>

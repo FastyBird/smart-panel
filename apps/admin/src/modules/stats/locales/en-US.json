@@ -72,7 +72,7 @@
 			}
 		},
 		"devices": {
-			"offline": "{offline} offline of {total}",
+			"notOnline": "{offline} of {total} not online",
 			"allOnline": "All online"
 		},
 		"devicesCommunication": {
@@ -86,6 +86,12 @@
 			"displays": "On no display | On {count} display | On {count} displays"
 		}
 	},
+	"sources": {
+		"backend": "Backend",
+		"admin": "Admin",
+		"display": "Display",
+		"other": "Other"
+	},
 	"texts": {
 		"refreshFailed": "Could not refresh the overview.",
 		"updated": "Updated {time}",
@@ -93,7 +99,8 @@
 		"loadingLogs": "Loading the logs…",
 		"stale": "Stale: last updated {time}",
 		"noBackup": "None yet",
-		"logsFailed": "Could not load the log."
+		"logsFailed": "Could not load the log.",
+		"logsStale": "Could not refresh the log. These lines may be out of date."
 	},
 	"buttons": {
 		"refresh": {

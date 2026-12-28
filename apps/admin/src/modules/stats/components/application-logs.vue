@@ -26,16 +26,27 @@
 			:title="t(props.loading ? 'statsModule.texts.loadingLogs' : props.failed ? 'statsModule.texts.logsFailed' : 'statsModule.texts.noLogs')"
 		/>
 
+		<!-- A failed refresh keeps the lines read before; they are no longer the recent ones -->
+		<el-alert
+			v-if="props.failed && props.systemLogs.length > 0"
+			type="warning"
+			:closable="false"
+			:title="t('statsModule.texts.logsStale')"
+			show-icon
+			class="rounded-none!"
+			data-test-id="application-logs-stale"
+		/>
+
 		<ul
-			v-else
+			v-if="props.systemLogs.length > 0"
 			class="m-0 p-0 list-none"
 			data-test-id="application-logs-list"
 		>
-			<!-- On phone the message takes a line of its own under the time, the level and the source -->
+			<!-- On phone the message takes a line of its own under the time, the level and the source, which gets more room on wide screens -->
 			<li
 				v-for="line in props.systemLogs"
 				:key="line.id"
-				class="grid grid-cols-[auto_auto_minmax(0,1fr)] tp:grid-cols-[64px_80px_120px_minmax(0,1fr)] items-center gap-x-2 gap-y-1 px-4 py-2 border-0 border-b border-solid border-light last:border-b-0 text-help"
+				class="grid grid-cols-[auto_auto_minmax(0,1fr)] tp:grid-cols-[64px_80px_120px_minmax(0,1fr)] tl:grid-cols-[64px_80px_176px_minmax(0,1fr)] items-center gap-x-2 gap-y-1 px-4 py-2 border-0 border-b border-solid border-light last:border-b-0 text-help"
 				data-test-id="application-logs-row"
 			>
 				<time
@@ -53,10 +64,11 @@
 				/>
 
 				<span
-					:title="line.tag || undefined"
+					:title="sourceOf(line)"
 					class="truncate"
+					data-test-id="application-logs-source"
 				>
-					{{ line.tag }}
+					{{ sourceOf(line) }}
 				</span>
 
 				<span
@@ -74,10 +86,10 @@
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
 
-import { ElCard } from 'element-plus';
+import { ElAlert, ElCard } from 'element-plus';
 
 import { StateView, StatusTag, useDayTime } from '../../../common';
-import { RouteNames as SystemModuleRouteNames } from '../../system';
+import { type ILogEntry, RouteNames as SystemModuleRouteNames } from '../../system';
 import { logLevelStatus } from '../../system/utils/system.utils';
 import { useIsAdmin } from '../composables/useIsAdmin';
 
@@ -96,4 +108,7 @@ const { t } = useI18n();
 
 const { isAdmin } = useIsAdmin();
 const { formatDayTime, formatTime } = useDayTime();
+
+// The application the line comes from, and the part of it when the line names one
+const sourceOf = (line: ILogEntry): string => [t(`statsModule.sources.${line.source}`), line.tag].filter((part) => part).join(' · ');
 </script>

@@ -72,7 +72,7 @@
 			}
 		},
 		"devices": {
-			"offline": "{offline} offline z {total}",
+			"notOnline": "Nie online: {offline} z {total}",
 			"allOnline": "Wszystkie online"
 		},
 		"devicesCommunication": {
@@ -86,6 +86,12 @@
 			"displays": "Na żadnym wyświetlaczu | Na {count} wyświetlaczu | Na {count} wyświetlaczach | Na {count} wyświetlaczach"
 		}
 	},
+	"sources": {
+		"backend": "Backend",
+		"admin": "Panel admina",
+		"display": "Wyświetlacz",
+		"other": "Inne"
+	},
 	"texts": {
 		"refreshFailed": "Nie udało się odświeżyć przeglądu.",
 		"updated": "Zaktualizowano {time}",
@@ -93,7 +99,8 @@
 		"loadingLogs": "Wczytywanie logów…",
 		"stale": "Nieaktualne: ostatnia aktualizacja {time}",
 		"noBackup": "Jeszcze żadnej",
-		"logsFailed": "Nie udało się wczytać logów."
+		"logsFailed": "Nie udało się wczytać logów.",
+		"logsStale": "Nie udało się odświeżyć logów. Te wiersze mogą być nieaktualne."
 	},
 	"buttons": {
 		"refresh": {
