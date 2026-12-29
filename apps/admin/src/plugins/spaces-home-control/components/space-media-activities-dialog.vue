@@ -768,7 +768,8 @@ const onApplyDefaults = async (): Promise<void> => {
 	autoSaveReady.value = true;
 };
 
-// Counts the openings: one that is over must not fill the forms of the next, which may be edited already
+// Changes with every opening and closing: a read of an opening that is over must not fill the forms of the next, which may
+// be edited already
 let opening = 0;
 
 const onDialogOpen = async (): Promise<void> => {
@@ -820,6 +821,7 @@ onBeforeUnmount((): void => {
 });
 
 const onClose = async (): Promise<void> => {
+	opening++;
 	autoSaveReady.value = false;
 
 	await Promise.allSettled(flushPendingSaves());

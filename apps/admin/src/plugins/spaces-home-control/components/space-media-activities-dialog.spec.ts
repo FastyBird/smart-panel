@@ -326,6 +326,23 @@ describe('SpaceMediaActivitiesDialog', () => {
 	});
 
 	describe('form rendering', () => {
+		it('leaves the forms alone when a read ends after the dialog was closed', async () => {
+			let answer: () => void = () => undefined;
+
+			mockFetchBindings.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+
+			await createWrapper();
+
+			wrapper.findComponent(elDialogStub).vm.$emit('close');
+			await flushPromises();
+
+			answer();
+			await flushPromises();
+
+			// The binding on the server has 50, an empty form 30
+			expect(wrapper.findAllComponents(elSliderStub).map((slider) => slider.props('modelValue'))).not.toContain(50);
+		});
+
 		it('does not let a read of an earlier opening overwrite what is edited in the next', async () => {
 			let answerFirst: () => void = () => undefined;
 
