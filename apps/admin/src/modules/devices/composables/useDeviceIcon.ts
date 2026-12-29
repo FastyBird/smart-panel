@@ -43,6 +43,9 @@ const DEVICE_CATEGORY_ICONS: Record<DevicesModuleDeviceCategory, string> = {
 	[DevicesModuleDeviceCategory.window_covering]: 'mdi:blinds-horizontal',
 };
 
+/** The icon of a device category, for a list that has the devices at hand */
+export const getDeviceCategoryIcon = (category: DevicesModuleDeviceCategory): string => DEVICE_CATEGORY_ICONS[category] ?? 'mdi:devices';
+
 interface IUseDeviceIconProps {
 	id: IDevice['id'];
 }
@@ -55,7 +58,7 @@ export const useDeviceIcon = ({ id }: IUseDeviceIconProps): IUseDeviceIcon => {
 	const icon = computed<string>((): string => {
 		const device = devicesStore.findById(id);
 
-		return (device && DEVICE_CATEGORY_ICONS[device.category]) || 'mdi:devices';
+		return device ? getDeviceCategoryIcon(device.category) : 'mdi:devices';
 	});
 
 	return {

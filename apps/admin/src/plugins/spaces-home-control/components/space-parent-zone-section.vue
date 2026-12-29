@@ -1,48 +1,33 @@
 <template>
-	<dt class="text-label">
-		{{ t('spacesModule.detail.parentZone.title') }}
-	</dt>
-	<dd class="m-0 flex items-center gap-2 min-w-0">
-		<div
-			v-if="!isEditingFloor"
-			role="button"
-			tabindex="0"
-			:aria-label="t('spacesModule.detail.parentZone.select')"
-			class="flex items-center gap-2 cursor-pointer hover:opacity-70"
-			@click="onFloorTextClick"
-			@keydown.enter.prevent="onFloorTextClick"
-			@keydown.space.prevent="onFloorTextClick"
-		>
-			<span
-				v-if="currentZone"
-				class="inline-flex items-center gap-1 text-body"
-				data-test-id="space-parent-zone"
+	<section
+		id="parent-zone"
+		aria-labelledby="parent-zone-title"
+		class="flex flex-wrap items-center gap-x-4 gap-y-2 scroll-mt-4 p-4 bg-surface border border-solid border-light rounded-lg"
+		data-test-id="space-parent-zone"
+	>
+		<div class="flex flex-col flex-1 min-w-[220px]">
+			<h2
+				id="parent-zone-title"
+				class="m-0 text-card-title"
 			>
-				<icon :icon="currentZone.icon || 'mdi:home-floor-1'" />
-				{{ currentZone.name }}
-			</span>
-			<span
-				v-else
-				class="text-help"
-			>
-				{{ t('spacesModule.detail.parentZone.none') }}
-			</span>
+				{{ t('spacesHomeControlPlugin.configure.parentZone.title') }}
+			</h2>
+			<span class="text-help">{{ t('spacesHomeControlPlugin.configure.parentZone.description') }}</span>
 		</div>
 
 		<el-select
-			v-else
-			ref="floorSelectRef"
-			v-model="selectedZoneId"
-			:placeholder="t('spacesModule.detail.parentZone.select')"
+			:model-value="selected"
+			:placeholder="t('spacesModule.detail.parentZone.none')"
+			:aria-label="t('spacesModule.detail.parentZone.select')"
+			:loading="saving"
+			:disabled="saving"
 			clearable
-			size="small"
-			class="max-w-[250px]"
-			:loading="isSaving"
-			@change="onZoneChange"
-			@blur="onFloorSelectBlur"
+			class="w-full! tp:w-[240px]!"
+			data-test-id="space-parent-zone-select"
+			@change="onChange"
 		>
 			<el-option
-				v-for="zone in availableZones"
+				v-for="zone in zones"
 				:key="zone.id"
 				:label="zone.name"
 				:value="zone.id"
@@ -53,11 +38,11 @@
 				</div>
 			</el-option>
 		</el-select>
-	</dd>
+	</section>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElOption, ElSelect } from 'element-plus';
@@ -81,103 +66,41 @@ const flashMessage = useFlashMessage();
 
 const spaceId = computed(() => props.space.id);
 
-const { floorZoneSpaces, findById } = useSpaces();
+const { floorZoneSpaces } = useSpaces();
 const { editSpace } = useSpace(spaceId);
 
-const selectedZoneId = ref<string | null>(props.space.parentId);
-const isSaving = ref(false);
-const isEditingFloor = ref(false);
-const floorSelectRef = ref<InstanceType<typeof ElSelect> | null>(null);
-const originalZoneId = ref<string | null>(props.space.parentId);
-const justChanged = ref(false);
+const saving = ref<boolean>(false);
 
-// Get the current parent zone
-const currentZone = computed<ISpace | null>(() => {
-	if (!props.space.parentId) return null;
-	return findById(props.space.parentId);
+// The choice being saved, shown until the space has it; the saved zone otherwise, so a refused save falls back to it
+const pending = ref<ISpace['id'] | null>(null);
+
+// A room's parent can only be a floor. The empty select shows its placeholder, also until the zones are loaded
+const zones = computed<ISpace[]>((): ISpace[] => floorZoneSpaces.value.filter((zone) => zone.id !== props.space.id));
+
+const selected = computed<ISpace['id'] | ''>((): ISpace['id'] | '' => {
+	const id = saving.value ? pending.value : props.space.parentId;
+
+	return zones.value.some((zone) => zone.id === id) ? (id as ISpace['id']) : '';
 });
 
-// Get available zones (only floor-type zones, excluding self)
-const availableZones = computed(() => {
-	return floorZoneSpaces.value.filter((space) => space.id !== props.space.id);
-});
+const onChange = async (value: ISpace['id'] | '' | null | undefined): Promise<void> => {
+	const parentId = value || null;
 
-const onFloorTextClick = (): void => {
-	isEditingFloor.value = true;
-	originalZoneId.value = props.space.parentId;
-	selectedZoneId.value = props.space.parentId;
-	justChanged.value = false;
-
-	nextTick(() => {
-		floorSelectRef.value?.focus?.();
-	});
-};
-
-const onFloorSelectBlur = (): void => {
-	setTimeout(() => {
-		if (!justChanged.value && !isSaving.value && isEditingFloor.value) {
-			isEditingFloor.value = false;
-		}
-
-		justChanged.value = false;
-	}, 200);
-};
-
-const handleEscapeKey = (event: KeyboardEvent): void => {
-	if (isEditingFloor.value && event.key === 'Escape') {
-		selectedZoneId.value = originalZoneId.value;
-		isEditingFloor.value = false;
-		justChanged.value = false;
-	}
-};
-
-// Watch for external changes to parent zone
-watch(
-	() => props.space.parentId,
-	(newParentId) => {
-		if (!isEditingFloor.value) {
-			selectedZoneId.value = newParentId;
-			originalZoneId.value = newParentId;
-		}
-	},
-	{ immediate: true }
-);
-
-const onZoneChange = async (newZoneId: string | null): Promise<void> => {
-	if (newZoneId === props.space.parentId) {
-		isEditingFloor.value = false;
-		justChanged.value = false;
+	if (parentId === props.space.parentId) {
 		return;
 	}
 
-	justChanged.value = true;
-	isSaving.value = true;
+	pending.value = parentId;
+	saving.value = true;
 
 	try {
-		await editSpace({
-			name: props.space.name,
-			parentId: newZoneId,
-		});
+		await editSpace({ name: props.space.name, parentId });
 
 		flashMessage.success(t('spacesModule.messages.edited', { space: props.space.name }));
-		isEditingFloor.value = false;
-		justChanged.value = false;
 	} catch {
-		// Revert selection on error
-		selectedZoneId.value = originalZoneId.value;
 		flashMessage.error(t('spacesModule.messages.saveError'));
-		isEditingFloor.value = false;
-		justChanged.value = false;
 	} finally {
-		isSaving.value = false;
+		saving.value = false;
 	}
 };
-
-onMounted(() => {
-	document.addEventListener('keydown', handleEscapeKey);
-});
-
-onBeforeUnmount(() => {
-	document.removeEventListener('keydown', handleEscapeKey);
-});
 </script>

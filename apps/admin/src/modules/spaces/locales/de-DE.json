@@ -12,7 +12,8 @@
 		"removeSpace": "Bereich entfernen",
 		"bulkRemoveSpace": "Bereiche entfernen",
 		"discard": "Änderungen verwerfen",
-		"selectPlugin": "Bereichstyp auswählen"
+		"selectPlugin": "Bereichstyp auswählen",
+		"configure": "{space} konfigurieren"
 	},
 	"edit": {
 		"sections": {
@@ -45,7 +46,8 @@
 		"list": "Geräte und Displays nach Räumen oder Zonen organisieren",
 		"add": "Neuen Bereich hinzufügen",
 		"detail": "Bereichsdetails",
-		"wizard": "Einrichtungsassistent für Bereiche, Geräte und Displays"
+		"wizard": "Einrichtungsassistent für Bereiche, Geräte und Displays",
+		"configure": "bestimmt, was das Wanddisplay anzeigt und steuert"
 	},
 	"breadcrumbs": {
 		"spaces": {
@@ -327,7 +329,6 @@
 			"removeCanceled": "Geräteentfernung wurde abgebrochen."
 		},
 		"parentZone": {
-			"title": "Stockwerk",
 			"none": "Kein Stockwerk zugewiesen",
 			"select": "Stockwerk auswählen"
 		},

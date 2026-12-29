@@ -1,119 +1,17 @@
 <template>
-	<el-table
-		v-loading="loading && displays.length > 0"
-		:element-loading-text="t('spacesModule.detail.displays.loading')"
-		:data="displays"
-		table-layout="fixed"
-		row-key="id"
-	>
-		<el-table-column
-			:label="t('spacesModule.wizard.displayName')"
-			min-width="200"
-		>
-			<template #default="{ row }">
-				<div class="flex items-center gap-2">
-					<el-avatar :size="32">
-						<icon
-							icon="mdi:monitor"
-							class="w[20px] h[20px]"
-						/>
-					</el-avatar>
-					<div>
-						<template v-if="row.name">
-							<strong class="block">{{ row.name }}</strong>
-							<el-text
-								size="small"
-								class="block leading-4"
-								truncated
-							>
-								{{ row.macAddress }}
-							</el-text>
-						</template>
-						<template v-else>
-							<div class="font-medium">{{ row.macAddress }}</div>
-						</template>
-					</div>
-				</div>
-			</template>
-		</el-table-column>
-
-		<el-table-column
-			:label="t('displaysModule.table.columns.state.title')"
-			width="100"
-			align="center"
-		>
-			<template #default="{ row }">
-				<el-tag
-					:type="row.online ? 'success' : 'danger'"
-					size="small"
-				>
-					{{ row.online ? 'Online' : 'Offline' }}
-				</el-tag>
-			</template>
-		</el-table-column>
-
-		<el-table-column
-			label=""
-			width="220"
-			align="right"
-		>
-			<template #default="{ row }">
-				<div class="flex items-center gap-2 justify-end">
-					<el-button
-						type="warning"
-						plain
-						size="small"
-						@click="onReassignDisplay(row)"
-					>
-						<template #icon>
-							<icon icon="mdi:swap-horizontal" />
-						</template>
-						{{ t('spacesModule.detail.displays.reassign') }}
-					</el-button>
-					<el-button
-						type="danger"
-						plain
-						size="small"
-						@click="onRemoveDisplay(row)"
-					>
-						<template #icon>
-							<icon icon="mdi:close" />
-						</template>
-						{{ t('spacesModule.detail.displays.remove') }}
-					</el-button>
-				</div>
-			</template>
-		</el-table-column>
-
-		<template #empty>
-			<state-view
-				v-if="loading"
-				kind="loading"
-				:title="t('spacesModule.detail.displays.loading')"
-			/>
-
-			<state-view
-				v-else
-				kind="empty"
-				icon="mdi:monitor"
-				:title="t('spacesModule.detail.displays.empty')"
-			>
-				<template #action>
-					<el-button
-						type="primary"
-						plain
-						@click="openAddDialog"
-					>
-						<template #icon>
-							<icon icon="mdi:plus" />
-						</template>
-
-						{{ t('spacesModule.detail.displays.add') }}
-					</el-button>
-				</template>
-			</state-view>
-		</template>
-	</el-table>
+	<space-assignments-card
+		id="displays"
+		:title="t('spacesModule.detail.displays.title')"
+		:items="items"
+		:empty-text="t('spacesModule.detail.displays.empty')"
+		:add-label="t('spacesModule.detail.displays.add')"
+		:reassign-label="t('spacesModule.detail.displays.reassign')"
+		:remove-label="t('spacesModule.detail.displays.remove')"
+		:loading="loading"
+		@add="openAddDialog"
+		@reassign="(id) => withDisplay(id, onReassignDisplay)"
+		@remove="(id) => withDisplay(id, onRemoveDisplay)"
+	/>
 
 	<!-- Reassign Display Dialog -->
 	<el-dialog
@@ -154,17 +52,18 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, toRef } from 'vue';
+import { computed, onMounted, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAvatar, ElButton, ElDialog, ElMessageBox, ElOption, ElSelect, ElTable, ElTableColumn, ElTag, ElText, vLoading } from 'element-plus';
+import { ElButton, ElDialog, ElMessageBox, ElOption, ElSelect } from 'element-plus';
 
-import { Icon } from '@iconify/vue';
-
-import { StateView, useFlashMessage } from '../../../common';
+import { useFlashMessage } from '../../../common';
+import { RouteNames as DisplaysRouteNames } from '../../../modules/displays/displays.constants';
 import type { IDisplay } from '../../../modules/displays/store/displays.store.types';
 import { useSpaceDisplays, useSpaces } from '../../../modules/spaces/composables';
 
+import type { ISpaceAssignment } from './space-assignments-card.types';
+import SpaceAssignmentsCard from './space-assignments-card.vue';
 import type { ISpaceDisplaysSectionProps } from './space-displays-section.types';
 
 defineOptions({
@@ -190,6 +89,25 @@ const showReassignDialog = ref(false);
 const selectedDisplay = ref<IDisplay | null>(null);
 const selectedTargetSpace = ref<string | null>(null);
 const isReassigning = ref(false);
+
+const items = computed<ISpaceAssignment[]>((): ISpaceAssignment[] =>
+	displays.value.map((display) => ({
+		id: display.id,
+		name: display.name || display.macAddress,
+		icon: 'mdi:monitor',
+		meta: t(display.online ? 'devicesModule.states.online' : 'devicesModule.states.offline'),
+		warn: !display.online,
+		route: { name: DisplaysRouteNames.DISPLAY, params: { id: display.id } },
+	}))
+);
+
+const withDisplay = (id: IDisplay['id'], action: (display: IDisplay) => void): void => {
+	const display = displays.value.find((row) => row.id === id);
+
+	if (display) {
+		action(display);
+	}
+};
 
 const openAddDialog = (): void => {
 	// Emit event to parent to open dialog

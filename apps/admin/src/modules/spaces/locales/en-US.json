@@ -12,7 +12,8 @@
 		"removeSpace": "Remove space",
 		"bulkRemoveSpace": "Remove spaces",
 		"discard": "Discard changes",
-		"selectPlugin": "Select a space type"
+		"selectPlugin": "Select a space type",
+		"configure": "Configure {space}"
 	},
 	"edit": {
 		"sections": {
@@ -45,7 +46,8 @@
 		"list": "Organize devices and displays by rooms or zones",
 		"add": "Add new space",
 		"detail": "Space detail",
-		"wizard": "Setup wizard for spaces, devices and displays"
+		"wizard": "Setup wizard for spaces, devices and displays",
+		"configure": "decides what the wall display shows and controls"
 	},
 	"breadcrumbs": {
 		"spaces": {
@@ -327,7 +329,6 @@
 			"removeCanceled": "Device removal was canceled."
 		},
 		"parentZone": {
-			"title": "Floor",
 			"none": "No floor assigned",
 			"select": "Select floor"
 		},

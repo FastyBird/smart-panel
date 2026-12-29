@@ -5,6 +5,8 @@ export type SettingsLayoutSection = {
 	icon?: string;
 	/** Shown after the label, for example the number of advisories */
 	count?: number;
+	/** Something in the section needs attention: a dot after the label, and this text for screen readers */
+	warning?: string;
 };
 
 export type SettingsLayoutProps = {

@@ -1,86 +1,91 @@
 <template>
-	<div class="grid grid-cols-1 tp:grid-cols-2 dt:grid-cols-3 gap-4">
-		<space-domain-card
-			v-for="domain in domains"
-			:key="domain.key"
-			:domain="domain.domain"
-			:icon="domain.icon"
-			:icon-color="domain.iconColor"
-			:title="domain.title"
-			:description="domain.description"
-			:tags="domain.tags"
-			:loading="domain.loading"
-			@click="domain.openDialog()"
-		/>
-	</div>
+	<section
+		id="domains"
+		aria-labelledby="domains-title"
+		class="flex flex-col gap-2.5 scroll-mt-4"
+		data-test-id="space-domains"
+	>
+		<div class="flex flex-wrap items-baseline gap-x-4">
+			<h2
+				id="domains-title"
+				class="flex-1 m-0 text-section"
+			>
+				{{ t('spacesModule.detail.domains.title') }}
+			</h2>
+			<span class="text-help">{{ t('spacesHomeControlPlugin.configure.domainsHint') }}</span>
+		</div>
 
-	<!-- Lighting roles dialog -->
+		<div class="grid grid-cols-1 tp:grid-cols-2 dt:grid-cols-3 gap-4">
+			<space-domain-card
+				v-for="card in cards"
+				:key="card.domain"
+				v-bind="card"
+				@action="onAction(card.domain)"
+				@retry="onRetry(card.domain)"
+			/>
+		</div>
+	</section>
+
+	<space-media-activities-section
+		:endpoints="endpoints"
+		:bindings="bindings"
+		:loading="mediaLoading"
+		:failed="mediaFailed"
+		@edit="onEditActivity"
+		@retry="loadMedia"
+	/>
+
 	<space-lighting-roles-dialog
-		v-model:visible="showLightingRolesDialog"
+		v-model:visible="dialogs.lights"
 		:space="props.space"
-		@roles-changed="onLightingRolesChanged"
+		@roles-changed="load('lighting')"
 	/>
-
-	<!-- Climate roles dialog -->
 	<space-climate-roles-dialog
-		v-model:visible="showClimateRolesDialog"
+		v-model:visible="dialogs.climate"
 		:space="props.space"
-		@roles-changed="onClimateRolesChanged"
+		@roles-changed="load('climate')"
 	/>
-
-	<!-- Covers roles dialog -->
 	<space-covers-roles-dialog
-		v-model:visible="showCoversRolesDialog"
+		v-model:visible="dialogs.covers"
 		:space="props.space"
-		@roles-changed="onCoversRolesChanged"
+		@roles-changed="load('covers')"
 	/>
-
-	<!-- Sensor roles dialog -->
 	<space-sensor-roles-dialog
-		v-model:visible="showSensorRolesDialog"
+		v-model:visible="dialogs.sensors"
 		:space="props.space"
-		@roles-changed="onSensorRolesChanged"
+		@roles-changed="load('sensor')"
 	/>
-
-	<!-- Media activities dialog -->
 	<space-media-activities-dialog
-		v-model:visible="showMediaActivitiesDialog"
+		v-model:visible="dialogs.media"
 		:space="props.space"
-		@bindings-changed="onMediaActivitiesChanged"
+		:activity="editedActivity"
+		@bindings-changed="loadMedia"
 	/>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 
-import { useBackend } from '../../../common';
-import { MODULES_PREFIX } from '../../../app.constants';
-import {
-	getActivityColor,
-	getActivityIcon,
-	MediaActivityKey,
-	useSpaceMedia,
-} from '../composables/useSpaceMedia';
-import { useSpacesRefreshSignals } from '../../../modules/spaces/composables';
-import {
-	ClimateRole,
-	CoversRole,
-	LightingRole,
-	SENSOR_ROLE_ORDER,
-	SensorRole,
-	SPACES_MODULE_PREFIX,
-} from '../../../modules/spaces/spaces.constants';
+import type { Domain } from '../../../common';
+import { RouteNames as CamerasRouteNames } from '../../../modules/cameras/cameras.constants';
+import { isCameraCategory } from '../../../modules/cameras/cameras.utils';
+import { useSpaceDevices, useSpacesRefreshSignals } from '../../../modules/spaces/composables';
+import { ClimateRole, CoversRole, LightingRole, SENSOR_ROLE_ORDER, SensorRole } from '../../../modules/spaces/spaces.constants';
+import { useMediaLabels } from '../composables/useMediaLabels';
+import { type MediaActivityKey, MediaEndpointType, useSpaceMedia } from '../composables/useSpaceMedia';
+import { type SpaceRoleDomain, useSpaceRoleTargets } from '../composables/useSpaceRoleTargets';
 
-import SpaceDomainCard from './space-domain-card.vue';
 import SpaceClimateRolesDialog from './space-climate-roles-dialog.vue';
 import SpaceCoversRolesDialog from './space-covers-roles-dialog.vue';
+import type { ISpaceDomainCardProps, ISpaceDomainRow } from './space-domain-card.types';
+import SpaceDomainCard from './space-domain-card.vue';
+import type { ISpaceDomainsSectionProps } from './space-domains-section.types';
 import SpaceLightingRolesDialog from './space-lighting-roles-dialog.vue';
 import SpaceMediaActivitiesDialog from './space-media-activities-dialog.vue';
+import SpaceMediaActivitiesSection from './space-media-activities-section.vue';
 import SpaceSensorRolesDialog from './space-sensor-roles-dialog.vue';
-
-import type { IDomainTag } from './space-domain-card.types';
-import type { ISpaceDomainsSectionProps } from './space-domains-section.types';
 
 defineOptions({
 	name: 'SpaceDomainsSection',
@@ -88,502 +93,281 @@ defineOptions({
 
 const props = defineProps<ISpaceDomainsSectionProps>();
 
+const emit = defineEmits<{
+	/** Whether a domain has devices without a role, for the page's nav */
+	(e: 'needs-roles', needed: boolean): void;
+}>();
+
 const { t } = useI18n();
-const backend = useBackend();
+const router = useRouter();
+
+const spaceId = computed<string>((): string => props.space.id);
+const spaceType = computed(() => props.space.type);
+
+const { states, load } = useSpaceRoleTargets(spaceId);
+const { devices, loading: devicesLoading } = useSpaceDevices(spaceId, spaceType);
+const { endpoints, bindings, fetchingEndpoints, fetchingBindings, endpointsError, bindingsError, fetchEndpoints, fetchBindings } =
+	useSpaceMedia(spaceId);
+const { endpointName } = useMediaLabels();
 const { lightingSignal, climateSignal, coversSignal, sensorSignal } = useSpacesRefreshSignals();
 
-// Dialog visibility
-const showLightingRolesDialog = ref(false);
-const showClimateRolesDialog = ref(false);
-const showCoversRolesDialog = ref(false);
-const showSensorRolesDialog = ref(false);
-const showMediaActivitiesDialog = ref(false);
-
-// ── Lighting ────────────────────────────────────────────────
-
-const lightingLoading = ref(false);
-const lightingTags = ref<IDomainTag[]>([]);
-
-const getLightingRoleTagType = (role: string): IDomainTag['type'] => {
-	switch (role) {
-		case LightingRole.main:
-			return 'primary';
-		case LightingRole.task:
-			return 'warning';
-		case LightingRole.ambient:
-			return 'success';
-		case LightingRole.accent:
-			return 'danger';
-		case LightingRole.night:
-		default:
-			return 'info';
-	}
-};
-
-const getLightingRoleIcon = (role: string): string => {
-	switch (role) {
-		case LightingRole.main:
-			return 'mdi:lightbulb-outline';
-		case LightingRole.task:
-			return 'mdi:desk-lamp';
-		case LightingRole.ambient:
-			return 'mdi:lightbulb-group-outline';
-		case LightingRole.accent:
-			return 'mdi:spotlight-beam';
-		case LightingRole.night:
-			return 'mdi:weather-night-outline';
-		default:
-			return 'mdi:lightbulb-outline';
-	}
-};
-
-const loadLightingRoles = async (): Promise<void> => {
-	if (!props.space?.id) return;
-
-	lightingLoading.value = true;
-
-	try {
-		const { data: responseData, error } = await backend.client.GET(
-			`/${MODULES_PREFIX}/${SPACES_MODULE_PREFIX}/spaces/{id}/lighting/targets`,
-			{ params: { path: { id: props.space.id } } }
-		);
-
-		if (error || !responseData) {
-			lightingTags.value = [];
-			return;
-		}
-
-		const targets = responseData.data ?? [];
-		const roleMap = new Map<string, number>();
-
-		for (const target of targets) {
-			if (!target.role) continue;
-
-			const role = target.role as string;
-			roleMap.set(role, (roleMap.get(role) ?? 0) + 1);
-		}
-
-		const roleOrder = [LightingRole.main, LightingRole.task, LightingRole.ambient, LightingRole.accent, LightingRole.night, LightingRole.other];
-
-		lightingTags.value = Array.from(roleMap.entries())
-			.sort(([a], [b]) => roleOrder.indexOf(a as LightingRole) - roleOrder.indexOf(b as LightingRole))
-			.map(([role, count]) => ({
-				label: t(`spacesHomeControlPlugin.lightingRoles.${role}`),
-				type: getLightingRoleTagType(role),
-				icon: getLightingRoleIcon(role),
-				count,
-			}));
-	} finally {
-		lightingLoading.value = false;
-	}
-};
-
-// ── Climate ─────────────────────────────────────────────────
-
-const climateLoading = ref(false);
-const climateTags = ref<IDomainTag[]>([]);
-
-const getClimateRoleTagType = (role: string): IDomainTag['type'] => {
-	switch (role) {
-		case ClimateRole.heating_only:
-			return 'danger';
-		case ClimateRole.cooling_only:
-			return 'primary';
-		case ClimateRole.auto:
-			return 'success';
-		case ClimateRole.auxiliary:
-			return 'warning';
-		default:
-			return 'info';
-	}
-};
-
-const getClimateRoleIcon = (role: string): string => {
-	switch (role) {
-		case ClimateRole.heating_only:
-			return 'mdi:fire';
-		case ClimateRole.cooling_only:
-			return 'mdi:snowflake';
-		case ClimateRole.auto:
-			return 'mdi:thermostat-auto';
-		case ClimateRole.auxiliary:
-			return 'mdi:radiator';
-		case ClimateRole.sensor:
-			return 'mdi:thermometer';
-		default:
-			return 'mdi:eye-off-outline';
-	}
-};
-
-const loadClimateRoles = async (): Promise<void> => {
-	if (!props.space?.id) return;
-
-	climateLoading.value = true;
-
-	try {
-		const { data: responseData, error } = await backend.client.GET(
-			`/${MODULES_PREFIX}/${SPACES_MODULE_PREFIX}/spaces/{id}/climate/targets`,
-			{ params: { path: { id: props.space.id } } }
-		);
-
-		if (error || !responseData) {
-			climateTags.value = [];
-			return;
-		}
-
-		const targets = responseData.data ?? [];
-		const roleMap = new Map<string, number>();
-
-		for (const target of targets) {
-			if (!target.role || (target.role as string) === ClimateRole.hidden) continue;
-
-			const role = target.role as string;
-			roleMap.set(role, (roleMap.get(role) ?? 0) + 1);
-		}
-
-		const roleOrder = [ClimateRole.heating_only, ClimateRole.cooling_only, ClimateRole.auto, ClimateRole.auxiliary, ClimateRole.sensor];
-
-		climateTags.value = Array.from(roleMap.entries())
-			.sort(([a], [b]) => roleOrder.indexOf(a as ClimateRole) - roleOrder.indexOf(b as ClimateRole))
-			.map(([role, count]) => ({
-				label: t(`spacesHomeControlPlugin.climateRoles.${role}`),
-				type: getClimateRoleTagType(role),
-				icon: getClimateRoleIcon(role),
-				count,
-			}));
-	} finally {
-		climateLoading.value = false;
-	}
-};
-
-// ── Covers ──────────────────────────────────────────────────
-
-const coversLoading = ref(false);
-const coversTags = ref<IDomainTag[]>([]);
-
-const getCoversRoleTagType = (role: string): IDomainTag['type'] => {
-	switch (role) {
-		case CoversRole.primary:
-			return 'primary';
-		case CoversRole.blackout:
-			return 'danger';
-		case CoversRole.sheer:
-			return 'success';
-		case CoversRole.outdoor:
-			return 'warning';
-		default:
-			return 'info';
-	}
-};
-
-const getCoversRoleIcon = (role: string): string => {
-	switch (role) {
-		case CoversRole.primary:
-			return 'mdi:blinds';
-		case CoversRole.blackout:
-			return 'mdi:blinds-horizontal-closed';
-		case CoversRole.sheer:
-			return 'mdi:curtains';
-		case CoversRole.outdoor:
-			return 'mdi:window-shutter';
-		default:
-			return 'mdi:blinds-horizontal';
-	}
-};
-
-const loadCoversRoles = async (): Promise<void> => {
-	if (!props.space?.id) return;
-
-	coversLoading.value = true;
-
-	try {
-		const { data: responseData, error } = await backend.client.GET(
-			`/${MODULES_PREFIX}/${SPACES_MODULE_PREFIX}/spaces/{id}/covers/targets`,
-			{ params: { path: { id: props.space.id } } }
-		);
-
-		if (error || !responseData) {
-			coversTags.value = [];
-			return;
-		}
-
-		const targets = responseData.data ?? [];
-		const roleMap = new Map<string, number>();
-
-		for (const target of targets) {
-			if (!target.role) continue;
-
-			const role = target.role as string;
-			roleMap.set(role, (roleMap.get(role) ?? 0) + 1);
-		}
-
-		const roleOrder = [CoversRole.primary, CoversRole.blackout, CoversRole.sheer, CoversRole.outdoor, CoversRole.hidden];
-
-		coversTags.value = Array.from(roleMap.entries())
-			.sort(([a], [b]) => roleOrder.indexOf(a as CoversRole) - roleOrder.indexOf(b as CoversRole))
-			.map(([role, count]) => ({
-				label: t(`spacesHomeControlPlugin.coversRoles.${role}`),
-				type: getCoversRoleTagType(role),
-				icon: getCoversRoleIcon(role),
-				count,
-			}));
-	} finally {
-		coversLoading.value = false;
-	}
-};
-
-// ── Sensor ──────────────────────────────────────────────────
-
-const sensorLoading = ref(false);
-const sensorTags = ref<IDomainTag[]>([]);
-
-const getSensorRoleTagType = (role: string): IDomainTag['type'] => {
-	switch (role) {
-		case SensorRole.ENVIRONMENT:
-			return 'success';
-		case SensorRole.SAFETY:
-			return 'danger';
-		case SensorRole.SECURITY:
-			return 'warning';
-		case SensorRole.AIR_QUALITY:
-			return 'info';
-		case SensorRole.ENERGY:
-			return 'primary';
-		default:
-			return 'info';
-	}
-};
-
-const getSensorRoleIcon = (role: string): string => {
-	switch (role) {
-		case SensorRole.ENVIRONMENT:
-			return 'mdi:thermometer';
-		case SensorRole.SAFETY:
-			return 'mdi:shield-alert-outline';
-		case SensorRole.SECURITY:
-			return 'mdi:motion-sensor';
-		case SensorRole.AIR_QUALITY:
-			return 'mdi:air-filter';
-		case SensorRole.ENERGY:
-			return 'mdi:lightning-bolt-outline';
-		default:
-			return 'mdi:chart-line';
-	}
-};
-
-const loadSensorRoles = async (): Promise<void> => {
-	if (!props.space?.id) return;
-
-	sensorLoading.value = true;
-
-	try {
-		const { data: responseData, error } = await backend.client.GET(
-			`/${MODULES_PREFIX}/${SPACES_MODULE_PREFIX}/spaces/{id}/sensors/targets`,
-			{ params: { path: { id: props.space.id } } }
-		);
-
-		if (error || !responseData) {
-			sensorTags.value = [];
-			return;
-		}
-
-		const targets = responseData.data ?? [];
-		const roleMap = new Map<string, number>();
-
-		for (const target of targets) {
-			if (!target.role || (target.role as string) === SensorRole.HIDDEN) continue;
-
-			const role = target.role as string;
-			roleMap.set(role, (roleMap.get(role) ?? 0) + 1);
-		}
-
-		sensorTags.value = Array.from(roleMap.entries())
-			.sort(([a], [b]) => SENSOR_ROLE_ORDER.indexOf(a as SensorRole) - SENSOR_ROLE_ORDER.indexOf(b as SensorRole))
-			.map(([role, count]) => ({
-				label: t(`spacesHomeControlPlugin.sensorRoles.${role}`),
-				type: getSensorRoleTagType(role),
-				icon: getSensorRoleIcon(role),
-				count,
-			}));
-	} finally {
-		sensorLoading.value = false;
-	}
-};
-
-// ── Media ───────────────────────────────────────────────────
-
-const spaceIdRef = computed(() => props.space?.id);
-const { fetchEndpoints, fetchBindings, findBindingByActivity } = useSpaceMedia(spaceIdRef);
-
-const mediaLoading = ref(false);
-const mediaTags = ref<IDomainTag[]>([]);
-
-const activityKeys = [MediaActivityKey.watch, MediaActivityKey.listen, MediaActivityKey.gaming, MediaActivityKey.background];
-
-const loadMediaActivities = async (): Promise<void> => {
-	if (!props.space?.id) return;
-
-	mediaLoading.value = true;
-
-	try {
-		await Promise.all([fetchEndpoints(), fetchBindings()]);
-
-		const tags: IDomainTag[] = [];
-
-		for (const key of activityKeys) {
-			const binding = findBindingByActivity(key);
-			if (!binding) continue;
-
-			const routeCount = [binding.displayEndpointId, binding.audioEndpointId, binding.sourceEndpointId, binding.remoteEndpointId].filter(Boolean).length;
-
-			tags.push({
-				label: t(`spacesHomeControlPlugin.media.activityLabels.${key}`),
-				type: getActivityColor(key),
-				icon: getActivityIcon(key),
-				count: routeCount,
-			});
-		}
-
-		mediaTags.value = tags;
-	} catch {
-		mediaTags.value = [];
-	} finally {
-		mediaLoading.value = false;
-	}
-};
-
-// ── Domain config array ─────────────────────────────────────
-
-const domains = computed(() => [
+interface IRoleDomain {
+	key: SpaceRoleDomain;
+	domain: 'lights' | 'climate' | 'covers' | 'sensors';
+	/** The texts of the roles, `spacesHomeControlPlugin.<roles>.<role>` */
+	roles: string;
+	/** The order the roles are listed in */
+	order: string[];
+	/** Roles worth telling about while nobody has them */
+	expected: string[];
+	/** Roles that alone don't put the domain on the wall display (the panel's own rule, `deck_service.dart`) */
+	offDisplay: string[];
+	/** Counts devices instead of targets: a climate device is a target per role it can have */
+	countDevices?: boolean;
+}
+
+const ROLE_DOMAINS: IRoleDomain[] = [
 	{
 		key: 'lighting',
-		domain: 'lights' as const,
-		icon: 'mdi:lightbulb-outline',
-		iconColor: 'warning' as const,
-		title: t('spacesHomeControlPlugin.detail.domains.lighting.title'),
-		description: t('spacesHomeControlPlugin.detail.domains.lighting.description'),
-		tags: lightingTags.value,
-		loading: lightingLoading.value,
-		openDialog: () => {
-			showLightingRolesDialog.value = true;
-		},
+		domain: 'lights',
+		roles: 'lightingRoles',
+		order: [
+			LightingRole.main,
+			LightingRole.task,
+			LightingRole.ambient,
+			LightingRole.accent,
+			LightingRole.night,
+			LightingRole.other,
+			LightingRole.hidden,
+		],
+		expected: [LightingRole.main, LightingRole.ambient, LightingRole.accent],
+		offDisplay: [LightingRole.other, LightingRole.hidden],
 	},
 	{
 		key: 'climate',
-		domain: 'climate' as const,
-		icon: 'mdi:thermostat',
-		iconColor: 'danger' as const,
-		title: t('spacesHomeControlPlugin.detail.domains.climate.title'),
-		description: t('spacesHomeControlPlugin.detail.domains.climate.description'),
-		tags: climateTags.value,
-		loading: climateLoading.value,
-		openDialog: () => {
-			showClimateRolesDialog.value = true;
-		},
+		domain: 'climate',
+		roles: 'climateRoles',
+		order: [ClimateRole.heating_only, ClimateRole.cooling_only, ClimateRole.auto, ClimateRole.auxiliary, ClimateRole.sensor, ClimateRole.hidden],
+		expected: [ClimateRole.heating_only, ClimateRole.cooling_only, ClimateRole.sensor],
+		offDisplay: [ClimateRole.sensor, ClimateRole.hidden],
+		countDevices: true,
 	},
 	{
 		key: 'covers',
-		domain: 'covers' as const,
-		icon: 'mdi:blinds',
-		iconColor: 'primary' as const,
-		title: t('spacesHomeControlPlugin.detail.domains.covers.title'),
-		description: t('spacesHomeControlPlugin.detail.domains.covers.description'),
-		tags: coversTags.value,
-		loading: coversLoading.value,
-		openDialog: () => {
-			showCoversRolesDialog.value = true;
-		},
+		domain: 'covers',
+		roles: 'coversRoles',
+		order: [CoversRole.primary, CoversRole.blackout, CoversRole.sheer, CoversRole.outdoor, CoversRole.hidden],
+		expected: [CoversRole.primary, CoversRole.blackout],
+		offDisplay: [CoversRole.hidden],
 	},
 	{
 		key: 'sensor',
-		domain: 'sensors' as const,
-		icon: 'mdi:chart-bell-curve',
-		iconColor: 'success' as const,
-		title: t('spacesHomeControlPlugin.detail.domains.sensor.title'),
-		description: t('spacesHomeControlPlugin.detail.domains.sensor.description'),
-		tags: sensorTags.value,
-		loading: sensorLoading.value,
-		openDialog: () => {
-			showSensorRolesDialog.value = true;
-		},
+		domain: 'sensors',
+		roles: 'sensorRoles',
+		order: SENSOR_ROLE_ORDER,
+		expected: [],
+		offDisplay: [SensorRole.HIDDEN],
 	},
-	{
-		key: 'media',
-		domain: 'media' as const,
-		icon: 'mdi:play-box-multiple-outline',
-		iconColor: 'info' as const,
-		title: t('spacesHomeControlPlugin.detail.domains.media.title'),
-		description: t('spacesHomeControlPlugin.detail.domains.media.description'),
-		tags: mediaTags.value,
-		loading: mediaLoading.value,
-		openDialog: () => {
-			showMediaActivitiesDialog.value = true;
-		},
-	},
-]);
+];
 
-// ── Data loading ────────────────────────────────────────────
+// The rows a card has room for beside its neighbours; roles nobody has fill it up to here
+const FILLED_ROWS = 3;
+
+const unique = (names: string[]): string[] => [...new Set(names)];
+
+const summary = (...parts: string[]): string => parts.join(' · ');
+
+const unassigned = (key: SpaceRoleDomain): number => states[key].targets.filter((target) => target.role === null).length;
+
+const roleRows = (domain: IRoleDomain): ISpaceDomainRow[] => {
+	const { targets } = states[domain.key];
+
+	if (targets.length === 0) {
+		return [];
+	}
+
+	const byRole = (role: string | null): string[] => unique(targets.filter((target) => target.role === role).map((target) => target.deviceName));
+
+	const used = domain.order.filter((role) => targets.some((target) => target.role === role));
+	const free = FILLED_ROWS - used.length - (unassigned(domain.key) > 0 ? 1 : 0);
+	// A device that heats and cools leaves nothing to assign for either
+	const missing = used.includes(ClimateRole.auto) ? [] : domain.expected.filter((role) => !used.includes(role)).slice(0, Math.max(0, free));
+
+	const rows = domain.order
+		.filter((role) => used.includes(role) || missing.includes(role))
+		.map((role) => ({ key: role, label: t(`spacesHomeControlPlugin.${domain.roles}.${role}`), devices: byRole(role) }));
+
+	return unassigned(domain.key) > 0
+		? [...rows, { key: 'unassigned', label: t('spacesHomeControlPlugin.configure.unassigned'), devices: byRole(null) }]
+		: rows;
+};
+
+const roleCard = (domain: IRoleDomain): ISpaceDomainCardProps => {
+	const { targets, loading, failed } = states[domain.key];
+	const missing = unassigned(domain.key);
+	const roles = unique(targets.flatMap((target) => (target.role !== null ? [target.role] : [])));
+	// Hidden is listed too, but it is no role on the display
+	const shown = roles.filter((role) => role !== 'hidden').length;
+	const onDisplay = roles.some((role) => !domain.offDisplay.includes(role));
+	const count = domain.countDevices ? unique(targets.map((target) => target.deviceId)).length : targets.length;
+
+	const status = (): ISpaceDomainCardProps['status'] => {
+		if (targets.length === 0) {
+			return undefined;
+		}
+
+		if (missing > 0) {
+			return { status: 'warn', label: t('spacesHomeControlPlugin.configure.status.needsRoles') };
+		}
+
+		return onDisplay
+			? { status: 'ok', label: t('spacesHomeControlPlugin.configure.status.onDisplay') }
+			: { status: 'info', label: t('spacesHomeControlPlugin.configure.status.notOnDisplay') };
+	};
+
+	return {
+		domain: domain.domain,
+		title: t(`spacesHomeControlPlugin.detail.domains.${domain.key}.title`),
+		summary:
+			targets.length > 0
+				? summary(
+						t(`spacesHomeControlPlugin.configure.counts.${domain.domain}`, { count }, count),
+						t('spacesHomeControlPlugin.configure.counts.roles', { count: shown }, shown)
+					)
+				: undefined,
+		status: status(),
+		rows: roleRows(domain),
+		emptyText: t(`spacesHomeControlPlugin.configure.empty.${domain.domain}`),
+		note: missing > 0 ? t('spacesHomeControlPlugin.configure.withoutRole', { count: missing }, missing) : undefined,
+		noteWarn: missing > 0,
+		actionLabel: t('spacesHomeControlPlugin.configure.assignRoles'),
+		loading,
+		failed,
+	};
+};
+
+const camerasCard = computed<ISpaceDomainCardProps>((): ISpaceDomainCardProps => {
+	const cameras = devices.value.filter((device) => isCameraCategory(device.category));
+
+	return {
+		domain: 'cameras',
+		title: t('spacesHomeControlPlugin.configure.cameras.title'),
+		summary: cameras.length > 0 ? t('spacesHomeControlPlugin.configure.counts.cameras', { count: cameras.length }, cameras.length) : undefined,
+		status: cameras.length > 0 ? { status: 'ok', label: t('spacesHomeControlPlugin.configure.status.assigned') } : undefined,
+		rows: unique(cameras.map((camera) => camera.category)).map((category) => ({
+			key: category,
+			label: t(`devicesModule.categories.devices.${category}`),
+			devices: cameras.filter((camera) => camera.category === category).map((camera) => camera.name),
+		})),
+		emptyText: t('spacesHomeControlPlugin.configure.empty.cameras'),
+		actionLabel: t('spacesHomeControlPlugin.configure.cameras.open'),
+		loading: devicesLoading.value,
+	};
+});
+
+const mediaLoading = computed<boolean>((): boolean => fetchingEndpoints.value || fetchingBindings.value);
+const mediaFailed = computed<boolean>((): boolean => endpointsError.value !== null || bindingsError.value !== null);
+
+const mediaCard = computed<ISpaceDomainCardProps>((): ISpaceDomainCardProps => {
+	const names = (type: MediaEndpointType): string[] => unique(endpoints.value.filter((endpoint) => endpoint.type === type).map(endpointName));
+
+	const slots: [string, MediaEndpointType][] = [
+		['display', MediaEndpointType.display],
+		['audio', MediaEndpointType.audio_output],
+		['source', MediaEndpointType.source],
+		['remote', MediaEndpointType.remote_target],
+	];
+
+	const count = unique(endpoints.value.map((endpoint) => endpoint.deviceId)).length;
+	const activities = bindings.value.length;
+
+	return {
+		domain: 'media',
+		title: t('spacesHomeControlPlugin.detail.domains.media.title'),
+		summary:
+			count > 0
+				? summary(
+						t('spacesHomeControlPlugin.configure.counts.media', { count }, count),
+						t('spacesHomeControlPlugin.configure.counts.activities', { count: activities }, activities)
+					)
+				: undefined,
+		// The panel shows media once the space has an activity set
+		status:
+			count === 0
+				? undefined
+				: activities > 0
+					? { status: 'ok', label: t('spacesHomeControlPlugin.configure.status.onDisplay') }
+					: { status: 'info', label: t('spacesHomeControlPlugin.configure.status.notOnDisplay') },
+		rows: slots
+			.map(([slot, type]) => ({ key: slot, label: t(`spacesHomeControlPlugin.media.activities.activePanel.${slot}`), devices: names(type) }))
+			.filter((row) => row.devices.length > 0),
+		emptyText: t('spacesHomeControlPlugin.configure.empty.media'),
+		note: t('spacesHomeControlPlugin.configure.activitiesBelow'),
+		actionLabel: t('spacesHomeControlPlugin.configure.editActivities'),
+		loading: mediaLoading.value,
+		failed: mediaFailed.value,
+	};
+});
+
+const cards = computed<ISpaceDomainCardProps[]>((): ISpaceDomainCardProps[] => [...ROLE_DOMAINS.map(roleCard), camerasCard.value, mediaCard.value]);
+
+const needsRoles = computed<boolean>((): boolean => ROLE_DOMAINS.some((domain) => unassigned(domain.key) > 0));
+
+const dialogs = reactive({ lights: false, climate: false, covers: false, sensors: false, media: false });
+
+const editedActivity = ref<MediaActivityKey | null>(null);
+
+const onEditActivity = (activity: MediaActivityKey | null): void => {
+	editedActivity.value = activity;
+	dialogs.media = true;
+};
+
+const onAction = (domain: Domain): void => {
+	if (domain === 'cameras') {
+		void router.push({ name: CamerasRouteNames.CAMERAS });
+	} else if (domain === 'media') {
+		onEditActivity(null);
+	} else if (domain !== 'energy') {
+		dialogs[domain] = true;
+	}
+};
+
+const loadMedia = async (): Promise<void> => {
+	await Promise.all([fetchEndpoints(), fetchBindings()]);
+};
+
+const onRetry = (domain: Domain): void => {
+	const roles = ROLE_DOMAINS.find((row) => row.domain === domain);
+
+	void (roles ? load(roles.key) : loadMedia());
+};
 
 const loadAll = (): void => {
-	loadLightingRoles();
-	loadClimateRoles();
-	loadCoversRoles();
-	loadSensorRoles();
-	loadMediaActivities();
+	ROLE_DOMAINS.forEach((domain) => void load(domain.key));
+
+	void loadMedia();
 };
-
-// ── Refresh signal watchers ─────────────────────────────────
-
-watch(() => lightingSignal?.value, () => {
-	if (props.space?.id) loadLightingRoles();
-});
-
-watch(() => climateSignal?.value, () => {
-	if (props.space?.id) loadClimateRoles();
-});
-
-watch(() => coversSignal?.value, () => {
-	if (props.space?.id) loadCoversRoles();
-});
-
-watch(() => sensorSignal?.value, () => {
-	if (props.space?.id) loadSensorRoles();
-});
 
 watch(
-	() => props.space?.id,
-	(newId) => {
-		if (newId) loadAll();
-	}
+	(): number | undefined => lightingSignal?.value,
+	(): void => void load('lighting')
+);
+watch(
+	(): number | undefined => climateSignal?.value,
+	(): void => void load('climate')
+);
+watch(
+	(): number | undefined => coversSignal?.value,
+	(): void => void load('covers')
+);
+watch(
+	(): number | undefined => sensorSignal?.value,
+	(): void => void load('sensor')
 );
 
-// ── Dialog handlers ─────────────────────────────────────────
+watch(needsRoles, (needed: boolean): void => emit('needs-roles', needed), { immediate: true });
 
-const onLightingRolesChanged = (): void => {
-	loadLightingRoles();
-};
-
-const onClimateRolesChanged = (): void => {
-	loadClimateRoles();
-};
-
-const onCoversRolesChanged = (): void => {
-	loadCoversRoles();
-};
-
-const onSensorRolesChanged = (): void => {
-	loadSensorRoles();
-};
-
-const onMediaActivitiesChanged = (): void => {
-	loadMediaActivities();
-};
-
-// ── Lifecycle ───────────────────────────────────────────────
-
-onMounted(() => {
-	if (props.space?.id) loadAll();
-});
+onMounted(loadAll);
 
 defineExpose({
 	reload: loadAll,

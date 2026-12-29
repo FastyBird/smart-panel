@@ -347,26 +347,20 @@
 			"noActivities": "Zatím nejsou nakonfigurovány žádné aktivity"
 		},
 		"domains": {
-			"notConfigured": "Nenastaveno",
 			"lighting": {
-				"title": "Osvětlení",
-				"description": "Nastavte, jak se v tomto prostoru používají světla — hlavní, pracovní, ambientní, akcentové a noční role osvětlení."
+				"title": "Osvětlení"
 			},
 			"climate": {
-				"title": "Klima",
-				"description": "Přiřaďte role vytápění, chlazení a senzorů ke klimatickým zařízením v tomto prostoru."
+				"title": "Klima"
 			},
 			"covers": {
-				"title": "Žaluzie",
-				"description": "Nastavte role okenních krytin — primární, zatemňovací, záclonové a venkovní žaluzie."
+				"title": "Žaluzie"
 			},
 			"sensor": {
-				"title": "Senzory",
-				"description": "Seskupte senzorové kanály podle účelu — prostředí, bezpečnost, zabezpečení, kvalita vzduchu a energie."
+				"title": "Senzory"
 			},
 			"media": {
-				"title": "Média",
-				"description": "Definujte mediální aktivity jako sledování, poslech a hraní her se směrováním koncových bodů zařízení."
+				"title": "Média"
 			}
 		},
 		"scenes": {
@@ -718,5 +712,57 @@
 		"presenceDescription": "Zvolte, jak má prostor reagovat na příchod a odchod.",
 		"loading": "Načítání",
 		"unavailable": "Nedostupné"
+	},
+	"configure": {
+		"parentZone": {
+			"title": "Nadřazená zóna",
+			"description": "Zóny sdružují místnosti, například podlaží."
+		},
+		"domainsHint": "Oblast se na nástěnném displeji zobrazí, jakmile má přiřazenou alespoň jednu roli.",
+		"status": {
+			"onDisplay": "Na displeji",
+			"needsRoles": "Chybí role",
+			"notOnDisplay": "Není na displeji",
+			"assigned": "Přiřazeno"
+		},
+		"counts": {
+			"lights": "Žádná světla | {count} světlo | {count} světla | {count} světel",
+			"climate": "Žádná zařízení | {count} zařízení | {count} zařízení | {count} zařízení",
+			"covers": "Žádné stínění | {count} stínění | {count} stínění | {count} stínění",
+			"sensors": "Žádná měření | {count} měření | {count} měření | {count} měření",
+			"cameras": "Žádné kamery | {count} kamera | {count} kamery | {count} kamer",
+			"media": "Žádná zařízení | {count} zařízení | {count} zařízení | {count} zařízení",
+			"roles": "žádné role | {count} role | {count} role | {count} rolí",
+			"activities": "žádné aktivity | {count} aktivita | {count} aktivity | {count} aktivit"
+		},
+		"empty": {
+			"lights": "V tomto prostoru nejsou žádná světla",
+			"climate": "V tomto prostoru nejsou žádná klimatická zařízení",
+			"covers": "V tomto prostoru není žádné stínění",
+			"sensors": "V tomto prostoru nejsou žádné senzory",
+			"cameras": "V tomto prostoru nejsou žádné kamery",
+			"media": "V tomto prostoru nejsou žádná mediální zařízení"
+		},
+		"notAssigned": "Nepřiřazeno",
+		"unassigned": "Bez role",
+		"withoutRole": "Vše má roli | {count} bez role | {count} bez role | {count} bez role",
+		"assignRoles": "Přiřadit role",
+		"editActivities": "Upravit aktivity",
+		"activitiesBelow": "Aktivity níže",
+		"cameras": {
+			"title": "Kamery",
+			"open": "Otevřít kamery"
+		},
+		"loadFailed": "Role se nepodařilo načíst.",
+		"activities": {
+			"title": "Mediální aktivity",
+			"description": "Co zapnou Sledování, Poslech a další tlačítka na displeji",
+			"activity": "Aktivita",
+			"edit": "Upravit: {activity}",
+			"loadFailed": "Mediální aktivity se nepodařilo načíst."
+		},
+		"showMore": "Další: {count}",
+		"showFewer": "Zobrazit méně",
+		"itemActions": "Akce pro {name}"
 	}
 }

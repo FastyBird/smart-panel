@@ -41,13 +41,15 @@
 					height="20"
 					class="shrink-0 text-secondary"
 				/>
-				<div class="flex flex-col flex-1 min-w-0">
+				<!-- On a phone the controls go below the text, which would be left a narrow column beside them -->
+				<div class="flex flex-col flex-1 min-w-[70%] tp:min-w-0">
 					<span class="text-card-title">{{ text(`modes.${mode.activity_mode}`) }}</span>
 					<span class="text-help">{{ summary(mode) }}</span>
 				</div>
 				<status-tag
 					:status="mode.activity_enabled ? 'ok' : 'info'"
 					:label="text(mode.activity_enabled ? 'enabled' : 'disabled')"
+					class="ml-auto"
 				/>
 				<el-switch
 					:model-value="mode.activity_enabled"

@@ -12,7 +12,8 @@
 		"removeSpace": "Eliminar espacio",
 		"bulkRemoveSpace": "Eliminar espacios",
 		"discard": "Descartar cambios",
-		"selectPlugin": "Seleccionar tipo de espacio"
+		"selectPlugin": "Seleccionar tipo de espacio",
+		"configure": "Configurar {space}"
 	},
 	"edit": {
 		"sections": {
@@ -45,7 +46,8 @@
 		"list": "Organiza dispositivos y pantallas por habitaciones o zonas",
 		"add": "Añadir nuevo espacio",
 		"detail": "Detalles del espacio",
-		"wizard": "Asistente de configuración para espacios, dispositivos y pantallas"
+		"wizard": "Asistente de configuración para espacios, dispositivos y pantallas",
+		"configure": "decide qué muestra y controla la pantalla de pared"
 	},
 	"breadcrumbs": {
 		"spaces": {
@@ -327,7 +329,6 @@
 			"removeCanceled": "La eliminación del dispositivo ha sido cancelada."
 		},
 		"parentZone": {
-			"title": "Planta",
 			"none": "Sin planta asignada",
 			"select": "Seleccionar planta"
 		},

@@ -6,7 +6,9 @@ import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
 import { ApiRequestTimeoutError } from '../../../common';
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
-import type { IDerivedMediaEndpoint, IMediaActivityBinding } from '../composables/useSpaceMedia';
+import type { IDerivedMediaEndpoint, IMediaActivityBinding, MediaActivityKey } from '../composables/useSpaceMedia';
+
+import SpaceMediaActivitiesDialog from './space-media-activities-dialog.vue';
 
 // --- Shared mutable state for mocks ---
 const state: {
@@ -99,8 +101,6 @@ vi.mock('../../../common', async () => {
 		}),
 	};
 });
-
-import SpaceMediaActivitiesDialog from './space-media-activities-dialog.vue';
 
 // --- Test fixtures ---
 
@@ -228,7 +228,7 @@ const elDialogStub = defineComponent({
 
 const stubs = {
 	'el-dialog': elDialogStub,
-	'el-collapse': { template: '<div class="collapse-stub"><slot /></div>' },
+	'el-collapse': { template: '<div class="collapse-stub" :data-open="modelValue"><slot /></div>', props: ['modelValue'] },
 	'el-collapse-item': {
 		template: '<div class="collapse-item-stub" :data-name="name"><slot name="title" /><slot /></div>',
 		props: ['name'],
@@ -273,11 +273,12 @@ const stubs = {
 describe('SpaceMediaActivitiesDialog', () => {
 	let wrapper: VueWrapper;
 
-	const createWrapper = async (): Promise<void> => {
+	const createWrapper = async (activity: MediaActivityKey | null = null): Promise<void> => {
 		wrapper = mount(SpaceMediaActivitiesDialog, {
 			props: {
 				visible: true,
 				space: mockSpace,
+				activity,
 			},
 			global: {
 				stubs,
@@ -317,6 +318,17 @@ describe('SpaceMediaActivitiesDialog', () => {
 	});
 
 	describe('form rendering', () => {
+		it('opens at the activity it is given, and with all of them closed without one', async () => {
+			await createWrapper('listen' as MediaActivityKey);
+
+			expect(wrapper.find('.collapse-stub').attributes('data-open')).toBe('listen');
+
+			wrapper.unmount();
+			await createWrapper();
+
+			expect(wrapper.find('.collapse-stub').attributes('data-open')).toBe('');
+		});
+
 		it('renders all 4 activity collapse panels', async () => {
 			await createWrapper();
 

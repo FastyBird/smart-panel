@@ -3,8 +3,8 @@
 		<app-breadcrumbs :items="breadcrumbs" />
 
 		<view-header
-			:title="space?.name ?? t('spacesModule.subHeadings.detail')"
-			:subtitle="t('spacesModule.subHeadings.detail')"
+			:title="space ? t('spacesModule.headings.configure', { space: space.name }) : t('spacesModule.subHeadings.detail')"
+			:subtitle="subtitle"
 			:icon="spaceIcon"
 			@back="onClose"
 		>
@@ -62,7 +62,7 @@ import { type RouteLocationRaw, type RouteLocationResolvedGeneric, useRoute, use
 import { ElButton } from 'element-plus';
 
 import { AppBreadcrumbs, StateView, ViewHeader, useBreakpoints } from '../../../common';
-import { useSpace } from '../composables';
+import { useSpace, useSpacesPlugins } from '../composables';
 import { RouteNames, SpaceRoomCategory, SpaceZoneCategory, getSpaceIcon } from '../spaces.constants';
 import type { ISpace } from '../store';
 
@@ -85,6 +85,8 @@ const spaceId = computed(() => props.id);
 
 const { space, fetching, fetchSpace } = useSpace(spaceId);
 
+const { options: typeOptions } = useSpacesPlugins();
+
 const isLoading = computed<boolean>(() => fetching.value);
 const notFound = ref<boolean>(false);
 
@@ -97,6 +99,13 @@ const spaceIcon = computed<string>((): string =>
 			})
 		: 'mdi:shape-outline'
 );
+
+// "Room · decides what the wall display shows and controls"
+const subtitle = computed<string>((): string => {
+	const type = typeOptions.value.find((option) => option.value === space.value?.type)?.label;
+
+	return [type, t('spacesModule.subHeadings.configure')].filter(Boolean).join(' · ');
+});
 
 const detailRoute = computed<RouteLocationRaw>((): RouteLocationRaw => {
 	const namedMatches = route.matched.filter((matched) => matched.name !== undefined);

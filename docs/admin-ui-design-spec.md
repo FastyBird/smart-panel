@@ -256,6 +256,17 @@ settings. The settings there apply at once ("Applied live"): one change is saved
 value is sent, and a failed save puts the control back and says so. The controls are locked while the edit form is
 open, so the two never save against each other. The Access tokens tab counts its tokens.
 
+**Space configuration (template 5).** The header says "Configure <space>", with the kind of the space and what the page
+decides under it. The cards follow one another: the parent zone (rooms only, saved as soon as it is chosen), the
+domains, the media activities, then devices, displays and scenes side by side, and the modes. There are six domain cards
+in three columns (two on tablet): lighting, climate, covers and sensors list the devices of each role, up to three rows
+filled with the roles nobody has ("Not assigned"), and a row for the devices without a role; cameras and media list
+what the space has. The tag says whether the wall display shows the domain, by the display's own rule, and "Needs roles"
+comes first; the nav then marks Domains with a dot. A domain without devices says so and has no action. The media
+activities are fixed, so each only has an edit button. The devices, displays and scenes cards show four rows, or three
+and how many more there are; reassigning and removing are in the menu of the row. On a phone the tag, the switch and the
+button of a mode go below its text.
+
 **System.** Info, Backups and Logs are tabs under one header, each a route of its own. *Info* shows cards in two columns from
 tablet landscape: About (the version and the system it runs on) and Power and temperature beside Software update, Hardware
 and Network, then Manage system over the whole width, a row per action that says what it does. A banner stands over the

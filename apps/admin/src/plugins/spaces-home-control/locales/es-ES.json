@@ -347,26 +347,20 @@
 			"noActivities": "Aún no se han configurado actividades"
 		},
 		"domains": {
-			"notConfigured": "No configurado",
 			"lighting": {
-				"title": "Iluminación",
-				"description": "Configure cómo se usan las luces en este espacio — roles de iluminación principal, de trabajo, ambiental, de acento y nocturna."
+				"title": "Iluminación"
 			},
 			"climate": {
-				"title": "Clima",
-				"description": "Asigne roles de calefacción, refrigeración y sensores a los dispositivos climáticos en este espacio."
+				"title": "Clima"
 			},
 			"covers": {
-				"title": "Cubiertas",
-				"description": "Establezca roles para las cubiertas de ventanas — persianas primarias, de oscurecimiento, visillos y exteriores."
+				"title": "Cubiertas"
 			},
 			"sensor": {
-				"title": "Sensores",
-				"description": "Agrupe los canales de sensores por propósito — entorno, seguridad, protección, calidad del aire y energía."
+				"title": "Sensores"
 			},
 			"media": {
-				"title": "Medios",
-				"description": "Defina actividades multimedia como ver, escuchar y jugar con enrutamiento de puntos finales de dispositivos."
+				"title": "Medios"
 			}
 		},
 		"scenes": {
@@ -718,5 +712,57 @@
 		"presenceDescription": "Elige cómo responde el espacio cuando llegan o se van personas.",
 		"loading": "Cargando",
 		"unavailable": "No disponible"
+	},
+	"configure": {
+		"parentZone": {
+			"title": "Zona superior",
+			"description": "Las zonas agrupan habitaciones, por ejemplo una planta."
+		},
+		"domainsHint": "Un dominio aparece en la pantalla de pared cuando tiene al menos un rol asignado.",
+		"status": {
+			"onDisplay": "En pantalla",
+			"needsRoles": "Faltan roles",
+			"notOnDisplay": "No está en pantalla",
+			"assigned": "Asignado"
+		},
+		"counts": {
+			"lights": "Sin luces | {count} luz | {count} luces",
+			"climate": "Sin dispositivos | {count} dispositivo | {count} dispositivos",
+			"covers": "Sin persianas | {count} persiana | {count} persianas",
+			"sensors": "Sin lecturas | {count} lectura | {count} lecturas",
+			"cameras": "Sin cámaras | {count} cámara | {count} cámaras",
+			"media": "Sin dispositivos | {count} dispositivo | {count} dispositivos",
+			"roles": "sin roles | {count} rol | {count} roles",
+			"activities": "sin actividades | {count} actividad | {count} actividades"
+		},
+		"empty": {
+			"lights": "No hay luces en este espacio",
+			"climate": "No hay dispositivos de clima en este espacio",
+			"covers": "No hay persianas en este espacio",
+			"sensors": "No hay sensores en este espacio",
+			"cameras": "No hay cámaras en este espacio",
+			"media": "No hay dispositivos multimedia en este espacio"
+		},
+		"notAssigned": "Sin asignar",
+		"unassigned": "Sin rol",
+		"withoutRole": "Todo tiene un rol | {count} sin rol | {count} sin rol",
+		"assignRoles": "Asignar roles",
+		"editActivities": "Editar actividades",
+		"activitiesBelow": "Actividades abajo",
+		"cameras": {
+			"title": "Cámaras",
+			"open": "Abrir cámaras"
+		},
+		"loadFailed": "No se pudieron cargar los roles.",
+		"activities": {
+			"title": "Actividades multimedia",
+			"description": "Lo que encienden Ver, Escuchar y los demás botones de la pantalla",
+			"activity": "Actividad",
+			"edit": "Editar {activity}",
+			"loadFailed": "No se pudieron cargar las actividades multimedia."
+		},
+		"showMore": "{count} más",
+		"showFewer": "Mostrar menos",
+		"itemActions": "Acciones para {name}"
 	}
 }

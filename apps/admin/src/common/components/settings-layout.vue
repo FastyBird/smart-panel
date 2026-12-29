@@ -46,6 +46,14 @@
 								>
 									{{ section.count }}
 								</span>
+								<span
+									v-if="section.warning"
+									role="img"
+									:aria-label="section.warning"
+									:title="section.warning"
+									class="w-1.5 h-1.5 shrink-0 rounded-full bg-warning"
+									data-test-id="settings-layout-warning"
+								/>
 							</a>
 						</li>
 					</ul>
@@ -83,6 +91,9 @@ const scroller = ref<HTMLElement | null>(null);
 
 const active = ref<string | null>(props.sections[0]?.id ?? null);
 
+// The section last chosen in the nav
+let chosen: string | null = null;
+
 // How far below the top of the scroller a section's heading may be and still count as the one being read
 const READING_LINE = 96;
 
@@ -112,12 +123,21 @@ const onScroll = (): void => {
 	const top = container.getBoundingClientRect().top;
 
 	let current = props.sections[0].id;
+	let currentTop = -Infinity;
 
 	for (const section of props.sections) {
 		const element = sectionElement(section.id);
 
-		if (element && element.getBoundingClientRect().top - top <= READING_LINE) {
+		if (!element) {
+			continue;
+		}
+
+		const sectionTop = element.getBoundingClientRect().top - top;
+
+		// Of sections side by side in one row the first counts, or the one last chosen in the nav
+		if (sectionTop <= READING_LINE && (sectionTop > currentTop || (sectionTop === currentTop && section.id === chosen))) {
 			current = section.id;
+			currentTop = sectionTop;
 		}
 	}
 
@@ -125,6 +145,7 @@ const onScroll = (): void => {
 };
 
 const goTo = (id: string): void => {
+	chosen = id;
 	active.value = id;
 
 	sectionElement(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });

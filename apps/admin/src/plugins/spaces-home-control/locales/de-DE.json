@@ -347,26 +347,20 @@
 			"noActivities": "Noch keine Aktivitäten konfiguriert"
 		},
 		"domains": {
-			"notConfigured": "Nicht konfiguriert",
 			"lighting": {
-				"title": "Beleuchtung",
-				"description": "Konfigurieren Sie, wie Lichter in diesem Bereich verwendet werden — Haupt-, Arbeits-, Ambiente-, Akzent- und Nachtbeleuchtungsrollen."
+				"title": "Beleuchtung"
 			},
 			"climate": {
-				"title": "Klima",
-				"description": "Weisen Sie Heiz-, Kühl- und Sensorrollen den Klimageräten in diesem Bereich zu."
+				"title": "Klima"
 			},
 			"covers": {
-				"title": "Abdeckungen",
-				"description": "Legen Sie Rollen für Fensterabdeckungen fest — Primär-, Verdunkelungs-, Gardinen- und Außenjalousien."
+				"title": "Abdeckungen"
 			},
 			"sensor": {
-				"title": "Sensoren",
-				"description": "Gruppieren Sie Sensorkanäle nach Zweck — Umgebung, Sicherheit, Schutz, Luftqualität und Energie."
+				"title": "Sensoren"
 			},
 			"media": {
-				"title": "Medien",
-				"description": "Definieren Sie Medienaktivitäten wie Fernsehen, Musik hören und Spielen mit Geräte-Endpunkt-Routing."
+				"title": "Medien"
 			}
 		},
 		"scenes": {
@@ -718,5 +712,57 @@
 		"presenceDescription": "Festlegen, wie der Raum auf Ankunft und Verlassen reagiert.",
 		"loading": "Wird geladen",
 		"unavailable": "Nicht verfügbar"
+	},
+	"configure": {
+		"parentZone": {
+			"title": "Übergeordnete Zone",
+			"description": "Zonen fassen Räume zusammen, zum Beispiel ein Stockwerk."
+		},
+		"domainsHint": "Ein Bereich erscheint auf dem Wanddisplay, sobald mindestens eine Rolle zugewiesen ist.",
+		"status": {
+			"onDisplay": "Auf dem Display",
+			"needsRoles": "Rollen fehlen",
+			"notOnDisplay": "Nicht auf dem Display",
+			"assigned": "Zugewiesen"
+		},
+		"counts": {
+			"lights": "Keine Leuchten | {count} Leuchte | {count} Leuchten",
+			"climate": "Keine Geräte | {count} Gerät | {count} Geräte",
+			"covers": "Keine Beschattung | {count} Beschattung | {count} Beschattungen",
+			"sensors": "Keine Messwerte | {count} Messwert | {count} Messwerte",
+			"cameras": "Keine Kameras | {count} Kamera | {count} Kameras",
+			"media": "Keine Geräte | {count} Gerät | {count} Geräte",
+			"roles": "keine Rollen | {count} Rolle | {count} Rollen",
+			"activities": "keine Aktivitäten | {count} Aktivität | {count} Aktivitäten"
+		},
+		"empty": {
+			"lights": "Keine Leuchten in diesem Bereich",
+			"climate": "Keine Klimageräte in diesem Bereich",
+			"covers": "Keine Beschattung in diesem Bereich",
+			"sensors": "Keine Sensoren in diesem Bereich",
+			"cameras": "Keine Kameras in diesem Bereich",
+			"media": "Keine Mediengeräte in diesem Bereich"
+		},
+		"notAssigned": "Nicht zugewiesen",
+		"unassigned": "Ohne Rolle",
+		"withoutRole": "Alles hat eine Rolle | {count} ohne Rolle | {count} ohne Rolle",
+		"assignRoles": "Rollen zuweisen",
+		"editActivities": "Aktivitäten bearbeiten",
+		"activitiesBelow": "Aktivitäten unten",
+		"cameras": {
+			"title": "Kameras",
+			"open": "Kameras öffnen"
+		},
+		"loadFailed": "Die Rollen konnten nicht geladen werden.",
+		"activities": {
+			"title": "Medienaktivitäten",
+			"description": "Was Schauen, Hören und die anderen Tasten auf dem Display einschalten",
+			"activity": "Aktivität",
+			"edit": "{activity} bearbeiten",
+			"loadFailed": "Die Medienaktivitäten konnten nicht geladen werden."
+		},
+		"showMore": "{count} weitere",
+		"showFewer": "Weniger anzeigen",
+		"itemActions": "Aktionen für {name}"
 	}
 }
