@@ -116,4 +116,23 @@ void main() {
 
     expect(repository.getSpace(_kitchen)?.name, 'Kitchen New');
   });
+
+  test('an older refresh answering last does not undo a newer one', () async {
+    repository.insert([_space(_kitchen, 'Kitchen'), _space(_hall, 'Hall')]);
+
+    final older = answer;
+    final first = repository.fetchAll();
+    answer = Completer();
+    final second = repository.fetchAll();
+
+    answer.complete(listOf([_space(_hall, 'Hall Renamed')]));
+    await second;
+    older.complete(
+      listOf([_space(_kitchen, 'Kitchen'), _space(_hall, 'Hall')]),
+    );
+    expect(await first, isTrue);
+
+    expect(repository.getSpace(_kitchen), isNull);
+    expect(repository.getSpace(_hall)?.name, 'Hall Renamed');
+  });
 }

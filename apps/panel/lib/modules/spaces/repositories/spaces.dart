@@ -17,6 +17,11 @@ class SpacesRepository extends ChangeNotifier {
   int _liveChangeCount = 0;
   int _fetchesRunning = 0;
 
+  /// Fetches numbered in the order they started. An answer from a fetch that
+  /// started before the one last applied is older, so it is dropped.
+  int _fetchesStarted = 0;
+  int _fetchApplied = 0;
+
   SpacesRepository({
     required SpacesModuleClient apiClient,
   }) : _apiClient = apiClient;
@@ -130,14 +135,18 @@ class SpacesRepository extends ChangeNotifier {
 
     var loaded = false;
     final since = _liveChangeCount;
+    final fetch = ++_fetchesStarted;
     _fetchesRunning++;
 
     try {
       final response = await _apiClient.getSpacesModuleSpaces();
 
       if (response.response.statusCode == 200) {
-        final raw = response.response.data['data'] as List;
-        _merge(raw.cast<Map<String, dynamic>>(), fullListSince: since);
+        if (fetch > _fetchApplied) {
+          _fetchApplied = fetch;
+          final raw = response.response.data['data'] as List;
+          _merge(raw.cast<Map<String, dynamic>>(), fullListSince: since);
+        }
         loaded = true;
       }
     } on DioException catch (e) {

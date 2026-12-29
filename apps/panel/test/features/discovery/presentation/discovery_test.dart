@@ -433,6 +433,20 @@ void main() {
       expect(find.text('Check again'), findsOneWidget);
     });
 
+    testWidgets('shows a room that replaced another one', (tester) async {
+      final spaces = _Spaces([_room(1, 'Living room'), _room(2, 'Kitchen')]);
+      register(spaces, _Display(() => Future.value(true)));
+      await pumpStartup(tester, RoomSelectionScreen(onRoomSelected: (_) {}));
+
+      spaces
+        ..rooms = [_room(1, 'Living room'), _room(3, 'Office')]
+        ..notifyListeners();
+      await tester.pump();
+
+      expect(find.text('Kitchen'), findsNothing);
+      expect(find.text('Office'), findsOneWidget);
+    });
+
     testWidgets('fetches the rooms again when there are none', (tester) async {
       final spaces = _Spaces([]);
       register(spaces, _Display(() => Future.value(true)));
