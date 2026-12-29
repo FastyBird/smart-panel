@@ -235,9 +235,11 @@ const onClose = (): void => {
 	void router.push({ name: RouteNames.SYSTEM_LOGS, query: route.query });
 };
 
-// The logs of the part that wrote the open entry. Beside or over the list the entry stays open; on phone the list takes
-// its place
+// The logs of the part that wrote the open entry, whatever filters the entry was found with. Beside or over the list the
+// entry stays open; on phone the list takes its place
 const onShowSource = (entry: ILogEntry): void => {
+	filters.value.search = undefined;
+	filters.value.levels = [];
 	filters.value.sources = [entry.source];
 	filters.value.tag = entry.tag;
 

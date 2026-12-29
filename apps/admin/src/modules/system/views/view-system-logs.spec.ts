@@ -231,6 +231,7 @@ describe('ViewSystemLogs', () => {
 		mocks.isDesktop.value = !phone;
 		mocks.route.name = RouteNames.SYSTEM_LOG_DETAIL;
 		mocks.route.params = { id: 'a' };
+		mocks.filters.value = { search: 'socket', levels: [SystemModuleLogEntryType.error], sources: [], tag: undefined };
 
 		const wrapper = mountView();
 		await flushPromises();
@@ -238,7 +239,7 @@ describe('ViewSystemLogs', () => {
 		wrapper.findComponent(LogDetail).vm.$emit('show-source', { ...entry('a'), tag: 'devices' });
 		await flushPromises();
 
-		expect(mocks.filters.value).toMatchObject({ sources: [SystemModuleLogEntrySource.backend], tag: 'devices' });
+		expect(mocks.filters.value).toEqual({ search: undefined, levels: [], sources: [SystemModuleLogEntrySource.backend], tag: 'devices' });
 		expect(mocks.push.mock.calls).toEqual(phone ? [[{ name: RouteNames.SYSTEM_LOGS, query: { page: '1' } }]] : []);
 	});
 
