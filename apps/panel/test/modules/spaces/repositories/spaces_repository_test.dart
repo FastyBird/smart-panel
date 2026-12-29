@@ -135,4 +135,60 @@ void main() {
     expect(repository.getSpace(_kitchen), isNull);
     expect(repository.getSpace(_hall)?.name, 'Hall Renamed');
   });
+
+  test(
+    'a newer refresh with an unreadable answer leaves the older one in',
+    () async {
+      repository.insert([_space(_kitchen, 'Kitchen')]);
+
+      final older = answer;
+      final first = repository.fetchAll();
+      answer = Completer();
+      final second = repository.fetchAll();
+
+      answer.complete(
+        HttpResponse(
+          FakeSpacesBody(),
+          Response(
+            requestOptions: RequestOptions(path: '/modules/spaces/spaces'),
+            statusCode: 200,
+            data: {'data': 'broken'},
+          ),
+        ),
+      );
+      expect(await second, isFalse);
+      older.complete(listOf([_space(_kitchen, 'Kitchen Renamed')]));
+      await first;
+
+      expect(repository.getSpace(_kitchen)?.name, 'Kitchen Renamed');
+    },
+  );
+
+  test('an answer with an entry without an ID drops nothing', () async {
+    repository.insert([_space(_kitchen, 'Kitchen'), _space(_hall, 'Hall')]);
+
+    final refresh = repository.fetchAll();
+    answer.complete(
+      listOf([
+        _space(_hall, 'Hall'),
+        {'type': 'room', 'name': 'Kitchen', 'display_order': 1},
+      ]),
+    );
+    await refresh;
+
+    expect(repository.getSpace(_kitchen), isNotNull);
+  });
+
+  test('an unreadable live event does not hold back a refresh', () async {
+    repository.insert([_space(_kitchen, 'Kitchen')]);
+
+    final refresh = repository.fetchAll();
+    repository.insert([
+      {'id': _kitchen, 'type': 'room'},
+    ]);
+    answer.complete(listOf([_space(_kitchen, 'Kitchen Renamed')]));
+    await refresh;
+
+    expect(repository.getSpace(_kitchen)?.name, 'Kitchen Renamed');
+  });
 }

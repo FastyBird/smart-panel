@@ -62,12 +62,7 @@ class SpacesRepository extends ChangeNotifier {
 
   /// Insert spaces from raw JSON data
   void insert(List<Map<String, dynamic>> jsonList) {
-    for (var json in jsonList) {
-      final id = json['id'];
-      if (id is String) _noteLiveChange(id);
-    }
-
-    _merge(jsonList);
+    _merge(jsonList, live: true);
   }
 
   void _noteLiveChange(String id) {
@@ -78,17 +73,24 @@ class SpacesRepository extends ChangeNotifier {
 
   void _merge(
     List<Map<String, dynamic>> jsonList, {
+    bool live = false,
     int? fullListSince,
   }) {
     Map<String, SpaceModel> newData = {..._spaces};
     final listed = <String>{};
+    var everyEntryNamed = true;
 
     for (var json in jsonList) {
       final rawId = json['id'];
-      if (rawId is String) listed.add(rawId);
+      if (rawId is String) {
+        listed.add(rawId);
+      } else {
+        everyEntryNamed = false;
+      }
 
       try {
         final space = SpaceModel.fromJson(json);
+        if (live) _noteLiveChange(space.id);
         if (fullListSince != null && _changedSince(space.id, fullListSince)) {
           continue;
         }
@@ -103,8 +105,9 @@ class SpacesRepository extends ChangeNotifier {
     }
 
     // A full list drops the spaces the server no longer has, unless a live
-    // event added them after the list was read.
-    if (fullListSince != null) {
+    // event added them after the list was read. An entry without an ID
+    // could be any space, so then nothing is dropped.
+    if (fullListSince != null && everyEntryNamed) {
       newData.removeWhere(
         (id, _) => !listed.contains(id) && !_changedSince(id, fullListSince),
       );
@@ -142,10 +145,13 @@ class SpacesRepository extends ChangeNotifier {
       final response = await _apiClient.getSpacesModuleSpaces();
 
       if (response.response.statusCode == 200) {
+        final raw = List<Map<String, dynamic>>.from(
+          response.response.data['data'] as List,
+        );
+
         if (fetch > _fetchApplied) {
+          _merge(raw, fullListSince: since);
           _fetchApplied = fetch;
-          final raw = response.response.data['data'] as List;
-          _merge(raw.cast<Map<String, dynamic>>(), fullListSince: since);
         }
         loaded = true;
       }
