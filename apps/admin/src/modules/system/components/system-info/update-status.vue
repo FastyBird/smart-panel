@@ -1,49 +1,71 @@
 <template>
-	<!-- The software update section: the installed and the latest version, when it was last checked, and the one action
-	     that fits: check, or install what was found -->
-	<div
-		class="flex flex-col gap-4"
+	<!-- The Software update card: what is installed, what is available, and the one action that fits: check, or install what
+	     was found -->
+	<el-card
+		shadow="never"
+		body-class="flex flex-wrap items-center gap-x-4 gap-y-3 p-4!"
 		data-test-id="update-status"
 	>
-		<div class="flex flex-wrap items-center gap-3">
-			<status-tag
-				:status="state.status"
-				:label="state.label"
-				data-test-id="update-status-state"
-			/>
+		<template #header>
+			<div class="flex items-center justify-between gap-3">
+				<h2 class="text-card-title m-0">{{ t('systemModule.headings.update.title') }}</h2>
+				<status-tag
+					:status="state.status"
+					:label="state.label"
+					data-test-id="update-status-state"
+				/>
+			</div>
+		</template>
 
-			<span class="flex-1" />
-
-			<el-button
-				v-if="!canInstall"
-				:loading="loading"
-				:disabled="isUpdating"
-				data-test-id="update-status-check"
-				@click="onCheckForUpdates"
+		<div class="flex flex-col gap-0.5 flex-[1_1_240px] min-w-0">
+			<span
+				class="text-card-title"
+				data-test-id="update-status-title"
 			>
-				<template #icon>
-					<icon icon="mdi:refresh" />
-				</template>
-				{{ t('systemModule.buttons.update.checkForUpdates') }}
-			</el-button>
-			<el-button
-				v-else
-				type="primary"
-				data-test-id="update-status-install"
-				@click="onOpenUpdateDialog"
+				{{ state.title }}
+			</span>
+			<span
+				class="text-help"
+				data-test-id="update-status-info"
 			>
-				<template #icon>
-					<icon icon="mdi:download-outline" />
-				</template>
-				{{ t('systemModule.buttons.update.installUpdate') }}
-			</el-button>
+				{{ info }}
+			</span>
 		</div>
 
-		<kv-grid
-			:items="details"
-			:cols="3"
-		/>
-	</div>
+		<a
+			v-if="canInstall && changelogUrl"
+			:href="changelogUrl"
+			class="text-link no-underline hover:underline"
+			target="_blank"
+			rel="noopener noreferrer"
+			data-test-id="update-status-notes"
+		>
+			{{ t('systemModule.buttons.update.releaseNotes') }}
+		</a>
+
+		<el-button
+			v-if="!canInstall"
+			:loading="loading"
+			data-test-id="update-status-check"
+			@click="onCheckForUpdates"
+		>
+			<template #icon>
+				<icon icon="mdi:refresh" />
+			</template>
+			{{ t('systemModule.buttons.update.checkForUpdates') }}
+		</el-button>
+		<el-button
+			v-else
+			type="primary"
+			data-test-id="update-status-install"
+			@click="onOpenUpdateDialog"
+		>
+			<template #icon>
+				<icon icon="mdi:tray-arrow-down" />
+			</template>
+			{{ isUpdating ? t('systemModule.buttons.update.showProgress') : t('systemModule.buttons.update.installUpdate') }}
+		</el-button>
+	</el-card>
 
 	<el-dialog
 		v-model="showUpdateDialog"
@@ -131,18 +153,19 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElButton, ElDialog, ElNotification, ElProgress, ElText } from 'element-plus';
+import { ElAlert, ElButton, ElCard, ElDialog, ElNotification, ElProgress, ElText } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { KvGrid, type KvGridItem, StatusTag, type StatusTagStatus, isApiRequestTimeout } from '../../../../common';
+import { StatusTag, type StatusTagStatus, isApiRequestTimeout, useDayTime } from '../../../../common';
 import { useUpdateStatus } from '../../composables/composables';
 
 defineOptions({
 	name: 'UpdateStatus',
 });
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
+const { formatDayTime } = useDayTime();
 
 const showUpdateDialog = ref<boolean>(false);
 
@@ -151,6 +174,7 @@ const {
 	latestVersion,
 	updateAvailable,
 	updateType,
+	changelogUrl,
 	lastChecked,
 	status,
 	phase,
@@ -177,43 +201,43 @@ watch(showUpdateDialog, (visible, wasVisible): void => {
 // runs the backend restarts and its reads fail, so Install stays then to reopen the progress
 const canInstall = computed<boolean>((): boolean => isUpdating.value || (updateAvailable.value && latestVersion.value !== null && !readFailed.value));
 
-const lastCheckedFormatted = computed<string | null>((): string | null => {
-	if (!lastChecked.value) {
-		return null;
-	}
-
-	return new Intl.DateTimeFormat(locale.value, {
-		dateStyle: 'medium',
-		timeStyle: 'short',
-	}).format(lastChecked.value);
-});
-
 // "Up to date" only once the backend answered with both versions: without the installed one the state is being
 // checked or could not be read, and without the latest one the backend could not look it up (it then answers with
 // `latest_version: null` and no update), so whether there is one is not known. A failed read after a good one keeps
 // the versions read before, which are no longer current: it outweighs an update found before, too
-const state = computed<{ status: StatusTagStatus; label: string }>((): { status: StatusTagStatus; label: string } => {
+const state = computed<{ status: StatusTagStatus; label: string; title: string }>((): { status: StatusTagStatus; label: string; title: string } => {
+	if (isUpdating.value) {
+		return { status: 'primary', label: t('systemModule.states.update.running'), title: t('systemModule.texts.update.installing') };
+	}
+
 	if (readFailed.value || currentVersion.value === null || latestVersion.value === null) {
-		return { status: 'info', label: loading.value ? t('systemModule.texts.update.checking') : t('systemModule.texts.update.noVersionInfo') };
+		return {
+			status: 'info',
+			label: t('systemModule.states.update.unknown'),
+			title: loading.value ? t('systemModule.texts.update.checking') : t('systemModule.texts.update.noVersionInfo'),
+		};
 	}
 
 	if (updateAvailable.value) {
-		return { status: 'warn', label: t('systemModule.texts.update.available', { version: latestVersion.value }) };
+		return {
+			status: 'warn',
+			label: t('systemModule.states.update.available'),
+			title: t('systemModule.texts.update.available', { version: latestVersion.value }),
+		};
 	}
 
-	return { status: 'ok', label: t('systemModule.texts.update.upToDate') };
+	return { status: 'ok', label: t('systemModule.states.update.upToDate'), title: t('systemModule.texts.update.upToDate') };
 });
 
-// The latest version carries the size of the step, "1.4.0 (minor)"
-const details = computed<KvGridItem[]>((): KvGridItem[] => [
-	{ label: t('systemModule.labels.update.currentVersion'), value: currentVersion.value, mono: true },
-	{
-		label: t('systemModule.labels.update.latestVersion'),
-		value: latestVersion.value ? (updateType.value ? `${latestVersion.value} (${updateType.value})` : latestVersion.value) : null,
-		mono: true,
-	},
-	{ label: t('systemModule.labels.update.lastChecked'), value: lastCheckedFormatted.value },
-]);
+// The bundle knows its own version, so the installed one shows even when the update status cannot be read
+const info = computed<string>((): string =>
+	[
+		`${t('systemModule.labels.update.currentVersion')}: ${currentVersion.value ?? __APP_VERSION__}`,
+		lastChecked.value ? `${t('systemModule.labels.update.lastChecked')}: ${formatDayTime(lastChecked.value)}` : null,
+	]
+		.filter((part) => part !== null)
+		.join(' · ')
+);
 
 const onOpenUpdateDialog = (): void => {
 	if (!isUpdating.value) {

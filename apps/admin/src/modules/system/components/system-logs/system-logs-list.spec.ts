@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
 import { StateView } from '../../../../common';
 import { SystemModuleLogEntrySource, SystemModuleLogEntryType } from '../../../../openapi.constants';
@@ -17,6 +17,21 @@ vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
 	useI18n: () => ({ t: (key: string) => key, locale: i18n.locale }),
 }));
+
+const size = vi.hoisted(() => ({ isPhone: null as unknown as { value: boolean } }));
+
+vi.mock('../../../../common', async () => {
+	const actual = await vi.importActual<typeof import('../../../../common')>('../../../../common');
+	const { ref } = await import('vue');
+
+	size.isPhone = ref(true);
+
+	return {
+		...actual,
+		useDayTime: () => ({ formatExactTime: (date: Date) => date.toISOString() }),
+		useSizeClass: () => ({ isPhone: size.isPhone }),
+	};
+});
 
 const entry = (id: string, overrides: Partial<ILogEntry> = {}): ILogEntry =>
 	({
@@ -43,6 +58,42 @@ const mountList = (props: Partial<ISystemLogsListProps> = {}) =>
 	});
 
 describe('SystemLogsList', () => {
+	it('is a table from tablet up, whose rows open the entry', async () => {
+		size.isPhone.value = false;
+
+		const wrapper = mountList({
+			items: [
+				entry('a', { tag: 'devices' }),
+				entry('b', { source: SystemModuleLogEntrySource.display, tag: 'socket', message: undefined }),
+				entry('c'),
+			],
+			activeId: 'a',
+			hasMore: true,
+		});
+
+		await flushPromises();
+
+		const column = (id: string): string[] => wrapper.findAll(`[data-test-id="${id}"]`).map((cell) => cell.text());
+
+		expect(column('system-logs-source')).toEqual(['devices', 'systemModule.sources.display · socket', 'systemModule.sources.backend']);
+		expect(column('system-logs-message')).toEqual(['Message a', 'systemModule.texts.systemLogs.noMessage', 'Message c']);
+		expect(wrapper.find('[data-test-id="system-logs-row"]').exists()).toBe(false);
+
+		const rows = wrapper.findAll('tbody tr');
+
+		expect(rows.map((row) => row.classes().includes('current-row'))).toEqual([true, false, false]);
+
+		await rows[1].trigger('click');
+
+		expect(wrapper.emitted('open')).toEqual([['b']]);
+
+		await wrapper.get('[data-test-id="system-logs-load-more"]').trigger('click');
+
+		expect(wrapper.emitted('load-more')).toHaveLength(1);
+
+		size.isPhone.value = true;
+	});
+
 	it('shows each entry with its level, source, tag and message, and opens it', async () => {
 		const wrapper = mountList({ items: [entry('a', { tag: 'devices' }), entry('b', { message: undefined })] });
 

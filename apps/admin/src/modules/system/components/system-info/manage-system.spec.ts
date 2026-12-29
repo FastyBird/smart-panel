@@ -20,14 +20,6 @@ vi.mock('vue-i18n', () => ({
 	}),
 }));
 
-const push = vi.fn();
-
-vi.mock('vue-router', () => ({
-	useRouter: () => ({
-		push,
-	}),
-}));
-
 vi.mock('../../composables/composables', () => ({
 	useSystemActions: () => ({
 		onServiceRestart,
@@ -81,12 +73,5 @@ describe('ManageSystem.vue', () => {
 		await wrapper.get('[data-test-id="factory-reset-button"]').trigger('click');
 
 		expect(onFactoryReset).toHaveBeenCalled();
-	});
-
-	it('opens backups and logs from their rows', async () => {
-		await wrapper.get('[data-test-id="system-backups-button"]').trigger('click');
-		await wrapper.get('[data-test-id="system-logs-button"]').trigger('click');
-
-		expect(push.mock.calls).toEqual([[{ name: 'system_module-system_backups' }], [{ name: 'system_module-system_logs' }]]);
 	});
 });

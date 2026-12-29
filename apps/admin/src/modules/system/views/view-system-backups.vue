@@ -44,10 +44,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
-import { type RouteLocationRaw, useRouter } from 'vue-router';
+import { type RouteLocationRaw, useRoute, useRouter } from 'vue-router';
 
 import { ElButton } from 'element-plus';
 
@@ -61,6 +61,7 @@ defineOptions({
 	name: 'ViewSystemBackups',
 });
 
+const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 
@@ -77,6 +78,15 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): {
 			route: router.resolve({ name: RouteNames.SYSTEM_BACKUPS }),
 		},
 	];
+});
+
+// Create backup on the Info tab leads here with `?create`; the address drops it, so a reload does not ask again
+onMounted((): void => {
+	if (route.query.create !== undefined) {
+		backupsList.value?.openCreateDialog();
+
+		void router.replace({ query: { ...route.query, create: undefined } });
+	}
 });
 
 useMeta({

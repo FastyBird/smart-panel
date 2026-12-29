@@ -106,9 +106,6 @@
 		"refresh": {
 			"title": "Refresh"
 		},
-		"releaseNotes": {
-			"title": "Release notes"
-		},
 		"reviewUpdate": {
 			"title": "Review update"
 		},
@@ -129,12 +126,6 @@
 		}
 	},
 	"states": {
-		"update": {
-			"running": "Updating",
-			"unknown": "Update status unknown",
-			"available": "Update available",
-			"upToDate": "Up to date"
-		},
 		"channel": {
 			"stable": "Stable",
 			"beta": "Beta",

@@ -19,6 +19,7 @@ interface IDeviceLogsSharedProps extends IDeviceLogsBaseProps {
 	logs: ComputedRef<ILogEntry[]>;
 	hasMore: Ref<boolean>;
 	isLoading: Ref<boolean>;
+	failed: Ref<boolean>;
 	liveRef: Ref<boolean>;
 	fetchLogs: () => Promise<void>;
 	loadMoreLogs: () => Promise<void>;

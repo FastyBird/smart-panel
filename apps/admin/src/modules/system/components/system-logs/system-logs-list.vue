@@ -57,14 +57,15 @@
 		data-test-id="system-logs-empty"
 	/>
 
-	<!-- A chronological feed, newest first, so it pages with Load more -->
+	<!-- A chronological feed, newest first, so it pages with Load more. A table from tablet up, rows on phone -->
 	<div
 		v-else
-		class="flex flex-col"
+		class="flex flex-col flex-1 min-h-0"
 	>
 		<ul
+			v-if="isPhone"
 			:aria-label="t('systemModule.headings.systemLogs.list')"
-			class="flex flex-col m-0 p-0 list-none"
+			class="flex flex-col flex-1 min-h-0 overflow-y-auto m-0 p-0 list-none"
 			data-test-id="system-logs-list"
 		>
 			<li
@@ -112,21 +113,92 @@
 			</li>
 		</ul>
 
-		<div class="flex justify-center py-3">
+		<el-table
+			v-else
+			v-table-row-activation="tableRowActivation(props.items)"
+			:data="props.items"
+			:aria-label="t('systemModule.headings.systemLogs.list')"
+			:row-class-name="rowClassName"
+			table-layout="fixed"
+			row-key="id"
+			height="100%"
+			class="flex-1"
+			data-test-id="system-logs-table"
+			@row-click="onRowActivate"
+		>
+			<el-table-column
+				:label="t('systemModule.fields.systemLogs.time.title')"
+				:width="150"
+			>
+				<template #default="{ row }: { row: ILogEntry }">
+					<time
+						:datetime="row.ts"
+						:title="formatFull(row.ts)"
+						class="block text-mono text-secondary whitespace-nowrap"
+					>
+						{{ formatExactTime(new Date(row.ts)) }}
+					</time>
+				</template>
+			</el-table-column>
+
+			<el-table-column
+				:label="t('systemModule.fields.systemLogs.level.title')"
+				:width="110"
+			>
+				<template #default="{ row }: { row: ILogEntry }">
+					<status-tag
+						:status="logLevelStatus(row.type)"
+						:label="t(`systemModule.levels.${row.type}`)"
+					/>
+				</template>
+			</el-table-column>
+
+			<el-table-column
+				:label="t('systemModule.fields.systemLogs.source.title')"
+				:width="190"
+			>
+				<template #default="{ row }: { row: ILogEntry }">
+					<span
+						:title="sourceOf(row)"
+						class="block truncate text-mono"
+						data-test-id="system-logs-source"
+					>
+						{{ sourceOf(row) }}
+					</span>
+				</template>
+			</el-table-column>
+
+			<el-table-column
+				:label="t('systemModule.fields.systemLogs.message.title')"
+				:min-width="240"
+			>
+				<template #default="{ row }: { row: ILogEntry }">
+					<span
+						:title="row.message || undefined"
+						:class="['block truncate', row.message ? 'text-body' : 'text-secondary']"
+						data-test-id="system-logs-message"
+					>
+						{{ row.message ?? t('systemModule.texts.systemLogs.noMessage') }}
+					</span>
+				</template>
+			</el-table-column>
+		</el-table>
+
+		<div class="flex flex-wrap items-center justify-between gap-2 min-h-[36px] px-4 py-1 text-help">
+			<span data-test-id="system-logs-count">
+				{{ t('systemModule.texts.systemLogs.loaded', { count: props.items.length }, props.items.length) }}
+			</span>
 			<el-button
 				v-if="props.hasMore"
+				type="primary"
+				link
 				:loading="props.loading"
 				data-test-id="system-logs-load-more"
 				@click="emit('load-more')"
 			>
 				{{ t('systemModule.buttons.loadMore.title') }}
 			</el-button>
-			<span
-				v-else
-				class="text-caption"
-			>
-				{{ t('systemModule.texts.systemLogs.noMoreEntries') }}
-			</span>
+			<span v-else>{{ t('systemModule.texts.systemLogs.noMoreEntries') }}</span>
 		</div>
 	</div>
 </template>
@@ -134,11 +206,12 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 
-import { ElButton } from 'element-plus';
+import { ElButton, ElTable, ElTableColumn } from 'element-plus';
 
 import { useNow } from '@vueuse/core';
 
-import { StateView, StatusTag } from '../../../../common';
+import { StateView, StatusTag, useDayTime, useListRowActivation, useSizeClass, vTableRowActivation } from '../../../../common';
+import { SystemModuleLogEntrySource } from '../../../../openapi.constants';
 import { formatRelativeTime } from '../../../notifications/notifications.utils';
 import type { ILogEntry } from '../../store/logs-entries.store.types';
 import { logLevelStatus } from '../../utils/system.utils';
@@ -162,6 +235,19 @@ const emit = defineEmits<{
 }>();
 
 const { t, locale } = useI18n();
+const { formatExactTime } = useDayTime();
+const { isPhone } = useSizeClass();
+
+const { onRowActivate, tableRowActivation } = useListRowActivation<ILogEntry>({ primary: (entry) => (): void => emit('open', entry.id) });
+
+const rowClassName = ({ row }: { row: ILogEntry }): string => (row.id === props.activeId ? 'cursor-pointer current-row' : 'cursor-pointer');
+
+// The part of the backend that wrote the line; another application is named, with its own part when the line has one
+const sourceOf = (entry: ILogEntry): string => {
+	const source = t(`systemModule.sources.${entry.source}`);
+
+	return entry.source === SystemModuleLogEntrySource.backend ? (entry.tag ?? source) : [source, entry.tag].filter((part) => part).join(' · ');
+};
 
 // The relative times move on while the list stays open, live tail or not
 const now = useNow({ interval: 30_000 });

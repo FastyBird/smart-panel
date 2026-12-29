@@ -12,6 +12,9 @@ import { SYSTEM_MODULE_NAME } from '../system.constants';
 import { SystemLogsFilterSchema } from './schemas';
 import type { ISystemLogsFilter, IUseSystemLogsDataSource } from './types';
 
+// More than a screen of the table
+const PAGE_SIZE = 50;
+
 export const defaultSystemLogsFilter: ISystemLogsFilter = {
 	search: undefined,
 	levels: [],
@@ -86,7 +89,7 @@ export const useSystemLogsDataSource = (props?: IUseSystemLogsDataSourceProps): 
 	};
 
 	const fetchSystemLogs = async (): Promise<void> => {
-		await track(logsStore.fetch());
+		await track(logsStore.fetch({ limit: PAGE_SIZE }));
 	};
 
 	const loadMoreSystemLogs = async (): Promise<void> => {
@@ -94,12 +97,13 @@ export const useSystemLogsDataSource = (props?: IUseSystemLogsDataSourceProps): 
 			logsStore.fetch({
 				afterId: nextCursor.value,
 				append: true,
+				limit: PAGE_SIZE,
 			})
 		);
 	};
 
 	const refreshSystemLogs = async (): Promise<void> => {
-		await track(logsStore.fetch());
+		await track(logsStore.fetch({ limit: PAGE_SIZE }));
 	};
 
 	const areLoading = computed<boolean>((): boolean => {
@@ -129,7 +133,7 @@ export const useSystemLogsDataSource = (props?: IUseSystemLogsDataSourceProps): 
 						return;
 					}
 
-					track(logsStore.fetch({ append: true })).catch((): void => undefined);
+					track(logsStore.fetch({ append: true, limit: PAGE_SIZE })).catch((): void => undefined);
 				}, 3000);
 			}
 		}

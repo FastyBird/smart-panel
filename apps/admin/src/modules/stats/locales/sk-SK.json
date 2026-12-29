@@ -106,9 +106,6 @@
 		"refresh": {
 			"title": "Obnoviť"
 		},
-		"releaseNotes": {
-			"title": "Poznámky k vydaniu"
-		},
 		"reviewUpdate": {
 			"title": "Zobraziť aktualizáciu"
 		},
@@ -129,12 +126,6 @@
 		}
 	},
 	"states": {
-		"update": {
-			"running": "Prebieha aktualizácia",
-			"unknown": "Stav aktualizácie neznámy",
-			"available": "Dostupná aktualizácia",
-			"upToDate": "Aktuálne"
-		},
 		"channel": {
 			"stable": "Stabilný",
 			"beta": "Beta",

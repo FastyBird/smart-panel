@@ -1,79 +1,41 @@
 <template>
-	<!-- The status section cards of the system info page: hardware, power and temperature, the operating system and the
-	     network -->
-	<settings-section
-		id="hardware"
-		:title="t('systemModule.headings.system.hardware')"
-		icon="mdi:chip"
+	<!-- The status cards of the system info page: hardware and the network -->
+	<el-card
+		shadow="never"
+		body-class="p-4!"
 	>
+		<template #header>
+			<h2 class="text-card-title m-0">{{ t('systemModule.headings.system.hardware') }}</h2>
+		</template>
+
 		<kv-grid
 			:items="hardware"
 			:cols="2"
 		/>
-	</settings-section>
+	</el-card>
 
-	<settings-section
-		id="power"
-		:title="t('systemModule.headings.system.power')"
-		:description="t('systemModule.subHeadings.power')"
-		icon="mdi:flash-alert-outline"
+	<el-card
+		shadow="never"
+		body-class="p-4!"
 	>
-		<ul
-			class="flex flex-col m-0 p-0 list-none"
-			data-test-id="system-info-power"
-		>
-			<li
-				v-for="(flag, index) in THROTTLE_FLAGS"
-				:key="flag"
-				:class="['flex items-center justify-between gap-4 py-2.5', index > 0 ? 'border-t border-t-solid border-light' : '']"
-				:data-flag="flag"
-			>
-				<span class="text-body">{{ t(`systemModule.systemInfo.${flag}`) }}</span>
-				<status-tag
-					v-if="props.throttleStatus"
-					:status="props.throttleStatus[flag] ? 'danger' : 'ok'"
-					:label="props.throttleStatus[flag] ? t('systemModule.states.error') : t('systemModule.states.ok')"
-				/>
-				<span
-					v-else
-					class="text-secondary"
-				>
-					{{ t('application.value.notAvailable') }}
-				</span>
-			</li>
-		</ul>
-	</settings-section>
+		<template #header>
+			<h2 class="text-card-title m-0">{{ t('systemModule.headings.system.network') }}</h2>
+		</template>
 
-	<settings-section
-		id="os"
-		:title="t('systemModule.headings.system.os')"
-		icon="mdi:server-outline"
-	>
-		<kv-grid
-			:items="os"
-			:cols="2"
-		/>
-	</settings-section>
-
-	<settings-section
-		id="network"
-		:title="t('systemModule.headings.system.network')"
-		icon="mdi:local-area-network"
-	>
 		<kv-grid
 			:items="network"
 			:cols="2"
 		/>
-	</settings-section>
+	</el-card>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { KvGrid, type KvGridItem, SettingsSection, StatusTag, useNumberFormat } from '../../../../common';
-import type { IThrottleStatus } from '../../store/throttle-status.store.types';
-import { formatUptime } from '../../utils/system.utils';
+import { ElCard } from 'element-plus';
+
+import { KvGrid, type KvGridItem, useNumberFormat } from '../../../../common';
 
 import type { ISystemInfoDetailProps } from './system-info-detail.types';
 
@@ -81,14 +43,10 @@ defineOptions({
 	name: 'SystemInfoDetail',
 });
 
-const props = withDefaults(defineProps<ISystemInfoDetailProps>(), {
-	configPath: null,
-});
+const props = defineProps<ISystemInfoDetailProps>();
 
 const { t } = useI18n();
 const { format } = useNumberFormat();
-
-const THROTTLE_FLAGS: (keyof IThrottleStatus)[] = ['undervoltage', 'frequencyCapping', 'throttling', 'softTempLimit'];
 
 const megabytes = (bytes: number): string => `${format(bytes / 1024 / 1024, { maximumFractionDigits: 0 })} MB`;
 
@@ -111,15 +69,6 @@ const hardware = computed<KvGridItem[]>(() => {
 		{ label: t('systemModule.systemInfo.gpuTemperature'), value: temperature(info?.temperature.gpu) },
 	];
 });
-
-const os = computed<KvGridItem[]>(() => [
-	{ label: t('systemModule.systemInfo.osPlatform'), value: props.systemInfo?.os.platform },
-	{ label: t('systemModule.systemInfo.osDistro'), value: props.systemInfo?.os.distro },
-	{ label: t('systemModule.systemInfo.osRelease'), value: props.systemInfo?.os.release, mono: true },
-	{ label: t('systemModule.systemInfo.timezone'), value: props.systemInfo?.os.timezone },
-	{ label: t('systemModule.systemInfo.uptime'), value: formatUptime(props.systemInfo?.os.uptime), mono: true },
-	{ label: t('systemModule.systemInfo.configPath'), value: props.configPath, mono: true },
-]);
 
 const network = computed<KvGridItem[]>(() => [
 	{ label: t('systemModule.systemInfo.hostname'), value: props.systemInfo?.defaultNetwork.hostname, mono: true },

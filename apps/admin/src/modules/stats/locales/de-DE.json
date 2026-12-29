@@ -106,9 +106,6 @@
 		"refresh": {
 			"title": "Aktualisieren"
 		},
-		"releaseNotes": {
-			"title": "Versionshinweise"
-		},
 		"reviewUpdate": {
 			"title": "Update ansehen"
 		},
@@ -129,12 +126,6 @@
 		}
 	},
 	"states": {
-		"update": {
-			"running": "Wird aktualisiert",
-			"unknown": "Update-Status unbekannt",
-			"available": "Update verfügbar",
-			"upToDate": "Aktuell"
-		},
 		"channel": {
 			"stable": "Stabil",
 			"beta": "Beta",

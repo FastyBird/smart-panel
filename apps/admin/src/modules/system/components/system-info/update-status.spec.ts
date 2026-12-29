@@ -20,12 +20,19 @@ vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key, locale: { value: 'en-US' } }),
 }));
 
+vi.mock('../../../../common', async () => {
+	const actual = await vi.importActual<typeof import('../../../../common')>('../../../../common');
+
+	return { ...actual, useDayTime: () => ({ formatDayTime: (date: Date) => date.toISOString() }) };
+});
+
 vi.mock('../../composables/composables', () => ({
 	useUpdateStatus: () => ({
 		currentVersion: ref('1.1.0-alpha.53'),
 		latestVersion: ref('1.1.0-alpha.54'),
 		updateAvailable: ref(true),
 		updateType: ref('patch'),
+		changelogUrl: ref(null),
 		lastChecked: ref(null),
 		status,
 		phase: ref(null),

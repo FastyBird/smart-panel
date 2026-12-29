@@ -1,5 +1,6 @@
 import type { Ref } from 'vue';
 
+import { ElDrawer } from 'element-plus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
@@ -16,8 +17,10 @@ enableAutoUnmount(afterEach);
 
 const mocks = vi.hoisted(() => ({
 	isPhone: null as unknown as Ref<boolean>,
+	isDesktop: null as unknown as Ref<boolean>,
 	route: null as unknown as { name: string; params: Record<string, string>; query: Record<string, string> },
 	push: vi.fn(),
+	download: vi.fn(),
 	fetchSystemLogs: vi.fn(),
 	refreshSystemLogs: vi.fn(),
 	loadMoreSystemLogs: vi.fn(),
@@ -54,16 +57,19 @@ vi.mock('../../../common', async () => {
 	const { defineComponent: defineVueComponent, ref } = await import('vue');
 
 	mocks.isPhone = ref(false);
+	mocks.isDesktop = ref(true);
 
 	return {
 		...actual,
+		downloadTextFile: mocks.download,
 		AppBreadcrumbs: defineVueComponent({ name: 'AppBreadcrumbs', props: ['items'], setup: () => () => null }),
+		useDayTime: () => ({ formatExactTime: (date: Date) => date.toISOString() }),
 		useFlashMessage: () => ({ success: vi.fn(), error: mocks.error, info: vi.fn() }),
 		useSizeClass: () => ({
 			isPhone: mocks.isPhone,
 			isTabletPortrait: ref(false),
 			isTabletLandscape: ref(false),
-			isDesktop: ref(true),
+			isDesktop: mocks.isDesktop,
 			isTouch: ref(false),
 			sizeClass: ref('dt'),
 		}),
@@ -125,6 +131,7 @@ describe('ViewSystemLogs', () => {
 		vi.clearAllMocks();
 
 		mocks.isPhone.value = false;
+		mocks.isDesktop.value = true;
 		mocks.route.name = RouteNames.SYSTEM_LOGS;
 		mocks.route.params = {};
 		mocks.filters.value = { search: undefined, levels: [], sources: [], tag: undefined };
@@ -135,14 +142,58 @@ describe('ViewSystemLogs', () => {
 		Element.prototype.scrollTo = vi.fn();
 	});
 
-	it('reads the entries and shows them beside an empty pane until one is picked', async () => {
+	it('reads the entries and shows them alone until one is picked', async () => {
 		const wrapper = mountView();
 		await flushPromises();
 
 		expect(mocks.fetchSystemLogs).toHaveBeenCalledTimes(1);
-		expect(wrapper.find('[data-test-id="system-logs-two-pane"]').exists()).toBe(true);
-		expect(wrapper.find('[data-test-id="system-logs-no-selection"]').exists()).toBe(true);
-		expect(wrapper.findAll('[data-test-id="system-logs-row"]')).toHaveLength(2);
+		expect(wrapper.find('[data-test-id="system-logs-detail"]').exists()).toBe(false);
+		expect(wrapper.findAll('tbody tr')).toHaveLength(2);
+	});
+
+	it('shows the open entry beside the table on desktop, and leaves it with the list query', async () => {
+		mocks.route.name = RouteNames.SYSTEM_LOG_DETAIL;
+		mocks.route.params = { id: 'a' };
+
+		const wrapper = mountView();
+		await flushPromises();
+
+		expect(wrapper.findAll('tbody tr')).toHaveLength(2);
+
+		await wrapper.get('[data-test-id="system-logs-detail-close"]').trigger('click');
+
+		expect(mocks.push).toHaveBeenCalledWith({ name: RouteNames.SYSTEM_LOGS, query: { page: '1' } });
+	});
+
+	it('shows the open entry in a drawer over the table on tablet', async () => {
+		mocks.isDesktop.value = false;
+
+		const wrapper = mountView();
+		await flushPromises();
+
+		const drawer = () => wrapper.findAllComponents(ElDrawer).find((item) => item.props('title') === 'systemModule.headings.systemLogs.detail');
+
+		expect(drawer()?.props('modelValue')).toBe(false);
+
+		mocks.route.name = RouteNames.SYSTEM_LOG_DETAIL;
+		mocks.route.params = { id: 'a' };
+		await flushPromises();
+
+		expect(drawer()?.props('modelValue')).toBe(true);
+		expect(wrapper.find('[data-test-id="system-logs-detail"]').exists()).toBe(false);
+	});
+
+	it('downloads the entries it shows, the oldest first', async () => {
+		const wrapper = mountView();
+		await flushPromises();
+
+		await wrapper.get('[data-test-id="system-logs-download"]').trigger('click');
+
+		expect(mocks.download).toHaveBeenCalledWith(
+			'2026-11-26T10:00:00.000Z INFO [backend] Message b\n2026-11-26T10:00:00.000Z INFO [backend] Message a\n',
+			expect.stringMatching(/^smart-panel-.+\.log$/),
+			'text/plain'
+		);
 	});
 
 	it('shows the System tabs with Logs active', async () => {
@@ -156,7 +207,7 @@ describe('ViewSystemLogs', () => {
 		const wrapper = mountView();
 		await flushPromises();
 
-		await wrapper.findAll('[data-test-id="system-logs-row"]')[1].trigger('click');
+		await wrapper.findAll('tbody tr')[1].trigger('click');
 
 		expect(mocks.push).toHaveBeenCalledWith({ name: RouteNames.SYSTEM_LOG_DETAIL, params: { id: 'b' }, query: { page: '1' } });
 	});
@@ -169,7 +220,6 @@ describe('ViewSystemLogs', () => {
 		const wrapper = mountView();
 		await flushPromises();
 
-		expect(wrapper.find('[data-test-id="system-logs-two-pane"]').exists()).toBe(false);
 		expect(wrapper.findComponent(ViewHeader).exists()).toBe(false);
 		expect(wrapper.find('[data-test-id="system-logs-row"]').exists()).toBe(false);
 	});

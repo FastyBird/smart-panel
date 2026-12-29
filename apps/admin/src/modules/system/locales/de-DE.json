@@ -41,10 +41,9 @@
 	"headings": {
 		"system": {
 			"system": "System",
-			"about": "Über die Anwendung",
+			"about": "Über",
 			"hardware": "Hardware",
 			"power": "Stromversorgung und Temperatur",
-			"os": "Betriebssystem",
 			"network": "Netzwerk"
 		},
 		"update": {
@@ -58,9 +57,7 @@
 			"powerOff": "Ausschalten",
 			"factoryReset": "Werkseinstellungen",
 			"poweredOff": "Ausschalten abgeschlossen",
-			"rebooting": "Neustart läuft",
-			"systemLogs": "Anwendungsprotokolle",
-			"systemBackups": "System-Backups"
+			"rebooting": "Neustart läuft"
 		},
 		"systemLogs": {
 			"list": "Anwendungsprotokolle",
@@ -86,8 +83,7 @@
 		},
 		"systemBackups": {
 			"list": "Backups erstellen, wiederherstellen und verwalten"
-		},
-		"power": "Unterspannung und Drosselung, vom Board gemeldet"
+		}
 	},
 	"messages": {
 		"config": {
@@ -138,31 +134,27 @@
 		},
 		"systemLogs": {
 			"copied": "Protokolleintrag in die Zwischenablage kopiert.",
-			"copyFailed": "Der Protokolleintrag konnte nicht kopiert werden. Markieren Sie das Roh-JSON und kopieren Sie es manuell."
+			"copyFailed": "Der Protokolleintrag konnte nicht kopiert werden."
 		}
 	},
 	"texts": {
 		"system": {
-			"loadingSystemInfo": "Systeminformationen werden geladen...",
-			"about": "FastyBird Smart Panel ist eine Hausautomatisierungs-App, die nahtlose Integration mit Ihren Smart-Geräten ermöglicht und erweiterte Steuerungs- und Überwachungsmöglichkeiten bietet.",
-			"version": "Version {version}"
+			"loadingSystemInfo": "Systeminformationen werden geladen..."
 		},
 		"manage": {
-			"serviceRestartDevice": "Schneller Neustart des Anwendungsdienstes. Einstellungen bleiben erhalten.",
-			"rebootDevice": "Vollständiger Systemneustart, um Änderungen anzuwenden oder tiefere Probleme zu beheben.",
+			"serviceRestartDevice": "Startet das Smart-Panel-Backend neu. Die Displays verbinden sich innerhalb einer Minute wieder.",
+			"rebootDevice": "Startet das ganze Gerät neu. Alles ist etwa 2 Minuten offline.",
 			"rebootGateway": "Vollständiger Gateway-Neustart. Verbundene Displays verlieren vorübergehend die Verbindung.",
-			"powerOffDevice": "Schalten Sie das Gerät vollständig aus.",
+			"powerOffDevice": "Schaltet das Gerät aus. Jemand muss es wieder einschalten.",
 			"powerOffGateway": "Schalten Sie das Gateway vollständig aus. Verbundene Displays verlieren die Verbindung.",
-			"factoryResetDevice": "Setzen Sie das Gerät auf die ursprünglichen Werkseinstellungen zurück.",
+			"factoryResetDevice": "Löscht alle Geräte, Räume, Benutzer und Einstellungen.",
 			"factoryResetGateway": "Löschen Sie alle Gateway-Daten und setzen Sie alle verbundenen Displays auf Werkseinstellungen zurück.",
 			"rebootInProcess": "Smart Panel wird neu gestartet...",
 			"powerOffInProcess": "Smart Panel wird ausgeschaltet...",
 			"factoryResetInProcess": "Smart Panel wird auf Werkseinstellungen zurückgesetzt...",
 			"factoryResetWaiting": "Warten auf den Neustart des Smart Panels nach dem Werksreset...",
 			"factoryResetTimeout": "Der Werksreset dauert länger als erwartet. Bitte überprüfen Sie das Gerät manuell.",
-			"poweredOff": "Sie können dieses Fenster schließen — keine weitere Aktion erforderlich.",
-			"systemLogs": "Anwendungsprotokolle anzeigen und diagnostizieren.",
-			"systemBackups": "Backups erstellen, wiederherstellen und verwalten."
+			"poweredOff": "Sie können dieses Fenster schließen — keine weitere Aktion erforderlich."
 		},
 		"update": {
 			"available": "Version {version} ist verfügbar",
@@ -183,7 +175,7 @@
 			"loadError": "Die Anwendungsprotokolle konnten nicht geladen werden.",
 			"loadingLog": "Protokolleintrag wird geladen...",
 			"logNotFound": "Dieser Protokolleintrag wurde nicht gefunden.",
-			"selectOne": "Wählen Sie einen Protokolleintrag, um die Details zu sehen"
+			"loaded": "Keine Einträge geladen | {count} Eintrag geladen | {count} Einträge geladen"
 		},
 		"aboutLanguageSettings": "Konfigurieren Sie die Oberflächensprache, Zeitzone, das Zeitformat und die Maßeinheiten für das Smart Panel. Diese Einstellungen beeinflussen, wie Datum, Uhrzeit, Temperaturen und Messungen im gesamten System angezeigt werden.",
 		"aboutSystemSettings": "Verwalten Sie die systemweite Protokollierungskonfiguration. Wählen Sie, welche Protokollschweregrade überwacht und in den Anwendungsprotokollen angezeigt werden sollen.",
@@ -365,9 +357,6 @@
 				"title": "Suche",
 				"placeholder": "Protokolle suchen..."
 			},
-			"timestamp": {
-				"title": "Zeitstempel"
-			},
 			"ingestedAt": {
 				"title": "Aufgenommen am"
 			},
@@ -402,8 +391,8 @@
 			"args": {
 				"title": "Argumente"
 			},
-			"rawJson": {
-				"title": "Roh-JSON"
+			"time": {
+				"title": "Zeit"
 			}
 		},
 		"update": {
@@ -441,8 +430,7 @@
 			"serviceRestart": "Dienst neu starten",
 			"systemReboot": "System neu starten",
 			"powerOff": "Ausschalten",
-			"factoryReset": "Auf Werkseinstellungen zurücksetzen",
-			"open": "Öffnen"
+			"factoryReset": "Werksreset"
 		},
 		"resetFilters": {
 			"title": "Filter zurücksetzen"
@@ -486,7 +474,9 @@
 		"update": {
 			"checkForUpdates": "Nach Updates suchen",
 			"installUpdate": "Update installieren",
-			"headerAction": "Aktualisieren"
+			"headerAction": "Aktualisieren",
+			"releaseNotes": "Versionshinweise",
+			"showProgress": "Fortschritt anzeigen"
 		},
 		"refresh": {
 			"title": "Aktualisieren"
@@ -499,12 +489,17 @@
 		},
 		"backToLogs": {
 			"title": "Zurück zu den Protokollen"
+		},
+		"download": {
+			"title": "Herunterladen"
+		},
+		"showSourceLogs": {
+			"title": "Protokolle der Quelle"
 		}
 	},
 	"labels": {
 		"update": {
 			"currentVersion": "Aktuelle Version",
-			"latestVersion": "Neueste Version",
 			"lastChecked": "Zuletzt geprüft",
 			"updateStatus": "Status",
 			"actions": "Aktionen",
@@ -520,8 +515,6 @@
 		"cpuTemperature": "CPU-Temperatur",
 		"gpuTemperature": "GPU-Temperatur",
 		"osPlatform": "Plattform",
-		"osDistro": "Verteilung",
-		"osRelease": "Version",
 		"uptime": "Systembetriebszeit",
 		"networkInterface": "Schnittstelle",
 		"ip4Address": "IP-Adresse",
@@ -533,11 +526,19 @@
 		"softTempLimit": "Sanftes Temperaturlimit erreicht",
 		"timezone": "Zeitzone",
 		"hostname": "Hostname",
-		"configPath": "Konfigurationspfad"
+		"configPath": "Konfigurationspfad",
+		"version": "Version",
+		"os": "Betriebssystem"
 	},
 	"states": {
 		"ok": "Alles in Ordnung",
-		"error": "Problem erkannt"
+		"error": "Problem erkannt",
+		"update": {
+			"running": "Wird aktualisiert",
+			"unknown": "Update-Status unbekannt",
+			"available": "Update verfügbar",
+			"upToDate": "Aktuell"
+		}
 	},
 	"levels": {
 		"silent": "Stumm",
@@ -629,12 +630,7 @@
 		}
 	},
 	"health": {
-		"problemTitle": "Problem mit Stromversorgung oder Temperatur erkannt",
-		"okTitle": "System läuft normal",
-		"okDescription": "Stromversorgung und Temperatur sind in Ordnung.",
-		"updateDescription": "Installieren Sie es unten unter Software-Updates.",
-		"unknownTitle": "Stromversorgung und Temperatur nicht gemeldet",
-		"unknownDescription": "Das Board meldet weder Unterspannung noch Drosselung, oder sie konnten nicht gelesen werden; ihr Zustand ist unbekannt."
+		"problemTitle": "Problem mit Stromversorgung oder Temperatur erkannt"
 	},
 	"maintenance": {
 		"rebooting": {

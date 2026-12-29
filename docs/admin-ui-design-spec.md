@@ -230,7 +230,7 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 | 4 Edit / create | tablet landscape and up: 640 px drawer over the list; wide: the drawer docks beside the list; tablet portrait: full-width drawer | own route: full page, app bar with close and Save | every add and edit, plugin forms; Scenes use a page of their own (below) |
 | 5 Settings / status | header · one health banner · anchor nav 168 px (desktop and up) · section cards | banner and stacked cards | Remote access, MCP, Configuration, Spaces configure |
 | 6 Dashboard | stat tiles `minmax(150px, 1fr)` · panels 2:1 | tiles 2 per row | Overview |
-| 7 Two-pane | list 320 px and content, independent scroll (tablet landscape and up) | list, then content as its own route (also tablet portrait) | Buddy, Notifications, logs |
+| 7 Two-pane | list 320 px and content, independent scroll (tablet landscape and up) | list, then content as its own route (also tablet portrait) | Buddy, Notifications |
 | 8 Full-height editor | header with toolbar actions · palette 240 · canvas · inspector 340 (360 at wide) · bottom panel | read-only step list | Automation flow, Tiles page configure |
 | 9 Wizard | header · stepper card · centred step card (max 720 px for form steps, 960 px for steps with a table: Select, Confirm) · sticky footer | progress bar and one column | device wizards, Buddy setup, Onboarding (no shell) |
 | 10 Standalone | centred card 400–480 px, brand mark, large buttons | same | Sign in, Lock, OAuth consent, Rebooting |
@@ -255,6 +255,14 @@ millimetres; providers give no chance of rain. The location stays on the page wh
 settings. The settings there apply at once ("Applied live"): one change is saved at a time and only the newest waiting
 value is sent, and a failed save puts the control back and says so. The controls are locked while the edit form is
 open, so the two never save against each other. The Access tokens tab counts its tokens.
+
+**System.** Info, Backups and Logs are tabs under one header, each a route of its own. *Info* shows cards in two columns from
+tablet landscape: About (the version and the system it runs on) and Power and temperature beside Software update, Hardware
+and Network, then Manage system over the whole width, a row per action that says what it does. A banner stands over the
+cards only when the board reports a power or temperature problem. *Logs* is a table (time to the millisecond, level,
+source, message) with the open entry in a 320 px card beside it on desktop, in a drawer on tablet and on a page of its own
+on phone, where the list has a row of two lines per entry. The filter bar has the live tail and Download, which saves the entries
+shown as a text file. The Logs tab of a device has the same table for the lines that name the device.
 
 **Overview (template 6).** A stat tile has four rows of a fixed height (label, figure, note, meter), so the figures line up
 whether a tile has a note and a meter or not. The meter turns to warning from 75 % and to danger from 90 %. The tile

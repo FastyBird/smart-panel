@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 	fetchThrottleStatus: vi.fn(),
 	fetchConfigApp: vi.fn(),
 	error: vi.fn(),
+	push: vi.fn(),
 }));
 
 vi.mock('vue-i18n', () => ({
@@ -32,7 +33,7 @@ vi.mock('vue-meta', () => ({
 vi.mock('vue-router', async () => {
 	const actual = await vi.importActual<typeof import('vue-router')>('vue-router');
 
-	return { ...actual, useRouter: () => ({ push: vi.fn(), resolve: () => ({ href: '/' }) }) };
+	return { ...actual, useRouter: () => ({ push: mocks.push, resolve: () => ({ href: '/' }) }) };
 });
 
 vi.mock('../../../common', async () => {
@@ -54,10 +55,11 @@ vi.mock('../components/components', async () => {
 	const stub = (name: string, props: string[] = []) => defineVueComponent({ name, props, setup: () => () => h('div') });
 
 	return {
-		AboutApplication: stub('AboutApplication'),
+		AboutApplication: stub('AboutApplication', ['systemInfo', 'configPath']),
 		ManageSystem: stub('ManageSystem'),
 		SystemHealthBanner: stub('SystemHealthBanner', ['throttleStatus']),
-		SystemInfoDetail: stub('SystemInfoDetail', ['systemInfo', 'throttleStatus', 'configPath']),
+		SystemInfoDetail: stub('SystemInfoDetail', ['systemInfo']),
+		SystemPower: stub('SystemPower', ['throttleStatus']),
 		UpdateStatus: stub('UpdateStatus'),
 		SystemTabs: stub('SystemTabs', ['active', 'backupsCount']),
 	};
@@ -100,7 +102,7 @@ describe('ViewSystemInfo', () => {
 		const wrapper = mount(ViewSystemInfo);
 		await flushPromises();
 
-		const path = (): unknown => wrapper.findComponent({ name: 'SystemInfoDetail' }).props('configPath');
+		const path = (): unknown => wrapper.findComponent({ name: 'AboutApplication' }).props('configPath');
 
 		// The path read before is not passed off as current
 		expect(path()).toBeNull();
@@ -120,8 +122,19 @@ describe('ViewSystemInfo', () => {
 		await flushPromises();
 
 		expect(wrapper.findComponent({ name: 'SystemHealthBanner' }).props('throttleStatus')).toEqual(HEALTHY);
-		expect(wrapper.findComponent({ name: 'SystemInfoDetail' }).props('throttleStatus')).toEqual(HEALTHY);
-		expect(wrapper.findComponent({ name: 'SystemInfoDetail' }).props('configPath')).toBe('/etc/smart-panel');
+		expect(wrapper.findComponent({ name: 'SystemPower' }).props('throttleStatus')).toEqual(HEALTHY);
+		expect(wrapper.findComponent({ name: 'AboutApplication' }).props('configPath')).toBe('/etc/smart-panel');
+	});
+
+	it('leads to the Backups tab to create a backup', async () => {
+		const wrapper = mount(ViewSystemInfo);
+		await flushPromises();
+
+		const [, create] = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { handler: () => void }[];
+
+		create.handler();
+
+		expect(mocks.push).toHaveBeenCalledWith({ name: 'system_module-system_backups', query: { create: '1' } });
 	});
 
 	it('shows the System tabs with Info active', async () => {
@@ -138,7 +151,7 @@ describe('ViewSystemInfo', () => {
 		await flushPromises();
 
 		expect(wrapper.findComponent({ name: 'SystemHealthBanner' }).props('throttleStatus')).toBeNull();
-		expect(wrapper.findComponent({ name: 'SystemInfoDetail' }).props('throttleStatus')).toBeNull();
+		expect(wrapper.findComponent({ name: 'SystemPower' }).props('throttleStatus')).toBeNull();
 	});
 
 	it('shows an error with a retry when the system information cannot be read', async () => {

@@ -1,24 +1,10 @@
 import { useI18n } from 'vue-i18n';
 
-import { injectStoresManager, useFlashMessage } from '../../../common';
+import { downloadTextFile, injectStoresManager, useFlashMessage } from '../../../common';
 import type { IAutomation } from '../store/automations.store.types';
 import { automationTransferStoreKey } from '../store/keys';
 
 import type { IUseAutomationExport } from './types';
-
-/** Offers a text as a file to save; the object URL is let go a moment later, once the browser has taken it */
-export const downloadTextFile = (content: string, fileName: string, contentType: string): void => {
-	const blob = new Blob([content], { type: contentType });
-	const objectUrl = URL.createObjectURL(blob);
-
-	const link = document.createElement('a');
-
-	link.href = objectUrl;
-	link.download = fileName;
-	link.click();
-
-	setTimeout((): void => URL.revokeObjectURL(objectUrl), 2_000);
-};
 
 /**
  * An automation as a YAML file, for sharing or backup. The backend writes the document: it is the stored automation,
