@@ -94,6 +94,23 @@ describe('Spaces store', () => {
 		});
 	});
 
+	it('shares a read on its way, also when it fails, and reads again afterwards', async () => {
+		let answer!: (response: unknown) => void;
+
+		backendClient.GET.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+		const reads = [store.fetch(), store.fetch()];
+
+		answer({ data: undefined, error: { message: 'offline' } });
+
+		expect((await Promise.allSettled(reads)).map((read) => read.status)).toEqual(['rejected', 'rejected']);
+		expect(backendClient.GET).toHaveBeenCalledTimes(1);
+
+		backendClient.GET.mockResolvedValueOnce({ data: { data: [spaceResponse(keptId, 'Kept')] }, error: undefined });
+
+		await expect(store.fetch()).resolves.toHaveLength(1);
+	});
+
 	it('drops spaces the server no longer returns', async () => {
 		backendClient.GET.mockResolvedValueOnce({
 			data: { data: [spaceResponse(keptId, 'Kept'), spaceResponse(removedId, 'Removed')] },
@@ -168,7 +185,6 @@ describe('Spaces store', () => {
 		});
 	});
 
-
 	// The semaphore used to be `{ ...defaultSemaphore }` - a spread that copies the
 	// object but not its arrays - so a push leaked onto the module-level constant
 	// and the next pinia started with it. This pins that a fresh store starts clean
@@ -192,5 +208,4 @@ describe('Spaces store', () => {
 			expect(fresh.semaphore.fetching.item).toEqual([]);
 		});
 	});
-
 });

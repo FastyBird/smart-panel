@@ -84,10 +84,10 @@ export const useCameras = defineStore<'cameras_module-cameras', CamerasStoreSetu
 					return Object.values(next);
 				}
 
-				// A module that is turned off has no cameras; the ones read before must not stay on screen
+				// A module that is turned off has no cameras; the ones read before must not stay on screen. The ids read
+				// through `get()` stay known, so a refresh brings those cameras back once the module is on again
 				if (isModuleDisabledError(response?.status ?? 500, error)) {
 					listed.value = new Set();
-					detailIds.clear();
 					data.value = {};
 				}
 
