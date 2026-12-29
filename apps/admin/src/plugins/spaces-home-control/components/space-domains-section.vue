@@ -105,7 +105,7 @@ const spaceId = computed<string>((): string => props.space.id);
 const spaceType = computed(() => props.space.type);
 
 const { states, load } = useSpaceRoleTargets(spaceId);
-const { devices, loading: devicesLoading } = useSpaceDevices(spaceId, spaceType);
+const { devices, loading: devicesLoading, firstLoadFinished: devicesLoaded, fetchDevices } = useSpaceDevices(spaceId, spaceType);
 const { endpoints, bindings, fetchingEndpoints, fetchingBindings, endpointsError, bindingsError, fetchEndpoints, fetchBindings } =
 	useSpaceMedia(spaceId);
 const { endpointName } = useMediaLabels();
@@ -246,6 +246,9 @@ const roleCard = (domain: IRoleDomain): ISpaceDomainCardProps => {
 	};
 };
 
+// The first read of the devices failed; later ones keep the devices known before
+const devicesFailed = ref<boolean>(false);
+
 const camerasCard = computed<ISpaceDomainCardProps>((): ISpaceDomainCardProps => {
 	const cameras = devices.value.filter((device) => isCameraCategory(device.category));
 
@@ -262,6 +265,7 @@ const camerasCard = computed<ISpaceDomainCardProps>((): ISpaceDomainCardProps =>
 		emptyText: t('spacesHomeControlPlugin.configure.empty.cameras'),
 		actionLabel: t('spacesHomeControlPlugin.configure.cameras.open'),
 		loading: devicesLoading.value,
+		failed: devicesFailed.value && !devicesLoaded.value,
 	};
 });
 
@@ -336,7 +340,23 @@ const loadMedia = async (): Promise<void> => {
 	await Promise.all([fetchEndpoints(), fetchBindings()]);
 };
 
+const loadDevices = async (): Promise<void> => {
+	devicesFailed.value = false;
+
+	try {
+		await fetchDevices();
+	} catch {
+		devicesFailed.value = true;
+	}
+};
+
 const onRetry = (domain: Domain): void => {
+	if (domain === 'cameras') {
+		void loadDevices();
+
+		return;
+	}
+
 	const roles = ROLE_DOMAINS.find((row) => row.domain === domain);
 
 	void (roles ? load(roles.key) : loadMedia());
@@ -365,9 +385,22 @@ watch(
 	(): void => void load('sensor')
 );
 
+// A device that joins or leaves the space changes what its domains have, which no signal tells about
+watch([devicesLoaded, (): string => devices.value.map((device) => device.id).join()] as const, ([, ids], [wasLoaded, before]): void => {
+	if (wasLoaded && ids !== before) {
+		loadAll();
+	}
+});
+
 watch(needsRoles, (needed: boolean): void => emit('needs-roles', needed), { immediate: true });
 
-onMounted(loadAll);
+onMounted((): void => {
+	loadAll();
+
+	if (!devicesLoaded.value) {
+		void loadDevices();
+	}
+});
 
 defineExpose({
 	reload: loadAll,

@@ -1,8 +1,8 @@
 import { type Ref, nextTick } from 'vue';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { flushPromises, shallowMount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils';
 
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
 import type { ISpace } from '../../../modules/spaces/store';
@@ -11,13 +11,17 @@ import type { IRoleTarget, IRoleTargetsState, SpaceRoleDomain } from '../composa
 import type { ISpaceDomainCardProps } from './space-domain-card.types';
 import SpaceDomainsSection from './space-domains-section.vue';
 
+enableAutoUnmount(afterEach);
+
 const mocks = vi.hoisted(() => ({
 	states: {} as Record<SpaceRoleDomain, IRoleTargetsState>,
 	load: vi.fn(),
 	push: vi.fn(),
 	fetchEndpoints: vi.fn(),
 	fetchBindings: vi.fn(),
-	devices: [] as { name: string; category: string }[],
+	fetchDevices: vi.fn(),
+	devices: null as Ref<{ id: string; name: string; category: string }[]> | null,
+	devicesLoaded: null as Ref<boolean> | null,
 	endpoints: [] as object[],
 	bindings: [] as object[],
 	signal: null as Ref<number> | null,
@@ -43,9 +47,16 @@ vi.mock('../../../modules/spaces/composables', async () => {
 	const { ref } = await import('vue');
 
 	mocks.signal = ref(0);
+	mocks.devices = ref([]);
+	mocks.devicesLoaded = ref(true);
 
 	return {
-		useSpaceDevices: () => ({ devices: ref(mocks.devices), loading: ref(false) }),
+		useSpaceDevices: () => ({
+			devices: mocks.devices,
+			loading: ref(false),
+			firstLoadFinished: mocks.devicesLoaded,
+			fetchDevices: mocks.fetchDevices,
+		}),
 		useSpacesRefreshSignals: () => ({ lightingSignal: mocks.signal, climateSignal: ref(0), coversSignal: ref(0), sensorSignal: ref(0) }),
 	};
 });
@@ -96,7 +107,9 @@ describe('SpaceDomainsSection', () => {
 			mocks.states[domain] = { targets: [], loading: false, failed: false };
 		}
 
-		mocks.devices = [];
+		mocks.devices!.value = [];
+		mocks.devicesLoaded!.value = true;
+		mocks.fetchDevices.mockResolvedValue(undefined);
 		mocks.endpoints = [];
 		mocks.bindings = [];
 	});
@@ -112,6 +125,43 @@ describe('SpaceDomainsSection', () => {
 
 		expect(mocks.load).toHaveBeenCalledTimes(5);
 		expect(mocks.load).toHaveBeenLastCalledWith('lighting');
+	});
+
+	it('reads the domains again when a device joins or leaves the space, but not when the devices first arrive', async () => {
+		mocks.devicesLoaded!.value = false;
+
+		render();
+
+		expect(mocks.fetchDevices).toHaveBeenCalledTimes(1);
+
+		mocks.devices!.value = [{ id: 'lamp', name: 'Lamp', category: 'lighting' }];
+		mocks.devicesLoaded!.value = true;
+		await nextTick();
+
+		expect(mocks.load).toHaveBeenCalledTimes(4);
+
+		mocks.devices!.value = [...mocks.devices!.value, { id: 'strip', name: 'Strip', category: 'lighting' }];
+		await nextTick();
+
+		expect(mocks.load).toHaveBeenCalledTimes(8);
+		expect(mocks.fetchEndpoints).toHaveBeenCalledTimes(2);
+	});
+
+	it('offers another try when the devices could not be read', async () => {
+		mocks.devicesLoaded!.value = false;
+		mocks.fetchDevices.mockRejectedValueOnce(new Error('offline'));
+
+		const wrapper = render();
+
+		await flushPromises();
+
+		expect(card(wrapper, 'cameras').failed).toBe(true);
+
+		wrapper.findAllComponents({ name: 'SpaceDomainCard' })[4].vm.$emit('retry');
+		await flushPromises();
+
+		expect(mocks.fetchDevices).toHaveBeenCalledTimes(2);
+		expect(card(wrapper, 'cameras').failed).toBe(false);
 	});
 
 	it('asks for roles while a device has none, and tells the page', () => {
