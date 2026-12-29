@@ -129,7 +129,8 @@ class PageHeader extends StatelessWidget {
   /// [HeaderBackButton].
   final Widget? leading;
 
-  /// Shows a back button that calls this (ignored when [leading] is set).
+  /// Shows a back button that calls this, before [leading] or [icon]. Without
+  /// it, a [PageBackScope] above gives the back button.
   final VoidCallback? onBack;
 
   /// Actions, usually [HeaderIconButton]s.
@@ -397,18 +398,16 @@ class PageHeader extends StatelessWidget {
   }
 
   Widget? _buildLeading(BuildContext context, double gap) {
-    if (leading != null) {
-      return leading!;
-    }
+    final back = onBack ?? PageBackScope.maybeOf(context);
+    final tile = leading ??
+        (icon != null ? HeaderMainIcon(icon: icon!, color: iconColor) : null);
 
-    final tile = icon != null ? HeaderMainIcon(icon: icon!, color: iconColor) : null;
-
-    if (onBack != null) {
+    if (back != null) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         spacing: gap,
         children: [
-          HeaderBackButton(onTap: onBack),
+          HeaderBackButton(onTap: back),
           if (tile != null) tile,
         ],
       );
@@ -416,6 +415,24 @@ class PageHeader extends StatelessWidget {
 
     return tile;
   }
+}
+
+/// Gives the [PageHeader]s below it a back button that calls [onBack].
+///
+/// For a deck view pushed as a page of its own (a room's domain view opened
+/// from the Master overview): the view builds its own header, which then
+/// leads back.
+class PageBackScope extends InheritedWidget {
+  const PageBackScope({super.key, required this.onBack, required super.child});
+
+  final VoidCallback onBack;
+
+  static VoidCallback? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageBackScope>()?.onBack;
+
+  @override
+  bool updateShouldNotify(PageBackScope oldWidget) =>
+      oldWidget.onBack != onBack;
 }
 
 /// The grab handle of a [PageHeader]: the bottom sheet's handle colour.
