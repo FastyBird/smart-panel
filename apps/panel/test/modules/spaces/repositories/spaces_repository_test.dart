@@ -191,4 +191,19 @@ void main() {
 
     expect(repository.getSpace(_kitchen)?.name, 'Kitchen Renamed');
   });
+
+  test('stays loading until the last running refresh ends', () async {
+    final older = answer;
+    final first = repository.fetchAll();
+    answer = Completer();
+    final second = repository.fetchAll();
+
+    older.complete(listOf([]));
+    await first;
+    expect(repository.isLoading, isTrue);
+
+    answer.complete(listOf([]));
+    await second;
+    expect(repository.isLoading, isFalse);
+  });
 }

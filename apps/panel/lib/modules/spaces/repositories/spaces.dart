@@ -171,7 +171,8 @@ class SpacesRepository extends ChangeNotifier {
       if (--_fetchesRunning == 0) _liveChanges.clear();
     }
 
-    _isLoading = false;
+    // Still loading while another fetch runs
+    _isLoading = _fetchesRunning > 0;
     notifyListeners();
 
     return loaded;
