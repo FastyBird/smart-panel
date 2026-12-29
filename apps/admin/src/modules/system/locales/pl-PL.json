@@ -175,7 +175,8 @@
 			"loadError": "Nie udało się wczytać logów aplikacji.",
 			"loadingLog": "Wczytywanie wpisu logu...",
 			"logNotFound": "Nie znaleziono tego wpisu logu.",
-			"loaded": "Wczytano {count} wpisów | Wczytano {count} wpis | Wczytano {count} wpisy | Wczytano {count} wpisów"
+			"loaded": "Wczytano {count} wpisów | Wczytano {count} wpis | Wczytano {count} wpisy | Wczytano {count} wpisów",
+			"stale": "Nie udało się odświeżyć logów. Te wiersze mogą być nieaktualne."
 		},
 		"aboutLanguageSettings": "Skonfiguruj język interfejsu, strefę czasową, format czasu i jednostki miar Smart Panel. Te ustawienia wpływają na sposób wyświetlania dat, godzin, temperatur i miar w całym systemie.",
 		"aboutSystemSettings": "Zarządzaj ogólnosystemową konfiguracją logowania. Wybierz, które poziomy ważności logów mają być monitorowane i wyświetlane w logach aplikacji.",

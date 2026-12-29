@@ -99,8 +99,7 @@
 		"loadingLogs": "Protokolle werden geladen…",
 		"stale": "Veraltet: zuletzt aktualisiert {time}",
 		"noBackup": "Noch keine",
-		"logsFailed": "Das Protokoll konnte nicht geladen werden.",
-		"logsStale": "Das Protokoll konnte nicht aktualisiert werden. Diese Zeilen sind möglicherweise veraltet."
+		"logsFailed": "Das Protokoll konnte nicht geladen werden."
 	},
 	"buttons": {
 		"refresh": {

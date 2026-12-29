@@ -175,7 +175,8 @@
 			"loadError": "Logy aplikace se nepodařilo načíst.",
 			"loadingLog": "Načítání záznamu logu...",
 			"logNotFound": "Tento záznam logu nebyl nalezen.",
-			"loaded": "Načteno {count} záznamů | Načten {count} záznam | Načteny {count} záznamy | Načteno {count} záznamů"
+			"loaded": "Načteno {count} záznamů | Načten {count} záznam | Načteny {count} záznamy | Načteno {count} záznamů",
+			"stale": "Záznamy se nepodařilo obnovit. Tyto řádky mohou být zastaralé."
 		},
 		"aboutLanguageSettings": "Nakonfigurujte jazyk rozhraní, časovou zónu, formát času a měrné jednotky pro Smart Panel. Tato nastavení ovlivňují, jak se v celém systému zobrazují data, časy, teploty a měření.",
 		"aboutSystemSettings": "Spravujte celkovou konfiguraci protokolování systému. Vyberte, které úrovně závažnosti protokolů mají být monitorovány a zobrazeny v aplikačních protokolech.",

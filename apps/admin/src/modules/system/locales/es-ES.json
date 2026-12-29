@@ -175,7 +175,8 @@
 			"loadError": "No se pudieron cargar los registros de la aplicación.",
 			"loadingLog": "Cargando entrada de registro...",
 			"logNotFound": "No se encontró esta entrada de registro.",
-			"loaded": "Ninguna entrada cargada | {count} entrada cargada | {count} entradas cargadas"
+			"loaded": "Ninguna entrada cargada | {count} entrada cargada | {count} entradas cargadas",
+			"stale": "No se pudo actualizar el registro. Estas líneas pueden estar desactualizadas."
 		},
 		"aboutLanguageSettings": "Configura el idioma de la interfaz, la zona horaria, el formato de hora y las unidades de medida del panel inteligente. Estos ajustes afectan cómo se muestran las fechas, horas, temperaturas y medidas en todo el sistema.",
 		"aboutSystemSettings": "Administra la configuración de registros a nivel de sistema. Selecciona qué niveles de severidad de registro monitorear y mostrar en los registros de la aplicación.",

@@ -99,8 +99,7 @@
 		"loadingLogs": "Loading the logs…",
 		"stale": "Stale: last updated {time}",
 		"noBackup": "None yet",
-		"logsFailed": "Could not load the log.",
-		"logsStale": "Could not refresh the log. These lines may be out of date."
+		"logsFailed": "Could not load the log."
 	},
 	"buttons": {
 		"refresh": {

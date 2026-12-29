@@ -229,10 +229,10 @@ const state = computed<{ status: StatusTagStatus; label: string; title: string }
 	return { status: 'ok', label: t('systemModule.states.update.upToDate'), title: t('systemModule.texts.update.upToDate') };
 });
 
-// The bundle knows its own version, so the installed one shows even when the update status cannot be read
+// Only what the backend told: this page can come from an older version than the one that runs
 const info = computed<string>((): string =>
 	[
-		`${t('systemModule.labels.update.currentVersion')}: ${currentVersion.value ?? __APP_VERSION__}`,
+		`${t('systemModule.labels.update.currentVersion')}: ${currentVersion.value ?? t('application.value.notAvailable')}`,
 		lastChecked.value ? `${t('systemModule.labels.update.lastChecked')}: ${formatDayTime(lastChecked.value)}` : null,
 	]
 		.filter((part) => part !== null)

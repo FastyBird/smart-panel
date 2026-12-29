@@ -175,7 +175,8 @@
 			"loadError": "Die Anwendungsprotokolle konnten nicht geladen werden.",
 			"loadingLog": "Protokolleintrag wird geladen...",
 			"logNotFound": "Dieser Protokolleintrag wurde nicht gefunden.",
-			"loaded": "Keine Einträge geladen | {count} Eintrag geladen | {count} Einträge geladen"
+			"loaded": "Keine Einträge geladen | {count} Eintrag geladen | {count} Einträge geladen",
+			"stale": "Das Protokoll konnte nicht aktualisiert werden. Diese Zeilen sind möglicherweise veraltet."
 		},
 		"aboutLanguageSettings": "Konfigurieren Sie die Oberflächensprache, Zeitzone, das Zeitformat und die Maßeinheiten für das Smart Panel. Diese Einstellungen beeinflussen, wie Datum, Uhrzeit, Temperaturen und Messungen im gesamten System angezeigt werden.",
 		"aboutSystemSettings": "Verwalten Sie die systemweite Protokollierungskonfiguration. Wählen Sie, welche Protokollschweregrade überwacht und in den Anwendungsprotokollen angezeigt werden sollen.",

@@ -99,8 +99,7 @@
 		"loadingLogs": "Wczytywanie logów…",
 		"stale": "Nieaktualne: ostatnia aktualizacja {time}",
 		"noBackup": "Jeszcze żadnej",
-		"logsFailed": "Nie udało się wczytać logów.",
-		"logsStale": "Nie udało się odświeżyć logów. Te wiersze mogą być nieaktualne."
+		"logsFailed": "Nie udało się wczytać logów."
 	},
 	"buttons": {
 		"refresh": {

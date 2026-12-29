@@ -7,6 +7,7 @@
 		<component
 			:is="Component"
 			:key="detailId"
+			@show-source="onShowSource"
 		/>
 	</router-view>
 
@@ -59,11 +60,10 @@
 						<system-logs-filters v-model:filters="filters" />
 					</template>
 
-					<template
-						v-if="!isPhone"
-						#end
-					>
+					<template #end>
+						<!-- On phone the live tail is an action of the app bar -->
 						<el-switch
+							v-if="!isPhone"
 							v-model="live"
 							:active-text="t('systemModule.buttons.liveTail.title')"
 							data-test-id="system-logs-live"
@@ -235,9 +235,15 @@ const onClose = (): void => {
 	void router.push({ name: RouteNames.SYSTEM_LOGS, query: route.query });
 };
 
-// The part that wrote the open entry; the entry stays open beside its neighbours
-const onShowSource = (tag: string): void => {
-	filters.value.tag = tag;
+// The logs of the part that wrote the open entry. Beside or over the list the entry stays open; on phone the list takes
+// its place
+const onShowSource = (entry: ILogEntry): void => {
+	filters.value.sources = [entry.source];
+	filters.value.tag = entry.tag;
+
+	if (isPhone.value) {
+		onClose();
+	}
 };
 
 // The entries read so far that match the filters

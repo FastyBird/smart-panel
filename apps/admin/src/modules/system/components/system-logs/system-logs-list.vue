@@ -62,6 +62,17 @@
 		v-else
 		class="flex flex-col flex-1 min-h-0"
 	>
+		<!-- A failed read keeps the entries read before; newer ones are missing then -->
+		<el-alert
+			v-if="props.failed"
+			type="warning"
+			:closable="false"
+			:title="t('systemModule.texts.systemLogs.stale')"
+			show-icon
+			class="shrink-0 rounded-none!"
+			data-test-id="system-logs-stale"
+		/>
+
 		<ul
 			v-if="isPhone"
 			:aria-label="t('systemModule.headings.systemLogs.list')"
@@ -128,7 +139,7 @@
 		>
 			<el-table-column
 				:label="t('systemModule.fields.systemLogs.time.title')"
-				:width="150"
+				:width="timeWidth"
 			>
 				<template #default="{ row }: { row: ILogEntry }">
 					<time
@@ -204,9 +215,10 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElTable, ElTableColumn } from 'element-plus';
+import { ElAlert, ElButton, ElTable, ElTableColumn } from 'element-plus';
 
 import { useNow } from '@vueuse/core';
 
@@ -235,10 +247,13 @@ const emit = defineEmits<{
 }>();
 
 const { t, locale } = useI18n();
-const { formatExactTime } = useDayTime();
+const { formatExactTime, isToday } = useDayTime();
 const { isPhone } = useSizeClass();
 
 const { onRowActivate, tableRowActivation } = useListRowActivation<ILogEntry>({ primary: (entry) => (): void => emit('open', entry.id) });
+
+// Room for the date only while there are entries of an earlier day
+const timeWidth = computed<number>((): number => (props.items.every((entry) => isToday(new Date(entry.ts))) ? 150 : 205));
 
 const rowClassName = ({ row }: { row: ILogEntry }): string => (row.id === props.activeId ? 'cursor-pointer current-row' : 'cursor-pointer');
 

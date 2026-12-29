@@ -28,7 +28,7 @@ vi.mock('../../../../common', async () => {
 
 	return {
 		...actual,
-		useDayTime: () => ({ formatExactTime: (date: Date) => date.toISOString() }),
+		useDayTime: () => ({ formatExactTime: (date: Date) => date.toISOString(), isToday: () => true }),
 		useSizeClass: () => ({ isPhone: size.isPhone }),
 	};
 });
@@ -151,6 +151,17 @@ describe('SystemLogsList', () => {
 		await wrapper.get('[data-test-id="system-logs-error"] button').trigger('click');
 
 		expect(wrapper.emitted('retry')).toHaveLength(1);
+	});
+
+	it('keeps the entries read before when a read fails, and says so', async () => {
+		const wrapper = mountList({ items: [entry('a')] });
+
+		expect(wrapper.find('[data-test-id="system-logs-stale"]').exists()).toBe(false);
+
+		await wrapper.setProps({ failed: true });
+
+		expect(wrapper.get('[data-test-id="system-logs-stale"]').text()).toContain('systemModule.texts.systemLogs.stale');
+		expect(wrapper.findAll('[data-test-id="system-logs-row"]')).toHaveLength(1);
 	});
 
 	it('keeps Load more when the filters match none of the entries read so far', async () => {

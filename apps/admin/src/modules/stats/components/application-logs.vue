@@ -31,7 +31,7 @@
 			v-if="props.failed && props.systemLogs.length > 0"
 			type="warning"
 			:closable="false"
-			:title="t('statsModule.texts.logsStale')"
+			:title="t('systemModule.texts.systemLogs.stale')"
 			show-icon
 			class="rounded-none!"
 			data-test-id="application-logs-stale"

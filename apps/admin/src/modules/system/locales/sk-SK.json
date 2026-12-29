@@ -175,7 +175,8 @@
 			"loadError": "Logy aplikácie sa nepodarilo načítať.",
 			"loadingLog": "Načítava sa záznam logu...",
 			"logNotFound": "Tento záznam logu sa nenašiel.",
-			"loaded": "Načítaných {count} záznamov | Načítaný {count} záznam | Načítané {count} záznamy | Načítaných {count} záznamov"
+			"loaded": "Načítaných {count} záznamov | Načítaný {count} záznam | Načítané {count} záznamy | Načítaných {count} záznamov",
+			"stale": "Záznamy sa nepodarilo obnoviť. Tieto riadky môžu byť zastarané."
 		},
 		"aboutLanguageSettings": "Nakonfigurujte jazyk rozhrania, časové pásmo, formát času a merné jednotky pre Smart Panel. Tieto nastavenia ovplyvňujú spôsob zobrazovania dátumov, časov, teplôt a meraní v celom systéme.",
 		"aboutSystemSettings": "Spravujte celosystémovú konfiguráciu logovania. Vyberte, ktoré úrovne závažnosti logov sa majú monitorovať a zobrazovať v aplikačných logoch.",

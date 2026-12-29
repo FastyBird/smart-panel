@@ -99,8 +99,7 @@
 		"loadingLogs": "Cargando los registros…",
 		"stale": "Desactualizado: última actualización {time}",
 		"noBackup": "Ninguna todavía",
-		"logsFailed": "No se pudo cargar el registro.",
-		"logsStale": "No se pudo actualizar el registro. Estas líneas pueden estar desactualizadas."
+		"logsFailed": "No se pudo cargar el registro."
 	},
 	"buttons": {
 		"refresh": {

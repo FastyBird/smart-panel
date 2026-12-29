@@ -137,7 +137,7 @@ export interface IUseClipboard {
 export interface IUseDayTime {
 	/** "Today 09:12", or the date with the time for any other day */
 	formatDayTime: (date: Date) => string;
-	/** For the lines of a log: "09:12:55.880", or the short date with the time to the second for any other day */
+	/** For the lines of a log: "09:12:55.880", with the short date before it for any other day */
 	formatExactTime: (date: Date) => string;
 	/** The time only, "09:12" */
 	formatTime: (date: Date) => string;

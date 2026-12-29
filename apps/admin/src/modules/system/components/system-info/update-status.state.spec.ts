@@ -177,10 +177,10 @@ describe('UpdateStatus state', () => {
 		expect(render().get('[data-test-id="update-status-notes"]').attributes('href')).toBe('https://example.com/notes');
 	});
 
-	it('tells the installed version, also without the status, and when it was last checked', () => {
+	it('tells the installed version once the backend has, and when it was last checked', () => {
 		const info = () => render().get('[data-test-id="update-status-info"]').text();
 
-		expect(info()).toMatch(/^systemModule\.labels\.update\.currentVersion: \d+\.\d+\.\d+/);
+		expect(info()).toBe('systemModule.labels.update.currentVersion: application.value.notAvailable');
 
 		currentVersion.value = '1.1.0';
 		lastChecked.value = new Date('2026-12-29T10:00:00.000Z');

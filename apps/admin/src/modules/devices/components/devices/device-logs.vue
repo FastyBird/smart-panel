@@ -111,6 +111,7 @@ const LEVELS: SystemModuleLogEntryType[] = [
 	SystemModuleLogEntryType.success,
 	SystemModuleLogEntryType.warn,
 	SystemModuleLogEntryType.error,
+	SystemModuleLogEntryType.fail,
 	SystemModuleLogEntryType.fatal,
 ];
 

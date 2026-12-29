@@ -99,8 +99,7 @@
 		"loadingLogs": "Načítání záznamů…",
 		"stale": "Zastaralé: naposledy aktualizováno {time}",
 		"noBackup": "Zatím žádná",
-		"logsFailed": "Záznamy se nepodařilo načíst.",
-		"logsStale": "Záznamy se nepodařilo obnovit. Tyto řádky mohou být zastaralé."
+		"logsFailed": "Záznamy se nepodařilo načíst."
 	},
 	"buttons": {
 		"refresh": {

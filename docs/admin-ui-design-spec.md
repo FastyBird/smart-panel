@@ -262,7 +262,7 @@ and Network, then Manage system over the whole width, a row per action that says
 cards only when the board reports a power or temperature problem. *Logs* is a table (time to the millisecond, level,
 source, message) with the open entry in a 320 px card beside it on desktop, in a drawer on tablet and on a page of its own
 on phone, where the list has a row of two lines per entry. The filter bar has the live tail and Download, which saves the entries
-shown as a text file. The Logs tab of a device has the same table for the lines that name the device.
+shown as a text file. After a failed read the entries read before stay, under a warning. The Logs tab of a device has the same table for the lines that name the device.
 
 **Overview (template 6).** A stat tile has four rows of a fixed height (label, figure, note, meter), so the figures line up
 whether a tile has a note and a meter or not. The meter turns to warning from 75 % and to danger from 90 %. The tile

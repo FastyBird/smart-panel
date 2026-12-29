@@ -63,7 +63,7 @@ vi.mock('../../../common', async () => {
 		...actual,
 		downloadTextFile: mocks.download,
 		AppBreadcrumbs: defineVueComponent({ name: 'AppBreadcrumbs', props: ['items'], setup: () => () => null }),
-		useDayTime: () => ({ formatExactTime: (date: Date) => date.toISOString() }),
+		useDayTime: () => ({ formatExactTime: (date: Date) => date.toISOString(), isToday: () => true }),
 		useFlashMessage: () => ({ success: vi.fn(), error: mocks.error, info: vi.fn() }),
 		useSizeClass: () => ({
 			isPhone: mocks.isPhone,
@@ -113,12 +113,14 @@ const entry = (id: string): ILogEntry =>
 		context: {},
 	}) as ILogEntry;
 
+const LogDetail = { name: 'LogDetail', props: ['inPane'], emits: ['show-source'], render: () => null };
+
 const RouterView = {
 	name: 'RouterView',
 	setup:
-		(_: unknown, { slots }: { slots: { default?: (scope: { Component: undefined }) => unknown } }) =>
+		(_: unknown, { slots }: { slots: { default?: (scope: { Component: unknown }) => unknown } }) =>
 		() =>
-			slots.default?.({ Component: undefined }),
+			slots.default?.({ Component: LogDetail }),
 };
 
 // The tabs read the backups on their own; they have a spec of their own
@@ -222,6 +224,32 @@ describe('ViewSystemLogs', () => {
 
 		expect(wrapper.findComponent(ViewHeader).exists()).toBe(false);
 		expect(wrapper.find('[data-test-id="system-logs-row"]').exists()).toBe(false);
+	});
+
+	it.each([[false], [true]])('shows the logs of what wrote the open entry, over it on phone (phone: %s)', async (phone) => {
+		mocks.isPhone.value = phone;
+		mocks.isDesktop.value = !phone;
+		mocks.route.name = RouteNames.SYSTEM_LOG_DETAIL;
+		mocks.route.params = { id: 'a' };
+
+		const wrapper = mountView();
+		await flushPromises();
+
+		wrapper.findComponent(LogDetail).vm.$emit('show-source', { ...entry('a'), tag: 'devices' });
+		await flushPromises();
+
+		expect(mocks.filters.value).toMatchObject({ sources: [SystemModuleLogEntrySource.backend], tag: 'devices' });
+		expect(mocks.push.mock.calls).toEqual(phone ? [[{ name: RouteNames.SYSTEM_LOGS, query: { page: '1' } }]] : []);
+	});
+
+	it('offers the download on phone too', async () => {
+		mocks.isPhone.value = true;
+
+		const wrapper = mountView();
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="system-logs-download"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="system-logs-live"]').exists()).toBe(false);
 	});
 
 	it('counts the drawer filters on the filter bar, the search left out', async () => {

@@ -35,11 +35,15 @@ export const useDayTime = (): IUseDayTime => {
 	const formatDayTime = (date: Date): string =>
 		isToday(date) ? t('application.dayTime.today', { time: formatTime(date) }) : format(date, { dateStyle: 'medium', timeStyle: 'short' });
 
-	// To the millisecond for today, as the lines of a log follow each other closely; an earlier day needs its date more
+	// To the millisecond, as the lines of a log follow each other closely
 	const formatExactTime = (date: Date): string =>
-		isToday(date)
-			? format(date, { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 })
-			: format(date, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+		format(date, {
+			...(isToday(date) ? {} : { month: 'short', day: 'numeric' }),
+			hour: '2-digit',
+			minute: '2-digit',
+			second: '2-digit',
+			fractionalSecondDigits: 3,
+		});
 
 	return { formatDayTime, formatExactTime, formatTime, isToday };
 };

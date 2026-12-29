@@ -26,14 +26,11 @@
 						:system-log="systemLog"
 						:narrow="props.inPane"
 					>
-						<template
-							v-if="props.inPane && systemLog.tag"
-							#actions
-						>
+						<template #actions>
 							<el-button
 								class="m-0!"
 								data-test-id="system-log-detail-source"
-								@click="emit('show-source', systemLog.tag)"
+								@click="emit('show-source', systemLog)"
 							>
 								{{ t('systemModule.buttons.showSourceLogs.title') }}
 							</el-button>
@@ -80,6 +77,7 @@ import { ElButton } from 'element-plus';
 import { AppBreadcrumbs, StateView, ViewHeader } from '../../../common';
 import { SystemLogDetail } from '../components/components';
 import { useSystemLog } from '../composables/useSystemLog';
+import type { ILogEntry } from '../store/logs-entries.store.types';
 import { RouteNames } from '../system.constants';
 
 import type { IViewSystemLogDetailProps } from './view-system-log-detail.types';
@@ -93,7 +91,7 @@ const props = withDefaults(defineProps<IViewSystemLogDetailProps>(), {
 });
 
 const emit = defineEmits<{
-	(e: 'show-source', tag: string): void;
+	(e: 'show-source', entry: ILogEntry): void;
 }>();
 
 const route = useRoute();
