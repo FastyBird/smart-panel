@@ -6,7 +6,7 @@ import { MODULES_PREFIX } from '../../../app.constants';
 import { useBackend } from '../../../common';
 import { CAMERAS_MODULE_PREFIX } from '../cameras.constants';
 import { CamerasApiException } from '../cameras.exceptions';
-import { isModuleDisabledError, readErrorMessage } from '../cameras.utils';
+import { isModuleDisabledError, isModuleDisabledException, readErrorMessage } from '../cameras.utils';
 
 import type {
 	CamerasStoreSetup,
@@ -164,12 +164,12 @@ export const useCameras = defineStore<'cameras_module-cameras', CamerasStoreSetu
 	};
 
 	// Reconnect refresh contract: re-read only what this store already holds, which includes cameras read only through
-	// `get()`, such as for a device page opened directly.
-	const isLoaded = (): boolean => loaded || Object.keys(data.value).length > 0;
+	// `get()`, such as for a device page opened directly. Their ids outlast the module being turned off.
+	const isLoaded = (): boolean => loaded || detailIds.size > 0;
 
 	/**
 	 * Reads the list again when one was loaded, then each camera read through `get()` that the list does not cover, such
-	 * as a hidden device on its device page. A camera that is gone is dropped.
+	 * as a hidden device on its device page. A camera that is gone is dropped; one of a module that is turned off is not gone.
 	 */
 	const refresh = async (): Promise<unknown> => {
 		if (loaded) {
@@ -186,7 +186,7 @@ export const useCameras = defineStore<'cameras_module-cameras', CamerasStoreSetu
 				try {
 					await get({ deviceId });
 				} catch (error) {
-					if (error instanceof CamerasApiException && error.code === 404) {
+					if (error instanceof CamerasApiException && error.code === 404 && !isModuleDisabledException(error)) {
 						if (toRaw(data.value[deviceId]) !== cached) {
 							return;
 						}

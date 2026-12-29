@@ -124,6 +124,31 @@ describe('Cameras store', () => {
 		expect(store.findAll().map((c) => c.deviceId)).toEqual(['a']);
 	});
 
+	it('stays eligible for a refresh with only a camera of a module that is turned off, and brings it back', async () => {
+		const disabled = { data: undefined, error: { error: { message: 'Cameras module is disabled' } }, response: { status: 404 } };
+
+		(mockBackendClient.GET as Mock)
+			.mockResolvedValueOnce(ok(cameraRes('a', 'Alpha')))
+			.mockResolvedValueOnce(disabled)
+			.mockResolvedValueOnce(disabled)
+			.mockResolvedValueOnce(ok(cameraRes('a', 'Alpha')));
+
+		await store.get({ deviceId: 'a' });
+		await expect(store.fetch()).rejects.toThrow('Cameras module is disabled');
+
+		expect(store.findById('a')).toBeNull();
+		expect(store.isLoaded()).toBe(true);
+
+		// A reconnect while the module is still off
+		await expect(store.refresh()).rejects.toThrow('Cameras module is disabled');
+
+		expect(store.isLoaded()).toBe(true);
+
+		await store.refresh();
+
+		expect(store.findById('a')?.name).toBe('Alpha');
+	});
+
 	it('get updates one camera', async () => {
 		(mockBackendClient.GET as Mock).mockResolvedValue(ok(cameraRes('a', 'Front door')));
 
