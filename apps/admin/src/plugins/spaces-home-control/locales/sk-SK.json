@@ -759,7 +759,8 @@
 			"description": "Čo zapnú Sledovať, Počúvať a ďalšie tlačidlá na displeji",
 			"activity": "Aktivita",
 			"edit": "Upraviť: {activity}",
-			"loadFailed": "Mediálne aktivity sa nepodarilo načítať."
+			"loadFailed": "Mediálne aktivity sa nepodarilo načítať.",
+			"missing": "Zariadenie chýba"
 		},
 		"showMore": "Ďalšie: {count}",
 		"showFewer": "Zobraziť menej",

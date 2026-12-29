@@ -61,8 +61,32 @@ describe('SpaceMediaActivitiesSection', () => {
 		expect(wrapper.find('[data-test-id="space-media-activities-empty"]').exists()).toBe(true);
 	});
 
-	it('offers another try when the activities could not be read', async () => {
-		const wrapper = await render({ endpoints: [], bindings: [], failed: true });
+	it('tells a device the space no longer has from a slot that was never set', async () => {
+		const wrapper = await render({ endpoints: endpoints.slice(0, 1) });
+
+		expect(
+			wrapper
+				.findAll('tbody tr')[0]
+				.findAll('td')
+				.slice(1, 4)
+				.map((cell) => cell.text())
+		).toEqual(['HDMI 1 · Television', 'missing', 'unconfigured']);
+	});
+
+	it('waits for both the devices and the activities on the first read', async () => {
+		const wrapper = await render({ endpoints: [], loading: true });
+
+		expect(wrapper.find('[data-test-id="space-media-activities-table"]').exists()).toBe(false);
+
+		await wrapper.setProps({ endpoints });
+
+		expect(wrapper.find('[data-test-id="space-media-activities-table"]').exists()).toBe(true);
+	});
+
+	it('offers another try in place of the table when a read failed, even with data from before', async () => {
+		const wrapper = await render({ failed: true });
+
+		expect(wrapper.find('[data-test-id="space-media-activities-table"]').exists()).toBe(false);
 
 		expect(wrapper.find('[data-test-id="space-media-activities-empty"]').exists()).toBe(false);
 

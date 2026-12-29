@@ -759,7 +759,8 @@
 			"description": "Was Schauen, Hören und die anderen Tasten auf dem Display einschalten",
 			"activity": "Aktivität",
 			"edit": "{activity} bearbeiten",
-			"loadFailed": "Die Medienaktivitäten konnten nicht geladen werden."
+			"loadFailed": "Die Medienaktivitäten konnten nicht geladen werden.",
+			"missing": "Gerät fehlt"
 		},
 		"showMore": "{count} weitere",
 		"showFewer": "Weniger anzeigen",

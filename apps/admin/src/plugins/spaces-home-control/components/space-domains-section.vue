@@ -385,12 +385,12 @@ watch(
 	(): void => void load('sensor')
 );
 
-// A device that joins or leaves the space changes what its domains have, which no signal tells about
-watch([devicesLoaded, (): string => devices.value.map((device) => device.id).join()] as const, ([, ids], [wasLoaded, before]): void => {
-	if (wasLoaded && ids !== before) {
-		loadAll();
-	}
-});
+// A device that joins or leaves the space changes what its domains have, which no signal tells about. The first arrival of
+// the devices counts too: one may have joined after the domains were read
+watch(
+	(): string => devices.value.map((device) => device.id).join(),
+	(): void => loadAll()
+);
 
 watch(needsRoles, (needed: boolean): void => emit('needs-roles', needed), { immediate: true });
 

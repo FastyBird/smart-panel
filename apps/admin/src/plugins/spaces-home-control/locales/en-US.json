@@ -759,7 +759,8 @@
 			"description": "What Watch, Listen and the other buttons on the display switch on",
 			"activity": "Activity",
 			"edit": "Edit {activity}",
-			"loadFailed": "The media activities could not be loaded."
+			"loadFailed": "The media activities could not be loaded.",
+			"missing": "Device missing"
 		},
 		"showMore": "{count} more",
 		"showFewer": "Show fewer",

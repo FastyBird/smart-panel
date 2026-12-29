@@ -759,7 +759,8 @@
 			"description": "Lo que encienden Ver, Escuchar y los demás botones de la pantalla",
 			"activity": "Actividad",
 			"edit": "Editar {activity}",
-			"loadFailed": "No se pudieron cargar las actividades multimedia."
+			"loadFailed": "No se pudieron cargar las actividades multimedia.",
+			"missing": "Falta el dispositivo"
 		},
 		"showMore": "{count} más",
 		"showFewer": "Mostrar menos",

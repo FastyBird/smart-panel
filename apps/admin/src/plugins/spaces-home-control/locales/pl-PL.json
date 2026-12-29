@@ -759,7 +759,8 @@
 			"description": "Co włączają Oglądaj, Słuchaj i pozostałe przyciski na wyświetlaczu",
 			"activity": "Aktywność",
 			"edit": "Edytuj: {activity}",
-			"loadFailed": "Nie udało się wczytać aktywności multimedialnych."
+			"loadFailed": "Nie udało się wczytać aktywności multimedialnych.",
+			"missing": "Brak urządzenia"
 		},
 		"showMore": "Jeszcze {count}",
 		"showFewer": "Pokaż mniej",

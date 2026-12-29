@@ -127,7 +127,7 @@ describe('SpaceDomainsSection', () => {
 		expect(mocks.load).toHaveBeenLastCalledWith('lighting');
 	});
 
-	it('reads the domains again when a device joins or leaves the space, but not when the devices first arrive', async () => {
+	it('reads the domains again when a device joins or leaves the space, and when the devices first arrive', async () => {
 		mocks.devicesLoaded!.value = false;
 
 		render();
@@ -138,13 +138,14 @@ describe('SpaceDomainsSection', () => {
 		mocks.devicesLoaded!.value = true;
 		await nextTick();
 
-		expect(mocks.load).toHaveBeenCalledTimes(4);
+		// One of them may have joined after the first read of the domains
+		expect(mocks.load).toHaveBeenCalledTimes(8);
 
 		mocks.devices!.value = [...mocks.devices!.value, { id: 'strip', name: 'Strip', category: 'lighting' }];
 		await nextTick();
 
-		expect(mocks.load).toHaveBeenCalledTimes(8);
-		expect(mocks.fetchEndpoints).toHaveBeenCalledTimes(2);
+		expect(mocks.load).toHaveBeenCalledTimes(12);
+		expect(mocks.fetchEndpoints).toHaveBeenCalledTimes(3);
 	});
 
 	it('offers another try when the devices could not be read', async () => {

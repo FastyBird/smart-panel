@@ -35,7 +35,7 @@
 			</el-button>
 		</div>
 		<el-skeleton
-			v-else-if="props.loading && !hasMedia"
+			v-else-if="waiting"
 			:rows="2"
 			animated
 			class="px-4 py-3"
@@ -49,7 +49,7 @@
 		</p>
 
 		<el-table
-			v-if="hasMedia"
+			v-else
 			:data="rows"
 			row-key="key"
 			table-layout="fixed"
@@ -71,10 +71,10 @@
 			>
 				<template #default="{ row }">
 					<span
-						:class="['block truncate', row[slot] ? 'text-regular' : 'text-muted']"
-						:title="row[slot] ?? undefined"
+						:class="['block truncate', row[slot] === MISSING ? 'text-danger' : row[slot] ? 'text-regular' : 'text-muted']"
+						:title="slotLabel(row[slot])"
 					>
-						{{ row[slot] ?? t('spacesHomeControlPlugin.media.activities.status.unconfigured') }}
+						{{ slotLabel(row[slot]) }}
 					</span>
 				</template>
 			</el-table-column>
@@ -134,19 +134,38 @@ const { endpointName, inputName } = useMediaLabels();
 
 const SLOTS = ['display', 'audio', 'source', 'remote'] as const;
 
-type ActivityRow = { key: MediaActivityKey; name: string } & Record<(typeof SLOTS)[number], string | null>;
+type SlotValue = string | typeof MISSING | null;
+type ActivityRow = { key: MediaActivityKey; name: string } & Record<(typeof SLOTS)[number], SlotValue>;
+
+// The slot is set to a device that the space no longer has
+const MISSING = Symbol('missing');
 
 const hasMedia = computed<boolean>((): boolean => props.endpoints.length > 0 || props.bindings.length > 0);
 
-// "HDMI 1 · Living room TV": the input an activity picks says more than the device alone
-const target = (endpointId: string | null | undefined, inputId?: string | null): string | null => {
-	const endpoint = props.endpoints.find((row) => row.endpointId === endpointId);
+// Either one alone would show activities as not set, or their devices as missing
+const waiting = computed<boolean>((): boolean => props.loading && (props.endpoints.length === 0 || props.bindings.length === 0));
 
-	if (!endpoint) {
+// "HDMI 1 · Living room TV": the input an activity picks says more than the device alone
+const target = (endpointId: string | null | undefined, inputId?: string | null): SlotValue => {
+	if (!endpointId) {
 		return null;
 	}
 
+	const endpoint = props.endpoints.find((row) => row.endpointId === endpointId);
+
+	if (!endpoint) {
+		return MISSING;
+	}
+
 	return inputId ? `${inputName(inputId)} · ${endpointName(endpoint)}` : endpointName(endpoint);
+};
+
+const slotLabel = (value: SlotValue): string => {
+	if (value === MISSING) {
+		return t('spacesHomeControlPlugin.configure.activities.missing');
+	}
+
+	return value ?? t('spacesHomeControlPlugin.media.activities.status.unconfigured');
 };
 
 const rows = computed<ActivityRow[]>((): ActivityRow[] =>

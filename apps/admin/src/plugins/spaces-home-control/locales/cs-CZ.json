@@ -759,7 +759,8 @@
 			"description": "Co zapnou Sledování, Poslech a další tlačítka na displeji",
 			"activity": "Aktivita",
 			"edit": "Upravit: {activity}",
-			"loadFailed": "Mediální aktivity se nepodařilo načíst."
+			"loadFailed": "Mediální aktivity se nepodařilo načíst.",
+			"missing": "Zařízení chybí"
 		},
 		"showMore": "Další: {count}",
 		"showFewer": "Zobrazit méně",

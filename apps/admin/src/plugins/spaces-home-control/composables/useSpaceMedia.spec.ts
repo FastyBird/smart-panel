@@ -257,6 +257,32 @@ describe('useSpaceMedia', () => {
 		});
 	});
 
+	describe('overlapping reads', () => {
+		it.each([
+			['endpoints', mockEndpointsResponse, { data: { data: { space_id: 'space-1', endpoints: [] } }, error: undefined }],
+			['bindings', mockBindingsResponse, { data: { data: [] }, error: undefined }],
+		] as const)('keeps the answer to the last read of the %s, not to the one that comes last', async (kind, newer, older) => {
+			let answerOlder: (value: unknown) => void = () => undefined;
+
+			mockGet.mockReturnValueOnce(new Promise((resolve) => (answerOlder = resolve))).mockResolvedValueOnce(newer);
+
+			const media = useSpaceMedia(ref('space-1'));
+			const read = kind === 'endpoints' ? media.fetchEndpoints : media.fetchBindings;
+			const fetching = kind === 'endpoints' ? media.fetchingEndpoints : media.fetchingBindings;
+
+			const first = read();
+
+			await read();
+
+			expect(fetching.value).toBe(false);
+
+			answerOlder(older);
+			await first;
+
+			expect(media[kind].value.length).toBeGreaterThan(0);
+		});
+	});
+
 	describe('findBindingByActivity', () => {
 		it('should find existing binding', async () => {
 			mockGet.mockResolvedValueOnce(mockBindingsResponse);
