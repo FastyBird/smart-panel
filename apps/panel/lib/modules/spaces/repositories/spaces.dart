@@ -10,6 +10,13 @@ class SpacesRepository extends ChangeNotifier {
   Map<String, SpaceModel> _spaces = {};
   bool _isLoading = false;
 
+  /// Live changes by space ID, numbered in order, kept while a fetch runs.
+  /// A fetch answer was read before the changes numbered after its start,
+  /// so it must not undo them.
+  final Map<String, int> _liveChanges = {};
+  int _liveChangeCount = 0;
+  int _fetchesRunning = 0;
+
   SpacesRepository({
     required SpacesModuleClient apiClient,
   }) : _apiClient = apiClient;
@@ -50,11 +57,36 @@ class SpacesRepository extends ChangeNotifier {
 
   /// Insert spaces from raw JSON data
   void insert(List<Map<String, dynamic>> jsonList) {
+    for (var json in jsonList) {
+      final id = json['id'];
+      if (id is String) _noteLiveChange(id);
+    }
+
+    _merge(jsonList);
+  }
+
+  void _noteLiveChange(String id) {
+    if (_fetchesRunning > 0) _liveChanges[id] = ++_liveChangeCount;
+  }
+
+  bool _changedSince(String id, int since) => (_liveChanges[id] ?? 0) > since;
+
+  void _merge(
+    List<Map<String, dynamic>> jsonList, {
+    int? fullListSince,
+  }) {
     Map<String, SpaceModel> newData = {..._spaces};
+    final listed = <String>{};
 
     for (var json in jsonList) {
+      final rawId = json['id'];
+      if (rawId is String) listed.add(rawId);
+
       try {
         final space = SpaceModel.fromJson(json);
+        if (fullListSince != null && _changedSince(space.id, fullListSince)) {
+          continue;
+        }
         newData[space.id] = space;
       } catch (e) {
         if (kDebugMode) {
@@ -65,6 +97,14 @@ class SpacesRepository extends ChangeNotifier {
       }
     }
 
+    // A full list drops the spaces the server no longer has, unless a live
+    // event added them after the list was read.
+    if (fullListSince != null) {
+      newData.removeWhere(
+        (id, _) => !listed.contains(id) && !_changedSince(id, fullListSince),
+      );
+    }
+
     if (!mapEquals(_spaces, newData)) {
       _spaces = newData;
       notifyListeners();
@@ -73,6 +113,8 @@ class SpacesRepository extends ChangeNotifier {
 
   /// Delete a space by ID
   void delete(String id) {
+    _noteLiveChange(id);
+
     if (_spaces.containsKey(id) && _spaces.remove(id) != null) {
       if (kDebugMode) {
         debugPrint('[SPACES MODULE][SPACES] Removed space: $id');
@@ -87,13 +129,15 @@ class SpacesRepository extends ChangeNotifier {
     notifyListeners();
 
     var loaded = false;
+    final since = _liveChangeCount;
+    _fetchesRunning++;
 
     try {
       final response = await _apiClient.getSpacesModuleSpaces();
 
       if (response.response.statusCode == 200) {
         final raw = response.response.data['data'] as List;
-        insert(raw.cast<Map<String, dynamic>>());
+        _merge(raw.cast<Map<String, dynamic>>(), fullListSince: since);
         loaded = true;
       }
     } on DioException catch (e) {
@@ -108,6 +152,8 @@ class SpacesRepository extends ChangeNotifier {
           '[SPACES MODULE][SPACES] Unexpected error: $e',
         );
       }
+    } finally {
+      if (--_fetchesRunning == 0) _liveChanges.clear();
     }
 
     _isLoading = false;
