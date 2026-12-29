@@ -73,6 +73,17 @@ describe('SpaceMediaActivitiesSection', () => {
 		).toEqual(['HDMI 1 · Television', 'missing', 'unconfigured']);
 	});
 
+	it('calls no device missing while the media is read again', async () => {
+		const wrapper = await render({ endpoints: endpoints.slice(0, 1), loading: true });
+		const audio = () => wrapper.findAll('tbody tr')[0].findAll('td')[2].text();
+
+		expect(audio()).toBe('…');
+
+		await wrapper.setProps({ loading: false });
+
+		expect(audio()).toBe('missing');
+	});
+
 	it('waits for both the devices and the activities on the first read', async () => {
 		const wrapper = await render({ endpoints: [], loading: true });
 

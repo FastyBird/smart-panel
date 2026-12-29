@@ -768,11 +768,21 @@ const onApplyDefaults = async (): Promise<void> => {
 	autoSaveReady.value = true;
 };
 
+// Counts the openings: one that is over must not fill the forms of the next, which may be edited already
+let opening = 0;
+
 const onDialogOpen = async (): Promise<void> => {
+	const current = ++opening;
+
 	activePanel.value = props.activity ?? '';
 	autoSaveReady.value = false;
 
 	await Promise.all([fetchEndpoints(), fetchBindings(), fetchActiveState()]);
+
+	if (current !== opening) {
+		return;
+	}
+
 	initAllForms();
 
 	await nextTick();

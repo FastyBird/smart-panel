@@ -226,6 +226,17 @@ const elDialogStub = defineComponent({
 	template: '<div class="el-dialog-stub"><slot /><slot name="footer" /></div>',
 });
 
+const elSliderStub = defineComponent({
+	props: {
+		modelValue: { type: Number, default: undefined },
+		min: { type: Number, default: undefined },
+		max: { type: Number, default: undefined },
+		showInput: { type: Boolean },
+	},
+	emits: ['update:modelValue'],
+	template: '<div class="slider-stub"></div>',
+});
+
 const stubs = {
 	'el-dialog': elDialogStub,
 	'el-collapse': { template: '<div class="collapse-stub" :data-open="modelValue"><slot /></div>', props: ['modelValue'] },
@@ -246,10 +257,7 @@ const stubs = {
 		template: '<div class="option-stub" :data-value="value">{{ label }}</div>',
 		props: ['label', 'value'],
 	},
-	'el-slider': {
-		template: '<div class="slider-stub"></div>',
-		props: ['modelValue', 'min', 'max', 'showInput'],
-	},
+	'el-slider': elSliderStub,
 	'el-tag': {
 		template: '<span class="tag-stub"><slot /></span>',
 		props: ['type', 'size', 'round', 'effect'],
@@ -318,6 +326,30 @@ describe('SpaceMediaActivitiesDialog', () => {
 	});
 
 	describe('form rendering', () => {
+		it('does not let a read of an earlier opening overwrite what is edited in the next', async () => {
+			let answerFirst: () => void = () => undefined;
+
+			mockFetchBindings.mockReturnValueOnce(new Promise<void>((resolve) => (answerFirst = resolve)));
+
+			await createWrapper();
+
+			// Closed and opened again while the first read is still running
+			const dialog = wrapper.findComponent(elDialogStub);
+
+			dialog.vm.$emit('open');
+			await flushPromises();
+
+			const volume = wrapper.findComponent(elSliderStub);
+
+			volume.vm.$emit('update:modelValue', 80);
+			await nextTick();
+
+			answerFirst();
+			await flushPromises();
+
+			expect(volume.props('modelValue')).toBe(80);
+		});
+
 		it('opens at the activity it is given, and with all of them closed without one', async () => {
 			await createWrapper('listen' as MediaActivityKey);
 

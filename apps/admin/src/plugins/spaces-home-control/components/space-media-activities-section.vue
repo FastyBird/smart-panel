@@ -153,8 +153,9 @@ const target = (endpointId: string | null | undefined, inputId?: string | null):
 
 	const endpoint = props.endpoints.find((row) => row.endpointId === endpointId);
 
+	// While either is read again the activities may be ahead of the devices
 	if (!endpoint) {
-		return MISSING;
+		return props.loading ? '…' : MISSING;
 	}
 
 	return inputId ? `${inputName(inputId)} · ${endpointName(endpoint)}` : endpointName(endpoint);
