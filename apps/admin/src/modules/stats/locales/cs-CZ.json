@@ -99,15 +99,11 @@
 		"loadingLogs": "Načítání záznamů…",
 		"stale": "Zastaralé: naposledy aktualizováno {time}",
 		"noBackup": "Zatím žádná",
-		"logsFailed": "Záznamy se nepodařilo načíst.",
-		"logsStale": "Záznamy se nepodařilo obnovit. Tyto řádky mohou být zastaralé."
+		"logsFailed": "Záznamy se nepodařilo načíst."
 	},
 	"buttons": {
 		"refresh": {
 			"title": "Obnovit"
-		},
-		"releaseNotes": {
-			"title": "Poznámky k vydání"
 		},
 		"reviewUpdate": {
 			"title": "Zobrazit aktualizaci"
@@ -129,12 +125,6 @@
 		}
 	},
 	"states": {
-		"update": {
-			"running": "Probíhá aktualizace",
-			"unknown": "Stav aktualizace neznámý",
-			"available": "Dostupná aktualizace",
-			"upToDate": "Aktuální"
-		},
 		"channel": {
 			"stable": "Stabilní",
 			"beta": "Beta",

@@ -99,15 +99,11 @@
 		"loadingLogs": "Wczytywanie logów…",
 		"stale": "Nieaktualne: ostatnia aktualizacja {time}",
 		"noBackup": "Jeszcze żadnej",
-		"logsFailed": "Nie udało się wczytać logów.",
-		"logsStale": "Nie udało się odświeżyć logów. Te wiersze mogą być nieaktualne."
+		"logsFailed": "Nie udało się wczytać logów."
 	},
 	"buttons": {
 		"refresh": {
 			"title": "Odśwież"
-		},
-		"releaseNotes": {
-			"title": "Informacje o wydaniu"
 		},
 		"reviewUpdate": {
 			"title": "Zobacz aktualizację"
@@ -129,12 +125,6 @@
 		}
 	},
 	"states": {
-		"update": {
-			"running": "Trwa aktualizacja",
-			"unknown": "Stan aktualizacji nieznany",
-			"available": "Dostępna aktualizacja",
-			"upToDate": "Aktualne"
-		},
 		"channel": {
 			"stable": "Stabilny",
 			"beta": "Beta",

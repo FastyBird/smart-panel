@@ -394,10 +394,10 @@
 						:logs="sharedDeviceLogs.logs"
 						:has-more="sharedDeviceLogs.hasMore"
 						:is-loading="sharedDeviceLogs.isLoading"
+						:failed="sharedDeviceLogs.failed"
 						:live-ref="sharedDeviceLogs.live"
 						:fetch-logs="sharedDeviceLogs.fetchLogs"
 						:load-more-logs="sharedDeviceLogs.loadMoreLogs"
-						:refresh-logs="sharedDeviceLogs.refreshLogs"
 					/>
 				</el-tab-pane>
 				<el-tab-pane

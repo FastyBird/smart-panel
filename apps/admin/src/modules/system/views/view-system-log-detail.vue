@@ -3,8 +3,8 @@
 		class="flex flex-col flex-1 min-h-0"
 		data-test-id="view-system-log-detail"
 	>
-		<!-- One log entry. In the logs' right pane from tablet landscape; below it its own page, with the header leading
-		     back to the list. The logs, its parent route, read the entries -->
+		<!-- One log entry. Beside or over the logs from tablet up; on phone its own page, with the header leading back to
+		     the list. The logs, its parent route, read the entries -->
 		<template v-if="!props.inPane">
 			<app-breadcrumbs :items="breadcrumbs" />
 
@@ -20,9 +20,22 @@
 			<div :class="['flex flex-col flex-1 min-h-0 overflow-y-auto', props.inPane ? '' : 'bg-surface border border-solid border-light rounded-lg']">
 				<div
 					v-if="systemLog"
-					class="p-4 tp:p-5"
+					:class="props.inPane ? 'p-4' : 'p-4 tp:p-5'"
 				>
-					<system-log-detail :system-log="systemLog" />
+					<system-log-detail
+						:system-log="systemLog"
+						:narrow="props.inPane"
+					>
+						<template #actions>
+							<el-button
+								class="m-0!"
+								data-test-id="system-log-detail-source"
+								@click="emit('show-source', systemLog)"
+							>
+								{{ t('systemModule.buttons.showSourceLogs.title') }}
+							</el-button>
+						</template>
+					</system-log-detail>
 				</div>
 
 				<state-view
@@ -64,6 +77,7 @@ import { ElButton } from 'element-plus';
 import { AppBreadcrumbs, StateView, ViewHeader } from '../../../common';
 import { SystemLogDetail } from '../components/components';
 import { useSystemLog } from '../composables/useSystemLog';
+import type { ILogEntry } from '../store/logs-entries.store.types';
 import { RouteNames } from '../system.constants';
 
 import type { IViewSystemLogDetailProps } from './view-system-log-detail.types';
@@ -75,6 +89,10 @@ defineOptions({
 const props = withDefaults(defineProps<IViewSystemLogDetailProps>(), {
 	inPane: false,
 });
+
+const emit = defineEmits<{
+	(e: 'show-source', entry: ILogEntry): void;
+}>();
 
 const route = useRoute();
 const router = useRouter();

@@ -99,15 +99,11 @@
 		"loadingLogs": "Loading the logs…",
 		"stale": "Stale: last updated {time}",
 		"noBackup": "None yet",
-		"logsFailed": "Could not load the log.",
-		"logsStale": "Could not refresh the log. These lines may be out of date."
+		"logsFailed": "Could not load the log."
 	},
 	"buttons": {
 		"refresh": {
 			"title": "Refresh"
-		},
-		"releaseNotes": {
-			"title": "Release notes"
 		},
 		"reviewUpdate": {
 			"title": "Review update"
@@ -129,12 +125,6 @@
 		}
 	},
 	"states": {
-		"update": {
-			"running": "Updating",
-			"unknown": "Update status unknown",
-			"available": "Update available",
-			"upToDate": "Up to date"
-		},
 		"channel": {
 			"stable": "Stable",
 			"beta": "Beta",

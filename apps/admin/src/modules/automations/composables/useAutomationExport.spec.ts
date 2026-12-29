@@ -2,7 +2,7 @@ import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vite
 
 import { injectStoresManager } from '../../../common';
 
-import { downloadTextFile, useAutomationExport } from './useAutomationExport';
+import { useAutomationExport } from './useAutomationExport';
 
 const mockFlash = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
 
@@ -93,11 +93,5 @@ describe('useAutomationExport', () => {
 		exportYaml.mockRejectedValueOnce(new Error('offline'));
 
 		expect(await fetchYaml(ID)).toBeNull();
-	});
-
-	it('downloads any text', () => {
-		downloadTextFile('a: 1', 'a.yaml', 'application/yaml');
-
-		expect((click.mock.instances[0] as unknown as HTMLAnchorElement).download).toBe('a.yaml');
 	});
 });

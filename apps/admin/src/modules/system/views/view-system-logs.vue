@@ -1,5 +1,17 @@
 <template>
-	<template v-if="twoPane || !detailId">
+	<!-- On phone an open entry is a page of its own -->
+	<router-view
+		v-if="isPhone && detailId"
+		v-slot="{ Component }"
+	>
+		<component
+			:is="Component"
+			:key="detailId"
+			@show-source="onShowSource"
+		/>
+	</router-view>
+
+	<template v-else>
 		<app-breadcrumbs :items="breadcrumbs" />
 
 		<view-header
@@ -16,13 +28,6 @@
 			]"
 		>
 			<template #actions>
-				<el-switch
-					v-model="live"
-					:active-text="t('systemModule.buttons.liveTail.title')"
-					class="mr-3"
-					data-test-id="system-logs-live"
-				/>
-
 				<el-button
 					plain
 					data-test-id="system-logs-refresh"
@@ -38,31 +43,47 @@
 		</view-header>
 
 		<system-tabs active="logs" />
-	</template>
 
-	<!-- Template 7 from tablet landscape: the entries in a 320 px pane and the open one beside it, each scrolling on its
-	     own. Below it the list, and the entry as a page of its own -->
-	<div
-		v-if="twoPane"
-		class="page-pad flex gap-4 flex-1 min-h-0 box-border"
-		data-test-id="system-logs-two-pane"
-	>
-		<section
-			:aria-label="t('systemModule.headings.systemLogs.list')"
-			class="flex flex-col w-[320px] shrink-0 min-h-0 bg-surface border border-solid border-light rounded-lg overflow-hidden"
-		>
-			<list-filter-bar
-				v-model:search="search"
-				:search-placeholder="t('systemModule.fields.systemLogs.search.placeholder')"
-				:active-count="activeCount"
-				@reset="onResetFilters"
+		<!-- The table, with the open entry in a card beside it on desktop and in a drawer over it on tablet -->
+		<div class="page-pad flex items-start gap-4 flex-1 min-h-0 box-border">
+			<section
+				:aria-label="t('systemModule.headings.systemLogs.list')"
+				class="flex flex-col flex-1 self-stretch min-w-0 min-h-0 bg-surface border border-solid border-light rounded-lg overflow-hidden"
 			>
-				<template #filters>
-					<system-logs-filters v-model:filters="filters" />
-				</template>
-			</list-filter-bar>
+				<list-filter-bar
+					v-model:search="search"
+					:search-placeholder="t('systemModule.fields.systemLogs.search.placeholder')"
+					:active-count="activeCount"
+					@reset="onResetFilters"
+				>
+					<template #filters>
+						<system-logs-filters v-model:filters="filters" />
+					</template>
 
-			<div class="flex flex-col flex-1 min-h-0 overflow-y-auto">
+					<template #end>
+						<!-- On phone the live tail is an action of the app bar -->
+						<el-switch
+							v-if="!isPhone"
+							v-model="live"
+							:active-text="t('systemModule.buttons.liveTail.title')"
+							data-test-id="system-logs-live"
+						/>
+
+						<el-button
+							plain
+							:disabled="systemLogs.length === 0"
+							data-test-id="system-logs-download"
+							@click="onDownload"
+						>
+							<template #icon>
+								<icon icon="mdi:tray-arrow-down" />
+							</template>
+
+							{{ t('systemModule.buttons.download.title') }}
+						</el-button>
+					</template>
+				</list-filter-bar>
+
 				<system-logs-list
 					:items="systemLogs"
 					:active-id="detailId"
@@ -75,69 +96,60 @@
 					@reset-filters="onResetFilters"
 					@retry="onRefresh"
 				/>
-			</div>
-		</section>
+			</section>
 
-		<section class="flex flex-col flex-1 min-w-0 min-h-0 bg-surface border border-solid border-light rounded-lg overflow-hidden">
+			<aside
+				v-if="isDesktop && detailId"
+				:aria-label="t('systemModule.headings.systemLogs.detail')"
+				class="flex flex-col w-[320px] shrink-0 max-h-full bg-surface border border-solid border-light rounded-lg overflow-hidden"
+				data-test-id="system-logs-detail"
+			>
+				<header class="flex items-center gap-2 pl-4 pr-2 py-2 border-0 border-b border-solid border-light">
+					<h2 class="flex-1 m-0 text-card-title">{{ t('systemModule.headings.systemLogs.detail') }}</h2>
+					<el-button
+						text
+						circle
+						:aria-label="t('systemModule.buttons.close.title')"
+						data-test-id="system-logs-detail-close"
+						@click="onClose"
+					>
+						<template #icon>
+							<icon icon="mdi:close" />
+						</template>
+					</el-button>
+				</header>
+
+				<router-view v-slot="{ Component }">
+					<component
+						:is="Component"
+						:key="detailId"
+						in-pane
+						@show-source="onShowSource"
+					/>
+				</router-view>
+			</aside>
+		</div>
+
+		<el-drawer
+			v-if="!isPhone && !isDesktop"
+			:model-value="detailId !== null"
+			:title="t('systemModule.headings.systemLogs.detail')"
+			body-class="flex flex-col p-0!"
+			size="480px"
+			append-to-body
+			data-test-id="system-logs-drawer"
+			@close="onClose"
+		>
 			<router-view v-slot="{ Component }">
 				<component
 					:is="Component"
-					v-if="Component"
 					:key="detailId ?? undefined"
 					in-pane
-				/>
-				<state-view
-					v-else
-					kind="empty"
-					icon="mdi:note-text-outline"
-					:title="t('systemModule.texts.systemLogs.selectOne')"
-					data-test-id="system-logs-no-selection"
+					@show-source="onShowSource"
 				/>
 			</router-view>
-		</section>
-	</div>
-
-	<router-view
-		v-else-if="detailId"
-		v-slot="{ Component }"
-	>
-		<component
-			:is="Component"
-			:key="detailId"
-		/>
-	</router-view>
-
-	<div
-		v-else
-		class="page-pad flex flex-col flex-1 min-h-0 box-border"
-	>
-		<section class="flex flex-col flex-1 min-h-0 bg-surface border border-solid border-light rounded-lg overflow-hidden">
-			<list-filter-bar
-				v-model:search="search"
-				:search-placeholder="t('systemModule.fields.systemLogs.search.placeholder')"
-				:active-count="activeCount"
-				@reset="onResetFilters"
-			>
-				<template #filters>
-					<system-logs-filters v-model:filters="filters" />
-				</template>
-			</list-filter-bar>
-
-			<div class="flex flex-col flex-1 min-h-0 overflow-y-auto">
-				<system-logs-list
-					:items="systemLogs"
-					:loading="areLoading && !loadFailed"
-					:filters-active="filtersActive"
-					:has-more="hasMore"
-					:failed="loadFailed"
-					@open="onOpen"
-					@load-more="onLoadMore"
-					@reset-filters="onResetFilters"
-					@retry="onRefresh"
-				/>
-			</div>
-		</section>
-	</div>
+		</el-drawer>
+	</template>
 </template>
 
 <script setup lang="ts">
@@ -146,15 +158,16 @@ import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, useRoute, useRouter } from 'vue-router';
 
-import { ElButton, ElSwitch } from 'element-plus';
+import { ElButton, ElDrawer, ElSwitch } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, ListFilterBar, StateView, ViewHeader, useFlashMessage, useSizeClass } from '../../../common';
+import { AppBreadcrumbs, ListFilterBar, ViewHeader, useFlashMessage, useSizeClass } from '../../../common';
 import { SystemLogsFilters, SystemLogsList, SystemTabs } from '../components/components';
 import { useSystemLogsDataSource } from '../composables/useSystemLogsDataSource';
 import type { ILogEntry } from '../store/logs-entries.store.types';
 import { RouteNames } from '../system.constants';
+import { downloadLogs } from '../utils/system.utils';
 
 import type { IViewSystemLogsProps } from './view-system-logs.types';
 
@@ -170,7 +183,7 @@ const router = useRouter();
 const { t } = useI18n();
 const flashMessage = useFlashMessage();
 
-const { isPhone, isTabletPortrait } = useSizeClass();
+const { isDesktop, isPhone } = useSizeClass();
 
 const {
 	fetchSystemLogs,
@@ -185,9 +198,6 @@ const {
 	resetFilter,
 	refreshSystemLogs,
 } = useSystemLogsDataSource();
-
-// Template 7: two panes from tablet landscape; below it the list, then the entry as a page of its own
-const twoPane = computed<boolean>((): boolean => !isPhone.value && !isTabletPortrait.value);
 
 const detailId = computed<ILogEntry['id'] | null>((): ILogEntry['id'] | null =>
 	route.name === RouteNames.SYSTEM_LOG_DETAIL && typeof route.params.id === 'string' ? route.params.id : null
@@ -219,6 +229,28 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): {
 // The query carries the list's filters, so the list reads the same when the entry is left again
 const onOpen = (id: ILogEntry['id']): void => {
 	void router.push({ name: RouteNames.SYSTEM_LOG_DETAIL, params: { id }, query: route.query });
+};
+
+const onClose = (): void => {
+	void router.push({ name: RouteNames.SYSTEM_LOGS, query: route.query });
+};
+
+// The logs of the part that wrote the open entry, whatever filters the entry was found with. Beside or over the list the
+// entry stays open; on phone the list takes its place
+const onShowSource = (entry: ILogEntry): void => {
+	filters.value.search = undefined;
+	filters.value.levels = [];
+	filters.value.sources = [entry.source];
+	filters.value.tag = entry.tag;
+
+	if (isPhone.value) {
+		onClose();
+	}
+};
+
+// The entries read so far that match the filters
+const onDownload = (): void => {
+	downloadLogs(systemLogs.value, 'smart-panel');
 };
 
 const onResetFilters = (): void => {

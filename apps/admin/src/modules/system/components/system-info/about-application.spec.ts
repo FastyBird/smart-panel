@@ -1,45 +1,50 @@
-import type { ComponentPublicInstance } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mount } from '@vue/test-utils';
 
-import { VueWrapper, mount } from '@vue/test-utils';
+import { KvGrid } from '../../../../common';
+import type { ISystemInfo } from '../../store/system-info.store.types';
 
 import AboutApplication from './about-application.vue';
 
-type AboutApplicationInstance = ComponentPublicInstance;
-
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
-	useI18n: () => ({
-		t: (key: string, params?: Record<string, string>) => (params?.version ? `Version ${params.version}` : key),
-	}),
+	useI18n: () => ({ t: (key: string) => key }),
 }));
 
+const INFO = { os: { platform: 'linux', distro: 'Debian GNU/Linux', release: '12', uptime: 3600, timezone: 'CET' } } as ISystemInfo;
+
+const values = (props: InstanceType<typeof AboutApplication>['$props']): Record<string, unknown> =>
+	Object.fromEntries(
+		(mount(AboutApplication, { props }).findComponent(KvGrid).props('items') as { label: string; value: unknown }[]).map((item) => [
+			item.label.replace('systemModule.systemInfo.', ''),
+			item.value,
+		])
+	);
+
 describe('AboutApplication', () => {
-	let wrapper: VueWrapper<AboutApplicationInstance>;
-
-	beforeEach(() => {
-		wrapper = mount(AboutApplication);
+	it('shows the version and the system it runs on', () => {
+		expect(values({ systemInfo: INFO, configPath: '/etc/config.yaml' })).toMatchObject({
+			version: expect.stringMatching(/\d+\.\d+\.\d+/),
+			os: 'Debian GNU/Linux 12',
+			uptime: '01:00:00',
+			configPath: '/etc/config.yaml',
+		});
 	});
 
-	it('renders application name and version', () => {
-		expect(wrapper.text()).toContain('FastyBird! Smart Panel');
-		expect(wrapper.text()).toMatch(/Version \d+\.\d+\.\d+/);
+	it('knows the version without the system information', () => {
+		expect(values({ systemInfo: null })).toMatchObject({ version: expect.stringMatching(/\d+/), os: '', configPath: null });
 	});
 
-	it('renders the translated about text', () => {
-		expect(wrapper.find('[data-test-id="about-info"]').text()).toContain('systemModule.texts.system.about');
-	});
+	it('links where to follow the project, each opening in a new tab', () => {
+		const links = mount(AboutApplication, { props: { systemInfo: null } }).findAll('a');
 
-	it('renders social media links, each opening in a new tab', () => {
-		const links = wrapper.findAll('a');
-
-		expect(links).toHaveLength(4);
+		expect(links.map((link) => link.attributes('href'))).toEqual([
+			'https://github.com/fastybird',
+			'https://x.com/fastybird',
+			'https://discord.gg/HPRJ2GzK',
+			'https://www.facebook.com/fastybird',
+		]);
 		expect(links.every((link) => link.attributes('target') === '_blank' && link.attributes('rel') === 'noopener noreferrer')).toBe(true);
-
-		expect(links[0]?.attributes('href')).toBe('https://github.com/fastybird');
-		expect(links[1]?.attributes('href')).toBe('https://x.com/fastybird');
-		expect(links[2]?.attributes('href')).toBe('https://discord.gg/HPRJ2GzK');
-		expect(links[3]?.attributes('href')).toBe('https://www.facebook.com/fastybird');
 	});
 });

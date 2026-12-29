@@ -1,23 +1,26 @@
 <template>
-	<!-- One log entry: its level and message first, then where it came from, then its arguments and the raw record -->
+	<!-- One log entry: its level, where it came from and when, the message, then what else it carries and its arguments -->
 	<div
 		class="flex flex-col gap-4"
 		data-test-id="system-log-detail"
 	>
 		<div class="flex flex-col gap-2">
-			<div class="flex flex-wrap items-center gap-2">
+			<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 				<status-tag
 					:status="logLevelStatus(props.systemLog.type)"
 					:label="t(`systemModule.levels.${props.systemLog.type}`)"
 					data-test-id="system-log-detail-level"
 				/>
-				<span class="text-help">{{ t(`systemModule.sources.${props.systemLog.source}`) }}</span>
-				<span
-					v-if="props.systemLog.tag"
-					class="text-help"
-				>
-					· {{ props.systemLog.tag }}
+				<span class="text-mono break-words">
+					{{ [t(`systemModule.sources.${props.systemLog.source}`), props.systemLog.tag].filter((part) => part).join(' · ') }}
 				</span>
+				<time
+					:datetime="props.systemLog.ts"
+					class="text-help"
+					data-test-id="system-log-detail-time"
+				>
+					{{ formatDate(props.systemLog.ts) }}
+				</time>
 			</div>
 
 			<p
@@ -29,42 +32,37 @@
 		</div>
 
 		<kv-grid
+			v-if="details.length > 0"
 			:items="details"
 			:cols="2"
+			:class="{ 'grid-cols-1!': props.narrow }"
 		/>
 
 		<section
 			v-if="hasArgs"
 			class="flex flex-col gap-2"
 		>
-			<h3 class="m-0 text-card-title">{{ t('systemModule.fields.systemLogs.args.title') }}</h3>
+			<h3 class="m-0 text-help font-semibold uppercase tracking-wide">{{ t('systemModule.fields.systemLogs.args.title') }}</h3>
 			<pre
-				class="m-0 p-3 rounded-[var(--el-border-radius-base)] bg-fill-light text-mono text-[12px] leading-[18px] overflow-auto"
+				class="m-0 p-3 rounded-[var(--el-border-radius-base)] border border-solid border-light bg-fill-light text-mono text-[12px] leading-[19px] overflow-auto"
 				data-test-id="system-log-detail-args"
 				>{{ pretty(props.systemLog.args) }}</pre
 			>
 		</section>
 
-		<section class="flex flex-col gap-2">
-			<div class="flex items-center gap-2">
-				<h3 class="m-0 text-card-title flex-1">{{ t('systemModule.fields.systemLogs.rawJson.title') }}</h3>
-				<el-button
-					size="small"
-					data-test-id="system-log-detail-copy"
-					@click="onCopy"
-				>
-					<template #icon>
-						<icon icon="mdi:content-copy" />
-					</template>
-					{{ t('systemModule.buttons.copyJson.title') }}
-				</el-button>
-			</div>
-			<pre
-				class="m-0 p-3 rounded-[var(--el-border-radius-base)] bg-fill-light text-mono text-[12px] leading-[18px] overflow-auto max-h-[360px]"
-				data-test-id="system-log-detail-raw"
-				>{{ pretty(props.systemLog) }}</pre
+		<div class="flex flex-wrap gap-2">
+			<el-button
+				class="m-0!"
+				data-test-id="system-log-detail-copy"
+				@click="onCopy"
 			>
-		</section>
+				<template #icon>
+					<icon icon="mdi:content-copy" />
+				</template>
+				{{ t('systemModule.buttons.copyJson.title') }}
+			</el-button>
+			<slot name="actions" />
+		</div>
 	</div>
 </template>
 
@@ -77,6 +75,7 @@ import { ElButton } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { KvGrid, type KvGridItem, StatusTag, useFlashMessage } from '../../../../common';
+import { SystemModuleLogEntrySource } from '../../../../openapi.constants';
 import { logLevelStatus } from '../../utils/system.utils';
 
 import type { ISystemLogsDetailProps } from './system-log-detail.types';
@@ -85,7 +84,9 @@ defineOptions({
 	name: 'SystemLogDetail',
 });
 
-const props = defineProps<ISystemLogsDetailProps>();
+const props = withDefaults(defineProps<ISystemLogsDetailProps>(), {
+	narrow: false,
+});
 
 const { t, locale } = useI18n();
 const flashMessage = useFlashMessage();
@@ -104,8 +105,11 @@ const details = computed<KvGridItem[]>((): KvGridItem[] => {
 	const entry = props.systemLog;
 
 	const items: KvGridItem[] = [
-		{ label: t('systemModule.fields.systemLogs.timestamp.title'), value: formatDate(entry.ts) },
-		{ label: t('systemModule.fields.systemLogs.ingestedAt.title'), value: formatDate(entry.ingestedAt) },
+		// The backend takes its own lines in at once
+		{
+			label: t('systemModule.fields.systemLogs.ingestedAt.title'),
+			value: entry.source === SystemModuleLogEntrySource.backend ? null : formatDate(entry.ingestedAt),
+		},
 		{ label: t('systemModule.fields.systemLogs.user.title'), value: entry.user?.id, mono: true },
 		{ label: t('systemModule.fields.systemLogs.appVersion.title'), value: entry.context?.appVersion, mono: true },
 		// A link only to a web page: the URL is whatever the reporting client sent
@@ -118,8 +122,7 @@ const details = computed<KvGridItem[]>((): KvGridItem[] => {
 		{ label: t('systemModule.fields.systemLogs.locale.title'), value: entry.context?.locale },
 	];
 
-	// The time is always there; the rest only when the entry has it
-	return items.filter((item, index) => index === 0 || (item.value !== null && item.value !== undefined && item.value !== ''));
+	return items.filter((item) => item.value !== null && item.value !== undefined && item.value !== '');
 });
 
 const pretty = (value: unknown): string => {

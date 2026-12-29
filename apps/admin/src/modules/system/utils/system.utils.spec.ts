@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatSize, formatUptime, logLevelStatus, throttleProblems } from './system.utils';
+import { SystemModuleLogEntrySource, SystemModuleLogEntryType } from '../../../openapi.constants';
+import type { ILogEntry } from '../store/logs-entries.store.types';
+
+import { formatLogLine, formatSize, formatUptime, logLevelStatus, throttleProblems } from './system.utils';
 
 describe('system utils', () => {
 	it('formats the uptime as days and a clock', () => {
@@ -25,6 +28,24 @@ describe('system utils', () => {
 		expect(logLevelStatus('success')).toBe('ok');
 		expect(logLevelStatus('info')).toBe('info');
 		expect(logLevelStatus('debug')).toBe('info');
+	});
+
+	it('writes a log entry as one line', () => {
+		const entry = {
+			id: 'a',
+			ts: '2026-12-29T10:00:00.000Z',
+			source: SystemModuleLogEntrySource.backend,
+			level: 0,
+			type: SystemModuleLogEntryType.error,
+			tag: 'devices',
+			message: 'Read failed:\n  timeout',
+			args: [{ attempt: 3 }],
+			user: {},
+			context: {},
+		} as ILogEntry;
+
+		expect(formatLogLine(entry)).toBe('2026-12-29T10:00:00.000Z ERROR [backend/devices] Read failed: timeout [{"attempt":3}]');
+		expect(formatLogLine({ ...entry, tag: undefined, message: undefined, args: [] })).toBe('2026-12-29T10:00:00.000Z ERROR [backend]');
 	});
 
 	it('lists the throttle flags that are set', () => {

@@ -74,7 +74,7 @@ describe('ApplicationLogs', () => {
 
 		await wrapper.setProps({ failed: true });
 
-		expect(wrapper.get('[data-test-id="application-logs-stale"]').text()).toBe('statsModule.texts.logsStale');
+		expect(wrapper.get('[data-test-id="application-logs-stale"]').text()).toBe('systemModule.texts.systemLogs.stale');
 		expect(wrapper.findAll('[data-test-id="application-logs-row"]')).toHaveLength(1);
 	});
 

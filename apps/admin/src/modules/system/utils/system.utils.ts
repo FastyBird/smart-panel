@@ -1,4 +1,5 @@
-import type { StatusTagStatus } from '../../../common';
+import { type StatusTagStatus, downloadTextFile } from '../../../common';
+import type { ILogEntry } from '../store/logs-entries.store.types';
 import type { IThrottleStatus } from '../store/throttle-status.store.types';
 
 /** "3d 04:12:09", or "04:12:09" under a day */
@@ -55,6 +56,26 @@ export const logLevelStatus = (level: string): StatusTagStatus => {
 	}
 
 	return 'info';
+};
+
+/** One line of a downloaded log: time, level, source with its part, message, arguments as JSON */
+export const formatLogLine = (entry: ILogEntry): string =>
+	[
+		entry.ts,
+		entry.type.toUpperCase(),
+		entry.tag ? `[${entry.source}/${entry.tag}]` : `[${entry.source}]`,
+		entry.message?.replace(/\s*\n\s*/g, ' '),
+		entry.args?.length ? JSON.stringify(entry.args) : null,
+	]
+		.filter((part) => part)
+		.join(' ');
+
+/** Offers the entries, given newest first, as a text file with the oldest one first */
+export const downloadLogs = (entries: ILogEntry[], name: string): void => {
+	const lines = [...entries].reverse().map(formatLogLine);
+	const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+
+	downloadTextFile(`${lines.join('\n')}\n`, `${name}-${stamp}.log`, 'text/plain');
 };
 
 /** The throttle flags that are set; none means the power supply and the temperature are fine */

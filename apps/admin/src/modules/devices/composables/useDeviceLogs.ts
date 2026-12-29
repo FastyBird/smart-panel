@@ -1,11 +1,11 @@
-import { computed, type ComputedRef, type MaybeRefOrGetter, onScopeDispose, ref, type Ref, toValue, watch } from 'vue';
+import { type ComputedRef, type MaybeRefOrGetter, type Ref, computed, onScopeDispose, ref, toValue, watch } from 'vue';
 
-import { useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
-import { SYSTEM_MODULE_PREFIX } from '../../system/system.constants';
-import { transformLogEntryResponse } from '../../system/store/logs-entries.transformers';
-import type { ILogEntry, ILogEntryRes } from '../../system/store/logs-entries.store.types';
+import { useBackend, useLogger } from '../../../common';
 import { SystemModuleLogEntryType } from '../../../openapi.constants';
+import type { ILogEntry, ILogEntryRes } from '../../system/store/logs-entries.store.types';
+import { transformLogEntryResponse } from '../../system/store/logs-entries.transformers';
+import { SYSTEM_MODULE_PREFIX } from '../../system/system.constants';
 import type { IDevice } from '../store/devices.store.types';
 
 interface IUseDeviceLogsProps {
@@ -23,9 +23,9 @@ export interface IUseDeviceLogs {
 	/** Whether the last read of the log failed */
 	failed: Ref<boolean>;
 	live: Ref<boolean>;
+	/** Reads the newest lines again; a failed read keeps the ones read before */
 	fetchLogs: () => Promise<void>;
 	loadMoreLogs: () => Promise<void>;
-	refreshLogs: () => Promise<void>;
 }
 
 export const useDeviceLogs = (props: IUseDeviceLogsProps): IUseDeviceLogs => {
@@ -184,15 +184,6 @@ export const useDeviceLogs = (props: IUseDeviceLogsProps): IUseDeviceLogs => {
 		}
 	};
 
-	const refreshLogs = async (): Promise<void> => {
-		logsData.value = {};
-		nextCursor.value = undefined;
-		hasMore.value = false;
-		loaded.value = false;
-		failed.value = false;
-		await fetchLogs();
-	};
-
 	// Live mode: auto-refresh every 3 seconds
 	let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -223,11 +214,17 @@ export const useDeviceLogs = (props: IUseDeviceLogsProps): IUseDeviceLogs => {
 		}
 	});
 
-	// Re-fetch when device ID changes
+	// Another device starts empty: the lines of the previous one must not stay when its own cannot be read
 	watch(
 		(): string => toValue(props.deviceId),
 		() => {
-			void refreshLogs();
+			logsData.value = {};
+			nextCursor.value = undefined;
+			hasMore.value = false;
+			loaded.value = false;
+			failed.value = false;
+
+			void fetchLogs();
 		}
 	);
 
@@ -243,6 +240,5 @@ export const useDeviceLogs = (props: IUseDeviceLogsProps): IUseDeviceLogs => {
 		live,
 		fetchLogs,
 		loadMoreLogs,
-		refreshLogs,
 	};
 };

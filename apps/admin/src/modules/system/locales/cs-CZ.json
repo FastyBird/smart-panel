@@ -44,7 +44,6 @@
 			"about": "O aplikaci",
 			"hardware": "Hardware",
 			"power": "Napájení a teplota",
-			"os": "Operační systém",
 			"network": "Síť"
 		},
 		"update": {
@@ -58,9 +57,7 @@
 			"powerOff": "Vypnout",
 			"factoryReset": "Tovární reset",
 			"poweredOff": "Vypnutí dokončeno",
-			"rebooting": "Restartování",
-			"systemLogs": "Aplikační protokoly",
-			"systemBackups": "Systémové zálohy"
+			"rebooting": "Restartování"
 		},
 		"systemLogs": {
 			"list": "Aplikační protokoly",
@@ -86,8 +83,7 @@
 		},
 		"systemBackups": {
 			"list": "Vytvářejte, obnovte a spravujte systémové zálohy"
-		},
-		"power": "Podpětí a omezování výkonu hlášené deskou"
+		}
 	},
 	"messages": {
 		"config": {
@@ -138,31 +134,27 @@
 		},
 		"systemLogs": {
 			"copied": "Záznam logu byl zkopírován do schránky.",
-			"copyFailed": "Záznam logu se nepodařilo zkopírovat. Označte surový JSON a zkopírujte ho ručně."
+			"copyFailed": "Záznam logu se nepodařilo zkopírovat."
 		}
 	},
 	"texts": {
 		"system": {
-			"loadingSystemInfo": "Načítání systémových informací...",
-			"about": "FastyBird Smart Panel je aplikace pro domácí automatizaci, která umožňuje bezproblémovou integraci s vašimi chytrými zařízeními a nabízí vylepšené ovládání a monitorování.",
-			"version": "Verze {version}"
+			"loadingSystemInfo": "Načítání systémových informací..."
 		},
 		"manage": {
-			"serviceRestartDevice": "Rychlý restart služby aplikace. Nastavení jsou zachována.",
-			"rebootDevice": "Úplný restart systému pro aplikaci změn nebo vyřešení hlubších problémů.",
+			"serviceRestartDevice": "Restartuje backend Smart Panelu. Displeje se do minuty znovu připojí.",
+			"rebootDevice": "Restartuje celé zařízení. Vše je asi 2 minuty offline.",
 			"rebootGateway": "Úplný restart brány. Připojené displeje dočasně ztratí konektivitu.",
-			"powerOffDevice": "Kompletní vypnutí zařízení.",
+			"powerOffDevice": "Vypne zařízení. Někdo ho pak musí znovu zapnout.",
 			"powerOffGateway": "Kompletní vypnutí brány. Připojené displeje ztratí konektivitu.",
-			"factoryResetDevice": "Obnovení zařízení do původního továrního nastavení.",
+			"factoryResetDevice": "Smaže všechna zařízení, prostory, uživatele a nastavení.",
 			"factoryResetGateway": "Vymazání všech dat brány a reset všech připojených displejů do továrního nastavení.",
 			"rebootInProcess": "Smart Panel se restartuje...",
 			"powerOffInProcess": "Smart Panel se vypíná...",
 			"factoryResetInProcess": "Smart Panel se resetuje do továrního stavu...",
 			"factoryResetWaiting": "Čekání na restart Smart Panelu po továrním resetu...",
 			"factoryResetTimeout": "Tovární reset trvá déle, než se očekávalo. Zkontrolujte prosím zařízení ručně.",
-			"poweredOff": "Můžete zavřít toto okno — není vyžadována žádná další akce.",
-			"systemLogs": "Náhled a diagnostika aplikačních protokolů.",
-			"systemBackups": "Vytvářejte, obnovujte a spravujte systémové zálohy."
+			"poweredOff": "Můžete zavřít toto okno — není vyžadována žádná další akce."
 		},
 		"update": {
 			"available": "Verze {version} je k dispozici",
@@ -183,7 +175,8 @@
 			"loadError": "Logy aplikace se nepodařilo načíst.",
 			"loadingLog": "Načítání záznamu logu...",
 			"logNotFound": "Tento záznam logu nebyl nalezen.",
-			"selectOne": "Vyberte záznam logu a zobrazte jeho podrobnosti"
+			"loaded": "Načteno {count} záznamů | Načten {count} záznam | Načteny {count} záznamy | Načteno {count} záznamů",
+			"stale": "Záznamy se nepodařilo obnovit. Tyto řádky mohou být zastaralé."
 		},
 		"aboutLanguageSettings": "Nakonfigurujte jazyk rozhraní, časovou zónu, formát času a měrné jednotky pro Smart Panel. Tato nastavení ovlivňují, jak se v celém systému zobrazují data, časy, teploty a měření.",
 		"aboutSystemSettings": "Spravujte celkovou konfiguraci protokolování systému. Vyberte, které úrovně závažnosti protokolů mají být monitorovány a zobrazeny v aplikačních protokolech.",
@@ -365,9 +358,6 @@
 				"title": "Hledat",
 				"placeholder": "Hledat v protokolech..."
 			},
-			"timestamp": {
-				"title": "Časové razítko"
-			},
 			"ingestedAt": {
 				"title": "Přijato v"
 			},
@@ -402,8 +392,8 @@
 			"args": {
 				"title": "Argumenty"
 			},
-			"rawJson": {
-				"title": "Surový JSON"
+			"time": {
+				"title": "Čas"
 			}
 		},
 		"update": {
@@ -441,8 +431,7 @@
 			"serviceRestart": "Restartovat službu",
 			"systemReboot": "Restartovat systém",
 			"powerOff": "Vypnout",
-			"factoryReset": "Obnovit tovární nastavení",
-			"open": "Otevřít"
+			"factoryReset": "Obnovit tovární nastavení"
 		},
 		"resetFilters": {
 			"title": "Resetovat filtry"
@@ -486,7 +475,9 @@
 		"update": {
 			"checkForUpdates": "Zkontrolovat aktualizace",
 			"installUpdate": "Nainstalovat aktualizaci",
-			"headerAction": "Aktualizovat"
+			"headerAction": "Aktualizovat",
+			"releaseNotes": "Poznámky k vydání",
+			"showProgress": "Zobrazit průběh"
 		},
 		"refresh": {
 			"title": "Obnovit"
@@ -499,12 +490,17 @@
 		},
 		"backToLogs": {
 			"title": "Zpět na logy"
+		},
+		"download": {
+			"title": "Stáhnout"
+		},
+		"showSourceLogs": {
+			"title": "Zobrazit logy zdroje"
 		}
 	},
 	"labels": {
 		"update": {
 			"currentVersion": "Aktuální verze",
-			"latestVersion": "Nejnovější verze",
 			"lastChecked": "Naposledy zkontrolováno",
 			"updateStatus": "Stav",
 			"actions": "Akce",
@@ -520,8 +516,6 @@
 		"cpuTemperature": "Teplota CPU",
 		"gpuTemperature": "Teplota GPU",
 		"osPlatform": "Platforma",
-		"osDistro": "Distribuce",
-		"osRelease": "Verze",
 		"uptime": "Doba běhu systému",
 		"networkInterface": "Rozhraní",
 		"ip4Address": "IP adresa",
@@ -533,11 +527,19 @@
 		"softTempLimit": "Dosažen měkký teplotní limit",
 		"timezone": "Časové pásmo",
 		"hostname": "Název hostitele",
-		"configPath": "Cesta ke konfiguraci"
+		"configPath": "Cesta ke konfiguraci",
+		"version": "Verze",
+		"os": "OS"
 	},
 	"states": {
 		"ok": "Vše v pořádku",
-		"error": "Zjištěn problém"
+		"error": "Zjištěn problém",
+		"update": {
+			"running": "Probíhá aktualizace",
+			"unknown": "Stav aktualizace neznámý",
+			"available": "Dostupná aktualizace",
+			"upToDate": "Aktuální"
+		}
 	},
 	"levels": {
 		"silent": "Tichý",
@@ -629,12 +631,7 @@
 		}
 	},
 	"health": {
-		"problemTitle": "Zjištěn problém s napájením nebo teplotou",
-		"okTitle": "Systém běží normálně",
-		"okDescription": "Napájení i teplota jsou v pořádku.",
-		"updateDescription": "Nainstalujte ji v části Aktualizace softwaru níže.",
-		"unknownTitle": "Napájení a teplota nejsou hlášeny",
-		"unknownDescription": "Deska podpětí ani omezování výkonu nehlásí, nebo je nešlo načíst, takže jejich stav není znám."
+		"problemTitle": "Zjištěn problém s napájením nebo teplotou"
 	},
 	"maintenance": {
 		"rebooting": {

@@ -5,7 +5,10 @@
 		:title="t('systemModule.headings.system.system')"
 		:subtitle="t('systemModule.subHeadings.system')"
 		icon="mdi:wrench-outline"
-		:actions="[{ icon: 'mdi:refresh', label: t('systemModule.buttons.refresh.title'), handler: onRefresh }]"
+		:actions="[
+			{ icon: 'mdi:refresh', label: t('systemModule.buttons.refresh.title'), handler: onRefresh },
+			{ icon: 'mdi:tray-arrow-down', label: t('systemModule.backups.buttons.create'), handler: onCreateBackup },
+		]"
 	>
 		<template #actions>
 			<el-button
@@ -19,6 +22,18 @@
 				</template>
 
 				{{ t('systemModule.buttons.refresh.title') }}
+			</el-button>
+
+			<el-button
+				plain
+				data-test-id="system-info-create-backup"
+				@click="onCreateBackup"
+			>
+				<template #icon>
+					<icon icon="mdi:tray-arrow-down" />
+				</template>
+
+				{{ t('systemModule.backups.buttons.create') }}
 			</el-button>
 		</template>
 	</view-header>
@@ -50,45 +65,33 @@
 		class="flex-1"
 	/>
 
-	<!-- Template 5, settings and status: the health banner, then one card per section -->
-	<settings-layout
+	<!-- A problem banner when there is one, then the cards, in two columns from tablet landscape -->
+	<div
 		v-else
-		:sections="sections"
+		class="page-pad flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto box-border [&>*]:shrink-0"
+		data-test-id="system-info"
 	>
-		<template #banner>
-			<system-health-banner :throttle-status="currentThrottleStatus" />
-		</template>
+		<system-health-banner :throttle-status="currentThrottleStatus" />
 
-		<settings-section
-			id="software"
-			:title="t('systemModule.headings.update.title')"
-			icon="mdi:update"
-		>
-			<update-status />
-		</settings-section>
+		<div class="flex flex-col tl:flex-row gap-4">
+			<div class="flex flex-col gap-4 flex-1 min-w-0">
+				<about-application
+					:system-info="systemInfo"
+					:config-path="configFailed ? null : configApp?.path"
+				/>
 
-		<system-info-detail
-			:system-info="systemInfo"
-			:throttle-status="currentThrottleStatus"
-			:config-path="configFailed ? null : configApp?.path"
-		/>
+				<system-power :throttle-status="currentThrottleStatus" />
+			</div>
 
-		<settings-section
-			id="manage"
-			:title="t('systemModule.headings.manage.manageSystem')"
-			icon="mdi:cog-outline"
-		>
-			<manage-system />
-		</settings-section>
+			<div class="flex flex-col gap-4 flex-1 min-w-0">
+				<update-status />
 
-		<settings-section
-			id="about"
-			:title="t('systemModule.headings.system.about')"
-			icon="mdi:information-outline"
-		>
-			<about-application />
-		</settings-section>
-	</settings-layout>
+				<system-info-detail :system-info="systemInfo" />
+			</div>
+		</div>
+
+		<manage-system />
+	</div>
 </template>
 
 <script setup lang="ts">
@@ -101,9 +104,17 @@ import { ElButton } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, SettingsLayout, type SettingsLayoutSection, SettingsSection, StateView, ViewHeader, useFlashMessage } from '../../../common';
+import { AppBreadcrumbs, StateView, ViewHeader, useFlashMessage } from '../../../common';
 import { useConfigApp } from '../../config';
-import { AboutApplication, ManageSystem, SystemHealthBanner, SystemInfoDetail, SystemTabs, UpdateStatus } from '../components/components';
+import {
+	AboutApplication,
+	ManageSystem,
+	SystemHealthBanner,
+	SystemInfoDetail,
+	SystemPower,
+	SystemTabs,
+	UpdateStatus,
+} from '../components/components';
 import { useSystemInfo, useThrottleStatus } from '../composables/composables';
 import type { IThrottleStatus } from '../store/throttle-status.store.types';
 import { RouteNames } from '../system.constants';
@@ -133,16 +144,6 @@ const throttleFailed = ref<boolean>(false);
 const configFailed = ref<boolean>(false);
 
 const currentThrottleStatus = computed<IThrottleStatus | null>((): IThrottleStatus | null => (throttleFailed.value ? null : throttleStatus.value));
-
-const sections = computed<SettingsLayoutSection[]>((): SettingsLayoutSection[] => [
-	{ id: 'software', label: t('systemModule.headings.update.title'), icon: 'mdi:update' },
-	{ id: 'hardware', label: t('systemModule.headings.system.hardware'), icon: 'mdi:chip' },
-	{ id: 'power', label: t('systemModule.headings.system.power'), icon: 'mdi:flash-alert-outline' },
-	{ id: 'os', label: t('systemModule.headings.system.os'), icon: 'mdi:server-outline' },
-	{ id: 'network', label: t('systemModule.headings.system.network'), icon: 'mdi:local-area-network' },
-	{ id: 'manage', label: t('systemModule.headings.manage.manageSystem'), icon: 'mdi:cog-outline' },
-	{ id: 'about', label: t('systemModule.headings.system.about'), icon: 'mdi:information-outline' },
-]);
 
 const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): { label: string; route: RouteLocationRaw }[] => {
 	return [
@@ -183,6 +184,11 @@ const onRefresh = (): void => {
 	load().finally((): void => {
 		refreshing.value = false;
 	});
+};
+
+// The Backups tab makes the backup; `?create` opens its dialog
+const onCreateBackup = (): void => {
+	void router.push({ name: RouteNames.SYSTEM_BACKUPS, query: { create: '1' } });
 };
 
 // Through Refresh, so a click while the first read is on its way does not start a second one: the stores refuse a

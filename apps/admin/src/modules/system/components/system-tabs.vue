@@ -6,7 +6,7 @@
 		class="px-3 tp:px-4 dt:px-6 pt-2"
 		data-test-id="system-tabs"
 	>
-		<ul class="flex items-center gap-5 m-0 p-0 list-none border-b border-b-solid border-light overflow-x-auto">
+		<ul class="flex items-center gap-1 m-0 p-0 list-none border-b border-b-solid border-light overflow-x-auto">
 			<li
 				v-for="tab in tabs"
 				:key="tab.name"
@@ -16,16 +16,18 @@
 					:to="{ name: ROUTES[tab.name] }"
 					:aria-current="tab.name === props.active ? 'page' : undefined"
 					:class="[
-						'flex items-center gap-2 h-10 -mb-px text-[14px] font-medium no-underline border-b-2 border-b-solid whitespace-nowrap',
-						'focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--el-color-primary)] focus-visible:outline-offset-2',
+						'flex items-center gap-2 h-10 px-3 -mb-px text-[14px] no-underline border-b-2 border-b-solid whitespace-nowrap',
+						'focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[var(--el-color-primary)] focus-visible:outline-offset-[-2px]',
 						tab.name === props.active
-							? 'text-[var(--fb-primary-text)] border-b-[var(--el-color-primary)]'
-							: 'text-[var(--el-text-color-regular)] border-b-transparent hover:text-[var(--fb-primary-text)]',
+							? 'font-semibold text-[var(--fb-primary-text)] border-b-[var(--el-color-primary)]'
+							: 'font-medium text-[var(--el-text-color-regular)] border-b-transparent hover:text-[var(--fb-primary-text)]',
 					]"
 					:data-test-id="`system-tab-${tab.name}`"
 				>
 					<icon
 						:icon="tab.icon"
+						width="18"
+						height="18"
 						aria-hidden="true"
 					/>
 					{{ tab.label }}
@@ -80,9 +82,9 @@ const tabs = computed<{ name: SystemTabName; label: string; icon: string }[]>(()
 	{
 		name: 'backups',
 		label: count.value === null ? t('systemModule.tabs.backups') : t('systemModule.tabs.backupsCount', { count: count.value }),
-		icon: 'mdi:backup-restore',
+		icon: 'mdi:tray-arrow-down',
 	},
-	{ name: 'logs', label: t('systemModule.tabs.logs'), icon: 'mdi:console' },
+	{ name: 'logs', label: t('systemModule.tabs.logs'), icon: 'mdi:history' },
 ]);
 
 onMounted((): void => {

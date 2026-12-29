@@ -43,6 +43,17 @@ describe('useDayTime', () => {
 		expect(useDayTime().formatDayTime(at(9, new Date(2026, 0, 2)))).toBe('Jan 2, 2026, 09:05');
 	});
 
+	it('tells the lines of a log apart to the millisecond and earlier days by their date', () => {
+		mocks.config = { timeFormat: '24h' };
+
+		const now = new Date();
+
+		now.setHours(9, 5, 7, 42);
+
+		expect(useDayTime().formatExactTime(now)).toBe('09:05:07.042');
+		expect(useDayTime().formatExactTime(new Date(2026, 0, 2, 9, 5, 7, 42))).toBe('Jan 2, 09:05:07.042');
+	});
+
 	it('stops calling the day today once it is over', () => {
 		vi.useFakeTimers({ now: new Date(2026, 0, 2, 23, 59, 45) });
 		mocks.config = { timeFormat: '24h' };

@@ -41,10 +41,9 @@
   "headings": {
     "system": {
       "system": "System",
-      "about": "About application",
+      "about": "About",
       "hardware": "Hardware",
       "power": "Power and temperature",
-      "os": "Operating system",
       "network": "Network"
     },
     "update": {
@@ -58,9 +57,7 @@
       "powerOff": "Power Off",
       "poweredOff": "Power Off Complete",
       "factoryReset": "Factory Reset",
-      "rebooting": "Rebooting",
-      "systemLogs": "Application logs",
-      "systemBackups": "System backups"
+      "rebooting": "Rebooting"
     },
     "systemLogs": {
       "list": "Application logs",
@@ -86,8 +83,7 @@
     },
     "systemBackups": {
       "list": "Create, restore, and manage system backups"
-    },
-    "power": "Undervoltage and throttling reported by the board"
+    }
   },
   "messages": {
     "config": {
@@ -138,31 +134,27 @@
     },
     "systemLogs": {
       "copied": "Log entry copied to the clipboard.",
-      "copyFailed": "The log entry could not be copied. Select the raw JSON and copy it by hand."
+      "copyFailed": "The log entry could not be copied."
     }
   },
   "texts": {
     "system": {
-      "loadingSystemInfo": "Loading system information...",
-      "about": "FastyBird Smart Panel is a home automation app that enables seamless integration with your smart devices, offering enhanced control and monitoring capabilities.",
-      "version": "Version {version}"
+      "loadingSystemInfo": "Loading system information..."
     },
     "manage": {
-      "serviceRestartDevice": "Quick restart of the application service. Settings are preserved.",
-      "rebootDevice": "Full system reboot to apply changes or resolve deeper issues.",
+      "serviceRestartDevice": "Restarts the Smart Panel backend. Displays reconnect within a minute.",
+      "rebootDevice": "Reboots the whole host. Everything is offline for about 2 minutes.",
       "rebootGateway": "Full gateway reboot. Connected displays will temporarily lose connectivity.",
-      "powerOffDevice": "Power off the device completely.",
+      "powerOffDevice": "Shuts the host down. Someone has to switch it back on.",
       "powerOffGateway": "Power off the gateway completely. Connected displays will lose connectivity.",
-      "factoryResetDevice": "Restore the device to its original factory settings.",
+      "factoryResetDevice": "Deletes all devices, spaces, users and settings.",
       "factoryResetGateway": "Erase all gateway data and reset all connected displays to factory settings.",
       "rebootInProcess": "Smart Panel is rebooting...",
       "powerOffInProcess": "Smart Panel is powering off...",
       "factoryResetInProcess": "Smart Panel is reset to factory state...",
       "factoryResetWaiting": "Waiting for Smart Panel to restart after factory reset...",
       "factoryResetTimeout": "Factory reset is taking longer than expected. Please check the device manually.",
-      "poweredOff": "You can close this window — no further action is required.",
-      "systemLogs": "Preview and diagnose application logs.",
-      "systemBackups": "Create, restore, and manage system backups."
+      "poweredOff": "You can close this window — no further action is required."
     },
     "update": {
       "available": "Version {version} is available",
@@ -176,14 +168,15 @@
     },
     "systemLogs": {
       "loadingLogs": "Loading application logs...",
-      "noLogs": "No any application logs were recorded.",
-      "noFilteredLogs": "No any application logs found matching the active filter criteria",
+      "noLogs": "No log entries were recorded.",
+      "noFilteredLogs": "No log entries match the filters",
       "noMessage": "This log entry is without additional message",
       "noMoreEntries": "No more log entries",
       "loadError": "Application logs could not be loaded.",
       "loadingLog": "Loading log entry...",
       "logNotFound": "This log entry was not found.",
-      "selectOne": "Select a log entry to see its details"
+      "loaded": "No entries loaded | {count} entry loaded | {count} entries loaded",
+      "stale": "Could not refresh the log. These lines may be out of date."
     },
     "aboutLanguageSettings": "Configure the interface language, timezone, time format, and measurement units for the Smart Panel. These settings affect how dates, times, temperatures, and measurements are displayed throughout the system.",
     "aboutSystemSettings": "Manage system-wide logging configuration. Select which log severity levels to monitor and display in the application logs.",
@@ -365,9 +358,6 @@
         "title": "Search",
         "placeholder": "Search logs..."
       },
-      "timestamp": {
-        "title": "Timestamp"
-      },
       "ingestedAt": {
         "title": "Ingested at"
       },
@@ -402,8 +392,8 @@
       "args": {
         "title": "Args"
       },
-      "rawJson": {
-        "title": "Raw JSON"
+      "time": {
+        "title": "Time"
       }
     },
     "update": {
@@ -441,8 +431,7 @@
       "serviceRestart": "Restart service",
       "systemReboot": "Restart system",
       "powerOff": "Power off",
-      "factoryReset": "Reset to factory settings",
-      "open": "Open"
+      "factoryReset": "Factory reset"
     },
     "resetFilters": {
       "title": "Reset filters"
@@ -486,7 +475,9 @@
     "update": {
       "checkForUpdates": "Check for Updates",
       "installUpdate": "Install Update",
-      "headerAction": "Update"
+      "headerAction": "Update",
+      "releaseNotes": "Release notes",
+      "showProgress": "Show progress"
     },
     "refresh": {
       "title": "Refresh"
@@ -499,12 +490,17 @@
     },
     "backToLogs": {
       "title": "Back to logs"
+    },
+    "download": {
+      "title": "Download"
+    },
+    "showSourceLogs": {
+      "title": "Show source logs"
     }
   },
   "labels": {
     "update": {
       "currentVersion": "Current version",
-      "latestVersion": "Latest version",
       "lastChecked": "Last checked",
       "updateStatus": "Status",
       "actions": "Actions",
@@ -520,8 +516,6 @@
     "cpuTemperature": "CPU temperature",
     "gpuTemperature": "GPU temperature",
     "osPlatform": "Platform",
-    "osDistro": "Distribution",
-    "osRelease": "Version",
     "uptime": "System uptime",
     "networkInterface": "Interface",
     "ip4Address": "IP address",
@@ -533,11 +527,19 @@
     "softTempLimit": "Soft temperature limit reached",
     "timezone": "Timezone",
     "hostname": "Hostname",
-    "configPath": "Config path"
+    "configPath": "Config path",
+    "version": "Version",
+    "os": "OS"
   },
   "states": {
     "ok": "Everything ok",
-    "error": "Problem detected"
+    "error": "Problem detected",
+    "update": {
+      "running": "Updating",
+      "unknown": "Update status unknown",
+      "available": "Update available",
+      "upToDate": "Up to date"
+    }
   },
   "levels": {
     "silent": "Silent",
@@ -629,12 +631,7 @@
     }
   },
   "health": {
-    "problemTitle": "Power or temperature problem detected",
-    "okTitle": "System running normally",
-    "okDescription": "The power supply and the temperature are fine.",
-    "updateDescription": "Install it from Software updates below.",
-    "unknownTitle": "Power and temperature not reported",
-    "unknownDescription": "The board does not report undervoltage or throttling, or they could not be read, so their state is not known."
+    "problemTitle": "Power or temperature problem detected"
   },
   "maintenance": {
     "rebooting": {

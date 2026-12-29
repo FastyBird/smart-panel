@@ -99,15 +99,11 @@
 		"loadingLogs": "Načítavajú sa záznamy…",
 		"stale": "Zastarané: naposledy aktualizované {time}",
 		"noBackup": "Zatiaľ žiadna",
-		"logsFailed": "Záznamy sa nepodarilo načítať.",
-		"logsStale": "Záznamy sa nepodarilo obnoviť. Tieto riadky môžu byť zastarané."
+		"logsFailed": "Záznamy sa nepodarilo načítať."
 	},
 	"buttons": {
 		"refresh": {
 			"title": "Obnoviť"
-		},
-		"releaseNotes": {
-			"title": "Poznámky k vydaniu"
 		},
 		"reviewUpdate": {
 			"title": "Zobraziť aktualizáciu"
@@ -129,12 +125,6 @@
 		}
 	},
 	"states": {
-		"update": {
-			"running": "Prebieha aktualizácia",
-			"unknown": "Stav aktualizácie neznámy",
-			"available": "Dostupná aktualizácia",
-			"upToDate": "Aktuálne"
-		},
 		"channel": {
 			"stable": "Stabilný",
 			"beta": "Beta",

@@ -44,7 +44,6 @@
 			"about": "O aplikacji",
 			"hardware": "Sprzęt",
 			"power": "Zasilanie i temperatura",
-			"os": "System operacyjny",
 			"network": "Sieć"
 		},
 		"update": {
@@ -58,9 +57,7 @@
 			"powerOff": "Wyłącz zasilanie",
 			"factoryReset": "Przywróć ustawienia fabryczne",
 			"poweredOff": "Zasilanie wyłączone",
-			"rebooting": "Ponowne uruchamianie",
-			"systemLogs": "Logi aplikacji",
-			"systemBackups": "Kopie zapasowe systemu"
+			"rebooting": "Ponowne uruchamianie"
 		},
 		"systemLogs": {
 			"list": "Logi aplikacji",
@@ -86,8 +83,7 @@
 		},
 		"systemBackups": {
 			"list": "Twórz, przywracaj i zarządzaj kopiami zapasowymi systemu"
-		},
-		"power": "Zbyt niskie napięcie i dławienie zgłaszane przez płytę"
+		}
 	},
 	"messages": {
 		"config": {
@@ -138,31 +134,27 @@
 		},
 		"systemLogs": {
 			"copied": "Wpis logu skopiowano do schowka.",
-			"copyFailed": "Nie udało się skopiować wpisu logu. Zaznacz surowy JSON i skopiuj go ręcznie."
+			"copyFailed": "Nie udało się skopiować wpisu logu."
 		}
 	},
 	"texts": {
 		"system": {
-			"loadingSystemInfo": "Ładowanie informacji o systemie...",
-			"about": "FastyBird Smart Panel to aplikacja automatyzacji domu, która umożliwia bezproblemową integrację z inteligentnymi urządzeniami, oferując zaawansowane możliwości sterowania i monitorowania.",
-			"version": "Wersja {version}"
+			"loadingSystemInfo": "Ładowanie informacji o systemie..."
 		},
 		"manage": {
-			"serviceRestartDevice": "Szybki restart usługi aplikacji. Ustawienia są zachowane.",
-			"rebootDevice": "Pełny restart systemu w celu zastosowania zmian lub rozwiązania głębszych problemów.",
+			"serviceRestartDevice": "Uruchamia ponownie backend Smart Panel. Wyświetlacze połączą się ponownie w ciągu minuty.",
+			"rebootDevice": "Uruchamia ponownie całe urządzenie. Wszystko jest offline przez około 2 minuty.",
 			"rebootGateway": "Pełny restart bramy. Podłączone wyświetlacze tymczasowo stracą łączność.",
-			"powerOffDevice": "Całkowicie wyłącz urządzenie.",
+			"powerOffDevice": "Wyłącza urządzenie. Ktoś musi je potem włączyć.",
 			"powerOffGateway": "Całkowicie wyłącz bramę. Podłączone wyświetlacze stracą łączność.",
-			"factoryResetDevice": "Przywróć urządzenie do oryginalnych ustawień fabrycznych.",
+			"factoryResetDevice": "Usuwa wszystkie urządzenia, przestrzenie, użytkowników i ustawienia.",
 			"factoryResetGateway": "Wymaż wszystkie dane bramy i przywróć ustawienia fabryczne wszystkich podłączonych wyświetlaczy.",
 			"rebootInProcess": "Smart Panel jest ponownie uruchamiany...",
 			"powerOffInProcess": "Smart Panel jest wyłączany...",
 			"factoryResetInProcess": "Smart Panel jest resetowany do stanu fabrycznego...",
 			"factoryResetWaiting": "Oczekiwanie na ponowne uruchomienie Smart Panel po resecie fabrycznym...",
 			"factoryResetTimeout": "Reset fabryczny trwa dłużej niż oczekiwano. Sprawdź urządzenie ręcznie.",
-			"poweredOff": "Możesz zamknąć to okno — nie są wymagane żadne dalsze działania.",
-			"systemLogs": "Podgląd i diagnostyka logów aplikacji.",
-			"systemBackups": "Twórz, przywracaj i zarządzaj kopiami zapasowymi systemu."
+			"poweredOff": "Możesz zamknąć to okno — nie są wymagane żadne dalsze działania."
 		},
 		"update": {
 			"available": "Wersja {version} jest dostępna",
@@ -183,7 +175,8 @@
 			"loadError": "Nie udało się wczytać logów aplikacji.",
 			"loadingLog": "Wczytywanie wpisu logu...",
 			"logNotFound": "Nie znaleziono tego wpisu logu.",
-			"selectOne": "Wybierz wpis logu, aby zobaczyć szczegóły"
+			"loaded": "Wczytano {count} wpisów | Wczytano {count} wpis | Wczytano {count} wpisy | Wczytano {count} wpisów",
+			"stale": "Nie udało się odświeżyć logów. Te wiersze mogą być nieaktualne."
 		},
 		"aboutLanguageSettings": "Skonfiguruj język interfejsu, strefę czasową, format czasu i jednostki miar Smart Panel. Te ustawienia wpływają na sposób wyświetlania dat, godzin, temperatur i miar w całym systemie.",
 		"aboutSystemSettings": "Zarządzaj ogólnosystemową konfiguracją logowania. Wybierz, które poziomy ważności logów mają być monitorowane i wyświetlane w logach aplikacji.",
@@ -365,9 +358,6 @@
 				"title": "Szukaj",
 				"placeholder": "Szukaj w logach..."
 			},
-			"timestamp": {
-				"title": "Znacznik czasu"
-			},
 			"ingestedAt": {
 				"title": "Pobrano o"
 			},
@@ -402,8 +392,8 @@
 			"args": {
 				"title": "Argumenty"
 			},
-			"rawJson": {
-				"title": "Surowy JSON"
+			"time": {
+				"title": "Czas"
 			}
 		},
 		"update": {
@@ -441,8 +431,7 @@
 			"serviceRestart": "Uruchom usługę ponownie",
 			"systemReboot": "Uruchom system ponownie",
 			"powerOff": "Wyłącz",
-			"factoryReset": "Przywróć ustawienia fabryczne",
-			"open": "Otwórz"
+			"factoryReset": "Reset fabryczny"
 		},
 		"resetFilters": {
 			"title": "Resetuj filtry"
@@ -486,7 +475,9 @@
 		"update": {
 			"checkForUpdates": "Sprawdź aktualizacje",
 			"installUpdate": "Zainstaluj aktualizację",
-			"headerAction": "Aktualizuj"
+			"headerAction": "Aktualizuj",
+			"releaseNotes": "Informacje o wydaniu",
+			"showProgress": "Pokaż postęp"
 		},
 		"refresh": {
 			"title": "Odśwież"
@@ -499,12 +490,17 @@
 		},
 		"backToLogs": {
 			"title": "Wróć do logów"
+		},
+		"download": {
+			"title": "Pobierz"
+		},
+		"showSourceLogs": {
+			"title": "Pokaż logi źródła"
 		}
 	},
 	"labels": {
 		"update": {
 			"currentVersion": "Bieżąca wersja",
-			"latestVersion": "Najnowsza wersja",
 			"lastChecked": "Ostatnio sprawdzono",
 			"updateStatus": "Status",
 			"actions": "Akcje",
@@ -520,8 +516,6 @@
 		"cpuTemperature": "Temperatura CPU",
 		"gpuTemperature": "Temperatura GPU",
 		"osPlatform": "Platforma",
-		"osDistro": "Dystrybucja",
-		"osRelease": "Wersja",
 		"uptime": "Czas pracy systemu",
 		"networkInterface": "Interfejs",
 		"ip4Address": "Adres IP",
@@ -533,11 +527,19 @@
 		"softTempLimit": "Osiągnięto miękki limit temperatury",
 		"timezone": "Strefa czasowa",
 		"hostname": "Nazwa hosta",
-		"configPath": "Ścieżka konfiguracji"
+		"configPath": "Ścieżka konfiguracji",
+		"version": "Wersja",
+		"os": "System"
 	},
 	"states": {
 		"ok": "Wszystko w porządku",
-		"error": "Wykryto problem"
+		"error": "Wykryto problem",
+		"update": {
+			"running": "Trwa aktualizacja",
+			"unknown": "Stan aktualizacji nieznany",
+			"available": "Dostępna aktualizacja",
+			"upToDate": "Aktualne"
+		}
 	},
 	"levels": {
 		"silent": "Cichy",
@@ -629,12 +631,7 @@
 		}
 	},
 	"health": {
-		"problemTitle": "Wykryto problem z zasilaniem lub temperaturą",
-		"okTitle": "System działa prawidłowo",
-		"okDescription": "Zasilanie i temperatura są w porządku.",
-		"updateDescription": "Zainstaluj ją w sekcji Aktualizacje oprogramowania poniżej.",
-		"unknownTitle": "Zasilanie i temperatura nie są raportowane",
-		"unknownDescription": "Płyta nie raportuje zbyt niskiego napięcia ani dławienia albo nie udało się ich odczytać, więc ich stan jest nieznany."
+		"problemTitle": "Wykryto problem z zasilaniem lub temperaturą"
 	},
 	"maintenance": {
 		"rebooting": {

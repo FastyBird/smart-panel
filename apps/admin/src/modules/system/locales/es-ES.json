@@ -41,10 +41,9 @@
 	"headings": {
 		"system": {
 			"system": "Sistema",
-			"about": "Acerca de la aplicación",
+			"about": "Acerca de",
 			"hardware": "Hardware",
 			"power": "Alimentación y temperatura",
-			"os": "Sistema operativo",
 			"network": "Red"
 		},
 		"update": {
@@ -58,9 +57,7 @@
 			"powerOff": "Apagar",
 			"factoryReset": "Restablecimiento de fábrica",
 			"poweredOff": "Apagado completado",
-			"rebooting": "Reiniciando",
-			"systemLogs": "Registros de la aplicación",
-			"systemBackups": "Copias de seguridad del sistema"
+			"rebooting": "Reiniciando"
 		},
 		"systemLogs": {
 			"list": "Registros de la aplicación",
@@ -86,8 +83,7 @@
 		},
 		"systemBackups": {
 			"list": "Cree, restaure y administre copias de seguridad del sistema"
-		},
-		"power": "Subtensión y limitación informadas por la placa"
+		}
 	},
 	"messages": {
 		"config": {
@@ -138,31 +134,27 @@
 		},
 		"systemLogs": {
 			"copied": "Entrada de registro copiada al portapapeles.",
-			"copyFailed": "No se pudo copiar la entrada de registro. Selecciona el JSON sin procesar y cópialo a mano."
+			"copyFailed": "No se pudo copiar la entrada de registro."
 		}
 	},
 	"texts": {
 		"system": {
-			"loadingSystemInfo": "Cargando información del sistema...",
-			"about": "FastyBird Smart Panel es una aplicación de domótica que permite la integración perfecta con tus dispositivos inteligentes, ofreciendo capacidades mejoradas de control y monitorización.",
-			"version": "Versión {version}"
+			"loadingSystemInfo": "Cargando información del sistema..."
 		},
 		"manage": {
-			"serviceRestartDevice": "Reinicio rápido del servicio de la aplicación. Se conservan las configuraciones.",
-			"rebootDevice": "Reinicio completo del sistema para aplicar cambios o resolver problemas más profundos.",
+			"serviceRestartDevice": "Reinicia el backend de Smart Panel. Las pantallas se vuelven a conectar en un minuto.",
+			"rebootDevice": "Reinicia todo el equipo. Todo queda sin conexión unos 2 minutos.",
 			"rebootGateway": "Reinicio completo de la pasarela. Las pantallas conectadas perderán temporalmente la conectividad.",
-			"powerOffDevice": "Apaga el dispositivo completamente.",
+			"powerOffDevice": "Apaga el equipo. Alguien tendrá que volver a encenderlo.",
 			"powerOffGateway": "Apaga la pasarela completamente. Las pantallas conectadas perderán la conectividad.",
-			"factoryResetDevice": "Restaura el dispositivo a su configuración original de fábrica.",
+			"factoryResetDevice": "Elimina todos los dispositivos, espacios, usuarios y ajustes.",
 			"factoryResetGateway": "Borra todos los datos de la pasarela y restablece todas las pantallas conectadas a la configuración de fábrica.",
 			"rebootInProcess": "El panel inteligente se está reiniciando...",
 			"powerOffInProcess": "El panel inteligente se está apagando...",
 			"factoryResetInProcess": "El panel inteligente se está restableciendo a su estado de fábrica...",
 			"factoryResetWaiting": "Esperando a que el panel inteligente se reinicie después del restablecimiento de fábrica...",
 			"factoryResetTimeout": "El restablecimiento de fábrica está tardando más de lo esperado. Por favor, verifica el dispositivo manualmente.",
-			"poweredOff": "Puedes cerrar esta ventana — no se requiere ninguna acción adicional.",
-			"systemLogs": "Vista previa y diagnóstico de los registros de la aplicación.",
-			"systemBackups": "Cree, restaure y gestione copias de seguridad del sistema."
+			"poweredOff": "Puedes cerrar esta ventana — no se requiere ninguna acción adicional."
 		},
 		"update": {
 			"available": "Versión {version} disponible",
@@ -183,7 +175,8 @@
 			"loadError": "No se pudieron cargar los registros de la aplicación.",
 			"loadingLog": "Cargando entrada de registro...",
 			"logNotFound": "No se encontró esta entrada de registro.",
-			"selectOne": "Selecciona una entrada de registro para ver sus detalles"
+			"loaded": "Ninguna entrada cargada | {count} entrada cargada | {count} entradas cargadas",
+			"stale": "No se pudo actualizar el registro. Estas líneas pueden estar desactualizadas."
 		},
 		"aboutLanguageSettings": "Configura el idioma de la interfaz, la zona horaria, el formato de hora y las unidades de medida del panel inteligente. Estos ajustes afectan cómo se muestran las fechas, horas, temperaturas y medidas en todo el sistema.",
 		"aboutSystemSettings": "Administra la configuración de registros a nivel de sistema. Selecciona qué niveles de severidad de registro monitorear y mostrar en los registros de la aplicación.",
@@ -365,9 +358,6 @@
 				"title": "Buscar",
 				"placeholder": "Buscar registros..."
 			},
-			"timestamp": {
-				"title": "Marca de tiempo"
-			},
 			"ingestedAt": {
 				"title": "Ingresado el"
 			},
@@ -402,8 +392,8 @@
 			"args": {
 				"title": "Argumentos"
 			},
-			"rawJson": {
-				"title": "JSON sin procesar"
+			"time": {
+				"title": "Hora"
 			}
 		},
 		"update": {
@@ -441,8 +431,7 @@
 			"serviceRestart": "Reiniciar servicio",
 			"systemReboot": "Reiniciar sistema",
 			"powerOff": "Apagar",
-			"factoryReset": "Restablecer valores de fábrica",
-			"open": "Abrir"
+			"factoryReset": "Restablecer de fábrica"
 		},
 		"resetFilters": {
 			"title": "Restablecer filtros"
@@ -486,7 +475,9 @@
 		"update": {
 			"checkForUpdates": "Buscar actualizaciones",
 			"installUpdate": "Instalar actualización",
-			"headerAction": "Actualizar"
+			"headerAction": "Actualizar",
+			"releaseNotes": "Notas de la versión",
+			"showProgress": "Ver progreso"
 		},
 		"refresh": {
 			"title": "Actualizar"
@@ -499,12 +490,17 @@
 		},
 		"backToLogs": {
 			"title": "Volver a los registros"
+		},
+		"download": {
+			"title": "Descargar"
+		},
+		"showSourceLogs": {
+			"title": "Registros del origen"
 		}
 	},
 	"labels": {
 		"update": {
 			"currentVersion": "Versión actual",
-			"latestVersion": "Última versión",
 			"lastChecked": "Última verificación",
 			"updateStatus": "Estado",
 			"actions": "Acciones",
@@ -520,8 +516,6 @@
 		"cpuTemperature": "Temperatura de CPU",
 		"gpuTemperature": "Temperatura de GPU",
 		"osPlatform": "Plataforma",
-		"osDistro": "Distribución",
-		"osRelease": "Versión",
 		"uptime": "Tiempo de actividad del sistema",
 		"networkInterface": "Interfaz",
 		"ip4Address": "Dirección IP",
@@ -533,11 +527,19 @@
 		"softTempLimit": "Límite suave de temperatura alcanzado",
 		"timezone": "Zona horaria",
 		"hostname": "Nombre de host",
-		"configPath": "Ruta de configuración"
+		"configPath": "Ruta de configuración",
+		"version": "Versión",
+		"os": "SO"
 	},
 	"states": {
 		"ok": "Todo correcto",
-		"error": "Problema detectado"
+		"error": "Problema detectado",
+		"update": {
+			"running": "Actualizando",
+			"unknown": "Estado de actualización desconocido",
+			"available": "Actualización disponible",
+			"upToDate": "Actualizado"
+		}
 	},
 	"levels": {
 		"silent": "Silencioso",
@@ -629,12 +631,7 @@
 		}
 	},
 	"health": {
-		"problemTitle": "Se detectó un problema de alimentación o temperatura",
-		"okTitle": "El sistema funciona con normalidad",
-		"okDescription": "La alimentación y la temperatura son correctas.",
-		"updateDescription": "Instálala desde Actualizaciones de software, más abajo.",
-		"unknownTitle": "Alimentación y temperatura no informadas",
-		"unknownDescription": "La placa no informa de subtensión ni de limitación, o no se pudieron leer, así que su estado es desconocido."
+		"problemTitle": "Se detectó un problema de alimentación o temperatura"
 	},
 	"maintenance": {
 		"rebooting": {

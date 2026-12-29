@@ -51,18 +51,31 @@ describe('SystemLogDetail', () => {
 	it('lists only the details the entry carries', () => {
 		const wrapper = mount(SystemLogDetail, { props: { systemLog: entry() } });
 
-		expect(labels(wrapper)).toEqual(['systemModule.fields.systemLogs.timestamp.title']);
+		expect(wrapper.findComponent(KvGrid).exists()).toBe(false);
+		expect(wrapper.get('[data-test-id="system-log-detail-time"]').attributes('datetime')).toBe('2026-11-26T10:00:00.000Z');
 
 		const full = mount(SystemLogDetail, {
 			props: { systemLog: entry({ context: { appVersion: '1.2.0', url: 'https://panel.local/devices', locale: 'en-US' } }) },
 		});
 
 		expect(labels(full)).toEqual([
-			'systemModule.fields.systemLogs.timestamp.title',
 			'systemModule.fields.systemLogs.appVersion.title',
 			'systemModule.fields.systemLogs.url.title',
 			'systemModule.fields.systemLogs.locale.title',
 		]);
+	});
+
+	it('tells when a line was taken in only for another application', () => {
+		const ingestedAt = '2026-11-26T10:00:05.000Z';
+
+		expect(labels(mount(SystemLogDetail, { props: { systemLog: entry({ ingestedAt }) } }))).toEqual([
+			'systemModule.fields.systemLogs.ingestedAt.title',
+		]);
+		expect(
+			mount(SystemLogDetail, { props: { systemLog: entry({ ingestedAt, source: SystemModuleLogEntrySource.backend }) } })
+				.findComponent(KvGrid)
+				.exists()
+		).toBe(false);
 	});
 
 	it('links the reported URL only when it is a web page', () => {

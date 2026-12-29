@@ -35,7 +35,7 @@
 				rel="noopener noreferrer"
 				data-test-id="application-overview-notes"
 			>
-				{{ t('statsModule.buttons.releaseNotes.title') }}
+				{{ t('systemModule.buttons.update.releaseNotes') }}
 			</a>
 			<el-button
 				v-if="isAdmin"
@@ -83,16 +83,16 @@ const hasUpdate = computed<boolean>((): boolean => props.updating || (props.upda
 
 const state = computed<{ status: StatusTagStatus; label: string }>((): { status: StatusTagStatus; label: string } => {
 	if (props.updating) {
-		return { status: 'primary', label: t('statsModule.states.update.running') };
+		return { status: 'primary', label: t('systemModule.states.update.running') };
 	}
 
 	if (props.failed || props.latestVersion === null) {
-		return { status: 'info', label: t('statsModule.states.update.unknown') };
+		return { status: 'info', label: t('systemModule.states.update.unknown') };
 	}
 
 	return props.updateAvailable
-		? { status: 'warn', label: t('statsModule.states.update.available') }
-		: { status: 'ok', label: t('statsModule.states.update.upToDate') };
+		? { status: 'warn', label: t('systemModule.states.update.available') }
+		: { status: 'ok', label: t('systemModule.states.update.upToDate') };
 });
 
 const items = computed<KvGridItem[]>((): KvGridItem[] => [
