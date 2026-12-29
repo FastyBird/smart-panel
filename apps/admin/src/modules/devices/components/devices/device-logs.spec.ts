@@ -38,7 +38,7 @@ const entry = (id: string, type: SystemModuleLogEntryType, message: string): ILo
 const LOGS = [entry('a', SystemModuleLogEntryType.error, 'Request timed out'), entry('b', SystemModuleLogEntryType.info, 'Relay turned on')];
 
 const render = () => {
-	const refreshLogs = vi.fn().mockResolvedValue(undefined);
+	const fetchLogs = vi.fn().mockResolvedValue(undefined);
 
 	const wrapper = mount(DeviceLogs, {
 		props: {
@@ -48,15 +48,14 @@ const render = () => {
 			isLoading: ref(false),
 			failed: ref(true),
 			liveRef: ref(false),
-			fetchLogs: vi.fn(),
 			loadMoreLogs: vi.fn(),
-			refreshLogs,
+			fetchLogs,
 		},
 	});
 
 	const list = () => wrapper.findComponent({ name: 'SystemLogsList' });
 
-	return { wrapper, list, refreshLogs, shown: (): string[] => (list().props('items') as ILogEntry[]).map((item) => item.id) };
+	return { wrapper, list, fetchLogs, shown: (): string[] => (list().props('items') as ILogEntry[]).map((item) => item.id) };
 };
 
 describe('DeviceLogs', () => {
@@ -97,13 +96,13 @@ describe('DeviceLogs', () => {
 	});
 
 	it('tells the list about a failed read, which Try again repeats', () => {
-		const { list, refreshLogs } = render();
+		const { list, fetchLogs } = render();
 
 		expect(list().props('failed')).toBe(true);
 
 		list().vm.$emit('retry');
 
-		expect(refreshLogs).toHaveBeenCalledTimes(1);
+		expect(fetchLogs).toHaveBeenCalledTimes(1);
 	});
 
 	it('downloads the lines it shows', async () => {

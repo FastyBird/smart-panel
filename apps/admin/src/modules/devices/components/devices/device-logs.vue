@@ -137,7 +137,6 @@ const isLoading = computed(() => (isSharedMode ? props.isLoading!.value : ownCom
 const failed = computed(() => (isSharedMode ? props.failed!.value : ownComposable!.failed.value));
 const live = isSharedMode ? props.liveRef! : ownComposable!.live;
 
-const doRefreshLogs = (): Promise<void> => (isSharedMode ? props.refreshLogs!() : ownComposable!.refreshLogs());
 const doLoadMoreLogs = (): Promise<void> => (isSharedMode ? props.loadMoreLogs!() : ownComposable!.loadMoreLogs());
 const doFetchLogs = (): Promise<void> => (isSharedMode ? props.fetchLogs!() : ownComposable!.fetchLogs());
 
@@ -210,7 +209,7 @@ const onDownload = (): void => {
 };
 
 const onRefresh = (): void => {
-	void doRefreshLogs();
+	void doFetchLogs();
 };
 
 const onLoadMore = (): void => {

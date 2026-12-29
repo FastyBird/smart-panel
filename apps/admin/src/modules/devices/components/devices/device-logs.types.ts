@@ -23,7 +23,6 @@ interface IDeviceLogsSharedProps extends IDeviceLogsBaseProps {
 	liveRef: Ref<boolean>;
 	fetchLogs: () => Promise<void>;
 	loadMoreLogs: () => Promise<void>;
-	refreshLogs: () => Promise<void>;
 }
 
 export type IDeviceLogsProps = IDeviceLogsStandaloneProps | IDeviceLogsSharedProps;
