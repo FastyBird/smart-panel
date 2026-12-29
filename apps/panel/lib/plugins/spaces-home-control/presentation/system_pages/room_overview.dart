@@ -73,7 +73,17 @@ class _DomainOptimistic {
 class RoomOverviewPage extends StatefulWidget {
   final SystemViewItem viewItem;
 
-  const RoomOverviewPage({super.key, required this.viewItem});
+  /// Opens one of the room's domain views (lights, climate, shading, media,
+  /// energy) when the room is not a page of this panel's deck, such as a
+  /// room opened from the Master overview. Without it, the deck goes to the
+  /// domain view.
+  final ValueChanged<DomainType>? onOpenDomain;
+
+  const RoomOverviewPage({
+    super.key,
+    required this.viewItem,
+    this.onOpenDomain,
+  });
 
   @override
   State<RoomOverviewPage> createState() => _RoomOverviewPageState();
@@ -494,6 +504,12 @@ class _RoomOverviewPageState extends State<RoomOverviewPage> {
   }
 
   void _navigateToDomainView(DomainType domain) {
+    final open = widget.onOpenDomain;
+    if (open != null) {
+      open(domain);
+      return;
+    }
+
     final roomId = widget.viewItem.roomId;
     if (roomId == null) return;
 
@@ -502,6 +518,12 @@ class _RoomOverviewPageState extends State<RoomOverviewPage> {
   }
 
   void _navigateToEnergyView() {
+    final open = widget.onOpenDomain;
+    if (open != null) {
+      open(DomainType.energy);
+      return;
+    }
+
     // Try room-specific energy domain view first, then standalone energy screen
     final domainViewId = DomainViewItem.generateId(DomainType.energy, _roomId);
 

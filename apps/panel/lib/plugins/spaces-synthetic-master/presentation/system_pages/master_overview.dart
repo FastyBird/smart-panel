@@ -911,7 +911,8 @@ class _MasterState extends StatelessWidget {
 }
 
 /// A room's overview opened from the Master overview: it is not a page of
-/// this panel's deck, so it says which room it is and leads back.
+/// this panel's deck, so it says which room it is and leads back. Its domain
+/// cards push the room's domain view the same way.
 class _MasterRoomPage extends StatelessWidget {
   const _MasterRoomPage({required this.room});
 
@@ -937,9 +938,37 @@ class _MasterRoomPage extends StatelessWidget {
                 roomId: room.id,
                 title: room.name,
               ),
+              onOpenDomain: (domain) => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => _MasterDomainPage(room: room, domain: domain),
+                ),
+              ),
             ),
           ),
         ],
+      ),
+    ),
+  );
+}
+
+/// A room's domain view opened from a room on the Master overview. The view
+/// keeps its own header, which leads back to the room.
+class _MasterDomainPage extends StatelessWidget {
+  const _MasterDomainPage({required this.room, required this.domain});
+
+  final RoomSummary room;
+  final DomainType domain;
+
+  @override
+  Widget build(BuildContext context) => PageBackScope(
+    onBack: () => Navigator.of(context).pop(),
+    child: buildDeckItemWidget(
+      DomainViewItem(
+        id: DomainViewItem.generateId(domain, room.id),
+        domainType: domain,
+        roomId: room.id,
+        title: room.name,
+        deviceCount: 0,
       ),
     ),
   );

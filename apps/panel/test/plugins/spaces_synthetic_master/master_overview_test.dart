@@ -12,6 +12,7 @@ import 'package:fastybird_smart_panel/modules/deck/models/intent_result.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/intent_type.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/navigate_event.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/system_view_type.dart';
+import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
 import 'package:fastybird_smart_panel/modules/spaces/export.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
@@ -113,8 +114,12 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      ChangeNotifierProvider<EnergyRepository>.value(
-        value: home.energy,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<EnergyRepository>.value(value: home.energy),
+          // As the app provides it, for a room's domain view.
+          ChangeNotifierProvider<DevicesService>.value(value: home.devices),
+        ],
         child: MaterialApp(
           key: UniqueKey(),
           theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
@@ -325,6 +330,60 @@ void main() {
     expect(home.intents.contexts, [idOf('kitchen')]);
     expect(find.byType(RoomOverviewPage), findsOneWidget);
     expect(find.text('Kitchen'), findsOneWidget);
+
+    await tester.tap(find.byIcon(MdiIcons.chevronLeft));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.byType(RoomOverviewPage), findsNothing);
+    expect(find.textContaining('12.4 kWh'), findsOneWidget);
+
+    await unmount(tester);
+  });
+
+  testWidgets('a domain card in an opened room pushes its view, which leads '
+      'back to the room', (tester) async {
+    final opened = <String>[];
+    final subscription = home.events.on<NavigateToDeckItemEvent>().listen(
+      (event) => opened.add(event.itemId),
+    );
+    addTearDown(subscription.cancel);
+    await mount(tester, _mPlus);
+
+    await tester.tap(_room('living'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final card = find.byType(RoomDomainCard).first;
+    final domain = tester.widget<RoomDomainCard>(card).card.domain;
+    await tester.tap(
+      find.descendant(
+        of: card,
+        matching: find.text(tester.widget<RoomDomainCard>(card).card.title),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    // Pushed over the room, not sent to the deck, which has no such view.
+    expect(opened, isEmpty);
+    expect(find.byType(RoomOverviewPage), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget.runtimeType.toString() ==
+            '${domain.name[0].toUpperCase()}${domain.name.substring(1)}'
+                'DomainViewPage',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byIcon(MdiIcons.chevronLeft));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.byType(RoomOverviewPage), findsOneWidget);
+    expect(find.text('Living room'), findsOneWidget);
 
     await tester.tap(find.byIcon(MdiIcons.chevronLeft));
     await tester.pump();

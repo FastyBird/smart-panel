@@ -98,6 +98,10 @@ class FakeSpacesService extends ChangeNotifier implements SpacesService {
   Future<CoversStateModel?> fetchCoversState(String spaceId) async => null;
   @override
   Future<SensorStateModel?> fetchSensorState(String spaceId) async => null;
+  @override
+  List<LightTargetView> getLightTargetsForSpace(String spaceId) => [];
+  @override
+  Future<void> fetchLightTargetsForSpace(String spaceId) async {}
 
   void changed() => notifyListeners();
   @override
