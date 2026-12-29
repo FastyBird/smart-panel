@@ -26,4 +26,9 @@ abstract class AppSuggestion {
 
 	/// Label for the positive action button (e.g. "Got it", "Apply").
 	String get actionLabel;
+
+	/// Whether accepting this suggestion was tried and could not be applied.
+	/// The card then says so, with warning styling, and its action tries
+	/// again.
+	bool get applyFailed;
 }

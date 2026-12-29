@@ -4963,6 +4963,14 @@
   "@suggestion_dismiss": {
     "description": "Suggestion card action that dismisses the suggestion"
   },
+  "suggestion_apply_failed": "Couldn’t apply it",
+  "@suggestion_apply_failed": {
+    "description": "Suggestion card line in place of the reason when accepting the suggestion could not be applied"
+  },
+  "suggestion_try_again": "Try again",
+  "@suggestion_try_again": {
+    "description": "Suggestion card action that tries again to apply a suggestion that could not be applied"
+  },
   "security_ring_alarm": "Alarm",
   "@security_ring_alarm": {
     "description": "Alarm status ring: the alarm sounds"

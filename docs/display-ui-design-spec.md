@@ -454,6 +454,7 @@ a control off screen. Names in the samples (Anna, room and device names) are pla
 | Hardware inputs | Pressed · 2 min · Idle · On · Off (replacing hard-coded "Detected", "Idle", "ON", "OFF") |
 | Light group | Turn on · Turn off · Brightness for all (replacing hard-coded "Reported power", "Apply together") |
 | Screen protection | Locked on this panel · Settings, locked |
+| Suggestions | Dismiss · Couldn’t apply it · Try again (an accepted suggestion the gateway could not apply comes back with a warning outline) |
 | Empty and not configured | Nothing to control here · This room is not set up yet · No media devices in this room · Media is not set up · No energy data yet · No tiles on this page yet · This page no longer exists |
 
 ## 9. Product decisions

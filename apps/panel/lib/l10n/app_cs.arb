@@ -1413,6 +1413,8 @@
   "system_reset_failed_message": "Některá nastavení už mohou být smazaná. Než budete pokračovat, zkontrolujte je.",
   "system_gateway_reset_failed_message": "Některá nastavení brány už mohou být smazaná. Než budete pokračovat, zkontrolujte je.",
   "suggestion_dismiss": "Zavřít",
+  "suggestion_apply_failed": "Nepodařilo se to použít",
+  "suggestion_try_again": "Zkusit znovu",
   "security_ring_alarm": "Poplach",
   "security_ring_entry_delay": "Příchodové zpoždění",
   "security_ring_silenced": "Poplach ztišen",

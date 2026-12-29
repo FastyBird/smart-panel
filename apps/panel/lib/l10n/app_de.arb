@@ -1362,6 +1362,8 @@
   "system_reset_failed_message": "Einige Einstellungen sind möglicherweise schon gelöscht. Prüfen Sie sie, bevor Sie fortfahren.",
   "system_gateway_reset_failed_message": "Einige Einstellungen des Gateways sind möglicherweise schon gelöscht. Prüfen Sie sie, bevor Sie fortfahren.",
   "suggestion_dismiss": "Verwerfen",
+  "suggestion_apply_failed": "Konnte nicht angewendet werden",
+  "suggestion_try_again": "Erneut versuchen",
   "security_ring_alarm": "Alarm",
   "security_ring_entry_delay": "Eingangsverzögerung",
   "security_ring_silenced": "Alarm stummgeschaltet",

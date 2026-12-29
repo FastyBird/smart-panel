@@ -772,11 +772,15 @@ class BuddyRepository extends ChangeNotifier {
 
 	/// Submit feedback for a suggestion.
 	///
-	/// Returns `true` when the API call succeeds. The suggestion is NOT
-	/// removed from [_suggestions] here — call [removeSuggestion] after
-	/// the exit animation completes to avoid the widget being ripped out
-	/// of the tree mid-animation.
-	Future<bool> submitSuggestionFeedback(
+	/// Any 2xx answer counts, and its `data.success` says whether the
+	/// gateway applied it: false when the scene of an applied suggestion
+	/// could not be created, and the suggestion then stays active. A
+	/// suggestion the gateway no longer has (404) is [SuggestionFeedbackOutcome.gone].
+	///
+	/// The suggestion is NOT removed from [_suggestions] here — call
+	/// [removeSuggestion] after the exit animation completes to avoid the
+	/// widget being ripped out of the tree mid-animation.
+	Future<SuggestionFeedbackOutcome> submitSuggestionFeedback(
 		String suggestionId,
 		String feedback,
 	) async {
@@ -788,10 +792,25 @@ class BuddyRepository extends ChangeNotifier {
 				},
 			);
 
-			if (response.statusCode == 200) {
-				return true;
+			final status = response.statusCode ?? 0;
+
+			if (status >= 200 && status < 300) {
+				final body = response.data;
+				final data = body is Map ? body['data'] : null;
+
+				return data is Map && data['success'] == false
+						? SuggestionFeedbackOutcome.failed
+						: SuggestionFeedbackOutcome.recorded;
+			}
+
+			if (status == 404) {
+				return SuggestionFeedbackOutcome.gone;
 			}
 		} on DioException catch (e) {
+			if (e.response?.statusCode == 404) {
+				return SuggestionFeedbackOutcome.gone;
+			}
+
 			if (kDebugMode) {
 				debugPrint(
 					'[BUDDY MODULE] Error submitting feedback: ${e.response?.statusCode}',
@@ -803,7 +822,7 @@ class BuddyRepository extends ChangeNotifier {
 			}
 		}
 
-		return false;
+		return SuggestionFeedbackOutcome.failed;
 	}
 
 	/// Remove a suggestion from the local list after the UI exit animation

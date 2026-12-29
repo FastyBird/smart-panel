@@ -1362,6 +1362,8 @@
   "system_reset_failed_message": "Puede que algunos ajustes ya se hayan borrado. Revísalos antes de continuar.",
   "system_gateway_reset_failed_message": "Puede que algunos ajustes de la pasarela ya se hayan borrado. Revísalos antes de continuar.",
   "suggestion_dismiss": "Descartar",
+  "suggestion_apply_failed": "No se pudo aplicar",
+  "suggestion_try_again": "Reintentar",
   "security_ring_alarm": "Alarma",
   "security_ring_entry_delay": "Retardo de entrada",
   "security_ring_silenced": "Alarma silenciada",

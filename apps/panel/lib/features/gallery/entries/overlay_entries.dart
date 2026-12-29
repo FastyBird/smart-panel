@@ -278,6 +278,19 @@ Widget _suggestions(BuildContext context) {
           onAccept: () {},
           onDismiss: () {},
         ),
+        SuggestionCard(
+          suggestion: _SampleSuggestion(
+            title: 'Create an evening scene',
+            reason: 'You dim the lights at 21:00 most days',
+            icon: MdiIcons.autoFix,
+            actionLabel: 'Got it',
+            applyFailed: true,
+          ),
+          stacked: stacked,
+          sizeClass: scope.sizeClass,
+          onAccept: () {},
+          onDismiss: () {},
+        ),
       ]),
     ),
   );
@@ -290,6 +303,7 @@ class _SampleSuggestion implements AppSuggestion {
     required this.icon,
     required this.actionLabel,
     this.isWarning = false,
+    this.applyFailed = false,
   });
 
   @override
@@ -312,4 +326,7 @@ class _SampleSuggestion implements AppSuggestion {
 
   @override
   bool get isExpired => false;
+
+  @override
+  final bool applyFailed;
 }

@@ -253,7 +253,8 @@ class SuggestionCardMetrics {
 
 /// A proactive suggestion: its icon, title and reason, then Dismiss and the
 /// suggestion's action. A warning suggestion keeps the shape with a warning
-/// icon colour and outline.
+/// icon colour and outline. One that could not be applied is shown as a
+/// warning, says so in place of its reason, and its action tries again.
 class SuggestionCard extends StatelessWidget {
 	final AppSuggestion suggestion;
 	final VoidCallback onAccept;
@@ -326,7 +327,14 @@ class SuggestionCard extends StatelessWidget {
 		final accent = theme.accent;
 		final warning = theme.status(AppStatus.warning);
 		final localizations = AppLocalizations.of(context)!;
-		final isWarning = suggestion.isWarning;
+		final failed = suggestion.applyFailed;
+		final isWarning = suggestion.isWarning || failed;
+		final reason = failed
+				? localizations.suggestion_apply_failed
+				: suggestion.reason;
+		final actionLabel = failed
+				? localizations.suggestion_try_again
+				: suggestion.actionLabel;
 		final textSize = AppSpacings.scale(SuggestionCardMetrics.text);
 
 		final text = Row(
@@ -354,9 +362,9 @@ class SuggestionCard extends StatelessWidget {
 									height: 1.35,
 								),
 							),
-							if (suggestion.reason.isNotEmpty)
+							if (reason.isNotEmpty)
 								Text(
-									suggestion.reason,
+									reason,
 									maxLines: 2,
 									overflow: TextOverflow.ellipsis,
 									style: TextStyle(
@@ -376,7 +384,7 @@ class SuggestionCard extends StatelessWidget {
 			onTap: onDismiss,
 		);
 		final accept = _SuggestionButton(
-			label: suggestion.actionLabel,
+			label: actionLabel,
 			onTap: onAccept,
 			primary: true,
 		);
@@ -393,7 +401,7 @@ class SuggestionCard extends StatelessWidget {
 		final innerWidth = cardWidth - 2 * padding - 2 * AppSpacings.scale(1);
 		final buttonWidths = _buttonWidths(
 			context,
-			[localizations.suggestion_dismiss, suggestion.actionLabel],
+			[localizations.suggestion_dismiss, actionLabel],
 		);
 		final actionsWidth =
 				buttonWidths.fold(0.0, (sum, width) => sum + width) + actionGap;

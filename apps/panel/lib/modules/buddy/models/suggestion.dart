@@ -1,6 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
+/// What the gateway did with feedback on a suggestion.
+enum SuggestionFeedbackOutcome {
+	/// Recorded: an applied suggestion was applied.
+	recorded,
+
+	/// Not recorded, or an applied suggestion could not be applied. The
+	/// suggestion stays active on the gateway.
+	failed,
+
+	/// The gateway no longer has the suggestion.
+	gone,
+}
+
 enum BuddySuggestionType {
 	patternSceneCreate,
 	patternAutomationCreate,

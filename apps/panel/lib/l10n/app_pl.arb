@@ -1362,6 +1362,8 @@
   "system_reset_failed_message": "Niektóre ustawienia mogły już zostać usunięte. Sprawdź je, zanim przejdziesz dalej.",
   "system_gateway_reset_failed_message": "Niektóre ustawienia bramy mogły już zostać usunięte. Sprawdź je, zanim przejdziesz dalej.",
   "suggestion_dismiss": "Odrzuć",
+  "suggestion_apply_failed": "Nie udało się zastosować",
+  "suggestion_try_again": "Spróbuj ponownie",
   "security_ring_alarm": "Alarm",
   "security_ring_entry_delay": "Opóźnienie wejścia",
   "security_ring_silenced": "Alarm wyciszony",

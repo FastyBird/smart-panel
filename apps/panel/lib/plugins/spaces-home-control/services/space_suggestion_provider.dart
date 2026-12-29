@@ -40,6 +40,9 @@ class SpaceAppSuggestion implements AppSuggestion {
 
 	@override
 	String get actionLabel => 'Apply';
+
+	@override
+	bool get applyFailed => false;
 }
 
 /// Suggestion provider for the spaces module.
