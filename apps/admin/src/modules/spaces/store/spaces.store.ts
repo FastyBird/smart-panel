@@ -1,12 +1,12 @@
 import { ref } from 'vue';
 
 import { type Pinia, type Store, defineStore } from 'pinia';
+
 import { v4 as uuid } from 'uuid';
 
-import { useBackend } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
+import { useBackend } from '../../../common';
 import { SPACES_MODULE_PREFIX } from '../spaces.constants';
-
 import { SpacesApiException } from '../spaces.exceptions';
 
 import { SpacesBulkResultSchema } from './spaces.store.schemas';
@@ -63,11 +63,7 @@ export const useSpacesStore = defineStore<'spaces_module-spaces', SpacesStoreSet
 		return Object.values(data.value).sort((a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name));
 	};
 
-	const fetch = async (): Promise<ISpace[]> => {
-		if (semaphore.value.fetching.items) {
-			return findAll();
-		}
-
+	const readAll = async (): Promise<ISpace[]> => {
 		semaphore.value.fetching.items = true;
 
 		try {
@@ -102,6 +98,17 @@ export const useSpacesStore = defineStore<'spaces_module-spaces', SpacesStoreSet
 		} finally {
 			semaphore.value.fetching.items = false;
 		}
+	};
+
+	let pendingFetch: Promise<ISpace[]> | null = null;
+
+	// A read already on its way is shared, so every caller learns whether it failed
+	const fetch = (): Promise<ISpace[]> => {
+		pendingFetch ??= readAll().finally((): void => {
+			pendingFetch = null;
+		});
+
+		return pendingFetch;
 	};
 
 	const get = async (payload: { id: ISpace['id'] }): Promise<ISpace> => {

@@ -530,7 +530,10 @@
 		"undervoltage": "Zjištěno podpětí",
 		"frequencyCapping": "Frekvence omezena",
 		"throttling": "Aktivní omezování CPU",
-		"softTempLimit": "Dosažen měkký teplotní limit"
+		"softTempLimit": "Dosažen měkký teplotní limit",
+		"timezone": "Časové pásmo",
+		"hostname": "Název hostitele",
+		"configPath": "Cesta ke konfiguraci"
 	},
 	"states": {
 		"ok": "Vše v pořádku",

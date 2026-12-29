@@ -1,8 +1,9 @@
-import type { ILogEntry, ISystemLogsFilter } from '../../system';
+import type { ILogEntry } from '../../system';
 
 export type IApplicationLogsProps = {
+	/** The newest lines, newest first */
 	systemLogs: ILogEntry[];
-	filters: ISystemLogsFilter;
-	filtersActive: boolean;
-	loading: boolean;
+	loading?: boolean;
+	/** The lines could not be read */
+	failed?: boolean;
 };

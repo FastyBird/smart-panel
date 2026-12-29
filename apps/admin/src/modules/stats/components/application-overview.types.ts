@@ -1,7 +1,10 @@
-import type { IApiModuleSection, IWebSocketModuleSection } from '../schemas/sections.types';
-
 export type IApplicationOverviewProps = {
-	apiModuleSection: IApiModuleSection | undefined;
-	websocketModuleSection: IWebSocketModuleSection | undefined;
-	loading: boolean;
+	currentVersion: string | null;
+	latestVersion: string | null;
+	updateAvailable: boolean;
+	updating: boolean;
+	/** The last read of the update status failed: the versions read before are not current then */
+	failed: boolean;
+	lastChecked: Date | null;
+	changelogUrl: string | null;
 };

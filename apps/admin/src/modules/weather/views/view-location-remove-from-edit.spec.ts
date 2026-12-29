@@ -103,8 +103,8 @@ vi.mock('../composables/useWeatherLocationsPlugins', () => ({
 	}),
 }));
 
-vi.mock('../components/location-summary.vue', () => ({
-	default: { name: 'LocationSummary', props: ['location', 'primary', 'providerName'], template: '<div />' },
+vi.mock('../components/location-info.vue', () => ({
+	default: { name: 'LocationInfo', props: ['location', 'primary', 'providerName'], template: '<div />' },
 }));
 
 vi.mock('../components/location-detail.vue', () => ({

@@ -1,5 +1,6 @@
 <template>
-	<app-breadcrumbs :items="breadcrumbs" />
+	<!-- The overview is the home page: the breadcrumbs are Home alone -->
+	<app-breadcrumbs :items="[]" />
 
 	<view-header
 		:title="t('statsModule.headings.stats')"
@@ -42,11 +43,15 @@
 				:loading="isLoadingStats"
 			/>
 
-			<stats-spaces :loading="isLoadingStats" />
+			<stats-spaces
+				:loading="isLoadingStats"
+				:failed="spacesFailed"
+			/>
 
 			<stats-dashboard
 				:dashboard-module-section="dashboardModuleSection"
 				:loading="isLoadingStats"
+				:failed="pagesFailed || displaysFailed"
 			/>
 
 			<stats-cpu
@@ -67,54 +72,60 @@
 			/>
 		</div>
 
+		<cameras-overview ref="camerasPanel" />
+
 		<div class="grid grid-cols-1 tl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 items-start">
 			<div class="flex flex-col gap-4 min-w-0">
 				<application-overview
-					:api-module-section="apiModuleSection"
-					:websocket-module-section="websocketModuleSection"
-					:loading="isLoadingStats"
+					:current-version="currentVersion"
+					:latest-version="latestVersion"
+					:update-available="updateAvailable"
+					:updating="isUpdating"
+					:failed="updateReadFailed"
+					:last-checked="lastChecked"
+					:changelog-url="changelogUrl"
+					@review="openSystemInfo"
 				/>
 
 				<application-logs
-					v-model:filters="systemLogsFilters"
-					:system-logs="systemLogs"
-					:filters-active="systemLogsFiltersActive"
-					:loading="areLoadingSystemLogs"
-					@refresh="refreshSystemLogs"
-					@reset="systemLogsResetFilter"
-					@detail="openSystemLogs"
+					:system-logs="recentLogs"
+					:loading="loadingLogs"
+					:failed="logsFailed"
 				/>
 			</div>
 
 			<div class="flex flex-col gap-4 min-w-0">
 				<system-information
 					:system-info="systemInfo"
-					:config-app="configApp"
-					:loading="isLoadingSystemInfo || isLoadingAppConfig"
+					:last-backup="lastBackup"
+					:displays-online="displaysOnline"
+					:displays-total="displaysLoaded && !displaysFailed ? displays.length : null"
+					:loading="isLoadingSystemInfo"
 				/>
 
-				<weather-day />
-
-				<quick-links />
+				<quick-links v-if="isAdmin" />
 			</div>
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref } from 'vue';
+import { type Ref, computed, onBeforeMount, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
-import { type RouteLocationRaw, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 
 import { ElButton } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { AppBreadcrumbs, ViewHeader, useFlashMessage } from '../../../common';
-import { useConfigApp } from '../../config';
-import { RouteNames as SystemModuleRouteNames, useSystemInfo, useSystemLogsDataSource } from '../../system';
-import { WeatherDay } from '../../weather';
+import { AppBreadcrumbs, ViewHeader, injectStoresManager, useFlashMessage, useLogger } from '../../../common';
+import { CamerasOverview } from '../../cameras/components/components';
+import { usePages } from '../../dashboard';
+import { useDisplays } from '../../displays';
+import { useSpaces } from '../../spaces';
+import { type ILogEntry, RouteNames as SystemModuleRouteNames, useBackups, useSystemInfo, useUpdateStatus } from '../../system';
+import { logsEntriesStoreKey } from '../../system/store/keys';
 import {
 	ApplicationLogs,
 	ApplicationOverview,
@@ -128,41 +139,37 @@ import {
 	StatsUptime,
 	SystemInformation,
 } from '../components/components';
+import { useIsAdmin } from '../composables/useIsAdmin';
 import { useStats } from '../composables/useStats';
-import type {
-	IApiModuleSection,
-	IDashboardModuleSection,
-	IDevicesModuleSection,
-	ISystemModuleSection,
-	IWebSocketModuleSection,
-} from '../schemas/sections.types';
-import { RouteNames } from '../stats.constants';
-import { StatsException } from '../stats.exceptions';
+import type { IDashboardModuleSection, IDevicesModuleSection, ISystemModuleSection } from '../schemas/sections.types';
+import { RECENT_LOGS_COUNT } from '../stats.constants';
 
 const router = useRouter();
 
 const { t } = useI18n();
+const logger = useLogger();
+
+const { isAdmin } = useIsAdmin();
 
 const { stats, fetchStats, isLoading: isLoadingStats } = useStats();
 const { systemInfo, fetchSystemInfo, isLoading: isLoadingSystemInfo } = useSystemInfo();
-const { configApp, fetchConfigApp, isLoading: isLoadingAppConfig } = useConfigApp();
+const { displays, isLoaded: displaysLoaded, fetchDisplays } = useDisplays();
+const { fetchPages } = usePages();
+const { fetchSpaces } = useSpaces();
+const { backups, failed: backupsFailed, fetchBackups } = useBackups();
 const {
-	systemLogs,
-	fetchSystemLogs,
-	areLoading: areLoadingSystemLogs,
-	refreshSystemLogs,
-	resetFilter: systemLogsResetFilter,
-	filters: systemLogsFilters,
-	filtersActive: systemLogsFiltersActive,
-} = useSystemLogsDataSource({ syncQuery: false });
+	currentVersion,
+	latestVersion,
+	updateAvailable,
+	lastChecked,
+	changelogUrl,
+	isUpdating,
+	readFailed: updateReadFailed,
+	fetchStatus: fetchUpdateStatus,
+} = useUpdateStatus();
 
-const apiModuleSection = computed<IApiModuleSection | undefined>((): IApiModuleSection | undefined => {
-	return stats.value?.['api-module'];
-});
-
-const websocketModuleSection = computed<IWebSocketModuleSection | undefined>((): IWebSocketModuleSection | undefined => {
-	return stats.value?.['websocket-module'];
-});
+// The entries come from the store, not from the data source of the log screen: that one applies the filters set there
+const logsStore = injectStoresManager().getStore(logsEntriesStoreKey);
 
 const systemModuleSection = computed<ISystemModuleSection | undefined>((): ISystemModuleSection | undefined => {
 	return stats.value?.['system-module'];
@@ -176,11 +183,101 @@ const devicesModuleSection = computed<IDevicesModuleSection | undefined>((): IDe
 	return stats.value?.['devices-module'];
 });
 
+const displaysOnline = computed<number>((): number => displays.value.filter((display) => display.online).length);
+
+const recentLogs = computed<ILogEntry[]>((): ILogEntry[] =>
+	[...logsStore.findAll()].sort((a, b): number => Date.parse(b.ts) - Date.parse(a.ts)).slice(0, RECENT_LOGS_COUNT)
+);
+
+const loadingLogs = ref<boolean>(true);
+
+const logsFailed = ref<boolean>(false);
+
+const fetchLogs = async (): Promise<void> => {
+	loadingLogs.value = true;
+
+	try {
+		await logsStore.fetch();
+
+		logsFailed.value = false;
+	} catch (error: unknown) {
+		logsFailed.value = true;
+
+		throw error;
+	} finally {
+		loadingLogs.value = false;
+	}
+};
+
+// The stores keep what they read before, so a figure taken from them needs to know whether the last read failed
+const trackFailure = async (read: Promise<unknown>, failed: Ref<boolean>): Promise<void> => {
+	try {
+		await read;
+
+		failed.value = false;
+	} catch (error: unknown) {
+		failed.value = true;
+
+		throw error;
+	}
+};
+
+const spacesFailed = ref<boolean>(false);
+
+const pagesFailed = ref<boolean>(false);
+
+const displaysFailed = ref<boolean>(false);
+
+const backupsRead = ref<boolean>(false);
+
+const lastBackup = computed<Date | null | undefined>((): Date | null | undefined => {
+	if (!backupsRead.value || backupsFailed.value) {
+		return undefined;
+	}
+
+	const newest = Math.max(...backups.value.map((backup) => Date.parse(backup.created_at)));
+
+	return Number.isFinite(newest) ? new Date(newest) : null;
+});
+
 const flashMessage = useFlashMessage();
 
 const refreshing = ref<boolean>(false);
 
-// Loads again what the page shows: the statistics, the system information and the recent logs
+const camerasPanel = useTemplateRef<InstanceType<typeof CamerasOverview>>('camerasPanel');
+
+// Everything the page shows apart from the cameras, whose panel reads them when it is mounted
+const load = async (): Promise<boolean> => {
+	const reads = [
+		fetchStats(),
+		fetchSystemInfo(),
+		fetchLogs(),
+		trackFailure(fetchDisplays(), displaysFailed),
+		trackFailure(fetchPages(), pagesFailed),
+		trackFailure(fetchSpaces(), spacesFailed),
+		fetchUpdateStatus(),
+	];
+
+	if (isAdmin.value) {
+		reads.push(
+			fetchBackups().then((): void => {
+				backupsRead.value = true;
+			})
+		);
+	}
+
+	const results = await Promise.allSettled(reads);
+
+	for (const result of results) {
+		if (result.status === 'rejected') {
+			logger.error('The overview could not be loaded in full', result.reason);
+		}
+	}
+
+	// The update status and the backups report a failed read by their flag, not by a rejection
+	return results.every((result) => result.status === 'fulfilled') && !updateReadFailed.value && !backupsFailed.value;
+};
+
 const onRefresh = async (): Promise<void> => {
 	if (refreshing.value) {
 		return;
@@ -189,9 +286,15 @@ const onRefresh = async (): Promise<void> => {
 	refreshing.value = true;
 
 	try {
-		const results = await Promise.allSettled([fetchStats(), fetchSystemInfo(), refreshSystemLogs()]);
+		const [loaded, camerasLoaded] = await Promise.all([
+			load(),
+			camerasPanel.value?.refresh().then(
+				(): boolean => true,
+				(): boolean => false
+			) ?? true,
+		]);
 
-		if (results.some((result) => result.status === 'rejected')) {
+		if (!loaded || !camerasLoaded) {
 			flashMessage.error(t('statsModule.texts.refreshFailed'));
 		}
 	} finally {
@@ -199,43 +302,12 @@ const onRefresh = async (): Promise<void> => {
 	}
 };
 
-const openSystemLogs = (): void => {
-	router.push({ name: SystemModuleRouteNames.SYSTEM_LOGS });
+const openSystemInfo = (): void => {
+	router.push({ name: SystemModuleRouteNames.SYSTEM_INFO });
 };
 
-const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): { label: string; route: RouteLocationRaw }[] => {
-	return [
-		{
-			label: t('statsModule.breadcrumbs.stats'),
-			route: router.resolve({ name: RouteNames.STATS }),
-		},
-	];
-});
-
-onBeforeMount(async (): Promise<void> => {
-	fetchStats().catch((error: unknown): void => {
-		const err = error as Error;
-
-		throw new StatsException('Something went wrong', err);
-	});
-
-	fetchSystemInfo().catch((error: unknown): void => {
-		const err = error as Error;
-
-		throw new StatsException('Something went wrong', err);
-	});
-
-	fetchConfigApp().catch((error: unknown): void => {
-		const err = error as Error;
-
-		throw new StatsException('Something went wrong', err);
-	});
-
-	fetchSystemLogs().catch((error: unknown): void => {
-		const err = error as Error;
-
-		throw new StatsException('Something went wrong', err);
-	});
+onBeforeMount((): void => {
+	void load();
 });
 
 useMeta({

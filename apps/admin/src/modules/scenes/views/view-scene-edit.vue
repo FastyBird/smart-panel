@@ -183,7 +183,7 @@ const load = async (): Promise<void> => {
 
 onBeforeMount((): void => {
 	if (!spacesLoaded.value) {
-		fetchSpaces();
+		fetchSpaces().catch((): void => undefined);
 	}
 
 	load();

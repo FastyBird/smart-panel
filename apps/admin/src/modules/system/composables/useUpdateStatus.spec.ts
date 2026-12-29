@@ -558,6 +558,24 @@ describe('useUpdateStatus', () => {
 		expect(api.readFailed.value).toBe(false);
 	});
 
+	it('reads again at once after a failed read, but not after a good one', async () => {
+		const { api } = consumer();
+
+		await vi.advanceTimersByTimeAsync(6_000);
+		mockGet.mockRejectedValueOnce(new Error('Backend offline'));
+		await api.fetchStatus();
+
+		mockGet.mockResolvedValue(response({ status: 'idle', current_version: '1.1.0', latest_version: '1.1.0', update_available: false }));
+		await api.fetchStatus();
+
+		expect(api.readFailed.value).toBe(false);
+		expect(mockGet).toHaveBeenCalledTimes(2);
+
+		await api.fetchStatus();
+
+		expect(mockGet).toHaveBeenCalledTimes(2);
+	});
+
 	it('ignores a check left behind by a consumer that has left', async () => {
 		const pending = deferred<ReturnType<typeof response>>();
 		mockPost.mockReturnValueOnce(pending.promise);

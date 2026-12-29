@@ -4,69 +4,61 @@
 	},
 	"meta": {
 		"stats": {
-			"title": "Anwendungsübersicht"
+			"title": "Übersicht"
 		}
 	},
-	"breadcrumbs": {
-		"stats": "Übersicht"
-	},
 	"headings": {
-		"stats": "Anwendungsübersicht",
-		"systemInformation": "Systeminformationen",
+		"stats": "Übersicht",
+		"systemInformation": "System",
 		"applicationOverview": "Smart Panel",
-		"quickLinks": "Schnellzugriff",
+		"quickLinks": "Schnellaktionen",
 		"cpu": "CPU",
 		"memory": "Speicher",
 		"uptime": "Betriebszeit",
-		"logs": "Protokolle",
-		"dashboard": "Smart Panel Seiten",
-		"devices": "Verbundene Geräte",
-		"devicesCommunication": "Updates heute",
-		"spaces": "Smart Panel Räume"
+		"logs": "Letzte Protokolleinträge",
+		"dashboard": "Seiten",
+		"devices": "Geräte",
+		"devicesCommunication": "Updates",
+		"spaces": "Räume"
 	},
 	"subHeadings": {
 		"stats": "Smart Panel Systemstatistiken"
 	},
 	"fields": {
 		"systemInformation": {
-			"timezone": {
-				"title": "Zeitzone"
-			},
 			"operatingSystem": {
 				"title": "Betriebssystem"
 			},
 			"hostname": {
 				"title": "Hostname"
 			},
-			"ipv4": {
-				"title": "IPv4"
+			"ipAddress": {
+				"title": "IP-Adresse"
 			},
-			"ipv6": {
-				"title": "IPv6"
+			"storage": {
+				"title": "Speicherplatz",
+				"used": "{used} von {total} {unit}"
 			},
-			"configPath": {
-				"title": "Konfigurationspfad"
+			"lastBackup": {
+				"title": "Letzte Sicherung"
+			},
+			"displaysOnline": {
+				"title": "Displays online",
+				"count": "{online} von {total}"
 			}
 		},
 		"applicationOverview": {
-			"version": {
-				"title": "Version"
+			"installed": {
+				"title": "Installiert"
 			},
-			"apip95": {
-				"title": "API p95 (5m)",
-				"tooltip": "95. Perzentil der API-Antwortzeit (letzte 5 Minuten). Zeigt, wie schnell 95 % der API-Anfragen bearbeitet werden."
+			"latest": {
+				"title": "Neueste"
 			},
-			"webSocket": {
-				"title": "WebSocket",
-				"state": {
-					"connected": "Verbunden",
-					"disconnected": "Getrennt"
-				}
-			}
-		},
-		"cpu": {
-			"temperature": {
-				"title": "Temp {temperature} {unit}"
+			"channel": {
+				"title": "Kanal"
+			},
+			"lastCheck": {
+				"title": "Letzte Prüfung"
 			}
 		},
 		"memory": {
@@ -79,46 +71,74 @@
 				"title": "Prozess {uptime}"
 			}
 		},
-		"logs": {
-			"levels": {
-				"placeholder": "Alle Stufen"
-			}
+		"devices": {
+			"notOnline": "{offline} von {total} nicht online",
+			"allOnline": "Alle online"
+		},
+		"devicesCommunication": {
+			"today": "Heute · Gerätemeldungen"
+		},
+		"spaces": {
+			"rooms": "{count} Räume | {count} Raum | {count} Räume",
+			"zones": "{count} Zonen | {count} Zone | {count} Zonen"
+		},
+		"dashboard": {
+			"displays": "Auf keinem Display | Auf {count} Display | Auf {count} Displays"
 		}
+	},
+	"sources": {
+		"backend": "Backend",
+		"admin": "Admin",
+		"display": "Display",
+		"other": "Andere"
 	},
 	"texts": {
 		"refreshFailed": "Die Übersicht konnte nicht aktualisiert werden.",
 		"updated": "Aktualisiert {time}",
-		"noLogs": "Es wurden keine Anwendungsprotokolle aufgezeichnet.",
-		"noFilteredLogs": "Keine Anwendungsprotokolle gefunden, die den aktiven Filterkriterien entsprechen",
-		"loadingLogs": "Protokolle werden geladen…"
+		"noLogs": "Noch keine Protokolleinträge.",
+		"loadingLogs": "Protokolle werden geladen…",
+		"stale": "Veraltet: zuletzt aktualisiert {time}",
+		"noBackup": "Noch keine",
+		"logsFailed": "Das Protokoll konnte nicht geladen werden.",
+		"logsStale": "Das Protokoll konnte nicht aktualisiert werden. Diese Zeilen sind möglicherweise veraltet."
 	},
 	"buttons": {
-		"spaces": {
-			"title": "Räume"
-		},
-		"pages": {
-			"title": "Seiten"
-		},
-		"devices": {
-			"title": "Geräte"
-		},
-		"config": {
-			"title": "Konfiguration"
-		},
-		"docs": {
-			"title": "Doku"
-		},
-		"resetFilters": {
-			"title": "Filter zurücksetzen"
-		},
 		"refresh": {
 			"title": "Aktualisieren"
 		},
-		"openLogs": {
-			"title": "Systemprotokolle öffnen"
+		"releaseNotes": {
+			"title": "Versionshinweise"
+		},
+		"reviewUpdate": {
+			"title": "Update ansehen"
+		},
+		"viewAll": {
+			"title": "Alle anzeigen"
+		},
+		"addDevice": {
+			"title": "Gerät hinzufügen"
+		},
+		"newAutomation": {
+			"title": "Neue Automatisierung"
+		},
+		"displays": {
+			"title": "Displays"
+		},
+		"backups": {
+			"title": "Sicherungen"
 		}
 	},
-	"aria": {
-		"levels": "Protokollstufen"
+	"states": {
+		"update": {
+			"running": "Wird aktualisiert",
+			"unknown": "Update-Status unbekannt",
+			"available": "Update verfügbar",
+			"upToDate": "Aktuell"
+		},
+		"channel": {
+			"stable": "Stabil",
+			"beta": "Beta",
+			"alpha": "Alpha"
+		}
 	}
 }

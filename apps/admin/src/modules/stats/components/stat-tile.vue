@@ -1,91 +1,108 @@
 <template>
-	<!-- Template 6: a stat tile, a big figure with its label; the tiles share one grid row height -->
-	<el-card
-		shadow="never"
-		class="h-full"
-		body-class="flex flex-col gap-1 p-4! h-full box-border"
+	<!-- Template 6: a stat tile. Four rows of a fixed height (label, figure, note, meter), so the figures of a row of tiles
+	     line up whether a tile has a note and a meter or not -->
+	<component
+		:is="linked ? RouterLink : 'div'"
+		v-bind="linked ? { to: props.to } : {}"
+		:class="['stat-tile block h-full min-w-0 no-underline', { 'is-link': linked }]"
 		:data-test-id="`stat-tile-${props.icon}`"
 	>
-		<!-- The label wraps to a second line rather than cut a word off at the 150 px minimum; the measured-at icon sits on the line under the figure -->
-		<div class="flex items-start gap-2 min-w-0">
-			<icon
-				:icon="props.icon"
-				width="18"
-				height="18"
-				class="shrink-0 text-secondary mt-0.5"
-				aria-hidden="true"
-			/>
-			<span class="text-label line-clamp-2 break-words min-w-0">{{ props.label }}</span>
-		</div>
-
-		<el-skeleton
-			v-if="props.loading && props.value === ''"
-			:rows="1"
-			animated
-		/>
-
-		<span
-			v-else
-			:title="props.value === '' ? undefined : props.value"
-			class="text-title truncate"
-			data-test-id="stat-tile-value"
+		<el-card
+			shadow="never"
+			class="h-full box-border"
+			body-class="flex flex-col gap-1 py-3.5! px-4! h-full box-border"
 		>
-			{{ props.value === '' ? '—' : props.value }}
-		</span>
+			<div class="flex items-center gap-2 h-5 min-w-0">
+				<icon
+					:icon="props.icon"
+					width="16"
+					height="16"
+					class="shrink-0 text-secondary"
+					aria-hidden="true"
+				/>
+				<span
+					:title="props.label"
+					class="flex-1 min-w-0 truncate text-help"
+				>
+					{{ props.label }}
+				</span>
 
-		<div
-			v-if="props.hint || props.lastUpdated"
-			class="flex items-center gap-2 min-w-0"
-		>
+				<el-tooltip
+					v-if="props.lastUpdated"
+					:content="updated"
+					placement="top"
+				>
+					<icon
+						:icon="props.stale ? 'mdi:alert-outline' : 'mdi:information-outline'"
+						width="14"
+						height="14"
+						:class="['shrink-0', props.stale ? 'text-warning' : 'text-muted']"
+						:aria-label="updated"
+						role="img"
+						data-test-id="stat-tile-updated"
+					/>
+				</el-tooltip>
+			</div>
+
+			<el-skeleton
+				v-if="props.loading && props.value === ''"
+				class="stat-tile__skeleton"
+				animated
+			>
+				<template #template>
+					<el-skeleton-item variant="text" />
+				</template>
+			</el-skeleton>
+
 			<span
-				v-if="props.hint"
+				v-else
+				:title="figure === '' ? undefined : figure"
+				class="stat-tile__value truncate"
+				data-test-id="stat-tile-value"
+			>
+				{{ props.value === '' ? '—' : props.value }}
+				<span
+					v-if="props.unit && props.value !== ''"
+					class="stat-tile__unit"
+				>
+					{{ props.unit }}
+				</span>
+			</span>
+
+			<span
 				:title="props.hint"
-				class="text-help truncate"
+				:class="['stat-tile__hint truncate', props.hintDanger ? 'text-danger' : props.stale && props.hint ? 'text-warning' : 'text-secondary']"
+				data-test-id="stat-tile-hint"
 			>
 				{{ props.hint }}
 			</span>
 
-			<el-tooltip
-				v-if="props.lastUpdated"
-				:content="t('statsModule.texts.updated', { time: formatRelative(props.lastUpdated) })"
-				placement="top"
-			>
-				<icon
-					:icon="props.stale ? 'mdi:alert-outline' : 'mdi:information-outline'"
-					width="16"
-					height="16"
-					:class="['shrink-0 ml-auto', props.stale ? 'text-warning' : 'text-muted']"
-					:aria-label="t('statsModule.texts.updated', { time: formatRelative(props.lastUpdated) })"
-					role="img"
-					data-test-id="stat-tile-updated"
+			<div class="h-1 mt-auto">
+				<el-progress
+					v-if="props.progress !== null && props.progress !== undefined"
+					:percentage="Math.max(0, Math.min(100, props.progress))"
+					:stroke-width="4"
+					:show-text="false"
+					:aria-label="props.label"
+					:color="METER_COLORS"
 				/>
-			</el-tooltip>
-		</div>
-
-		<el-progress
-			v-if="props.progress !== null && props.progress !== undefined"
-			:percentage="Math.max(0, Math.min(100, props.progress))"
-			:stroke-width="6"
-			:show-text="false"
-			:aria-label="props.label"
-			:color="[
-				{ color: 'var(--el-color-success)', percentage: 60 },
-				{ color: 'var(--el-color-warning)', percentage: 85 },
-				{ color: 'var(--el-color-danger)', percentage: 100 },
-			]"
-			class="mt-auto pt-2"
-		/>
-	</el-card>
+			</div>
+		</el-card>
+	</component>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { RouterLink } from 'vue-router';
 
-import { ElCard, ElProgress, ElSkeleton, ElTooltip } from 'element-plus';
+import { ElCard, ElProgress, ElSkeleton, ElSkeletonItem, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
+import { useNow } from '@vueuse/core';
 
-import { formatRelative } from '../../../common';
+import { formatRelativeTime } from '../../notifications/notifications.utils';
+import { useIsAdmin } from '../composables/useIsAdmin';
 
 import type { IStatTileProps } from './stat-tile.types';
 
@@ -94,12 +111,76 @@ defineOptions({
 });
 
 const props = withDefaults(defineProps<IStatTileProps>(), {
+	unit: undefined,
 	hint: undefined,
+	hintDanger: false,
 	lastUpdated: null,
 	stale: false,
 	progress: null,
 	loading: false,
+	to: undefined,
 });
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+
+const { isAdmin } = useIsAdmin();
+
+// Each colour applies below its percentage: the primary one until 75 %, the warning one until 90 %, danger from there
+const METER_COLORS = [
+	{ color: 'var(--el-color-primary)', percentage: 75 },
+	{ color: 'var(--el-color-warning)', percentage: 90 },
+	{ color: 'var(--el-color-danger)', percentage: 101 },
+];
+
+const linked = computed<boolean>((): boolean => props.to !== undefined && isAdmin.value);
+
+const figure = computed<string>((): string => (props.value === '' ? '' : [props.value, props.unit].filter((part) => part).join(' ')));
+
+const now = useNow({ interval: 30_000 });
+
+const updated = computed<string>((): string =>
+	props.lastUpdated
+		? t(props.stale ? 'statsModule.texts.stale' : 'statsModule.texts.updated', {
+				time: formatRelativeTime(props.lastUpdated, locale.value, now.value),
+			})
+		: ''
+);
 </script>
+
+<style scoped>
+.stat-tile {
+	color: inherit;
+	border-radius: var(--fb-radius-card);
+}
+
+.stat-tile.is-link:hover :deep(.el-card) {
+	border-color: var(--el-color-primary);
+}
+
+.stat-tile__value {
+	height: 34px;
+	font-size: 26px;
+	line-height: 34px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--el-text-color-primary);
+}
+
+.stat-tile__unit {
+	font-size: 14px;
+	font-weight: 500;
+	color: var(--el-text-color-secondary);
+}
+
+.stat-tile__skeleton {
+	display: flex;
+	align-items: center;
+	height: 34px;
+}
+
+.stat-tile__hint {
+	height: 18px;
+	font-size: 12.5px;
+	line-height: 18px;
+}
+</style>

@@ -4,69 +4,61 @@
 	},
 	"meta": {
 		"stats": {
-			"title": "Prehľad aplikácie"
+			"title": "Prehľad"
 		}
 	},
-	"breadcrumbs": {
-		"stats": "Prehľad"
-	},
 	"headings": {
-		"stats": "Prehľad aplikácie",
-		"systemInformation": "Systémové informácie",
+		"stats": "Prehľad",
+		"systemInformation": "Systém",
 		"applicationOverview": "Smart Panel",
-		"quickLinks": "Rýchle odkazy",
+		"quickLinks": "Rýchle akcie",
 		"cpu": "CPU",
 		"memory": "Pamäť",
 		"uptime": "Doba behu",
-		"logs": "Logy",
-		"dashboard": "Stránky Smart Panelu",
-		"devices": "Pripojené zariadenia",
-		"devicesCommunication": "Aktualizácie dnes",
-		"spaces": "Priestory Smart Panelu"
+		"logs": "Posledné záznamy",
+		"dashboard": "Stránky",
+		"devices": "Zariadenia",
+		"devicesCommunication": "Aktualizácie",
+		"spaces": "Priestory"
 	},
 	"subHeadings": {
 		"stats": "Štatistiky systému smart panelu"
 	},
 	"fields": {
 		"systemInformation": {
-			"timezone": {
-				"title": "Časové pásmo"
-			},
 			"operatingSystem": {
 				"title": "OS"
 			},
 			"hostname": {
 				"title": "Názov hostiteľa"
 			},
-			"ipv4": {
-				"title": "IPv4"
+			"ipAddress": {
+				"title": "IP adresa"
 			},
-			"ipv6": {
-				"title": "IPv6"
+			"storage": {
+				"title": "Úložisko",
+				"used": "{used} z {total} {unit}"
 			},
-			"configPath": {
-				"title": "Cesta ku konfigurácii"
+			"lastBackup": {
+				"title": "Posledná záloha"
+			},
+			"displaysOnline": {
+				"title": "Displeje online",
+				"count": "{online} z {total}"
 			}
 		},
 		"applicationOverview": {
-			"version": {
-				"title": "Verzia"
+			"installed": {
+				"title": "Nainštalované"
 			},
-			"apip95": {
-				"title": "API p95 (5 m)",
-				"tooltip": "95. percentil odozvy API (posledných 5 minút). Zobrazuje, ako rýchlo je obslúžených 95% API požiadaviek."
+			"latest": {
+				"title": "Najnovšia"
 			},
-			"webSocket": {
-				"title": "WebSocket",
-				"state": {
-					"connected": "Pripojený",
-					"disconnected": "Odpojený"
-				}
-			}
-		},
-		"cpu": {
-			"temperature": {
-				"title": "Teplota {temperature} {unit}"
+			"channel": {
+				"title": "Kanál"
+			},
+			"lastCheck": {
+				"title": "Posledná kontrola"
 			}
 		},
 		"memory": {
@@ -79,46 +71,74 @@
 				"title": "Proces {uptime}"
 			}
 		},
-		"logs": {
-			"levels": {
-				"placeholder": "Všetky úrovne"
-			}
+		"devices": {
+			"notOnline": "Nie je online: {offline} z {total}",
+			"allOnline": "Všetky online"
+		},
+		"devicesCommunication": {
+			"today": "Dnes · správy zariadení"
+		},
+		"spaces": {
+			"rooms": "{count} miestností | {count} miestnosť | {count} miestnosti | {count} miestností",
+			"zones": "{count} zón | {count} zóna | {count} zóny | {count} zón"
+		},
+		"dashboard": {
+			"displays": "Na žiadnom displeji | Na {count} displeji | Na {count} displejoch | Na {count} displejoch"
 		}
+	},
+	"sources": {
+		"backend": "Backend",
+		"admin": "Administrácia",
+		"display": "Displej",
+		"other": "Iné"
 	},
 	"texts": {
 		"refreshFailed": "Prehľad sa nepodarilo obnoviť.",
 		"updated": "Aktualizované {time}",
-		"noLogs": "Neboli zaznamenané žiadne aplikačné logy.",
-		"noFilteredLogs": "Neboli nájdené žiadne aplikačné logy zodpovedajúce aktívnym filtrom",
-		"loadingLogs": "Načítavajú sa záznamy…"
+		"noLogs": "Zatiaľ žiadne záznamy.",
+		"loadingLogs": "Načítavajú sa záznamy…",
+		"stale": "Zastarané: naposledy aktualizované {time}",
+		"noBackup": "Zatiaľ žiadna",
+		"logsFailed": "Záznamy sa nepodarilo načítať.",
+		"logsStale": "Záznamy sa nepodarilo obnoviť. Tieto riadky môžu byť zastarané."
 	},
 	"buttons": {
-		"spaces": {
-			"title": "Priestory"
-		},
-		"pages": {
-			"title": "Stránky"
-		},
-		"devices": {
-			"title": "Zariadenia"
-		},
-		"config": {
-			"title": "Konfigurácia"
-		},
-		"docs": {
-			"title": "Dokumentácia"
-		},
-		"resetFilters": {
-			"title": "Resetovať filtre"
-		},
 		"refresh": {
 			"title": "Obnoviť"
 		},
-		"openLogs": {
-			"title": "Otvoriť systémové záznamy"
+		"releaseNotes": {
+			"title": "Poznámky k vydaniu"
+		},
+		"reviewUpdate": {
+			"title": "Zobraziť aktualizáciu"
+		},
+		"viewAll": {
+			"title": "Zobraziť všetko"
+		},
+		"addDevice": {
+			"title": "Pridať zariadenie"
+		},
+		"newAutomation": {
+			"title": "Nová automatizácia"
+		},
+		"displays": {
+			"title": "Displeje"
+		},
+		"backups": {
+			"title": "Zálohy"
 		}
 	},
-	"aria": {
-		"levels": "Úrovne záznamov"
+	"states": {
+		"update": {
+			"running": "Prebieha aktualizácia",
+			"unknown": "Stav aktualizácie neznámy",
+			"available": "Dostupná aktualizácia",
+			"upToDate": "Aktuálne"
+		},
+		"channel": {
+			"stable": "Stabilný",
+			"beta": "Beta",
+			"alpha": "Alfa"
+		}
 	}
 }

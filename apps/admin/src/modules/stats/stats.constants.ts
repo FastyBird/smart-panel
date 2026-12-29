@@ -30,4 +30,7 @@ export const SECTION_SCHEMAS: Record<string, z.ZodTypeAny> = {
 	'devices-module': DevicesModuleSectionSchema,
 };
 
+/** The log lines the overview shows */
+export const RECENT_LOGS_COUNT = 5;
+
 export const STALE_MS = 5 * 60 * 1000;

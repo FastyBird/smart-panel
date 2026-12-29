@@ -515,7 +515,7 @@ onBeforeMount((): void => {
 	}
 
 	if (!spacesLoaded.value) {
-		fetchSpaces();
+		fetchSpaces().catch((): void => undefined);
 	}
 
 	if (!pagesLoaded.value) {

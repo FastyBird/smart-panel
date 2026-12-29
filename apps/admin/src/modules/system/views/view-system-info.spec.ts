@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 	throttleStatus: null as unknown as Ref<IThrottleStatus | null>,
 	fetchSystemInfo: vi.fn(),
 	fetchThrottleStatus: vi.fn(),
+	fetchConfigApp: vi.fn(),
 	error: vi.fn(),
 }));
 
@@ -56,7 +57,7 @@ vi.mock('../components/components', async () => {
 		AboutApplication: stub('AboutApplication'),
 		ManageSystem: stub('ManageSystem'),
 		SystemHealthBanner: stub('SystemHealthBanner', ['throttleStatus']),
-		SystemInfoDetail: stub('SystemInfoDetail', ['systemInfo', 'throttleStatus']),
+		SystemInfoDetail: stub('SystemInfoDetail', ['systemInfo', 'throttleStatus', 'configPath']),
 		UpdateStatus: stub('UpdateStatus'),
 		SystemTabs: stub('SystemTabs', ['active', 'backupsCount']),
 	};
@@ -74,6 +75,12 @@ vi.mock('../composables/composables', async () => {
 	};
 });
 
+vi.mock('../../config', async () => {
+	const { ref } = await import('vue');
+
+	return { useConfigApp: () => ({ configApp: ref({ path: '/etc/smart-panel' }), fetchConfigApp: mocks.fetchConfigApp }) };
+});
+
 const HEALTHY: IThrottleStatus = { undervoltage: false, frequencyCapping: false, throttling: false, softTempLimit: false };
 
 describe('ViewSystemInfo', () => {
@@ -84,6 +91,28 @@ describe('ViewSystemInfo', () => {
 		mocks.throttleStatus.value = HEALTHY;
 		mocks.fetchSystemInfo.mockResolvedValue(undefined);
 		mocks.fetchThrottleStatus.mockResolvedValue(undefined);
+		mocks.fetchConfigApp.mockResolvedValue(undefined);
+	});
+
+	it('reads the configuration again with Refresh', async () => {
+		mocks.fetchConfigApp.mockRejectedValueOnce(new Error('offline'));
+
+		const wrapper = mount(ViewSystemInfo);
+		await flushPromises();
+
+		const path = (): unknown => wrapper.findComponent({ name: 'SystemInfoDetail' }).props('configPath');
+
+		// The path read before is not passed off as current
+		expect(path()).toBeNull();
+
+		const [refresh] = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { handler: () => void }[];
+
+		refresh.handler();
+		await flushPromises();
+
+		expect(mocks.fetchConfigApp).toHaveBeenCalledTimes(2);
+		expect(path()).toBe('/etc/smart-panel');
+		expect(mocks.error).not.toHaveBeenCalled();
 	});
 
 	it('hands the throttle reading to the banner and the sections', async () => {
@@ -92,6 +121,7 @@ describe('ViewSystemInfo', () => {
 
 		expect(wrapper.findComponent({ name: 'SystemHealthBanner' }).props('throttleStatus')).toEqual(HEALTHY);
 		expect(wrapper.findComponent({ name: 'SystemInfoDetail' }).props('throttleStatus')).toEqual(HEALTHY);
+		expect(wrapper.findComponent({ name: 'SystemInfoDetail' }).props('configPath')).toBe('/etc/smart-panel');
 	});
 
 	it('shows the System tabs with Info active', async () => {

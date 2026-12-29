@@ -80,6 +80,74 @@ describe('Cameras store', () => {
 		expect(store.findAll().map((c) => c.deviceId)).toEqual(['a']);
 	});
 
+	it('forgets its cameras once the module is turned off, but keeps them after any other failed read', async () => {
+		const failed = (status: number, message: string) => ({ data: undefined, error: { error: { message } }, response: { status } });
+
+		(mockBackendClient.GET as Mock)
+			.mockResolvedValueOnce(ok([cameraRes('a', 'Zeta')]))
+			.mockResolvedValueOnce(failed(503, 'Cameras module is disabled'))
+			.mockResolvedValueOnce(failed(404, 'Cameras module is disabled'))
+			.mockResolvedValueOnce(ok([cameraRes('a', 'Zeta')]));
+
+		await store.fetch();
+		await expect(store.fetch()).rejects.toBeInstanceOf(CamerasApiException);
+
+		expect(store.findAll()).toHaveLength(1);
+
+		await expect(store.fetch()).rejects.toThrow('Cameras module is disabled');
+
+		expect(store.findAll()).toEqual([]);
+		expect(store.findById('a')).toBeNull();
+
+		await store.fetch();
+
+		expect(store.findAll()).toHaveLength(1);
+	});
+
+	it('brings a hidden camera back with a refresh once the module is turned on again', async () => {
+		(mockBackendClient.GET as Mock)
+			.mockResolvedValueOnce(ok([cameraRes('a', 'Alpha')]))
+			.mockResolvedValueOnce(ok(cameraRes('h', 'Hidden porch')))
+			.mockResolvedValueOnce({ data: undefined, error: { error: { message: 'Cameras module is disabled' } }, response: { status: 404 } })
+			.mockResolvedValueOnce(ok([cameraRes('a', 'Alpha')]))
+			.mockResolvedValueOnce(ok(cameraRes('h', 'Hidden porch')));
+
+		await store.fetch();
+		await store.get({ deviceId: 'h' });
+		await expect(store.fetch()).rejects.toThrow('Cameras module is disabled');
+
+		expect(store.findById('h')).toBeNull();
+
+		await store.refresh();
+
+		expect(store.findById('h')?.name).toBe('Hidden porch');
+		expect(store.findAll().map((c) => c.deviceId)).toEqual(['a']);
+	});
+
+	it('stays eligible for a refresh with only a camera of a module that is turned off, and brings it back', async () => {
+		const disabled = { data: undefined, error: { error: { message: 'Cameras module is disabled' } }, response: { status: 404 } };
+
+		(mockBackendClient.GET as Mock)
+			.mockResolvedValueOnce(ok(cameraRes('a', 'Alpha')))
+			.mockResolvedValueOnce(disabled)
+			.mockResolvedValueOnce(disabled)
+			.mockResolvedValueOnce(ok(cameraRes('a', 'Alpha')));
+
+		await store.get({ deviceId: 'a' });
+
+		// Whichever read finds the module off first
+		for (const read of [store.refresh, store.fetch]) {
+			await expect(read()).rejects.toThrow('Cameras module is disabled');
+
+			expect(store.findById('a')).toBeNull();
+			expect(store.isLoaded()).toBe(true);
+		}
+
+		await store.refresh();
+
+		expect(store.findById('a')?.name).toBe('Alpha');
+	});
+
 	it('get updates one camera', async () => {
 		(mockBackendClient.GET as Mock).mockResolvedValue(ok(cameraRes('a', 'Front door')));
 

@@ -530,7 +530,10 @@
 		"undervoltage": "Wykryto obniżone napięcie",
 		"frequencyCapping": "Ograniczenie częstotliwości",
 		"throttling": "Aktywne dławienie CPU",
-		"softTempLimit": "Osiągnięto miękki limit temperatury"
+		"softTempLimit": "Osiągnięto miękki limit temperatury",
+		"timezone": "Strefa czasowa",
+		"hostname": "Nazwa hosta",
+		"configPath": "Ścieżka konfiguracji"
 	},
 	"states": {
 		"ok": "Wszystko w porządku",

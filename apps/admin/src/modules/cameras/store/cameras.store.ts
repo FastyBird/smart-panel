@@ -6,7 +6,7 @@ import { MODULES_PREFIX } from '../../../app.constants';
 import { useBackend } from '../../../common';
 import { CAMERAS_MODULE_PREFIX } from '../cameras.constants';
 import { CamerasApiException } from '../cameras.exceptions';
-import { readErrorMessage } from '../cameras.utils';
+import { isModuleDisabledError, isModuleDisabledException, readErrorMessage } from '../cameras.utils';
 
 import type {
 	CamerasStoreSetup,
@@ -84,6 +84,13 @@ export const useCameras = defineStore<'cameras_module-cameras', CamerasStoreSetu
 					return Object.values(next);
 				}
 
+				// A module that is turned off has no cameras; the ones read before must not stay on screen. The ids read
+				// through `get()` stay known, so a refresh brings those cameras back once the module is on again
+				if (isModuleDisabledError(response?.status ?? 500, error)) {
+					listed.value = new Set();
+					data.value = {};
+				}
+
 				throw new CamerasApiException(readErrorMessage(error) ?? 'Failed to fetch cameras.', response?.status ?? 500);
 			} finally {
 				semaphore.value.fetching = false;
@@ -157,12 +164,12 @@ export const useCameras = defineStore<'cameras_module-cameras', CamerasStoreSetu
 	};
 
 	// Reconnect refresh contract: re-read only what this store already holds, which includes cameras read only through
-	// `get()`, such as for a device page opened directly.
-	const isLoaded = (): boolean => loaded || Object.keys(data.value).length > 0;
+	// `get()`, such as for a device page opened directly. Their ids outlast the module being turned off.
+	const isLoaded = (): boolean => loaded || detailIds.size > 0;
 
 	/**
 	 * Reads the list again when one was loaded, then each camera read through `get()` that the list does not cover, such
-	 * as a hidden device on its device page. A camera that is gone is dropped.
+	 * as a hidden device on its device page. A camera that is gone is dropped; one of a module that is turned off is dropped too, but its id stays known.
 	 */
 	const refresh = async (): Promise<unknown> => {
 		if (loaded) {
@@ -184,10 +191,13 @@ export const useCameras = defineStore<'cameras_module-cameras', CamerasStoreSetu
 							return;
 						}
 
-						detailIds.delete(deviceId);
 						delete data.value[deviceId];
 
-						return;
+						if (!isModuleDisabledException(error)) {
+							detailIds.delete(deviceId);
+
+							return;
+						}
 					}
 
 					throw error;

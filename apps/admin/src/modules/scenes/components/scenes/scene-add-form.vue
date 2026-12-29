@@ -159,7 +159,7 @@ watch(
 	}
 );
 
-onMounted(async () => {
-	await fetchSpaces();
+onMounted((): void => {
+	fetchSpaces().catch((): void => undefined);
 });
 </script>

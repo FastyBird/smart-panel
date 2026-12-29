@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type VueWrapper, flushPromises, shallowMount } from '@vue/test-utils';
 
+import { CamerasApiException } from '../cameras.exceptions';
+
 import CamerasOverview from './cameras-overview.vue';
 
 const mocks = vi.hoisted(() => ({
@@ -85,6 +87,35 @@ describe('CamerasOverview', () => {
 
 		expect(mocks.startPolling).toHaveBeenCalledTimes(1);
 		expect(mocks.devicesFetch).toHaveBeenCalledTimes(1);
+	});
+
+	it('reads the cameras and their devices again on refresh', async () => {
+		const wrapper = await render();
+
+		await wrapper.vm.refresh();
+
+		expect(mocks.fetch).toHaveBeenCalledTimes(2);
+		expect(mocks.devicesFetch).toHaveBeenCalledTimes(2);
+		expect(mocks.startPolling).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([[[{ deviceId: 'a' }]], [[]]])('fails the refresh when the cameras could not be read, also when it knows none (%j)', async (known) => {
+		mocks.cameras.value = known;
+
+		const wrapper = await render();
+
+		mocks.fetch.mockRejectedValueOnce(new Error('offline'));
+
+		await expect(wrapper.vm.refresh()).rejects.toThrow('offline');
+	});
+
+	it('has nothing to refresh with the module turned off', async () => {
+		mocks.cameras.value = [];
+		mocks.fetch.mockRejectedValue(new CamerasApiException('Cameras module is disabled', 404));
+
+		const wrapper = await render();
+
+		await expect(wrapper.vm.refresh()).resolves.toBeUndefined();
 	});
 
 	it('stops watching the relay with the last camera, and starts again with the next one', async () => {

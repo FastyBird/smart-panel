@@ -3,26 +3,26 @@
 		"title": "Pogoda"
 	},
 	"headings": {
-		"weather": "Pogoda",
 		"aboutPrimaryLocation": "Lokalizacja główna",
 		"locations": "Lokalizacje pogody",
-		"forecast": "Prognoza",
 		"hourlyForecast": "Prognoza godzinowa",
 		"addLocation": "Dodaj lokalizację",
 		"editLocation": "Edytuj lokalizację",
 		"deleteLocation": "Usuń lokalizację",
 		"bulkDeleteLocations": "Usuń lokalizacje",
 		"discard": "Odrzuć zmiany",
-		"unsupportedProvider": "Nieobsługiwany dostawca"
+		"unsupportedProvider": "Nieobsługiwany dostawca",
+		"current": "Bieżąca pogoda",
+		"forecastDays": "Prognoza · {count} dni | Prognoza · {count} dzień | Prognoza · {count} dni | Prognoza · {count} dni",
+		"location": "Lokalizacja"
 	},
 	"subHeadings": {
 		"locations": "Zarządzaj lokalizacjami danych pogodowych",
-		"locationDetail": "Informacje pogodowe dla {location}",
 		"addLocation": "Dodaj nową lokalizację pogody",
 		"editLocation": "Edytuj szczegóły lokalizacji"
 	},
 	"breadcrumbs": {
-		"locations": "Lokalizacje",
+		"locations": "Pogoda",
 		"locationDetail": "{location}",
 		"addLocation": "Dodaj lokalizację",
 		"editLocation": "Edytuj lokalizację"
@@ -132,10 +132,17 @@
 		"weatherError": "Nie udało się załadować pogody",
 		"weatherErrorDescription": "Nie udało się załadować danych pogodowych dla tej lokalizacji. Sprawdź konfigurację API i spróbuj ponownie.",
 		"locationDetail": {
-			"feelsLike": "Odczuwalna",
 			"humidity": "Wilgotność",
 			"wind": "Wiatr",
-			"pressure": "Ciśnienie"
+			"pressure": "Ciśnienie",
+			"condition": "{condition} · odczuwalna {temperature}",
+			"sunrise": "Wschód słońca",
+			"sunset": "Zachód słońca",
+			"updated": "Zaktualizowano",
+			"provider": "Dostawca",
+			"coordinates": "Współrzędne",
+			"usedBy": "Używana przez",
+			"displays": "Żaden wyświetlacz | {count} wyświetlacz | {count} wyświetlacze | {count} wyświetlaczy"
 		},
 		"misc": {
 			"loadingLocations": "Ładowanie lokalizacji...",
@@ -144,7 +151,11 @@
 			"noLocationsHint": "Dodaj lokalizację, aby wyświetlać jej pogodę na wyświetlaczach.",
 			"loadingWeather": "Wczytywanie pogody…",
 			"loadingLocation": "Wczytywanie lokalizacji…"
-		}
+		},
+		"rainInBlue": "Deszcz na niebiesko",
+		"now": "Teraz",
+		"today": "Dziś",
+		"primaryLocation": "Główna lokalizacja"
 	},
 	"filters": {
 		"locations": {
@@ -267,5 +278,15 @@
 	"sections": {
 		"general": "Ogólne",
 		"identifiers": "Identyfikatory"
+	},
+	"wind": {
+		"n": "N",
+		"ne": "NE",
+		"e": "E",
+		"se": "SE",
+		"s": "S",
+		"sw": "SW",
+		"w": "W",
+		"nw": "NW"
 	}
 }

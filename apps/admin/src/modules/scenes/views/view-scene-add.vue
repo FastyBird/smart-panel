@@ -77,7 +77,7 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneri
 
 onBeforeMount((): void => {
 	if (!spacesLoaded.value) {
-		fetchSpaces();
+		fetchSpaces().catch((): void => undefined);
 	}
 });
 </script>

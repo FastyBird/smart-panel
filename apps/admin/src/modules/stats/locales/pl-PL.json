@@ -4,69 +4,61 @@
 	},
 	"meta": {
 		"stats": {
-			"title": "Przegląd aplikacji"
+			"title": "Przegląd"
 		}
 	},
-	"breadcrumbs": {
-		"stats": "Przegląd"
-	},
 	"headings": {
-		"stats": "Przegląd aplikacji",
-		"systemInformation": "Informacje o systemie",
+		"stats": "Przegląd",
+		"systemInformation": "System",
 		"applicationOverview": "Inteligentny panel",
-		"quickLinks": "Szybkie łącza",
+		"quickLinks": "Szybkie akcje",
 		"cpu": "Procesor",
 		"memory": "Pamięć",
 		"uptime": "Czas pracy",
-		"logs": "Logi",
-		"dashboard": "Strony Smart Panel",
-		"devices": "Podłączone urządzenia",
-		"devicesCommunication": "Aktualizacje dziś",
-		"spaces": "Przestrzenie Smart Panel"
+		"logs": "Ostatnie logi",
+		"dashboard": "Strony",
+		"devices": "Urządzenia",
+		"devicesCommunication": "Aktualizacje",
+		"spaces": "Przestrzenie"
 	},
 	"subHeadings": {
 		"stats": "Statystyki systemu smart panelu"
 	},
 	"fields": {
 		"systemInformation": {
-			"timezone": {
-				"title": "Strefa czasowa"
-			},
 			"operatingSystem": {
 				"title": "System operacyjny"
 			},
 			"hostname": {
 				"title": "Nazwa hosta"
 			},
-			"ipv4": {
-				"title": "IPv4"
+			"ipAddress": {
+				"title": "Adres IP"
 			},
-			"ipv6": {
-				"title": "IPv6"
+			"storage": {
+				"title": "Pamięć masowa",
+				"used": "{used} z {total} {unit}"
 			},
-			"configPath": {
-				"title": "Ścieżka konfiguracji"
+			"lastBackup": {
+				"title": "Ostatnia kopia zapasowa"
+			},
+			"displaysOnline": {
+				"title": "Wyświetlacze online",
+				"count": "{online} z {total}"
 			}
 		},
 		"applicationOverview": {
-			"version": {
-				"title": "Wersja"
+			"installed": {
+				"title": "Zainstalowana"
 			},
-			"apip95": {
-				"title": "API p95 (5m)",
-				"tooltip": "95. percentyl czasu odpowiedzi API (ostatnie 5 minut). Pokazuje, jak szybko obsługiwanych jest 95% żądań API."
+			"latest": {
+				"title": "Najnowsza"
 			},
-			"webSocket": {
-				"title": "Gniazdo sieciowe",
-				"state": {
-					"connected": "Połączony",
-					"disconnected": "Rozłączony"
-				}
-			}
-		},
-		"cpu": {
-			"temperature": {
-				"title": "Temp. {temperature} {unit}"
+			"channel": {
+				"title": "Kanał"
+			},
+			"lastCheck": {
+				"title": "Ostatnie sprawdzenie"
 			}
 		},
 		"memory": {
@@ -79,46 +71,74 @@
 				"title": "Proces {uptime}"
 			}
 		},
-		"logs": {
-			"levels": {
-				"placeholder": "Wszystkie poziomy"
-			}
+		"devices": {
+			"notOnline": "Nie online: {offline} z {total}",
+			"allOnline": "Wszystkie online"
+		},
+		"devicesCommunication": {
+			"today": "Dziś · komunikaty urządzeń"
+		},
+		"spaces": {
+			"rooms": "{count} pokoi | {count} pokój | {count} pokoje | {count} pokoi",
+			"zones": "{count} stref | {count} strefa | {count} strefy | {count} stref"
+		},
+		"dashboard": {
+			"displays": "Na żadnym wyświetlaczu | Na {count} wyświetlaczu | Na {count} wyświetlaczach | Na {count} wyświetlaczach"
 		}
+	},
+	"sources": {
+		"backend": "Backend",
+		"admin": "Panel admina",
+		"display": "Wyświetlacz",
+		"other": "Inne"
 	},
 	"texts": {
 		"refreshFailed": "Nie udało się odświeżyć przeglądu.",
 		"updated": "Zaktualizowano {time}",
-		"noLogs": "Nie zarejestrowano żadnych logów aplikacji.",
-		"noFilteredLogs": "Nie znaleziono logów aplikacji pasujących do aktywnych kryteriów filtra",
-		"loadingLogs": "Wczytywanie logów…"
+		"noLogs": "Brak wpisów w logach.",
+		"loadingLogs": "Wczytywanie logów…",
+		"stale": "Nieaktualne: ostatnia aktualizacja {time}",
+		"noBackup": "Jeszcze żadnej",
+		"logsFailed": "Nie udało się wczytać logów.",
+		"logsStale": "Nie udało się odświeżyć logów. Te wiersze mogą być nieaktualne."
 	},
 	"buttons": {
-		"spaces": {
-			"title": "Przestrzenie"
-		},
-		"pages": {
-			"title": "Strony"
-		},
-		"devices": {
-			"title": "Urządzenia"
-		},
-		"config": {
-			"title": "Konfiguracja"
-		},
-		"docs": {
-			"title": "Dokumentacja"
-		},
-		"resetFilters": {
-			"title": "Resetuj filtry"
-		},
 		"refresh": {
 			"title": "Odśwież"
 		},
-		"openLogs": {
-			"title": "Otwórz logi systemowe"
+		"releaseNotes": {
+			"title": "Informacje o wydaniu"
+		},
+		"reviewUpdate": {
+			"title": "Zobacz aktualizację"
+		},
+		"viewAll": {
+			"title": "Pokaż wszystkie"
+		},
+		"addDevice": {
+			"title": "Dodaj urządzenie"
+		},
+		"newAutomation": {
+			"title": "Nowa automatyzacja"
+		},
+		"displays": {
+			"title": "Wyświetlacze"
+		},
+		"backups": {
+			"title": "Kopie zapasowe"
 		}
 	},
-	"aria": {
-		"levels": "Poziomy logów"
+	"states": {
+		"update": {
+			"running": "Trwa aktualizacja",
+			"unknown": "Stan aktualizacji nieznany",
+			"available": "Dostępna aktualizacja",
+			"upToDate": "Aktualne"
+		},
+		"channel": {
+			"stable": "Stabilny",
+			"beta": "Beta",
+			"alpha": "Alfa"
+		}
 	}
 }

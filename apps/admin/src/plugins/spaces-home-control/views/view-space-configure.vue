@@ -530,7 +530,7 @@ onBeforeMount((): void => {
 	}
 
 	if (!spacesFirstLoadFinished.value) {
-		fetchSpaces();
+		fetchSpaces().catch((): void => undefined);
 	}
 });
 

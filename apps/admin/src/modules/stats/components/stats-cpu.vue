@@ -2,17 +2,14 @@
 	<stat-tile
 		icon="mdi:cpu-64-bit"
 		:label="t('statsModule.headings.cpu')"
-		:value="systemModuleSection ? formatPct(systemModuleSection.cpuLoad1m.value) : ''"
-		:hint="
-			t('statsModule.fields.cpu.temperature.title', {
-				temperature: systemInfo?.temperature.cpu ?? t('application.value.notAvailable'),
-				unit: '°C',
-			})
-		"
+		:value="systemModuleSection ? format(systemModuleSection.cpuLoad1m.value, { maximumFractionDigits: 0 }) : ''"
+		unit="%"
+		:hint="temperature"
 		:last-updated="systemModuleSection?.cpuLoad1m.lastUpdated ?? null"
 		:stale="isStale"
 		:progress="percentage"
 		:loading="props.loading"
+		:to="{ name: SystemModuleRouteNames.SYSTEM_INFO }"
 	/>
 </template>
 
@@ -21,7 +18,8 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useNumberFormat } from '../../../common';
-import { STALE_MS } from '../stats.constants';
+import { RouteNames as SystemModuleRouteNames } from '../../system';
+import { isStaleSince } from '../stats.utils';
 
 import StatTile from './stat-tile.vue';
 import type { IStatsCpuProps } from './stats-cpu.types';
@@ -35,12 +33,15 @@ const props = withDefaults(defineProps<IStatsCpuProps>(), {
 });
 
 const { t } = useI18n();
-const { formatPct } = useNumberFormat();
+const { format } = useNumberFormat();
 
-const isStale = computed<boolean>((): boolean => {
-	const lu = props.systemModuleSection?.cpuLoad1m.lastUpdated ? props.systemModuleSection?.cpuLoad1m.lastUpdated.getTime() : 0;
+const isStale = computed<boolean>((): boolean => isStaleSince(props.systemModuleSection?.cpuLoad1m.lastUpdated));
 
-	return lu ? Date.now() - lu > STALE_MS : true;
+// A board without a sensor reports no temperature: the tile then has no note
+const temperature = computed<string | undefined>((): string | undefined => {
+	const value = props.systemInfo?.temperature.cpu;
+
+	return value === null || value === undefined ? undefined : `${format(value, { maximumFractionDigits: 1 })} °C`;
 });
 
 const percentage = computed<number>((): number => {

@@ -245,10 +245,26 @@ with its main value ("Person detection: Clear"), and the header gets a button to
 locks, doors, valves and alarms only show their value, so a stray click cannot change them, and are controlled from
 the Control form. A value the device has not reported is a dash, never "off".
 
+**Weather location detail (template 3).** The header has the provider under the name of the location. First the current
+conditions with the feels-like temperature, humidity, wind, pressure and the sun. Under it two columns from tablet
+landscape: the daily forecast, a row per day whose bar spans its low to its high on the scale of the whole forecast,
+beside the next hours and the location itself (provider, coordinates, how many displays use it). The rain of a day is in
+millimetres; providers give no chance of rain. The location stays on the page when its weather does not load.
+
 **Display detail (template 3).** The Overview tab shows the device information, the peripherals and the display
 settings. The settings there apply at once ("Applied live"): one change is saved at a time and only the newest waiting
 value is sent, and a failed save puts the control back and says so. The controls are locked while the edit form is
 open, so the two never save against each other. The Access tokens tab counts its tokens.
+
+**Overview (template 6).** A stat tile has four rows of a fixed height (label, figure, note, meter), so the figures line up
+whether a tile has a note and a meter or not. The meter turns to warning from 75 % and to danger from 90 %. The tile
+links the screen behind its figure. An old figure gets a warning icon with the time it was measured. Under the tiles are
+the snapshots of up to four cameras, then two columns, 2:1: the Smart Panel version and the five newest log lines, beside
+the system facts and the quick actions. "Review update" opens the System page, which starts the update after a
+confirmation. Only admins and owners get the links, the quick actions and the time of the last backup. The
+devices tile counts the devices that are not online: offline ones and ones that have not reported their state. A log line
+names its source and its tag; lines kept after a failed read get a warning above them. Refresh reads everything the
+page shows, the cameras too, and says so when any part of it fails.
 
 **Scene editor (template 4 exception).** Adding and editing a scene is a full page at every size, not a drawer: a
 General card (about a third of the width) and an Actions card beside it, stacked below tablet landscape. An action is

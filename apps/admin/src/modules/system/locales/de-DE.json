@@ -530,7 +530,10 @@
 		"undervoltage": "Unterspannung erkannt",
 		"frequencyCapping": "Frequenzbegrenzung",
 		"throttling": "CPU-Drosselung aktiv",
-		"softTempLimit": "Sanftes Temperaturlimit erreicht"
+		"softTempLimit": "Sanftes Temperaturlimit erreicht",
+		"timezone": "Zeitzone",
+		"hostname": "Hostname",
+		"configPath": "Konfigurationspfad"
 	},
 	"states": {
 		"ok": "Alles in Ordnung",

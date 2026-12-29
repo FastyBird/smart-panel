@@ -237,7 +237,8 @@ export const useUpdateStatus = (): IUseUpdateStatus => {
 			return fetchPromise;
 		}
 
-		if (lastFetchGeneration === generation && now - lastFetchTimestamp < FETCH_DEBOUNCE_MS) {
+		// A failed read has nothing worth keeping: asked again, it is read again
+		if (!readFailed.value && lastFetchGeneration === generation && now - lastFetchTimestamp < FETCH_DEBOUNCE_MS) {
 			return;
 		}
 

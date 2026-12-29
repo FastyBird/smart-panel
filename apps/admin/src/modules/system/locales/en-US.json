@@ -247,8 +247,8 @@
         "description": "Temperature display unit",
         "placeholder": "Select temperature unit",
         "values": {
-          "celsius": "Celsius (\u00b0C)",
-          "fahrenheit": "Fahrenheit (\u00b0F)"
+          "celsius": "Celsius (°C)",
+          "fahrenheit": "Fahrenheit (°F)"
         },
         "validation": {
           "required": "Temperature unit is required"
@@ -530,7 +530,10 @@
     "undervoltage": "Undervoltage detected",
     "frequencyCapping": "Frequency capped",
     "throttling": "CPU throttling active",
-    "softTempLimit": "Soft temperature limit reached"
+    "softTempLimit": "Soft temperature limit reached",
+    "timezone": "Timezone",
+    "hostname": "Hostname",
+    "configPath": "Config path"
   },
   "states": {
     "ok": "Everything ok",

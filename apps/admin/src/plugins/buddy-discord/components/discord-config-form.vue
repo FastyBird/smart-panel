@@ -131,8 +131,9 @@
 import { reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { Icon } from '@iconify/vue';
 import { ElButton, ElForm, ElFormItem, ElInput, ElOption, ElSelect, type FormRules } from 'element-plus';
+
+import { Icon } from '@iconify/vue';
 
 import { PluginFormSection, SecretInput, type SecretInputExpose } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigPluginEditForm } from '../../../modules/config';
@@ -207,7 +208,10 @@ const syncToModel = (): void => {
 };
 
 const getAvailableSpaces = (currentIndex: number) => {
-	const usedSpaceIds = mappings.filter((_, i) => i !== currentIndex).map((m) => m.spaceId).filter(Boolean);
+	const usedSpaceIds = mappings
+		.filter((_, i) => i !== currentIndex)
+		.map((m) => m.spaceId)
+		.filter(Boolean);
 
 	return spaces.value.filter((space) => !usedSpaceIds.includes(space.id));
 };
@@ -222,7 +226,7 @@ const removeMapping = (index: number): void => {
 };
 
 parseMappings();
-fetchSpaces();
+fetchSpaces().catch((): void => undefined);
 
 watch(mappings, syncToModel, { deep: true });
 

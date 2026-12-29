@@ -3,9 +3,11 @@
 		icon="mdi:view-dashboard-outline"
 		:label="t('statsModule.headings.dashboard')"
 		:value="dashboardModuleSection ? String(dashboardModuleSection.registeredPages.value) : ''"
+		:hint="hint"
 		:last-updated="dashboardModuleSection?.registeredPages.lastUpdated ?? null"
 		:stale="isStale"
 		:loading="props.loading"
+		:to="{ name: DashboardModuleRouteNames.PAGES }"
 	/>
 </template>
 
@@ -13,7 +15,10 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { STALE_MS } from '../stats.constants';
+import { RouteNames as DashboardModuleRouteNames, usePages } from '../../dashboard';
+import { pageDisplayIds } from '../../dashboard/dashboard.utils';
+import { useDisplays } from '../../displays';
+import { isStaleSince } from '../stats.utils';
 
 import StatTile from './stat-tile.vue';
 import type { IStatsDashboardProps } from './stats-dashboard.types';
@@ -24,13 +29,27 @@ defineOptions({
 
 const props = withDefaults(defineProps<IStatsDashboardProps>(), {
 	loading: false,
+	failed: false,
 });
 
 const { t } = useI18n();
 
-const isStale = computed<boolean>((): boolean => {
-	const lu = props.dashboardModuleSection?.registeredPages.lastUpdated ? props.dashboardModuleSection?.registeredPages.lastUpdated.getTime() : 0;
+const { pages, loaded: pagesLoaded } = usePages();
+const { displays, isLoaded: displaysLoaded } = useDisplays();
 
-	return lu ? Date.now() - lu > STALE_MS : true;
+// The displays that show at least one of the pages; a page with no displays picked shows on all of them
+const hint = computed<string | undefined>((): string | undefined => {
+	// The pages known before stay in use while they are read again
+	if (props.failed || (!pagesLoaded.value && pages.value.length === 0) || !displaysLoaded.value) {
+		return undefined;
+	}
+
+	const known = displays.value.map((display) => display.id);
+	const chosen = pages.value.map((page) => pageDisplayIds(page, known));
+	const count = known.filter((id) => chosen.some((ids) => ids.length === 0 || ids.includes(id))).length;
+
+	return t('statsModule.fields.dashboard.displays', { count }, count);
 });
+
+const isStale = computed<boolean>((): boolean => isStaleSince(props.dashboardModuleSection?.registeredPages.lastUpdated));
 </script>

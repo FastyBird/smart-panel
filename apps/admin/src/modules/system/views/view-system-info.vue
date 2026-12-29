@@ -70,6 +70,7 @@
 		<system-info-detail
 			:system-info="systemInfo"
 			:throttle-status="currentThrottleStatus"
+			:config-path="configFailed ? null : configApp?.path"
 		/>
 
 		<settings-section
@@ -101,6 +102,7 @@ import { ElButton } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { AppBreadcrumbs, SettingsLayout, type SettingsLayoutSection, SettingsSection, StateView, ViewHeader, useFlashMessage } from '../../../common';
+import { useConfigApp } from '../../config';
 import { AboutApplication, ManageSystem, SystemHealthBanner, SystemInfoDetail, SystemTabs, UpdateStatus } from '../components/components';
 import { useSystemInfo, useThrottleStatus } from '../composables/composables';
 import type { IThrottleStatus } from '../store/throttle-status.store.types';
@@ -115,6 +117,7 @@ const { t } = useI18n();
 const flashMessage = useFlashMessage();
 
 const { systemInfo, fetchSystemInfo } = useSystemInfo();
+const { configApp, fetchConfigApp } = useConfigApp();
 const { throttleStatus, fetchThrottleStatus } = useThrottleStatus();
 
 // The system information could not be read; the throttle status is optional, a board without it shows N/A
@@ -125,6 +128,9 @@ const refreshing = ref<boolean>(false);
 // The last throttle read failed (or the board does not report it). The store keeps the reading before it, which is no
 // longer current: the banner and the Power section then say the state is not reported instead of showing it
 const throttleFailed = ref<boolean>(false);
+
+// The same for the configuration, which only its path is taken from
+const configFailed = ref<boolean>(false);
 
 const currentThrottleStatus = computed<IThrottleStatus | null>((): IThrottleStatus | null => (throttleFailed.value ? null : throttleStatus.value));
 
@@ -154,10 +160,12 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): {
 const load = async (): Promise<void> => {
 	failed.value = false;
 
-	const [info, throttle] = await Promise.allSettled([fetchSystemInfo(), fetchThrottleStatus()]);
+	// Only one row shows the configuration: without it that row says N/A
+	const [info, throttle, config] = await Promise.allSettled([fetchSystemInfo(), fetchThrottleStatus(), fetchConfigApp()]);
 
 	failed.value = info.status === 'rejected';
 	throttleFailed.value = throttle.status === 'rejected';
+	configFailed.value = config.status === 'rejected';
 
 	// Information read before stays on screen; the failed refresh says so
 	if (failed.value && systemInfo.value !== null) {

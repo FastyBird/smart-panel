@@ -1,112 +1,61 @@
 <template>
-	<!-- Template 6: the Quick links panel -->
+	<!-- Template 6: the Quick actions panel -->
 	<el-card
 		shadow="never"
-		body-class="flex flex-col gap-3 p-4!"
+		body-class="p-3!"
 		data-test-id="quick-links"
 	>
-		<span class="text-card-title">{{ t('statsModule.headings.quickLinks') }}</span>
+		<template #header>
+			<h2 class="text-card-title m-0">{{ t('statsModule.headings.quickLinks') }}</h2>
+		</template>
 
-		<div class="grid grid-cols-2 gap-2">
-			<el-button
-				class="ml-0!"
-				@click="onOpenSpaces"
+		<ul class="grid grid-cols-2 gap-2 m-0 p-0 list-none">
+			<li
+				v-for="action in ACTIONS"
+				:key="action.label"
+				class="min-w-0"
 			>
-				<template #icon>
-					<icon icon="mdi:home-group" />
-				</template>
-				{{ t('statsModule.buttons.spaces.title') }}
-			</el-button>
-
-			<el-button
-				class="ml-0!"
-				@click="onOpenPages"
-			>
-				<template #icon>
-					<icon icon="mdi:view-dashboard-outline" />
-				</template>
-				{{ t('statsModule.buttons.pages.title') }}
-			</el-button>
-
-			<el-button
-				class="ml-0!"
-				@click="onOpenDevices"
-			>
-				<template #icon>
-					<icon icon="mdi:devices" />
-				</template>
-				{{ t('statsModule.buttons.devices.title') }}
-			</el-button>
-
-			<el-button
-				class="ml-0!"
-				@click="onOpenConfig"
-			>
-				<template #icon>
-					<icon icon="mdi:cog-outline" />
-				</template>
-				{{ t('statsModule.buttons.config.title') }}
-			</el-button>
-
-			<el-button
-				class="ml-0!"
-				@click="onOpenDocs"
-			>
-				<template #icon>
-					<icon icon="mdi:book-open-page-variant-outline" />
-				</template>
-				{{ t('statsModule.buttons.docs.title') }}
-			</el-button>
-		</div>
+				<router-link
+					:to="action.to"
+					class="flex items-center gap-2.5 h-full box-border px-3 py-2.5 rounded-[var(--el-border-radius-base)] border border-solid border-light text-default text-body no-underline hover:border-primary hover:text-primary"
+				>
+					<icon
+						:icon="action.icon"
+						width="18"
+						height="18"
+						class="shrink-0 text-secondary"
+						aria-hidden="true"
+					/>
+					<span class="min-w-0 break-words">{{ t(action.label) }}</span>
+				</router-link>
+			</li>
+		</ul>
 	</el-card>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { type RouteLocationRaw, RouterLink } from 'vue-router';
 
-import { ElButton, ElCard } from 'element-plus';
+import { ElCard } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { RouteNames as ConfigModuleRouteNames } from '../../config';
-import { RouteNames as DashboardModuleRouteNames } from '../../dashboard';
+import { RouteNames as AutomationsModuleRouteNames } from '../../automations/automations.constants';
 import { RouteNames as DevicesModuleRouteNames } from '../../devices';
-import { RouteNames as SpacesModuleRouteNames } from '../../spaces';
+import { RouteNames as DisplaysModuleRouteNames } from '../../displays';
+import { RouteNames as SystemModuleRouteNames } from '../../system';
 
 defineOptions({
 	name: 'QuickLinks',
 });
 
-const router = useRouter();
-
 const { t } = useI18n();
 
-const onOpenSpaces = (): void => {
-	router.push({
-		name: SpacesModuleRouteNames.SPACES,
-	});
-};
-
-const onOpenPages = (): void => {
-	router.push({
-		name: DashboardModuleRouteNames.PAGES,
-	});
-};
-
-const onOpenDevices = (): void => {
-	router.push({
-		name: DevicesModuleRouteNames.DEVICES,
-	});
-};
-
-const onOpenConfig = (): void => {
-	router.push({
-		name: ConfigModuleRouteNames.CONFIG,
-	});
-};
-
-const onOpenDocs = (): void => {
-	window.open('https://smart-panel.fastybird.com/docs', '_blank', 'noopener,noreferrer');
-};
+const ACTIONS: { icon: string; label: string; to: RouteLocationRaw }[] = [
+	{ icon: 'mdi:plus', label: 'statsModule.buttons.addDevice.title', to: { name: DevicesModuleRouteNames.DEVICES_WIZARD_SELECT } },
+	{ icon: 'mdi:sitemap-outline', label: 'statsModule.buttons.newAutomation.title', to: { name: AutomationsModuleRouteNames.AUTOMATIONS_ADD } },
+	{ icon: 'mdi:monitor', label: 'statsModule.buttons.displays.title', to: { name: DisplaysModuleRouteNames.DISPLAYS } },
+	{ icon: 'mdi:download-outline', label: 'statsModule.buttons.backups.title', to: { name: SystemModuleRouteNames.SYSTEM_BACKUPS } },
+];
 </script>

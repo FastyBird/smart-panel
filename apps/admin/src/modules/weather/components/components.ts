@@ -1,4 +1,3 @@
-export { default as WeatherDay } from './weather-day.vue';
 export { default as WeatherConfigForm } from './weather-config-form.vue';
 export { default as ListLocations } from './list-locations.vue';
 export { default as LocationAddForm } from './location-add-form.vue';
