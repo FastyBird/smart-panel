@@ -61,6 +61,7 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
     // Every notice takes the new list: a refresh can replace one room with
     // another, or rename one, without changing the count.
     setState(() {
+      final soleBefore = _rooms.length == 1 ? _rooms.first.id : null;
       _rooms = _spacesRepo.rooms;
 
       // Keep the selection on the same room, or clear it if it went away
@@ -70,8 +71,9 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
         if (room.id == selectedId) _selectedRoom = room;
       }
 
-      // Auto-select if only one room
-      if (_rooms.length == 1) {
+      // Auto-select when one room is left, unless it already was the only
+      // room: the user may have deselected it on purpose
+      if (_rooms.length == 1 && _rooms.first.id != soleBefore) {
         _selectedRoom = _rooms.first;
       }
     });
