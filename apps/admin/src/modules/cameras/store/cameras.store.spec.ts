@@ -134,15 +134,14 @@ describe('Cameras store', () => {
 			.mockResolvedValueOnce(ok(cameraRes('a', 'Alpha')));
 
 		await store.get({ deviceId: 'a' });
-		await expect(store.fetch()).rejects.toThrow('Cameras module is disabled');
 
-		expect(store.findById('a')).toBeNull();
-		expect(store.isLoaded()).toBe(true);
+		// Whichever read finds the module off first
+		for (const read of [store.refresh, store.fetch]) {
+			await expect(read()).rejects.toThrow('Cameras module is disabled');
 
-		// A reconnect while the module is still off
-		await expect(store.refresh()).rejects.toThrow('Cameras module is disabled');
-
-		expect(store.isLoaded()).toBe(true);
+			expect(store.findById('a')).toBeNull();
+			expect(store.isLoaded()).toBe(true);
+		}
 
 		await store.refresh();
 

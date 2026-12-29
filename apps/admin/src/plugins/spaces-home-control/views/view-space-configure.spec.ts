@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => ({
 	fetchDevices: vi.fn(),
 	fetchDisplays: vi.fn(),
 	fetchScenes: vi.fn(),
-	fetchSpaces: vi.fn(),
+	fetchSpaces: vi.fn((): Promise<void> => Promise.resolve()),
 	devicesLoaded: true,
 	isLGDevice: false,
 	routeMatched: [] as Array<{ name: string }>,

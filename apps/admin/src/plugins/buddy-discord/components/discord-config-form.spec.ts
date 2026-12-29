@@ -23,7 +23,7 @@ vi.mock('../../../modules/config', () => ({
 }));
 
 vi.mock('../../../modules/spaces', () => ({
-	useSpaces: () => ({ spaces: ref([]), fetchSpaces: vi.fn() }),
+	useSpaces: () => ({ spaces: ref([]), fetchSpaces: vi.fn().mockResolvedValue(undefined) }),
 }));
 
 const mountForm = () => {

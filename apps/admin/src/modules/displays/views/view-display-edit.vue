@@ -206,7 +206,7 @@ const onClose = (): void => {
 onBeforeMount(async (): Promise<void> => {
 	// Eagerly fetch cross-module data so edit form has it when it mounts
 	if (!spacesLoaded.value) {
-		fetchSpaces();
+		fetchSpaces().catch((): void => undefined);
 	}
 	if (!pagesLoaded.value) {
 		fetchPages();

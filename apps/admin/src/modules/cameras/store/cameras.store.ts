@@ -169,7 +169,7 @@ export const useCameras = defineStore<'cameras_module-cameras', CamerasStoreSetu
 
 	/**
 	 * Reads the list again when one was loaded, then each camera read through `get()` that the list does not cover, such
-	 * as a hidden device on its device page. A camera that is gone is dropped; one of a module that is turned off is not gone.
+	 * as a hidden device on its device page. A camera that is gone is dropped; one of a module that is turned off is dropped too, but its id stays known.
 	 */
 	const refresh = async (): Promise<unknown> => {
 		if (loaded) {
@@ -186,15 +186,18 @@ export const useCameras = defineStore<'cameras_module-cameras', CamerasStoreSetu
 				try {
 					await get({ deviceId });
 				} catch (error) {
-					if (error instanceof CamerasApiException && error.code === 404 && !isModuleDisabledException(error)) {
+					if (error instanceof CamerasApiException && error.code === 404) {
 						if (toRaw(data.value[deviceId]) !== cached) {
 							return;
 						}
 
-						detailIds.delete(deviceId);
 						delete data.value[deviceId];
 
-						return;
+						if (!isModuleDisabledException(error)) {
+							detailIds.delete(deviceId);
+
+							return;
+						}
 					}
 
 					throw error;
