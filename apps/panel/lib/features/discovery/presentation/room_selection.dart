@@ -58,24 +58,25 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
   }
 
   void _onSpacesChanged() {
-    final updatedRooms = _spacesRepo.rooms;
+    // Every notice takes the new list: a refresh can replace one room with
+    // another, or rename one, without changing the count.
+    setState(() {
+      final soleBefore = _rooms.length == 1 ? _rooms.first.id : null;
+      _rooms = _spacesRepo.rooms;
 
-    if (updatedRooms.length != _rooms.length) {
-      setState(() {
-        _rooms = updatedRooms;
+      // Keep the selection on the same room, or clear it if it went away
+      final selectedId = _selectedRoom?.id;
+      _selectedRoom = null;
+      for (final room in _rooms) {
+        if (room.id == selectedId) _selectedRoom = room;
+      }
 
-        // Clear selection if the selected room was removed
-        if (_selectedRoom != null &&
-            !_rooms.any((r) => r.id == _selectedRoom!.id)) {
-          _selectedRoom = null;
-        }
-
-        // Auto-select if only one room
-        if (_rooms.length == 1) {
-          _selectedRoom = _rooms.first;
-        }
-      });
-    }
+      // Auto-select when one room is left, unless it already was the only
+      // room: the user may have deselected it on purpose
+      if (_rooms.length == 1 && _rooms.first.id != soleBefore) {
+        _selectedRoom = _rooms.first;
+      }
+    });
   }
 
   void _selectRoom(SpaceModel room) {
