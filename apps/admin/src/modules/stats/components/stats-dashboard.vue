@@ -29,6 +29,7 @@ defineOptions({
 
 const props = withDefaults(defineProps<IStatsDashboardProps>(), {
 	loading: false,
+	failed: false,
 });
 
 const { t } = useI18n();
@@ -39,7 +40,7 @@ const { displays, isLoaded: displaysLoaded } = useDisplays();
 // The displays that show at least one of the pages; a page with no displays picked shows on all of them
 const hint = computed<string | undefined>((): string | undefined => {
 	// The pages known before stay in use while they are read again
-	if ((!pagesLoaded.value && pages.value.length === 0) || !displaysLoaded.value) {
+	if (props.failed || (!pagesLoaded.value && pages.value.length === 0) || !displaysLoaded.value) {
 		return undefined;
 	}
 

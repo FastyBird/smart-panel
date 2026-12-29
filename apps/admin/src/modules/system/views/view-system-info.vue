@@ -70,7 +70,7 @@
 		<system-info-detail
 			:system-info="systemInfo"
 			:throttle-status="currentThrottleStatus"
-			:config-path="configApp?.path"
+			:config-path="configFailed ? null : configApp?.path"
 		/>
 
 		<settings-section
@@ -129,6 +129,9 @@ const refreshing = ref<boolean>(false);
 // longer current: the banner and the Power section then say the state is not reported instead of showing it
 const throttleFailed = ref<boolean>(false);
 
+// The same for the configuration, which only its path is taken from
+const configFailed = ref<boolean>(false);
+
 const currentThrottleStatus = computed<IThrottleStatus | null>((): IThrottleStatus | null => (throttleFailed.value ? null : throttleStatus.value));
 
 const sections = computed<SettingsLayoutSection[]>((): SettingsLayoutSection[] => [
@@ -158,10 +161,11 @@ const load = async (): Promise<void> => {
 	failed.value = false;
 
 	// Only one row shows the configuration: without it that row says N/A
-	const [info, throttle] = await Promise.allSettled([fetchSystemInfo(), fetchThrottleStatus(), fetchConfigApp()]);
+	const [info, throttle, config] = await Promise.allSettled([fetchSystemInfo(), fetchThrottleStatus(), fetchConfigApp()]);
 
 	failed.value = info.status === 'rejected';
 	throttleFailed.value = throttle.status === 'rejected';
+	configFailed.value = config.status === 'rejected';
 
 	// Information read before stays on screen; the failed refresh says so
 	if (failed.value && systemInfo.value !== null) {

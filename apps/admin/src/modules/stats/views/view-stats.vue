@@ -51,6 +51,7 @@
 			<stats-dashboard
 				:dashboard-module-section="dashboardModuleSection"
 				:loading="isLoadingStats"
+				:failed="pagesFailed || displaysFailed"
 			/>
 
 			<stats-cpu
@@ -98,7 +99,7 @@
 					:system-info="systemInfo"
 					:last-backup="lastBackup"
 					:displays-online="displaysOnline"
-					:displays-total="displaysLoaded ? displays.length : null"
+					:displays-total="displaysLoaded && !displaysFailed ? displays.length : null"
 					:loading="isLoadingSystemInfo"
 				/>
 
@@ -109,7 +110,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref, useTemplateRef } from 'vue';
+import { type Ref, computed, onBeforeMount, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { useRouter } from 'vue-router';
@@ -208,19 +209,24 @@ const fetchLogs = async (): Promise<void> => {
 	}
 };
 
-const spacesFailed = ref<boolean>(false);
-
-const readSpaces = async (): Promise<void> => {
+// The stores keep what they read before, so a figure taken from them needs to know whether the last read failed
+const trackFailure = async (read: Promise<unknown>, failed: Ref<boolean>): Promise<void> => {
 	try {
-		await fetchSpaces();
+		await read;
 
-		spacesFailed.value = false;
+		failed.value = false;
 	} catch (error: unknown) {
-		spacesFailed.value = true;
+		failed.value = true;
 
 		throw error;
 	}
 };
+
+const spacesFailed = ref<boolean>(false);
+
+const pagesFailed = ref<boolean>(false);
+
+const displaysFailed = ref<boolean>(false);
 
 const backupsRead = ref<boolean>(false);
 
@@ -242,7 +248,15 @@ const camerasPanel = useTemplateRef<InstanceType<typeof CamerasOverview>>('camer
 
 // Everything the page shows apart from the cameras, whose panel reads them when it is mounted
 const load = async (): Promise<boolean> => {
-	const reads = [fetchStats(), fetchSystemInfo(), fetchLogs(), fetchDisplays(), fetchPages(), readSpaces(), fetchUpdateStatus()];
+	const reads = [
+		fetchStats(),
+		fetchSystemInfo(),
+		fetchLogs(),
+		trackFailure(fetchDisplays(), displaysFailed),
+		trackFailure(fetchPages(), pagesFailed),
+		trackFailure(fetchSpaces(), spacesFailed),
+		fetchUpdateStatus(),
+	];
 
 	if (isAdmin.value) {
 		reads.push(

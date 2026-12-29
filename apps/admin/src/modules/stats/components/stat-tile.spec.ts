@@ -86,6 +86,16 @@ describe('StatTile', () => {
 		expect(render({ progress: -5 }).findComponent({ name: 'ElProgress' }).props('percentage')).toBe(0);
 	});
 
+	it.each([
+		[74, 'primary'],
+		[75, 'warning'],
+		[89, 'warning'],
+		[90, 'danger'],
+		[100, 'danger'],
+	])('colours a usage of %i %% as %s', (progress, colour) => {
+		expect(render({ progress }).get('.el-progress-bar__inner').attributes('style')).toContain(`var(--el-color-${colour})`);
+	});
+
 	it('shows a skeleton until its figure arrives, and a dash when none came', () => {
 		const loading = render({ value: '', loading: true });
 

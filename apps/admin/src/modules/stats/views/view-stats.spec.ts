@@ -87,7 +87,7 @@ vi.mock('../../system/store/keys', () => ({ logsEntriesStoreKey: Symbol('logs') 
 vi.mock('../../displays', async () => {
 	const { ref } = await import('vue');
 
-	return { useDisplays: () => ({ displays: ref([]), isLoaded: ref(true), fetchDisplays: mocks.fetchDisplays }) };
+	return { useDisplays: () => ({ displays: ref([{ id: 'hall', online: true }]), isLoaded: ref(true), fetchDisplays: mocks.fetchDisplays }) };
 });
 
 vi.mock('../../dashboard', () => ({ usePages: () => ({ fetchPages: mocks.fetchPages }) }));
@@ -122,13 +122,13 @@ vi.mock('../components/components', () => {
 		ApplicationOverview: Stub,
 		QuickLinks: Stub,
 		StatsCpu: Stub,
-		StatsDashboard: Stub,
+		StatsDashboard: { name: 'StatsDashboard', props: ['failed'], render: () => null },
 		StatsDevices: Stub,
 		StatsDevicesCommunication: Stub,
 		StatsMemory: Stub,
 		StatsSpaces: { name: 'StatsSpaces', props: ['loading', 'failed'], render: () => null },
 		StatsUptime: Stub,
-		SystemInformation: Stub,
+		SystemInformation: { name: 'SystemInformation', props: ['displaysTotal'], render: () => null },
 	};
 });
 
@@ -274,6 +274,35 @@ describe('ViewStats', () => {
 		await flushPromises();
 
 		expect(wrapper.findComponent({ name: 'StatsSpaces' }).props('failed')).toBe(false);
+	});
+
+	it('counts no displays while their last read failed', async () => {
+		wrapper = mount(ViewStats);
+		await flushPromises();
+
+		const total = (): unknown => wrapper.findComponent({ name: 'SystemInformation' }).props('displaysTotal');
+		const failed = (): unknown => wrapper.findComponent({ name: 'StatsDashboard' }).props('failed');
+
+		const refresh = async (): Promise<void> => {
+			await wrapper.find('[data-test-id="overview-refresh"]').trigger('click');
+			await flushPromises();
+		};
+
+		expect([total(), failed()]).toEqual([1, false]);
+
+		mocks.fetchDisplays.mockRejectedValueOnce(new Error('offline'));
+		await refresh();
+
+		expect([total(), failed()]).toEqual([null, true]);
+
+		mocks.fetchPages.mockRejectedValueOnce(new Error('offline'));
+		await refresh();
+
+		expect([total(), failed()]).toEqual([1, true]);
+
+		await refresh();
+
+		expect([total(), failed()]).toEqual([1, false]);
 	});
 
 	it('shows the five newest log lines, newest first', async () => {

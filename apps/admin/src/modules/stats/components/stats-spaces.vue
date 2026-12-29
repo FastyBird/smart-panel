@@ -2,7 +2,7 @@
 	<stat-tile
 		icon="mdi:home-group"
 		:label="t('statsModule.headings.spaces')"
-		:value="firstLoadFinished ? String(totalCount) : props.failed ? '—' : ''"
+		:value="props.failed ? '—' : firstLoadFinished ? String(totalCount) : ''"
 		:hint="hint"
 		:loading="props.loading || (!firstLoadFinished && !props.failed)"
 		:to="{ name: SpacesModuleRouteNames.SPACES }"
@@ -38,7 +38,7 @@ const totalCount = computed<number>(() => nonDraftSpaces.value.length);
 const countOf = (type: SpaceType): number => nonDraftSpaces.value.filter((space) => space.type === type).length;
 
 const hint = computed<string | undefined>((): string | undefined => {
-	if (!firstLoadFinished.value) {
+	if (props.failed || !firstLoadFinished.value) {
 		return undefined;
 	}
 

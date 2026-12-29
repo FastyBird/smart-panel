@@ -6,7 +6,7 @@ import { MODULES_PREFIX } from '../../../app.constants';
 import { useBackend } from '../../../common';
 import { CAMERAS_MODULE_PREFIX } from '../cameras.constants';
 import { CamerasApiException } from '../cameras.exceptions';
-import { readErrorMessage } from '../cameras.utils';
+import { isModuleDisabledError, readErrorMessage } from '../cameras.utils';
 
 import type {
 	CamerasStoreSetup,
@@ -82,6 +82,13 @@ export const useCameras = defineStore<'cameras_module-cameras', CamerasStoreSetu
 					loaded = true;
 
 					return Object.values(next);
+				}
+
+				// A module that is turned off has no cameras; the ones read before must not stay on screen
+				if (isModuleDisabledError(response?.status ?? 500, error)) {
+					listed.value = new Set();
+					detailIds.clear();
+					data.value = {};
 				}
 
 				throw new CamerasApiException(readErrorMessage(error) ?? 'Failed to fetch cameras.', response?.status ?? 500);

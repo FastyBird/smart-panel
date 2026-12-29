@@ -100,12 +100,18 @@ describe('ViewSystemInfo', () => {
 		const wrapper = mount(ViewSystemInfo);
 		await flushPromises();
 
+		const path = (): unknown => wrapper.findComponent({ name: 'SystemInfoDetail' }).props('configPath');
+
+		// The path read before is not passed off as current
+		expect(path()).toBeNull();
+
 		const [refresh] = wrapper.findComponent({ name: 'ViewHeader' }).props('actions') as { handler: () => void }[];
 
 		refresh.handler();
 		await flushPromises();
 
 		expect(mocks.fetchConfigApp).toHaveBeenCalledTimes(2);
+		expect(path()).toBe('/etc/smart-panel');
 		expect(mocks.error).not.toHaveBeenCalled();
 	});
 

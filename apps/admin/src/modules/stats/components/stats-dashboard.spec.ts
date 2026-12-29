@@ -18,7 +18,10 @@ vi.mock('../../displays', () => ({ useDisplays: () => ({ displays: ref([{ id: 'h
 
 vi.mock('./stat-tile.vue', () => ({ default: { name: 'StatTile', props: ['hint'], render: () => null } }));
 
-const hint = (): unknown => shallowMount(StatsDashboard).findComponent({ name: 'StatTile' }).props('hint');
+const hint = (props = {}): unknown =>
+	shallowMount(StatsDashboard, { props: { dashboardModuleSection: undefined, loading: false, ...props } })
+		.findComponent({ name: 'StatTile' })
+		.props('hint');
 
 describe('StatsDashboard', () => {
 	beforeEach(() => {
@@ -33,6 +36,12 @@ describe('StatsDashboard', () => {
 
 		mocks.pages = [{ displays: ['hall'] }, { displays: null }];
 		expect(hint()).toBe('statsModule.fields.dashboard.displays|2');
+	});
+
+	it('counts nothing when the pages or the displays could not be read again', () => {
+		mocks.pages = [{ displays: ['hall'] }];
+
+		expect(hint({ failed: true })).toBeUndefined();
 	});
 
 	it('shows a page on every display once the one it was chosen on is gone', () => {
