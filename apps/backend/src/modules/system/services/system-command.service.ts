@@ -8,7 +8,7 @@ import { createExtensionLogger } from '../../../common/logger';
 import { AppInstanceHolder } from '../../../common/services/app-instance-holder.service';
 import { TokenOwnerType } from '../../auth/auth.constants';
 import { TokensService } from '../../auth/services/tokens.service';
-import { DeploymentMode } from '../../displays/displays.constants';
+import { DISPLAY_CREDENTIALS_CHANGED, DeploymentMode } from '../../displays/displays.constants';
 import { DisplaysService } from '../../displays/services/displays.service';
 import { PermitJoinService } from '../../displays/services/permit-join.service';
 import { ManagedServiceManagerService } from '../../extensions/services/managed-service-manager.service';
@@ -290,6 +290,7 @@ export class SystemCommandService implements OnModuleInit {
 
 				// Revoke display tokens
 				await this.tokensService.revokeByOwnerId(display.id, TokenOwnerType.DISPLAY);
+				this.eventEmitter.emit(DISPLAY_CREDENTIALS_CHANGED, { id: display.id });
 			}
 		} catch (error) {
 			const err = error as Error;

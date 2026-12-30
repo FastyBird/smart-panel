@@ -47,6 +47,7 @@ interface Stream {
 	id: string;
 	sequence: number;
 	reading: boolean;
+	resume?: () => void;
 	selection?: LiveSelection;
 	masterRoomId?: string;
 	pending: DisplayMessage[];
@@ -131,15 +132,24 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 			!stream ||
 			stream.id !== streamId ||
 			stream.reading ||
-			session.hydrating ||
 			session.tokenId !== principal.tokenId ||
 			!this.current(session)
 		)
 			throw new SnapshotInvalidated();
 
-		session.hydrating = true;
 		stream.reading = true;
 		stream.masterRoomId = options.masterRoomId;
+		// Only the latest ticket can wait for an outstanding snapshot. Its original start deadline
+		// still applies, and retiring the ticket releases the HTTP request without starting more work.
+		if (session.hydrating) {
+			await new Promise<void>((resume) => {
+				stream.resume = resume;
+			});
+			stream.resume = undefined;
+			if (!this.current(session, stream)) throw new SnapshotInvalidated();
+		}
+
+		session.hydrating = true;
 		try {
 			return await this.snapshots.read(principal, options, (scope, watch, snapshot, assignment) => {
 				if (!this.current(session, stream)) throw new SnapshotInvalidated();
@@ -160,6 +170,7 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 			throw error;
 		} finally {
 			session.hydrating = false;
+			session.stream?.resume?.();
 		}
 	}
 
@@ -395,6 +406,7 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 		clearTimeout(stream.master);
 		stream.pending = [];
 		session.stream = undefined;
+		stream.resume?.();
 	}
 
 	private current(session: Session, stream?: Stream) {

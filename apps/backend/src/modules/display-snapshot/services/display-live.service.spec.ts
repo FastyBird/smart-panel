@@ -8,7 +8,7 @@ import type { DisplayMessage } from '../../websocket/display-delivery';
 
 import { intentSummary, securitySummary } from './display-live-selection';
 import { DisplayLiveService } from './display-live.service';
-import { SnapshotInvalidated } from './display-snapshot.service';
+import { DisplaySnapshotService, SnapshotInvalidated } from './display-snapshot.service';
 
 describe('Display stream lifetime and private projections', () => {
 	beforeEach(() => {
@@ -42,6 +42,40 @@ describe('Display stream lifetime and private projections', () => {
 		jest.advanceTimersByTime(30_000);
 		expect(transport.disconnect).toHaveBeenCalledWith(true);
 		service.onModuleDestroy();
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	it('releases superseded, timed out and disconnected waiters without starting another read', async () => {
+		const transport = Object.assign(new EventEmitter(), { disconnect: jest.fn() });
+		const socket = transport as unknown as Socket;
+		let finish: () => void;
+		const read = jest.fn(
+			() =>
+				new Promise<never>((_, reject) => {
+					finish = () => reject(new SnapshotInvalidated());
+				}),
+		);
+		const service = new DisplayLiveService(null, { read } as unknown as DisplaySnapshotService, null, null);
+		service.connect(socket, 'display', 'token', Date.now() + 60_000);
+		const start = () => {
+			let ticket: string;
+			transport.emit('display-scope-start', {}, (ack: { stream_id: string }) => {
+				ticket = ack.stream_id;
+			});
+			return service.read(ticket, { displayId: 'display', tokenId: 'token', hashedToken: 'hash' }, {});
+		};
+		const running = start();
+		const superseded = start();
+		const expired = start();
+		await expect(superseded).rejects.toBeInstanceOf(SnapshotInvalidated);
+		jest.advanceTimersByTime(30_000);
+		await expect(expired).rejects.toBeInstanceOf(SnapshotInvalidated);
+		const disconnected = start();
+		service.disconnect(socket);
+		await expect(disconnected).rejects.toBeInstanceOf(SnapshotInvalidated);
+		finish();
+		await expect(running).rejects.toBeInstanceOf(SnapshotInvalidated);
+		expect(read).toHaveBeenCalledTimes(1);
 		expect(jest.getTimerCount()).toBe(0);
 	});
 

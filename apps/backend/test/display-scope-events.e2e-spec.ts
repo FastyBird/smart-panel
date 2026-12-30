@@ -15,9 +15,11 @@ import { Test } from '@nestjs/testing';
 
 import { AppModule } from '../src/app.module';
 import { createGlobalExceptionFilters } from '../src/common/filters/global-filters';
+import { TokenOwnerType } from '../src/modules/auth/auth.constants';
 import { DisplayAwareThrottlerGuard } from '../src/modules/auth/guards/display-aware-throttler.guard';
 import { EventType as Automations } from '../src/modules/automations/automations.constants';
 import { AutomationEntity } from '../src/modules/automations/entities/automations.entity';
+import { EventType as Buddy } from '../src/modules/buddy/buddy.constants';
 import { ConfigService } from '../src/modules/config/services/config.service';
 import { EventType as Dashboard } from '../src/modules/dashboard/dashboard.constants';
 import { DisplayContentScopeService } from '../src/modules/dashboard/services/display-content-scope.service';
@@ -28,14 +30,21 @@ import { DisplayDevicesService } from '../src/modules/devices/services/display-d
 import { PropertyCommandDispatchService } from '../src/modules/devices/services/property-command-dispatch.service';
 import { PropertyValueService } from '../src/modules/devices/services/property-value.service';
 import { DisplaySnapshotModule } from '../src/modules/display-snapshot/display-snapshot.module';
-import { EventType as Displays } from '../src/modules/displays/displays.constants';
+import { DisplayLiveService } from '../src/modules/display-snapshot/services/display-live.service';
+import { DisplaySnapshotService } from '../src/modules/display-snapshot/services/display-snapshot.service';
+import { DeploymentMode, EventType as Displays } from '../src/modules/displays/displays.constants';
 import { DisplayEntity } from '../src/modules/displays/entities/displays.entity';
 import { WebsocketExchangeListener } from '../src/modules/displays/listeners/websocket-exchange.listener';
 import { DisplayTokenService } from '../src/modules/displays/services/display-token.service';
 import { DisplaysService } from '../src/modules/displays/services/displays.service';
+import { PermitJoinService } from '../src/modules/displays/services/permit-join.service';
+import { ManagedServiceManagerService } from '../src/modules/extensions/services/managed-service-manager.service';
 import { IntentEventType, IntentTargetStatus, IntentType } from '../src/modules/intents/intents.constants';
 import { IntentsService } from '../src/modules/intents/services/intents.service';
 import { EventType as Security } from '../src/modules/security/security.constants';
+import { DisplayCommandService } from '../src/modules/system/services/display-command.service';
+import { FactoryResetRegistryService } from '../src/modules/system/services/factory-reset-registry.service';
+import { SystemCommandService } from '../src/modules/system/services/system-command.service';
 import { EventType as System } from '../src/modules/system/system.constants';
 import { UserEntity } from '../src/modules/users/entities/users.entity';
 import { UserRole } from '../src/modules/users/users.constants';
@@ -45,6 +54,7 @@ import { DISPLAY_INTERNAL_ROOM } from '../src/modules/websocket/websocket.consta
 import { VirtualPropertyIndexService } from '../src/plugins/devices-virtual/services/virtual-property-index.service';
 import { DeviceDetailPageEntity } from '../src/plugins/pages-device-detail/entities/pages-device-detail.entity';
 import { RoomSpaceEntity } from '../src/plugins/spaces-home-control/entities/room-space.entity';
+import { EventType as Spaces } from '../src/plugins/spaces-home-control/spaces-home-control.constants';
 
 import { buildDisplayHome, displays, rooms } from './fixtures/display-scope/home';
 import { addDevices } from './fixtures/display-scope/sqlite';
@@ -421,7 +431,55 @@ describe('DDS-6 authenticated scoped sockets', () => {
 		await activate(a);
 	});
 
-	it('refuses an overflow or a replacement while hydration is in progress', async () => {
+	it('excludes suggestions and private conversation messages even for the selected space', async () => {
+		await activate(a);
+		await activate(b);
+		reset();
+		const events = [Spaces.SUGGESTION_CREATED, Buddy.SUGGESTION_CREATED, Buddy.CONVERSATION_MESSAGE_RECEIVED];
+		for (const event of events) bus.emit(event, { space_id: rooms.kitchen, content: 'private' });
+		await flush();
+		for (const event of events) {
+			expect(admin.events(event)).toHaveLength(1);
+			expect(a.events(event)).toHaveLength(0);
+			expect(b.events(event)).toHaveLength(0);
+		}
+	});
+
+	it('queues the replacement GET on the same socket and activates only its stream', async () => {
+		const snapshots = app.get(DisplaySnapshotService);
+		const load = snapshots.read.bind(snapshots) as DisplaySnapshotService['read'];
+		const requests = jest.spyOn(app.get(DisplayLiveService), 'read');
+		let resume: () => void;
+		const blocked = new Promise<void>((done) => {
+			resume = done;
+		});
+		const reads = jest.spyOn(snapshots, 'read').mockImplementationOnce(async (...args) => {
+			await blocked;
+			return load(...args);
+		});
+		const first = await a.start();
+		const old = Promise.resolve(snapshot(a, first));
+		await a.waitFor(() => reads.mock.calls.length === 1);
+		const next = await a.start();
+		const replacement = Promise.resolve(snapshot(a, next));
+		try {
+			await a.waitFor(() => requests.mock.calls.some(([id]) => id === next));
+			expect(reads).toHaveBeenCalledTimes(1);
+			expect((await snapshot(a, next)).statusCode).toBe(409);
+		} finally {
+			resume();
+		}
+		expect((await old).statusCode).toBe(409);
+		expect((await replacement).statusCode).toBe(200);
+		expect(reads).toHaveBeenCalledTimes(2);
+		expect(await a.status()).toMatchObject({ stream_id: next });
+		expect(a.messages.some((frame) => frame.stream_id === first && frame.kind === 'ready')).toBe(false);
+		expect(a.messages.filter((frame) => frame.stream_id === next && frame.kind === 'ready')).toHaveLength(1);
+		requests.mockRestore();
+		reads.mockRestore();
+	});
+
+	it('rejects a retired or overflowing stream while hydration is in progress', async () => {
 		const devices = app.get(DisplayDevicesService);
 		const read = devices.read.bind(devices) as DisplayDevicesService['read'];
 		for (const overflow of [false, true]) {
@@ -685,4 +743,42 @@ describe('DDS-6 authenticated scoped sockets', () => {
 		expect(b.messages.some((frame) => frame.stream_id === ticket && frame.kind === 'ready')).toBe(false);
 		await connect(b.token, { display_scope: '1' }, false);
 	});
+
+	it.each(['display', 'gateway'])(
+		'disconnects revoked sockets even when a %s reset fails after revocation',
+		async (mode) => {
+			const service = app.get(DisplaysService);
+			const display = await service.getOneOrThrow(displays.kitchen.id);
+			const { accessToken } = await app.get(DisplayTokenService).issue(display);
+			const client = await connect(accessToken);
+			await client.waitFor(() => client.events(Displays.DISPLAY_UPDATED).length > 0);
+			await activate(client);
+			if (mode === 'display') {
+				jest.spyOn(service, 'remove').mockRejectedValueOnce(new Error('fixture removal failed'));
+				const result = await app.get(DisplayCommandService).displayFactoryReset({
+					id: display.id,
+					type: 'token',
+					ownerType: TokenOwnerType.DISPLAY,
+					role: UserRole.USER,
+				});
+				expect(result.success).toBe(false);
+			} else {
+				jest.spyOn(app.get(PermitJoinService), 'getDeploymentMode').mockReturnValueOnce(DeploymentMode.STANDALONE);
+				jest.spyOn(app.get(ManagedServiceManagerService), 'stopAllServices').mockResolvedValueOnce(undefined);
+				jest.spyOn(app.get(FactoryResetRegistryService), 'get').mockReturnValueOnce([
+					{
+						name: 'fixture',
+						priority: 1,
+						handler: () => Promise.resolve({ success: false, reason: 'fixture reset failed' }),
+					},
+				]);
+				const result = await app.get(SystemCommandService).factoryReset({ id: 'admin', role: UserRole.ADMIN });
+				expect(result).toMatchObject({ success: false, reason: 'fixture reset failed' });
+			}
+			await client.closed;
+			expect(client.events(System.DISPLAY_FACTORY_RESET)[0].payload.status).toBe('processing');
+			expect(await service.findOne(display.id)).toBeTruthy();
+			await connect(accessToken, { display_scope: '1' }, false);
+		},
+	);
 });

@@ -24,6 +24,9 @@ still goes through its own authorization and validation.
    header `X-Display-Stream: <stream_id>` and the same bearer token. The optional Master room and revision
    parameters retain their snapshot semantics. The header appears as an optional OpenAPI parameter.
    Omitting it leaves the socket untouched and returns the ordinary standalone snapshot.
+   Only one snapshot can run per scoped socket. If a retired read is still running, the new GET waits
+   within its original 30-second deadline. Only the newest ticket can wait. A further start, timeout
+   or disconnect releases that waiter without starting another read. A retired read cannot send ready.
 5. The socket may deliver the following frames before the HTTP response arrives. Match both the socket
    generation and stream ID. Stage the complete HTTP body and the ordered frames until ready and HTTP agree
    on revision, protocol and the locally authenticated display. Apply the snapshot and buffered changes
@@ -59,7 +62,7 @@ optimistic command ordering. An acknowledgement alone cannot confirm a physical 
 | --- | --- |
 | HTTP 400 | Malformed, empty or repeated stream header, or invalid snapshot query. Correct the request. |
 | HTTP 401 / 403, disconnect after revocation | Stop delivery, discard pending reads and reauthenticate. Only a token refresh may reuse its grace period. |
-| HTTP 409 `invalidated` | Stale, consumed, expired, wrong-owner or superseded stream, concurrent read or snapshot revision conflict. Start again with a fresh ticket. |
+| HTTP 409 `invalidated` | Stale, consumed, expired, wrong-owner or superseded stream, duplicate GET for the same ticket or snapshot revision conflict. Start again with a fresh ticket. |
 | HTTP 422 | Close the unavailable Master detail and request the current assignment. |
 | HTTP 503 `unavailable` | A provider failed. Back off and start another scoped read. |
 
@@ -90,6 +93,13 @@ Unknown event families are excluded by default. No caller supplies a display ide
 | WeatherService and locations | Current weather and forecasts only for selected location IDs. Location configuration changes recheck selection. |
 | EnergyDataService | No live aggregate publisher. The snapshot and safety refresh sample the selected ranges. |
 | ConfigService and house mode actions | Configuration changes revalidate without sending settings. House mode changes carry only the transition for Entry and Master. |
+| SpaceSuggestionHeartbeatService and SpacesDomainController | `SpacesModule.Suggestion.Created` is excluded even for a selected space. Spaces Home Control owns defining which displays may offer the suggested action and which fields they need. |
+| SuggestionEngineService | `BuddyModule.Suggestion.Created` is excluded. Buddy owns binding suggestions to authorized recipients before forwarding them. |
+| BuddyConversationService | `BuddyModule.Conversation.MessageReceived` is excluded for both user and assistant messages. Buddy owns verifying conversation participation before sending message content to a display. |
+
+These exclusions also apply during handover. The existing Spaces Home Control and Buddy listeners can
+still receive these events on legacy connections. DDS-8 must keep the scoped socket isolated, with no
+fallback subscription to the shared exchange. The admin exchange keeps its existing behavior.
 
 ### Independent deliveries
 
@@ -106,6 +116,8 @@ immediately. They do not consume stream sequence numbers.
 - Displays lifecycle and settings and targeted System maintenance go to the corresponding display. Exact
   socket sends are reserved for private transports such as capability refresh and hardware execution.
   Capability reporting, telemetry and command Ready/Result use their existing command handlers and ACKs.
+  During a gateway or single-display factory reset, the scoped socket closes as soon as its tokens
+  are revoked, even if a later cleanup step fails.
 - IntentsService binds the authenticated HTTP or socket caller at creation. Creation, completion and expiry
   follow that display across room changes. Correlation and partial composite statuses survive without exposing
   scene action targets or physical group members. A caller-supplied context or source never chooses a recipient.
@@ -123,5 +135,6 @@ The test uses the DDS-1 home, real display and admin credentials, Fastify, SQLit
 connections. It disables request throttling, substitutes time-series reads and hardware dispatch, and
 injects fixture events and a delayed command. It exercises stream negotiation, stale and overlapping
 reads, ordered updates, loss, bursts, direct sends, moves, HTTP and socket results, rotation, revocation
-and removal during hydration.
+and removal during hydration. It also checks the excluded events and simulates failures after token
+revocation in both reset paths.
 The [standalone snapshot](display-snapshot.md) and DDS-1 baseline remain independently runnable.
