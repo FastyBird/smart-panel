@@ -193,7 +193,8 @@
 			"confirmBulkDisable": "¿Está seguro de que desea desactivar {count} dispositivos?",
 			"description": {
 				"input_controller": "El controlador de entradas representa un mando o un panel de pared con botones y entradas que activan acciones.",
-				"terminal": "El terminal representa un panel de pared o una pantalla táctil para controlar la casa.",
+				"display": "Una pantalla registrada y sus sensores y controles compatibles.",
+				"terminal": "El terminal es el equipo local que ejecuta el backend.",
 				"generic": "",
 				"air_conditioner": "El dispositivo Aire Acondicionado representa un sistema de refrigeración con funciones adicionales para la monitorización ambiental y la gestión energética.",
 				"air_dehumidifier": "El dispositivo Deshumidificador representa un sistema diseñado para reducir los niveles de humedad en el entorno, proporcionando capacidades adicionales de monitorización y control.",
@@ -268,6 +269,9 @@
 			"loadingChannel": "Cargando canal...",
 			"confirmRemove": "¿Está seguro de que desea eliminar el canal: {channel}? Esto no se puede revertir.",
 			"description": {
+				"screen": "Permite ajustar el brillo, activar o suspender la pantalla y controlar la retroiluminación según el dispositivo.",
+				"proximity": "Detecta un objeto cerca de la pantalla.",
+				"diagnostic_temperature": "Mide la temperatura de un componente del dispositivo.",
 				"accelerometer": "Informa del movimiento o la vibración del dispositivo.",
 				"buzzer": "Reproduce una señal sonora, como una alerta o una confirmación.",
 				"indicator": "Controla una luz de señalización, como un LED de estado.",
@@ -842,6 +846,7 @@
 			"streaming_service": "Servicio de streaming",
 			"switcher": "Interruptor",
 			"television": "Televisión",
+			"display": "Pantalla registrada",
 			"terminal": "Terminal",
 			"thermostat": "Termostato",
 			"valve": "Válvula",
@@ -851,6 +856,9 @@
 		},
 		"channels": {
 			"generic": "Genérico",
+			"screen": "Pantalla",
+			"proximity": "Proximidad",
+			"diagnostic_temperature": "Temperatura de diagnóstico",
 			"accelerometer": "Acelerómetro",
 			"air_particulate": "Partículas en el aire",
 			"air_quality": "Calidad del aire",

@@ -92,6 +92,7 @@ DomainType? classifyDeviceToDomain(DevicesModuleDeviceCategory category) {
     // Not classified into any domain
     case DevicesModuleDeviceCategory.generic:
     case DevicesModuleDeviceCategory.alarm:
+    case DevicesModuleDeviceCategory.display:
     case DevicesModuleDeviceCategory.door:
     case DevicesModuleDeviceCategory.doorbell:
     case DevicesModuleDeviceCategory.inputController:

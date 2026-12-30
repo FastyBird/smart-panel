@@ -26,6 +26,7 @@ patternProperties:
           - alarm
           - av_receiver
           - camera
+          - display
           - door
           - doorbell
           - fan
@@ -179,6 +180,7 @@ patternProperties:
                   - cooler
                   - dehumidifier
                   - device_information
+                  - diagnostic_temperature
                   - door
                   - doorbell
                   - electrical_energy
@@ -206,7 +208,9 @@ patternProperties:
                   - ozone
                   - pressure
                   - projector
+                  - proximity
                   - robot_vacuum
+                  - screen
                   - smoke
                   - sound_detection
                   - speaker
@@ -224,6 +228,20 @@ patternProperties:
               multiple:
                 description: Whether multiple instances of this channel are allowed
                 type: boolean
+              propertyPermissions:
+                description: >-
+                  Optional allowlist by property category. Each list gives alternative
+                  permission modes for one instance. Required properties still apply.
+                type: object
+                minProperties: 1
+                patternProperties:
+                  "^[a-z0-9_]+$":
+                    type: array
+                    minItems: 1
+                    uniqueItems: true
+                    items:
+                      enum: [ro, wo, rw, ev]
+                additionalProperties: false
               description:
                 description: Description of the channel's purpose for this device
                 type: object

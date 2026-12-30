@@ -193,7 +193,8 @@
 			"confirmBulkDisable": "Naozaj chcete zakázať {count} zariadení?",
 			"description": {
 				"input_controller": "Zariadenie Vstupný ovládač predstavuje diaľkový ovládač alebo nástenný panel s tlačidlami a vstupmi, ktoré spúšťajú akcie.",
-				"terminal": "Zariadenie Terminál predstavuje nástenný panel alebo dotykovú obrazovku na ovládanie domácnosti.",
+				"display": "Registrovaný displej a jeho podporované snímače a ovládacie prvky.",
+				"terminal": "Terminál je miestny počítač, na ktorom beží backend.",
 				"generic": "",
 				"air_conditioner": "Zariadenie Air Conditioner predstavuje chladiaci systém s ďalšími funkciami pre monitorovanie prostredia a energetický manažment.",
 				"air_dehumidifier": "Zariadenie Air Dehumidifier predstavuje systém určený na zníženie úrovne vlhkosti v prostredí a zároveň poskytuje ďalšie možnosti monitorovania a kontroly.",
@@ -268,6 +269,9 @@
 			"loadingChannel": "Načítavanie kanála...",
 			"confirmRemove": "Naozaj chcete odstrániť kanál: {channel}? Toto sa nedá vrátiť.",
 			"description": {
+				"screen": "Podľa možností zariadenia ovláda jas, prebudenie, uspatie a napájanie podsvietenia.",
+				"proximity": "Zistí predmet v blízkosti displeja.",
+				"diagnostic_temperature": "Meria teplotu súčiastky zariadenia.",
 				"accelerometer": "Hlási pohyb alebo vibrácie zariadenia.",
 				"buzzer": "Prehráva zvukový signál, napríklad upozornenie alebo potvrdenie.",
 				"indicator": "Ovláda signalizačné svetlo, napríklad stavovú LED.",
@@ -842,6 +846,7 @@
 			"streaming_service": "Streamovacia služba",
 			"switcher": "Prepínač",
 			"television": "Televízor",
+			"display": "Registrovaný displej",
 			"terminal": "Terminál",
 			"thermostat": "Termostat",
 			"valve": "Ventil",
@@ -851,6 +856,9 @@
 		},
 		"channels": {
 			"generic": "Všeobecné",
+			"screen": "Obrazovka",
+			"proximity": "Priblíženie",
+			"diagnostic_temperature": "Diagnostická teplota",
 			"accelerometer": "Akcelerometer",
 			"air_particulate": "Vzduchové častice",
 			"air_quality": "Kvalita vzduchu",

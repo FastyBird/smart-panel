@@ -193,7 +193,8 @@
 			"confirmBulkDisable": "Czy na pewno chcesz wyłączyć {count} urządzeń?",
 			"description": {
 				"input_controller": "Kontroler wejść to pilot lub panel ścienny z przyciskami i wejściami, które uruchamiają akcje.",
-				"terminal": "Terminal to panel ścienny lub ekran dotykowy do sterowania domem.",
+				"display": "Zarejestrowany wyświetlacz oraz obsługiwane przez niego czujniki i elementy sterujące.",
+				"terminal": "Terminal to lokalny komputer, na którym działa backend.",
 				"generic": "",
 				"air_conditioner": "Urządzenie klimatyzacyjne to system chłodzenia z dodatkowymi funkcjami monitorowania środowiska i zarządzania energią.",
 				"air_dehumidifier": "Osuszacz powietrza to system zaprojektowany w celu zmniejszenia poziomu wilgotności w środowisku, zapewniając jednocześnie dodatkowe możliwości monitorowania i kontroli.",
@@ -268,6 +269,9 @@
 			"loadingChannel": "Ładowanie kanału...",
 			"confirmRemove": "Czy na pewno chcesz usunąć kanał: {channel}? Tej operacji nie można cofnąć.",
 			"description": {
+				"screen": "Zależnie od urządzenia steruje jasnością, wybudzaniem, usypianiem i zasilaniem podświetlenia.",
+				"proximity": "Wykrywa obiekt w pobliżu wyświetlacza.",
+				"diagnostic_temperature": "Mierzy temperaturę podzespołu urządzenia.",
 				"accelerometer": "Zgłasza ruch lub drgania urządzenia.",
 				"buzzer": "Odtwarza sygnał dźwiękowy, na przykład ostrzeżenie lub potwierdzenie.",
 				"indicator": "Steruje lampką sygnalizacyjną, na przykład diodą stanu.",
@@ -842,6 +846,7 @@
 			"streaming_service": "Usługa streamingowa",
 			"switcher": "Przełącznik",
 			"television": "Telewizor",
+			"display": "Zarejestrowany wyświetlacz",
 			"terminal": "Terminal",
 			"thermostat": "Termostat",
 			"valve": "Zawór",
@@ -851,6 +856,9 @@
 		},
 		"channels": {
 			"generic": "Ogólny",
+			"screen": "Ekran",
+			"proximity": "Zbliżenie",
+			"diagnostic_temperature": "Temperatura diagnostyczna",
 			"accelerometer": "Akcelerometr",
 			"air_particulate": "Cząstki w powietrzu",
 			"air_quality": "Jakość powietrza",

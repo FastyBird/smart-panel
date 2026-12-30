@@ -29,6 +29,7 @@ export type DeviceChannelSpec = {
 	category: DevicesModuleChannelCategory;
 	required: boolean;
 	multiple: boolean;
+	propertyPermissions?: Partial<Record<DevicesModuleChannelPropertyCategory, readonly DevicesModuleChannelPropertyPermissions[]>>;
 	description: { en: string };
 };
 
@@ -105,6 +106,18 @@ export const deviceChannelsSortingSpecification: Record<DevicesModuleDeviceCateg
 		DevicesModuleChannelCategory.indicator,
 		DevicesModuleChannelCategory.illuminance,
 		DevicesModuleChannelCategory.battery,
+		DevicesModuleChannelCategory.device_information,
+	],
+	[DevicesModuleDeviceCategory.display]: [
+		DevicesModuleChannelCategory.screen,
+		DevicesModuleChannelCategory.speaker,
+		DevicesModuleChannelCategory.microphone,
+		DevicesModuleChannelCategory.illuminance,
+		DevicesModuleChannelCategory.proximity,
+		DevicesModuleChannelCategory.battery,
+		DevicesModuleChannelCategory.button,
+		DevicesModuleChannelCategory.indicator,
+		DevicesModuleChannelCategory.diagnostic_temperature,
 		DevicesModuleChannelCategory.device_information,
 	],
 	[DevicesModuleDeviceCategory.door]: [
@@ -358,6 +371,7 @@ export const deviceChannelsSpecificationMappers: Record<
 		required: DevicesModuleChannelCategory[];
 		optional: DevicesModuleChannelCategory[];
 		multiple: DevicesModuleChannelCategory[];
+		propertyPermissions: Partial<Record<DevicesModuleChannelCategory, DeviceChannelSpec['propertyPermissions']>>;
 	}
 > = Object.fromEntries(
 	Object.entries<DeviceSpec>(devicesSchema as unknown as Record<DevicesModuleDeviceCategory, DeviceSpec>).map(([deviceCategory, deviceSpec]) => {
@@ -373,12 +387,19 @@ export const deviceChannelsSpecificationMappers: Record<
 			.filter((channelSpec) => channelSpec.multiple)
 			.map((channelSpec) => channelSpec.category);
 
+		const propertyPermissions = Object.fromEntries(
+			Object.values(deviceSpec.channels)
+				.filter((channel) => channel.propertyPermissions)
+				.map((channel) => [channel.category, channel.propertyPermissions])
+		);
+
 		return [
 			deviceCategory,
 			{
 				required,
 				optional,
 				multiple,
+				propertyPermissions,
 			},
 		];
 	})
