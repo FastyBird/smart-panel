@@ -4,6 +4,7 @@ import {
 	Delete,
 	ForbiddenException,
 	Get,
+	Header,
 	Headers,
 	HttpCode,
 	Param,
@@ -29,7 +30,13 @@ import {
 } from '../../swagger/decorators/api-documentation.decorator';
 import { Roles } from '../../users/guards/roles.guard';
 import { UserRole } from '../../users/users.constants';
-import { DISPLAYS_MODULE_API_TAG_NAME, DISPLAYS_MODULE_NAME, DeploymentMode, EventType } from '../displays.constants';
+import {
+	DISPLAYS_MODULE_API_TAG_NAME,
+	DISPLAYS_MODULE_NAME,
+	DISPLAY_SNAPSHOT_PROTOCOL,
+	DeploymentMode,
+	EventType,
+} from '../displays.constants';
 import { ReqBulkRemoveDisplaysDto } from '../dto/bulk-displays.dto';
 import { ReqUpdateDisplayDto } from '../dto/update-display.dto';
 import {
@@ -65,7 +72,6 @@ export class DisplaysController {
 		private readonly eventEmitter: EventEmitter2,
 	) {}
 
-	@Get('me')
 	@ApiOperation({
 		operationId: 'get-displays-module-display-me',
 		summary: 'Get current display',
@@ -74,6 +80,8 @@ export class DisplaysController {
 	@ApiSuccessResponse(DisplayResponseModel, 'Returns the current display')
 	@ApiForbiddenResponse('Not authenticated as a display')
 	@ApiNotFoundResponse('Display not found')
+	@Get('me')
+	@Header('X-Display-Snapshot-Protocols', DISPLAY_SNAPSHOT_PROTOCOL)
 	async getMe(@Req() req: AuthenticatedRequest): Promise<DisplayResponseModel> {
 		const auth = req.auth;
 

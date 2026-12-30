@@ -21,6 +21,7 @@ import { DetectionRulesLoaderService } from '../spec/detection-rules-loader.serv
 
 export interface BoundedSecurityAggregationResult {
 	status: SecurityStatusModel;
+	providerErrors: number;
 	devicesTruncated: boolean;
 	channelsTruncated: boolean;
 	propertiesTruncated: boolean;
@@ -95,8 +96,10 @@ export class SecurityAggregatorService implements SecurityAggregatorInterface {
 			propertyCategories,
 		);
 
+		const { status, providerErrors } = await this.aggregateDevicesWithErrors(page.devices, 0);
 		return {
-			status: (await this.aggregateDevicesWithErrors(page.devices, 0)).status,
+			status,
+			providerErrors,
 			devicesTruncated: page.devicesTruncated,
 			channelsTruncated: page.channelsTruncated,
 			propertiesTruncated: page.propertiesTruncated,
