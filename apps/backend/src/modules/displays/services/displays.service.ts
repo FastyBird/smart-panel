@@ -7,6 +7,7 @@ import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
+import { SqliteDataSource, registerSqliteCommitGuard } from '../../../common/database/sqlite-data-source';
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance, toSnakeCase } from '../../../common/utils/transform.utils';
 import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
@@ -27,11 +28,28 @@ export interface DisplayDeviceLifecycle {
 	remove(displayId: string, removeRegistration: (manager: EntityManager) => Promise<void>): Promise<void>;
 }
 
+export type DisplaySettingsSource = 'admin' | 'panel';
+export type DisplaySettingsRouter = (
+	id: string,
+	dto: UpdateDisplayDto,
+	source: DisplaySettingsSource,
+) => Promise<DisplayEntity> | undefined;
+
+export interface DisplayCommandGuard {
+	allowed(): Promise<boolean>;
+	current(): boolean;
+}
+
 @Injectable()
 export class DisplaysService {
 	private readonly logger = createExtensionLogger(DISPLAYS_MODULE_NAME, 'DisplaysService');
 
 	private deviceLifecycle?: DisplayDeviceLifecycle;
+	private settingsRouter?: DisplaySettingsRouter;
+
+	registerSettingsRouter(router: DisplaySettingsRouter): void {
+		this.settingsRouter = router;
+	}
 
 	registerDeviceLifecycle(lifecycle: DisplayDeviceLifecycle): void {
 		this.deviceLifecycle = lifecycle;
@@ -115,12 +133,32 @@ export class DisplaysService {
 		return savedDisplay;
 	}
 
+	/** Legacy panels still receive the ordinary settings update until they negotiate execution. */
+	async update(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource = 'admin'): Promise<DisplayEntity> {
+		return this.settingsRouter?.(id, dto, source) ?? this.queueUpdate(id, dto);
+	}
+
+	/** The property platform re-enters only the owner, never the command router. */
+	async updateFromCommand(id: string, dto: UpdateDisplayDto, guard: DisplayCommandGuard): Promise<DisplayEntity> {
+		return this.queueUpdate(id, dto, guard);
+	}
+
+	/** A save begun just before the new socket became ready must be part of initial sync. */
+	async settingsForSync(id: string): Promise<DisplayEntity> {
+		await this.updates.get(id);
+		return this.getOneOrThrow(id);
+	}
+
 	/**
 	 * Updates of one display run one after another. Home mode and home page are only valid together: an update checked
 	 * against a display that another one is just changing could store a pair that nobody asked for.
 	 */
-	async update(id: string, updateDto: UpdateDisplayDto): Promise<DisplayEntity> {
-		const result = (this.updates.get(id) ?? Promise.resolve()).then(() => this.applyUpdate(id, updateDto));
+	private async queueUpdate(
+		id: string,
+		updateDto: UpdateDisplayDto,
+		guard?: DisplayCommandGuard,
+	): Promise<DisplayEntity> {
+		const result = (this.updates.get(id) ?? Promise.resolve()).then(() => this.applyUpdate(id, updateDto, guard));
 		const settled = result.then(
 			(): void => undefined,
 			(): void => undefined,
@@ -137,7 +175,11 @@ export class DisplaysService {
 		}
 	}
 
-	private async applyUpdate(id: string, updateDto: UpdateDisplayDto): Promise<DisplayEntity> {
+	private async applyUpdate(
+		id: string,
+		updateDto: UpdateDisplayDto,
+		guard?: DisplayCommandGuard,
+	): Promise<DisplayEntity> {
 		this.logger.debug(`Updating display with id=${id}`);
 
 		const display = await this.getOneOrThrow(id);
@@ -162,7 +204,20 @@ export class DisplaysService {
 		}
 
 		// Only the changed columns: saving the loaded display would put back what another request stored meanwhile
-		await this.repository.update(id, changes);
+		const save = async (repository: Repository<DisplayEntity>) => {
+			if (guard && (!(await guard.allowed()) || !guard.current())) {
+				throw new DisplaysValidationException('Display command is no longer available.');
+			}
+			await repository.update(id, changes);
+		};
+		if (guard && this.dataSource instanceof SqliteDataSource) {
+			await this.dataSource.transactionWithWriteIntent(async (manager) => {
+				registerSqliteCommitGuard(manager, () => guard.current());
+				await save(manager.getRepository(DisplayEntity));
+			});
+		} else {
+			await save(this.repository);
+		}
 
 		const updatedDisplay = await this.getOneOrThrow(id);
 

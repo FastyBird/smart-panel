@@ -10,6 +10,8 @@ import { PropertyValueState } from '../models/property-value-state.model';
 import {
 	IDevicePlatform,
 	IDevicePropertyData,
+	PlatformCommandContext,
+	PlatformCommandResult,
 	PreparedCompositeDeviceBatch,
 	PreparedCoverAction,
 } from '../platforms/device.platform';
@@ -77,7 +79,9 @@ class PlatformSilentError extends Error {}
 /** Part of a composite command was replaced before any of its physical leaves was reserved. */
 class CompositeSupersededError extends Error {}
 
-export interface PropertyCommandDispatchOptions {
+export interface PropertyCommandDispatchOptions extends Partial<
+	Pick<PlatformCommandContext, 'startedAt' | 'origin' | 'platformRequest' | 'clientOrder'>
+> {
 	readonly intentId?: string;
 	readonly requestId?: string;
 	/** Minted internal request lifetime evidence; never read from a public DTO. */
@@ -105,14 +109,8 @@ export interface PropertyCommandDispatchOptions {
 	readonly composite?: boolean;
 }
 
-export interface PropertyCommandDispatchResult {
-	readonly success: boolean;
-	readonly reason?: string;
+export interface PropertyCommandDispatchResult extends PlatformCommandResult {
 	readonly composite?: CompositeCommandOutcome;
-	/** Requested properties a newer command of the client replaced. */
-	readonly superseded?: readonly string[];
-	/** Requested properties of an ordered composite whose children were all confirmed. */
-	readonly confirmed?: readonly string[];
 }
 
 /** The dispatch stopped for a newer command; updates that were not sent yet can be dispatched again. */
@@ -189,6 +187,7 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 		updates: readonly IDevicePropertyData[],
 		options: PropertyCommandDispatchOptions = {},
 	): Promise<PropertyCommandDispatchResult> {
+		options = { ...options, startedAt: options.commandEntry?.startedAt ?? options.startedAt ?? performance.now() };
 		const order = options.order;
 		if (!order) return (await this.dispatchCurrent(updates, options)) as PropertyCommandDispatchResult;
 
@@ -508,6 +507,30 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 				if (current) for (const update of canonicalUpdates) possiblySent.add(update.property.id);
 				// Also tracked, so a controller that reserves one of these outputs only now sees the write in flight.
 				const endDispatch = current ? this.admissionGuards?.beginDispatch?.(canonicalUpdates) : undefined;
+				if (current && platform.processCommandBatch) {
+					const result = await this.runPlatform(
+						platform,
+						updates.length,
+						() =>
+							platform.processCommandBatch(updates, {
+								startedAt: options.startedAt,
+								deadlineAt: options.deadlineAt,
+								intentId: options.intentId,
+								requestId: options.requestId,
+								origin: options.origin,
+								clientOrder: options.clientOrder,
+								platformRequest: options.platformRequest,
+								isCurrent: (update) =>
+									!this.disposed &&
+									isLeafCurrent(update) &&
+									!this.isSuperseded(update, options.order) &&
+									this.platformRegistryService.get(update.device) === platform,
+							}),
+						endDispatch,
+					);
+					if (!result.success) this.failOwned(handles);
+					return result;
+				}
 				success =
 					current &&
 					(await this.runPlatform(platform, updates.length, () => platform.processBatch([...updates]), endDispatch));
@@ -547,15 +570,15 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 	 * Runs one platform write and stops waiting for it after the platform's budget, so a platform that never settles
 	 * can't leave the client without an answer. `onSettled` runs when the write itself ends, also after the limit.
 	 */
-	private runPlatform(
+	private runPlatform<T>(
 		platform: IDevicePlatform,
 		commandCount: number,
-		send: () => Promise<boolean>,
+		send: () => Promise<T>,
 		onSettled?: () => void,
 		spentMs = 0,
-	): Promise<boolean> {
+	): Promise<T> {
 		// The executor turns a synchronous throw into a rejection, so `onSettled` always runs.
-		const operation = new Promise<boolean>((resolve) => resolve(send())).finally(() => onSettled?.());
+		const operation = new Promise<T>((resolve) => resolve(send())).finally(() => onSettled?.());
 
 		return this.withPlatformLimit(operation, platform, commandCount, undefined, spentMs);
 	}

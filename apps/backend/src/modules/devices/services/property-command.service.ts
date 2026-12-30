@@ -48,6 +48,9 @@ import { PropertyMetadataService } from './property-metadata.service';
 import { PropertyValueService } from './property-value.service';
 
 export interface PropertyCommandExecutionOptions {
+	/** Internal platform data. Never copied from the caller's command DTO or intent context. */
+	platformRequest?: object;
+	startedAt?: number;
 	requestId?: string;
 	/** Server-minted entry evidence, never selected from public context or DTO fields. */
 	commandEntry?: PropertyCommandEntrySnapshot;
@@ -70,6 +73,7 @@ export interface DevicePropertyCommandResult {
 	device: string;
 	success: boolean;
 	reason?: string;
+	failures?: Readonly<Record<string, string>>;
 	composite?: CompositeCommandOutcome;
 	/** Properties a newer command of the client replaced. */
 	superseded?: readonly string[];
@@ -131,6 +135,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 		options: PropertyCommandExecutionOptions,
 		operation: (options: PropertyCommandExecutionOptions) => Promise<T>,
 	): Promise<T> {
+		options = { ...options, startedAt: options.commandEntry?.startedAt ?? performance.now() };
 		if (options.commandEntry) {
 			const retained = options.commandEntry.retain();
 			try {
@@ -499,7 +504,9 @@ export class PropertyCommandService implements OnModuleDestroy {
 				? SUPERSEDED_COMMAND_REASON
 				: isTargetSuccessful(deviceResult, r.property.id)
 					? undefined
-					: (deviceResult?.reason ?? (typeof execution.results === 'string' ? execution.results : undefined)),
+					: (deviceResult?.failures?.[r.property.id] ??
+						deviceResult?.reason ??
+						(typeof execution.results === 'string' ? execution.results : undefined)),
 		}));
 
 		return {
@@ -627,6 +634,11 @@ export class PropertyCommandService implements OnModuleDestroy {
 									deviceId,
 									await this.processDeviceCommandsSafely(deviceId, groupedProperties[deviceId], {
 										intentId: intent.id,
+										requestId: options.requestId,
+										origin: options.context?.origin,
+										clientOrder: options.order,
+										platformRequest: options.platformRequest,
+										startedAt: options.startedAt,
 										ttlMs: deviceTtlMs?.get(deviceId) ?? ttlMs,
 										deadlineAt,
 										commandEntry: options.commandEntry,
@@ -662,7 +674,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 						? SUPERSEDED_COMMAND_REASON
 						: isTargetSuccessful(deviceResult, prop.property)
 							? undefined
-							: deviceResult?.reason,
+							: (deviceResult?.failures?.[prop.property] ?? deviceResult?.reason),
 				});
 			}
 
@@ -982,6 +994,7 @@ export class PropertyCommandService implements OnModuleDestroy {
 				device: deviceId,
 				success: false,
 				reason: dispatch.reason ?? 'Execution failed',
+				...(dispatch.failures ? { failures: dispatch.failures } : {}),
 				composite: dispatch.composite,
 				...(dispatch.superseded ? { superseded: dispatch.superseded } : {}),
 				...(dispatch.confirmed ? { confirmed: dispatch.confirmed } : {}),

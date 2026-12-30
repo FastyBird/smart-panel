@@ -92,6 +92,34 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 		this.events.emit(DISPLAY_GRANT_INVALIDATED, displayId);
 	}
 
+	/** Synchronous fence between a live lookup and the final commit, send or result. */
+	isCurrentReport(displayId: string, sequence: number, tokenId: string): boolean {
+		const session = this.connections.currentSession(displayId);
+		const state = session && this.reports.get(session);
+		const accepted = state?.accepted;
+		return (
+			!!accepted &&
+			state.latest === sequence &&
+			accepted.report.sequence === sequence &&
+			accepted.tokenId === tokenId &&
+			accepted.generation === this.lifecycle.activeGeneration &&
+			accepted.expires > Date.now()
+		);
+	}
+
+	async canStartCommands(displayId: string, sequence: number, tokenId: string): Promise<boolean> {
+		return this.isCurrentReport(displayId, sequence, tokenId) && this.hasLiveToken(displayId, tokenId);
+	}
+
+	private hasLiveToken(displayId: string, tokenId: string): Promise<boolean> {
+		return this.database.manager.existsBy(LongLiveTokenEntity, {
+			id: tokenId,
+			ownerType: TokenOwnerType.DISPLAY,
+			tokenOwnerId: displayId,
+			revoked: false,
+		});
+	}
+
 	/** Live operation gate for telemetry and commands. Call again after awaits, including before delivery. */
 	async lookup(
 		displayId: string,
@@ -106,12 +134,7 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 		if (!accepted || accepted.generation !== this.lifecycle.activeGeneration || accepted.expires <= Date.now())
 			return null;
 		// A refresh can rotate the credential without closing the old socket immediately.
-		const live = await this.database.manager.existsBy(LongLiveTokenEntity, {
-			id: accepted.tokenId,
-			ownerType: TokenOwnerType.DISPLAY,
-			tokenOwnerId: displayId,
-			revoked: false,
-		});
+		const live = await this.hasLiveToken(displayId, accepted.tokenId);
 		if (!live && session === this.connections.currentSession(displayId) && state.accepted === accepted)
 			this.revoke(displayId, accepted.tokenId);
 		if (

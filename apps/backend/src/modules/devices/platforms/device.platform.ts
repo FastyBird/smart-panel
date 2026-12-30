@@ -1,4 +1,6 @@
+import type { IntentOrigin } from '../../intents/intents.constants';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../entities/devices.entity';
+import type { PropertyCommandOrder } from '../services/property-command-order.registry';
 
 import { NativeClimateUnit } from './native-climate.contract';
 
@@ -7,6 +9,26 @@ export interface IDevicePropertyData {
 	channel: ChannelEntity;
 	property: ChannelPropertyEntity;
 	value: string | number | boolean;
+}
+
+/** Server-side metadata for platforms that wait for an individual result for each command. */
+export interface PlatformCommandContext {
+	readonly startedAt: number;
+	readonly deadlineAt?: number;
+	readonly intentId?: string;
+	readonly requestId?: string;
+	readonly origin?: IntentOrigin;
+	readonly clientOrder?: PropertyCommandOrder;
+	readonly platformRequest?: object;
+	readonly isCurrent: (update: IDevicePropertyData) => boolean;
+}
+
+export interface PlatformCommandResult {
+	readonly success: boolean;
+	readonly reason?: string;
+	readonly superseded?: readonly string[];
+	readonly confirmed?: readonly string[];
+	readonly failures?: Readonly<Record<string, string>>;
 }
 
 /** Internal sibling-observation contract. Never accepted from command DTOs. */
@@ -66,6 +88,11 @@ export interface IDevicePlatform {
 	process({ device, channel, property, value }: IDevicePropertyData): Promise<boolean>;
 
 	processBatch(updates: Array<IDevicePropertyData>): Promise<boolean>;
+
+	processCommandBatch?(
+		updates: readonly IDevicePropertyData[],
+		context: PlatformCommandContext,
+	): Promise<PlatformCommandResult>;
 
 	/**
 	 * Returns the exact property values the platform can apply for a batch before it is executed.

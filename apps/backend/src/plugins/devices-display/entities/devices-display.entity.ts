@@ -27,6 +27,10 @@ export class DisplayChannelEntity extends ChannelEntity {
 export class DisplayChannelPropertyEntity extends ChannelPropertyEntity {
 	static readonly [MANAGED_DEVICE_OWNER] = DISPLAY_DEVICE_OWNER;
 
+	get strictCommandValues(): boolean {
+		return true;
+	}
+
 	get type(): string {
 		return DEVICES_DISPLAY_TYPE;
 	}

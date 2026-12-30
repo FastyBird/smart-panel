@@ -31,6 +31,8 @@ import {
 	DisplayDeviceEntity,
 } from './entities/devices-display.entity';
 import { DisplayCapabilitiesService } from './services/display-capabilities.service';
+import { DisplayCommandTransport } from './services/display-command-transport.service';
+import { DisplayCommandPlatform } from './services/display-command.platform';
 import { DisplayDeviceLifecycleService } from './services/display-device-lifecycle.service';
 import { DisplayTelemetryFreshnessService } from './services/display-telemetry-freshness.service';
 import { DisplayTelemetryService } from './services/display-telemetry.service';
@@ -61,6 +63,8 @@ function refuseStructuralUpdate(): never {
 		DisplayCapabilitiesService,
 		DisplayTelemetryFreshnessService,
 		DisplayTelemetryService,
+		DisplayCommandTransport,
+		DisplayCommandPlatform,
 	],
 	exports: [DisplayDeviceLifecycleService, DisplayCapabilitiesService],
 })
