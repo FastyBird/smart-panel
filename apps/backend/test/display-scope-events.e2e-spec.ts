@@ -1,10 +1,8 @@
 import { useContainer } from 'class-validator';
-import { once } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DataSource } from 'typeorm';
-import { WebSocket } from 'ws';
 
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService as NestConfigService } from '@nestjs/config';
@@ -56,6 +54,7 @@ import { DeviceDetailPageEntity } from '../src/plugins/pages-device-detail/entit
 import { RoomSpaceEntity } from '../src/plugins/spaces-home-control/entities/room-space.entity';
 import { EventType as Spaces } from '../src/plugins/spaces-home-control/spaces-home-control.constants';
 
+import { Client } from './fixtures/display-scope/client';
 import { buildDisplayHome, displays, rooms } from './fixtures/display-scope/home';
 import { addDevices } from './fixtures/display-scope/sqlite';
 
@@ -76,96 +75,6 @@ const occurrence = (device: typeof kitchen, channel = device.channels[device ===
 	event: 'single_press',
 	sourceOccurrenceId: 'private',
 });
-type Frame = {
-	kind?: string;
-	event?: string;
-	payload?: Record<string, unknown>;
-	stream_id?: string;
-	sequence?: number;
-	revision?: string;
-};
-
-// Exercise Engine.IO and Socket.IO over loopback, including the actual handshake, ACKs and disconnects.
-class Client {
-	readonly messages: Frame[] = [];
-	readonly closed: Promise<unknown>;
-	id: string;
-	private readonly socket: WebSocket;
-	private ack = 0;
-	private readonly callbacks = new Map<number, (reply: unknown) => void>();
-
-	constructor(
-		port: string,
-		readonly token: string,
-		auth: object,
-	) {
-		this.socket = new WebSocket('ws://127.0.0.1:' + port + '/socket.io/?EIO=4&transport=websocket');
-		this.closed = once(this.socket, 'close');
-		this.socket.on('message', (bytes: Buffer) => {
-			const packet = bytes.toString();
-			if (packet.startsWith('0')) this.socket.send('40' + JSON.stringify({ token, ...auth }));
-			else if (packet === '2') this.socket.send('3');
-			else if (packet.startsWith('40')) {
-				this.id = (JSON.parse(packet.slice(2)) as { sid: string }).sid;
-				this.socket.emit('admission', true);
-			} else if (packet.startsWith('44')) this.socket.emit('admission', false);
-			else if (packet.startsWith('42')) {
-				const [channel, message] = JSON.parse(packet.slice(2)) as [string, Frame];
-				if (channel === 'event' || channel === 'display-scope') this.messages.push(message);
-			} else if (packet.startsWith('43')) {
-				const start = packet.indexOf('[');
-				const id = Number(packet.slice(2, start));
-				const [reply] = JSON.parse(packet.slice(start)) as unknown[];
-				this.callbacks.get(id)?.(reply);
-				this.callbacks.delete(id);
-			}
-		});
-	}
-
-	async admitted() {
-		const [ok] = (await once(this.socket, 'admission')) as [boolean];
-		return ok;
-	}
-
-	close() {
-		this.socket.terminate();
-	}
-
-	call<T = unknown>(event: string, payload: object = {}): Promise<T> {
-		const id = ++this.ack;
-		return new Promise((resolve, reject) => {
-			const timer = setTimeout(() => reject(new Error('Missing ACK for ' + event)), 5000);
-			this.callbacks.set(id, (reply) => {
-				clearTimeout(timer);
-				resolve(reply as T);
-			});
-			this.socket.send('42' + id + JSON.stringify([event, payload]));
-		});
-	}
-
-	status() {
-		return this.call<Frame | false>('display-scope-status');
-	}
-
-	async start() {
-		const ticket = await this.call<Frame>('display-scope-start');
-		expect(ticket).toEqual({ protocol: '1', stream_id: expect.any(String) as unknown });
-		return ticket.stream_id;
-	}
-
-	events(event: string) {
-		return this.messages.filter((frame) => frame.event === event);
-	}
-
-	async waitFor(ready: () => boolean) {
-		const deadline = Date.now() + 5000;
-		while (!ready()) {
-			if (Date.now() >= deadline)
-				throw new Error('Missing delivery. Received ' + this.messages.map((m) => m.event ?? m.kind).join(', '));
-			await new Promise((resolve) => setTimeout(resolve, 10));
-		}
-	}
-}
 
 describe('DDS-6 authenticated scoped sockets', () => {
 	let app: NestFastifyApplication;
@@ -541,6 +450,30 @@ describe('DDS-6 authenticated scoped sockets', () => {
 		}
 		expect(resolve).toHaveBeenCalledTimes(2);
 		resolve.mockRestore();
+	});
+
+	it('admits a study report only while the kitchen private page explicitly selects it', async () => {
+		const pages = db.getRepository(DeviceDetailPageEntity);
+		const page = home.pages[1];
+		await activate(a);
+		await activate(b);
+		for (const target of [study, porch]) {
+			reset();
+			await pages.update(page.id, { device: target.id });
+			bus.emit(Dashboard.PAGE_UPDATED, { ...page, device: target.id });
+			await a.waitFor(() => a.messages.some((m) => m.kind === 'invalidated'));
+			const ids = (await activate(a)).devices.map((d) => d.id);
+			expect(ids).toContain(target.id);
+			expect(ids).not.toContain(target === study ? porch.id : study.id);
+
+			for (const device of [study, porch, shared]) bus.emit(Devices.CHANNEL_PROPERTY_VALUE_SET, sample(device));
+			await b.waitFor(() => b.events(Devices.CHANNEL_PROPERTY_VALUE_SET).length > 0);
+			await flush();
+			const delivered = (client: Client) => client.events(Devices.CHANNEL_PROPERTY_VALUE_SET).map((m) => m.payload.id);
+			expect(delivered(a)).toEqual([sample(target).id, sample(shared).id]);
+			expect(delivered(b)).toEqual([sample(shared).id]);
+			expect(delivered(admin)).toEqual([sample(study).id, sample(porch).id, sample(shared).id]);
+		}
 	});
 
 	it('routes one automation summary, then freezes both memberships for a move and collapses a burst', async () => {

@@ -18,7 +18,13 @@ import { AutomationsService } from '../src/modules/automations/services/automati
 import { ConfigService } from '../src/modules/config/services/config.service';
 import { PageEntity } from '../src/modules/dashboard/entities/dashboard.entity';
 import { DisplayContentScopeService } from '../src/modules/dashboard/services/display-content-scope.service';
-import { ConnectionState, DataTypeType, PermissionType } from '../src/modules/devices/devices.constants';
+import {
+	ConnectionState,
+	DataTypeType,
+	DeviceCategory,
+	PermissionType,
+} from '../src/modules/devices/devices.constants';
+import { DeviceZoneEntity } from '../src/modules/devices/entities/device-zone.entity';
 import { DeviceConnectionStateService } from '../src/modules/devices/services/device-connection-state.service';
 import { DisplayDevicesService } from '../src/modules/devices/services/display-devices.service';
 import { PropertyValueService } from '../src/modules/devices/services/property-value.service';
@@ -35,21 +41,23 @@ import { HomeAssistantDeviceEntity } from '../src/plugins/devices-home-assistant
 import { ThirdPartyDeviceEntity } from '../src/plugins/devices-third-party/entities/devices-third-party.entity';
 import { CardEntity, CardsPageEntity } from '../src/plugins/pages-cards/entities/pages-cards.entity';
 import { DeviceDetailPageEntity } from '../src/plugins/pages-device-detail/entities/pages-device-detail.entity';
-import { LocalSceneActionEntity } from '../src/plugins/scenes-local/entities/scenes-local.entity';
-import { RoomSpaceEntity } from '../src/plugins/spaces-home-control/entities/room-space.entity';
+import { LocalScenePlatform } from '../src/plugins/scenes-local/platforms/local-scene.platform';
+import { SimulatorDeviceEntity } from '../src/plugins/simulator/entities/simulator.entity';
+import { ZoneSpaceEntity } from '../src/plugins/spaces-home-control/entities/zone-space.entity';
 import { SignageAnnouncementEntity } from '../src/plugins/spaces-signage-info-panel/entities/signage-announcement.entity';
 import { SignageInfoPanelSpaceEntity } from '../src/plugins/spaces-signage-info-panel/entities/signage-info-panel-space.entity';
+import { EntrySpaceEntity } from '../src/plugins/spaces-synthetic-entry/entities/entry-space.entity';
 import { MasterSpaceEntity } from '../src/plugins/spaces-synthetic-master/entities/master-space.entity';
 import { TimeTileEntity } from '../src/plugins/tiles-time/entities/tiles-time.entity';
 
 import { Panel, buildDisplayHome } from './fixtures/display-scope/home';
-import { addDevices } from './fixtures/display-scope/sqlite';
+import { seedDisplayHome } from './fixtures/display-scope/seed';
 
 const me = '/modules/displays/displays/me';
 const snapshot = me + '/snapshot';
 const automations = '/modules/automations/automations';
 const home = buildDisplayHome();
-const { displays, rooms, scene } = home;
+const { displays, rooms } = home;
 const [hidden, kitchen, hall, outdoor] = home.devices;
 
 interface SnapshotBody {
@@ -63,7 +71,7 @@ interface SnapshotBody {
 }
 
 // A temporary cross-language test channel. Only synthetic success envelopes, never request headers.
-function capture(name: string, body: SnapshotBody) {
+function capture(name: string, body: { data: unknown }) {
 	const dir = process.env.FB_DDS_SNAPSHOT_FIXTURE_DIR;
 	if (dir) writeFileSync(join(dir, name + '.json'), JSON.stringify(body));
 }
@@ -128,42 +136,18 @@ describe('Authenticated display snapshot (Fastify, real token guard and SQLite)'
 			if (['simulator-plugin', 'devices-home-assistant-plugin', 'devices-third-party-plugin'].includes(plugin.type))
 				plugin.enabled = true;
 		}
-		for (const [name, id] of Object.entries(rooms)) await db.getRepository(RoomSpaceEntity).insert({ id, name });
 		master = await db.getRepository(MasterSpaceEntity).save({ name: 'Master' });
-		await addDevices(db, home.devices);
-		for (const panel of ['kitchen', 'hall'] as const) {
-			const d = displays[panel];
-			const display = await db
-				.getRepository(DisplayEntity)
-				.save({ id: d.id, spaceId: d.space_id, macAddress: d.mac_address, doorbellOverlay: true });
-			tokens[panel] = await app.get(DisplayTokenService).issue(display);
-		}
-		for (const page of home.pages) {
-			await db.getRepository(DeviceDetailPageEntity).save({
-				id: page.id,
-				title: page.title,
-				order: page.order,
-				device: page.device,
-				displays: page.displays.map((id) => ({ id })),
-			});
-		}
-		await db
-			.getRepository(SceneEntity)
-			.insert({ id: scene.id, name: scene.name, category: SceneCategory.LIGHTING, primarySpaceId: rooms.kitchen });
-		await db.getRepository(LocalSceneActionEntity).insert(
-			scene.actions.map((action) => ({
-				id: action.id,
-				scene: scene.id,
-				order: action.order,
-				deviceId: action.device_id,
-				channelId: action.channel_id,
-				propertyId: action.property_id,
-				value: action.value,
-			})),
-		);
-		routine = await db
-			.getRepository(AutomationEntity)
-			.save({ name: 'Disabled routine', spaceId: rooms.kitchen, enabled: false });
+		Object.assign(tokens, await seedDisplayHome(app, home));
+		routine = await db.getRepository(AutomationEntity).save({
+			name: 'Disabled routine',
+			spaceId: rooms.kitchen,
+			enabled: false,
+			graph: {
+				version: 1,
+				nodes: [{ id: 'start', type: 'manual.start', position: { x: 0, y: 0 }, config: {} }],
+				edges: [],
+			},
+		});
 	}, 120000);
 
 	beforeEach(() => {
@@ -338,6 +322,7 @@ describe('Authenticated display snapshot (Fastify, real token guard and SQLite)'
 		try {
 			const body = await complete();
 			expect(body.data).toMatchObject({ unavailable: [{ kind: 'page', count: 1 }] });
+			capture('broken', body);
 			expect(body.data.pages).toHaveLength(2);
 			expect(JSON.stringify(body)).not.toContain(page.id);
 			expect(JSON.stringify(body)).not.toContain(hidden.id);
@@ -430,6 +415,7 @@ describe('Authenticated display snapshot (Fastify, real token guard and SQLite)'
 			expect(JSON.stringify(overview)).not.toContain(hidden.id);
 			expect(JSON.stringify(overview)).not.toContain(home.devices[6].id);
 			capture('master', overview);
+			capture('master-kitchen', await complete('kitchen', '&master_room_id=' + rooms.kitchen));
 			expect((await read('kitchen', '&master_room_id=' + hidden.id)).statusCode).toBe(422);
 			const detail = await complete('kitchen', '&master_room_id=' + rooms.study);
 			expect(detail.data.devices.map(({ id }) => id)).toContain(home.devices[6].id);
@@ -509,6 +495,136 @@ describe('Authenticated display snapshot (Fastify, real token guard and SQLite)'
 		} finally {
 			await assign(rooms.kitchen);
 			await boards.delete(board.id);
+		}
+	});
+
+	it('keeps only explicit zone members and shared inputs, then replaces them on Entry and setup', async () => {
+		const zone = await db.getRepository(ZoneSpaceEntity).save({ name: 'Downstairs' });
+		const entry = await db.getRepository(EntrySpaceEntity).save({ name: 'Entrance' });
+		const lock = await db
+			.getRepository(SimulatorDeviceEntity)
+			.save({ name: 'Study lock', roomId: rooms.study, category: DeviceCategory.LOCK });
+		const away = await db.getRepository(SceneEntity).save({ name: 'Away', category: SceneCategory.AWAY });
+		const common = [outdoor.id, home.bell.id, home.pages[1].device];
+		try {
+			await db
+				.getRepository(DeviceZoneEntity)
+				.insert([kitchen, hall, outdoor, hidden].map((d) => ({ deviceId: d.id, zoneId: zone.id })));
+			await assign(zone.id);
+			const area = await complete();
+			expect(area.data).toMatchObject({
+				views: ['security', 'energy'],
+				domains: { member_device_ids: [kitchen.id, hall.id, outdoor.id] },
+				scenes: [],
+				automations: [],
+				energy: [{ space_id: null, range: 'today' }],
+			});
+			expect(area.data.devices.map((d) => d.id).sort()).toEqual([...common, kitchen.id, hall.id].sort());
+			capture('zone', area);
+
+			await assign(entry.id);
+			const entrance = await complete();
+			expect(entrance.data).toMatchObject({
+				views: ['entry', 'security', 'energy'],
+				domains: null,
+				scenes: [{ id: away.id }],
+				automations: [],
+				energy: [{ space_id: null, range: 'today' }],
+			});
+			expect(entrance.data.devices.map((d) => d.id).sort()).toEqual([...common, lock.id].sort());
+			capture('entry', entrance);
+
+			await assign(null);
+			const setup = await complete();
+			expect(setup.data).toMatchObject({
+				space_id: null,
+				views: [],
+				scenes: [],
+				automations: [],
+				energy: [],
+				doorbell_device_ids: [home.bell.id],
+			});
+			expect(setup.data.devices.map((d) => d.id).sort()).toEqual(common.sort());
+			capture('setup', setup);
+			for (const { data } of [area, entrance, setup]) {
+				expect(data.pages.map((p) => p.id)).toEqual(home.pages.map((p) => p.id));
+				for (const id of [hidden.id, home.devices[6].id]) expect(JSON.stringify(data)).not.toContain(id);
+			}
+		} finally {
+			await assign(rooms.kitchen);
+			await db.getRepository(SceneEntity).delete(away.id);
+			await db.getRepository(SimulatorDeviceEntity).delete(lock.id);
+			await db.getRepository(EntrySpaceEntity).delete(entry.id);
+			await db.getRepository(ZoneSpaceEntity).delete(zone.id);
+		}
+	});
+
+	it('answers display toggles and a partially executed cross-room scene through the real routes', async () => {
+		const headers = { authorization: 'Bearer ' + tokens.kitchen.accessToken };
+		for (const enabled of [true, false]) {
+			const changed = await app.inject({
+				method: 'PATCH',
+				url: automations + '/' + routine.id + '/enabled',
+				headers,
+				payload: { data: { enabled } },
+			});
+			expect(changed.statusCode).toBe(200);
+			expect(changed.json()).toMatchObject({ data: { id: routine.id, enabled } });
+			expect(changed.body).not.toContain('"graph"');
+			expect((await complete()).data.automations).toMatchObject([{ id: routine.id, enabled }]);
+			expect((await complete('hall')).data.automations).toEqual([]);
+			capture(enabled ? 'enabled' : 'disabled', changed.json<{ data: unknown }>());
+		}
+		// Stop at the platform boundary. The executor, response serialization and counts remain real.
+		const platform = app.get(LocalScenePlatform);
+		const execute = jest.spyOn(platform, 'execute').mockImplementation((_, actions) =>
+			Promise.resolve(
+				actions.map((action) => ({
+					actionId: action.id,
+					success: action.id === home.scene.actions[0].id,
+					error: null,
+					executionTimeMs: 1,
+				})),
+			),
+		);
+		const trigger = await app.inject({
+			method: 'POST',
+			url: '/modules/scenes/scenes/' + home.scene.id + '/trigger',
+			headers,
+			payload: { data: { source: 'panel' } },
+		});
+		expect(trigger.statusCode).toBe(201);
+		expect(execute).toHaveBeenCalledTimes(1);
+		expect(trigger.json()).toMatchObject({
+			data: { status: 'partially_completed', successful_actions: 1, failed_actions: 1 },
+		});
+		capture('partial', trigger.json<{ data: unknown }>());
+	});
+
+	it('reassigns the authenticated kitchen display without transferring its private page', async () => {
+		const before = await complete();
+		try {
+			const assignment = await app.inject({
+				method: 'PATCH',
+				url: me,
+				headers: { authorization: 'Bearer ' + tokens.kitchen.accessToken },
+				payload: { data: { space_id: rooms.hall } },
+			});
+			expect(assignment.statusCode).toBe(200);
+			expect(assignment.json()).toMatchObject({ data: { id: displays.kitchen.id, space_id: rooms.hall } });
+			capture('assignment', assignment.json<{ data: unknown }>());
+			expect((await read('kitchen', '&revision=' + before.data.revision)).statusCode).toBe(409);
+			const moved = await complete();
+			expect(moved.data).toMatchObject({ space_id: rooms.hall, scenes: [], automations: [] });
+			expect(moved.data.devices.map((d) => d.id).sort()).toEqual(
+				[hall.id, outdoor.id, home.bell.id, home.pages[1].device].sort(),
+			);
+			expect(moved.data.pages.map((p) => p.id)).toEqual(home.pages.map((p) => p.id));
+			expect(JSON.stringify(moved)).not.toContain(kitchen.id);
+			expect((await complete('hall')).data.pages.map((p) => p.id)).toEqual([home.pages[0].id]);
+			capture('reassigned', moved);
+		} finally {
+			await assign(rooms.kitchen);
 		}
 	});
 
