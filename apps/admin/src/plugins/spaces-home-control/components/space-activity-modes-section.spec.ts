@@ -114,6 +114,7 @@ let requests: { method: string; path: string; mode: string; body?: { data: Recor
 let conflictOn: string | null;
 let refuseOn: string | null;
 let loseAnswerOf: string | null;
+let loseAnswerAfter: number;
 let results: { domain: string; status: string; reason: string }[];
 let previewStatus: number;
 let beforePreview: (() => Promise<void>) | null;
@@ -163,6 +164,7 @@ beforeEach(() => {
 	conflictOn = null;
 	refuseOn = null;
 	loseAnswerOf = null;
+	loseAnswerAfter = 0;
 	previewStatus = 200;
 	results = [
 		{ domain: 'lighting', status: 'ready', reason: '' },
@@ -192,6 +194,7 @@ beforeEach(() => {
 			if (request.method === 'GET') beforeRead?.();
 			if (request.method === 'PUT') {
 				if (refuseOn === mode) return json(null, 500);
+				if (body.data.expected_revision !== server[mode].activity_revision) return json(null, 409);
 				if (conflictOn === mode) {
 					server[mode] = { ...server[mode], activity_revision: 9 };
 					return json(null, 409);
@@ -203,8 +206,7 @@ beforeEach(() => {
 					activity_order: body.data.display_order,
 					activity_configuration: body.data.configuration,
 				};
-				if (loseAnswerOf === mode) {
-					loseAnswerOf = null;
+				if (loseAnswerOf === mode && server[mode].activity_revision > loseAnswerAfter) {
 					return json(null, 502);
 				}
 			}
@@ -412,6 +414,28 @@ describe('activity modes list', { timeout: 15_000 }, () => {
 		expect(MODES.map((mode) => server[mode].activity_order)).toEqual([0, 1, 2, 3, 4]);
 		expect(order(wrapper)).toEqual(MODES);
 		expect(wrapper.get('[data-testid="modes-error"]').text()).toContain('listSaveFailed');
+	});
+
+	it('shows what is saved when the answer to putting a mode back gets lost', async () => {
+		const wrapper = await render();
+		refuseOn = 'relax';
+		// The move itself is answered, putting it back is not
+		loseAnswerOf = 'sleep';
+		loseAnswerAfter = 2;
+		await wrapper.get('[data-testid="move-relax"]').trigger('keydown', { key: 'ArrowDown' });
+		await wrapper.vm.waitForSave();
+		await flushPromises();
+		expect(server.sleep).toMatchObject({ activity_order: 2, activity_revision: 3 });
+		expect(order(wrapper)).toEqual(MODES);
+		expect(wrapper.get('[data-testid="modes-error"]').text()).toContain('listSaveFailed');
+		// The next move starts from what is saved, so it writes every place that changes
+		refuseOn = loseAnswerOf = null;
+		await wrapper.get('[data-testid="move-relax"]').trigger('keydown', { key: 'ArrowDown' });
+		await wrapper.vm.waitForSave();
+		await flushPromises();
+		expect(order(wrapper)).toEqual(['work', 'sleep', 'relax', 'entertainment', 'away']);
+		expect(wrapper.find('[data-testid="modes-error"]').exists()).toBe(false);
+		expect([server.sleep.activity_order, server.relax.activity_order]).toEqual([1, 2]);
 	});
 
 	it('puts a mode back that was saved although its answer got lost', async () => {

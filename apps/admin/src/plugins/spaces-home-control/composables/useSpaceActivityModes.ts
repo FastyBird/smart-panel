@@ -165,11 +165,15 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 			// without its answer, and a place given by somebody else meanwhile is left alone
 			await load();
 			if (error.value !== null || id !== spaceId.value) return;
+			let isBack = true;
 			for (const { activity_mode: written, activity_order: order } of moved.slice(0, index + 1)) {
 				const now = configs.value.find((found) => found.activity_mode === written);
-				if (now?.activity_order === order) await place(now, before[written]!);
+				if (now?.activity_order === order && !(await place(now, before[written]!))) isBack = false;
 			}
-			error.value = reason;
+			if (id !== spaceId.value) return;
+			// Told by what is saved, whether or not everything went back
+			if (!isBack) await load();
+			error.value ??= reason;
 			return;
 		}
 	};
