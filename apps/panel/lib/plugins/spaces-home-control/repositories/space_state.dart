@@ -64,17 +64,21 @@ class SpaceStateRepository extends ChangeNotifier {
   int _selection = 0;
   String? _selectedSpace;
 
+  void invalidateReads() {
+    _selection++;
+    _coversFetchGenerations.clear();
+  }
+
   /// On-demand observations belong to the currently opened room. Drop
   /// outstanding replies even if the same room is opened again later.
   void stageSelection(SnapshotBatch batch, String? spaceId) {
     batch.replace(() {
       if (_selectedSpace == spaceId) return;
       _selectedSpace = spaceId;
-      _selection++;
+      invalidateReads();
       _lightingStates.clear();
       _climateStates.clear();
       _coversStates.clear();
-      _coversFetchGenerations.clear();
       _sensorStates.clear();
       _suggestions.clear();
       _undoStates.clear();

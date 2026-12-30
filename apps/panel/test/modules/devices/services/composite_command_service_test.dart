@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/composite_command_service.dart';
@@ -330,6 +331,45 @@ void main() {
       expect(outcome.status, 'unknown');
       expect(service.latestFor('group')?.status, 'unknown');
       service.dispose();
+    },
+  );
+
+  test(
+    'private partial result survives removal without restoring a group',
+    () async {
+      final socket = RecordingSocket();
+      final service = CompositeCommandService(
+        socketService: socket,
+        dispatch: CommandDispatchService(socketService: socket),
+      )..listenForPrivateResults();
+      addTearDown(service.dispose);
+      final answer = service.send(deviceId: 'group', properties: targets);
+      await Future<void>.delayed(Duration.zero);
+      final request = socket.sentPayload!['request_id'];
+      final batch = SnapshotBatch();
+      service.stageMembership(batch, {});
+      batch.commit();
+      socket.emit('IntentsModule.Intent.Completed', {
+        'request_id': request,
+        'composites': [
+          {
+            'id': 'parent',
+            'status': 'partial',
+            'children': [
+              {'status': 'confirmed'},
+              {'status': 'unavailable'},
+            ],
+          },
+        ],
+      });
+      socket.ack!(
+        SocketCommandResponseModel(status: false, message: 'Partial'),
+      );
+      final result = await answer;
+      expect(result.status, 'partial');
+      expect(result.children.last.status, 'unavailable');
+      expect(service.latestFor('group'), isNull);
+      expect(socket.sent, 1);
     },
   );
 

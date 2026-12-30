@@ -18,6 +18,18 @@ Map<String, dynamic> _payload([Map<String, dynamic> changes = const {}]) => {
 };
 
 void main() {
+  test('only the latest private ring waits once for initial overlay setup', () {
+    final occurrences = ChannelInputOccurrencesService();
+    addTearDown(occurrences.dispose);
+    occurrences.addPrivateRing(_payload());
+    occurrences.addPrivateRing(_payload({'id': 'new'}));
+    occurrences.addPrivateRing(_payload({'channelCategory': 'button'}));
+    expect(occurrences.takeStartupRing()?.id, 'new');
+    expect(occurrences.takeStartupRing(), isNull);
+    occurrences.add(_payload());
+    expect(occurrences.takeStartupRing(), isNull);
+  });
+
   test('reads what the backend publishes', () {
     final occurrence = ChannelInputOccurrence.tryParse(_payload())!;
 

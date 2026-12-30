@@ -117,6 +117,16 @@ class AutomationsRepository extends ChangeNotifier {
     _prune();
   }
 
+  void stageUpdate(SnapshotBatch batch, AutomationModel item) {
+    batch.replace(() {
+      final current = _data[item.id];
+      if (current == null || item.revision < current.revision) return;
+      _changedAt[item.id] = ++_seq;
+      _data[item.id] = item;
+      _prune();
+    }, notifyListeners);
+  }
+
   void stageSnapshot(SnapshotBatch batch, Map<String, AutomationModel> next) {
     batch.replace(() {
       _resetAt = ++_seq;
@@ -125,7 +135,10 @@ class AutomationsRepository extends ChangeNotifier {
       // newer revision only for an automation that is still in scope.
       for (final item in _data.values) {
         final row = next[item.id];
-        if (row != null && row.revision < item.revision) next[item.id] = item;
+        if (row != null && row.spaceId == item.spaceId &&
+            row.revision < item.revision) {
+          next[item.id] = item;
+        }
       }
       _data = next;
     }, notifyListeners);

@@ -229,6 +229,7 @@ class DisplaysModuleService {
     _unregisterSocketEventHandlers();
 
     if (locator.isRegistered<DisplayRepository>()) {
+      _displayRepository.dispose();
       locator.unregister<DisplayRepository>();
     }
   }

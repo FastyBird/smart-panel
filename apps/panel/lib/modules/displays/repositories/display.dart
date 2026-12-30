@@ -79,6 +79,8 @@ class DisplayRepository extends ChangeNotifier {
   DisplayModel? _display;
   bool _supportsSnapshot = false;
   bool get supportsSnapshot => _supportsSnapshot;
+  bool _supportsStream = false;
+  bool get supportsLive => _supportsSnapshot && _supportsStream;
   bool _isLoading = false;
   Future<TokenRefreshResult>? _tokenRefresh;
   Stopwatch? _sinceTokenRefresh;
@@ -184,6 +186,7 @@ class DisplayRepository extends ChangeNotifier {
     // A setting chosen before a reset must not reach the next pairing.
     _pairing++;
     _supportsSnapshot = false;
+    _supportsStream = false;
     choices.clear();
     _saves.clear();
     for (final save in _saving.toList()) {
@@ -193,6 +196,17 @@ class DisplayRepository extends ChangeNotifier {
     _display = display;
     _isLoading = false;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _pairing++;
+    _getCurrentTokenCallback = null;
+    _tokenPersistCallback = null;
+    for (final save in _saving.toList()) {
+      save.cancelToken.cancel();
+    }
+    super.dispose();
   }
 
   /// Insert display configuration from JSON (e.g., from socket event)
@@ -448,7 +462,9 @@ class DisplayRepository extends ChangeNotifier {
     String? registeredId,
   }) async {
     final pairing = _pairing;
+    final previous = _display;
     _supportsSnapshot = false;
+    _supportsStream = false;
     _isLoading = true;
     notifyListeners();
 
@@ -456,6 +472,12 @@ class DisplayRepository extends ChangeNotifier {
       final response = await _apiClient.displaysModule.getDisplaysModuleDisplayMe();
       if (pairing != _pairing) return FetchDisplayResult.error;
 
+      // A settings event or local assignment can overtake a profile read.
+      if (!identical(previous, _display)) {
+        _isLoading = false;
+        notifyListeners();
+        return FetchDisplayResult.error;
+      }
       if (response.response.statusCode == 200) {
         final data = response.data.data;
 
@@ -465,13 +487,11 @@ class DisplayRepository extends ChangeNotifier {
           return FetchDisplayResult.error;
         }
         final display = _displayModelFromApiData(data);
-        final protocols =
-            response.response.headers['x-display-snapshot-protocols'];
-        _supportsSnapshot =
-            protocols
-                ?.expand((line) => line.split(','))
-                .any((v) => v.trim() == '1') ??
-            false;
+        bool supports(String name) => response.response.headers[name]
+            ?.expand((line) => line.split(','))
+            .any((v) => v.trim() == '1') ?? false;
+        _supportsSnapshot = supports('x-display-snapshot-protocols');
+        _supportsStream = supports('x-display-stream-protocols');
         _markReceived(display);
         _display = display;
 
@@ -542,9 +562,10 @@ class DisplayRepository extends ChangeNotifier {
 
       return FetchDisplayResult.error;
     } catch (e) {
+      if (pairing != _pairing) return FetchDisplayResult.error;
       if (kDebugMode) {
         debugPrint(
-          '[DISPLAYS MODULE] Unexpected error fetching current display: $e',
+          '[DISPLAYS MODULE] Unexpected error fetching current display: ${e.runtimeType}',
         );
       }
 

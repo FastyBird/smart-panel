@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 class SnapshotBatch {
   final _writes = <VoidCallback>[];
   final _views = <VoidCallback>[];
-  final _notifications = <VoidCallback>[];
+  final _notifications = <VoidCallback>{};
 
   void replace(VoidCallback write, VoidCallback notify) {
     _writes.add(write);

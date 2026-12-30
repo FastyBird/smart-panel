@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/devices_module/devices_module_client.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/constants.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
@@ -222,6 +223,30 @@ void main() {
 
       return answer;
     }
+
+    test('suspending the selection cancels only unsent writes', () {
+      fakeAsync((async) {
+        final first = <bool>[];
+        repo.setValue(id, false).then(first.add);
+        repo.pauseWrites();
+        async.elapse(wait);
+        expect(first, [false]);
+        expect(socket.sent, isEmpty);
+        expect(repo.getItem(id)?.value?.value, isTrue);
+        final second = set(async, false);
+        repo.pauseWrites();
+        final batch = SnapshotBatch();
+        repo.stageSnapshot(batch, {});
+        batch.commit();
+        socket.sent.single.$2(true);
+        async.flushMicrotasks();
+        expect(second, [true]);
+        expect(repo.getItem(id), isNull);
+        repo.canWrite = () => false;
+        expect(set(async, true), [false]);
+        expect(socket.sent, hasLength(1));
+      });
+    });
 
     test('a write waits for the one before it, and only the last one goes', () {
       fakeAsync((async) {

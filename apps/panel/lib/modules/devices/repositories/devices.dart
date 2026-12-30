@@ -37,6 +37,10 @@ class DevicesRepository extends Repository<DeviceModel> {
     }, notifyListeners);
   }
 
+  void stageConnection(SnapshotBatch batch, DeviceModel device) {
+    batch.replace(() => data[device.id] = device, notifyListeners);
+  }
+
   bool get hasFetched => _hasFetched;
   final Set<String> _hiddenWhileFetching = {};
 

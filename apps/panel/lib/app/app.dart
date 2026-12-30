@@ -11,7 +11,6 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/discovery.dart';
-import 'package:fastybird_smart_panel/features/discovery/presentation/room_selection.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -550,9 +549,6 @@ class _MyAppState extends State<MyApp> {
           case AppState.connectionFailed:
             return _buildDiscoveryApp(isRetry: true);
 
-          case AppState.roomSelection:
-            return _buildRoomSelectionApp();
-
           case AppState.error:
             return AppError(
               onRestart: _restartApp,
@@ -563,27 +559,11 @@ class _MyAppState extends State<MyApp> {
                   : _errorInfo ?? const AppErrorInitializationFailed(),
             );
 
+          case AppState.roomSelection:
           case AppState.ready:
-            final snapshots = locator<DisplaySnapshotService>();
-            return ListenableBuilder(
-              listenable: snapshots,
-              builder: (context, child) {
-                if (snapshots.assignmentChanged && snapshots.result == null) {
-                  return _buildLoadingApp();
-                }
-                if (!snapshots.isCurrent) {
-                  return AppError(
-                    onRestart: _restartApp,
-                    errorInfo: const AppErrorInitializationFailed(),
-                  );
-                }
-                if (snapshots.current?.spaceId == null) {
-                  return _buildRoomSelectionApp();
-                }
-                return child!;
-              },
-              child: _buildMainApp(),
-            );
+            // Keep the connection, alarm and ring overlays mounted while
+            // the display changes rooms or waits for a coherent replacement.
+            return _buildMainApp();
         }
       },
     );
@@ -653,34 +633,6 @@ class _MyAppState extends State<MyApp> {
         onManualUrlEntered: _onManualUrlEntered,
         errorInfo: _errorInfo,
         isRetry: isRetry,
-      ),
-    );
-  }
-
-  Widget _buildRoomSelectionApp() {
-    return MaterialApp(
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: _cachedDarkMode ? ThemeMode.dark : ThemeMode.light,
-      debugShowCheckedModeBanner: false,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: Language.values.map(
-        (item) => Locale(
-          item.value.split('_')[0],
-          item.value.split('_')[1],
-        ),
-      ),
-      locale: Locale(
-        _cachedLanguage.value.split('_')[0],
-        _cachedLanguage.value.split('_')[1],
-      ),
-      home: RoomSelectionScreen(
-        onRoomSelected: _onRoomSelected,
       ),
     );
   }
@@ -788,7 +740,7 @@ class _MyAppState extends State<MyApp> {
           value: locator<SuggestionNotificationService>(),
         ),
       ],
-      child: AppBody(),
+      child: AppBody(onRoomSelected: _onRoomSelected),
     );
   }
 }

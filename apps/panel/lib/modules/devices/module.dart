@@ -158,6 +158,12 @@ class DevicesModuleService {
     _isLoading = true;
 
     if (scoped) {
+      // Eligible doorbell rings are private and independent of the stream.
+      _socketService.registerEventHandler(
+        DevicesModuleConstants.channelInputOccurrenceEvent,
+        _privateOccurrence,
+      );
+      _compositeCommands.listenForPrivateResults();
       await _devicesService.initialize(scoped: true);
       _isLoading = false;
       return;
@@ -207,7 +213,15 @@ class DevicesModuleService {
     await _validationRepository.fetchAll();
   }
 
+  void _privateOccurrence(String event, Map<String, dynamic> payload) {
+    _channelInputOccurrences.addPrivateRing(payload);
+  }
+
   void dispose() {
+    _socketService.unregisterEventHandler(
+      DevicesModuleConstants.channelInputOccurrenceEvent,
+      _privateOccurrence,
+    );
     _compositeCommands.dispose();
     _socketService.unregisterEventHandler(
       DevicesModuleConstants.moduleWildcardEvent,
@@ -219,9 +233,11 @@ class DevicesModuleService {
       locator.unregister<ChannelInputOccurrencesService>();
     }
     if (locator.isRegistered<DevicesService>()) {
+      _devicesService.dispose();
       locator.unregister<DevicesService>();
     }
     if (locator.isRegistered<DeviceControlStateService>()) {
+      _deviceControlStateService.dispose();
       locator.unregister<DeviceControlStateService>();
     }
     if (locator.isRegistered<RoleControlStateRepository>()) {

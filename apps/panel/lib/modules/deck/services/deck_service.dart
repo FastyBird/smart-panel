@@ -114,6 +114,10 @@ class DeckService extends ChangeNotifier {
   ///
   /// Call this during app hydration after display settings are loaded.
   void initialize(DisplayModel display) {
+    if (_snapshots != null) {
+      _onSnapshot();
+      return;
+    }
     _display = display;
 
     if (kDebugMode) {
@@ -186,7 +190,7 @@ class DeckService extends ChangeNotifier {
 
   void _onSnapshot() {
     final snapshot = _snapshots?.current;
-    if (_snapshots?.assignmentChanged == true || snapshot == null) return;
+    if (_snapshots?.isCurrent != true || snapshot == null) return;
     final display = locator<DisplayRepository>().display;
     if (display == null ||
         snapshot.spaceId != display.spaceId ||
@@ -504,12 +508,12 @@ class DeckService extends ChangeNotifier {
 
   /// Updates the display settings and rebuilds the deck.
   void updateDisplay(DisplayModel display) {
-    final oldSpaceId = _display?.spaceId;
-    _display = display;
     if (_snapshots != null) {
       _onSnapshot();
       return;
     }
+    final oldSpaceId = _display?.spaceId;
+    _display = display;
 
     final spaceId = display.spaceId;
     // If the assigned space changed, reset cached domain data and refetch.

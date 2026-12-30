@@ -19,6 +19,9 @@ import 'package:uuid/uuid.dart';
 
 /// A write on its way to the gateway.
 class _PropertyWrite {
+  final Completer<bool> owner;
+  _PropertyWrite(this.owner);
+
   /// Completes once it is answered or given up.
   final Completer<void> done = Completer<void>();
 
@@ -136,7 +139,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
             replacement.category != entry.value.category ||
             replacement.type != entry.value.type ||
             replacement.isWritable != entry.value.isWritable) {
-          _cancelWrite(entry.key);
+          _cancelWrite(entry.key, keepOutcome: true);
         } else if (_pendingCommands.containsKey(entry.key)) {
           // A snapshot is not a command acknowledgement.
           next[entry.key] = replacement.copyWith(
@@ -148,11 +151,34 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
     }, notifyListeners);
   }
 
-  void _cancelWrite(String id) {
+  /// A report can arrive before an ACK. On failure roll back only to the
+  /// latest report, never to the value from before the command.
+  void stageReport(SnapshotBatch batch, String id, PropertyValueState? state) {
+    batch.replace(() {
+      final property = data[id]!;
+      if (_valueBackup.containsKey(id)) _valueBackup[id] = state;
+      data[id] = property.copyWith(valueState: state, clearValue: state == null);
+    }, notifyListeners);
+  }
+
+  bool Function()? canWrite;
+
+  /// Cancel unsent slider writes, including a write waiting for an earlier
+  /// ACK. Already submitted commands keep their own outcome.
+  void pauseWrites() {
+    for (final id in _pendingCommands.keys.toList()) {
+      if (_writes[id]?.owner == _pendingCommands[id]) continue;
+      _revertValue(id: id);
+      _cancelWrite(id);
+    }
+  }
+
+  void _cancelWrite(String id, {bool keepOutcome = false}) {
     _debounceTimers.remove(id)?.cancel();
     _valueBackup.remove(id);
     _writes[id]?.isRemoved = true;
     final pending = _pendingCommands.remove(id);
+    if (keepOutcome && _writes[id]?.owner == pending) return;
     if (pending != null && !pending.isCompleted) {
       pending.complete(false);
     }
@@ -204,6 +230,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
   }
 
   Future<bool> setValue(String id, dynamic value) async {
+    if (canWrite?.call() == false) return false;
     ChannelPropertyModel? property = getItem(id);
 
     if (property == null) {
@@ -305,7 +332,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
           if (_pendingCommands[id] != completer) return;
         }
         // Send command and wait for result
-        final write = _PropertyWrite();
+        final write = _PropertyWrite(completer);
         _writes[id] = write;
         await _sendCommandToBackend(channel!, property!, completer, write);
         _writes.remove(id);
@@ -388,6 +415,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
       // A hide/delete (or a newer command) invalidates this acknowledgement.
       // It must not revert or clear backups belonging to a restored property.
       if (_pendingCommands[property.id] != completer) {
+        if (!completer.isCompleted) completer.complete(result.success);
         // The gateway has this value now: that is what a newer command goes
         // back to when it fails.
         if (result.success &&
@@ -437,6 +465,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
       }
     } catch (e) {
       if (_pendingCommands[property.id] != completer) {
+        if (!completer.isCompleted) completer.complete(false);
         return;
       }
       _pendingCommands.remove(property.id);
@@ -487,6 +516,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
       return true;
     }
 
+    if (canWrite?.call() == false) return false;
     // Check if any target device is offline before proceeding
     if (_devicesRepository != null) {
       for (final prop in properties) {

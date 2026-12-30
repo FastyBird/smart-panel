@@ -1,42 +1,53 @@
 # Display snapshot startup
 
-The panel negotiates [protocol 1](display-snapshot.md) on the authenticated display profile. A new
-registration saves the returned token, reads the profile with that token and checks its ID against the
-registration. The hardware profile is applied once. A successful profile without a common version asks the
-user to update the gateway. A failed profile read stays in the normal connection or authentication flow.
+## Startup order
 
-The startup manager connects the local repository listeners before it reads the snapshot. Configuration,
-system health, display settings and Buddy retain their own lifecycle. A successful catalogue load needs
-one generated snapshot GET. The modules skip their list, child and control reads and the deck skips its
-catalogue prefetch. A room screen can still request current lighting, climate, covers and sensor observations
-for that room. Camera capabilities and media details are requested on demand.
+Check that the configured gateway matches the stored pairing before attaching its bearer token. Only an
+unpaired display enters registration. Persist its gateway and token, then check the authenticated profile
+against the registered display ID. A failed profile read retains the pairing. Apply the hardware profile
+once at startup.
+
+Require version `1` in both `X-Display-Snapshot-Protocols` and `X-Display-Stream-Protocols` on a successful
+profile response before connecting. A missing version asks the user to update the gateway. The
+[standalone snapshot](display-snapshot.md) remains available to other clients.
+
+Install the scoped reader, command guards, private event handlers and local repository listeners before
+opening the display socket with `{token, display_scope: '1'}`. Use that same socket for private events,
+commands and [live delivery](display-scope-events.md). Each attempt starts with a new
+`display-scope-start` acknowledgement. Its ticket goes in `X-Display-Stream` on exactly one generated
+snapshot GET. No shared header or generic HTTP retry can reuse the ticket.
+
+The first coherent publication opens the deck or the unassigned room picker. Start periodic refresh
+after that publication. Configuration, system health, display settings and Buddy keep their own lifecycle.
+The scoped modules skip catalogue, child and control reads. Room observations, camera capabilities and
+media details load on demand.
 
 ## Publication and recovery
 
-The reader validates the envelope, pairing, selection, protocol and revision. Each module prepares its
-models and checks parent references. A synchronous batch replaces repository maps, rebuilds derived views
-and then notifies listeners. Empty arrays replace old children. A failed preparation publishes nothing.
-The ready screen requires a current selection. The unassigned picker and Master navigation use the same
-reader. Opening and closing a Master detail each start without the previous selection's revision.
+The panel checks the socket, token, display, assignment, protocol and revision. The ready frame must
+start at sequence zero and agree with the HTTP revision. Either can arrive first. While waiting, the
+panel holds up to 128 events and 256 KiB of serialized frames, for at most 30 seconds. It ignores
+duplicates and retired tickets. A gap, invalid frame, overflow or invalidation retires that generation.
+An invalidation can precede an HTTP error. Controls pause immediately while the reader checks that status.
 
-A concurrent refresh joins the in-flight future. One 409 can retry immediately without a revision.
-Repeated conflicts, invalid responses and temporary failures share two delayed attempts after one and two
-seconds. Invalidating while waiting preserves that budget. A rejected Master room can reload the overview
-once. A 401 or 403 ends the read. Startup failure leaves the deck closed and the user can retry.
+The reader validates all models and parent references before swapping repository maps. It applies the
+ordered observations in the same synchronous batch, rebuilds derived views and then notifies listeners.
+Empty arrays evict old children. Live observations can update only admitted keys. Room hints coalesce
+by domain. Private alarm activation, clearance, eligible doorbells, display settings, hardware commands
+and targeted intent results have independent delivery and consume no stream sequence numbers.
 
-## Live handover
+Concurrent refreshes join one read. A gap or conflict can retry once immediately without the previous
+revision. Further retries share delays of one, two and four seconds. Repeated invalidations preserve
+the budget. A rejected Master room closes the detail and requests the current assignment. Authentication
+errors trigger credential recovery. A replacement socket repeats discovery and starts a fresh handover.
 
-DDS-7 keeps the existing socket authentication. The legacy catalogue handlers stay detached so their
-unversioned events cannot overwrite a committed snapshot. The periodic refresh and reconnect safety net
-use the scoped reader. Command replies retain their own correlation and optimistic state. Until DDS-8
-connects scoped events, a change on another panel can be visible only on a subsequent read.
-
-For DDS-8, construct `DisplaySnapshotService` with a `streamId` callback for the pending read and an
-asynchronous `beforeCommit(data, generation)` gate. The optional header applies only to that GET.
-The gate runs after staging and before any writes. It can wait for the corresponding ready revision.
-Invalidate the reader when the stream is lost or superseded. The reader checks the generation and token
-again immediately before publication. A rejected gate cannot publish. The socket handshake, sequence
-checks, event buffering and replay belong to DDS-8.
+A disconnect, reassignment or invalidation cancels obsolete detail reads and unsent property writes.
+Already submitted commands retain their correlated outcomes. A late outcome cannot repopulate an evicted
+control. The connection manager keeps controls unavailable until a coherent read succeeds. A changed
+selection closes obsolete detail routes. The five-minute cycle renews the token when needed, checks the
+active stream ID and sequence in the status ACK callback and requests a new scoped snapshot even if
+the revision is unchanged. Reconnection starts that read immediately and skips the duplicate delayed
+catalogue refresh.
 
 ## Checks
 
@@ -45,5 +56,13 @@ panel client and Flutter dependencies available. This creates fresh DDS-1 envelo
 and replays them through the repositories, deck and setup and signage widgets. The request assertions
 cover the display profile, weather configuration, scoped GETs and explicit actions in that harness.
 
-From `apps/panel` run `flutter test --no-pub -j 1 test/core/services/display_snapshot_test.dart` for
-registration, negotiation, stale replies, failure recovery, backoff and the optional publication gate.
+From `apps/panel` run the panel checks serially. They cover negotiation and Socket.IO delivery,
+ordered staging, bounded retries, changes of room and credentials, delayed replies, the safety timer,
+command order and private outcomes.
+
+```sh
+flutter test --no-pub -j 1 \
+  test/core/services/display_snapshot_test.dart test/core/services/socket_test.dart \
+  test/modules/devices/repositories/channel_properties_repository_test.dart \
+  test/modules/devices/services/composite_command_service_test.dart
+```

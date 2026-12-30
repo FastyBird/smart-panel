@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/composite_command.dart';
 import 'package:fastybird_smart_panel/modules/scenes/constants.dart';
@@ -31,6 +32,10 @@ class ScenesRepository extends Repository<SceneModel> {
 
   /// Get a specific scene by ID
   SceneModel? getScene(String id) => getItem(id);
+
+  void stageTrigger(SnapshotBatch batch, SceneModel scene) {
+    batch.replace(() => data[scene.id] = scene, notifyListeners);
+  }
 
   /// Insert scenes from raw JSON data
   void insert(List<Map<String, dynamic>> jsonList) {

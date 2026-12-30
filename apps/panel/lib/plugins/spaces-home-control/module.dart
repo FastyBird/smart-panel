@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/features/suggestions/services/suggestion_notification_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/constants.dart';
@@ -48,6 +51,8 @@ class SpacesHomeControlPluginService {
   late SpaceSuggestionProvider _suggestionProvider;
 
   bool _isLoading = true;
+  DisplaySnapshotService? _snapshots;
+  int? _published;
   DisplayRepository? _activityDisplay;
   String? _activityDisplaySpace;
 
@@ -128,6 +133,11 @@ class SpacesHomeControlPluginService {
     _isLoading = false;
     // These registries refresh only open room sessions, independently of
     // the catalogue. They still need connection and assignment changes.
+    if (scoped && locator.isRegistered<DisplaySnapshotService>()) {
+      _snapshots = locator<DisplaySnapshotService>()..addListener(_onSnapshot);
+      _onSnapshot();
+      return;
+    }
     _socketService.addConnectionListener(_onActivityConnectionChanged);
     await _modeScheduleRegistry.connectionChanged(_socketService.isConnected);
     await _occupancyRegistry.connectionChanged(_socketService.isConnected);
@@ -169,6 +179,66 @@ class SpacesHomeControlPluginService {
 
   bool get isLoading => _isLoading;
 
+  // Reconnect alone cannot authorize an open session. Refresh only cached
+  // observations in the admitted room, once per successful handover.
+  void _onSnapshot() {
+    final snapshots = _snapshots!;
+    if (!snapshots.isCurrent) {
+      _published = null;
+      _spaceStateRepository.invalidateReads();
+      _onActivityConnectionChanged(false);
+      return;
+    }
+    if (_published == snapshots.generation) return;
+    final reconnecting = _published == null;
+    _published = snapshots.generation;
+    if (reconnecting) _onActivityConnectionChanged(true);
+    final space = snapshots.current?.domains?.spaceId;
+    if (space == null) return;
+    refreshObservations(space, {
+      if (!reconnecting) 'ActivityMode',
+      if (_spaceStateRepository.getLightingState(space) != null)
+        'LightingStateChanged',
+      if (_spaceStateRepository.getClimateState(space) != null)
+        'ClimateStateChanged',
+      if (_spaceStateRepository.getCoversState(space) != null)
+        'CoversStateChanged',
+      if (_spaceStateRepository.getSensorState(space) != null)
+        'SensorStateChanged',
+      if (_mediaActivityRepository.getActiveState(space) != null)
+        'MediaActivity',
+    });
+  }
+
+  /// Protocol 1 sends hints only for the open domain. Registry refreshes
+  /// below are restricted to sessions with a current subscriber.
+  void refreshObservations(String space, Set<String> hints) {
+    if (hints.contains('LightingStateChanged')) {
+      unawaited(_spaceStateRepository.fetchLightingState(space));
+    }
+    if (hints.contains('ClimateStateChanged')) {
+      unawaited(_spaceStateRepository.fetchClimateState(space));
+    }
+    if (hints.contains('CoversStateChanged')) {
+      unawaited(_spaceStateRepository.fetchCoversState(space));
+    }
+    if (hints.contains('SensorStateChanged')) {
+      unawaited(_spaceStateRepository.fetchSensorState(space));
+    }
+    if (hints.contains('MediaActivity')) {
+      unawaited(_mediaActivityRepository.fetchActiveState(space));
+    }
+    if (hints.contains('ActivityMode')) {
+      unawaited(_activityModesRegistry.refresh(space));
+    }
+    if (hints.contains('ActivityMode') || hints.contains('ActivitySchedule')) {
+      unawaited(_modeScheduleRegistry.refresh(space));
+    }
+    if (hints.contains('ActivityMode') || hints.contains('Occupancy')) {
+      unawaited(_occupancyRegistry.refresh(space));
+    }
+  }
+
   /// Re-fetch all spaces, targets, and media data.
   Future<void> refresh() async {
     await _spacesRepository.fetchAll();
@@ -206,6 +276,7 @@ class SpacesHomeControlPluginService {
   }
 
   void dispose() {
+    _snapshots?.removeListener(_onSnapshot);
     _socketService.removeConnectionListener(_onActivityConnectionChanged);
     _activityDisplay?.removeListener(_onActivityDisplayChanged);
     _occupancyRegistry.dispose();
@@ -251,15 +322,18 @@ class SpacesHomeControlPluginService {
     );
 
     if (locator.isRegistered<SpacesService>()) {
+      _spacesService.dispose();
       locator.unregister<SpacesService>();
     }
     if (locator.isRegistered<MediaActivityService>()) {
+      _mediaActivityService.dispose();
       locator.unregister<MediaActivityService>();
     }
     if (locator.isRegistered<MediaActivityRepository>()) {
       locator.unregister<MediaActivityRepository>();
     }
     if (locator.isRegistered<SpaceStateRepository>()) {
+      _spaceStateRepository.dispose();
       locator.unregister<SpaceStateRepository>();
     }
     if (locator.isRegistered<CoversTargetsRepository>()) {

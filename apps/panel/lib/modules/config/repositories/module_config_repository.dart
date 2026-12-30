@@ -44,6 +44,13 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
     }, 'fetch configuration');
   }
 
+  void applyChange(T Function(T) update) {
+    final current = _data;
+    if (current == null) return;
+    _data = update(current);
+    notifyListeners();
+  }
+
   void insertConfiguration(Map<String, dynamic> json) {
     try {
       final newData = _fromJson(json);

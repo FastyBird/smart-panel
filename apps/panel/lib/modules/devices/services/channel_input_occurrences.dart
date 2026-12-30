@@ -70,13 +70,35 @@ class ChannelInputOccurrence {
       value is String ? DateTime.tryParse(value) : null;
 }
 
-/// The input events of every device, as they arrive. They are not kept: who
-/// listens later does not hear of earlier ones.
+/// Live input events. Ordinary subscribers never receive earlier inputs.
 class ChannelInputOccurrencesService {
   final StreamController<ChannelInputOccurrence> _controller =
       StreamController.broadcast();
 
   Stream<ChannelInputOccurrence> get stream => _controller.stream;
+
+  // Private rings can arrive on the first socket before the deck and its
+  // overlay mount. Only the most recent one can be visible on this display.
+  ChannelInputOccurrence? _startupRing;
+  void addPrivateRing(Map<String, dynamic> payload) {
+    final ring = ChannelInputOccurrence.tryParse(payload);
+    if (_controller.isClosed ||
+        ring == null ||
+        ring.channelCategory != DevicesModuleChannelCategory.doorbell) {
+      return;
+    }
+    if (_controller.hasListener) {
+      _controller.add(ring);
+    } else {
+      _startupRing = ring;
+    }
+  }
+
+  ChannelInputOccurrence? takeStartupRing() {
+    final ring = _startupRing;
+    _startupRing = null;
+    return ring;
+  }
 
   /// Passes on the [payload] of the backend's event, if it is usable.
   void add(Map<String, dynamic> payload) {
@@ -90,5 +112,8 @@ class ChannelInputOccurrencesService {
     }
   }
 
-  void dispose() => unawaited(_controller.close());
+  void dispose() {
+    _startupRing = null;
+    unawaited(_controller.close());
+  }
 }

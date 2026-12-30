@@ -13,6 +13,7 @@ class IntentsModuleService {
   late IntentOverlayService _intentOverlayService;
 
   bool _isLoading = true;
+  List<String> _events = const [];
 
   IntentsModuleService({
     required SocketService socketService,
@@ -27,20 +28,29 @@ class IntentsModuleService {
     locator.registerSingleton<IntentOverlayService>(_intentOverlayService);
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     _isLoading = true;
 
     await _intentOverlayService.initialize();
 
     _isLoading = false;
 
-    _socketService.registerEventHandler(
-      IntentsModuleConstants.moduleWildcardEvent,
-      _socketEventHandler,
-    );
+    _events = scoped
+        ? const [
+            IntentsModuleConstants.intentCreatedEvent,
+            IntentsModuleConstants.intentCompletedEvent,
+            IntentsModuleConstants.intentExpiredEvent,
+          ]
+        : const [IntentsModuleConstants.moduleWildcardEvent];
+    for (final event in _events) {
+      _socketService.registerEventHandler(event, _socketEventHandler);
+    }
 
-    // Listen for socket disconnects to clear stale intents
-    _socketService.addConnectionListener(_handleConnectionChange);
+    // Scoped results follow this display across assignments. Keep pending
+    // intents until their own completion or bounded local expiration.
+    if (!scoped) {
+      _socketService.addConnectionListener(_handleConnectionChange);
+    }
 
     if (kDebugMode) {
       debugPrint(
@@ -52,16 +62,17 @@ class IntentsModuleService {
   bool get isLoading => _isLoading;
 
   void dispose() {
-    _socketService.unregisterEventHandler(
-      IntentsModuleConstants.moduleWildcardEvent,
-      _socketEventHandler,
-    );
+    for (final event in _events) {
+      _socketService.unregisterEventHandler(event, _socketEventHandler);
+    }
     _socketService.removeConnectionListener(_handleConnectionChange);
 
     if (locator.isRegistered<IntentOverlayService>()) {
+      _intentOverlayService.dispose();
       locator.unregister<IntentOverlayService>();
     }
     if (locator.isRegistered<IntentsRepository>()) {
+      _intentsRepository.dispose();
       locator.unregister<IntentsRepository>();
     }
   }
@@ -112,15 +123,11 @@ class IntentsModuleService {
       final expirationDuration =
           expiresAt.difference(now) + const Duration(milliseconds: 500);
 
-      if (expirationDuration.inMilliseconds > 0) {
-        _intentsRepository.scheduleExpiration(intentId, expirationDuration);
-
-        if (kDebugMode) {
-          debugPrint(
-            '[INTENTS MODULE] Scheduled local fallback expiration for $intentId in ${expirationDuration.inMilliseconds}ms',
-          );
-        }
+      if (expirationDuration.inMilliseconds <= 0) {
+        _intentsRepository.remove(intentId);
+        return;
       }
+      _intentsRepository.scheduleExpiration(intentId, expirationDuration);
 
       if (kDebugMode) {
         debugPrint('[INTENTS MODULE] Intent created: $intentId');

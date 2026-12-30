@@ -89,6 +89,8 @@ class DoorbellOverlayProvider {
         .listen(_onRing);
     _devicesService.addListener(_onDevicesChanged);
     _settings.addListener(_onSettingsChanged);
+    final ring = _occurrences.takeStartupRing();
+    if (ring != null) _onRing(ring);
   }
 
   void dispose() {

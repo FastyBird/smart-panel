@@ -158,6 +158,33 @@ class SocketCommandResponseModel {
 
 class SocketService {
   io.Socket? _socket;
+
+  // A scoped display uses this same socket for private events and commands.
+  // Choose the auth shape before connect, never by probing a legacy socket.
+  void Function(Object?)? onDisplayScope;
+  Future<bool> Function()? beforeReconnect;
+  bool Function(String, dynamic)? allowCommand;
+
+  Map<String, String> authentication(String token) => {
+    'token': token,
+    if (onDisplayScope != null) 'display_scope': '1',
+  };
+
+  /// Compare status in the ACK callback itself. A subsequent frame can be
+  /// delivered before an awaiting continuation gets control.
+  void requestDisplayScope(String event, void Function(Object?) receive) {
+    final socket = _socket;
+    if (socket == null || !socket.connected || onDisplayScope == null) {
+      receive(null);
+      return;
+    }
+    socket.timeout(5000).emitWithAck(event, <String, dynamic>{},
+      ack: (dynamic error, [dynamic reply]) {
+        receive(error == null && identical(socket, _socket) && socket.connected
+            ? reply : null);
+      },
+    );
+  }
   String? _currentApiSecret;
   String? _currentBackendUrl;
   bool _shouldReconnect = true;
@@ -217,6 +244,7 @@ class SocketService {
       return;
     }
 
+    final replacing = _socket != null;
     // Disconnect existing socket if it exists
     if (_socket != null) {
       if (kDebugMode) {
@@ -247,13 +275,6 @@ class SocketService {
     _currentApiSecret = apiSecret;
     _currentBackendUrl = backendUrl;
 
-    if (kDebugMode) {
-      // Log token prefix for debugging (don't log full token for security)
-      final tokenPrefix = apiSecret.length > 20 ? apiSecret.substring(0, 20) : apiSecret;
-      debugPrint('[SOCKETS] Initializing socket with token: $tokenPrefix...');
-      debugPrint('[SOCKETS] Backend URL: $backendUrl');
-    }
-
     // Parse the backend URL to extract host and port
     // backendUrl format: http://host:port/api/v1 or https://host:port/api/v1
     final uri = Uri.parse(backendUrl);
@@ -269,15 +290,23 @@ class SocketService {
       socketUrl,
       io.OptionBuilder()
           .setTransports(['websocket'])
-          .setAuth({'token': apiSecret})
+          .setAuth(authentication(apiSecret))
           .disableAutoConnect()
           .disableReconnection()
           .enableForceNew() // Force new connection to avoid using cached socket with old token
           .build(),
     );
 
+    final socket = _socket!;
+    bool retired() => _disposed || !identical(socket, _socket);
+    if (onDisplayScope != null) {
+      socket.on('display-scope', (data) {
+        if (!retired()) onDisplayScope?.call(data);
+      });
+    }
+
     _socket!.onConnect((_) {
-      if (_disposed) return;
+      if (retired()) return;
 
       if (kDebugMode) {
         debugPrint('[SOCKETS] Connected to Socket.IO backend');
@@ -293,7 +322,7 @@ class SocketService {
       // This prevents rapid reconnect loops when server immediately rejects auth
       _connectionStabilityTimer?.cancel();
       _connectionStabilityTimer = Timer(_connectionStabilityThreshold, () {
-        if (_disposed) return;
+        if (retired()) return;
 
         if (_socket?.connected == true) {
           if (kDebugMode) {
@@ -309,7 +338,7 @@ class SocketService {
     });
 
     _socket!.onDisconnect((reason) {
-      if (_disposed) return;
+      if (retired()) return;
 
       if (kDebugMode) {
         debugPrint('[SOCKETS] Disconnected from Socket.IO backend. Reason: $reason');
@@ -337,7 +366,7 @@ class SocketService {
     _socket!.on(
       'event',
       (data) {
-        if (_disposed) return;
+        if (retired()) return;
 
         try {
           SocketEventModel event = SocketEventModel.fromJson(data);
@@ -358,7 +387,7 @@ class SocketService {
 
     // Handle connection errors (authentication failures, etc.)
     _socket!.onConnectError((data) {
-      if (_disposed) return;
+      if (retired()) return;
 
       if (kDebugMode) {
         debugPrint('[SOCKETS] Connection error: $data');
@@ -368,7 +397,7 @@ class SocketService {
 
     // Handle general errors
     _socket!.onError((data) {
-      if (_disposed) return;
+      if (retired()) return;
 
       if (kDebugMode) {
         debugPrint('[SOCKETS] Socket error: $data');
@@ -376,11 +405,28 @@ class SocketService {
       _handleConnectionError(data);
     });
 
-    _socket!.connect();
+    if (replacing && beforeReconnect != null) {
+      // Token rotation can also interrupt an active HTTP discovery. Never
+      // connect the replacement with capabilities from the refused token.
+      unawaited(_reopen().then((_) {
+        if (!retired() && !socket.connected && _shouldReconnect) {
+          _attemptReconnectWithBackoff();
+        }
+      }));
+    } else {
+      socket.connect();
+    }
   }
 
   Future<void> sendCommand(String event, dynamic data, String handler,
       {Function(SocketCommandResponseModel?)? onAck}) async {
+    if (allowCommand?.call(event, data) == false) {
+      // A selection rejection is final, including for REST fallback.
+      onAck?.call(SocketCommandResponseModel(
+        status: false, message: 'Target unavailable',
+      ));
+      return;
+    }
     if (_socket == null || !_socket!.connected) {
       if (kDebugMode) {
         debugPrint('[SOCKETS] Cannot send command: socket not connected');
@@ -555,8 +601,7 @@ class SocketService {
     // Enable reconnection if it was disabled
     _shouldReconnect = true;
 
-    // Attempt to connect immediately
-    _socket!.connect();
+    unawaited(_reopen());
 
     // Schedule backoff retry if this immediate attempt fails
     _reconnectCheckTimer = Timer(const Duration(seconds: 2), () {
@@ -617,6 +662,7 @@ class SocketService {
       _socket!.off('connect');
       _socket!.off('disconnect');
       _socket!.off('event');
+      _socket!.off('display-scope');
       _socket!.off('connect_error');
       _socket!.off('error');
       _socket!.disconnect();
@@ -626,6 +672,10 @@ class SocketService {
     _currentApiSecret = null;
     _currentBackendUrl = null;
     _onTokenInvalid = null;
+    onDisplayScope = null;
+    beforeReconnect = null;
+    allowCommand = null;
+    _eventCallbacks.clear();
     _retryAttempt = 0;
     _reconnectInProgress = false;
     _connectionListeners.clear();
@@ -635,15 +685,16 @@ class SocketService {
   void _dispatchEvent(SocketEventModel event) {
     // Direct match: check if the exact event exists
     if (_eventCallbacks.containsKey(event.event)) {
-      for (var callback in _eventCallbacks[event.event]!) {
+      for (var callback in _eventCallbacks[event.event]!.toList()) {
         callback(event.event, event.payload);
       }
     }
 
     // Wildcard match: check registered events with '*'
-    for (var registeredEvent in _eventCallbacks.keys) {
+    for (var registeredEvent in _eventCallbacks.keys.toList()) {
+      if (!registeredEvent.contains('*')) continue;
       if (_matchesWildcard(registeredEvent, event.event)) {
-        for (var callback in _eventCallbacks[registeredEvent]!) {
+        for (var callback in _eventCallbacks[registeredEvent]?.toList() ?? const []) {
           callback(event.event, event.payload);
         }
       }
@@ -672,13 +723,13 @@ class SocketService {
 
     if (classifiedError == ConnectionErrorType.auth) {
       if (kDebugMode) {
-        debugPrint('[SOCKETS] Authentication error detected, token invalid. Triggering re-registration.');
+        debugPrint('[SOCKETS] Authentication refused. Requesting token renewal.');
       }
 
       // Disable reconnection attempts
       _shouldReconnect = false;
 
-      // Trigger re-registration via callback
+      // Ask the owner of the pairing for a replacement token
       if (_onTokenInvalid != null) {
         _onTokenInvalid!();
       }
@@ -744,6 +795,25 @@ class SocketService {
     return ConnectionErrorType.unknown;
   }
 
+  io.Socket? _discovering;
+
+  Future<void> _reopen() async {
+    final socket = _socket;
+    if (socket == null || identical(socket, _discovering)) return;
+    final discover = beforeReconnect;
+    if (discover != null) {
+      _discovering = socket;
+      try {
+        if (!await discover()) return;
+      } finally {
+        if (identical(_discovering, socket)) _discovering = null;
+      }
+    }
+    if (!_disposed && _shouldReconnect && identical(socket, _socket)) {
+      socket.connect();
+    }
+  }
+
   void _attemptReconnectWithBackoff() {
     if (_socket == null || _currentApiSecret == null || _currentBackendUrl == null) {
       if (kDebugMode) {
@@ -807,8 +877,7 @@ class SocketService {
         return;
       }
 
-      // Attempt to reconnect
-      _socket!.connect();
+      unawaited(_reopen());
 
       // Allow next reconnection attempt after connect() is called
       _reconnectInProgress = false;

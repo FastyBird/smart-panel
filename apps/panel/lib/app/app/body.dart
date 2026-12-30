@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/app/routes.dart';
 import 'package:fastybird_smart_panel/core/services/connection_state_manager.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 import 'package:fastybird_smart_panel/core/services/navigation.dart';
@@ -14,6 +17,8 @@ import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart'
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail_page.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occurrences.dart';
+import 'package:fastybird_smart_panel/features/discovery/presentation/room_selection.dart';
+import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
 import 'package:fastybird_smart_panel/features/overlay/presentation/overlay_renderer.dart';
 import 'package:fastybird_smart_panel/core/services/connection_overlay_provider.dart';
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
@@ -32,9 +37,11 @@ import 'package:fastybird_smart_panel/modules/deck/export.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 class AppBody extends StatefulWidget {
-  const AppBody({super.key});
+  final ValueChanged<String>? onRoomSelected;
+  const AppBody({super.key, this.onRoomSelected});
 
   @override
   State<AppBody> createState() => _AppBodyState();
@@ -47,6 +54,13 @@ class _AppBodyState extends State<AppBody> {
       _configModule.getModuleRepository<SystemConfigModel>('system-module');
   final NavigationService _navigator = locator<NavigationService>();
   final DeckService _deckService = locator<DeckService>();
+  final DisplaySnapshotService? _snapshots = locator.isRegistered<DisplaySnapshotService>()
+      ? locator<DisplaySnapshotService>() : null;
+  bool? _coherent;
+  String? _revision;
+  String? _masterRoom;
+  int _deckGeneration = 0;
+  bool _reassigned = false;
   final SocketService _socketService = locator<SocketService>();
   final SecurityOverlayController _securityOverlayController = locator<SecurityOverlayController>();
   final SecurityStatusRepository _securityStatusRepository = locator<SecurityStatusRepository>();
@@ -94,7 +108,7 @@ class _AppBodyState extends State<AppBody> {
       eventBus: locator<EventBus>(),
       devicesService: locator<DevicesService>(),
       cameras: locator<CamerasRepository>(),
-      canOpenSecurity: () => !_deckService.isSignage,
+      canOpenSecurity: () => !_deckService.isSignage && _displayRepository.display?.spaceId != null,
     );
 
     _doorbellOverlayProvider = DoorbellOverlayProvider(
@@ -141,26 +155,67 @@ class _AppBodyState extends State<AppBody> {
 
     // Listen for socket connection changes
     _socketService.addConnectionListener(_onSocketConnectionChanged);
+    _snapshots?.addListener(_onSelection);
     _socketService.addErrorTypeListener(_onSocketErrorType);
 
     // Listen to connection state manager for syncing offline state to security
     _connectionManager.addListener(_onSocketConnectionStateChanged);
 
     // Initialize connection state based on current socket status
-    if (_socketService.isConnected) {
-      _connectionManager.onConnected();
-    }
+    _onSelection();
   }
 
   void _onSecurityStatusChanged() {
     _securityOverlayController.updateStatus(_securityStatusRepository.status);
   }
 
-  void _onSocketConnectionChanged(bool isConnected) {
-    if (isConnected) {
-      _connectionManager.onConnected();
-    } else {
-      _connectionManager.onDisconnected();
+  void _onSocketConnectionChanged(bool connected) => _onSelection();
+
+  void _closeDetails([String? room]) {
+    locator<IntentsService>().setRoomContext(null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _navigator.navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      // The old overview can already have been disposed by the re-key.
+      if (room != null && _snapshots?.current?.master?.openRoomId == room) {
+        unawaited(_snapshots!.selectMasterRoom(null));
+      }
+    });
+  }
+
+  void _onSelection() {
+    final snapshots = _snapshots;
+    final current = snapshots?.current;
+    final ready = _socketService.isConnected && (snapshots?.isCurrent ?? true);
+    if (snapshots?.assignmentChanged == true && !_reassigned) {
+      _reassigned = true;
+      _deckGeneration++;
+      _closeDetails();
+    }
+    if (ready && current != null) {
+      final room = current.master?.openRoomId;
+      // Opening a Master room is initiated by the mounted overview itself.
+      // Keep that route alive until its push completes.
+      final opening = _masterRoom == null && room != null;
+      if (!_reassigned && _revision != null &&
+          _revision != current.revision && !opening) {
+        _deckGeneration++;
+        _closeDetails(room);
+      }
+      _reassigned = false;
+      _revision = current.revision;
+      _masterRoom = room;
+    }
+    if (!ready && snapshots?.result == DisplaySnapshotResult.unavailable) {
+      _coherent = false;
+      _connectionManager.onServerUnavailable();
+    } else if (ready != _coherent) {
+      _coherent = ready;
+      if (ready) {
+        _connectionManager.onConnected();
+      } else {
+        _connectionManager.onDisconnected();
+      }
     }
   }
 
@@ -201,7 +256,11 @@ class _AppBodyState extends State<AppBody> {
     final wasFullScreen = _connectionManager.uiSeverity == ConnectionUISeverity.fullScreen;
 
     // Trigger manual reconnection attempt
-    _socketService.reconnect();
+    if (_socketService.isConnected && _snapshots != null) {
+      unawaited(_snapshots.refresh());
+    } else {
+      _socketService.reconnect();
+    }
 
     // Show banner immediately if coming from full-screen to avoid
     // confusing 2-second gap where no UI is shown
@@ -260,6 +319,7 @@ class _AppBodyState extends State<AppBody> {
     _systemConfigRepository.removeListener(_syncStateWithRepository);
     _localPrefs.removeListener(_onLocalPrefsChanged);
     _securityStatusRepository.removeListener(_onSecurityStatusChanged);
+    _snapshots?.removeListener(_onSelection);
     _socketService.removeConnectionListener(_onSocketConnectionChanged);
     _socketService.removeErrorTypeListener(_onSocketErrorType);
     _connectionManager.removeListener(_onSocketConnectionStateChanged);
@@ -398,7 +458,14 @@ class _AppBodyState extends State<AppBody> {
                 _isSwipingVertically = false;
                 _swipeActionTriggered = false;
               },
-              child: child,
+              child: _snapshots == null ? child : ListenableBuilder(
+                listenable: _snapshots,
+                builder: (_, child) => IgnorePointer(
+                  ignoring: !_snapshots.isCurrent,
+                  child: child,
+                ),
+                child: child,
+              ),
             ),
             // All overlays rendered through the unified OverlayManager
             const OverlayRenderer(),
@@ -406,7 +473,34 @@ class _AppBodyState extends State<AppBody> {
         );
       },
       initialRoute: AppRouteNames.root,
-      routes: appRoutes,
+      routes: {
+        ...appRoutes,
+        if (_snapshots != null && widget.onRoomSelected != null)
+          AppRouteNames.root: (_) => ListenableBuilder(
+            listenable: _snapshots,
+            builder: (context, _) {
+              if (_snapshots.assignmentChanged) {
+                return Scaffold(
+                  backgroundColor: Theme.of(context).neutrals.surfacePage,
+                  body: StartupLayout(
+                    title: AppLocalizations.of(context)!.startup_loading_title,
+                    visual: StartupVisual(
+                      icon: MdiIcons.homeOutline,
+                      spinner: StartupSpinner.brand,
+                    ),
+                  ),
+                );
+              }
+              if (_snapshots.current?.spaceId == null) {
+                return RoomSelectionScreen(onRoomSelected: widget.onRoomSelected!);
+              }
+              return KeyedSubtree(
+                key: ValueKey(_deckGeneration),
+                child: appRoutes[AppRouteNames.root]!(context),
+              );
+            },
+          ),
+      },
       onGenerateRoute: (settings) {
         if (settings.name != null) {
           final uri = Uri.parse(settings.name!);

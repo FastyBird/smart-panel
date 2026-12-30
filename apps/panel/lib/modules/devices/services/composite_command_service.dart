@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/modules/devices/constants.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/composite_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/property_command_order.dart';
+import 'package:fastybird_smart_panel/modules/intents/constants.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -43,12 +44,56 @@ class CompositeCommandService extends ChangeNotifier {
     _socket.addConnectionListener(_connectionChanged);
   }
 
+  void listenForPrivateResults() {
+    _socket.registerEventHandler(
+      IntentsModuleConstants.intentCompletedEvent,
+      _intentCompleted,
+    );
+  }
+
+  /// The private delivery is correlated to this panel's request. It can
+  /// contain only statuses and can outlive the original socket or room.
+  void _intentCompleted(String _, Map<String, dynamic> payload) {
+    final request = payload['request_id'];
+    final rows = payload['composites'];
+    if (_disposed || request is! String || rows is! List || rows.length != 1) {
+      return;
+    }
+    final row = rows.first;
+    if (row is! Map<String, dynamic> ||
+        row['id'] is! String ||
+        row['status'] is! String) {
+      return;
+    }
+    final ticket = _pending[request];
+    if (ticket != null &&
+        ticket.parentId != null &&
+        ticket.parentId != row['id']) {
+      return;
+    }
+    final outcome = CompositeCommandOutcome.fromJson(row, requestId: request);
+    if (ticket != null) {
+      ticket.outcome = outcome;
+      _publish(ticket, outcome);
+      return;
+    }
+    for (final entry in _latestRequest.entries) {
+      if (entry.value != request || _latest[entry.key]?.status != 'unknown') {
+        continue;
+      }
+      _latest[entry.key] = outcome;
+      notifyListeners();
+      return;
+    }
+  }
+
   CompositeCommandOutcome? latestFor(String deviceId) => _latest[deviceId];
 
   /// A late result must not restore a group after it has left the display.
   void stageMembership(SnapshotBatch batch, Set<String> devices) {
     batch.replace(() {
-      _pending.removeWhere((_, ticket) => !devices.contains(ticket.deviceId));
+      // A caller can still receive its correlated result. Removing publication
+      // authority prevents a late reply from recreating a departed group.
       _latestRequest.removeWhere((id, _) => !devices.contains(id));
       _latest.removeWhere((id, _) => !devices.contains(id));
     }, notifyListeners);
@@ -103,8 +148,10 @@ class CompositeCommandService extends ChangeNotifier {
     if (ownsPending) {
       _pending.remove(requestId);
     }
+    if (!_disposed && ticket.outcome?.terminal == true && !ownsPending) {
+      return ticket.outcome!;
+    }
     if (_disposed ||
-        _latestRequest[deviceId] != requestId ||
         !ownsPending ||
         (!ticket.restDispatched &&
             ticket.generation != _connectionGeneration)) {
@@ -210,7 +257,10 @@ class CompositeCommandService extends ChangeNotifier {
     for (final ticket in _pending.values.toList()) {
       // Reconnection retires socket event authority; a correlated HTTP response remains authoritative.
       if (ticket.restDispatched) continue;
-      _publish(ticket, _uncertain(ticket));
+      _publish(
+        ticket,
+        ticket.outcome?.terminal == true ? ticket.outcome! : _uncertain(ticket),
+      );
       _pending.remove(ticket.requestId);
     }
     notifyListeners();
@@ -228,6 +278,10 @@ class CompositeCommandService extends ChangeNotifier {
     _socket.unregisterEventHandler(
       'DevicesModule.CompositeCommand.Completed',
       _event,
+    );
+    _socket.unregisterEventHandler(
+      IntentsModuleConstants.intentCompletedEvent,
+      _intentCompleted,
     );
     _socket.removeConnectionListener(_connectionChanged);
     super.dispose();

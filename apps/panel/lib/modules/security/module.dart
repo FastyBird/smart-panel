@@ -32,7 +32,14 @@ class SecurityModuleService {
 		} catch (_) {}
 	}
 
-	Future<void> initialize() async {
+	Future<void> initialize({bool scoped = false}) async {
+		if (scoped) {
+			_socketService.registerEventHandler(
+				SecurityModuleConstants.securityStatusEvent,
+				_onSecurityStatusEvent,
+			);
+			return;
+		}
 		try {
 			await _statusRepository.fetchStatus();
 		} catch (e) {
