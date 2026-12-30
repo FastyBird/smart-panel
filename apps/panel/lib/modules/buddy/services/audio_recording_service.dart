@@ -19,6 +19,7 @@ class AudioRecordingService extends ChangeNotifier {
   final BuddyMicrophone _microphone;
   static const maxDuration = Duration(seconds: 30);
   BuddyRecording? _session;
+  Future<RecordedAudio?>? _autoStopInFlight;
   PcmCommand? _pcm;
   Timer? _progress;
   Timer? _deadline;
@@ -49,9 +50,26 @@ class AudioRecordingService extends ChangeNotifier {
     _duration = Duration.zero;
     _clearAutoStop();
     if (_microphone.linux) _pcm = PcmCommand(maxDuration);
+
+    // Linux can deliver samples during the final permission check. Count
+    // them towards both limits, but keep _start null until capture is allowed.
+    Duration? firstSample;
+    void addPcm(Uint8List bytes) {
+      final pcm = _pcm;
+      if (pcm == null || _session != session || !isRecording) return;
+      if (_start == null) {
+        firstSample ??= _microphone.now();
+      } else if (recordingDuration >= maxDuration) {
+        _autoStop();
+        return;
+      }
+      pcm.add(bytes, 0, bytes.length);
+      if (pcm.full) _autoStop();
+    }
+
     final started = await session.start(
       requestPermission: true,
-      onData: _microphone.linux ? _addPcm : null,
+      onData: _microphone.linux ? addPcm : null,
     );
     if (_session != session) return false;
     if (!started || !session.active) {
@@ -59,11 +77,16 @@ class AudioRecordingService extends ChangeNotifier {
       return false;
     }
 
-    _start = _microphone.now();
-    _deadline = Timer(maxDuration, _autoStop);
+    _start = firstSample ?? _microphone.now();
+    final remaining = maxDuration - recordingDuration;
+    if (_pcm?.full == true || remaining <= Duration.zero) {
+      _autoStop();
+      return true;
+    }
+    _deadline = Timer(remaining, _autoStop);
     _progress = Timer.periodic(const Duration(milliseconds: 100), (_) {
       if (recordingDuration >= maxDuration) {
-        unawaited(_autoStop());
+        _autoStop();
       } else {
         notifyListeners();
       }
@@ -72,16 +95,9 @@ class AudioRecordingService extends ChangeNotifier {
     return _session == session;
   }
 
-  void _addPcm(Uint8List bytes) {
-    final pcm = _pcm;
-    if (pcm == null || _start == null || !isRecording) return;
-    pcm.add(bytes, 0, bytes.length);
-    if (pcm.full) unawaited(_autoStop());
-  }
-
-  Future<void> _autoStop() async {
-    if (!isRecording) return;
-    await _finish(automatic: true);
+  void _autoStop() {
+    if (_start == null || !isRecording) return;
+    _autoStopInFlight = _finish();
   }
 
   Future<RecordedAudio?> stopRecording() async {
@@ -90,10 +106,17 @@ class AudioRecordingService extends ChangeNotifier {
       _autoStopResult = null;
       return saved;
     }
-    return _finish(automatic: false);
+    // A send during native shutdown claims the same result. Do not also
+    // publish it to the overlay as an unclaimed automatic stop.
+    final pending = _autoStopInFlight;
+    if (pending != null) {
+      _autoStopInFlight = null;
+      return pending;
+    }
+    return _finish();
   }
 
-  Future<RecordedAudio?> _finish({required bool automatic}) async {
+  Future<RecordedAudio?> _finish() async {
     final session = _session;
     if (session == null || _finishing) return null;
     if (_start == null) {
@@ -121,9 +144,13 @@ class AudioRecordingService extends ChangeNotifier {
       return null;
     }
     _session = null;
+    final empty = bytes == null || bytes.length <= 44;
+    if (empty) _pcm?.clear();
     _pcm = null;
     _finishing = false;
-    final result = bytes == null || bytes.length <= 44
+    final automatic = _autoStopInFlight != null;
+    _autoStopInFlight = null;
+    final result = empty
         ? null
         : RecordedAudio(
             bytes: bytes,
@@ -151,6 +178,7 @@ class AudioRecordingService extends ChangeNotifier {
   Future<void> cancelRecording() {
     final session = _session;
     _session = null;
+    _autoStopInFlight = null;
     _stopTimers();
     _clearAutoStop();
     _duration = Duration.zero;

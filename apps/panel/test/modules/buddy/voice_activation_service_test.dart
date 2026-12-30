@@ -182,6 +182,17 @@ class _Fixture {
     }
   }
 
+  Future<bool> startWithPendingCheck(AudioRecordingService manual) {
+    recorder.starting = Completer<void>();
+    final started = manual.startRecording();
+    time.flushMicrotasks(); // Initial prompt granted, waiting for startStream.
+    recorder.permission = Completer<bool>();
+    recorder.starting!.complete();
+    time.flushMicrotasks();
+    expect(recorder.audio.hasListener, isTrue);
+    return started;
+  }
+
   void dispose() {
     service.dispose();
     time.flushMicrotasks();
@@ -643,6 +654,172 @@ void main() {
       }
     },
   );
+
+  test('manual Linux capture keeps early PCM and counts its elapsed time', () {
+    fakeAsync((time) {
+      final f = _Fixture(time, linux: true);
+      final manual = AudioRecordingService(f.service.microphone);
+      final starts = <bool>[];
+      f.startWithPendingCheck(manual).then(starts.add);
+      f.recorder.audio.add(Uint8List.fromList([1, 2, 3]));
+      time.elapse(const Duration(milliseconds: 600));
+      expect(starts, isEmpty);
+      f.recorder.permission!.complete(true);
+      time.flushMicrotasks();
+      expect(starts, [true]);
+      f.recorder.audio.add(Uint8List.fromList([4, 5, 6]));
+      final results = <RecordedAudio?>[];
+      manual.stopRecording().then(results.add);
+      time.flushMicrotasks();
+      expect(results.single!.bytes.skip(44), [1, 2, 3, 4, 5, 6]);
+      expect(results.single!.duration, const Duration(milliseconds: 600));
+      manual.dispose();
+      f.dispose();
+    });
+  });
+
+  test('a full startup buffer waits for permission and stays bounded', () {
+    fakeAsync((time) {
+      final f = _Fixture(time, linux: true);
+      final manual = AudioRecordingService(f.service.microphone);
+      final starts = <bool>[];
+      f.startWithPendingCheck(manual).then(starts.add);
+      f.recorder.audio.add(_pcm(960002, 0x21));
+      f.recorder.audio.add(_pcm(2, 0x42));
+      time.flushMicrotasks();
+      expect(f.recorder.stops, 0);
+      expect(manual.wasAutoStopped, isFalse);
+      expect(starts, isEmpty);
+      f.recorder.permission!.complete(true);
+      time.flushMicrotasks();
+      expect(starts, [true]);
+      expect(manual.wasAutoStopped, isTrue);
+      final results = <RecordedAudio?>[];
+      manual.stopRecording().then(results.add);
+      time.flushMicrotasks();
+      expect(results.single!.bytes.length, 44 + 960000);
+      expect(results.single!.bytes.last, 0x21);
+      expect(f.recorder.stops, 1);
+      manual.dispose();
+      f.dispose();
+    });
+  });
+
+  for (final event in [
+    'denied',
+    'permission error',
+    'timeout',
+    'stream error',
+    'mute',
+    'cancel',
+    'stop',
+    'dispose',
+  ]) {
+    test('manual startup discards pending PCM on $event', () {
+      fakeAsync((time) {
+        final f = _Fixture(time, linux: true);
+        final manual = AudioRecordingService(f.service.microphone);
+        final starts = <bool>[];
+        final results = <RecordedAudio?>[];
+        f.startWithPendingCheck(manual).then(starts.add);
+        f.recorder.audio.add(_pcm(event == 'denied' ? 960000 : 3200, 0x22));
+        final check = f.recorder.permission!;
+        switch (event) {
+          case 'denied':
+            check.complete(false);
+          case 'permission error':
+            check.completeError(StateError('permission'));
+          case 'timeout':
+            time.elapse(const Duration(seconds: 1));
+          case 'stream error':
+            f.recorder.audio.addError(StateError('input'));
+          case 'mute':
+            f.display.choices.choose(SettingChoices.microphone, false);
+            f.display.choices.clear();
+          case 'cancel':
+            manual.cancelRecording();
+          case 'stop':
+            manual.stopRecording().then(results.add);
+          case 'dispose':
+            manual.dispose();
+        }
+        if (!check.isCompleted) check.complete(true);
+        time.flushMicrotasks();
+        expect(starts, [false]);
+        expect(manual.wasAutoStopped, isFalse);
+        expect(manual.isRecording, isFalse);
+        expect(f.recorder.stops, 1);
+        expect(f.recorder.disposed, 1);
+        if (event != 'dispose') {
+          manual.stopRecording().then(results.add);
+          time.flushMicrotasks();
+          expect(results, event == 'stop' ? [null, null] : [null]);
+          f.recorder.permission = null;
+          manual.startRecording();
+          time.flushMicrotasks();
+          f.recorder.audio.add(_pcm(2, 0x43));
+          manual.stopRecording().then(results.add);
+          time.flushMicrotasks();
+          expect(results.last!.bytes.skip(44), [0x43, 0x43]);
+          manual.dispose();
+        }
+        f.dispose();
+      });
+    });
+  }
+
+  for (final event in [
+    'success',
+    'mute',
+    'permission',
+    'stop failure',
+    'dispose',
+  ]) {
+    test('manual send joins the pending 30 s stop ($event)', () {
+      fakeAsync((time) {
+        final f = _Fixture(time, linux: true);
+        final manual = AudioRecordingService(f.service.microphone);
+        f.recorder.stopping = Completer<void>();
+        manual.startRecording();
+        time.flushMicrotasks();
+        for (var i = 0; i < 30; i++) {
+          f.recorder.audio.add(_pcm(2, 0x42));
+          time.elapse(const Duration(seconds: 1));
+        }
+        expect(f.recorder.stops, 1);
+        expect(manual.wasAutoStopped, isFalse);
+        final results = <RecordedAudio?>[];
+        manual.stopRecording().then(results.add);
+        time.flushMicrotasks();
+        expect(results, isEmpty);
+        switch (event) {
+          case 'mute':
+            f.display.mute();
+          case 'permission':
+            f.recorder.granted = false;
+          case 'stop failure':
+            f.recorder.failStop = true;
+          case 'dispose':
+            manual.dispose();
+        }
+        f.recorder.stopping!.complete();
+        time.flushMicrotasks();
+        if (event == 'success') {
+          expect(results.single!.duration, const Duration(seconds: 30));
+          expect(results.single!.bytes.skip(44), _pcm(60, 0x42));
+          manual.stopRecording().then(results.add);
+          time.flushMicrotasks();
+          expect(results.last, isNull);
+        } else {
+          expect(results, [null]);
+        }
+        expect(manual.wasAutoStopped, isFalse);
+        expect(f.recorder.stops, 1);
+        if (event != 'dispose') manual.dispose();
+        f.dispose();
+      });
+    });
+  }
 
   test(
     'Linux raw streaming and push-to-talk share a single recorder with a 30 s manual cap',
