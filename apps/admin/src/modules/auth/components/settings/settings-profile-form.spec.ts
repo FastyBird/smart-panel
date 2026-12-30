@@ -1,4 +1,4 @@
-import { type ComponentPublicInstance } from 'vue';
+import { type ComponentPublicInstance, ref } from 'vue';
 
 import { ElForm, ElFormItem, ElSelect } from 'element-plus';
 import { v4 as uuid } from 'uuid';
@@ -30,7 +30,12 @@ const mockFlash = {
 	exception: vi.fn(),
 };
 
+const theme = ref('auto');
+
 vi.mock('../../../../common', () => ({
+	PluginFormSection: { template: '<div><slot /></div>' },
+	UserAvatar: { props: ['email'], template: '<div data-test-id="avatar"><slot /></div>' },
+	useDarkMode: vi.fn(() => ({ theme })),
 	injectStoresManager: vi.fn(),
 	useFlashMessage: vi.fn(() => mockFlash),
 }));
@@ -46,6 +51,8 @@ describe('SettingsProfileForm', (): void => {
 
 	beforeEach((): void => {
 		vi.clearAllMocks();
+
+		theme.value = 'auto';
 
 		(injectStoresManager as Mock).mockReturnValue({
 			getStore: vi.fn(() => mockSessionStore),
@@ -74,7 +81,8 @@ describe('SettingsProfileForm', (): void => {
 		expect(wrapper.exists()).toBe(true);
 
 		expect(wrapper.findComponent(ElForm).exists()).toBe(true);
-		expect(wrapper.findAllComponents(ElFormItem).length).toBe(4);
+		expect(wrapper.findAllComponents(ElFormItem).length).toBe(6);
+		expect(wrapper.find('[data-test-id="avatar"]').text()).toBe('JD');
 	});
 
 	it('sets initial values from props', async (): Promise<void> => {
@@ -123,6 +131,42 @@ describe('SettingsProfileForm', (): void => {
 		const mockFlashMessage = useFlashMessage();
 
 		expect(mockFlashMessage.error).toHaveBeenCalledWith('authModule.messages.profileNotEdited');
+	});
+
+	it('sends null for what is not filled in, as the server refuses empty texts', async (): Promise<void> => {
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, email: null } });
+
+		expect((wrapper.find('input[name="email"]').element as HTMLInputElement).value).toBe('');
+
+		await wrapper.find('input[name="firstName"]').setValue('');
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		expect(mockSessionStore.edit).toHaveBeenCalledWith(
+			expect.objectContaining({ data: { firstName: null, lastName: 'Doe', email: null, language: null } })
+		);
+	});
+
+	it('applies the theme once the form is saved', async (): Promise<void> => {
+		wrapper.findAllComponents(ElSelect)[1]!.vm.$emit('update:modelValue', 'dark');
+		await flushPromises();
+
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+		expect(theme.value).toBe('auto');
+
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		expect(theme.value).toBe('dark');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+	});
+
+	it('follows a theme switched in the top bar', async (): Promise<void> => {
+		theme.value = 'light';
+		await flushPromises();
+
+		expect(wrapper.findAllComponents(ElSelect)[1]!.props('modelValue')).toBe('light');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
 	});
 
 	it('treats a cleared name as the saved empty name', async (): Promise<void> => {

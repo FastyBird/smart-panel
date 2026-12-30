@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest';
+
+import { passwordStrength } from './password-strength';
+
+describe('passwordStrength', (): void => {
+	it.each([
+		['', 0],
+		['short', 1],
+		['newsecret', 2],
+		['newsecret-twelve', 4],
+		['twelve-chars', 3],
+		['aaaaaaaaaaaaaaaaaaaa', 1],
+		['1212121212121212', 1],
+	])('rates "%s" as %i', (password: string, strength: number): void => {
+		expect(passwordStrength(password)).toBe(strength);
+	});
+});

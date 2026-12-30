@@ -34,7 +34,8 @@
     "lockScreen": "Obrazovka zamčena",
     "profileGeneral": "Obecné nastavení",
     "profileSecurity": "Nastavení zabezpečení",
-    "yourProfile": "Váš profil"
+    "yourProfile": "Váš profil",
+    "preferences": "Předvolby"
   },
   "messages": {
     "sessionExpired": "Vaše přihlášení už není platné. Přihlaste se prosím znovu.",
@@ -62,7 +63,8 @@
       "title": "Uživatelské jméno",
       "validation": {
         "required": "Vyplňte prosím své uživatelské jméno"
-      }
+      },
+      "help": "Zde nelze změnit"
     },
     "password": {
       "title": "Heslo",
@@ -94,7 +96,17 @@
     },
     "language": {
       "title": "Jazyk",
-      "placeholder": "Použít výchozí jazyk prohlížeče"
+      "placeholder": "Použít výchozí jazyk prohlížeče",
+      "help": "Jen pro administraci; každý displej má svůj vlastní."
+    },
+    "theme": {
+      "title": "Vzhled",
+      "help": "Uloženo v tomto prohlížeči.",
+      "options": {
+        "auto": "Podle systému",
+        "light": "Světlý",
+        "dark": "Tmavý"
+      }
     },
     "currentPassword": {
       "title": "Aktuální heslo",
@@ -115,7 +127,7 @@
       "help": "Potvrďte své nové heslo",
       "validation": {
         "required": "Zopakujte prosím své nové heslo",
-        "different": "Zadaná nová hesla se neshodují"
+        "different": "Hesla se neshodují."
       }
     }
   },
@@ -143,22 +155,43 @@
     },
     "goToSignIn": {
       "title": "Přejít na přihlášení"
+    },
+    "updatePassword": {
+      "title": "Změnit heslo"
+    },
+    "retry": {
+      "title": "Zkusit znovu"
+    }
+  },
+  "avatar": {
+    "alt": "Váš obrázek",
+    "title": "Avatar podle e-mailu",
+    "help": "Používá Gravatar pro {email}. Když žádný není, zobrazí se iniciály.",
+    "noEmail": "Gravatar se použije, jakmile vyplníte e-mail. Do té doby se zobrazují iniciály.",
+    "change": "Změnit na Gravataru"
+  },
+  "strength": {
+    "title": "Síla hesla",
+    "levels": {
+      "1": "Slabé. Použijte alespoň 8 znaků.",
+      "2": "Průměrné. Delší je silnější: zkuste krátkou větu.",
+      "3": "Dobré.",
+      "4": "Silné."
     }
   },
   "tokens": {
     "title": "Osobní přístupové tokeny",
-    "create": "Vytvořit token",
+    "create": "Nový token",
     "revoke": "Odvolat",
-    "never": "Nikdy",
-    "description": "Osobní přístupové tokeny umožňují externím aplikacím autentifikovat se v API vaším jménem.",
+    "revokeOne": "Odvolat token {name}",
+    "created": "Vytvořen {date}",
+    "lastUsed": "naposledy použit {when}",
+    "neverUsed": "zatím nepoužit",
+    "expires": "Vyprší: {when}",
+    "expired": "Vypršel: {when}",
+    "neverExpires": "Vyprší: nikdy",
+    "description": "Tokeny jednají vaším jménem, pro skripty a integrace. Tajný klíč se zobrazí jen jednou, při vytvoření.",
     "noTokens": "Zatím nebyly vytvořeny žádné osobní přístupové tokeny.",
-    "columns": {
-      "name": "Název",
-      "created": "Vytvořeno",
-      "lastUsed": "Naposledy použito",
-      "expires": "Vyprší",
-      "actions": "Akce"
-    },
     "createDialog": {
       "title": "Vytvořit osobní přístupový token",
       "name": "Název tokenu",
@@ -192,7 +225,8 @@
       "createError": "Nepodařilo se vytvořit osobní přístupový token.",
       "revoked": "Token byl úspěšně odvolán.",
       "revokeError": "Nepodařilo se odvolat token.",
-      "copyError": "Nepodařilo se zkopírovat token do schránky."
+      "copyError": "Nepodařilo se zkopírovat token do schránky.",
+      "loadError": "Tokeny se nepodařilo načíst."
     }
   },
   "subHeadings": {

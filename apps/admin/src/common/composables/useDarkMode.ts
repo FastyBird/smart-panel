@@ -1,13 +1,16 @@
 import { computed } from 'vue';
 
-import { useDark, useToggle } from '@vueuse/core';
+import { useDark, useStorage, useToggle } from '@vueuse/core';
 
-import type { IUseDarkMode } from './types';
+import type { AppTheme, IUseDarkMode } from './types';
+
+const THEME_STORAGE_KEY = 'fb-theme-appearance';
 
 export const useDarkMode = (): IUseDarkMode => {
-	const darkMode = useDark({
-		storageKey: 'fb-theme-appearance',
-	});
+	// `auto` follows the device; every use of this composable shares the stored choice
+	const theme = useStorage<AppTheme>(THEME_STORAGE_KEY, 'auto');
+
+	const darkMode = useDark({ storageRef: theme });
 
 	const isDark = computed<boolean>((): boolean => {
 		return darkMode.value;
@@ -16,6 +19,7 @@ export const useDarkMode = (): IUseDarkMode => {
 	const toggleDark = useToggle(darkMode);
 
 	return {
+		theme,
 		isDark,
 		toggleDark,
 	};

@@ -1,63 +1,68 @@
-import { type ComponentPublicInstance } from 'vue';
+import { reactive } from 'vue';
 
 import { ElForm, ElFormItem } from 'element-plus';
 import { v4 as uuid } from 'uuid';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { VueWrapper, flushPromises, mount } from '@vue/test-utils';
+import { type VueWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
-import { injectStoresManager, useFlashMessage } from '../../../../common';
 import { UsersModuleUserRole } from '../../../../openapi.constants';
-import { FormResult, Layout } from '../../auth.constants';
-import type { SessionStore } from '../../store/session.store.types';
 
-import type { SettingsPasswordFormFields, SettingsPasswordFormProps } from './settings-password-form.types';
 import SettingsPasswordForm from './settings-password-form.vue';
-
-type SettingsPasswordFormInstance = ComponentPublicInstance<SettingsPasswordFormProps> & { passwordForm: SettingsPasswordFormFields };
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
-	useI18n: () => ({
-		t: (key: string) => key,
-	}),
+	useI18n: () => ({ t: (key: string) => key }),
 }));
 
-const mockFlash = {
-	success: vi.fn(),
-	error: vi.fn(),
-	exception: vi.fn(),
-};
+const mocks = vi.hoisted(() => ({
+	flash: { success: vi.fn(), error: vi.fn() },
+	store: { edit: vi.fn() as Mock, semaphore: { updating: false } },
+}));
+
+const store = reactive(mocks.store);
 
 vi.mock('../../../../common', () => ({
-	injectStoresManager: vi.fn(),
-	useFlashMessage: vi.fn(() => mockFlash),
+	injectStoresManager: vi.fn(() => ({ getStore: () => store })),
+	useFlashMessage: vi.fn(() => mocks.flash),
 }));
 
-describe('SettingsPasswordForm', (): void => {
-	let wrapper: VueWrapper<SettingsPasswordFormInstance>;
-	let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
+enableAutoUnmount(afterEach);
 
-	const mockSessionStore: SessionStore = {
-		edit: vi.fn(),
-	} as SessionStore;
+describe('SettingsPasswordForm', (): void => {
+	let wrapper: VueWrapper;
+
+	const id = uuid();
+
+	const type = async (name: string, value: string): Promise<void> => {
+		await wrapper.find(`input[name="${name}"]`).setValue(value);
+	};
+
+	const value = (name: string): string => (wrapper.find(`input[name="${name}"]`).element as HTMLInputElement).value;
+
+	const fill = async (): Promise<void> => {
+		await type('currentPassword', 'oldpassword');
+		await type('newPassword', 'newpassword123');
+		await type('repeatPassword', 'newpassword123');
+	};
+
+	const submit = async (): Promise<void> => {
+		await wrapper.find('form').trigger('submit');
+		await flushPromises();
+	};
 
 	beforeEach((): void => {
 		vi.clearAllMocks();
-		consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-		(injectStoresManager as Mock).mockReturnValue({
-			getStore: vi.fn(() => mockSessionStore),
-		});
+		// Element Plus tells of every rule that fails
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+		store.semaphore.updating = false;
 
 		wrapper = mount(SettingsPasswordForm, {
 			props: {
-				remoteFormSubmit: false,
-				remoteFormResult: FormResult.NONE,
-				remoteFormReset: false,
-				layout: Layout.DEFAULT,
 				profile: {
-					id: uuid(),
+					id,
 					username: 'user',
 					email: null,
 					firstName: null,
@@ -70,248 +75,88 @@ describe('SettingsPasswordForm', (): void => {
 					updatedAt: null,
 				},
 			},
-		}) as VueWrapper<SettingsPasswordFormInstance>;
+		});
 	});
 
-	afterEach((): void => {
-		consoleWarnSpy.mockRestore();
-	});
-
-	it('renders the form correctly', (): void => {
-		expect(wrapper.exists()).toBe(true);
-
+	it('renders the form', (): void => {
 		expect(wrapper.findComponent(ElForm).exists()).toBe(true);
 		expect(wrapper.findAllComponents(ElFormItem)).toHaveLength(3);
+		expect(wrapper.find('[data-test-id="password-strength"]').exists()).toBe(false);
 	});
 
-	it('submits successfully and updates password', async (): Promise<void> => {
-		await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
-		await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
-		await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
+	it('changes the password and clears the fields', async (): Promise<void> => {
+		store.edit.mockResolvedValueOnce(true);
 
-		(mockSessionStore.edit as Mock).mockResolvedValueOnce({});
+		await fill();
+		await submit();
 
-		await wrapper.setProps({ remoteFormSubmit: true });
-
-		await flushPromises();
-
-		expect(wrapper.emitted('update:remoteFormResult')?.[0]).toEqual([FormResult.WORKING]);
-		expect(wrapper.emitted('update:remoteFormResult')?.[1]).toEqual([FormResult.OK]);
-
-		const mockFlashMessage = useFlashMessage();
-
-		expect(mockFlashMessage.success).toHaveBeenCalledWith('authModule.messages.passwordEdited');
+		expect(store.edit).toHaveBeenCalledWith({ id, data: { password: { current: 'oldpassword', new: 'newpassword123' } } });
+		expect(mocks.flash.success).toHaveBeenCalledWith('authModule.messages.passwordEdited');
+		expect([value('currentPassword'), value('newPassword'), value('repeatPassword')]).toEqual(['', '', '']);
+		expect(wrapper.findAll('.el-form-item__error')).toHaveLength(0);
 	});
 
-	it('keeps passwords typed while the save request is pending', async (): Promise<void> => {
-		await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
-		await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
-		await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
+	it('wants the new password twice', async (): Promise<void> => {
+		await type('newPassword', 'newpassword123');
 
-		let resolveEdit: (value: unknown) => void = () => {};
+		// The form's validation does not run under Vitest: its library fails to load there, and every form passes
+		const { validator } = (wrapper.findComponent(ElForm).props('rules') as { repeatPassword: { validator: (...args: unknown[]) => void }[] })
+			.repeatPassword[0]!;
 
-		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
+		const check = (repeated: string): string | undefined => {
+			const callback = vi.fn();
 
-		await wrapper.setProps({ remoteFormSubmit: true });
-		await flushPromises();
+			validator({}, repeated, callback);
 
-		expect(mockSessionStore.edit).toHaveBeenCalledWith(
-			expect.objectContaining({ data: { password: { current: 'oldpassword', new: 'newpassword123' } } })
-		);
-
-		await wrapper.find('input[name="newPassword"]').setValue('another-password');
-
-		resolveEdit({});
-		await flushPromises();
-
-		expect(wrapper.emitted('update:remoteFormResult')?.[1]).toEqual([FormResult.OK]);
-		expect((wrapper.find('input[name="newPassword"]').element as HTMLInputElement).value).toBe('another-password');
-		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
-	});
-
-	it('clears the now stale current password while keeping passwords typed during the save', async (): Promise<void> => {
-		await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
-		await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
-		await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
-
-		let resolveEdit: (value: unknown) => void = () => {};
-
-		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
-
-		await wrapper.setProps({ remoteFormSubmit: true });
-		await flushPromises();
-
-		await wrapper.find('input[name="newPassword"]').setValue('another-password');
-		await wrapper.find('input[name="repeatPassword"]').setValue('another-password');
-
-		resolveEdit({});
-		await flushPromises();
-
-		expect((wrapper.find('input[name="currentPassword"]').element as HTMLInputElement).value).toBe('');
-		expect((wrapper.find('input[name="newPassword"]').element as HTMLInputElement).value).toBe('another-password');
-		expect((wrapper.find('input[name="repeatPassword"]').element as HTMLInputElement).value).toBe('another-password');
-	});
-
-	it('clears the passwords after a successful save', async (): Promise<void> => {
-		await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
-		await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
-		await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
-
-		(mockSessionStore.edit as Mock).mockResolvedValueOnce({});
-
-		await wrapper.setProps({ remoteFormSubmit: true });
-		await flushPromises();
-
-		expect((wrapper.find('input[name="newPassword"]').element as HTMLInputElement).value).toBe('');
-		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
-	});
-
-	it('handles submission failure', async (): Promise<void> => {
-		await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
-		await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
-		await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
-
-		(mockSessionStore.edit as Mock).mockRejectedValueOnce(new Error());
-
-		await wrapper.setProps({ remoteFormSubmit: true });
-
-		await flushPromises();
-
-		expect(wrapper.emitted('update:remoteFormResult')?.[0]).toEqual([FormResult.WORKING]);
-		expect(wrapper.emitted('update:remoteFormResult')?.[1]).toEqual([FormResult.ERROR]);
-
-		const mockFlashMessage = useFlashMessage();
-
-		expect(mockFlashMessage.error).toHaveBeenCalledWith('authModule.messages.passwordNotEdited');
-	});
-
-	it('resets form when remoteFormReset is triggered', async (): Promise<void> => {
-		await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
-		await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
-		await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
-
-		await wrapper.setProps({ remoteFormReset: true });
-
-		await flushPromises();
-
-		expect(wrapper.vm.passwordForm.currentPassword).toBe('');
-		expect(wrapper.vm.passwordForm.newPassword).toBe('');
-		expect(wrapper.vm.passwordForm.repeatPassword).toBe('');
-	});
-
-	describe('reset of the result', (): void => {
-		beforeEach((): void => {
-			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-		});
-
-		afterEach((): void => {
-			vi.restoreAllMocks();
-			vi.useRealTimers();
-		});
-
-		// Element Plus keeps timers of its own; only the form's reset takes two seconds
-		const watchResets = (): (() => number) => {
-			const set = vi.spyOn(window, 'setTimeout');
-			const clear = vi.spyOn(window, 'clearTimeout');
-
-			return (): number =>
-				set.mock.results.filter((result, index) => set.mock.calls[index]?.[1] === 2000 && !clear.mock.calls.some(([timer]) => timer === result.value))
-					.length;
+			return callback.mock.calls[0]?.[0]?.message;
 		};
 
-		const submit = async (): Promise<void> => {
-			await wrapper.find('input[name="currentPassword"]').setValue('oldpassword');
-			await wrapper.find('input[name="newPassword"]').setValue('newpassword123');
-			await wrapper.find('input[name="repeatPassword"]').setValue('newpassword123');
+		expect(check('')).toBe('authModule.fields.repeatPassword.validation.required');
+		expect(check('something else')).toBe('authModule.fields.repeatPassword.validation.different');
+		expect(check('newpassword123')).toBeUndefined();
+	});
 
-			await wrapper.setProps({ remoteFormSubmit: true });
-			await flushPromises();
-		};
+	it('keeps the fields when the change is refused', async (): Promise<void> => {
+		store.edit.mockRejectedValueOnce(new Error());
 
-		it.each([
-			['saved', (): Mock => (mockSessionStore.edit as Mock).mockResolvedValueOnce({})],
-			['failed', (): Mock => (mockSessionStore.edit as Mock).mockRejectedValueOnce(new Error())],
-		])('runs two seconds after the form %s', async (_result: string, answer: () => Mock): Promise<void> => {
-			answer();
+		await fill();
+		await submit();
 
-			await submit();
+		expect(mocks.flash.error).toHaveBeenCalledWith('authModule.messages.passwordNotEdited');
+		expect(value('currentPassword')).toBe('oldpassword');
+	});
 
-			vi.advanceTimersByTime(2000);
+	it('keeps passwords typed during the save, but not the current one that has just become stale', async (): Promise<void> => {
+		let resolveEdit: (value: unknown) => void = () => {};
 
-			expect(wrapper.emitted('update:remoteFormResult')?.at(-1)).toEqual([FormResult.NONE]);
-		});
+		store.edit.mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
 
-		it.each([
-			['saved', (): Mock => (mockSessionStore.edit as Mock).mockResolvedValueOnce({})],
-			['failed', (): Mock => (mockSessionStore.edit as Mock).mockRejectedValueOnce(new Error())],
-		])('does not outlive a form that %s', async (_result: string, answer: () => Mock): Promise<void> => {
-			const waitingResets = watchResets();
+		await fill();
+		await submit();
 
-			answer();
+		await type('newPassword', 'another-password');
+		await type('repeatPassword', 'another-password');
 
-			await submit();
+		resolveEdit(true);
+		await flushPromises();
 
-			expect(waitingResets()).toBe(1);
+		expect([value('currentPassword'), value('newPassword'), value('repeatPassword')]).toEqual(['', 'another-password', 'another-password']);
+	});
 
-			wrapper.unmount();
+	it('waits while the profile is being saved', async (): Promise<void> => {
+		store.semaphore.updating = true;
 
-			expect(waitingResets()).toBe(0);
-		});
+		await fill();
+		await submit();
 
-		it('of an earlier save does not end the progress of the next one', async (): Promise<void> => {
-			(mockSessionStore.edit as Mock).mockResolvedValueOnce({}).mockReturnValueOnce(new Promise(() => {}));
+		expect(wrapper.find('[data-test-id="password-form-submit"]').classes()).toContain('is-loading');
+		expect(store.edit).not.toHaveBeenCalled();
+	});
 
-			await submit();
+	it('tells how strong the new password is', async (): Promise<void> => {
+		await type('newPassword', 'newsecret');
 
-			await wrapper.setProps({ remoteFormSubmit: false });
-			await submit();
-
-			vi.advanceTimersByTime(2000);
-
-			expect(wrapper.emitted('update:remoteFormResult')?.at(-1)).toEqual([FormResult.WORKING]);
-		});
-
-		it('is planned once when two saves overlap', async (): Promise<void> => {
-			const waitingResets = watchResets();
-
-			const settle: ((value: unknown) => void)[] = [];
-
-			(mockSessionStore.edit as Mock)
-				.mockReturnValueOnce(new Promise((resolve) => settle.push(resolve)))
-				.mockReturnValueOnce(new Promise((resolve) => settle.push(resolve)));
-
-			await submit();
-
-			await wrapper.setProps({ remoteFormSubmit: false });
-			await submit();
-
-			settle.forEach((resolve): void => resolve({}));
-			await flushPromises();
-
-			expect(mockFlash.success).toHaveBeenCalledTimes(2);
-			expect(waitingResets()).toBe(1);
-
-			wrapper.unmount();
-
-			expect(waitingResets()).toBe(0);
-		});
-
-		it('is not planned when the save settles after the form is gone', async (): Promise<void> => {
-			const waitingResets = watchResets();
-
-			let resolveEdit: (value: unknown) => void = () => {};
-
-			(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
-
-			await submit();
-
-			wrapper.unmount();
-
-			resolveEdit({});
-			await flushPromises();
-
-			expect(mockFlash.success).toHaveBeenCalled();
-			expect(waitingResets()).toBe(0);
-		});
+		expect(wrapper.find('[role="meter"]').attributes('aria-valuenow')).toBe('2');
+		expect(wrapper.find('[data-test-id="password-strength"]').text()).toBe('authModule.strength.levels.2');
 	});
 });
