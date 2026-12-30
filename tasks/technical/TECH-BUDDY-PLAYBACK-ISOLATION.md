@@ -1,0 +1,59 @@
+# Task: Prevent Buddy and panel sounds from activating the microphone
+
+ID: TECH-BUDDY-PLAYBACK-ISOLATION
+Type: technical
+Scope: panel
+Size: medium
+Parent: EPIC-DISPLAY-RUNTIME-OPTIMIZATION
+Status: planned
+Priority: P1
+Created: 2026-12-30
+
+**DRO-8** · [Display Runtime Optimization](../epics/EPIC-DISPLAY-RUNTIME-OPTIMIZATION.md) · Depends on [DRO-7](../features/FEATURE-BUDDY-LOCAL-WAKE-WORD.md)
+
+## 1. Business goal
+
+A spoken response, music or doorbell chime cannot start another Buddy conversation by itself.
+
+## 2. Context
+
+The speaker sits close to the microphone on a wall panel. The previous amplitude-based trigger offers no reliable
+separation of playback from speech.
+
+[`audio_playback_service.dart`](../../apps/panel/lib/modules/buddy/services/audio_playback_service.dart) ·
+[`voice_activation_service.dart`](../../apps/panel/lib/modules/buddy/services/voice_activation_service.dart) ·
+[`buddy/module.dart`](../../apps/panel/lib/modules/buddy/module.dart) ·
+[`doorbell_overlay_provider.dart`](../../apps/panel/lib/modules/security/services/doorbell_overlay_provider.dart)
+
+## 3. Scope
+
+**In scope**
+
+Coordinate playback, wake detection and capture. Use available echo cancellation when verified and a bounded pause
+of automatic activation during playback on other devices.
+
+**Out of scope**
+
+Replacing the TTS service, suppressing critical announcements or promising simultaneous speaking and listening on
+every device.
+
+## 4. Acceptance criteria
+
+- [ ] Define states for idle, listening, recording, response playback, interruption, mute and recovery. Provide a
+      deterministic fallback when there is no usable playback reference.
+- [ ] Buddy speaking its own wake phrase, a chime and repeated playback produce no self-triggered upload in the
+      acceptance trace. User speech is accepted again after the documented recovery interval.
+- [ ] Cancel stale callbacks and buffers after playback errors, disconnection, alert interruption or mute. Avoid
+      overlap with push-to-talk. Priority announcements still sound under the existing policy.
+- [ ] Measure the CPU cost of echo handling and keep it inactive when unnecessary. Document which devices support
+      interruption by voice and which pause listening.
+
+## 5. Verification
+
+Use paired synthetic playback and microphone streams for tests of echo-only audio, speech after playback, rapid
+mute, interruptions and disposal. Verify the fallback on a physical speaker and microphone pair.
+
+## 6. Technical constraints
+
+Use existing audio lifecycle services. Never assume that audio output or an OS echo-cancellation flag means
+cancellation actually works.

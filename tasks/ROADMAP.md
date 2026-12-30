@@ -1,10 +1,12 @@
 # Smart Panel — Task Roadmap
 
-> Last updated: 2026-10-12. Virtual-device follow-ups audited on 2026-10-12; other sections retain the 2026-10-07 audit.
+> [Wall display planning](#17-wall-displays) added on 2026-12-30. Virtual-device follow-ups were audited on
+> 2026-10-12. Other sections retain the 2026-10-07 audit.
 
 ## GitHub tracking
 
-Every open epic has a GitHub milestone and an epic issue whose sub-issues are titled as the PRs that close them.
+The table lists milestones and parent issues from the earlier audit. The four wall display epics are tracked
+in this repository.
 
 | Epic | Milestone | Epic issue |
 | ---- | --------- | ---------- |
@@ -590,6 +592,34 @@ protection) get their own epics.
 
 ---
 
+## 17. Wall displays
+
+The Flutter display connects to a separate Smart Panel backend on both Android and display-only Raspberry Pi
+installations. The same data and hardware contracts also apply when the backend runs on the same host.
+Each epic links to its individual tasks, dependencies, acceptance criteria and verification steps.
+
+| Priority | Epic | Planned tasks | Outcome |
+| --- | --- | ---: | --- |
+| P0 | [Display Data Scoping](epics/EPIC-DISPLAY-DATA-SCOPING.md) | 9 | Load only the data the display needs and keep live updates consistent with its assignment. |
+| P0 | [Display Hardware Integration](epics/EPIC-DISPLAY-HARDWARE-INTEGRATION.md) | 10 | Expose each panel's supported sensors and controls through Devices, scenes and automations. |
+| P1 | [Android Wall Panel Support](epics/EPIC-ANDROID-WALL-PANEL-SUPPORT.md) | 7 | Verify installation, upgrades and recovery on two stock Sonoff NSPanel Pro Gen1 units. |
+| P1 | [Display Runtime Optimization](epics/EPIC-DISPLAY-RUNTIME-OPTIMIZATION.md) | 9 | Reduce idle work, memory pressure and audio writes while preserving wake and alerts. |
+
+### Where to start
+
+1. Establish [the two-display fixture](technical/TECH-DISPLAY-SCOPE-FIXTURES.md) and
+   [the managed device contract](technical/TECH-DISPLAY-DEVICE-CONTRACT.md) in parallel. The
+   [hardware simulator](technical/TECH-DISPLAY-HARDWARE-SIMULATOR.md) enables integration tests without a wall panel.
+2. Independently, check [APK signing](bugs/BUG-ANDROID-RELEASE-SIGNING.md), prepare the
+   [Android inventory](technical/TECH-ANDROID-WALL-PANEL-PROBE.md) and capture the
+   [runtime baseline](technical/TECH-DISPLAY-RUNTIME-BASELINE.md) before optimization.
+3. Verify [hardware isolation](technical/TECH-DISPLAY-HARDWARE-ACCEPTANCE.md) with scoped updates before the
+   [two-unit Sonoff pilot](technical/TECH-ANDROID-SONOFF-GEN1-ACCEPTANCE.md). Record Portworld and MOES/Tuya
+   compatibility separately by model. The proposed [48-hour run](technical/TECH-DISPLAY-ENDURANCE-ACCEPTANCE.md)
+   follows functional qualification and [data delivery checks](technical/TECH-DISPLAY-SCOPE-ACCEPTANCE.md).
+
+---
+
 ## Summary
 
 | Category                         | Done   | In Progress | Planned | Total   |
@@ -618,6 +648,11 @@ protection) get their own epics.
 | Matter Epic (milestones)         | 0      | 0           | 5       | 5       |
 | Automations Epic (phases)        | 0      | 0           | 5       | 5       |
 | Admin UI Redesign Epic (phases)  | 2      | 1           | 1       | 4       |
-| **Total**                        | **101** | **12**     | **38**  | **151** |
+| Display Data Scoping             | 0      | 0           | 9       | 9       |
+| Display Hardware Integration     | 0      | 0           | 10      | 10      |
+| Android Wall Panel Support       | 0      | 0           | 7       | 7       |
+| Display Runtime Optimization     | 0      | 0           | 9       | 9       |
+| **Total**                        | **101** | **12**     | **73**  | **186** |
 
-The Remote access, UniFi Protect, Matter, Automations and Admin UI redesign epics are counted per milestone or phase row; superseded tasks are not counted.
+The Remote access, UniFi Protect, Matter, Automations and Admin UI redesign epics are counted per milestone or
+phase row. The four wall display epics count each child task once. Superseded tasks are excluded.

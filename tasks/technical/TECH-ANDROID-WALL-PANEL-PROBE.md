@@ -1,0 +1,59 @@
+# Task: Capture a privacy-safe hardware inventory on stock Android
+
+ID: TECH-ANDROID-WALL-PANEL-PROBE
+Type: technical
+Scope: panel, docs
+Size: small
+Parent: EPIC-ANDROID-WALL-PANEL-SUPPORT
+Status: planned
+Priority: P1
+Created: 2026-12-30
+
+**AWP-2** · [Android Wall Panel Support](../epics/EPIC-ANDROID-WALL-PANEL-SUPPORT.md) · Can start independently
+
+## 1. Business goal
+
+An installer can decide whether a specific wall panel is worth testing without changing its firmware.
+
+## 2. Context
+
+Two NSPanel Pro Gen1 units are available. Confirm each exact variant. Portworld has run an Android build before.
+The identity and operating system of the MOES/Tuya unit remain unknown.
+
+[`application.dart`](../../apps/panel/lib/core/utils/application.dart) ·
+[`MainActivity.kt`](../../apps/panel/android/app/src/main/kotlin/com/fastybird/panel/untitled/MainActivity.kt) ·
+[`visual_density.dart`](../../apps/panel/lib/core/services/visual_density.dart) ·
+[`display-ui-design-spec.md`](../../docs/display-ui-design-spec.md)
+
+## 3. Scope
+
+**In scope**
+
+Provide a reusable inventory form and a diagnostic probe for a stock Android application. Identify the OS before
+assuming APK support.
+
+**Out of scope**
+
+Rooting, flashing, modifying boot settings, requesting microphone permission at startup or assuming a vendor name
+guarantees an API.
+
+## 4. Acceptance criteria
+
+- [ ] Record SKU, revision, firmware, OS/API, supported ABIs, RAM class, free space, physical and usable display
+      sizes, density, input and supported installation options for each candidate.
+- [ ] List discoverable sensors and audio, brightness and wake facilities. Distinguish advertised,
+      permission-restricted, actually readable and missing features with a sample where safe.
+- [ ] Use anonymous unit labels and scrub serials, MACs, network names, IPs, tokens and personal data from shared
+      evidence.
+- [ ] Produce a decision per unit covering Android pilot, blocked by installation policy, different OS or unknown.
+      Unknown remains unqualified with the missing evidence recorded.
+
+## 5. Verification
+
+Test formatting and redaction against a fake API 27 device, missing fields and a non-Android record. Inventory
+available units without changing their role or erasing their data.
+
+## 6. Technical constraints
+
+Handle unsupported APIs and denied access gracefully. Keep the probe independent of any vendor companion app. No
+physical unit is required for the fixture tests.
