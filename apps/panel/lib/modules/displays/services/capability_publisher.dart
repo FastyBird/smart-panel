@@ -21,6 +21,7 @@ class DisplayCapabilityPublisher {
   final void Function()? onLegacy;
   final void Function()? onNegotiating;
   DisplayTelemetryPublisher? _telemetry;
+  Timer? _retry;
 
   DisplayCapabilityPublisher(
     this.socket,
@@ -35,6 +36,8 @@ class DisplayCapabilityPublisher {
 
   void _stopReporting() {
     _revision++;
+    _retry?.cancel();
+    _retry = null;
     commands?.stop();
     _telemetry?.dispose();
     _telemetry = null;
@@ -42,6 +45,11 @@ class DisplayCapabilityPublisher {
 
   static const _report = 'DisplaysModule.DisplayCapabilities.Report';
   static const _refreshEvent = 'DisplaysModule.DisplayCapabilities.Refresh';
+  static const _retryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+  ];
   int _revision = 0;
   bool _active = false;
 
@@ -56,6 +64,7 @@ class DisplayCapabilityPublisher {
   void dispose() {
     if (!_active) return;
     _active = false;
+    _lastSession = null;
     _stopReporting();
     socket.unregisterEventHandler(_refreshEvent, _requested);
     socket.removeConnectionListener(_connectionChanged);
@@ -70,7 +79,9 @@ class DisplayCapabilityPublisher {
     if (connected) unawaited(refresh());
   }
 
-  Future<bool> refresh() async {
+  Future<bool> refresh() => _refresh(0);
+
+  Future<bool> _refresh(int attempt) async {
     _stopReporting();
     final session = socket.sessionId;
     final id = displayId();
@@ -111,37 +122,40 @@ class DisplayCapabilityPublisher {
             )
           : null;
       final grants = commands == null ? null : DisplayWriteGrants(result);
-      var accepted = false;
-      var unsupported = false;
-      int? serverAck;
+      SocketCommandResponseModel? ack;
       DateTime? localAck;
-      await socket
-          .sendCommand(
-            _report,
-            payload,
-            'devices-display',
-            onAck: (reply) {
-              accepted = reply?.status == true;
-              unsupported =
-                  reply?.message == "Event '$_report' is not supported.";
-              final stamp = reply?.data?['accepted_at'];
-              if (accepted && stamp is int && stamp > 0) {
-                serverAck = stamp;
-                localAck = now();
-              }
-            },
-          )
-          .timeout(const Duration(seconds: 5));
+      try {
+        await socket
+            .sendCommand(
+              _report,
+              payload,
+              'devices-display',
+              onAck: (reply) {
+                ack = reply;
+                if (reply?.status == true) localAck = now();
+              },
+            )
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // A timeout may mean the server accepted the report but lost the ACK.
+        ack = null;
+      }
       if (!current()) return false;
+      // Capture the outcome before awaiting settings. A late ACK cannot
+      // authorize writes or select the legacy path after a timeout.
+      final accepted = ack?.status == true;
+      final unsupported = ack?.message == "Event '$_report' is not supported.";
+      final serverAck = ack?.data?['accepted_at'];
       // An older server may accept capabilities without providing a clock.
       // Keep that negotiation valid and do not start an unanchored stream.
       if (accepted &&
           telemetry != null &&
           localAck != null &&
-          serverAck != null) {
+          serverAck is int &&
+          serverAck > 0) {
         _telemetry = telemetry;
         try {
-          telemetry.start(localAck!, serverAck!);
+          telemetry.start(localAck!, serverAck);
         } catch (_) {
           // A failed sensor subscription must not disable writes.
           telemetry.dispose();
@@ -152,7 +166,16 @@ class DisplayCapabilityPublisher {
       if (!current()) return false;
       _lastSession = session;
       if (!accepted) {
-        if (unsupported) onLegacy?.call();
+        if (unsupported) {
+          onLegacy?.call();
+        } else if (attempt < _retryDelays.length) {
+          // Re-probe with a higher sequence even if the previous report
+          // reached the server. Never replay grants from an earlier probe.
+          _retry = Timer(_retryDelays[attempt], () {
+            _retry = null;
+            if (current()) unawaited(_refresh(attempt + 1));
+          });
+        }
         return false;
       }
       if (grants != null) {
