@@ -17,6 +17,30 @@ void main() {
     return Offset(translation.x, translation.y);
   }
 
+  testWidgets('hidden minutes do not advance or multiply the drift timer', (
+    tester,
+  ) async {
+    const amplitude = Offset(3, 2);
+    Future<void> show(bool visible) => tester.pumpWidget(
+      TickerMode(
+        enabled: visible,
+        child: const BurnInDrift(amplitude: amplitude, child: SizedBox()),
+      ),
+    );
+    await show(true);
+    for (var step = 0; step < 3; step++) {
+      await show(false);
+      await tester.pump(const Duration(minutes: 10));
+      expect(shift(tester), BurnInDrift.offsetAt(step, amplitude));
+      await show(true);
+      await tester.pump(const Duration(seconds: 59));
+      expect(shift(tester), BurnInDrift.offsetAt(step, amplitude));
+      await tester.pump(const Duration(seconds: 1));
+      expect(shift(tester), BurnInDrift.offsetAt(step + 1, amplitude));
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('moves by a few px every minute and comes back round', (
     tester,
   ) async {

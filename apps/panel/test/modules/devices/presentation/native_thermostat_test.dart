@@ -217,6 +217,70 @@ void main() {
       );
 
   testWidgets(
+    'a pending command completes behind the lock, polling resumes once',
+    (tester) async {
+      await size(tester);
+      var reads = 0;
+      var writes = 0;
+      var heat = false;
+      late VoidCallback reply;
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            void answer() => handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {'data': snapshot('one', mode: heat ? 'heat' : 'off')},
+              ),
+            );
+            if (options.method == 'POST') {
+              writes++;
+              reply = () {
+                heat = true;
+                answer();
+              };
+            } else {
+              reads++;
+              answer();
+            }
+          },
+        ),
+      );
+      final app = detail('one');
+      Future<void> show(bool enabled) async {
+        await tester.pumpWidget(TickerMode(enabled: enabled, child: app));
+        await settle(tester);
+      }
+
+      await show(true);
+      expect(reads, 1);
+      await tester.tap(mode('Heat'));
+      await settle(tester);
+      expect(writes, 1);
+      await show(false);
+      reply();
+      await settle(tester);
+      // The command still gets its confirmation read.
+      expect(reads, 2);
+      for (var cycle = 0; cycle < 3; cycle++) {
+        final before = reads;
+        await tester.pump(const Duration(minutes: 1));
+        expect(reads, before);
+        await show(true);
+        expect(status('Heat'), findsOneWidget);
+        expect(reads, before + 1);
+        await tester.pump(const Duration(seconds: 5));
+        await settle(tester);
+        expect(reads, before + 2);
+        await show(false);
+      }
+      expect(writes, 1);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'explicit Z2M commands carry UUID and CAS; acceptance never fabricates activity',
     (tester) async {
       await size(tester);

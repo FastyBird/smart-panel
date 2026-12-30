@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/cameras/models/camera.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/camera_full_screen_page.dart';
@@ -50,9 +51,16 @@ class CameraPictureDetail<T extends DeviceView> extends StatefulWidget {
 }
 
 class _CameraPictureDetailState<T extends DeviceView>
-    extends State<CameraPictureDetail<T>> {
+    extends State<CameraPictureDetail<T>>
+    with PanelVisibility<CameraPictureDetail<T>> {
   final CamerasRepository _cameras = locator<CamerasRepository>();
-  final CameraLookup _lookup = CameraLookup();
+  final CameraLookup _lookup = CameraLookup(active: false);
+
+  @override
+  bool get requireCurrentRoute => true;
+
+  @override
+  void onPanelVisibilityChanged(bool visible) => _lookup.active = visible;
 
   /// The channel whose picture is selected; null for the first one.
   String? _channelId;
@@ -96,7 +104,7 @@ class _CameraPictureDetailState<T extends DeviceView>
   }
 
   void _onChanged() {
-    if (mounted) setState(() {});
+    if (mounted && panelVisible) setState(() {});
   }
 
   @override

@@ -47,14 +47,30 @@ class VirtualThermostatComfortController extends ChangeNotifier {
     required String deviceId,
     this.onChanged,
     bool poll = true,
-  }) : _deviceId = deviceId {
+    bool visible = true,
+  }) : _deviceId = deviceId,
+       _poll = poll {
     if (locator.isRegistered<SocketService>()) {
       _socket = locator<SocketService>();
       _socket!.registerEventHandler(event, _hint);
       _socket!.addConnectionListener(_connection);
     }
-    unawaited(read());
-    if (poll) {
+    this.visible = visible;
+  }
+
+  final bool _poll;
+  bool _visible = false;
+
+  /// Visibility only owns the periodic work. Hints, revision fences and
+  /// command completions must still be handled under a lock or an alert.
+  set visible(bool value) {
+    if (_disposed || _visible == value) return;
+    _visible = value;
+    _timer?.cancel();
+    if (!value) return;
+    _ticks = 0;
+    if (!_reading && !_editing) unawaited(read());
+    if (_poll) {
       _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     }
   }

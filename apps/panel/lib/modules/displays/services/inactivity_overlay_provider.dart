@@ -30,7 +30,7 @@ class InactivityOverlayProvider {
 
   bool _isInitialized = false;
   Timer? _inactivityTimer;
-  bool _wasActive = false;
+  bool _keptAwake = false;
   bool _wasCovered = false;
   bool _screenPowerOffRequested = false;
 
@@ -58,13 +58,15 @@ class InactivityOverlayProvider {
       displayType: OverlayDisplayType.fullScreen,
       priority: 50,
       closable: true,
+      runWhileInactive: true,
       customBuilder: (context) => const LockScreen(),
     ));
 
     // Listen to overlay manager to detect user dismissal
     _overlayManager.addListener(_onOverlayChanged);
     _keepAwakeChanges?.addListener(_onKeepAwakeChanged);
-
+    _keptAwake = _keepAwake?.call() ?? false;
+    _wasCovered = _overlayManager.hasActiveFullScreen;
     resetTimer();
   }
 
@@ -79,10 +81,7 @@ class InactivityOverlayProvider {
 
     _inactivityTimer?.cancel();
 
-    if (_screenPowerOffRequested) {
-      _screenPowerOffRequested = false;
-      _screenPowerService.screenOn();
-    }
+    _setPowerOff(false);
 
     _overlayManager.removeListener(_onOverlayChanged);
     _keepAwakeChanges?.removeListener(_onKeepAwakeChanged);
@@ -95,10 +94,18 @@ class InactivityOverlayProvider {
     required bool hasScreenSaver,
     bool? screenPowerOff,
   }) {
+    final changed = _hasScreenSaver != hasScreenSaver;
     _screenLockDuration = screenLockDuration;
     _hasScreenSaver = hasScreenSaver;
     if (screenPowerOff != null) {
       _screenPowerOff = screenPowerOff;
+    }
+    if (_overlayManager.isActive(InactivityOverlayIds.inactivity)) {
+      if (changed) {
+        _showInactivity();
+      } else {
+        _syncPower();
+      }
     }
     resetTimer();
   }
@@ -107,6 +114,10 @@ class InactivityOverlayProvider {
   void resetTimer() {
     _inactivityTimer?.cancel();
 
+    if (_overlayManager.hasActiveFullScreen ||
+        (_keepAwakeChanges != null && _keptAwake)) {
+      return;
+    }
     if (_screenLockDuration > 0) {
       _inactivityTimer = Timer(
         Duration(seconds: _screenLockDuration),
@@ -123,72 +134,51 @@ class InactivityOverlayProvider {
       return;
     }
 
-    // Skip if a full-screen overlay is already active (system action, connection error, etc.)
-    if (_overlayManager.hasActiveFullScreen) {
-      resetTimer();
-      return;
-    }
+    if (!_overlayManager.hasActiveFullScreen) _showInactivity();
+  }
 
+  void _showInactivity() {
     _overlayManager.show(
       InactivityOverlayIds.inactivity,
-      displayType: OverlayDisplayType.fullScreen,
-      closable: true,
-      customBuilder: (context) {
-        if (_hasScreenSaver) {
-          return const ScreenSaverScreen();
-        }
-
-        return const LockScreen();
-      },
+      dark: !_hasScreenSaver,
+      customBuilder: (_) =>
+          _hasScreenSaver ? const ScreenSaverScreen() : const LockScreen(),
     );
-
-    // Power off the screen if enabled and not showing screen saver.
-    // Only proceed if the overlay actually activated — if show() silently
-    // failed (e.g. entry was unregistered), powering off with no dismissable
-    // overlay would leave the screen permanently dark.
-    if (_screenPowerOff && !_hasScreenSaver) {
-      final isActive = _overlayManager.isActive(InactivityOverlayIds.inactivity);
-
-      if (isActive) {
-        _screenPowerOffRequested = true;
-        _screenPowerService.screenOff();
-      }
-    }
   }
 
-  /// A display that has to stay awake (it became a signage board) while it
-  /// sleeps wakes up: the overlay goes as if it were tapped away.
   void _onKeepAwakeChanged() {
-    if (!(_keepAwake?.call() ?? false)) return;
-    if (!_overlayManager.isActive(InactivityOverlayIds.inactivity)) return;
-
-    _overlayManager.hide(InactivityOverlayIds.inactivity);
+    final awake = _keepAwake?.call() ?? false;
+    if (awake == _keptAwake) return;
+    _keptAwake = awake;
+    if (awake) _overlayManager.hide(InactivityOverlayIds.inactivity);
+    resetTimer();
   }
 
-  /// Detect when the inactivity overlay is dismissed by the user
-  /// (active -> inactive transition) and restart the timer.
   void _onOverlayChanged() {
-    final entry = _overlayManager.getEntry(InactivityOverlayIds.inactivity);
-    final isActive = entry?.isActive ?? false;
-
-    if (_wasActive && !isActive) {
-      // Overlay was just dismissed — power on screen and restart timer.
-      // Check _screenPowerOffRequested (synchronous flag) instead of
-      // _screenPowerService.isScreenOff which may still be false if the
-      // async platform call hasn't completed yet.
-      if (_screenPowerOffRequested) {
-        _screenPowerOffRequested = false;
-        _screenPowerService.screenOn();
-      }
+    // Nobody can use the panel under a full-screen overlay. Start counting
+    // when the last one goes, not at the last touch before it.
+    final covered = _overlayManager.hasActiveFullScreen;
+    if (covered != _wasCovered) {
+      _wasCovered = covered;
       resetTimer();
     }
+    _syncPower();
+  }
 
-    // Nobody can use the panel under a full-screen overlay: the time without
-    // use starts when the last one is gone, not at the last touch before it.
-    final isCovered = _overlayManager.hasActiveFullScreen;
-    if (_wasCovered && !isCovered) resetTimer();
+  // The black lock stays in place under an alert. Wake for the alert and
+  // restore darkness on dismissal unless the lock was itself dismissed.
+  void _syncPower() => _setPowerOff(
+    _screenPowerOff &&
+        _overlayManager.isActive(InactivityOverlayIds.inactivity) &&
+        _overlayManager.isDark,
+  );
 
-    _wasActive = isActive;
-    _wasCovered = isCovered;
+  void _setPowerOff(bool off) {
+    // Use the requested state: a wake may arrive during the platform call.
+    if (_screenPowerOffRequested == off) return;
+    _screenPowerOffRequested = off;
+    unawaited(
+      off ? _screenPowerService.screenOff() : _screenPowerService.screenOn(),
+    );
   }
 }

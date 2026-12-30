@@ -14,6 +14,7 @@ import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
@@ -221,7 +222,8 @@ class VirtualMeasurementDiagnostics extends StatefulWidget {
 }
 
 class _VirtualMeasurementDiagnosticsState
-    extends State<VirtualMeasurementDiagnostics> {
+    extends State<VirtualMeasurementDiagnostics>
+    with PanelVisibility<VirtualMeasurementDiagnostics> {
   MeasurementDiagnostics? _data;
   bool _failed = false;
   bool _loading = false;
@@ -230,8 +232,10 @@ class _VirtualMeasurementDiagnosticsState
   int _ticks = 0;
 
   @override
-  void initState() {
-    super.initState();
+  void onPanelVisibilityChanged(bool visible) {
+    _timer?.cancel();
+    if (!visible) return;
+    _ticks = 0;
     _refresh();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
@@ -251,7 +255,7 @@ class _VirtualMeasurementDiagnosticsState
   }
 
   Future<void> _refresh() async {
-    if (_loading) return;
+    if (!panelVisible || _loading) return;
     _loading = true;
     final request = ++_request;
     try {

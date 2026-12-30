@@ -341,6 +341,32 @@ void main() {
       registry.dispose();
     });
   });
+  test('a retained hidden page stops polling and resamples only once', () {
+    fakeAsync((async) {
+      final registry = OccupancyRegistry(dio: dio);
+      final session = registry.create();
+      session.bind('room');
+      async.elapse(Duration.zero);
+      expect(adapter.requests, hasLength(1));
+      for (var cycle = 0; cycle < 3; cycle++) {
+        final before = adapter.requests.length;
+        registry.setVisible(session, false);
+        registry.refresh();
+        async.elapse(const Duration(minutes: 2));
+        expect(adapter.requests, hasLength(before));
+        registry
+          ..setVisible(session, true)
+          ..setVisible(session, true);
+        async.elapse(Duration.zero);
+        expect(adapter.requests, hasLength(before + 1));
+        async.elapse(const Duration(seconds: 15));
+        expect(adapter.requests, hasLength(before + 2));
+      }
+      registry.dispose();
+      expect(async.periodicTimerCount, 0);
+    });
+  });
+
   testWidgets(
     'renders manual presence and real vacant/unknown transitions without control buttons',
     (tester) async {

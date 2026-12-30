@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:fastybird_smart_panel/app/locator.dart';
-import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/button_tile.dart';
+import 'package:fastybird_smart_panel/core/widgets/minute_builder.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/presentation/widgets/tiles/tile.dart';
 import 'package:fastybird_smart_panel/modules/system/models/system.dart';
@@ -21,13 +21,8 @@ class TimeTileWidget extends TileWidget<TimeTileView> {
   static double _s(double value) => AppSpacings.scale(value);
 
   @override
-  Widget build(BuildContext context) => TileSurface(
-    child: StreamBuilder<DateTime>(
-      stream: DatetimeUtils.getTimeStream(),
-      builder: (context, snapshot) =>
-          _clock(context, snapshot.data ?? DateTime.now()),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      TileSurface(child: MinuteBuilder(builder: _clock));
 
   Widget _clock(BuildContext context, DateTime now) {
     final neutrals = Theme.of(context).neutrals;

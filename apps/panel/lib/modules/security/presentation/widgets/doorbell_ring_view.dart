@@ -2,6 +2,7 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/overlay/presentation/overlay_layout.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/cameras/models/camera.dart';
@@ -46,10 +47,11 @@ class DoorbellRingView extends StatefulWidget {
   State<DoorbellRingView> createState() => _DoorbellRingViewState();
 }
 
-class _DoorbellRingViewState extends State<DoorbellRingView> {
+class _DoorbellRingViewState extends State<DoorbellRingView>
+    with PanelVisibility<DoorbellRingView> {
   final DevicesService _devices = locator<DevicesService>();
   final CamerasRepository _cameras = locator<CamerasRepository>();
-  final CameraLookup _lookup = CameraLookup();
+  final CameraLookup _lookup = CameraLookup(active: false);
 
   /// The device and its camera channels when its pictures were last looked
   /// up; null for a device without a camera.
@@ -60,7 +62,12 @@ class _DoorbellRingViewState extends State<DoorbellRingView> {
     super.initState();
     _devices.addListener(_onChanged);
     _cameras.addListener(_onChanged);
-    _lookUp();
+  }
+
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    if (visible) _lookUp();
+    _lookup.active = visible;
   }
 
   @override
@@ -78,7 +85,7 @@ class _DoorbellRingViewState extends State<DoorbellRingView> {
   }
 
   void _onChanged() {
-    if (!mounted) return;
+    if (!mounted || !panelVisible) return;
     _lookUp();
     setState(() {});
   }

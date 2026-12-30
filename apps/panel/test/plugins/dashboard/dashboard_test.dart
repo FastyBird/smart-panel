@@ -985,6 +985,38 @@ void main() {
   });
 
   group('Clock tile', () {
+    testWidgets(
+      'a hidden clock requests no frames and samples settings on return',
+      (tester) async {
+        final visible = ValueNotifier(true);
+        final clock = buildTileWidget(tile(tilesTimeType, cols: 2));
+        await pump(
+          tester,
+          Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: visible,
+              builder: (_, enabled, child) =>
+                  TickerMode(enabled: enabled, child: child!),
+              child: SizedBox(width: 200, height: 64, child: clock),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        visible.value = false;
+        await tester.pumpAndSettle();
+        home.system.format = TimeFormat.twelveHour;
+        var frame = false;
+        tester.binding.addPostFrameCallback((_) => frame = true);
+        await tester.pump(const Duration(minutes: 2));
+        expect(frame, isFalse);
+        visible.value = true;
+        await tester.pump();
+        expect(find.textContaining(RegExp('AM|PM')), findsOneWidget);
+        await leave(tester);
+        visible.dispose();
+      },
+    );
+
     testWidgets('follows the 12 or 24 hour setting', (tester) async {
       final clock = RegExp(r'^\d\d:\d\d$');
       await pumpTile(tester, tile(tilesTimeType, cols: 2));

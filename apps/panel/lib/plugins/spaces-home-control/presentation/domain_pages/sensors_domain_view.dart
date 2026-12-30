@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
 import 'package:fastybird_smart_panel/modules/deck/services/bottom_nav_mode_notifier.dart';
@@ -44,7 +45,8 @@ class SensorsDomainViewPage extends StatefulWidget {
   State<SensorsDomainViewPage> createState() => _SensorsDomainViewPageState();
 }
 
-class _SensorsDomainViewPageState extends State<SensorsDomainViewPage> {
+class _SensorsDomainViewPageState extends State<SensorsDomainViewPage>
+    with PanelVisibility<SensorsDomainViewPage> {
   SpacesService? _spacesService;
   SpaceStateRepository? _spaceStateRepository;
   DevicesService? _devicesService;
@@ -71,11 +73,17 @@ class _SensorsDomainViewPageState extends State<SensorsDomainViewPage> {
     _pageActivatedSubscription = _tryLocate<EventBus>()
         ?.on<DeckPageActivatedEvent>()
         .listen(_onPageActivated);
+  }
+
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    _freshnessTimer?.cancel();
+    if (!visible) return;
     _freshnessTimer = Timer.periodic(_freshnessInterval, (_) {
       if (mounted) setState(() {});
     });
 
-    if (_spaceStateRepository?.getSensorState(_roomId) == null) {
+    if (!_loading && _spaceStateRepository?.getSensorState(_roomId) == null) {
       _loading = true;
       unawaited(_fetch());
     }
@@ -117,7 +125,7 @@ class _SensorsDomainViewPageState extends State<SensorsDomainViewPage> {
 
   /// The services may notify while the tree builds.
   void _onDataChanged() {
-    if (!mounted) return;
+    if (!mounted || !panelVisible) return;
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (mounted) setState(() {});

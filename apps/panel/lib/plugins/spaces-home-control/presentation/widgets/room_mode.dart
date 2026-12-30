@@ -9,6 +9,7 @@ import 'package:fastybird_smart_panel/core/widgets/outcome_details_sheet.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/right_drawer.dart';
 import 'package:fastybird_smart_panel/core/widgets/section_heading.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/automations/service.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
@@ -502,7 +503,8 @@ class RoomModeScope extends StatefulWidget {
   State<RoomModeScope> createState() => _RoomModeScopeState();
 }
 
-class _RoomModeScopeState extends State<RoomModeScope> {
+class _RoomModeScopeState extends State<RoomModeScope>
+    with PanelVisibility<RoomModeScope> {
   ActivityModesRegistry? _activityRegistry;
   ModeScheduleRegistry? _scheduleRegistry;
   OccupancyRegistry? _occupancyRegistry;
@@ -511,9 +513,18 @@ class _RoomModeScopeState extends State<RoomModeScope> {
   RoomModeSources? get _sources => widget.sources ?? _owned;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.sources == null) _open();
+  void onPanelVisibilityChanged(bool visible) {
+    final owned = _owned;
+    if (owned == null) {
+      if (visible && widget.sources == null) _open();
+      return;
+    }
+    if (owned.schedule case final schedule?) {
+      _scheduleRegistry?.setVisible(schedule, visible);
+    }
+    if (owned.occupancy case final occupancy?) {
+      _occupancyRegistry?.setVisible(occupancy, visible);
+    }
   }
 
   void _open() {
@@ -571,7 +582,7 @@ class _RoomModeScopeState extends State<RoomModeScope> {
     if (owned && !owns) {
       // Supplied sources now: stop polling our own.
       _release();
-    } else if (!owned && owns) {
+    } else if (!owned && owns && panelVisible) {
       // Back to our own: open and bind them for the current room.
       _open();
     } else if (widget.spaceId != oldWidget.spaceId && _owned != null) {

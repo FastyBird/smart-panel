@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_details_sheet.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/covers_state/covers_state.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/intent_result/intent_result.dart';
@@ -64,7 +65,8 @@ class GroupedCoversRoomControls extends StatefulWidget {
       _GroupedCoversRoomControlsState();
 }
 
-class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
+class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls>
+    with PanelVisibility<GroupedCoversRoomControls> {
   bool _busy = false;
   bool _available = true;
   CoversStateModel? _fresh;
@@ -89,7 +91,15 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
       'DevicesVirtual.LightGroup.ReportedStateChanged',
       _event,
     );
-    unawaited(_refresh());
+  }
+
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    _timer?.cancel();
+    _coalesce?.cancel();
+    _coalesce = null;
+    if (!visible) return;
+    if (!_loading) unawaited(_refresh());
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
   }
 
@@ -114,7 +124,7 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
       _available = false;
       _fresh = null;
     });
-    if (value) unawaited(_refresh());
+    if (value && panelVisible) unawaited(_refresh());
   }
 
   void _event(String event, Map<String, dynamic> payload) {
@@ -123,6 +133,7 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
     _loading = false;
     _refreshQueued = false;
     setState(() => _available = false);
+    if (!panelVisible) return;
     _coalesce = Timer(const Duration(milliseconds: 200), () {
       _coalesce = null;
       unawaited(_refresh());

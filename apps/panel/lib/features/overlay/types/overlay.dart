@@ -120,6 +120,12 @@ class AppOverlayEntry {
 	/// Whether this overlay is currently active/visible.
 	bool isActive;
 
+	/// A black inactivity lock. A banner alone must not light it up.
+	bool dark;
+
+	/// Allow visible, passive content such as the clock to keep time on focus loss.
+	final bool runWhileInactive;
+
 	/// Whether the user can dismiss this overlay.
 	bool closable;
 
@@ -174,6 +180,8 @@ class AppOverlayEntry {
 		required this.displayType,
 		required this.priority,
 		this.isActive = false,
+		this.dark = false,
+		this.runWhileInactive = false,
 		this.closable = false,
 		this.alert = false,
 		this.icon,

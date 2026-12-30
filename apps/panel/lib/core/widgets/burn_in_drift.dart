@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:flutter/widgets.dart';
 
 /// How far [BurnInDrift] moves content (docs/display-ui-design-spec.md §9,
@@ -55,14 +56,15 @@ class BurnInDrift extends StatefulWidget {
   State<BurnInDrift> createState() => _BurnInDriftState();
 }
 
-class _BurnInDriftState extends State<BurnInDrift> {
+class _BurnInDriftState extends State<BurnInDrift>
+    with PanelVisibility<BurnInDrift> {
   Timer? _timer;
   int _step = 0;
 
   @override
-  void initState() {
-    super.initState();
-
+  void onPanelVisibilityChanged(bool visible) {
+    _timer?.cancel();
+    if (!visible) return;
     _timer = Timer.periodic(widget.interval, (_) {
       if (mounted) setState(() => _step++);
     });

@@ -5,7 +5,7 @@ Type: technical
 Scope: panel
 Size: medium
 Parent: EPIC-DISPLAY-RUNTIME-OPTIMIZATION
-Status: planned
+Status: done
 Priority: P1
 Created: 2026-12-30
 GitHub: [#2079](https://github.com/FastyBird/smart-panel/issues/2079)
@@ -40,19 +40,38 @@ Disconnecting live state, changing safety priorities, dropping alarms or forcing
 
 ## 4. Acceptance criteria
 
-- [ ] Gate hidden animations, periodic visual timers, image polling and unnecessary rebuilds. Treat partial banners
+- [x] Gate hidden animations, periodic visual timers, image polling and unnecessary rebuilds. Treat partial banners
       separately from full coverage. Stopping tickers alone cannot stop ordinary timers.
-- [ ] After settling, a dark view produces no app-driven animation frames or hidden camera requests during a
-      60-second unchanged trace. Keep the saver clock active only while visible.
-- [ ] Preserve token recovery, socket state, pending command results, alarms, configured voice and wake inputs. The
+- [x] After settling, a dark view produces no app-driven animation frames or hidden camera requests during a
+      60-second unchanged trace.
+- [x] Keep the saver clock active only while visible. Verify its timer after integrating [DRO-3](TECH-PANEL-MINUTE-CLOCK.md).
+- [x] Preserve token recovery, socket state, pending command results, alarms, configured voice and wake inputs. The
       topmost active alert keeps its own required work.
-- [ ] Resume with current state once, without replaying missed animations or forwarding the wake tap to a control.
+- [x] Resume with current state once, without replaying missed animations or forwarding the wake tap to a control.
       Restore visibility correctly after stacked overlays or app pause.
 
 ## 5. Verification
 
 Use fake time, request counters and widget tests for room → lock → doorbell → alert → room, app
 background/foreground, a partial banner and signage. Verify no duplicate timers after repeated cycles.
+
+[Layer tests](../../apps/panel/test/features/overlay/panel_visibility_test.dart) exercise the inactivity, doorbell
+and security providers together. With both power-off settings, 60 seconds of fake time after the black lock
+settled produced zero frames and zero extra snapshot requests. The first tap woke the panel without activating
+the room control. Platform power calls were simulated. Physical backlight state remains unmeasured.
+
+The tests also cover startup while inactive, a pause with no intervening frame, the top alert's camera, a
+return to the lock after acknowledgement and three signage cover cycles. The saver receives an enabled
+`TickerMode` under a banner and a disabled one under a blocking alert or while backgrounded. With DRO-3,
+the clock made zero wall-time reads during 61 seconds behind an alert, read once on return and once at
+the next minute boundary. A visible saver keeps time during focus loss while camera polling stays
+paused. A hidden app or dark lock still suspends the saver. The [thermostat test](../../apps/panel/test/modules/devices/presentation/native_thermostat_test.dart)
+checks that a pending write still completes and periodic reads resume once per wake.
+
+The [token recovery tests](../../apps/panel/test/modules/displays/repositories/display_token_refresh_test.dart)
+and [loopback socket tests](../../apps/panel/test/core/services/socket_test.dart) passed. The visibility policy
+leaves the configured voice service outside the widget gates. Microphone and hardware wake tests remain
+part of device qualification.
 
 ## 6. Technical constraints
 

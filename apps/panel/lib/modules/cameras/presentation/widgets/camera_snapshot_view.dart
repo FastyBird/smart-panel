@@ -18,7 +18,7 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 /// (docs/cameras-architecture.md, "Panel").
 ///
 /// It asks for pictures only while its route is the current one, its tickers
-/// run, the app is in front, the camera is online and no full-screen overlay
+/// run, the app is in front, the camera is online and no blocking overlay
 /// covers it. Otherwise the last picture stays, and says how old it is.
 ///
 /// It fills the space it is given and draws no frame of its own.
@@ -155,11 +155,12 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
 
   /// Asks for pictures only while they can be seen.
   void _sync() => _poller.setActive(
-    widget.online &&
+    widget.online,
+    visible:
         _routeIsCurrent &&
         _tickerRuns &&
         _appIsInFront &&
-        !(_overlays?.isCovered(widget.overlayId) ?? false),
+        (_overlays?.canRunVisuals(widget.overlayId) ?? true),
   );
 
   // --------------------------------------------------------------------------
