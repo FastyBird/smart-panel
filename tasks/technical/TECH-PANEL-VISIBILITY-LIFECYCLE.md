@@ -8,6 +8,7 @@ Parent: EPIC-DISPLAY-RUNTIME-OPTIMIZATION
 Status: planned
 Priority: P1
 Created: 2026-12-30
+GitHub: [#2079](https://github.com/FastyBird/smart-panel/issues/2079)
 
 **DRO-2** · [Display Runtime Optimization](../epics/EPIC-DISPLAY-RUNTIME-OPTIMIZATION.md) · Depends on [DRO-1](../technical/TECH-DISPLAY-RUNTIME-BASELINE.md)
 

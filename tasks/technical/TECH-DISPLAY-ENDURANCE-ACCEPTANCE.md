@@ -8,6 +8,7 @@ Parent: EPIC-DISPLAY-RUNTIME-OPTIMIZATION
 Status: planned
 Priority: P1
 Created: 2026-12-30
+GitHub: [#2086](https://github.com/FastyBird/smart-panel/issues/2086)
 
 **DRO-9** · [Display Runtime Optimization](../epics/EPIC-DISPLAY-RUNTIME-OPTIMIZATION.md) · Depends on [DDS-9](../technical/TECH-DISPLAY-SCOPE-ACCEPTANCE.md), [AWP-6](../technical/TECH-ANDROID-SONOFF-GEN1-ACCEPTANCE.md), [DRO-3](../technical/TECH-PANEL-MINUTE-CLOCK.md), [DRO-4](../technical/TECH-PANEL-RESOURCE-BUDGETS.md), [DRO-5](../features/FEATURE-DISPLAY-ADAPTIVE-WAKE.md), [DRO-8](../technical/TECH-BUDDY-PLAYBACK-ISOLATION.md)
 

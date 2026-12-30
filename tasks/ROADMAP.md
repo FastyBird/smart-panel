@@ -5,8 +5,8 @@
 
 ## GitHub tracking
 
-The table lists milestones and parent issues from the earlier audit. The four wall display epics are tracked
-in this repository.
+Each wall display epic has a GitHub milestone and a parent issue. Its sub-issues track the individual tasks
+and their dependencies. The other entries retain the earlier audit.
 
 | Epic | Milestone | Epic issue |
 | ---- | --------- | ---------- |
@@ -26,6 +26,10 @@ in this repository.
 | Zigbee Herdsman plugin | Zigbee Herdsman | #1322 |
 | Security hardening phase 2 | Security hardening phase 2 | #1330 |
 | Backup and restore follow-ups | Backup and restore follow-ups | #1346 |
+| Display Data Scoping | [Display Data Scoping](https://github.com/FastyBird/smart-panel/milestone/23) | [#2048](https://github.com/FastyBird/smart-panel/issues/2048) |
+| Display Hardware Integration | [Display Hardware Integration](https://github.com/FastyBird/smart-panel/milestone/24) | [#2049](https://github.com/FastyBird/smart-panel/issues/2049) |
+| Android Wall Panel Support | [Android Wall Panel Support](https://github.com/FastyBird/smart-panel/milestone/25) | [#2050](https://github.com/FastyBird/smart-panel/issues/2050) |
+| Display Runtime Optimization | [Display Runtime Optimization](https://github.com/FastyBird/smart-panel/milestone/26) | [#2051](https://github.com/FastyBird/smart-panel/issues/2051) |
 
 Standalone open issues from the audit: #1353 (Dependabot advisories), #1355 and #1356 (panel signage rendering), #1357 (energy screen widget test), #1358 (extension actions and managed services docs), #1359 (intent failure badge).
 

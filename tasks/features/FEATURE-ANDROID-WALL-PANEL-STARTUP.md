@@ -8,6 +8,7 @@ Parent: EPIC-ANDROID-WALL-PANEL-SUPPORT
 Status: planned
 Priority: P1
 Created: 2026-12-30
+GitHub: [#2075](https://github.com/FastyBird/smart-panel/issues/2075)
 
 **AWP-4** · [Android Wall Panel Support](../epics/EPIC-ANDROID-WALL-PANEL-SUPPORT.md) · Depends on [AWP-2](../technical/TECH-ANDROID-WALL-PANEL-PROBE.md)
 

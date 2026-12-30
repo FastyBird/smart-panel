@@ -8,6 +8,7 @@ Parent: EPIC-DISPLAY-DATA-SCOPING
 Status: planned
 Priority: P0
 Created: 2026-12-30
+GitHub: [#2055](https://github.com/FastyBird/smart-panel/issues/2055)
 
 **DDS-4** · [Display Data Scoping](../epics/EPIC-DISPLAY-DATA-SCOPING.md) · Depends on [DDS-3](../technical/TECH-DISPLAY-CONTENT-SCOPE.md)
 

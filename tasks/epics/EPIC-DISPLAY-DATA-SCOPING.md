@@ -8,6 +8,7 @@ Parent: (none)
 Status: planned
 Priority: P0
 Created: 2026-12-30
+GitHub: [#2048](https://github.com/FastyBird/smart-panel/issues/2048) · [Display Data Scoping](https://github.com/FastyBird/smart-panel/milestone/23) milestone
 
 Load only the data each display uses and keep it current across reconnects and room changes.
 
@@ -66,17 +67,17 @@ integration workflows intact. No new layout, device pairing model or automation 
 
 ## 5. Tasks
 
-| ID | Task | Scope | Size | Depends on | Status |
-| --- | --- | --- | --- | --- | --- |
-| DDS-1 | [Capture what two displays need from the same home](../technical/TECH-DISPLAY-SCOPE-FIXTURES.md) | backend, panel | small | — | planned |
-| DDS-2 | [Resolve system views and targets for each display assignment](../technical/TECH-DISPLAY-SPACE-SCOPE.md) | backend | medium | [DDS-1](../technical/TECH-DISPLAY-SCOPE-FIXTURES.md) | planned |
-| DDS-3 | [Resolve pages, scene summaries and automations with their display dependencies](../technical/TECH-DISPLAY-CONTENT-SCOPE.md) | backend | medium | [DDS-2](../technical/TECH-DISPLAY-SPACE-SCOPE.md) | planned |
-| DDS-4 | [Batch the device, channel and control reads for a display](../technical/TECH-DISPLAY-BULK-DEVICES.md) | backend | medium | [DDS-3](../technical/TECH-DISPLAY-CONTENT-SCOPE.md) | planned |
-| DDS-5 | [Serve a consistent snapshot to the authenticated display](../features/FEATURE-DISPLAY-SCOPED-SNAPSHOT.md) | backend, panel | large | [DDS-4](../technical/TECH-DISPLAY-BULK-DEVICES.md) | planned |
-| DDS-6 | [Route live changes and scope invalidations to the affected displays](../technical/TECH-DISPLAY-SCOPED-EVENTS.md) | backend | large | [DDS-5](../features/FEATURE-DISPLAY-SCOPED-SNAPSHOT.md) | planned |
-| DDS-7 | [Initialize the Flutter repositories from scoped data](../features/FEATURE-PANEL-SCOPED-STARTUP.md) | panel | large | [DDS-5](../features/FEATURE-DISPLAY-SCOPED-SNAPSHOT.md) | planned |
-| DDS-8 | [Reconcile live events, refresh and room changes without stale controls](../technical/TECH-PANEL-SCOPE-RECONCILIATION.md) | panel | medium | [DDS-6](../technical/TECH-DISPLAY-SCOPED-EVENTS.md), [DDS-7](../features/FEATURE-PANEL-SCOPED-STARTUP.md) | planned |
-| DDS-9 | [Verify selective delivery, request counts and behavior across displays](../technical/TECH-DISPLAY-SCOPE-ACCEPTANCE.md) | backend, panel, docs | medium | [DDS-8](../technical/TECH-PANEL-SCOPE-RECONCILIATION.md) | planned |
+| ID | Issue | Task | Scope | Size | Depends on | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| DDS-1 | [#2052](https://github.com/FastyBird/smart-panel/issues/2052) | [Capture what two displays need from the same home](../technical/TECH-DISPLAY-SCOPE-FIXTURES.md) | backend, panel | small | — | planned |
+| DDS-2 | [#2053](https://github.com/FastyBird/smart-panel/issues/2053) | [Resolve system views and targets for each display assignment](../technical/TECH-DISPLAY-SPACE-SCOPE.md) | backend | medium | [DDS-1](../technical/TECH-DISPLAY-SCOPE-FIXTURES.md) | planned |
+| DDS-3 | [#2054](https://github.com/FastyBird/smart-panel/issues/2054) | [Resolve pages, scene summaries and automations with their display dependencies](../technical/TECH-DISPLAY-CONTENT-SCOPE.md) | backend | medium | [DDS-2](../technical/TECH-DISPLAY-SPACE-SCOPE.md) | planned |
+| DDS-4 | [#2055](https://github.com/FastyBird/smart-panel/issues/2055) | [Batch the device, channel and control reads for a display](../technical/TECH-DISPLAY-BULK-DEVICES.md) | backend | medium | [DDS-3](../technical/TECH-DISPLAY-CONTENT-SCOPE.md) | planned |
+| DDS-5 | [#2056](https://github.com/FastyBird/smart-panel/issues/2056) | [Serve a consistent snapshot to the authenticated display](../features/FEATURE-DISPLAY-SCOPED-SNAPSHOT.md) | backend, panel | large | [DDS-4](../technical/TECH-DISPLAY-BULK-DEVICES.md) | planned |
+| DDS-6 | [#2057](https://github.com/FastyBird/smart-panel/issues/2057) | [Route live changes and scope invalidations to the affected displays](../technical/TECH-DISPLAY-SCOPED-EVENTS.md) | backend | large | [DDS-5](../features/FEATURE-DISPLAY-SCOPED-SNAPSHOT.md) | planned |
+| DDS-7 | [#2058](https://github.com/FastyBird/smart-panel/issues/2058) | [Initialize the Flutter repositories from scoped data](../features/FEATURE-PANEL-SCOPED-STARTUP.md) | panel | large | [DDS-5](../features/FEATURE-DISPLAY-SCOPED-SNAPSHOT.md) | planned |
+| DDS-8 | [#2059](https://github.com/FastyBird/smart-panel/issues/2059) | [Reconcile live events, refresh and room changes without stale controls](../technical/TECH-PANEL-SCOPE-RECONCILIATION.md) | panel | medium | [DDS-6](../technical/TECH-DISPLAY-SCOPED-EVENTS.md), [DDS-7](../features/FEATURE-PANEL-SCOPED-STARTUP.md) | planned |
+| DDS-9 | [#2060](https://github.com/FastyBird/smart-panel/issues/2060) | [Verify selective delivery, request counts and behavior across displays](../technical/TECH-DISPLAY-SCOPE-ACCEPTANCE.md) | backend, panel, docs | medium | [DDS-8](../technical/TECH-PANEL-SCOPE-RECONCILIATION.md) | planned |
 
 ## 6. Delivery and verification
 

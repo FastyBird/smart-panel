@@ -8,6 +8,7 @@ Parent: (none)
 Status: planned
 Priority: P1
 Created: 2026-12-30
+GitHub: [#2051](https://github.com/FastyBird/smart-panel/issues/2051) · [Display Runtime Optimization](https://github.com/FastyBird/smart-panel/milestone/26) milestone
 
 Reduce idle work and storage writes while keeping wake, alerts and voice responsive.
 
@@ -60,17 +61,17 @@ No change to the security, doorbell or microphone permission policies is implied
 
 ## 5. Tasks
 
-| ID | Task | Scope | Size | Depends on | Status |
-| --- | --- | --- | --- | --- | --- |
-| DRO-1 | [Measure display responsiveness and idle work by operating state](../technical/TECH-DISPLAY-RUNTIME-BASELINE.md) | panel, docs | medium | — | planned |
-| DRO-2 | [Suspend work hidden by overlays, screen sleep or app backgrounding](../technical/TECH-PANEL-VISIBILITY-LIFECYCLE.md) | panel | medium | [DRO-1](../technical/TECH-DISPLAY-RUNTIME-BASELINE.md) | planned |
-| DRO-3 | [Synchronize the idle clock to minute boundaries](../technical/TECH-PANEL-MINUTE-CLOCK.md) | panel | small | [DRO-1](../technical/TECH-DISPLAY-RUNTIME-BASELINE.md) | planned |
-| DRO-4 | [Bound image memory and expensive work under sustained load](../technical/TECH-PANEL-RESOURCE-BUDGETS.md) | panel | medium | [DRO-2](../technical/TECH-PANEL-VISIBILITY-LIFECYCLE.md) | planned |
-| DRO-5 | [Adjust brightness to room light and wake on approach](../features/FEATURE-DISPLAY-ADAPTIVE-WAKE.md) | panel, backend, admin | medium | [DRO-2](../technical/TECH-PANEL-VISIBILITY-LIFECYCLE.md), [DHI-4](../features/FEATURE-DISPLAY-SENSOR-REPORTING.md), [DHI-7](../features/FEATURE-PANEL-HARDWARE-EXECUTION.md), [DDS-3](../technical/TECH-DISPLAY-CONTENT-SCOPE.md) | planned |
-| DRO-6 | [Replace continuous voice monitoring files with bounded memory](../technical/TECH-BUDDY-IN-MEMORY-LISTENING.md) | panel | medium | [DRO-1](../technical/TECH-DISPLAY-RUNTIME-BASELINE.md) | planned |
-| DRO-7 | [Detect an actual wake phrase on the panel before sending speech](../features/FEATURE-BUDDY-LOCAL-WAKE-WORD.md) | panel, docs | large | [DRO-6](../technical/TECH-BUDDY-IN-MEMORY-LISTENING.md) | planned |
-| DRO-8 | [Prevent Buddy and panel sounds from activating the microphone](../technical/TECH-BUDDY-PLAYBACK-ISOLATION.md) | panel | medium | [DRO-7](../features/FEATURE-BUDDY-LOCAL-WAKE-WORD.md) | planned |
-| DRO-9 | [Verify 48-hour display operation and compare runtime measurements](../technical/TECH-DISPLAY-ENDURANCE-ACCEPTANCE.md) | panel, docs | medium | [DDS-9](../technical/TECH-DISPLAY-SCOPE-ACCEPTANCE.md), [AWP-6](../technical/TECH-ANDROID-SONOFF-GEN1-ACCEPTANCE.md), [DRO-3](../technical/TECH-PANEL-MINUTE-CLOCK.md), [DRO-4](../technical/TECH-PANEL-RESOURCE-BUDGETS.md), [DRO-5](../features/FEATURE-DISPLAY-ADAPTIVE-WAKE.md), [DRO-8](../technical/TECH-BUDDY-PLAYBACK-ISOLATION.md) | planned |
+| ID | Issue | Task | Scope | Size | Depends on | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| DRO-1 | [#2071](https://github.com/FastyBird/smart-panel/issues/2071) | [Measure display responsiveness and idle work by operating state](../technical/TECH-DISPLAY-RUNTIME-BASELINE.md) | panel, docs | medium | — | planned |
+| DRO-2 | [#2079](https://github.com/FastyBird/smart-panel/issues/2079) | [Suspend work hidden by overlays, screen sleep or app backgrounding](../technical/TECH-PANEL-VISIBILITY-LIFECYCLE.md) | panel | medium | [DRO-1](../technical/TECH-DISPLAY-RUNTIME-BASELINE.md) | planned |
+| DRO-3 | [#2080](https://github.com/FastyBird/smart-panel/issues/2080) | [Synchronize the idle clock to minute boundaries](../technical/TECH-PANEL-MINUTE-CLOCK.md) | panel | small | [DRO-1](../technical/TECH-DISPLAY-RUNTIME-BASELINE.md) | planned |
+| DRO-4 | [#2081](https://github.com/FastyBird/smart-panel/issues/2081) | [Bound image memory and expensive work under sustained load](../technical/TECH-PANEL-RESOURCE-BUDGETS.md) | panel | medium | [DRO-2](../technical/TECH-PANEL-VISIBILITY-LIFECYCLE.md) | planned |
+| DRO-5 | [#2082](https://github.com/FastyBird/smart-panel/issues/2082) | [Adjust brightness to room light and wake on approach](../features/FEATURE-DISPLAY-ADAPTIVE-WAKE.md) | panel, backend, admin | medium | [DRO-2](../technical/TECH-PANEL-VISIBILITY-LIFECYCLE.md), [DHI-4](../features/FEATURE-DISPLAY-SENSOR-REPORTING.md), [DHI-7](../features/FEATURE-PANEL-HARDWARE-EXECUTION.md), [DDS-3](../technical/TECH-DISPLAY-CONTENT-SCOPE.md) | planned |
+| DRO-6 | [#2083](https://github.com/FastyBird/smart-panel/issues/2083) | [Replace continuous voice monitoring files with bounded memory](../technical/TECH-BUDDY-IN-MEMORY-LISTENING.md) | panel | medium | [DRO-1](../technical/TECH-DISPLAY-RUNTIME-BASELINE.md) | planned |
+| DRO-7 | [#2084](https://github.com/FastyBird/smart-panel/issues/2084) | [Detect an actual wake phrase on the panel before sending speech](../features/FEATURE-BUDDY-LOCAL-WAKE-WORD.md) | panel, docs | large | [DRO-6](../technical/TECH-BUDDY-IN-MEMORY-LISTENING.md) | planned |
+| DRO-8 | [#2085](https://github.com/FastyBird/smart-panel/issues/2085) | [Prevent Buddy and panel sounds from activating the microphone](../technical/TECH-BUDDY-PLAYBACK-ISOLATION.md) | panel | medium | [DRO-7](../features/FEATURE-BUDDY-LOCAL-WAKE-WORD.md) | planned |
+| DRO-9 | [#2086](https://github.com/FastyBird/smart-panel/issues/2086) | [Verify 48-hour display operation and compare runtime measurements](../technical/TECH-DISPLAY-ENDURANCE-ACCEPTANCE.md) | panel, docs | medium | [DDS-9](../technical/TECH-DISPLAY-SCOPE-ACCEPTANCE.md), [AWP-6](../technical/TECH-ANDROID-SONOFF-GEN1-ACCEPTANCE.md), [DRO-3](../technical/TECH-PANEL-MINUTE-CLOCK.md), [DRO-4](../technical/TECH-PANEL-RESOURCE-BUDGETS.md), [DRO-5](../features/FEATURE-DISPLAY-ADAPTIVE-WAKE.md), [DRO-8](../technical/TECH-BUDDY-PLAYBACK-ISOLATION.md) | planned |
 
 ## 6. Delivery and verification
 

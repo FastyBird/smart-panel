@@ -8,6 +8,7 @@ Parent: EPIC-DISPLAY-HARDWARE-INTEGRATION
 Status: planned
 Priority: P0
 Created: 2026-12-30
+GitHub: [#2063](https://github.com/FastyBird/smart-panel/issues/2063)
 
 **DHI-3** · [Display Hardware Integration](../epics/EPIC-DISPLAY-HARDWARE-INTEGRATION.md) · Depends on [DHI-2](../features/FEATURE-DISPLAY-DEVICE-LIFECYCLE.md)
 
