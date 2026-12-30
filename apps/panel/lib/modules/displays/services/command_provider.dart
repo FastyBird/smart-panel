@@ -14,6 +14,8 @@ abstract interface class DisplayCommandProvider
 /// physical switch, consent and gain limit without prompting or opening input.
 abstract interface class DisplayMicrophoneProvider
     implements DisplayCommandProvider {
+  /// Gates enabling input and changing gain. Muting must remain possible
+  /// after consent or OS permission has been revoked.
   Future<bool> allowsMicrophone(DisplayHardwareWrite write);
 }
 

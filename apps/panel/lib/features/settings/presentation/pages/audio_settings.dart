@@ -162,16 +162,19 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 			state,
 			save: _repository.setMicrophoneState,
 			apply: _applyMicrophone,
+			applyImmediately: !state,
 		);
 	}
 
-	/// As for the speaker.
+	/// A pending local mute wins immediately. Enabling also needs the
+	/// repository's confirmation that the local block has been released.
 	void _applyMicrophone() {
-		if (_hasMicrophoneEnabled) {
+		final enabled = _hasMicrophoneEnabled && _repository.hasMicrophoneEnabled;
+		if (enabled) {
 			_deviceControl.setMicrophoneVolume(_microphoneVolume);
 		}
 
-		_deviceControl.setMicrophoneMute(!_hasMicrophoneEnabled);
+		_deviceControl.setMicrophoneMute(!enabled);
 	}
 
 	Future<void> _handleMicrophoneVolumeChange(double value) async {

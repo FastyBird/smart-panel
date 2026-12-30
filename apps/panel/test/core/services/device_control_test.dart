@@ -60,6 +60,78 @@ void main() {
     return pumpEventQueue();
   }
 
+  test('a timed-out write still precedes the next mute on its lane', () {
+    fakeAsync((clock) {
+      final write = Completer<bool>();
+      final calls = <String>[];
+      final results = <bool>[];
+      device
+          .runGuarded('microphone', () => true, () async {
+            await write.future;
+            calls.add('unmute');
+            return true;
+          }, onApplied: () => calls.add('commit unmute'))
+          .then(results.add);
+      clock.elapse(const Duration(seconds: 5));
+      expect(results, [false]);
+
+      device
+          .runGuarded('microphone', () => true, () async {
+            calls.add('mute');
+            return true;
+          })
+          .then(results.add);
+      unawaited(
+        device.runGuarded('speaker', () => true, () async {
+          calls.add('speaker');
+          return true;
+        }),
+      );
+      clock.flushMicrotasks();
+      expect(calls, ['speaker']);
+
+      write.complete(true);
+      clock.flushMicrotasks();
+      expect(calls, ['speaker', 'unmute', 'mute']);
+      expect(results, [false, true]);
+      expect(clock.pendingTimers, isEmpty);
+    });
+  });
+
+  test(
+    'a blocked lane expires queued writes and drains after a late error',
+    () {
+      fakeAsync((clock) {
+        final write = Completer<bool>();
+        final calls = <int>[];
+        final results = <bool>[];
+        void level(int value) {
+          device
+              .runGuarded('screen', () => true, () async {
+                calls.add(value);
+                return value == 10 ? write.future : true;
+              }, level: true)
+              .then(results.add);
+        }
+
+        level(10);
+        clock.elapse(const Duration(seconds: 3));
+        level(20);
+        level(30);
+        clock.elapse(const Duration(seconds: 5));
+        expect(results, [false, false, false]);
+        expect(calls, [10]);
+
+        level(40);
+        write.completeError(StateError('backlight unavailable'));
+        clock.flushMicrotasks();
+        expect(calls, [10, 40]);
+        expect(results.last, isTrue);
+        expect(clock.pendingTimers, isEmpty);
+      });
+    },
+  );
+
   test(
     'negotiated volume checks the live mixer and its budget before setting a level',
     () async {

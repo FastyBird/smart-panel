@@ -43,23 +43,30 @@ network identifiers, device names, input audio or private firmware data.
 - Brightness affects this window only. Zero selects the existing minimum visible level. Logical sleep
   and wake stay with the inactivity overlay and screen power service. Touch can restore brightness
   offline. There is no grant for physical power or system brightness.
-- An adjustable music stream permits speaker mute and volume. A negotiated level cannot unmute a muted
-  stream or select the muting zero index. Use the explicit active switch for mute. Native calls check
-  the resulting window attribute, mute flag or volume index. Success creates no telemetry.
+- An adjustable music stream permits speaker mute and volume. A negotiated zero can mute the stream.
+  The panel can raise it again after verifying its own zero. A mute command, local volume key, focus
+  loss, pause or engine detach cancels that exception. Android cannot distinguish an external mute
+  that leaves the same zero index and mute flag unchanged. Native calls check the resulting window
+  attribute, mute flag or volume index. Success creates no telemetry.
 - A record permission check can explain a denial. Even with permission, Android's global mute setter
   cannot establish consent or prove a safe remote enable, and it supplies no gain control. The provider
-  grants neither microphone operation. Legacy server snapshots cannot clear Android input mute.
+  grants neither microphone operation. Legacy server snapshots can request mute but cannot clear it.
+  The app starts with capture blocked. That local default alone leaves Android's global microphone
+  state unchanged.
 
 ## Verification without a device
 
 From `apps/panel` after normal panel code generation, run the following with Flutter 3.41.5 and a Kotlin
-compiler. The Kotlin test has no Android or test-library dependencies.
+compiler. The Kotlin tests have no Android or test-library dependencies.
 
 ```sh
 flutter test --no-pub -j 1 test/modules/displays/services test/features/wall_panel_probe
 kotlinc android/app/src/main/kotlin/com/fastybird/panel/untitled/DisplayReadings.kt \
   test/android/DisplayReadingsTest.kt -include-runtime -d .dart_tool/readings.jar
 java -jar .dart_tool/readings.jar
+kotlinc android/app/src/main/kotlin/com/fastybird/panel/untitled/SpeakerVolume.kt \
+  test/android/SpeakerVolumeTest.kt -include-runtime -d .dart_tool/volume.jar
+java -jar .dart_tool/volume.jar
 ```
 
 [AWP-6](../tasks/technical/TECH-ANDROID-SONOFF-GEN1-ACCEPTANCE.md) still requires a real measurement and a

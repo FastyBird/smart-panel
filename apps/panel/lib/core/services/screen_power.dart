@@ -158,9 +158,8 @@ class ScreenPowerService {
 	bool _wantsOff = false;
 	bool Function()? _lastGuard;
 
-	/// How many calls have been started, to notice one that another did not wait
-	/// for.
-	int _started = 0;
+	/// The newest call that actually started can differ from a queued request.
+	bool _lastStartedOff = false;
 
 	final _backlight = LinuxBacklight();
 
@@ -177,7 +176,7 @@ class ScreenPowerService {
 		_lastGuard = null;
 		_wantsOff = true;
 
-		return _inOrder(_powerOff, off: true);
+		return _inOrder(off: true);
 	}
 
 	/// Turn the screen back on.
@@ -188,21 +187,26 @@ class ScreenPowerService {
 		_lastGuard = null;
 		_wantsOff = false;
 
-		return _inOrder(_powerOn, off: false);
+		return _inOrder(off: false);
 	}
 
 	/// Check the remote budget after queueing as well as after each platform
 	/// preparation. Local wake and any repair it needs are never time limited.
-	Future<bool> requestPower({required bool off, required bool Function() mayApply}) {
-		if (!mayApply()) return Future.value(false);
-		_lastGuard = mayApply;
+	Future<bool> requestPower({required bool off, required bool Function() mayApply}) async {
+		if (!mayApply()) return false;
+		var active = true;
+		bool guard() => active && mayApply();
+		_lastGuard = guard;
 		_wantsOff = off;
-		return _inOrder(() => off ? _powerOff(mayApply) : _powerOn(mayApply), off: off, guard: mayApply);
+		final success = await _inOrder(off: off, guard: guard).timeout(_patience, onTimeout: () => false);
+		// A failed or timed-out request cannot justify a later hardware write.
+		active = success;
+		return success;
 	}
 
 	/// One call after the other. Waking the screen while it is still being
 	/// turned off would restore nothing, and leave it dark.
-	Future<bool> _inOrder(Future<bool> Function() call, {required bool off, bool Function()? guard}) {
+	Future<bool> _inOrder({required bool off, bool Function()? guard}) {
 		final result = Completer<bool>();
 
 		_ready = _ready.then((_) async {
@@ -210,7 +214,7 @@ class ScreenPowerService {
 				result.complete(false);
 				return;
 			}
-			final running = _run(call, off: off);
+			final running = _run(off: off, guard: guard);
 
 			result.complete(running);
 			await running.timeout(_patience, onTimeout: () => false);
@@ -219,11 +223,21 @@ class ScreenPowerService {
 		return result.future;
 	}
 
-	Future<bool> _run(Future<bool> Function() call, {required bool off}) async {
-		final number = ++_started;
-		final success = await call();
+	Future<bool> _run({required bool off, bool Function()? guard}) async {
+		_lastStartedOff = off;
+		final success = await (off ? _powerOff(guard) : _powerOn(guard));
+		final latest = _lastGuard;
+		final latestAllowed = latest == null || latest();
+		final current = guard == null || (latest == guard && latestAllowed);
+		final sleepExpired = guard != null && _wantsOff && !latestAllowed;
 
-		if (_started == number) {
+		if (off && success && sleepExpired && !_isScreenOff) {
+			// The deadline passed inside the platform write and no valid sleep
+			// took ownership. A queued wake or a confirmed sleep has priority.
+			unawaited(screenOn());
+		} else if (_lastStartedOff == off) {
+			// Overlapping offs can finish in either order. Remember either
+			// success so a failed replacement can still restore the display.
 			if (off && success) _isScreenOff = true;
 		} else if (off != _wantsOff) {
 			// The next call did not wait for this one, so either may have had the last
@@ -231,21 +245,20 @@ class ScreenPowerService {
 			// that did just that needs no repair: where every call is slow, each repair
 			// would be late as well and ask for another.
 			_isScreenOff = false;
-			final guard = _lastGuard;
-			if (guard == null) {
+			if (latest == null) {
 				unawaited(_wantsOff ? screenOff() : screenOn());
-			} else if (guard()) {
-				unawaited(requestPower(off: _wantsOff, mayApply: guard));
+			} else if (latestAllowed) {
+				unawaited(_inOrder(off: _wantsOff, guard: latest));
 			} else if (off) {
 				// Local safety recovery for a late off, never replay a stale sleep.
 				unawaited(screenOn());
 			}
 		}
 
-		return success;
+		return success && current;
 	}
 
-	Future<bool> _powerOff([bool Function()? guard]) async {
+	Future<bool> _powerOff(bool Function()? guard) async {
 		if (_isScreenOff) return true;
 
 		try {
@@ -272,7 +285,7 @@ class ScreenPowerService {
 		}
 	}
 
-	Future<bool> _powerOn([bool Function()? guard]) async {
+	Future<bool> _powerOn(bool Function()? guard) async {
 		// Turning it off must not be skipped while this is under way
 		_isScreenOff = false;
 

@@ -3,6 +3,7 @@ package com.fastybird.smartpanel
 import android.content.Context
 import android.media.AudioManager
 import android.os.Build
+import android.view.KeyEvent
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -15,6 +16,7 @@ class MainActivity : FlutterActivity() {
 	private val SCREEN_POWER_CHANNEL = "com.fastybird.smartpanel/screen_power"
 	private val DEVICE_CONTROL_CHANNEL = "com.fastybird.smartpanel/device_control"
 	private var savedBrightness: Float = -1f
+	private val speakerVolume = SpeakerVolume()
 	private var inventoryChannel: MethodChannel? = null
 	private var probe: WallPanelProbe? = null
 
@@ -88,12 +90,29 @@ class MainActivity : FlutterActivity() {
 		}
 	}
 
+	override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+		// Local controls can change the mute flag without going through setSpeakerMute.
+		when (event.keyCode) {
+			KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_UP ->
+				speakerVolume.forgetZero()
+		}
+		return super.dispatchKeyEvent(event)
+	}
+
+	override fun onWindowFocusChanged(hasFocus: Boolean) {
+		// System controls can take focus without pausing the activity.
+		if (!hasFocus) speakerVolume.forgetZero()
+		super.onWindowFocusChanged(hasFocus)
+	}
+
 	override fun onPause() {
+		speakerVolume.forgetZero()
 		probe?.finish()
 		super.onPause()
 	}
 
 	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+		speakerVolume.forgetZero()
 		probe?.finish()
 		inventoryChannel?.setMethodCallHandler(null)
 		inventoryChannel = null
@@ -173,21 +192,24 @@ class MainActivity : FlutterActivity() {
 	private fun setSpeakerVolume(percent: Int, requireActive: Boolean): Boolean {
 		return try {
 			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-			if (audioManager.isVolumeFixed) return false
 			val stream = AudioManager.STREAM_MUSIC
-			val maxVolume = audioManager.getStreamMaxVolume(stream)
-			if (maxVolume <= 0) return false
-			val volume = if (percent == 0) 0 else maxOf(1, percent * maxVolume / 100)
-			// Index zero can mute, and a level change can unmute a stream muted outside the app.
-			if (requireActive && (volume == 0 || audioManager.isStreamMute(stream))) return false
-			audioManager.setStreamVolume(stream, volume, 0)
-			audioManager.getStreamVolume(stream) == volume
+			speakerVolume.set(
+				percent,
+				requireActive,
+				maxVolume = if (audioManager.isVolumeFixed) 0 else audioManager.getStreamMaxVolume(stream),
+				isMuted = { audioManager.isStreamMute(stream) },
+				readVolume = { audioManager.getStreamVolume(stream) },
+				writeVolume = { audioManager.setStreamVolume(stream, it, 0) },
+			)
 		} catch (e: Exception) {
+			speakerVolume.forgetZero()
 			false
 		}
 	}
 
 	private fun setSpeakerMute(mute: Boolean): Boolean {
+		// Even a failed explicit mute must prevent a later level from clearing it.
+		speakerVolume.forgetZero()
 		return try {
 			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 			if (audioManager.isVolumeFixed) return false
