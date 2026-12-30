@@ -222,6 +222,7 @@
   "android_home_offer": "Ponúknuť Smart Panel ako plochu? Vyberte ho v Androide. Pre návrat tu vyberte pôvodnú aplikáciu.",
   "android_home_unavailable": "Nastavenia plochy sú nedostupné",
   "startup_retry_message": "Panel sa ďalej pokúša pripojiť. Skontrolujte sieť a bránu.",
+  "startup_gateway_changed": "Adresa brány sa zmenila. Spárujte panel znova.",
   "startup_forget_gateway": "Zabudnúť bránu a párovanie? Panel bude potrebné znovu spárovať.",
   "settings_maintenance_system_heading": "Systém",
   "settings_maintenance_danger_heading": "Nebezpečné",

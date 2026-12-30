@@ -222,6 +222,7 @@
   "android_home_offer": "Dodać Smart Panel do listy aplikacji ekranu głównego? Wybierz go w Androidzie. Aby wrócić, wybierz tu poprzednią aplikację.",
   "android_home_unavailable": "Ustawienia ekranu głównego niedostępne",
   "startup_retry_message": "Panel nadal próbuje się połączyć. Sprawdź sieć i bramę.",
+  "startup_gateway_changed": "Adres bramy się zmienił. Sparuj panel ponownie.",
   "startup_forget_gateway": "Zapomnieć bramę i parowanie? Panel trzeba będzie sparować ponownie.",
   "settings_maintenance_system_heading": "System",
   "settings_maintenance_danger_heading": "Niebezpieczne",

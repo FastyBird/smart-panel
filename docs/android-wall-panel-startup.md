@@ -41,6 +41,15 @@ the gateway and token and requires pairing again. A build with a fixed gateway c
 A new display can discover a gateway or enter an address manually. Android debug builds also respect the
 saved gateway. For an emulator, the host bridge address can still be selected in discovery or entered manually.
 
+If a build changes `FB_APP_HOST` or `FB_BACKEND_PORT` while a panel is paired to another URL, the panel
+shows **Gateway setup** and stops automatic retries. It does not contact the new address with the old
+pairing. Canceling keeps the original address and token. To keep using that pairing, restore the previous
+gateway configuration. To switch gateways, choose **Set up gateway** and confirm the reset. The panel
+then contacts the configured gateway without the old credentials. The installation ID stays the same.
+
+A display deletion and a factory reset can arrive during startup. The panel lets the active attempt finish
+before clearing the pairing. Multiple reset requests during that attempt lead to one restart.
+
 A temporary failure to read the display, renew its token or load modules preserves the stored endpoint and
 pairing. An explicit rejection or deletion still requires registration. After a successful retry, check the
 current room and live values against the gateway. A later socket outage uses the existing connection overlays

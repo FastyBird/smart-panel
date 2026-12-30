@@ -222,6 +222,7 @@
   "android_home_offer": "Smart Panel als Start-App anbieten? Wählen Sie es in Android aus. Wählen Sie hier die bisherige Start-App, um zurückzuwechseln.",
   "android_home_unavailable": "Start-App nicht einstellbar",
   "startup_retry_message": "Das Panel versucht es weiter. Prüfen Sie Netzwerk und Gateway.",
+  "startup_gateway_changed": "Die Gateway-Adresse hat sich geändert. Koppeln Sie das Panel erneut.",
   "startup_forget_gateway": "Gateway und Kopplung vergessen? Das Panel muss erneut gekoppelt werden.",
   "settings_maintenance_system_heading": "System",
   "settings_maintenance_danger_heading": "Gefahr",

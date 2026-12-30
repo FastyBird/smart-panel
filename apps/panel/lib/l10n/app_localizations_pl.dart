@@ -840,6 +840,10 @@ class AppLocalizationsPl extends AppLocalizations {
       'Panel nadal próbuje się połączyć. Sprawdź sieć i bramę.';
 
   @override
+  String get startup_gateway_changed =>
+      'Adres bramy się zmienił. Sparuj panel ponownie.';
+
+  @override
   String get startup_forget_gateway =>
       'Zapomnieć bramę i parowanie? Panel trzeba będzie sparować ponownie.';
 

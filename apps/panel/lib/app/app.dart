@@ -103,6 +103,9 @@ enum AppState {
   /// The gateway is unavailable. Retry the same URL until setup is requested.
   connectionFailed,
 
+  /// A fixed gateway differs from the stored pairing. Wait for consent.
+  gatewayChanged,
+
   /// Room selection needed (display has no room assigned)
   roomSelection,
 
@@ -186,13 +189,29 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _initializeApp();
   }
 
-  Future<void> _resetToDiscovery() async {
+  void _resetToDiscovery() {
+    if (!mounted) return;
     _generation++;
-    _initializing = false;
     _backendRetryTimer?.cancel();
     _retryBackendUrl = null;
     _errorInfo = null;
-    await _initializeApp();
+    // The running attempt still owns the shared client, socket and modules.
+    // Its finally block will pick up all resets with one fresh attempt.
+    if (!_initializing) _restartAfterReset();
+  }
+
+  void _restartAfterReset() {
+    _startupManager.dispose();
+    unawaited(_initializeApp());
+  }
+
+  void _finishAttempt(int generation) {
+    if (!mounted) {
+      _startupManager.dispose();
+      return;
+    }
+    setState(() => _initializing = false);
+    if (generation != _generation) _restartAfterReset();
   }
 
   /// Check if space selection is needed and transition to the appropriate state.
@@ -236,6 +255,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   // A one-shot timer starts only after the previous attempt finishes.
   // Leave the recovery screen in place while the gateway is unavailable.
   void _scheduleRetry() {
+    if (_appState.value != AppState.connectionFailed) return;
     _backendRetryTimer?.cancel();
     _backendRetryTimer = Timer(const Duration(seconds: 5), () {
       _initializeApp(
@@ -274,11 +294,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       }
 
       final result = await _startupManager.initializeWithUrl(target);
-      if (!mounted) {
-        _startupManager.dispose();
-        return;
-      }
-      if (generation != _generation) return;
+      if (!mounted || generation != _generation) return;
       switch (result) {
         case InitializationResult.success:
           _retryBackendUrl = null;
@@ -286,6 +302,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           _transitionToReadyOrRoomSelection();
         case InitializationResult.needsDiscovery:
           _appState.value = AppState.discovery;
+        case InitializationResult.gatewayChanged:
+          _retryBackendUrl = null;
+          _errorInfo = null;
+          _appState.value = AppState.gatewayChanged;
         case InitializationResult.connectionFailed:
           _retryBackendUrl = target;
           _errorInfo = failure ?? const AppErrorConnectionFailedStored();
@@ -300,9 +320,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       _errorInfo = const AppErrorInitializationFailed();
       _appState.value = AppState.error;
     } finally {
-      if (mounted && generation == _generation) {
-        setState(() => _initializing = false);
-      }
+      _finishAttempt(generation);
     }
   }
 
@@ -337,9 +355,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     } catch (_) {
       if (mounted && generation == _generation) _scheduleRetry();
     } finally {
-      if (mounted && generation == _generation) {
-        setState(() => _initializing = false);
-      }
+      _finishAttempt(generation);
     }
   }
 
@@ -409,6 +425,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             return _buildDiscoveryApp(isRetry: false);
 
           case AppState.connectionFailed:
+          case AppState.gatewayChanged:
             return _buildDiscoveryApp(isRetry: true);
 
           case AppState.roomSelection:
@@ -491,13 +508,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   Widget _buildRecovery(BuildContext context) {
     final l = AppLocalizations.of(context)!;
+    final changed = _appState.value == AppState.gatewayChanged;
     return Scaffold(
       backgroundColor: Theme.of(context).neutrals.surfacePage,
       body: StartupLayout(
-        title: l.connection_offline_title,
-        text: l.startup_retry_message,
+        title: changed
+            ? l.connection_gateway_setup
+            : l.connection_offline_title,
+        text: changed ? l.startup_gateway_changed : l.startup_retry_message,
         visual: StartupVisual(
-          icon: MdiIcons.wifiOff,
+          icon: changed ? MdiIcons.linkVariantOff : MdiIcons.wifiOff,
           tone: StartupTone.warning,
         ),
         banner:
@@ -505,15 +525,19 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             ? null
             : StartupBanner(text: _errorInfo!.toLocalizedMessage(l)),
         actions: [
+          if (!changed)
+            StartupAction(
+              label: _initializing ? l.overlay_trying : l.overlay_try_again,
+              primary: true,
+              busy: _initializing,
+              onPressed: () =>
+                  _initializeApp(url: _retryBackendUrl, failure: _errorInfo),
+            ),
           StartupAction(
-            label: _initializing ? l.overlay_trying : l.overlay_try_again,
-            primary: true,
-            busy: _initializing,
-            onPressed: () =>
-                _initializeApp(url: _retryBackendUrl, failure: _errorInfo),
-          ),
-          StartupAction(
-            label: l.connection_gateway_setup,
+            label: changed
+                ? l.connection_auth_setup
+                : l.connection_gateway_setup,
+            primary: changed,
             busy: _initializing,
             onPressed: () => _setupGateway(context),
           ),

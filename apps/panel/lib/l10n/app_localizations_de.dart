@@ -822,6 +822,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Das Panel versucht es weiter. Prüfen Sie Netzwerk und Gateway.';
 
   @override
+  String get startup_gateway_changed =>
+      'Die Gateway-Adresse hat sich geändert. Koppeln Sie das Panel erneut.';
+
+  @override
   String get startup_forget_gateway =>
       'Gateway und Kopplung vergessen? Das Panel muss erneut gekoppelt werden.';
 

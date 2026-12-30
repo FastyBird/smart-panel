@@ -820,6 +820,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'El panel seguirá intentándolo. Revisa la red y la pasarela.';
 
   @override
+  String get startup_gateway_changed =>
+      'La dirección de la pasarela ha cambiado. Vuelve a enlazar el panel.';
+
+  @override
   String get startup_forget_gateway =>
       '¿Olvidar la pasarela y el enlace? Tendrás que volver a enlazar el panel.';
 

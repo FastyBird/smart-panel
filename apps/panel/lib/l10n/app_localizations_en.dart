@@ -814,6 +814,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The panel will keep trying. Check the network and gateway.';
 
   @override
+  String get startup_gateway_changed =>
+      'The gateway address changed. Pair this panel again.';
+
+  @override
   String get startup_forget_gateway =>
       'Forget this gateway and pairing? You will need to pair the panel again.';
 

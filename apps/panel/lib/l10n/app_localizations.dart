@@ -1438,6 +1438,12 @@ abstract class AppLocalizations {
   /// **'The panel will keep trying. Check the network and gateway.'**
   String get startup_retry_message;
 
+  /// A new configured gateway cannot use the saved pairing.
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway address changed. Pair this panel again.'**
+  String get startup_gateway_changed;
+
   /// Confirm clearing the current pairing to discover a different gateway.
   ///
   /// In en, this message translates to:

@@ -87,6 +87,9 @@ enum InitializationResult {
   /// Backend connection failed - should retry discovery
   connectionFailed,
 
+  /// Credentials belong to a different gateway. Require a confirmed reset.
+  gatewayChanged,
+
   /// Initialization failed with error
   error,
 }
@@ -143,6 +146,8 @@ class StartupManagerService {
   late SecureStorageFallback _securedStorageFallback;
 
   String? _currentBackendUrl;
+  Future<InitializationResult>? _activeStartup;
+  Future<void>? _pendingReset;
 
   PeriodicRefreshService? _periodicRefreshService;
 
@@ -266,7 +271,19 @@ class StartupManagerService {
 
   /// Use bounded requests at boot. The UI schedules the next attempt, so a
   /// missing network never blocks discovery behind nested HTTP retries.
-  Future<InitializationResult> initializeWithUrl(String backendUrl) async {
+  Future<InitializationResult> initializeWithUrl(String backendUrl) {
+    if (_pendingReset != null) {
+      return Future.value(InitializationResult.needsDiscovery);
+    }
+    if (_activeStartup != null) {
+      throw StateError('A startup attempt is already running.');
+    }
+    return _activeStartup = _initializeWithUrl(backendUrl).whenComplete(() {
+      _activeStartup = null;
+    });
+  }
+
+  Future<InitializationResult> _initializeWithUrl(String backendUrl) async {
     _unregisterModulesIfNeeded();
     _currentBackendUrl = backendUrl;
     _apiIoService = _createDio(
@@ -280,6 +297,17 @@ class StartupManagerService {
     );
     _apiIoService.interceptors.add(JsonSerializerInterceptor());
     _apiClient = ApiClient(_apiIoService);
+
+    // A changed build-time host cannot be fixed by retrying. Keep the
+    // pairing until the user explicitly confirms setup, even when offline.
+    await _tokenStore.load();
+    if (_apiSecret != null) {
+      final pairedUrl = await _readStoredBackendUrl() ?? await getEffectiveBackendUrl();
+      if (pairedUrl != backendUrl) {
+        _apiIoService.close(force: true);
+        return InitializationResult.gatewayChanged;
+      }
+    }
 
     try {
       // Check health before allocating modules or attaching credentials.
@@ -295,15 +323,11 @@ class StartupManagerService {
       return InitializationResult.connectionFailed;
     }
 
-    await _tokenStore.load();
+    if (_pendingReset != null) {
+      _apiIoService.close(force: true);
+      return InitializationResult.needsDiscovery;
+    }
     if (_apiSecret != null) {
-      // Never send a previous pairing to another gateway. An older install
-      // with only a build-time host can still resume that configured host.
-      final pairedUrl = await _readStoredBackendUrl() ?? await getEffectiveBackendUrl();
-      if (pairedUrl != backendUrl) {
-        _apiIoService.close(force: true);
-        return InitializationResult.connectionFailed;
-      }
       _apiIoService.options.headers['Authorization'] = 'Bearer $_apiSecret';
     }
 
@@ -361,6 +385,11 @@ class StartupManagerService {
       // The gateway can restart between health, display and module requests.
       // Keep the pairing and retry against the same gateway.
       return InitializationResult.connectionFailed;
+    }
+
+    if (_pendingReset != null) {
+      _unregisterModulesIfNeeded();
+      return InitializationResult.needsDiscovery;
     }
 
     // Leave runtime request policies, including long transfers, unchanged.
@@ -1345,7 +1374,23 @@ class StartupManagerService {
 
   /// Reset the app to discovery state
   /// This clears the token and backend URL, disconnects sockets, and triggers discovery
-  Future<void> resetToDiscovery() async {
+  Future<void> resetToDiscovery() {
+    return _pendingReset ??= _resetToDiscovery().whenComplete(() {
+      _pendingReset = null;
+    });
+  }
+
+  Future<void> _resetToDiscovery() async {
+    // Deletion and the factory-reset fallback can arrive together. Drain
+    // pending registration writes before erasing the pairing exactly once.
+    final active = _activeStartup;
+    if (active != null) {
+      try {
+        await active;
+      } catch (_) {
+        // A failed startup must not prevent the requested reset.
+      }
+    }
     if (kDebugMode) {
       debugPrint('[STARTUP MANAGER] Resetting to discovery state');
     }

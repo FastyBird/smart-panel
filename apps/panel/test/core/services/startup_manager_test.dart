@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/app/app.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
@@ -51,6 +52,7 @@ class _Gateway implements HttpClientAdapter {
   int displayStatus = 200;
   int refreshStatus = 503;
   Completer<void>? healthGate;
+  final healthStarted = Completer<void>();
   String? room = 'kitchen';
 
   @override
@@ -68,7 +70,10 @@ class _Gateway implements HttpClientAdapter {
       );
     }
     final path = options.path;
-    if (path.endsWith('/health')) await healthGate?.future;
+    if (path.endsWith('/health')) {
+      if (!healthStarted.isCompleted) healthStarted.complete();
+      await healthGate?.future;
+    }
 
     final (status, data) = switch (path.split('/').last) {
       'logs' => (201, {'accepted': 1, 'rejected': 0}),
@@ -176,6 +181,11 @@ class _Startup extends StartupManagerService {
       );
 
   bool modulesReady = true;
+  String? configuredUrl;
+
+  @override
+  Future<String?> getEffectiveBackendUrl() async =>
+      configuredUrl ?? await super.getEffectiveBackendUrl();
 
   @override
   Future<void> initializeModules(String appUid) async {
@@ -204,7 +214,11 @@ void main() {
 
   group('InitializationResult', () {
     test('should have all expected values', () {
-      expect(InitializationResult.values, hasLength(4));
+      expect(InitializationResult.values, hasLength(5));
+      expect(
+        InitializationResult.values,
+        contains(InitializationResult.gatewayChanged),
+      );
       expect(
         InitializationResult.values,
         contains(InitializationResult.success),
@@ -317,15 +331,111 @@ void main() {
     const other = 'https://other.invalid/api/v1';
     expect(
       await startup.initializeWithUrl(other),
-      InitializationResult.connectionFailed,
+      InitializationResult.gatewayChanged,
     );
-    expect(
-      gateway.requests.single.headers.containsKey('Authorization'),
-      isFalse,
-    );
+    expect(gateway.requests, isEmpty);
     expect(store.values['api_secret'], 'paired');
     expect(sockets, isEmpty);
   });
+
+  test(
+    'deletion and factory reset drain a pending startup only once',
+    () async {
+      final gate = gateway.healthGate = Completer<void>();
+      final attempt = startup.initializeWithUrl(_gateway);
+      await gateway.healthStarted.future;
+      final events = <ResetToDiscoveryEvent>[];
+      final listener = locator<EventBus>().on<ResetToDiscoveryEvent>().listen(
+        events.add,
+      );
+      addTearDown(listener.cancel);
+
+      final deletion = startup.resetToDiscovery();
+      final fallback = startup.resetToDiscovery();
+      expect(fallback, same(deletion));
+      expect(store.values['api_secret'], 'paired');
+      gate.complete();
+      expect(await attempt, InitializationResult.needsDiscovery);
+      await Future.wait([deletion, fallback]);
+      await pumpEventQueue();
+      expect(events, hasLength(1));
+      expect(await startup.hasStoredPairing(), isFalse);
+      expect(gateway.requests, hasLength(1));
+      expect(sockets, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'reset events wait for startup and coalesce before retrying once',
+    (tester) async {
+      final gate = gateway.healthGate = Completer<void>();
+      gateway.healthStatus = 503;
+      await tester.pumpWidget(MyApp(startupManager: startup));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(gateway.requests, hasLength(1));
+
+      locator<EventBus>()
+        ..fire(ResetToDiscoveryEvent())
+        ..fire(ResetToDiscoveryEvent());
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(gateway.requests, hasLength(1));
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(gateway.requests, hasLength(2));
+      expect(find.text('Try again'), findsOneWidget);
+      gateway.healthStatus = 200;
+      gateway.room = null;
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.byType(RoomSelectionScreen), findsOneWidget);
+      expect(sockets.single.starts, [('paired', _gateway)]);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'changed configured gateway waits for confirmed setup without sending the old token',
+    (tester) async {
+      const other = 'https://other.invalid/api/v1';
+      // Create the preferences write queue in the widget test's clock zone.
+      await locator.reset();
+      startup = _Startup(store, gateway, sockets)..configuredUrl = other;
+      await tester.pumpWidget(MyApp(startupManager: startup));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('The gateway address changed. Pair this panel again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Try again'), findsNothing);
+      expect(gateway.requests, isEmpty);
+      expect(sockets, isEmpty);
+      await tester.tap(find.text('Set up gateway'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 15));
+      expect(store.values['api_secret'], 'paired');
+      expect(store.values['backend_url'], _gateway);
+      expect(gateway.requests, isEmpty);
+
+      gateway.healthStatus = 503;
+      await tester.tap(find.text('Set up gateway'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Set up gateway').last);
+      await tester.pumpAndSettle();
+      expect(store.values['api_secret'], isNull);
+      expect(store.values['backend_url'], isNull);
+      expect(store.values['app_uid'], 'unit');
+      expect(gateway.requests.single.baseUrl, other);
+      expect(
+        gateway.requests.single.headers.containsKey('Authorization'),
+        isFalse,
+      );
+      expect(find.text('Try again'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'automatic retry loads live data and warm launches do not stack screens or sockets',

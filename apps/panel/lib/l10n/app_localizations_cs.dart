@@ -824,6 +824,10 @@ class AppLocalizationsCs extends AppLocalizations {
       'Panel se dál pokouší připojit. Zkontrolujte síť a bránu.';
 
   @override
+  String get startup_gateway_changed =>
+      'Adresa brány se změnila. Spárujte panel znovu.';
+
+  @override
   String get startup_forget_gateway =>
       'Zapomenout bránu a párování? Panel bude nutné znovu spárovat.';
 

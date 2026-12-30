@@ -222,6 +222,7 @@
   "android_home_offer": "¿Ofrecer Smart Panel como aplicación de inicio? Elígela en Android. Para volver, elige aquí la aplicación original.",
   "android_home_unavailable": "Ajustes de inicio no disponibles",
   "startup_retry_message": "El panel seguirá intentándolo. Revisa la red y la pasarela.",
+  "startup_gateway_changed": "La dirección de la pasarela ha cambiado. Vuelve a enlazar el panel.",
   "startup_forget_gateway": "¿Olvidar la pasarela y el enlace? Tendrás que volver a enlazar el panel.",
   "settings_maintenance_system_heading": "Sistema",
   "settings_maintenance_danger_heading": "Peligro",
