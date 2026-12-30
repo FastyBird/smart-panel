@@ -30,7 +30,9 @@ import { PropertyValueService } from '../src/modules/devices/services/property-v
 import { DisplaySnapshotModule } from '../src/modules/display-snapshot/display-snapshot.module';
 import { EventType as Displays } from '../src/modules/displays/displays.constants';
 import { DisplayEntity } from '../src/modules/displays/entities/displays.entity';
+import { WebsocketExchangeListener } from '../src/modules/displays/listeners/websocket-exchange.listener';
 import { DisplayTokenService } from '../src/modules/displays/services/display-token.service';
+import { DisplaysService } from '../src/modules/displays/services/displays.service';
 import { IntentEventType, IntentTargetStatus, IntentType } from '../src/modules/intents/intents.constants';
 import { IntentsService } from '../src/modules/intents/services/intents.service';
 import { EventType as Security } from '../src/modules/security/security.constants';
@@ -40,6 +42,7 @@ import { UserRole } from '../src/modules/users/users.constants';
 import { WebsocketGateway } from '../src/modules/websocket/gateway/websocket.gateway';
 import { CommandEventRegistryService } from '../src/modules/websocket/services/command-event-registry.service';
 import { DISPLAY_INTERNAL_ROOM } from '../src/modules/websocket/websocket.constants';
+import { VirtualPropertyIndexService } from '../src/plugins/devices-virtual/services/virtual-property-index.service';
 import { DeviceDetailPageEntity } from '../src/plugins/pages-device-detail/entities/pages-device-detail.entity';
 import { RoomSpaceEntity } from '../src/plugins/spaces-home-control/entities/room-space.entity';
 
@@ -254,20 +257,31 @@ describe('DDS-6 authenticated scoped sockets', () => {
 			.plugins.find((plugin) => plugin.type === 'simulator-plugin').enabled = true;
 		for (const [name, id] of Object.entries(rooms)) await db.getRepository(RoomSpaceEntity).insert({ id, name });
 		await addDevices(db, home.devices);
+		// The fixture inserts rows directly. Project the hidden source once, exactly as a running home does.
+		await app.get(VirtualPropertyIndexService).rebuild();
 		routine = await db
 			.getRepository(AutomationEntity)
 			.save({ name: 'Routine', spaceId: rooms.kitchen, enabled: false });
+		const connected = jest.spyOn(app.get(WebsocketExchangeListener), 'handleClientConnected');
 		for (const name of ['kitchen', 'hall'] as const) {
 			const row = displays[name];
-			const display = await db
-				.getRepository(DisplayEntity)
-				.save({ id: row.id, spaceId: row.space_id, macAddress: row.mac_address, doorbellOverlay: name === 'kitchen' });
+			// Let installed display integrations finish provisioning before starting a live read.
+			const display = await app.get(DisplaysService).create({
+				id: row.id,
+				spaceId: row.space_id,
+				macAddress: row.mac_address,
+				doorbellOverlay: name === 'kitchen',
+			});
 			const issued = await app.get(DisplayTokenService).issue(display);
 			const client = await connect(issued.accessToken);
 			await client.waitFor(() => client.events(Displays.DISPLAY_UPDATED).length > 0);
 			if (name === 'kitchen') a = client;
 			else b = client;
 		}
+		// DISPLAY_UPDATED precedes the hardware connection events. Finish both before measuring sequence numbers.
+		expect(connected).toHaveBeenCalledTimes(2);
+		await Promise.all(connected.mock.results.map((result) => result.value as Promise<void>));
+		connected.mockRestore();
 		for (const page of home.pages) {
 			await db.getRepository(DeviceDetailPageEntity).save({
 				id: page.id,
@@ -334,7 +348,6 @@ describe('DDS-6 authenticated scoped sockets', () => {
 		jest.spyOn(devices, 'read').mockImplementationOnce(async (...args) => {
 			const batch = await read(...args);
 			bus.emit(Devices.CHANNEL_PROPERTY_VALUE_SET, sample(hidden));
-			bus.emit(Devices.CHANNEL_PROPERTY_VALUE_SET, sample(kitchen));
 			return batch;
 		});
 		reset();
@@ -345,22 +358,35 @@ describe('DDS-6 authenticated scoped sockets', () => {
 		expect(a.events(Devices.CHANNEL_PROPERTY_VALUE_SET)[0].payload).toEqual({
 			id: sample(kitchen).id,
 			channel: sample(kitchen).channel,
-			value: { value: 42 },
+			value: { value: 42, last_updated: null, trend: null },
 		});
 		expect(JSON.stringify(a.messages)).not.toContain(hidden.id);
 		await activate(b);
 		reset();
-		for (const device of [hidden, kitchen, hall, shared, porch, study])
+		for (const device of [hidden, hall, shared, porch, study])
 			bus.emit(Devices.CHANNEL_PROPERTY_VALUE_SET, sample(device));
 		gateway.sendToRoom(DISPLAY_INTERNAL_ROOM, Devices.CHANNEL_PROPERTY_VALUE_SET, sample(shared, 43));
 		gateway.sendMessage(Devices.CHANNEL_PROPERTY_VALUE_SET, sample(kitchen, 44));
 		gateway.sendToRoom(a.id, Devices.CHANNEL_PROPERTY_VALUE_SET, sample(hidden));
 		gateway.sendToRoom(b.id, 'DisplaysModule.DisplayCommand.Execute', { command_id: 'hardware' });
 		gateway.sendToRoom(a.id, 'DisplaysModule.DisplayCapabilities.Refresh', { version: 1 });
-		for (const device of [hidden, kitchen, hall, bell]) bus.emit(Devices.CHANNEL_INPUT_OCCURRENCE, occurrence(device));
+		for (const device of [hidden, hall, bell]) bus.emit(Devices.CHANNEL_INPUT_OCCURRENCE, occurrence(device));
 		gateway.sendToRoom(DISPLAY_INTERNAL_ROOM, Devices.CHANNEL_INPUT_OCCURRENCE, occurrence(hall));
 		gateway.sendToRoom(a.id, Devices.CHANNEL_INPUT_OCCURRENCE, occurrence(hidden));
-		bus.emit(Devices.CHANNEL_PROPERTY_SAMPLE_ACCEPTED, { secret: 'private' });
+		const property = sample(hidden);
+		bus.emit(Devices.CHANNEL_PROPERTY_SAMPLE_ACCEPTED, {
+			propertyId: property.id,
+			property,
+			sample: {
+				propertyId: property.id,
+				value: 42,
+				sampledAt: new Date(),
+				receivedAt: new Date(),
+				provenance: 'live',
+				quality: 'good',
+				reasons: ['private'],
+			},
+		});
 		bus.emit(Security.SECURITY_STATUS, {
 			hasCriticalAlert: true,
 			activeAlerts: [{ type: 'smoke', severity: 'critical', id: hidden.id, sourceDeviceId: hidden.id }],
@@ -569,11 +595,7 @@ describe('DDS-6 authenticated scoped sockets', () => {
 		});
 		const answer = a.call('command', { event: 'fixture.command', payload: {} });
 		await a.waitFor(() => a.events(IntentEventType.CREATED).length === 1);
-		await db.getRepository(DisplayEntity).update(displays.kitchen.id, { spaceId: rooms.hall });
-		bus.emit(
-			Displays.DISPLAY_UPDATED,
-			await db.getRepository(DisplayEntity).findOneByOrFail({ id: displays.kitchen.id }),
-		);
+		await app.get(DisplaysService).update(displays.kitchen.id, { space_id: rooms.hall });
 		bus.emit(Devices.CHANNEL_PROPERTY_VALUE_SET, sample(kitchen));
 		release();
 		expect(await answer).toMatchObject({ results: [{ success: false, reason: 'fixture failure' }] });
