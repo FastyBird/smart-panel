@@ -351,7 +351,11 @@ jobs:
 
   build-android:
     needs: "sync-versions"
-    name: "Build Android APK"
+    name: "Build unsigned Android APK"
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.apk.outputs.code }}
     runs-on: "${{ matrix.operating-system }}"
 
     strategy:
@@ -367,8 +371,8 @@ jobs:
       - name: "Checkout"
         uses: "actions/checkout@v7"
         with:
-          fetch-depth: 0
           ref: ${{ needs.sync-versions.outputs.source_sha }}
+          persist-credentials: false
 
       - name: "Setup Node Project"
         uses: "./.github/actions/setup-node-project"
@@ -388,24 +392,28 @@ jobs:
           flutter-version: "${{ matrix.flutter-version }}"
           flutter-channel: "${{ matrix.flutter-channel }}"
 
-      - name: "Build Android APK"
+      - name: "Build unsigned Android APK"
+        id: apk
         env:
-          FB_PANEL_APP_VERSION: "${{ needs.sync-versions.outputs.version }}"
-          FB_PANEL_APP_BUILD: "${{ needs.sync-versions.outputs.buildNumber }}"
-        run: "melos build-panel-apk"
+          FB_PANEL_APP_VERSION: ${{ needs.sync-versions.outputs.version }}
+        run: python3 .github/scripts/android_release.py build
 
-      - name: "Rename APK"
-        run: |
-          cp ./apps/panel/build/app/outputs/flutter-apk/app-release.apk smart-panel-display-android-${{ needs.sync-versions.outputs.version }}.apk
-          shasum -a 256 smart-panel-display-android-${{ needs.sync-versions.outputs.version }}.apk > smart-panel-display-android-${{ needs.sync-versions.outputs.version }}.apk.sha256
-
-      - name: "Upload Android Artifact"
+      - name: "Pass unsigned APK to signing job"
         uses: "actions/upload-artifact@v7"
         with:
-          name: "display-panel-android"
-          path: |
-            smart-panel-display-android-${{ needs.sync-versions.outputs.version }}.apk
-            smart-panel-display-android-${{ needs.sync-versions.outputs.version }}.apk.sha256
+          name: "unsigned-panel-android"
+          path: apps/panel/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-android:
+    needs: ["sync-versions", "build-android"]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/sign-android.yml
+    with:
+      version: ${{ needs.sync-versions.outputs.version }}
+      code: ${{ needs.build-android.outputs.code }}
 
   build-linux-desktop:
     needs: "sync-versions"
@@ -577,8 +585,10 @@ jobs:
             smart-panel-server-${{ needs.sync-versions.outputs.version }}-arm64.tar.gz.sha256
 
   pre-release-alpha:
-    needs: ["sync-versions", "publish-admin", "publish-backend", "build-application", "build-android", "build-linux-desktop"]
+    needs: ["sync-versions", "publish-admin", "publish-backend", "build-application", "build-android", "sign-android", "build-linux-desktop"]
     name: "Create Alpha Pre Release"
+    permissions:
+      contents: write
     runs-on: "${{ matrix.operating-system }}"
 
     strategy:
@@ -589,8 +599,8 @@ jobs:
       - name: "Checkout"
         uses: "actions/checkout@v7"
         with:
-          fetch-depth: 0
           ref: ${{ needs.sync-versions.outputs.source_sha }}
+          persist-credentials: false
 
       - name: "Summary"
         run: |
@@ -638,6 +648,14 @@ jobs:
             "channel": "alpha"
           }
           VEOF
+
+      - name: "Verify final Android asset and record its identity"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FB_PANEL_APP_VERSION: ${{ needs.sync-versions.outputs.version }}
+          FB_PANEL_APP_BUILD: ${{ needs.build-android.outputs.code }}
+          FB_PANEL_ANDROID_CERT_SHA256: ${{ vars.FB_PANEL_ANDROID_CERT_SHA256 }}
+        run: python3 .github/scripts/android_release.py verify
 
       - name: "Create Pre-Release & Upload Assets"
         uses: "softprops/action-gh-release@v3"
