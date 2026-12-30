@@ -36,6 +36,8 @@ class DisplayCapabilityPublisher {
   void _stopReporting() {
     _revision++;
     commands?.stop();
+    final source = provider;
+    if (source is CancellableDisplayProbe) source.cancelProbe();
     _telemetry?.dispose();
     _telemetry = null;
   }

@@ -8,10 +8,17 @@ abstract interface class DisplayHardwareProvider {
   Future<HardwareCapabilities> probe();
 }
 
+/// Providers that acquire listeners while probing can release them on disconnect
+/// before their discovery deadline, even when telemetry never starts.
+abstract interface class CancellableDisplayProbe
+    implements DisplayHardwareProvider {
+  void cancelProbe();
+}
+
 /// Inspect only routes implemented by DeviceControlService. Local microphone
 /// consent and hardware mute policy are not proven by a platform permission.
 class PlatformHardwareProvider implements DisplayHardwareProvider {
-  static const _controls = MethodChannel(
+  static const androidControls = MethodChannel(
     'com.fastybird.smartpanel/device_control',
   );
   final String _platform;
@@ -27,27 +34,29 @@ class PlatformHardwareProvider implements DisplayHardwareProvider {
        _run = run,
        _backlights = backlights;
 
+  static Future<HardwareCapabilities> probeAndroid() async {
+    final routes = await androidControls.invokeMapMethod<String, bool?>(
+      'describeControls',
+    );
+    final music = switch (routes?['music']) {
+      true => Evidence.supported,
+      false => Evidence.unsupported,
+      null => Evidence.unknown,
+    };
+    return _snapshot(
+      brightness: routes?['window'] == true ? BrightnessRoute.window : null,
+      speaker: music,
+      volume: music,
+      microphone: routes?['microphoneDenied'] == true
+          ? Evidence.permissionDenied
+          : Evidence.unknown,
+      gain: Evidence.unsupported,
+    );
+  }
+
   @override
   Future<HardwareCapabilities> probe() async {
-    if (_platform == 'android') {
-      final routes = await _controls.invokeMapMethod<String, bool?>(
-        'describeControls',
-      );
-      final music = switch (routes?['music']) {
-        true => Evidence.supported,
-        false => Evidence.unsupported,
-        null => Evidence.unknown,
-      };
-      return _snapshot(
-        brightness: routes?['window'] == true ? BrightnessRoute.window : null,
-        speaker: music,
-        volume: music,
-        microphone: routes?['microphoneDenied'] == true
-            ? Evidence.permissionDenied
-            : Evidence.unknown,
-        gain: Evidence.unsupported,
-      );
-    }
+    if (_platform == 'android') return probeAndroid();
     if (_platform != 'linux') return const HardwareCapabilities.unknown();
 
     BrightnessRoute? brightness;
@@ -97,7 +106,7 @@ class PlatformHardwareProvider implements DisplayHardwareProvider {
     return _snapshot(brightness: brightness, speaker: speaker, volume: volume);
   }
 
-  HardwareCapabilities _snapshot({
+  static HardwareCapabilities _snapshot({
     required BrightnessRoute? brightness,
     required Evidence speaker,
     required Evidence volume,

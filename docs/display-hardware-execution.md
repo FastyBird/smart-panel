@@ -31,6 +31,9 @@ Version 1 accepts sensor and input reports. It does not report brightness, mixer
 
 ## Platform integration for AWP-3
 
+The [Android peripheral adapter](android-display-peripherals.md) implements these interfaces in the
+normal panel application. The diagnostic inventory remains a separate target.
+
 Pass one hardwareProvider to DisplaysModuleService. Implement
 [DisplayCommandProvider](../apps/panel/lib/modules/displays/services/command_provider.dart) alongside
 [DisplayTelemetryProvider](../apps/panel/lib/modules/displays/services/telemetry_provider.dart) when the

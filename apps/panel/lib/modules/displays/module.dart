@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
@@ -13,6 +14,7 @@ import 'package:fastybird_smart_panel/modules/displays/constants.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/displays_config.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/android_hardware_provider.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/capability_publisher.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/command_executor.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/command_provider.dart';
@@ -25,9 +27,11 @@ class DisplaysModuleService {
   final ApiClient _apiClient;
   final SocketService _socketService;
   final Dio _dio;
+  final bool _isAndroid;
 
   late DisplayRepository _displayRepository;
   late final DisplayCapabilityPublisher _capabilities;
+  AndroidHardwareProvider? _android;
 
   bool _isLoading = true;
   bool _listening = false;
@@ -38,9 +42,11 @@ class DisplaysModuleService {
     required SocketService socketService,
     required Dio dio,
     DisplayHardwareProvider? hardwareProvider,
+    @visibleForTesting bool? isAndroid,
   })  : _apiClient = apiClient,
         _socketService = socketService,
-        _dio = dio {
+        _dio = dio,
+        _isAndroid = isAndroid ?? Platform.isAndroid {
     _displayRepository = DisplayRepository(
       apiClient: _apiClient,
       dio: _dio,
@@ -48,7 +54,10 @@ class DisplaysModuleService {
           ? locator<LocalPreferencesService>()
           : null,
     );
-    final provider = hardwareProvider ?? PlatformHardwareProvider();
+    if (hardwareProvider == null && _isAndroid) {
+      _android = AndroidHardwareProvider(refresh: refreshCapabilities);
+    }
+    final provider = hardwareProvider ?? _android ?? PlatformHardwareProvider();
     final executor = DisplayCommandExecutor(
       display: _displayRepository,
       device: locator<DeviceControlService>(),
@@ -225,6 +234,7 @@ class DisplaysModuleService {
   void dispose() {
     _displayRepository.choices.usesHardwareCommands = true;
     _capabilities.dispose();
+    _android?.dispose();
     _unregisterSocketEventHandlers();
 
     if (locator.isRegistered<DisplayRepository>()) {
@@ -367,6 +377,11 @@ class DisplaysModuleService {
   // them in the order given, also with those made on the settings pages. One
   // held back here could put an older value over a newer one.
 
+  // A legacy server snapshot cannot authorize clearing Android's global input
+  // mute. Android has no input gain route either. An explicit local choice
+  // remains with the settings page.
+  bool get _canApplyLegacyMicrophone => !_isAndroid || !_displayRepository.hasMicrophoneEnabled;
+
   void _enableLegacy() {
     if (!_displayRepository.choices.usesHardwareCommands) return;
     _displayRepository.choices.usesHardwareCommands = false;
@@ -388,7 +403,7 @@ class DisplaysModuleService {
         unawaited(deviceControl.setSpeakerMute(!display.speaker));
       }
 
-      if (display.audioInputSupported) {
+      if (display.audioInputSupported && _canApplyLegacyMicrophone) {
         if (_displayRepository.hasMicrophoneEnabled) {
           unawaited(deviceControl.setMicrophoneVolume(display.microphoneVolume));
         }
@@ -444,7 +459,7 @@ class DisplaysModuleService {
         }
       }
 
-      if (updatedDisplay.audioInputSupported) {
+      if (updatedDisplay.audioInputSupported && _canApplyLegacyMicrophone) {
         final micUnmuting = !previousMicrophone && updatedDisplay.microphone;
 
         if (_displayRepository.hasMicrophoneEnabled &&
