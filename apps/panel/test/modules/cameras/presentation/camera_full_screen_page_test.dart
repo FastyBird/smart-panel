@@ -82,7 +82,7 @@ void main() {
     );
     expect(snapshots.requests.first.highQuality, isTrue);
     expect(snapshots.requests.first.profileId, 'package');
-    expect(tester.widget<Image>(find.byType(Image)).fit, BoxFit.contain);
+    expect(tester.widget<RawImage>(find.byType(RawImage)).fit, BoxFit.contain);
 
     final back = find.byKey(const ValueKey('camera-full-screen-back'));
     expect(tester.getSize(back).shortestSide, greaterThanOrEqualTo(36));

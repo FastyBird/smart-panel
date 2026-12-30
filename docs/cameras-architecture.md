@@ -802,8 +802,20 @@ The word "Live" is not used for snapshots. A picture that could not be refreshed
 old it is; at 5 minutes, the backend's own limit, it is dropped and "No image" shows. The age also counts while the view
 is paused, so a panel that wakes after an hour starts with the loading state and not with the old picture.
 
-Flutter keeps decoded images in a cache of its own. The view decodes to the size it is drawn at and removes each picture
-from that cache once the next one is on the screen, so it holds two at most.
+### Snapshot memory and scheduling
+
+A single-use still goes straight to `RawImage`, outside Flutter's shared image cache. The poller keeps the latest
+compressed response. A view keeps one decoded still while its replacement is decoded. The old handle is disposed
+after the frame that replaces it. The decoder uses the actual source aspect ratio, fit and physical box rounded up
+in 16 px steps. It never requests an upscale. The output is capped at 1920 × 1080 pixels in area and 4096 px on
+either side. These limits apply to decoded output. Transport bytes and temporary native codec memory vary by source.
+
+Across all views, two downloads and one decode may run concurrently. Each stage has one extra slot for a ring
+or security overlay. A cancelled operation still occupies its slot until it settles. A hidden or replaced view
+cancels its queued work and drops late results. On memory pressure a covered view also drops its last still and
+compressed response, retaining its polling deadline. Visible pictures, including an offline camera's last known
+frame, keep their normal age rules. See [the resource trace](../tasks/technical/TECH-PANEL-RESOURCE-BUDGETS.md)
+for limits and verification.
 
 ### Doorbell ring
 

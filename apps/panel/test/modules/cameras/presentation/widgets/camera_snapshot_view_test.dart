@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
@@ -304,6 +305,138 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('pressure releases a covered frame and keeps the alert', (
+    tester,
+  ) async {
+    Widget stack({bool ringing = false}) => app(
+      Stack(
+        children: [
+          view(),
+          if (ringing) view(deviceId: 'ring', overlayId: 'saver'),
+        ],
+      ),
+    );
+
+    await tester.pumpWidget(stack());
+    await tester.pump();
+    await decode(tester);
+    final covered = tester.widget<RawImage>(raw).image!;
+    overlays.show('saver');
+    await tester.pumpWidget(stack(ringing: true));
+    await tester.pump();
+    await decode(tester);
+    expect(raw, findsNWidgets(2));
+    final ring = tester.widget<RawImage>(raw.last).image!;
+
+    tester.binding.handleMemoryPressure();
+    await tester.pump();
+    expect(covered.debugDisposed, isTrue);
+    expect(ring.debugDisposed, isFalse);
+    expect(tester.widget<RawImage>(raw).image, same(ring));
+    await tester.pump(_interval);
+    expect(snapshots.countFor('door'), 1);
+    expect(snapshots.countFor('ring'), 2);
+    await close(tester);
+    expect(ring.debugDisposed, isTrue);
+  });
+
+  testWidgets('a ring starts before slow cancelled downloads settle', (
+    tester,
+  ) async {
+    snapshots.result = null;
+    Widget stack({bool ringing = false}) => app(
+      Stack(
+        children: [
+          for (var i = 0; i < 5; i++) view(deviceId: 'tile-$i'),
+          if (ringing) view(deviceId: 'ring', overlayId: 'saver'),
+        ],
+      ),
+    );
+    await tester.pumpWidget(stack());
+    expect(snapshots.requests, hasLength(2));
+    overlays.show('saver');
+    await tester.pumpWidget(stack(ringing: true));
+    expect(snapshots.requests, hasLength(3));
+    expect(snapshots.requests.last.deviceId, 'ring');
+    snapshots.requests.last.answer.complete(FakeSnapshots.image());
+    await tester.pump();
+    await decode(tester);
+    expect(shows(tester), isTrue);
+    for (final request in snapshots.requests.take(2)) {
+      expect(request.token?.isCancelled, isTrue);
+      request.answer.complete(FakeSnapshots.image());
+    }
+    await tester.pump();
+    await decode(tester);
+    expect(snapshots.requests, hasLength(3));
+    expect(raw, findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a new camera service has no outstanding work from setup', (
+    tester,
+  ) async {
+    snapshots.result = null;
+    await tester.pumpWidget(
+      app(
+        Stack(
+          children: [
+            view(),
+            view(deviceId: 'garage'),
+          ],
+        ),
+      ),
+    );
+    expect(snapshots.requests, hasLength(2));
+    await close(tester);
+
+    final replacement = FakeSnapshots();
+    locator
+      ..unregister<CameraSnapshotService>()
+      ..registerSingleton<CameraSnapshotService>(replacement);
+    await tester.pumpWidget(app(view()));
+    expect(replacement.requests, hasLength(1));
+    for (final request in snapshots.requests) {
+      expect(request.token?.isCancelled, isTrue);
+      request.answer.complete(FakeSnapshots.image());
+    }
+    await tester.pump();
+    await decode(tester);
+    expect(shows(tester), isTrue);
+    await close(tester);
+  });
+
+  testWidgets('a frame finished during coverage is disposed before display', (
+    tester,
+  ) async {
+    snapshots.result = null;
+    await tester.pumpWidget(app(view()));
+    ui.Image? lateImage;
+    final previous = ui.Image.onCreate;
+    try {
+      // Hide between the native frame completing and its Future being read.
+      ui.Image.onCreate = (image) {
+        previous?.call(image);
+        if (lateImage != null) return;
+        lateImage = image;
+        overlays.show('saver');
+      };
+      snapshots.requests.single.answer.complete(FakeSnapshots.image());
+      await tester.pump();
+      await decode(tester);
+    } finally {
+      ui.Image.onCreate = previous;
+    }
+    expect(lateImage?.debugDisposed, isTrue);
+    expect(raw, findsNothing);
+    overlays.hide('saver');
+    await tester.pump();
+    await decode(tester);
+    expect(shows(tester), isTrue);
+    expect(snapshots.requests, hasLength(1));
+    await close(tester);
+  });
+
   testWidgets('days on one page do not fill the image cache', (tester) async {
     await tester.pumpWidget(app(view()));
     await tester.pump();
@@ -311,7 +444,7 @@ void main() {
     for (var i = 0; i < 50; i++) {
       await tester.pump(_interval);
       await decode(tester);
-      expect(cachedImages(), lessThanOrEqualTo(2));
+      expect(cachedImages(), 0);
     }
     expect(snapshots.requests.length, greaterThan(50));
     expect(shows(tester), isTrue);
@@ -332,7 +465,7 @@ void main() {
       await tester.pump();
     }
     expect(snapshots.requests.length, greaterThan(15));
-    expect(cachedImages(), lessThanOrEqualTo(2));
+    expect(cachedImages(), 0);
     await close(tester);
     await tester.pump();
     expect(cachedImages(), 0);
