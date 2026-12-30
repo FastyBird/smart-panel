@@ -59,10 +59,11 @@ preflight failure.
 The [shared verifier](../../apps/backend/src/modules/system/scripts/android_install.py) serves the shell
 installer, `system:update:panel` and `smart-panel-service update-panel`. Use `--platform android --serial <id>`
 and an independently trusted `FB_PANEL_ANDROID_CERT_SHA256`. Select an exact `--version`, one prerelease
-channel (`--alpha` or `--beta`) or the latest stable release by default. Release copies and cached `/display`
-scripts fetch the exact verifier by Git blob ID regardless of the requested APK version. When the verifier
-changes, update both `helper_blob` (`git hash-object`) and `expected` (SHA-256) in `scripts/install-display.sh`.
-The installer checks the SHA-256 of both local and downloaded copies before execution.
+channel (`--alpha` or `--beta`) or the latest stable release by default. The script uses a local verifier when
+its SHA-256 matches. If the file is absent, unreadable or from a different revision, the script downloads the
+pinned Git blob independently of the APK version and checks the same SHA-256. It runs only the verified bytes
+from a private temporary directory and leaves the checkout untouched. When the verifier changes, update both
+`helper_blob` (`git hash-object`) and `expected` (SHA-256) in `scripts/install-display.sh`.
 
 - `python3 -IB scripts/test_android_install.py` exercises local, standalone and piped scripts, fake release assets,
   device selection, failed preflight with zero writes, transfer errors, post-install reads and cleanup.

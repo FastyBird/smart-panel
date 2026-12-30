@@ -411,6 +411,22 @@ EOF
 	systemctl enable "$SERVICE_NAME"
 }
 
+# Keep the verified bytes in a private directory so a checkout change cannot
+# replace the helper between verification and execution.
+stage_android_helper() {
+	python3 -I -c '
+import hashlib, sys
+try:
+    with open(sys.argv[1], "rb") as source:
+        data = source.read(1048576 + 1)
+except OSError:
+    sys.exit(1)
+if hashlib.sha256(data).hexdigest() != sys.argv[2]:
+    sys.exit(1)
+sys.stdout.buffer.write(data)
+' "$1" "$2" > "$3"
+}
+
 install_android() (
 	if [[ -z "$SERIAL" || "$UNKNOWN_OPTION" == true ]]; then
 		print_error "Android requires --serial <id> and recognized options only."
@@ -429,21 +445,21 @@ install_android() (
 	local source_path="apps/backend/src/modules/system/scripts/android_install.py"
 	local helper_blob="18198c6f789a19873322e13b863e1d9210529c21"
 	local expected="50ec1a798b590d492978a4257a26426541ac3f96ff08c8eb972f0d6c1974bdf1"
-	local helper="" temp_dir
+	local candidate="" temp_dir helper
+	temp_dir=$(mktemp -d)
+	trap 'rm -rf -- "$temp_dir"' EXIT
+	helper="$temp_dir/android_install.py"
 	if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
-		helper="$(dirname "${BASH_SOURCE[0]}")/../${source_path}"
+		candidate="$(dirname "${BASH_SOURCE[0]}")/../${source_path}"
 	fi
-	if [[ ! -f "$helper" ]]; then
-		temp_dir=$(mktemp -d)
-		trap 'rm -rf -- "$temp_dir"' EXIT
-		helper="$temp_dir/android_install.py"
+	if [[ ! -f "$candidate" ]] || ! stage_android_helper "$candidate" "$expected" "$helper"; then
 		curl -q -fsSL --proto '=https' --connect-timeout 10 --max-time 30 --max-filesize 1048576 \
 			-H 'Accept: application/vnd.github.raw+json' \
-			"https://api.github.com/repos/${GITHUB_REPO}/git/blobs/${helper_blob}" -o "$helper"
-	fi
-	if ! python3 -I -c 'import hashlib,sys; sys.exit(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest() != sys.argv[2])' "$helper" "$expected"; then
-		print_error "Cannot verify the Android installer. Check Python 3 and use a matching copy of the display script."
-		exit 1
+			"https://api.github.com/repos/${GITHUB_REPO}/git/blobs/${helper_blob}" -o "$temp_dir/download"
+		if ! stage_android_helper "$temp_dir/download" "$expected" "$helper"; then
+			print_error "Cannot verify the Android installer. Check Python 3 and use a matching copy of the display script."
+			exit 1
+		fi
 	fi
 	python3 -I "$helper" "--serial=$SERIAL" --yes "${ANDROID_ARGS[@]}"
 )

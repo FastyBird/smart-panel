@@ -477,20 +477,49 @@ else:
                 request.unlink()
                 self.assertEqual((self.root / "helper-request").exists(), piped)
 
-    def test_release_copy_fetches_the_exact_helper_blob_independent_of_apk_version(self):
-        self.script = Path(shutil.copyfile(self.script, self.root / "install-display.sh"))
+    def assert_pinned_helper_request(self):
         helper = self.helper.read_bytes()
         # Git uses the object header and contents for addressing. The installer verifies SHA-256 separately.
         blob = hashlib.sha1(f"blob {len(helper)}\0".encode() + helper, usedforsecurity=False).hexdigest()
         url = f"https://api.github.com/repos/{installer.REPO}/git/blobs/{blob}"
+        args = (self.root / "helper-request").read_text().splitlines()
+        self.assertEqual([arg for arg in args if arg.startswith("https://")], [url])
+        self.assertIn("Accept: application/vnd.github.raw+json", args)
+
+    def test_release_copy_fetches_the_exact_helper_blob_independent_of_apk_version(self):
+        self.script = Path(shutil.copyfile(self.script, self.root / "install-display.sh"))
         for tag in ("v1.1.0-alpha.74", "v1.1.0-beta.0"):
             with self.subTest(tag=tag):
                 self.invoke("--serial", "fixture-B", "--version", tag)
-                args = (self.root / "helper-request").read_text().splitlines()
-                self.assertEqual([arg for arg in args if arg.startswith("https://")], [url])
-                self.assertIn("Accept: application/vnd.github.raw+json", args)
+                self.assert_pinned_helper_request()
                 self.assertEqual((self.root / "request").read_text(), f"{installer.API}/tags/{tag}")
                 (self.root / "helper-request").unlink()
+
+    def test_release_copy_ignores_a_different_checkout_helper_and_verifies_the_download(self):
+        checkout = self.bin / "different checkout"
+        script = checkout / "scripts/install-display.sh"
+        script.parent.mkdir(parents=True)
+        self.script = Path(shutil.copyfile(self.script, script))
+        local = checkout / self.helper.relative_to(ROOT)
+        local.parent.mkdir(parents=True)
+        stale = b'from pathlib import Path\nPath("unexpected-execution").touch()\n'
+        local.write_bytes(stale)
+        tag = "v1.1.0-beta.0"
+        for valid in (True, False):
+            with self.subTest(valid_download=valid):
+                self.env["HELPER"] = str(self.helper if valid else local)
+                output = self.invoke("--serial", "fixture-B", "--version", tag)
+                self.assert_pinned_helper_request()
+                (self.root / "helper-request").unlink()
+                self.assertEqual(local.read_bytes(), stale)
+                self.assertFalse((self.root / "unexpected-execution").exists())
+                request = self.root / "request"
+                if valid:
+                    self.assertEqual(request.read_text(), f"{installer.API}/tags/{tag}")
+                    request.unlink()
+                else:
+                    self.assertIn("Cannot verify", output)
+                    self.assertFalse(request.exists())
 
     def test_missing_duplicate_serial_home_request_and_untrusted_helper(self):
         self.assertIn("requires --serial", self.invoke())
