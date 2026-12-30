@@ -98,7 +98,7 @@ class _Socket extends SocketService {
       onAck?.call(
         SocketCommandResponseModel(
           status: accepted,
-          message: '',
+          message: accepted ? '' : 'Display capability refresh busy',
           data: {
             'accepted_at': acceptedAt,
             if (reportTiming) 'received_at': receivedAt,
@@ -472,6 +472,28 @@ void main() {
       expect(panel.socket.messages.last['value'], 44);
       expect(panel.socket.messages, hasLength(12));
       panel.publisher.dispose();
+    });
+  });
+
+  test('a busy refresh pauses readings until the new sequence is accepted', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      panel.lux(1);
+      expect(panel.socket.messages.single['capability_sequence'], 1);
+      panel.socket.accepted = false;
+      unawaited(panel.publisher.refresh());
+      clock.flushMicrotasks();
+      expect(panel.source.stream.hasListener, isFalse);
+      panel.lux(2);
+      panel.socket.accepted = true;
+      clock.elapse(const Duration(seconds: 1));
+      expect(panel.source.stream.hasListener, isTrue);
+      panel.lux(3);
+      expect(panel.socket.messages, hasLength(2));
+      expect(panel.socket.messages.last['capability_sequence'], 3);
+      expect(panel.socket.messages.last['observed_at'], 1800000001000);
+      panel.publisher.dispose();
+      expect(clock.pendingTimers, isEmpty);
     });
   });
 

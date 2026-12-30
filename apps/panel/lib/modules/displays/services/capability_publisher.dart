@@ -12,6 +12,7 @@ class DisplayCapabilityPublisher {
   final SocketService socket;
   final String? Function() displayId;
   final DisplayHardwareProvider provider;
+  Timer? _retry;
 
   final DateTime Function() now;
   DisplayTelemetryPublisher? _telemetry;
@@ -28,11 +29,19 @@ class DisplayCapabilityPublisher {
 
   void _stopReporting() {
     _revision++;
+    _retry?.cancel();
+    _retry = null;
     _telemetry?.dispose();
     _telemetry = null;
   }
 
+  static const _report = 'DisplaysModule.DisplayCapabilities.Report';
   static const _refreshEvent = 'DisplaysModule.DisplayCapabilities.Refresh';
+  static const _retryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+  ];
   int _revision = 0;
   bool _active = false;
 
@@ -61,7 +70,9 @@ class DisplayCapabilityPublisher {
     if (connected) unawaited(refresh());
   }
 
-  Future<bool> refresh() async {
+  Future<bool> refresh() => _refresh(0);
+
+  Future<bool> _refresh(int attempt) async {
     _stopReporting();
     final session = socket.sessionId;
     final id = displayId();
@@ -98,33 +109,48 @@ class DisplayCapabilityPublisher {
               capabilities: result,
             )
           : null;
-      var accepted = false;
-      int? serverAck;
+      SocketCommandResponseModel? ack;
       DateTime? localAck;
-      Map<String, dynamic>? timing;
       final sent = now();
-      await socket
-          .sendCommand(
-            'DisplaysModule.DisplayCapabilities.Report',
-            payload,
-            'devices-display',
-            onAck: (reply) {
-              accepted = reply?.status == true;
-              final stamp = reply?.data?['accepted_at'];
-              if (accepted && stamp is int && stamp > 0) {
-                serverAck = stamp;
-                localAck = now();
-                timing = reply?.data;
-              }
-            },
-          )
-          .timeout(const Duration(seconds: 5));
-      if (!current() || !accepted) return false;
+      try {
+        await socket
+            .sendCommand(
+              _report,
+              payload,
+              'devices-display',
+              onAck: (reply) {
+                ack = reply;
+                if (reply?.status == true) localAck = now();
+              },
+            )
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // A timeout may mean the server accepted the report but lost the ACK.
+        ack = null;
+      }
+      if (!current()) return false;
+      if (ack?.status != true) {
+        final unsupported =
+            ack?.message == "Event '$_report' is not supported.";
+        if (!unsupported && attempt < _retryDelays.length) {
+          // A busy report already supersedes older grants. Probe again with a
+          // higher sequence, without replaying the previous hardware state.
+          _retry = Timer(_retryDelays[attempt], () {
+            _retry = null;
+            if (current()) unawaited(_refresh(attempt + 1));
+          });
+        }
+        return false;
+      }
+      final serverAck = ack?.data?['accepted_at'];
       // An older server may accept capabilities without providing a clock.
       // Keep that negotiation valid and do not start an unanchored stream.
-      if (telemetry != null && localAck != null && serverAck != null) {
+      if (telemetry != null &&
+          localAck != null &&
+          serverAck is int &&
+          serverAck > 0) {
         _telemetry = telemetry;
-        telemetry.start(localAck!, serverAck!, sent: sent, timing: timing);
+        telemetry.start(localAck!, serverAck, sent: sent, timing: ack?.data);
       }
       return true;
     } catch (_) {
