@@ -1,0 +1,16 @@
+DDS-1 small kitchen initialize devices=26 deviceBytes=26950 http=34 bytes=30601 unrelatedRows=13 events=0 eventBytes=0 unrelatedEvents=0
+DDS-1 small kitchen cold devices=26 deviceBytes=26950 http=34 bytes=30601 unrelatedRows=13 events=13 eventBytes=20009 unrelatedEvents=3
+DDS-1 small kitchen refresh devices=26 deviceBytes=26950 http=34 bytes=30601 unrelatedRows=13 events=11 eventBytes=19373 unrelatedEvents=3
+DDS-1 small kitchen reconnect devices=26 deviceBytes=26950 http=34 bytes=30601 unrelatedRows=13 events=13 eventBytes=20054 unrelatedEvents=3
+DDS-1 small hall initialize devices=26 deviceBytes=26950 http=31 bytes=29807 unrelatedRows=21 events=0 eventBytes=0 unrelatedEvents=0
+DDS-1 small hall cold devices=26 deviceBytes=26950 http=31 bytes=29807 unrelatedRows=21 events=13 eventBytes=19835 unrelatedEvents=6
+DDS-1 small hall refresh devices=26 deviceBytes=26950 http=31 bytes=29807 unrelatedRows=21 events=12 eventBytes=19532 unrelatedEvents=6
+DDS-1 small hall reconnect devices=26 deviceBytes=26950 http=31 bytes=29807 unrelatedRows=21 events=14 eventBytes=20219 unrelatedEvents=6
+DDS-1 scaled kitchen initialize devices=202 deviceBytes=217236 http=210 bytes=220887 unrelatedRows=277 events=0 eventBytes=0 unrelatedEvents=0
+DDS-1 scaled kitchen cold devices=202 deviceBytes=217236 http=210 bytes=220887 unrelatedRows=277 events=57 eventBytes=127097 unrelatedEvents=47
+DDS-1 scaled kitchen refresh devices=202 deviceBytes=217236 http=210 bytes=220887 unrelatedRows=277 events=55 eventBytes=126593 unrelatedEvents=47
+DDS-1 scaled kitchen reconnect devices=202 deviceBytes=217236 http=210 bytes=220887 unrelatedRows=277 events=57 eventBytes=127362 unrelatedEvents=47
+DDS-1 scaled hall initialize devices=202 deviceBytes=217236 http=207 bytes=220093 unrelatedRows=285 events=0 eventBytes=0 unrelatedEvents=0
+DDS-1 scaled hall cold devices=202 deviceBytes=217236 http=207 bytes=220093 unrelatedRows=285 events=57 eventBytes=126923 unrelatedEvents=50
+DDS-1 scaled hall refresh devices=202 deviceBytes=217236 http=207 bytes=220093 unrelatedRows=285 events=56 eventBytes=126752 unrelatedEvents=50
+DDS-1 scaled hall reconnect devices=202 deviceBytes=217236 http=207 bytes=220093 unrelatedRows=285 events=58 eventBytes=127527 unrelatedEvents=50
