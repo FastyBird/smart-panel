@@ -745,14 +745,22 @@ class AppLocalizationsPl extends AppLocalizations {
   String get settings_voice_activation_settings_title => 'Aktywacja głosowa';
 
   @override
-  String get settings_voice_activation_enable_label => 'Próg głośności';
+  String get settings_voice_activation_enable_label => 'Hasło głosowe';
 
   @override
   String get settings_voice_activation_enable_description =>
-      'Głośny dźwięk uruchamia nagrywanie i wysyłanie';
+      'Wysyła mowę po tym haśle';
 
   @override
-  String get settings_voice_activation_sensitivity_label => 'Czułość';
+  String get settings_voice_activation_manual => 'Użyj mikrofonu w Buddy';
+
+  @override
+  String get settings_voice_activation_model_failed =>
+      'Błąd modelu. Użyj mikrofonu w Buddy';
+
+  @override
+  String get settings_voice_activation_input_failed =>
+      'Sprawdź dostęp do mikrofonu';
 
   @override
   String get settings_voice_activation_status_label => 'Stan';

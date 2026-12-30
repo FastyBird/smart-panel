@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:fastybird_smart_panel/core/services/runtime_counters.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/audio_recording_service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/buddy_microphone.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/wake_word.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/wake_word_native.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:flutter/foundation.dart';
@@ -116,17 +119,46 @@ class _Recorder extends Fake implements RecordPlatform {
 
 const _optIn = VoiceActivationConfig(
   enabled: true,
-  mode: VoiceActivationMode.soundThreshold,
+  model: WakeWordModel.okayNabuV2,
 );
 const _tick = Duration(milliseconds: 100);
 final _silence = Uint8List(3200);
 Uint8List _pcm(int length, int value) =>
     Uint8List(length)..fillRange(0, length, value);
 
+/// Tests of recorder lifecycle use an exact byte marker, independently of
+/// native qualification. Arbitrary loud PCM does not match.
+class _Marker extends WakeWordDetector {
+  int consecutive = 0;
+  bool disposed = false;
+
+  @override
+  bool detect(Uint8List frame) {
+    if (disposed) throw StateError('Stale detector');
+    consecutive = frame.every((byte) => byte == 0x7f) ? consecutive + 1 : 0;
+    return consecutive == 6;
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+    disposed = true;
+  }
+}
+
+class _Broken extends _Marker {
+  @override
+  bool detect(Uint8List frame) => throw StateError('Inference failed');
+}
+
 class _Fixture {
-  _Fixture(this.time, {bool linux = false}) {
+  _Fixture(
+    this.time, {
+    bool linux = false,
+    WakeWordLoader? load = _Marker.new,
+  }) {
     service =
-        VoiceActivationService(
+        VoiceActivationService.withLoader(
             BuddyMicrophone(
               display,
               platform: recorder,
@@ -137,6 +169,7 @@ class _Fixture {
                 throw StateError('Unexpected temporary file');
               },
             ),
+            load,
           )
           ..onSpeechDetected = () {
             wakes++;
@@ -206,17 +239,24 @@ class _Fixture {
 }
 
 void main() {
+  const library = String.fromEnvironment('FB_WAKE_TEST_LIBRARY');
+  const samples = String.fromEnvironment('FB_WAKE_TEST_SAMPLES');
+  if (library.isNotEmpty || samples.isNotEmpty) {
+    group('microWakeWord', () => _nativeTests(library, samples));
+  }
   test(
-    'default, legacy enabled and keyword configs cannot start sound detection',
+    'default, legacy enabled and invalid duration cannot start listening',
     () {
       fakeAsync((time) {
         final f = _Fixture(time);
         f.service.start();
         f.service.updateConfig(const VoiceActivationConfig(enabled: true));
-        f.service.updateConfig(_optIn.copyWith(wakeWord: 'Hey panel'));
-        f.service.updateConfig(_optIn.copyWith(maxRecordingDurationSec: 11));
         f.service.updateConfig(
-          _optIn.copyWith(sensitivityThreshold: double.nan),
+          const VoiceActivationConfig(
+            enabled: true,
+            model: WakeWordModel.okayNabuV2,
+            maxRecordingDurationSec: 11,
+          ),
         );
         time.flushMicrotasks();
         expect(f.service.config.enabled, isFalse);
@@ -229,6 +269,79 @@ void main() {
       });
     },
   );
+
+  test(
+    'unqualified builds never load a library or prompt, even for an explicit model',
+    () {
+      fakeAsync((time) {
+        final f = _Fixture(time, load: null);
+        expect(qualifiedWakeWord, isNull);
+        expect(f.service.supportedModel, isNull);
+        f.service.updateConfig(_optIn);
+        time.elapse(const Duration(minutes: 1));
+        expect(f.recorder.created, 0);
+        expect(f.service.config.enabled, isFalse);
+        expect(f.sent, isEmpty);
+        f.dispose();
+      });
+    },
+  );
+
+  test(
+    'a missing library or inference failure disarms without sound fallback',
+    () {
+      for (final duringLoad in [true, false]) {
+        fakeAsync((time) {
+          final broken = _Broken();
+          final f = _Fixture(
+            time,
+            load: () => duringLoad
+                ? MicroWakeWord.open('/missing/buddy_wake_word')
+                : broken,
+          );
+          f.service.updateConfig(_optIn);
+          time.flushMicrotasks();
+          if (!duringLoad) {
+            f.recorder.audio.add(_pcm(32000, 0x7f));
+            expect(broken.disposed, isTrue);
+          }
+          time.elapse(const Duration(minutes: 1));
+          expect(f.service.failure, VoiceActivationFailure.model);
+          expect(f.service.config.enabled, isFalse);
+          expect(f.recorder.prompts, duringLoad ? 0 : 1);
+          expect(f.recorder.starts, duringLoad ? 0 : 1);
+          expect(f.sent, isEmpty);
+          expect(f.wakes, 0);
+          f.dispose();
+        });
+      }
+    },
+  );
+
+  test('a partial keyword is discarded on mute and on a stream retry', () {
+    fakeAsync((time) {
+      final detectors = <_Marker>[];
+      final f = _Fixture(
+        time,
+        load: () {
+          final marker = _Marker();
+          detectors.add(marker);
+          return marker;
+        },
+      )..start();
+      f.recorder.audio.add(_pcm(1919, 0x7f));
+      f.recorder.audio.addError(StateError('input'));
+      expect(detectors.single.disposed, isTrue);
+      time.elapse(const Duration(seconds: 1));
+      f.recorder.audio.add(_pcm(1, 0x7f));
+      expect(f.wakes, 0);
+      f.display.mute();
+      expect(detectors, hasLength(2));
+      expect(detectors.last.disposed, isTrue);
+      expect(f.sent, isEmpty);
+      f.dispose();
+    });
+  });
 
   test(
     'one synthetic hour, 115,200,000 bytes, one fixed ring and no handoff',
@@ -248,7 +361,7 @@ void main() {
           }
         }
         expect(time.elapsed, const Duration(hours: 1));
-        expect(peak, 1920);
+        expect(peak, WakeWordDetector.frameBytes);
         expect(f.service.isListening, isTrue);
         expect(f.recorder.starts, 1);
         expect(f.recorder.prompts, 1);
@@ -278,7 +391,7 @@ void main() {
         expect(f.wakes, 0);
         stream.add(Uint8List.fromList([0x7f, ..._pcm(640, 0x21)]));
         expect(f.wakes, 1);
-        expect(f.service.retainedPcmBytes, 321920);
+        expect(f.service.retainedPcmBytes, 320000);
         for (var i = 0; i < 4; i++) {
           time.elapse(_tick);
           stream.add(_pcm(3200, 0x35));
@@ -434,7 +547,8 @@ void main() {
         final f = _Fixture(time)..start();
         f.display.choices.choose(SettingChoices.microphone, false);
         f.display.choices.clear();
-        f.service.updateConfig(f.service.config.copyWith(enabled: true));
+        expect(f.service.config.model, isNull);
+        f.service.updateConfig(const VoiceActivationConfig(enabled: true));
         time.elapse(const Duration(seconds: 5));
         expect(f.service.config.enabled, isFalse);
         expect(f.recorder.starts, 1);
@@ -646,6 +760,7 @@ void main() {
           f.service.updateConfig(_optIn);
           time.elapse(const Duration(minutes: 1));
           expect(f.service.config.enabled, isFalse);
+          expect(f.service.failure, VoiceActivationFailure.microphone);
           expect(f.recorder.starts, cause == 'missing' ? 1 : 0);
           expect(f.recorder.disposed, 1);
           expect(f.sent, isEmpty);
@@ -917,5 +1032,224 @@ void main() {
         expect(recorder.peakOwners, 1);
       }
     },
+  );
+}
+
+// A separate, explicit host qualification run. Normal tests require no C++
+// toolchain, shared object, speech synthesizer or audio assets.
+void _nativeTests(String library, String samples) {
+  MicroWakeWord load() => MicroWakeWord.open(library);
+  Uint8List read(String name) => File('$samples/$name.pcm').readAsBytesSync();
+
+  test('positive and louder unrelated speech, news and bursts', () {
+    final misses = <String>[];
+    for (final voice in [0, 1, 2]) {
+      for (final speed in [120, 140, 160, 180, 200]) {
+        final id = '$voice-$speed';
+        for (final positive in [false, true]) {
+          final input = read(positive ? 'wake-$id' : 'other-$id');
+          fakeAsync((time) {
+            final f = _Fixture(time, load: load)..start();
+            f.recorder.audio.add(input);
+            if (positive && f.wakes == 0) misses.add(id);
+            if (!positive) expect(f.wakes, 0, reason: id);
+            f.silence();
+            expect(f.sent, isEmpty);
+            expect(f.preparations, 0);
+            expect(f.service.failure, isNull);
+            f.dispose();
+          });
+        }
+      }
+    }
+    debugPrint('DRO7 misses out of 15: $misses');
+    expect(misses.length, lessThanOrEqualTo(3));
+    final news = read('news');
+    fakeAsync((time) {
+      final f = _Fixture(time, load: load)..start();
+      for (var i = 0; i < news.length; i += 3200) {
+        f.recorder.audio.add(
+          Uint8List.sublistView(news, i, (i + 3200).clamp(0, news.length)),
+        );
+        time.elapse(_tick);
+      }
+      for (var i = 0; i < 10; i++) {
+        f.recorder.audio.add(_pcm(3200, 0x7f));
+        time.elapse(_tick);
+        f.recorder.audio.add(_silence);
+        time.elapse(_tick);
+      }
+      expect(f.wakes, 0);
+      expect(f.sent, isEmpty);
+      expect(f.service.isListening, isTrue);
+      f.dispose();
+    });
+  });
+
+  test('measure uninterrupted speech separately from a prompted command', () {
+    final command = read('command');
+    final lost = <int>[];
+    var missed = 0;
+    for (final voice in [0, 1, 2]) {
+      for (final speed in [120, 140, 160, 180, 200]) {
+        final wake = read('wake-$voice-$speed');
+        final onset = wake.length - 32000; // Remove the added one-second gap.
+        final detector = load();
+        try {
+          final early = detector.consume(Uint8List.sublistView(wake, 0, onset));
+          if (early != null) {
+            lost.add(0);
+            continue;
+          }
+          final bytes = detector.consume(command);
+          if (bytes == null) {
+            missed++;
+          } else {
+            lost.add(bytes);
+          }
+        } finally {
+          detector.dispose();
+        }
+      }
+    }
+    debugPrint(
+      'DRO7 no added gap: $missed missed, bytes before detection $lost',
+    );
+    expect(lost, isNotEmpty);
+  });
+
+  test('native trigger byte, command onset, repeated phrase and cooldown', () {
+    final wake = read('wake-0-160');
+    final command = read('command');
+    // Locate the positive frame independently, then split its last sample.
+    final detector = load();
+    final boundary = detector.consume(wake)!;
+    detector.dispose();
+    debugPrint('DRO7 positive boundary in bytes: $boundary');
+    expect(boundary % WakeWordDetector.frameBytes, 0);
+    expect(boundary, greaterThan(32000)); // One second of leading silence.
+    fakeAsync((time) {
+      final f = _Fixture(time, load: load)..start();
+      final stream = f.recorder.audio;
+      stream.add(Uint8List.sublistView(wake, 0, boundary - 1));
+      expect(f.wakes, 0);
+      // The first command sample straddles the next two recorder chunks.
+      stream.add(Uint8List.fromList([wake[boundary - 1], command.first]));
+      expect(f.wakes, 1);
+      expect(f.service.isRecording, isTrue);
+      time.elapse(_tick);
+      stream.add(Uint8List.sublistView(command, 1));
+      time.elapse(_tick);
+      stream.add(wake);
+      expect(f.wakes, 1);
+      f.silence();
+      expect(f.preparations, 1);
+      expect(
+        f.sent.single.skip(44).take(command.length),
+        orderedEquals(command),
+      );
+      expect(f.sent.single.length, lessThanOrEqualTo(320044));
+      stream.add(wake);
+      time.elapse(const Duration(milliseconds: 1999));
+      expect(f.recorder.starts, 1);
+      expect(f.wakes, 1);
+      time.elapse(const Duration(milliseconds: 1));
+      expect(f.recorder.starts, 2);
+      f.recorder.audio.add(wake);
+      expect(f.wakes, 2);
+      f.display.mute();
+      time.elapse(const Duration(seconds: 15));
+      expect(f.sent.length, 1);
+      f.dispose();
+    });
+  });
+
+  test(
+    'native command is discarded on permission loss and capped at ten seconds',
+    () {
+      final wake = read('wake-0-160');
+      final command = read('command');
+      for (final revoked in [true, false]) {
+        fakeAsync((time) {
+          final f = _Fixture(time, load: load)..start();
+          f.recorder.audio.add(wake);
+          expect(f.service.isRecording, isTrue);
+          for (var i = 0; i < 10; i++) {
+            f.recorder.audio.add(command);
+            if (revoked) f.recorder.granted = false;
+            time.elapse(const Duration(seconds: 1));
+          }
+          expect(f.wakes, 1);
+          if (revoked) {
+            expect(f.service.failure, VoiceActivationFailure.microphone);
+            expect(f.sent, isEmpty);
+          } else {
+            expect(f.sent.single.length, 320044);
+            expect(
+              f.durations.single,
+              lessThanOrEqualTo(const Duration(seconds: 10)),
+            );
+          }
+          f.dispose();
+        });
+      }
+    },
+  );
+
+  test(
+    'one accelerated hour through the real frontend and model',
+    () {
+      fakeAsync((time) {
+        final f = _Fixture(time, load: load)..start();
+        for (var i = 0; i < 36000; i++) {
+          f.recorder.audio.add(_silence);
+          time.elapse(_tick);
+        }
+        expect(f.service.isListening, isTrue);
+        expect(f.recorder.starts, 1);
+        expect(f.wakes, 0);
+        expect(f.preparations, 0);
+        expect(f.sent, isEmpty);
+        f.dispose();
+      });
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  test(
+    'paced synthetic idle, whole process and one-core CPU denominator',
+    () async {
+      final recorder = _Recorder();
+      final service = VoiceActivationService.withLoader(
+        BuddyMicrophone(_Display(), platform: recorder, linux: false),
+        load,
+      );
+      addTearDown(service.dispose);
+      await service.updateConfig(_optIn);
+      expect(service.isListening, isTrue);
+      Future<void> pace(int chunks) async {
+        final clock = Stopwatch()..start();
+        for (var i = 1; i <= chunks; i++) {
+          await Future<void>.delayed(_tick * i - clock.elapsed);
+          recorder.audio.add(_silence);
+        }
+      }
+
+      await pace(30);
+      for (var i = 0; i < 3; i++) {
+        final start = RuntimeCounters.capture();
+        final clock = Stopwatch()..start();
+        await pace(100);
+        final elapsed = clock.elapsed;
+        final end = RuntimeCounters.capture();
+        debugPrint(
+          'DRO7 idle ${elapsed.inMicroseconds} us ${start.changesTo(end, elapsed)}',
+        );
+        expect(service.isListening, isTrue);
+        expect(recorder.starts, 1);
+      }
+      await service.stop();
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 }

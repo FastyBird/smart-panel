@@ -728,14 +728,21 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settings_voice_activation_settings_title => 'Sprachaktivierung';
 
   @override
-  String get settings_voice_activation_enable_label => 'Lautstärkeschwelle';
+  String get settings_voice_activation_enable_label => 'Weckwort';
 
   @override
   String get settings_voice_activation_enable_description =>
-      'Laute Geräusche lösen Aufnahme und Versand aus';
+      'Sendet Sprache nach dem Weckwort';
 
   @override
-  String get settings_voice_activation_sensitivity_label => 'Empfindlichkeit';
+  String get settings_voice_activation_manual => 'Mikrofon in Buddy nutzen';
+
+  @override
+  String get settings_voice_activation_model_failed =>
+      'Modellfehler. Mikrofon in Buddy nutzen';
+
+  @override
+  String get settings_voice_activation_input_failed => 'Mikrofonzugriff prüfen';
 
   @override
   String get settings_voice_activation_status_label => 'Status';

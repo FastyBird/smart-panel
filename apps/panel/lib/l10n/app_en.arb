@@ -898,17 +898,25 @@
   "@settings_voice_activation_settings_title": {
     "description": "Subtitle for the Voice Activation settings tile."
   },
-  "settings_voice_activation_enable_label": "Sound threshold",
+  "settings_voice_activation_enable_label": "Wake phrase",
   "@settings_voice_activation_enable_label": {
-    "description": "Label for the voice activation enable toggle."
+    "description": "Switch label when no qualified wake phrase exists."
   },
-  "settings_voice_activation_enable_description": "Loud sounds trigger recording and sending",
+  "settings_voice_activation_enable_description": "Sends speech after this phrase",
   "@settings_voice_activation_enable_description": {
-    "description": "Warn that any loud sound can start recording and sending a command."
+    "description": "Describe the command upload before opting in to local detection."
   },
-  "settings_voice_activation_sensitivity_label": "Sensitivity",
-  "@settings_voice_activation_sensitivity_label": {
-    "description": "Label for the detection sensitivity slider."
+  "settings_voice_activation_manual": "Use the mic in Buddy to talk",
+  "@settings_voice_activation_manual": {
+    "description": "Manual voice alternative on an unsupported target."
+  },
+  "settings_voice_activation_model_failed": "Model failed. Use the mic in Buddy",
+  "@settings_voice_activation_model_failed": {
+    "description": "Keyword loading or inference failed and automatic capture stopped."
+  },
+  "settings_voice_activation_input_failed": "Check microphone access",
+  "@settings_voice_activation_input_failed": {
+    "description": "Permission denied or microphone stream unavailable."
   },
   "settings_voice_activation_status_label": "Status",
   "@settings_voice_activation_status_label": {
@@ -6950,11 +6958,11 @@
   },
   "settings_voice_activation_no_microphone": "This panel has no microphone",
   "@settings_voice_activation_no_microphone": {
-    "description": "Why the sound threshold switch is off on a panel without a microphone"
+    "description": "Why the wake phrase switch is off on a panel without a microphone"
   },
   "settings_voice_activation_microphone_off": "The microphone is off. Turn it on in Audio",
   "@settings_voice_activation_microphone_off": {
-    "description": "Why the sound threshold switch is off while the microphone is turned off"
+    "description": "Why the wake phrase switch is off while the microphone is turned off"
   },
   "settings_voice_activation_status_unavailable": "Unavailable",
   "@settings_voice_activation_status_unavailable": {
