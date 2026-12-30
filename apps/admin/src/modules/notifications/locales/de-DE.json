@@ -28,9 +28,16 @@
 			"bulkRemove": "Benachrichtigungen entfernen",
 			"data": "Daten",
 			"lifecycle": "Lebenszyklus",
-			"adjustFilters": "Benachrichtigungen filtern"
+			"adjustFilters": "Benachrichtigungen filtern",
+			"detail": "Benachrichtigung"
 		},
-		"aboutConfig": "Über die Benachrichtigungseinstellungen"
+		"aboutConfig": "Über die Benachrichtigungseinstellungen",
+		"periods": {
+			"today": "Heute",
+			"yesterday": "Gestern",
+			"week": "Letzte 7 Tage",
+			"older": "Älter"
+		}
 	},
 	"subHeadings": {
 		"notifications": {
@@ -50,7 +57,8 @@
 			"noNotifications": "Es gibt noch keine Benachrichtigungen",
 			"noFilteredNotifications": "Keine Benachrichtigungen gefunden, die den aktiven Filterkriterien entsprechen",
 			"selectOne": "Wählen Sie eine Benachrichtigung aus, um sie zu lesen",
-			"notFound": "Diese Benachrichtigung gibt es nicht mehr"
+			"notFound": "Diese Benachrichtigung gibt es nicht mehr",
+			"unread": "{count} ungelesen | {count} ungelesen | {count} ungelesen"
 		},
 		"actions": {
 			"confirmDangerous": "\"{title}\" möchte \"{label}\" ausführen. Diese Aktion ist möglicherweise gefährlich - fortfahren?",
@@ -88,7 +96,6 @@
 	"fields": {
 		"filters": {
 			"status": {
-				"title": "Status",
 				"options": {
 					"all": "Alle",
 					"active": "Aktiv",
@@ -104,31 +111,33 @@
 				"placeholder": "Beliebige Quelle"
 			},
 			"unread": {
-				"title": "Nur ungelesen"
+				"title": "Lesestatus",
+				"options": {
+					"all": "Alle",
+					"unread": "Ungelesen"
+				}
 			}
 		},
 		"notifications": {
 			"occurrences": {
-				"title": "Vorkommen"
+				"title": "Wiederholt",
+				"total": "{count}-mal aufgetreten | einmal aufgetreten | {count}-mal aufgetreten",
+				"more": "{count} weitere Male | noch einmal | {count} weitere Male"
 			},
 			"createdAt": {
-				"title": "Erstellt"
-			},
-			"updatedAt": {
-				"title": "Aktualisiert"
+				"title": "Aufgetreten"
 			},
 			"readAt": {
 				"title": "Gelesen",
 				"no": "Ungelesen"
 			},
 			"dismissedAt": {
-				"title": "Ausgeblendet",
-				"no": "Nicht ausgeblendet"
+				"title": "Ausgeblendet"
 			},
 			"resolvedAt": {
-				"title": "Gelöst",
-				"no": "Nicht gelöst"
-			}
+				"title": "Gelöst"
+			},
+			"notYet": "Noch nicht"
 		},
 		"config": {
 			"retentionDays": {
@@ -153,6 +162,9 @@
 	},
 	"filters": {
 		"notifications": {
+			"status": {
+				"title": "Nach Status filtern"
+			},
 			"severity": {
 				"title": "Nach Schweregrad filtern"
 			},
@@ -184,7 +196,7 @@
 			"title": "Alle anzeigen"
 		},
 		"loadMore": {
-			"title": "Mehr laden"
+			"title": "Ältere laden"
 		},
 		"close": {
 			"title": "Schließen"
@@ -203,6 +215,9 @@
 		},
 		"settings": {
 			"title": "Benachrichtigungseinstellungen"
+		},
+		"select": {
+			"title": "Benachrichtigungen auswählen"
 		}
 	},
 	"aria": {

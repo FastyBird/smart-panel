@@ -11,7 +11,13 @@ vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key, locale: { value: 'en-US' } }),
 }));
 
+vi.mock('../composables/composables', () => ({
+	useNotificationSources: () => ({ sourceName: () => 'System' }),
+}));
+
 vi.mock('../../../common', () => ({
+	useDayTime: () => ({ formatTime: () => '14:30' }),
+	useSizeClass: () => ({ isPhone: false }),
 	StateView: { name: 'StateView', props: ['kind', 'title', 'icon'], template: '<div :data-kind="kind"><slot name="action" /></div>' },
 }));
 
@@ -67,17 +73,54 @@ describe('NotificationsInboxList', () => {
 		expect(wrapper.emitted('open')).toEqual([['n2']]);
 	});
 
-	it('adds and removes rows from the selection', async () => {
-		const wrapper = mountList({ selectedIds: ['n1'] });
-		const boxes = wrapper.findAllComponents({ name: 'ElCheckbox' });
+	it('groups the rows by day, newest first, and gives the time that says most in each group', () => {
+		vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 17, 15, 0) });
 
-		boxes[1].vm.$emit('update:model-value', true);
-		boxes[0].vm.$emit('update:model-value', false);
+		const wrapper = mountList({
+			items: [
+				row('today', { createdAt: new Date(2026, 5, 17, 0, 5) }),
+				row('yesterday', { createdAt: new Date(2026, 5, 16, 23, 55) }),
+				row('week', { createdAt: new Date(2026, 5, 15, 12, 0) }),
+				row('older', { createdAt: new Date(2026, 5, 10, 12, 0) }),
+			],
+		});
+		const groups = wrapper.findAll('[data-test-id="notifications-inbox-group"]');
 
-		expect(wrapper.emitted('update:selected-ids')).toEqual([[['n1', 'n2']], [[]]]);
+		vi.useRealTimers();
+
+		expect(groups.map((group) => group.find('h3').text())).toEqual(
+			['today', 'yesterday', 'week', 'older'].map((period) => `notificationsModule.headings.periods.${period}`)
+		);
+		expect(groups[0].text()).toContain('14:30');
+		expect(groups[1].text()).toContain('14:30');
+		expect(groups[2].text()).toContain('Mon');
+		expect(groups[3].text()).toContain('Jun 10');
 	});
 
-	it('grows with Load more while there is more', async () => {
+	it('shows the message under the title, or where it comes from when there is none', () => {
+		const wrapper = mountList({ items: [row('n1', { message: 'Battery at 12 %' }), row('n2')] });
+		const rows = wrapper.findAll('[data-test-id="notifications-inbox-row"]');
+
+		expect(rows[0].text()).toContain('Battery at 12 %');
+		expect(rows[1].text()).toContain('System');
+	});
+
+	it('has checkboxes only while rows are being picked', () => {
+		expect(mountList().find('[data-test-id="notifications-inbox-select"]').exists()).toBe(false);
+		expect(mountList({ selecting: true }).findAll('[data-test-id="notifications-inbox-select"]')).toHaveLength(2);
+	});
+
+	it('adds and removes rows from the selection, by the checkbox and by the row, without opening them', async () => {
+		const wrapper = mountList({ selecting: true, selectedIds: ['n1'] });
+
+		wrapper.findAllComponents({ name: 'ElCheckbox' })[1].vm.$emit('update:model-value', true);
+		await wrapper.findAll('[data-test-id="notifications-inbox-open"]')[0].trigger('click');
+
+		expect(wrapper.emitted('update:selected-ids')).toEqual([[['n1', 'n2']], [[]]]);
+		expect(wrapper.emitted('open')).toBeUndefined();
+	});
+
+	it('grows with Load older while there is more', async () => {
 		expect(mountList().find('[data-test-id="load-more-notifications"]').exists()).toBe(false);
 
 		const wrapper = mountList({ hasMore: true });

@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
 	resetFilters: vi.fn(),
 	routerPush: vi.fn(),
 	storeGet: vi.fn(),
+	fetchSources: vi.fn(),
 	unreadCount: 0,
 	// Assigned by the mock factories below, which are the first place `ref` and `reactive` are available
 	notifications: null as unknown as Ref<INotification[]>,
@@ -97,8 +98,8 @@ vi.mock('../components/notifications-filter.vue', async () => {
 	return {
 		default: defineVueComponent({
 			name: 'NotificationsFilter',
-			props: ['filters', 'filtersActive', 'selectedCount'],
-			emits: ['update:filters', 'reset-filters', 'bulk-action', 'clear-selection'],
+			props: ['filters', 'filtersActive', 'selectedCount', 'selecting', 'unreadCount'],
+			emits: ['update:filters', 'update:selecting', 'reset-filters', 'bulk-action', 'clear-selection'],
 			setup: () => () => h('div'),
 		}),
 	};
@@ -110,7 +111,7 @@ vi.mock('../components/notifications-inbox-list.vue', async () => {
 	return {
 		default: defineVueComponent({
 			name: 'NotificationsInboxList',
-			props: ['items', 'activeId', 'selectedIds', 'loading', 'filtersActive', 'hasMore'],
+			props: ['items', 'activeId', 'selecting', 'selectedIds', 'loading', 'filtersActive', 'hasMore'],
 			emits: ['open', 'load-more', 'reset-filters', 'update:selected-ids'],
 			setup: () => () => h('div'),
 		}),
@@ -124,6 +125,7 @@ vi.mock('../composables/composables', async () => {
 	mocks.filters = vueRef<INotificationsFilter>({ status: 'all', severity: [], source: undefined, unread: false });
 
 	return {
+		useNotificationSources: () => ({ fetchSources: mocks.fetchSources }),
 		useNotificationsActions: () => ({
 			markRead: mocks.markRead,
 			markAllRead: mocks.markAllRead,
@@ -286,6 +288,28 @@ describe('ViewNotifications', () => {
 
 			expect(mocks.routerPush).toHaveBeenCalledWith({ name: RouteNames.NOTIFICATION, params: { id: 'n1' }, query: { status: 'all' } });
 		});
+	});
+
+	it('loads the names of the sources', async () => {
+		await mountAndClearInitialFetch();
+
+		expect(mocks.fetchSources).toHaveBeenCalledTimes(1);
+	});
+
+	it('says how many are unread under the title, on phone only that', async () => {
+		const subtitle = (wrapper: ReturnType<typeof mountView>) => wrapper.findComponent({ name: 'ViewHeader' }).props('subtitle');
+
+		expect(subtitle(await mountAndClearInitialFetch())).toBe('notificationsModule.subHeadings.notifications.list');
+
+		mocks.unreadCount = 2;
+
+		expect(subtitle(await mountAndClearInitialFetch())).toBe(
+			'notificationsModule.subHeadings.notifications.list · notificationsModule.texts.notifications.unread'
+		);
+
+		mocks.isPhone.value = true;
+
+		expect(subtitle(await mountAndClearInitialFetch())).toBe('notificationsModule.texts.notifications.unread');
 	});
 
 	describe('opening a notification', () => {
@@ -559,6 +583,21 @@ describe('ViewNotifications', () => {
 			await flushPromises();
 
 			expect(wrapper.findComponent({ name: 'NotificationsFilter' }).props('selectedCount')).toBe(0);
+		});
+
+		it('drops the selection when picking rows is turned off', async () => {
+			const wrapper = await mountAndClearInitialFetch();
+			const filter = wrapper.findComponent({ name: 'NotificationsFilter' });
+
+			filter.vm.$emit('update:selecting', true);
+			await select(wrapper, ['1']);
+
+			expect(wrapper.findComponent({ name: 'NotificationsInboxList' }).props('selecting')).toBe(true);
+
+			filter.vm.$emit('update:selecting', false);
+			await flushPromises();
+
+			expect(filter.props('selectedCount')).toBe(0);
 		});
 
 		it('clears the selection from the filter bar', async () => {
