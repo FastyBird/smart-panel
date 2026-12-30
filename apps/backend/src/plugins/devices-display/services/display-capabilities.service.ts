@@ -162,7 +162,8 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 							select: { id: true, expiresAt: true },
 							where: { id: tokenId, ownerType: TokenOwnerType.DISPLAY, tokenOwnerId: displayId, revoked: false },
 						});
-						expires = token?.expiresAt?.getTime() ?? 0;
+						// Only a matching live token can have an unlimited lifetime.
+						expires = token?.expiresAt === null ? Infinity : (token?.expiresAt?.getTime() ?? 0);
 						if (!current()) throw new Error('Display session expired');
 						await this.reconcile(displayId, report, context);
 						if (!current()) throw new Error('Display session superseded');

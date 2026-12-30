@@ -10,10 +10,23 @@ class DisplayCapabilityPublisher {
   final SocketService socket;
   final String? Function() displayId;
   final DisplayHardwareProvider provider;
+  Timer? _retry;
 
   DisplayCapabilityPublisher(this.socket, this.displayId, this.provider);
 
+  void _stopReporting() {
+    _revision++;
+    _retry?.cancel();
+    _retry = null;
+  }
+
+  static const _report = 'DisplaysModule.DisplayCapabilities.Report';
   static const _refreshEvent = 'DisplaysModule.DisplayCapabilities.Refresh';
+  static const _retryDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+  ];
   int _revision = 0;
   bool _active = false;
 
@@ -28,7 +41,7 @@ class DisplayCapabilityPublisher {
   void dispose() {
     if (!_active) return;
     _active = false;
-    _revision++;
+    _stopReporting();
     socket.unregisterEventHandler(_refreshEvent, _requested);
     socket.removeConnectionListener(_connectionChanged);
   }
@@ -38,15 +51,18 @@ class DisplayCapabilityPublisher {
   }
 
   void _connectionChanged(bool connected) {
-    _revision++;
+    _stopReporting();
     if (connected) unawaited(refresh());
   }
 
-  Future<bool> refresh() async {
+  Future<bool> refresh() => _refresh(0);
+
+  Future<bool> _refresh(int attempt) async {
+    _stopReporting();
     final session = socket.sessionId;
     final id = displayId();
     if (!_active || session == null || id == null) return false;
-    final revision = ++_revision;
+    final revision = _revision;
     bool current() =>
         _active &&
         revision == _revision &&
@@ -65,19 +81,31 @@ class DisplayCapabilityPublisher {
       );
     }
     if (!current()) return false;
+    SocketCommandResponseModel? ack;
     try {
-      var accepted = false;
       await socket
           .sendCommand(
-            'DisplaysModule.DisplayCapabilities.Report',
+            _report,
             payload,
             'devices-display',
-            onAck: (reply) => accepted = reply?.status == true,
+            onAck: (reply) => ack = reply,
           )
           .timeout(const Duration(seconds: 5));
-      return current() && accepted;
     } catch (_) {
-      return false;
+      // A timeout may mean the server accepted the report but lost the ACK.
+      ack = null;
     }
+    if (!current()) return false;
+    if (ack?.status == true) return true;
+    final unsupported = ack?.message == "Event '$_report' is not supported.";
+    if (!unsupported && attempt < _retryDelays.length) {
+      // A busy report already supersedes older grants. Probe again with a
+      // higher sequence, without replaying the previous hardware state.
+      _retry = Timer(_retryDelays[attempt], () {
+        _retry = null;
+        if (current()) unawaited(_refresh(attempt + 1));
+      });
+    }
+    return false;
   }
 }

@@ -16,6 +16,7 @@ class _Socket extends SocketService {
   final listeners = <void Function(bool)>[];
   final messages = <Map<String, dynamic>>[];
   bool accepted = true;
+  Future<SocketCommandResponseModel?> Function()? reply;
   void Function(String, Map<String, dynamic>)? requested;
 
   @override
@@ -60,7 +61,12 @@ class _Socket extends SocketService {
     expect(event, 'DisplaysModule.DisplayCapabilities.Report');
     expect(handler, 'devices-display');
     messages.add(data as Map<String, dynamic>);
-    onAck?.call(SocketCommandResponseModel(status: accepted, message: ''));
+    final respond = reply;
+    onAck?.call(
+      respond == null
+          ? SocketCommandResponseModel(status: accepted, message: '')
+          : await respond(),
+    );
   }
 }
 
@@ -117,11 +123,13 @@ void main() {
   late _Socket socket;
   late _Hardware hardware;
   late DisplayCapabilityPublisher publisher;
+  late String display;
   const id = 'ff7ee487-85f1-46c5-9682-610a93dcaa52';
   setUp(() {
     socket = _Socket();
     hardware = _Hardware();
-    publisher = DisplayCapabilityPublisher(socket, () => id, hardware);
+    display = id;
+    publisher = DisplayCapabilityPublisher(socket, () => display, hardware);
   });
   tearDown(() => publisher.dispose());
 
@@ -274,6 +282,154 @@ void main() {
       expect(await publisher.refresh(), isFalse);
     },
   );
+
+  test('a busy refresh supersedes both pending reports and probes again', () {
+    fakeAsync((clock) {
+      final pending = Completer<SocketCommandResponseModel?>();
+      socket.reply = () => pending.future;
+      socket.connect('a');
+      publisher.start();
+      clock.flushMicrotasks();
+      socket.requested!('', {'version': 1});
+      clock.flushMicrotasks();
+      socket.reply = () async => SocketCommandResponseModel(
+        status: false,
+        message: 'Display capability refresh busy',
+      );
+      socket.requested!('', {'version': 1});
+      clock.flushMicrotasks();
+      pending.complete(null);
+      clock.flushMicrotasks();
+      expect(socket.messages, hasLength(3));
+      expect(clock.nonPeriodicTimerCount, 1);
+
+      socket.reply = null;
+      hardware.next = () async => const HardwareCapabilities.unknown();
+      clock.elapse(const Duration(seconds: 1));
+      expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
+      expect(socket.messages.last['complete'], isFalse);
+      expect(clock.nonPeriodicTimerCount, 0);
+    });
+  });
+
+  test('re-probes on the same socket after timeout and ignores a late ACK', () {
+    fakeAsync((clock) {
+      final lateAck = Completer<SocketCommandResponseModel?>();
+      socket.reply = () => lateAck.future;
+      socket.connect('a');
+      publisher.start();
+      clock.elapse(const Duration(seconds: 5));
+      expect(socket.messages.single['complete'], isTrue);
+
+      hardware.next = () async => const HardwareCapabilities.unknown();
+      socket.reply = null;
+      clock.elapse(const Duration(seconds: 1));
+      expect(socket.messages, hasLength(2));
+      expect(socket.messages.last['session_id'], 'a');
+      expect(socket.messages.last['display_id'], id);
+      expect(socket.messages.last['sequence'], 2);
+      expect(socket.messages.last['complete'], isFalse);
+
+      lateAck.complete(
+        SocketCommandResponseModel(
+          status: false,
+          message:
+              "Event 'DisplaysModule.DisplayCapabilities.Report' is not supported.",
+        ),
+      );
+      clock.elapse(const Duration(minutes: 1));
+      expect(socket.messages, hasLength(2));
+    });
+  });
+
+  test('backs off and stops retrying ambiguous failures', () {
+    fakeAsync((clock) {
+      socket.reply = () async => null;
+      socket.connect('a');
+      publisher.start();
+      clock.flushMicrotasks();
+      expect(socket.messages, hasLength(1));
+      socket.reply = () async => throw StateError('failed send');
+      clock.elapse(const Duration(seconds: 1));
+      expect(socket.messages, hasLength(2));
+      socket.reply = null;
+      socket.accepted = false;
+      clock.elapse(const Duration(seconds: 2));
+      expect(socket.messages, hasLength(3));
+      clock.elapse(const Duration(seconds: 3));
+      expect(socket.messages, hasLength(3));
+      clock.elapse(const Duration(minutes: 1));
+      expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
+      expect(clock.nonPeriodicTimerCount, 0);
+
+      // An explicit refresh has its own retry budget.
+      unawaited(publisher.refresh());
+      clock.flushMicrotasks();
+      socket.accepted = true;
+      clock.elapse(const Duration(minutes: 1));
+      expect(socket.messages, hasLength(6));
+    });
+  });
+
+  test('an explicitly unsupported report is not retried', () {
+    fakeAsync((clock) {
+      socket.reply = () async => SocketCommandResponseModel(
+        status: false,
+        message:
+            "Event 'DisplaysModule.DisplayCapabilities.Report' is not supported.",
+      );
+      socket.connect('a');
+      publisher.start();
+      clock.elapse(const Duration(minutes: 1));
+      expect(socket.messages, hasLength(1));
+    });
+  });
+
+  test('refresh, disconnect and disposal cancel pending retries', () {
+    fakeAsync((clock) {
+      socket.accepted = false;
+      socket.connect('a');
+      publisher.start();
+      clock.flushMicrotasks();
+      expect(clock.nonPeriodicTimerCount, 1);
+      socket.accepted = true;
+      unawaited(publisher.refresh());
+      clock.flushMicrotasks();
+      expect(clock.nonPeriodicTimerCount, 0);
+
+      socket.accepted = false;
+      unawaited(publisher.refresh());
+      clock.flushMicrotasks();
+      expect(clock.nonPeriodicTimerCount, 1);
+      socket.connect(null);
+      expect(clock.nonPeriodicTimerCount, 0);
+      socket.connect('b');
+      clock.flushMicrotasks();
+      expect(clock.nonPeriodicTimerCount, 1);
+      publisher.dispose();
+      expect(clock.nonPeriodicTimerCount, 0);
+      clock.elapse(const Duration(minutes: 1));
+      expect(socket.messages.map((m) => m['session_id']), ['a', 'a', 'a', 'b']);
+    });
+  });
+
+  test('a retry cannot transfer to another display or socket', () {
+    fakeAsync((clock) {
+      socket.accepted = false;
+      socket.connect('a');
+      publisher.start();
+      clock.flushMicrotasks();
+      display = 'replacement';
+      clock.elapse(const Duration(minutes: 1));
+      expect(socket.messages, hasLength(1));
+
+      unawaited(publisher.refresh());
+      clock.flushMicrotasks();
+      socket.sessionId = 'b';
+      clock.elapse(const Duration(minutes: 1));
+      expect(socket.messages, hasLength(2));
+    });
+  });
 
   test('a hung probe cannot stall startup or send a late descriptor', () {
     fakeAsync((clock) {
