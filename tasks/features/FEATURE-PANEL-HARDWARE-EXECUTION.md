@@ -56,8 +56,10 @@ The [session suite](../../apps/panel/test/modules/displays/services/command_sess
 execution before the Ready ACK, retry timing, both expiry limits in the platform queue, stale sessions,
 a 100-value slider burst, mute barriers, revoked access, unsupported indicators, late screen-off completion
 and independent telemetry. The [repository tests](../../apps/panel/test/modules/displays/repositories/display_test.dart)
-cover a refused mute save through restart. The [settings tests](../../apps/panel/test/features/settings)
-check optimistic controls without duplicate writes. The [Socket.IO test](../../apps/panel/test/core/services/socket_test.dart)
+cover a refused mute save, read-only storage, a factory reset during a save and the distinction between
+a reconnect and a cold start. A cold start requires a fresh local microphone enable. The
+[settings tests](../../apps/panel/test/features/settings) check optimistic controls and defer legacy
+microphone enable until confirmation. The [Socket.IO test](../../apps/panel/test/core/services/socket_test.dart)
 checks that exact and wildcard subscriptions each receive one event.
 
 See [panel execution and AWP-3 integration](../../docs/display-hardware-execution.md). Platform tests use
