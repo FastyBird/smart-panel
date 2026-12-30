@@ -161,6 +161,57 @@ describe('SettingsProfileForm', (): void => {
 		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
 	});
 
+	it('saves the theme it was submitted with, not one chosen while the save runs', async (): Promise<void> => {
+		let resolveEdit: (value: unknown) => void = () => {};
+		const select = wrapper.findAllComponents(ElSelect)[1]!;
+
+		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
+
+		select.vm.$emit('update:modelValue', 'dark');
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		// Back to what is still the saved one: newer input all the same
+		select.vm.$emit('update:modelValue', 'auto');
+		resolveEdit({});
+		await flushPromises();
+
+		expect(theme.value).toBe('dark');
+		expect(select.props('modelValue')).toBe('auto');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+	});
+
+	it('leaves a theme switched in the top bar while a save of other fields runs', async (): Promise<void> => {
+		let resolveEdit: (value: unknown) => void = () => {};
+
+		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
+
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		theme.value = 'dark';
+		resolveEdit({});
+		await flushPromises();
+
+		expect(theme.value).toBe('dark');
+		expect(wrapper.findAllComponents(ElSelect)[1]!.props('modelValue')).toBe('dark');
+	});
+
+	it('follows the top bar again once the theme is set back', async (): Promise<void> => {
+		const select = wrapper.findAllComponents(ElSelect)[1]!;
+
+		select.vm.$emit('update:modelValue', 'dark');
+		await flushPromises();
+		select.vm.$emit('update:modelValue', 'auto');
+		await flushPromises();
+
+		theme.value = 'light';
+		await flushPromises();
+
+		expect(select.props('modelValue')).toBe('light');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+	});
+
 	it('follows a theme switched in the top bar', async (): Promise<void> => {
 		theme.value = 'light';
 		await flushPromises();

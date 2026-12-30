@@ -23,6 +23,25 @@
 			</div>
 		</template>
 
+		<!-- The rows are from an earlier read: a token created since would be missing without a word -->
+		<div
+			v-if="failed && tokens.length > 0"
+			class="flex flex-wrap items-center gap-3 px-4 py-2 bg-danger-soft"
+			role="alert"
+			data-test-id="personal-tokens-stale"
+		>
+			<span class="flex-1 text-[13px] text-danger">{{ t('authModule.tokens.messages.loadError') }}</span>
+			<el-button
+				:loading="loading"
+				plain
+				size="small"
+				data-test-id="personal-tokens-retry"
+				@click="fetchTokens"
+			>
+				{{ t('authModule.buttons.retry.title') }}
+			</el-button>
+		</div>
+
 		<ul
 			v-if="tokens.length > 0"
 			class="m-0 p-0 list-none"
@@ -66,6 +85,7 @@
 
 				<el-button
 					:loading="revokingTokenId === token.id"
+					:disabled="revokingTokenId !== null"
 					:aria-label="t('authModule.tokens.revokeOne', { name: token.name })"
 					size="small"
 					type="danger"

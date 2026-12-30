@@ -44,12 +44,18 @@ export const usePersonalTokens = (): IUsePersonalTokens => {
 	const loading = ref(false);
 	const failed = ref(false);
 
+	// Every change reads the list again; an older answer that comes later must not bring back what is gone
+	let latestFetch = 0;
+
 	const fetchTokens = async (): Promise<void> => {
+		const current = ++latestFetch;
+
 		loading.value = true;
 		try {
 			const tokensPath = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/tokens`;
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			const { data: responseData } = await backend.client.GET(tokensPath as any, {});
+			if (current !== latestFetch) return;
 			if (responseData?.data) {
 				tokens.value = (responseData.data as IPersonalToken[]).filter((t) => !t.revoked && t.owner_type === 'user');
 				failed.value = false;
@@ -57,9 +63,9 @@ export const usePersonalTokens = (): IUsePersonalTokens => {
 				failed.value = true;
 			}
 		} catch {
-			failed.value = true;
+			if (current === latestFetch) failed.value = true;
 		} finally {
-			loading.value = false;
+			if (current === latestFetch) loading.value = false;
 		}
 	};
 

@@ -143,6 +143,18 @@ describe('SettingsPasswordForm', (): void => {
 		expect([value('currentPassword'), value('newPassword'), value('repeatPassword')]).toEqual(['', 'another-password', 'another-password']);
 	});
 
+	it('sends one change when submitted twice before the validation is done', async (): Promise<void> => {
+		store.edit.mockResolvedValue(true);
+
+		await fill();
+
+		void wrapper.find('form').trigger('submit');
+		await submit();
+
+		expect(store.edit).toHaveBeenCalledTimes(1);
+		expect(mocks.flash.error).not.toHaveBeenCalled();
+	});
+
 	it('waits while the profile is being saved', async (): Promise<void> => {
 		store.semaphore.updating = true;
 

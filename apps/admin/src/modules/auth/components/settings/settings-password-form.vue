@@ -79,7 +79,7 @@
 
 		<div>
 			<el-button
-				:loading="sessionStore.semaphore.updating"
+				:loading="submitting || sessionStore.semaphore.updating"
 				type="primary"
 				native-type="submit"
 				data-test-id="password-form-submit"
@@ -146,8 +146,25 @@ const rules = reactive<FormRules<SettingsPasswordFormFields>>({
 	],
 });
 
+// From the validation on: it takes a moment, and a second submit must not start in it
+const submitting = ref<boolean>(false);
+
 const onSubmit = async (): Promise<void> => {
-	if (sessionStore.semaphore.updating || !(await passwordFormEl.value?.validate().catch((): boolean => false))) {
+	if (submitting.value || sessionStore.semaphore.updating) {
+		return;
+	}
+
+	submitting.value = true;
+
+	try {
+		await changePassword();
+	} finally {
+		submitting.value = false;
+	}
+};
+
+const changePassword = async (): Promise<void> => {
+	if (!(await passwordFormEl.value?.validate().catch((): boolean => false))) {
 		return;
 	}
 

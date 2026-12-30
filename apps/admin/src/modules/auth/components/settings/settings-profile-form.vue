@@ -228,6 +228,9 @@ const edited = reactive<Record<keyof SettingsProfileFormFields, boolean>>({
 	theme: false,
 });
 
+// A save is on its way, so what is saved now is about to change
+let saving = false;
+
 // Set while the form copies the saved profile in, so those writes are not taken for the user's edits
 let syncing = false;
 
@@ -236,7 +239,9 @@ let syncing = false;
 		(): SettingsProfileFormFields[typeof field] => profileForm[field],
 		(): void => {
 			if (!syncing) {
-				edited[field] = true;
+				// The theme is saved in this browser, so outside of a save it is known at once whether the choice was taken back;
+				// the top bar's switch is followed again then
+				edited[field] = field !== 'theme' || saving || profileForm.theme !== theme.value;
 			}
 		},
 		{ flush: 'sync' }
@@ -315,24 +320,32 @@ watch(
 
 				const errorMessage = t('authModule.messages.profileNotEdited');
 
+				// What this save is about; the fields stay editable while it runs. A theme not chosen here is left to the top bar
+				const submitted: SettingsProfileFormFields = { ...profileForm };
+				const themeChosen = submitted.theme !== theme.value;
+
+				saving = true;
+
 				try {
 					await sessionStore.edit({
 						id: props.profile.id,
 						data: {
 							// The server refuses an empty name or email; nothing filled in is null
-							firstName: profileForm.firstName || null,
-							lastName: profileForm.lastName || null,
-							email: profileForm.email || null,
-							language: localeToLang(profileForm.language),
+							firstName: submitted.firstName || null,
+							lastName: submitted.lastName || null,
+							email: submitted.email || null,
+							language: localeToLang(submitted.language),
 						},
 					});
 
-					theme.value = profileForm.theme;
+					if (themeChosen) {
+						theme.value = submitted.theme;
+					}
 
 					// Apply locale change to UI immediately
-					if (profileForm.language) {
-						locale.value = profileForm.language;
-						applyLocale(profileForm.language as AppLocale);
+					if (submitted.language) {
+						locale.value = submitted.language;
+						applyLocale(submitted.language as AppLocale);
 					}
 
 					emit('update:remoteFormResult', FormResult.OK);
@@ -350,6 +363,10 @@ watch(
 					emit('update:remoteFormResult', FormResult.ERROR);
 
 					clearResultLater();
+				} finally {
+					saving = false;
+
+					edited.theme = profileForm.theme !== theme.value;
 				}
 			});
 		}

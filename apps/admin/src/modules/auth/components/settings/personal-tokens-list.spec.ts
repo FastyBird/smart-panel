@@ -115,4 +115,47 @@ describe('PersonalTokensList', (): void => {
 		expect(mocks.flash.success).toHaveBeenCalledTimes(left === 0 ? 1 : 0);
 		expect(mocks.flash.error).toHaveBeenCalledTimes(left);
 	});
+
+	const revoke = async (wrapper: VueWrapper, row: number): Promise<void> => {
+		wrapper
+			.findAllComponents(ElButton)
+			.filter((button) => button.attributes('data-test-id') === 'personal-token-revoke')
+			[row]!.vm.$emit('click');
+		await flushPromises();
+	};
+
+	it('says so when the list could not be read again, and offers to retry', async (): Promise<void> => {
+		vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never);
+		mocks.client.GET.mockResolvedValueOnce({ data: { data: [token({}), token({ id: 'two' })] } })
+			.mockResolvedValueOnce({ error: {} })
+			.mockResolvedValueOnce({ data: { data: [token({ id: 'two' }), token({ id: 'new' })] } });
+		mocks.client.PATCH.mockResolvedValue({});
+
+		const wrapper = await show();
+
+		await revoke(wrapper, 0);
+
+		expect(wrapper.findAll('[data-test-id="personal-token"]')).toHaveLength(1);
+		expect(wrapper.find('[data-test-id="personal-tokens-stale"]').exists()).toBe(true);
+
+		await wrapper.find('[data-test-id="personal-tokens-retry"]').trigger('click');
+		await flushPromises();
+
+		expect(wrapper.findAll('[data-test-id="personal-token"]')).toHaveLength(2);
+		expect(wrapper.find('[data-test-id="personal-tokens-stale"]').exists()).toBe(false);
+	});
+
+	it('revokes one token at a time', async (): Promise<void> => {
+		vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never);
+		mocks.client.GET.mockResolvedValue({ data: { data: [token({}), token({ id: 'two' })] } });
+		mocks.client.PATCH.mockReturnValue(new Promise(() => {}));
+
+		const wrapper = await show();
+
+		await revoke(wrapper, 0);
+
+		const buttons = wrapper.findAll('[data-test-id="personal-token-revoke"]');
+
+		expect(buttons.map((button) => button.attributes('disabled') !== undefined)).toEqual([true, true]);
+	});
 });

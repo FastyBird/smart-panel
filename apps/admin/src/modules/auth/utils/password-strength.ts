@@ -1,6 +1,15 @@
 /** 0 is no password, 4 the strongest */
 export type PasswordStrength = 0 | 1 | 2 | 3 | 4;
 
+/** Without the repeats: "abcdeabcdeabcde" is as good as "abcde" */
+const lengthOnce = (password: string): number => {
+	for (let period = 1; period <= password.length / 2; period++) {
+		if (password.startsWith(password.slice(period))) return period;
+	}
+
+	return password.length;
+};
+
 /** A hint only, no rule: length counts most, as a short sentence is stronger than a few odd characters */
 export const passwordStrength = (password: string): PasswordStrength => {
 	if (password === '') return 0;
@@ -8,5 +17,7 @@ export const passwordStrength = (password: string): PasswordStrength => {
 	// "aaaaaaaaaaaaaaaa" and "1212121212121212" are long, and still the first to be tried
 	if (new Set(password).size < 5) return 1;
 
-	return (1 + [8, 12, 16].filter((length) => password.length >= length).length) as PasswordStrength;
+	const length = lengthOnce(password);
+
+	return (1 + [8, 12, 16].filter((step) => length >= step).length) as PasswordStrength;
 };
