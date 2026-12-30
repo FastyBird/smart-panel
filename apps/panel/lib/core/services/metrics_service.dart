@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:fastybird_smart_panel/core/services/runtime_benchmark.dart';
 import 'package:flutter/foundation.dart';
 
 /// Category of metric being tracked
@@ -326,6 +327,10 @@ class MetricsService {
     int? failedDevices,
   }) {
     if (!_enabled) return;
+
+    if (runtimeBenchmarkEnabled && intentType.startsWith('lighting_')) {
+      RuntimeBenchmark.command(duration, confirmed: status == MetricStatus.success);
+    }
 
     _addEvent(MetricEvent(
       category: MetricCategory.intent,

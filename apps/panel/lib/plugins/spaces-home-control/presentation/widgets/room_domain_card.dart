@@ -1,4 +1,5 @@
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/runtime_benchmark.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -361,6 +362,13 @@ class RoomQuickAction extends StatelessWidget {
     final neutrals = theme.neutrals;
     final family = theme.tone(domain.themeColor);
     final enabled = !action.disabled && onTap != null;
+    var tap = enabled ? onTap : null;
+    if (runtimeBenchmarkEnabled &&
+        tap != null &&
+        (action.type == QuickActionType.lightsOn ||
+            action.type == QuickActionType.lightsOff)) {
+      tap = RuntimeBenchmark.observeLightAction(tap);
+    }
     final selected = action.selected;
     final radius = BorderRadius.circular(
       AppSpacings.scale(RoomOverviewMetrics.actionRadius),
@@ -377,7 +385,7 @@ class RoomQuickAction extends StatelessWidget {
       enabled: enabled,
       selected: selected,
       label: action.semanticLabel ?? action.label,
-      onTap: enabled ? onTap : null,
+      onTap: tap,
       excludeSemantics: true,
       child: Material(
         color: selected ? family.soft : neutrals.fillLight,
@@ -389,7 +397,7 @@ class RoomQuickAction extends StatelessWidget {
           ),
         ),
         child: InkWell(
-          onTap: enabled ? onTap : null,
+          onTap: tap,
           borderRadius: radius,
           child: Center(
             child: action.label == null
