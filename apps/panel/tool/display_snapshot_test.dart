@@ -4,8 +4,38 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:event_bus/event_bus.dart';
+import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/displays_module/displays_module_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_data_snapshot.dart';
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/features/discovery/presentation/room_selection.dart';
+import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/automations/export.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
+import 'package:fastybird_smart_panel/modules/dashboard/export.dart';
+import 'package:fastybird_smart_panel/modules/dashboard/module.dart';
+import 'package:fastybird_smart_panel/modules/deck/export.dart';
+import 'package:fastybird_smart_panel/modules/devices/export.dart';
+import 'package:fastybird_smart_panel/modules/devices/module.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
+import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
+import 'package:fastybird_smart_panel/modules/intents/module.dart';
+import 'package:fastybird_smart_panel/modules/scenes/export.dart';
+import 'package:fastybird_smart_panel/modules/security/repositories/security_status.dart';
+import 'package:fastybird_smart_panel/modules/spaces/repositories/spaces.dart';
+import 'package:fastybird_smart_panel/modules/weather/module.dart';
+import 'package:fastybird_smart_panel/plugins/data-sources-device-channel/views/view.dart';
+import 'package:fastybird_smart_panel/plugins/devices-virtual/models/property.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/module.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/services/spaces_service.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const directory = String.fromEnvironment('FB_DDS_SNAPSHOT_FIXTURE_DIR');
@@ -44,6 +74,7 @@ Future<DisplaysModuleDataSnapshot> read(String fixture) async {
 }
 
 void main() {
+  scopedStartupTests();
   test('two authenticated selections decode into independent models', () async {
     final kitchen = await read('kitchen');
     final hall = await read('hall');
@@ -117,5 +148,549 @@ void main() {
       expect(device.channels, isEmpty);
       expect(device.roomId, data.spaceId);
     }
+  });
+}
+
+const _me = '/modules/displays/displays/me';
+const _weather = '/modules/config/config/module/weather-module';
+
+Map<String, dynamic> _fixture(String name) {
+  const directory = String.fromEnvironment('FB_DDS_SNAPSHOT_FIXTURE_DIR');
+  return jsonDecode(File('$directory/$name.json').readAsStringSync());
+}
+
+class _Panel {
+  _Panel(String name) : envelope = _fixture(name);
+
+  Map<String, dynamic> envelope;
+  Map<String, dynamic> get data => envelope['data'];
+  final requests = <String>[];
+  final selections = <Map<String, dynamic>>[];
+  int? rejectNext;
+  final dio = Dio(BaseOptions(headers: {'Authorization': 'Bearer test'}));
+  final socket = SocketService();
+  late final DisplaySnapshotService snapshots;
+  late final DeckService deck;
+  Map<String, dynamic>? sceneResult;
+
+  Future<void> start() async {
+    await locator.reset();
+    addTearDown(() async {
+      snapshots.dispose();
+      deck.dispose();
+      socket.dispose();
+      dio.close();
+      await locator.reset();
+    });
+    final api = ApiClient(dio);
+    dio.interceptors.add(SnapshotRequestOptions());
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          final path = options.path;
+          requests.add('${options.method} $path');
+          expect(options.headers['Authorization'], 'Bearer test');
+          expect(options.headers.containsKey('X-Display-Stream'), isFalse);
+          if (path == SnapshotRequestOptions.path) {
+            selections.add(options.queryParameters);
+            if (rejectNext case final status?) {
+              rejectNext = null;
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  response: Response(
+                    requestOptions: options,
+                    statusCode: status,
+                  ),
+                ),
+              );
+              return;
+            }
+          }
+          final body = switch (path) {
+            _me => <String, dynamic>{
+              'id': data['display_id'],
+              'space_id': data['space_id'],
+              'mac_address': '00:00:00:00:00:01',
+              'version': '1',
+              'screen_width': 1280,
+              'screen_height': 800,
+              'pixel_ratio': 2,
+              'unit_size': 120,
+              'rows': 12,
+              'cols': 24,
+              'dark_mode': false,
+              'brightness': 100,
+              'screen_lock_duration': 30,
+              'screen_saver': true,
+              'screen_power_off': false,
+              'doorbell_overlay': true,
+              'audio_output_supported': false,
+              'audio_input_supported': false,
+              'speaker': false,
+              'speaker_volume': 50,
+              'microphone': false,
+              'microphone_volume': 50,
+              'created_at': envelope['timestamp'],
+            },
+            _weather => {'type': 'weather-module', 'enabled': true},
+            SnapshotRequestOptions.path => data,
+            _ => sceneResult ?? {},
+          };
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              headers: Headers.fromMap({
+                'X-Display-Snapshot-Protocols': ['2, 1'],
+              }),
+              data: jsonDecode(
+                jsonEncode({...envelope, 'data': body, 'path': path}),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    final display = DisplayRepository(apiClient: api, dio: dio)
+      ..setTokenCallbacks(
+        onTokenRefreshed: (_) async {},
+        getCurrentToken: () => 'test',
+      );
+    locator.registerSingleton(dio);
+    locator.registerSingleton(display);
+    locator.registerSingleton(VisualDensityService(pixelRatio: 2));
+    locator.registerSingleton(
+      ScreenService(screenWidth: 1280, screenHeight: 800, pixelRatio: 2),
+    );
+    expect(await display.fetchCurrentDisplay(), FetchDisplayResult.success);
+    expect(display.supportsSnapshot, isTrue);
+    locator.registerSingleton(
+      ConfigModuleService(apiClient: api, socketService: socket, dio: dio),
+    );
+    locator.registerSingleton(SecurityStatusRepository(dio: dio));
+    locator.registerSingleton(
+      EnergyRepository(service: EnergyService(dio: dio)),
+    );
+    IntentsModuleService(socketService: socket);
+    final devices = DevicesModuleService(apiClient: api, socketService: socket);
+    final dashboard = DashboardModuleService(
+      apiClient: api,
+      socketService: socket,
+    );
+    final spaces = SpacesHomeControlPluginService(
+      apiClient: api,
+      socketService: socket,
+      dio: dio,
+    );
+    final scenes = ScenesModuleService(apiClient: api, socketService: socket);
+    final automations = AutomationsModuleService(
+      apiClient: api,
+      socketService: socket,
+    );
+    final weather = WeatherModuleService(apiClient: api, socketService: socket);
+    snapshots = DisplaySnapshotService(
+      client: api.displaysModule,
+      display: display,
+      socket: socket,
+      wait: (_) async {},
+    );
+    locator.registerSingleton(snapshots);
+    deck = DeckModuleService(
+      eventBus: EventBus(),
+      dashboardService: locator<DashboardService>(),
+      devicesService: locator<DevicesService>(),
+      scenesService: locator<ScenesService>(),
+    ).deckService;
+    await devices.initialize(scoped: true);
+    await dashboard.initialize(scoped: true);
+    await spaces.initialize(scoped: true);
+    await scenes.initialize(scoped: true);
+    await automations.initialize(scoped: true);
+    await weather.initialize(scoped: true);
+    expect(await snapshots.refresh(), DisplaySnapshotResult.ready);
+    if (display.display!.spaceId != null) deck.initialize(display.display!);
+    expect(requests, ['GET $_me', 'GET $_weather', 'GET $_me/snapshot']);
+  }
+}
+
+Widget _screen(Widget child) => MaterialApp(
+  theme: AppTheme.lightTheme,
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: const Locale('en'),
+  home: child,
+);
+
+void scopedStartupTests() {
+  for (final name in ['kitchen', 'hall', 'integrations', 'nested', 'master']) {
+    test('install DDS-1 $name into the actual repositories and deck', () async {
+      final panel = _Panel(name);
+      await panel.start();
+      final data = panel.snapshots.current!;
+      expect(
+        locator<DevicesService>().devices.keys,
+        orderedEquals(data.devices.map((d) => d.id)),
+      );
+      expect(
+        locator<DashboardService>().pages.keys,
+        orderedEquals(data.pages.map((p) => p.id)),
+      );
+      expect(panel.deck.startItem?.id, data.home?.pageId);
+      expect(locator<DeviceValidationRepository>().firstLoadComplete, isTrue);
+      expect(
+        locator<EnergyRepository>().headerSummaryFor('home', EnergyRange.today),
+        isNotNull,
+      );
+      if (name == 'master') {
+        expect(panel.deck.items.first, isA<SystemViewItem>());
+        expect(panel.deck.scopedCounts, isNull);
+      } else {
+        expect(panel.deck.scopedCounts?.lights, 1);
+        expect(panel.deck.scopedCounts?.sensors, 0);
+      }
+      if (name == 'kitchen') {
+        final spaces = locator<SpacesService>();
+        final room = data.spaceId!;
+        await spaces.fetchLightTargetsForSpace(room);
+        await spaces.fetchClimateTargetsForSpace(room);
+        await spaces.fetchCoversTargetsForSpace(room);
+        expect(spaces.getLightTargetsForSpace(room), hasLength(1));
+        expect(panel.requests, hasLength(3));
+        expect(
+          locator<DeviceControlsRepository>().getItems().map((c) => c.id),
+          orderedEquals(
+            data.devices.expand((d) => d.controls.map((c) => c.id)),
+          ),
+        );
+        expect(
+          locator<ChannelControlsRepository>().getItems().map((c) => c.id),
+          orderedEquals(
+            data.devices
+                .expand((d) => d.channels)
+                .expand((c) => c.controls.map((row) => row.id)),
+          ),
+        );
+        final projected = locator<ChannelPropertiesRepository>()
+            .getItems()
+            .whereType<VirtualChannelPropertyModel>()
+            .first;
+        expect(projected.isLinked, isTrue);
+        expect(projected.sourceProperty, isNull);
+        expect(projected.copyWith().isLinked, isTrue);
+        expect(
+          locator<AutomationsService>()
+              .automationsForSpace(data.spaceId!)
+              .single
+              .enabled,
+          isFalse,
+        );
+        expect(
+          locator<ScenesService>().triggerableScenes.single.name,
+          'Lights off',
+        );
+        expect(locator<ActionsRepository>().actions, isEmpty);
+      }
+      if (name == 'hall') {
+        expect(locator<AutomationsRepository>().automations, isEmpty);
+        expect(locator<ScenesService>().scenes, isEmpty);
+      }
+      if (name == 'nested') {
+        final page = locator<DashboardService>().pages.values.singleWhere(
+          (p) => p.cards.isNotEmpty,
+        );
+        final card = page.cards.single;
+        expect(card.tiles.single.parentId, card.id);
+        expect(
+          card.tiles.single.dataSources.single.parentId,
+          card.tiles.single.id,
+        );
+      }
+    });
+  }
+
+  for (final name in ['kitchen', 'hall']) {
+    test(
+      'a shared tile resolves the outdoor reading on $name without adding it to room counts',
+      () async {
+        final panel = _Panel(name);
+        // The backend's nested case is serialized after adding this global
+        // page. Give each independent selection exactly that page.
+        final page = _fixture('nested')['data']['pages'].first;
+        panel.data['pages'].insert(0, page);
+        final expectedHome = panel.data['home']['page_id'];
+        await panel.start();
+        final dashboard = locator<DashboardService>();
+        final tile = dashboard.pages[page['id']]!.cards.single.tiles.single;
+        final source = tile.dataSources.single as DeviceChannelDataSourceView;
+        final snapshot = panel.snapshots.current!;
+        expect(
+          snapshot.domains!.memberDeviceIds,
+          isNot(contains(source.device)),
+        );
+        final device = locator<DevicesService>().getDevice(source.device)!;
+        final channel = device.channels.singleWhere(
+          (c) => c.id == source.channel,
+        );
+        expect(channel.properties.any((p) => p.id == source.property), isTrue);
+        expect(panel.deck.scopedCounts?.lights, 1);
+        expect(panel.deck.scopedCounts?.sensors, 0);
+        expect(panel.deck.startItem?.id, expectedHome);
+        expect(panel.requests, hasLength(3));
+      },
+    );
+  }
+
+  for (final type in ['zone', 'entry']) {
+    test('an assigned $type uses shared pages and no room views', () async {
+      final panel = _Panel('kitchen');
+      final space = panel.data['spaces'].firstWhere(
+        (s) => s['id'] == panel.data['space_id'],
+      );
+      space['type'] = type;
+      panel.data['views'] = [
+        if (type == 'entry') 'entry',
+        'security',
+        'energy',
+      ];
+      if (type == 'entry') {
+        panel.data['domains'] = null;
+      } else {
+        panel.data['domains']['views'] = [];
+      }
+      await panel.start();
+      expect(
+        panel.deck.items.whereType<SystemViewItem>().map((v) => v.viewType),
+        [if (type == 'entry') SystemViewType.entry],
+      );
+      expect(panel.deck.items.whereType<DomainViewItem>(), isEmpty);
+      expect(panel.deck.startItem?.id, panel.data['home']['page_id']);
+    });
+  }
+
+  test(
+    'Master selects one room and fully replaces it with the overview on close and 422',
+    () async {
+      final panel = _Panel('master');
+      await panel.start();
+      final overview = panel.data;
+      final kitchen = _fixture('kitchen')['data'];
+      final id = kitchen['space_id'];
+      expect(
+        panel.snapshots.current!.master!.rooms.any(
+          (room) => room.temperature == 18.5,
+        ),
+        isTrue,
+      );
+      panel.envelope['data'] = <String, dynamic>{
+        ...kitchen,
+        'space_id': overview['space_id'],
+        'spaces': overview['spaces'],
+        'views': overview['views'],
+        'master': {...overview['master'], 'open_room_id': id},
+      };
+      expect(
+        await panel.snapshots.selectMasterRoom(id),
+        DisplaySnapshotResult.ready,
+      );
+      expect(panel.snapshots.current!.master!.openRoomId, id);
+      expect(panel.deck.scopedCounts?.lights, 1);
+      expect(panel.selections.last, {'protocol': '1', 'master_room_id': id});
+      panel.envelope['data'] = overview;
+      expect(
+        await panel.snapshots.selectMasterRoom(null),
+        DisplaySnapshotResult.ready,
+      );
+      expect(panel.selections.last, {'protocol': '1'});
+      expect(panel.deck.scopedCounts, isNull);
+      expect(
+        locator<DevicesRepository>().getItems(),
+        hasLength(overview['devices'].length),
+      );
+      panel.rejectNext = 422;
+      expect(
+        await panel.snapshots.selectMasterRoom(id),
+        DisplaySnapshotResult.ready,
+      );
+      expect(panel.snapshots.current!.master!.openRoomId, isNull);
+      expect(panel.selections.last, {'protocol': '1'});
+      expect(panel.requests.skip(3), List.filled(4, 'GET $_me/snapshot'));
+    },
+  );
+
+  test(
+    'a detail request cannot install an overview as a successful detail',
+    () async {
+      final panel = _Panel('master');
+      await panel.start();
+      final overview = panel.snapshots.current!;
+      expect(
+        await panel.snapshots.selectMasterRoom(
+          overview.master!.rooms.first.spaceId,
+        ),
+        DisplaySnapshotResult.unavailable,
+      );
+      expect(panel.snapshots.current, same(overview));
+      expect(await panel.snapshots.refresh(), DisplaySnapshotResult.ready);
+      expect(panel.selections.last, {'protocol': '1'});
+    },
+  );
+
+  test(
+    'a broken child leaves all old maps intact, then complete empty clears them together',
+    () async {
+      final panel = _Panel('nested');
+      await panel.start();
+      final devices = locator<DevicesRepository>();
+      final pages = locator<DashboardService>();
+      var old = devices.getItems().first;
+      final oldPage = pages.pages.values.first;
+      final controls = locator<DeviceControlStateService>();
+      controls.setPending(old.id, null, null, true);
+      await panel.snapshots.refresh();
+      expect(controls.isLocked(old.id, null, null), isTrue);
+      final raw = panel.data;
+      final properties = locator<ChannelPropertiesRepository>();
+      final property = raw['devices'][0]['channels'][0]['properties'][0]['id'];
+      final desired = properties.getItem(property)?.value?.value != true;
+      final write = properties.setValue(property, desired);
+      expect(await panel.snapshots.refresh(), DisplaySnapshotResult.ready);
+      expect(properties.getItem(property)?.value?.value, desired);
+      old = devices.getItems().first;
+      raw['devices'][0]['controls'][0]['device'] = 'broken';
+      expect(
+        await panel.snapshots.refresh(),
+        DisplaySnapshotResult.unavailable,
+      );
+      expect(devices.getItems().first, same(old));
+      expect(pages.pages.values.first.id, oldPage.id);
+      final blank = _fixture('empty')['data'];
+      panel.envelope['data'] = <String, dynamic>{
+        ...blank,
+        'space_id': raw['space_id'],
+        'setup_room_ids': null,
+        'spaces': raw['spaces'],
+        'views': ['room', 'security', 'energy'],
+        'domains': {
+          ...raw['domains'],
+          'member_device_ids': [],
+          'targets': [],
+          'views': [],
+        },
+      };
+      var published = false;
+      devices.addListener(() {
+        published = true;
+        expect(controls.isLocked(old.id, null, null), isFalse);
+        expect(pages.pages, isEmpty);
+        expect(locator<CardsRepository>().getItems(), isEmpty);
+        expect(locator<TilesRepository>().getItems(), isEmpty);
+        expect(locator<DataSourcesRepository>().getItems(), isEmpty);
+        expect(locator<ChannelsRepository>().getItems(), isEmpty);
+        expect(locator<ChannelPropertiesRepository>().getItems(), isEmpty);
+        expect(locator<DeviceControlsRepository>().getItems(), isEmpty);
+        expect(locator<ChannelControlsRepository>().getItems(), isEmpty);
+        expect(locator<ScenesService>().scenes, isEmpty);
+      });
+      panel.snapshots.invalidate();
+      expect(await panel.snapshots.refresh(), DisplaySnapshotResult.ready);
+      expect(published, isTrue);
+      expect(await write, isFalse);
+      expect(panel.requests.skip(3), everyElement('GET $_me/snapshot'));
+      expect(panel.deck.scopedCounts?.presentDomains, isEmpty);
+      expect(panel.deck.startItem, isA<SystemViewItem>());
+    },
+  );
+
+  test(
+    'scene metadata handles partial, confirmed and unconfirmed results without action reads',
+    () async {
+      final panel = _Panel('kitchen');
+      panel.data['scenes'].single['requires_action_results'] = true;
+      await panel.start();
+      final repository = locator<ScenesRepository>();
+      final id = repository.scenes.single.id;
+      for (final status in ['partial', 'confirmed', null]) {
+        panel.sceneResult = {
+          'successful_actions': 1,
+          'failed_actions': status == 'partial' ? 1 : 0,
+          if (status != null)
+            'action_results': [
+              {
+                'composite': {
+                  'status': status,
+                  'children': [
+                    {'status': 'confirmed'},
+                    if (status == 'partial') {'status': 'unavailable'},
+                  ],
+                },
+              },
+            ],
+        };
+        final outcome = await repository.triggerScene(id);
+        expect(outcome.success, status == 'confirmed');
+        expect(outcome.unconfirmed, status == null);
+        if (status == 'partial') {
+          expect(outcome.composites.single.hasUncertainChildren, isTrue);
+          expect(outcome.failureCount, 1);
+        }
+      }
+      expect(
+        panel.requests.skip(3),
+        List.filled(3, 'POST /modules/scenes/scenes/$id/trigger'),
+      );
+    },
+  );
+
+  test(
+    'saving a setup choice switches membership through one authenticated snapshot',
+    () async {
+      final panel = _Panel('empty');
+      await panel.start();
+      final display = locator<DisplayRepository>();
+      final room = _fixture('kitchen')['data'];
+      panel.envelope['data'] = room;
+      expect(await display.setDisplaySpace(room['space_id']), isTrue);
+      expect(await panel.snapshots.refresh(), DisplaySnapshotResult.ready);
+      expect(panel.snapshots.current!.spaceId, room['space_id']);
+      expect(panel.snapshots.assignmentChanged, isFalse);
+      expect(panel.requests.skip(3), ['PATCH $_me', 'GET $_me/snapshot']);
+      expect(panel.selections.last, {'protocol': '1'});
+    },
+  );
+
+  testWidgets('scoped setup lists the rooms without a catalog read', (
+    tester,
+  ) async {
+    final panel = _Panel('empty');
+    await tester.runAsync(panel.start);
+    expect(locator<SpacesRepository>().rooms, hasLength(4));
+    await tester.pumpWidget(
+      _screen(RoomSelectionScreen(onRoomSelected: (_) {})),
+    );
+    await tester.pump();
+    expect(find.text('kitchen'), findsOneWidget);
+    expect(panel.requests, hasLength(3));
+  });
+
+  testWidgets('scoped signage presents the active announcement alone', (
+    tester,
+  ) async {
+    final panel = _Panel('signage');
+    await tester.runAsync(panel.start);
+    expect(panel.deck.items, hasLength(1));
+    expect(panel.deck.isSignage, isTrue);
+    expect(locator<SecurityStatusRepository>().status.hasCriticalAlert, isTrue);
+    await tester.pumpWidget(
+      _screen(
+        SignageInfoPanelOverviewPage(
+          viewItem: panel.deck.items.single as SystemViewItem,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Active'), findsOneWidget);
+    expect(find.byType(InkWell), findsNothing);
+    expect(panel.requests, hasLength(3));
   });
 }

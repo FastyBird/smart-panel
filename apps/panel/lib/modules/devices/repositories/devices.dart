@@ -1,3 +1,4 @@
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/devices/device.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/channels.dart';
@@ -27,6 +28,14 @@ class DevicesRepository extends Repository<DeviceModel> {
   /// a device id from configuration (a dashboard tile, say) needs the two to
   /// look different, or it waits forever for a row that is never coming.
   bool _hasFetched = false;
+
+  @override
+  void stageSnapshot(SnapshotBatch batch, Map<String, DeviceModel> next) {
+    batch.replace(() {
+      data = next;
+      _hasFetched = true;
+    }, notifyListeners);
+  }
 
   bool get hasFetched => _hasFetched;
   final Set<String> _hiddenWhileFetching = {};

@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/automations_module/automations_module_client.dart';
 import 'package:fastybird_smart_panel/api/models/automations_module_req_set_automation_enabled.dart';
 import 'package:fastybird_smart_panel/api/models/automations_module_set_automation_enabled.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/automations/constants.dart';
 import 'package:fastybird_smart_panel/modules/automations/models/automation.dart';
 import 'package:flutter/foundation.dart';
@@ -114,6 +115,20 @@ class AutomationsRepository extends ChangeNotifier {
 
     _replace({..._data}..remove(id));
     _prune();
+  }
+
+  void stageSnapshot(SnapshotBatch batch, Map<String, AutomationModel> next) {
+    batch.replace(() {
+      _resetAt = ++_seq;
+      _changedAt.clear();
+      // A toggle can finish while the snapshot is in transit. Retain its
+      // newer revision only for an automation that is still in scope.
+      for (final item in _data.values) {
+        final row = next[item.id];
+        if (row != null && row.revision < item.revision) next[item.id] = item;
+      }
+      _data = next;
+    }, notifyListeners);
   }
 
   void clear() {

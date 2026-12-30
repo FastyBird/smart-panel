@@ -5,7 +5,7 @@ Type: feature
 Scope: panel
 Size: large
 Parent: EPIC-DISPLAY-DATA-SCOPING
-Status: planned
+Status: done
 Priority: P0
 Created: 2026-12-30
 GitHub: [#2058](https://github.com/FastyBird/smart-panel/issues/2058)
@@ -41,19 +41,23 @@ Redesigning views, changing registration or replacing the optimistic command lay
 
 ## 4. Acceptance criteria
 
-- [ ] Once registered, use the display-bound response to populate the existing modules, with no full catalog or
+- [x] Once registered, use the display-bound response to populate the existing modules, with no full catalog or
       per-item control fetches on this path. Preserve the setup flow when unassigned.
-- [ ] Apply a coherent revision before showing the interactive deck. Clear absent children on complete reads. Keep
+- [x] Apply a coherent revision before showing the interactive deck. Clear absent children on complete reads. Keep
       errors distinct from legitimate empty sections.
-- [ ] Use server-provided scene metadata so composite outcomes remain accurate without loading foreign action
+- [x] Use server-provided scene metadata so composite outcomes remain accurate without loading foreign action
       devices. Keep domain counts and home fallbacks equivalent.
-- [ ] Cover registration, unsupported server versions, recovery after a failed first load, and empty rooms. No
+- [x] Cover registration, unsupported server versions, recovery after a failed first load, and empty rooms. No
       retry on an authorization failure may fetch the entire house.
 
 ## 5. Verification
 
 Flutter repository and widget tests replay DDS-1 for both panels, including a global tile, a scene with partial
 results, signage and a room with no controls. Assert outbound request lists.
+
+Run `bash apps/backend/test/fixtures/display-scope/snapshot.sh` to generate fresh responses and replay them
+through the Flutter client. The [startup notes](../../docs/display-snapshot-startup.md) describe the separate
+negotiation, failure and retry tests and the handover to DDS-8.
 
 ## 6. Technical constraints
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/control_state.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/control_ui_state.dart';
 import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
@@ -580,8 +581,26 @@ class DeviceControlStateService extends ChangeNotifier {
   // DEVICE-WIDE OPERATIONS
   // ===========================================================================
 
+  /// Remove optimistic overlays for departed devices before the first
+  /// repository notification. A retained device keeps its command lifecycle.
+  void stageRemoval(SnapshotBatch batch, String deviceId) {
+    var changed = false;
+    batch.replace(
+      () {
+        changed = _removeDevice(deviceId);
+      },
+      () {
+        if (changed) _notifyIfNotDisposed();
+      },
+    );
+  }
+
   /// Clear all states for a specific device.
   void clearForDevice(String deviceId) {
+    if (_removeDevice(deviceId)) _notifyIfNotDisposed();
+  }
+
+  bool _removeDevice(String deviceId) {
     final keysToRemove = _states.keys
         .where((key) =>
             key.startsWith('device:$deviceId:') ||
@@ -599,9 +618,8 @@ class DeviceControlStateService extends ChangeNotifier {
           '[DEVICE_CONTROL_STATE] Cleared ${keysToRemove.length} states for device: $deviceId',
         );
       }
-
-      _notifyIfNotDisposed();
     }
+    return keysToRemove.isNotEmpty;
   }
 
   /// Clear all states.

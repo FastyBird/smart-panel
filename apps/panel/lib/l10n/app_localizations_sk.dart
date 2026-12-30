@@ -3357,6 +3357,10 @@ class AppLocalizationsSk extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Na načítanie tohto displeja aktualizujte bránu.';
+
+  @override
   String get app_error_initialization_failed =>
       'Inicializácia pripojenia k serveru zlyhala.';
 

@@ -1,5 +1,6 @@
 import 'package:fastybird_smart_panel/api/models/weather_module_data_forecast_hour.dart';
 import 'package:fastybird_smart_panel/api/models/weather_module_data_location_weather.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/forecast_hour.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/weather_info.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/wind.dart';
@@ -14,6 +15,25 @@ class HourlyForecastWeatherRepository extends Repository<List<ForecastHourModel>
   String? Function()? _primaryLocationIdProvider;
 
   HourlyForecastWeatherRepository({required super.apiClient});
+
+  void stageSnapshot(
+    SnapshotBatch batch,
+    List<WeatherModuleDataLocationWeather> rows,
+    String? primary,
+  ) {
+    final next = <String, List<ForecastHourModel>>{
+      for (final row in rows)
+        row.locationId!:
+            row.hourlyForecast?.map(_mapApiModelToForecastHour).toList() ?? [],
+    };
+    batch.replace(() {
+      _locationData
+        ..clear()
+        ..addAll(next);
+      data = next[primary];
+      _dataLocationId = primary;
+    }, notifyListeners);
+  }
 
   /// Set a function to provide the primary location ID.
   void setPrimaryLocationIdProvider(String? Function() provider) {

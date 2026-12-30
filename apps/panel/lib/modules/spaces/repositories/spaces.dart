@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/models/spaces_module_data_space_type.dart';
 import 'package:fastybird_smart_panel/api/spaces_module/spaces_module_client.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/spaces/models/spaces/space.dart';
 import 'package:flutter/foundation.dart';
 
@@ -25,6 +26,13 @@ class SpacesRepository extends ChangeNotifier {
   SpacesRepository({
     required SpacesModuleClient apiClient,
   }) : _apiClient = apiClient;
+
+  void stageSnapshot(SnapshotBatch batch, Map<String, SpaceModel> next) {
+    batch.replace(() {
+      _fetchApplied = ++_fetchesStarted;
+      _spaces = next;
+    }, notifyListeners);
+  }
 
   bool get isLoading => _isLoading;
 

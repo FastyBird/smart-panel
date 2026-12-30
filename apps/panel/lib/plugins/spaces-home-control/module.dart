@@ -110,7 +110,7 @@ class SpacesHomeControlPluginService {
     locator.registerSingleton(_spacesService);
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     _isLoading = true;
 
     // Register space suggestion provider with global notification service
@@ -123,15 +123,11 @@ class SpacesHomeControlPluginService {
       // Global notification service not yet available
     }
 
-    await _spacesService.initialize();
+    await _spacesService.initialize(scoped: scoped);
 
     _isLoading = false;
-
-    _socketService.registerEventHandler(
-      SpacesModuleConstants.moduleWildcardEvent,
-      _socketEventHandler,
-    );
-
+    // These registries refresh only open room sessions, independently of
+    // the catalogue. They still need connection and assignment changes.
     _socketService.addConnectionListener(_onActivityConnectionChanged);
     await _modeScheduleRegistry.connectionChanged(_socketService.isConnected);
     await _occupancyRegistry.connectionChanged(_socketService.isConnected);
@@ -140,6 +136,12 @@ class SpacesHomeControlPluginService {
       _activityDisplaySpace = _activityDisplay?.display?.spaceId;
       _activityDisplay?.addListener(_onActivityDisplayChanged);
     }
+
+    if (scoped) return;
+    _socketService.registerEventHandler(
+      SpacesModuleConstants.moduleWildcardEvent,
+      _socketEventHandler,
+    );
 
     // Listen for devices module events to sync channel/device names
     // and refresh media endpoints when device assignments change

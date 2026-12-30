@@ -3828,6 +3828,7 @@
       }
     }
   },
+  "app_error_snapshot_unsupported": "Update the gateway to load this display.",
   "app_error_initialization_failed": "Failed to initialize connection to backend.",
   "@app_error_initialization_failed": {
     "description": "Error when backend initialization fails"

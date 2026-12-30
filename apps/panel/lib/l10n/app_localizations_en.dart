@@ -3334,6 +3334,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Update the gateway to load this display.';
+
+  @override
   String get app_error_initialization_failed =>
       'Failed to initialize connection to backend.';
 

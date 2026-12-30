@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:fastybird_smart_panel/api/models/displays_module_data_snapshot_domains.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/media_activity/media_activity.dart';
 import 'package:flutter/foundation.dart';
@@ -44,6 +46,33 @@ class MediaActivityRepository extends ChangeNotifier {
 	}) : _dio = dio;
 
 	bool get isLoading => _isLoading;
+
+	/// Only the binding keys are public in protocol 1. The endpoint IDs do
+	/// not carry the display/audio/source roles needed by an activity detail.
+	void stageSnapshot(SnapshotBatch batch, DisplaysModuleDataSnapshotDomains? domains) {
+		final space = domains?.spaceId;
+		final bindings = <String, MediaActivityBindingModel>{};
+		if (domains != null) {
+			for (final item in domains.mediaBindings) {
+				final key = mediaActivityKeyFromString(item.activityKey);
+				requireSnapshot(key != null, 'media activity');
+				addUnique(bindings, item.id, MediaActivityBindingModel(
+					id: item.id,
+					spaceId: domains.spaceId,
+					activityKey: key!,
+				));
+			}
+		}
+		batch.replace(() {
+			_fetches.clear();
+			_endpoints.clear();
+			_bindings.clear();
+			if (space != null) _bindings[space] = bindings.values.toList();
+			_activeStates.removeWhere((id, _) => id != space);
+			_fetchedStates.removeWhere((id) => id != space);
+			_requests.removeWhere((id, _) => id != space);
+		}, notifyListeners);
+	}
 
 	int _beginFetch(String kind, String spaceId) => _fetches['$kind:$spaceId'] = ++_lastFetch;
 

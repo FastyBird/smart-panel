@@ -13,6 +13,7 @@ class VirtualChannelPropertyModel extends ChannelPropertyModel {
   final DevicesVirtualPluginDataChannelPropertyValueOrigin _valueOrigin;
 
   final String? _sourceProperty;
+  final bool? _linked;
 
   final String? measurementQuantity;
 
@@ -34,9 +35,11 @@ class VirtualChannelPropertyModel extends ChannelPropertyModel {
     DevicesVirtualPluginDataChannelPropertyValueOrigin valueOrigin =
         DevicesVirtualPluginDataChannelPropertyValueOrigin.source,
     String? sourceProperty,
+    bool? linked,
     this.measurementQuantity,
   }) : _valueOrigin = valueOrigin,
        _sourceProperty = sourceProperty,
+       _linked = linked,
        super(type: virtualDeviceType);
 
   /// Whether the value is read from and written to [sourceProperty], or
@@ -72,9 +75,9 @@ class VirtualChannelPropertyModel extends ChannelPropertyModel {
     );
   }
 
-  bool get isOrphaned => isProjecting && sourceProperty == null;
+  bool get isOrphaned => isProjecting && !isLinked;
 
-  bool get isLinked => isProjecting && sourceProperty != null;
+  bool get isLinked => isProjecting && (_linked ?? sourceProperty != null);
 
   factory VirtualChannelPropertyModel.fromJson(Map<String, dynamic> json) {
     final rawValue = json['value'];
@@ -114,6 +117,7 @@ class VirtualChannelPropertyModel extends ChannelPropertyModel {
       valueOrigin: DevicesVirtualPluginDataChannelPropertyValueOrigin.fromJson(
         json['value_origin'] ?? 'source',
       ),
+      linked: json['is_linked'] as bool?,
       sourceProperty: json['source_property'] != null
           ? UuidUtils.validateUuid(json['source_property'])
           : null,
@@ -153,6 +157,7 @@ class VirtualChannelPropertyModel extends ChannelPropertyModel {
       updatedAt: updatedAt,
       valueOrigin: valueOrigin,
       sourceProperty: sourceProperty,
+      linked: _linked,
     );
   }
 }

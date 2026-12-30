@@ -1,5 +1,6 @@
 import 'package:fastybird_smart_panel/api/models/weather_module_data_forecast_day.dart';
 import 'package:fastybird_smart_panel/api/models/weather_module_data_location_weather.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/forecast_day.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/forecast_feels_like.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/forecast_temperature.dart';
@@ -16,6 +17,24 @@ class ForecastWeatherRepository extends Repository<List<ForecastDayModel>> {
   String? Function()? _primaryLocationIdProvider;
 
   ForecastWeatherRepository({required super.apiClient});
+
+  void stageSnapshot(
+    SnapshotBatch batch,
+    List<WeatherModuleDataLocationWeather> rows,
+    String? primary,
+  ) {
+    final next = <String, List<ForecastDayModel>>{
+      for (final row in rows)
+        row.locationId!: row.forecast.map(_mapApiModelToForecastDay).toList(),
+    };
+    batch.replace(() {
+      _locationData
+        ..clear()
+        ..addAll(next);
+      data = next[primary];
+      _dataLocationId = primary;
+    }, notifyListeners);
+  }
 
   /// Set a function to provide the primary location ID.
   void setPrimaryLocationIdProvider(String? Function() provider) {

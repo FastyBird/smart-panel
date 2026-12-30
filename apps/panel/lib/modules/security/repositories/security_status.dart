@@ -1,13 +1,20 @@
 import 'package:dio/dio.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/security/models/security_status.dart';
 import 'package:flutter/foundation.dart';
 
 class SecurityStatusRepository extends ChangeNotifier {
 	final Dio _dio;
 
+	Future<void> Function()? refreshSnapshot;
+
 	SecurityStatusModel _status = SecurityStatusModel.empty;
 
 	SecurityStatusRepository({required Dio dio}) : _dio = dio;
+
+	void stageSnapshot(SnapshotBatch batch, SecurityStatusModel next) {
+		batch.replace(() => _status = next, notifyListeners);
+	}
 
 	SecurityStatusModel get status => _status;
 
@@ -18,6 +25,8 @@ class SecurityStatusRepository extends ChangeNotifier {
 	}
 
 	Future<void> fetchStatus() async {
+		final refresh = refreshSnapshot;
+		if (refresh != null) return refresh();
 		try {
 			final response = await _dio.get('/modules/security/status');
 
@@ -37,6 +46,9 @@ class SecurityStatusRepository extends ChangeNotifier {
 	}
 
 	Future<void> acknowledgeAlert(String alertId) async {
+		if (alertId.startsWith('snapshot:')) {
+			throw StateError('A summary has no addressable alert ID');
+		}
 		final response = await _dio.patch('/modules/security/alerts/$alertId/ack', data: <String, dynamic>{});
 
 		if (response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 300) {

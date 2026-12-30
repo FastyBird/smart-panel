@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
+import 'package:fastybird_smart_panel/api/models/displays_module_register_display.dart';
+import 'package:fastybird_smart_panel/api/models/displays_module_req_register_display.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/device_control.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
@@ -104,13 +106,38 @@ class DisplaysModuleService {
   /// `triggered_by` on the actions this display starts.
   String? get displayId => _displayRepository.display?.id;
 
+  /// Registration does not negotiate delivery. Read the authenticated profile
+  /// with the new token and verify its identity before applying hardware state.
+  Future<FetchDisplayResult> registerAndInitialize(
+    DisplaysModuleRegisterDisplay registration, {
+    required TokenPersistCallback persist,
+  }) async {
+    final response = await _apiClient.displaysModule
+        .createDisplaysModuleRegister(
+          userAgent: 'FastyBird Smart Panel/${registration.version}',
+          body: DisplaysModuleReqRegisterDisplay(data: registration),
+        );
+    if (response.response.statusCode != 201) return FetchDisplayResult.error;
+    final pairing = response.data.data;
+    await persist(pairing.accessToken);
+    if (_displayRepository.getCurrentToken() != pairing.accessToken) {
+      return FetchDisplayResult.error;
+    }
+    _dio.options.headers['Authorization'] = 'Bearer ${pairing.accessToken}';
+    return initializeWithStoredToken(registeredId: pairing.display.id);
+  }
+
   /// Initialize the displays module by fetching the current display data
   /// using the stored access token.
   /// Returns the result of the fetch operation.
-  Future<FetchDisplayResult> initializeWithStoredToken() async {
+  Future<FetchDisplayResult> initializeWithStoredToken({
+    String? registeredId,
+  }) async {
     _isLoading = true;
 
-    final result = await _displayRepository.fetchCurrentDisplay();
+    final result = await _displayRepository.fetchCurrentDisplay(
+      registeredId: registeredId,
+    );
 
     if (result == FetchDisplayResult.success && _displayRepository.hasDisplay) {
       // Update screen service with display profile

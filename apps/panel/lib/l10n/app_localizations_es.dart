@@ -3354,6 +3354,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Actualiza la pasarela para cargar esta pantalla.';
+
+  @override
   String get app_error_initialization_failed =>
       'Error al inicializar la conexión con el servidor.';
 

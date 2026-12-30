@@ -69,12 +69,13 @@ class DashboardModuleService {
     locator.registerSingleton(_dashboardService);
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     _isLoading = true;
 
-    await _dashboardService.initialize();
+    await _dashboardService.initialize(scoped: scoped);
 
     _isLoading = false;
+    if (scoped) return;
 
     _socketService.registerEventHandler(
       DashboardModuleConstants.moduleWildcardEvent,

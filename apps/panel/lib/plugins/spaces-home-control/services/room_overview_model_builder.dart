@@ -27,6 +27,7 @@ class RoomOverviewBuildInput {
 
   /// Device categories for devices in this room.
   final List<DevicesModuleDeviceCategory> deviceCategories;
+  final DomainCounts? scopedCounts;
 
   /// Scenes for this room.
   final List<SceneView> scenes;
@@ -78,6 +79,7 @@ class RoomOverviewBuildInput {
 
   const RoomOverviewBuildInput({
     required this.display,
+    this.scopedCounts,
     required this.room,
     required this.deviceCategories,
     required this.scenes,
@@ -451,11 +453,13 @@ RoomOverviewModel buildRoomOverviewModel(RoomOverviewBuildInput input) {
   final deviceCategories = input.deviceCategories;
   final scenes = input.scenes;
   // Build domain counts
-  final domainCounts = buildDomainCounts(
-    deviceCategories,
-    energyDeviceCount: input.energyDeviceCount,
-    sensorReadingsCount: input.sensorReadingsCount,
-  );
+  final domainCounts =
+      input.scopedCounts ??
+      buildDomainCounts(
+        deviceCategories,
+        energyDeviceCount: input.energyDeviceCount,
+        sensorReadingsCount: input.sensorReadingsCount,
+      );
 
   // Build quick scenes (max 4, ordered by priority)
   final quickScenes = _buildQuickScenes(scenes);

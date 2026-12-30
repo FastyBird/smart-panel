@@ -1,4 +1,6 @@
+import 'package:fastybird_smart_panel/api/models/displays_module_data_snapshot_board.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/burn_in_drift.dart';
@@ -60,8 +62,7 @@ class SignageMetrics {
 /// and it never sleeps (see `DeckService.isSignage`). Its content moves a few
 /// px every minute against burn-in.
 ///
-/// Announcements and the day's schedule need a content source in the backend
-/// (#1355, #1356); until then the board says they are not set up.
+/// Only the active announcements delivered with this board are rendered.
 class SignageInfoPanelOverviewPage extends StatelessWidget {
   final SystemViewItem viewItem;
 
@@ -69,6 +70,20 @@ class SignageInfoPanelOverviewPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (locator.isRegistered<DisplaySnapshotService>()) {
+      final snapshots = locator<DisplaySnapshotService>();
+      return ListenableBuilder(
+        listenable: snapshots,
+        builder: (_, _) => _buildBoard(context, snapshots.current?.board),
+      );
+    }
+    return _buildBoard(context, null);
+  }
+
+  Widget _buildBoard(
+    BuildContext context,
+    DisplaysModuleDataSnapshotBoard? board,
+  ) {
     final screen = locator<ScreenService>();
 
     return Scaffold(
@@ -82,6 +97,7 @@ class SignageInfoPanelOverviewPage extends StatelessWidget {
           return SkyPanel(
             landscape: row,
             builder: (context, sky) => _Board(
+              board: board,
               title: viewItem.title,
               sky: sky,
               size: size,
@@ -97,6 +113,7 @@ class SignageInfoPanelOverviewPage extends StatelessWidget {
 
 class _Board extends StatelessWidget {
   const _Board({
+    required this.board,
     required this.title,
     required this.sky,
     required this.size,
@@ -104,6 +121,7 @@ class _Board extends StatelessWidget {
     required this.square,
   });
 
+  final DisplaysModuleDataSnapshotBoard? board;
   final String title;
   final SkyPanelData sky;
   final Size size;
@@ -160,12 +178,15 @@ class _Board extends StatelessWidget {
                   skySize.width * SignageMetrics.clockWidthShare,
                   skySize.height * SignageMetrics.clockHeightShare,
                 ].reduce((a, b) => a < b ? a : b),
-                showWeather: !square,
+                showClock: board?.showClock ?? true,
+                showWeather: !square && (board?.showWeather ?? true),
               ),
             ),
             Padding(
               padding: padding,
-              child: _Announcements(sizeClass: sizeClass),
+              child: board?.showAnnouncements == false
+                  ? const SizedBox()
+                  : _Announcements(sizeClass: sizeClass, board: board),
             ),
           ),
         ),
@@ -180,12 +201,14 @@ class _SkyContent extends StatelessWidget {
     required this.title,
     required this.sky,
     required this.clock,
+    required this.showClock,
     required this.showWeather,
   });
 
   final String title;
   final SkyPanelData sky;
   final double clock;
+  final bool showClock;
   final bool showWeather;
 
   @override
@@ -222,33 +245,34 @@ class _SkyContent extends StatelessWidget {
                 ),
               ),
             ),
-            Text.rich(
-              TextSpan(
-                text: sky.time,
-                children: [
-                  if (meridiem != null)
-                    TextSpan(
-                      text: ' $meridiem',
-                      style: TextStyle(
-                        fontFamily: DefaultTextStyle.of(
-                          context,
-                        ).style.fontFamily,
-                        fontSize: clock * SkyPanelMetrics.meridiemShare,
-                        fontWeight: FontWeight.w500,
+            if (showClock)
+              Text.rich(
+                TextSpan(
+                  text: sky.time,
+                  children: [
+                    if (meridiem != null)
+                      TextSpan(
+                        text: ' $meridiem',
+                        style: TextStyle(
+                          fontFamily: DefaultTextStyle.of(
+                            context,
+                          ).style.fontFamily,
+                          fontSize: clock * SkyPanelMetrics.meridiemShare,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
+                maxLines: 1,
+                style: TextStyle(
+                  color: color,
+                  fontFamily: AppNumeralFont.family,
+                  fontSize: clock,
+                  fontWeight: AppNumeralFont.display,
+                  height: SkyPanelMetrics.clockLineHeight,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-              maxLines: 1,
-              style: TextStyle(
-                color: color,
-                fontFamily: AppNumeralFont.family,
-                fontSize: clock,
-                fontWeight: AppNumeralFont.display,
-                height: SkyPanelMetrics.clockLineHeight,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
             Text(
               sky.date,
               maxLines: 1,
@@ -271,9 +295,11 @@ class _SkyContent extends StatelessWidget {
   }
 }
 
-/// The announcements: not set up until the backend has a source for them.
+/// Announcement text is read-only and carries no external feed URL.
 class _Announcements extends StatelessWidget {
-  const _Announcements({required this.sizeClass});
+  const _Announcements({required this.sizeClass, required this.board});
+
+  final DisplaysModuleDataSnapshotBoard? board;
 
   final ScreenSizeClass sizeClass;
 
@@ -286,20 +312,46 @@ class _Announcements extends StatelessWidget {
       spacing: AppSpacings.scale(SignageMetrics.gapFor(sizeClass)),
       children: [
         SectionLabel(label: localizations.signage_announcements),
-        Expanded(
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: StateTemplate(
-                state: AppScreenState.notConfigured,
-                title: localizations.signage_announcements_not_set_up,
-                // Nothing to set up in the admin app yet.
-                message: '',
-                sizeClass: sizeClass,
+        if (board case final active?)
+          Expanded(
+            child: ListView(
+              children: [
+                for (final item in active.announcements)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: AppSpacings.scale(
+                        SignageMetrics.gapFor(sizeClass),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.title,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        if (item.body case final body?) Text(body),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          )
+        else
+          Expanded(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: StateTemplate(
+                  state: AppScreenState.notConfigured,
+                  title: localizations.signage_announcements_not_set_up,
+                  // Nothing to set up in the admin app yet.
+                  message: '',
+                  sizeClass: sizeClass,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }

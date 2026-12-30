@@ -6184,6 +6184,12 @@ abstract class AppLocalizations {
   /// **'Could not connect to {name} at {address}'**
   String app_error_connection_failed_backend(String name, String address);
 
+  /// No description provided for @app_error_snapshot_unsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the gateway to load this display.'**
+  String get app_error_snapshot_unsupported;
+
   /// Error when backend initialization fails
   ///
   /// In en, this message translates to:

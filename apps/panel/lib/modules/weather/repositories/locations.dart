@@ -1,3 +1,4 @@
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/location.dart';
 import 'package:fastybird_smart_panel/modules/weather/repositories/repository.dart';
 import 'package:flutter/foundation.dart';
@@ -12,6 +13,22 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
 
   LocationsRepository({required super.apiClient}) {
     data = [];
+  }
+
+  void stageSnapshot(
+    SnapshotBatch batch,
+    List<WeatherLocationModel> next,
+    String? primary,
+  ) {
+    batch.replace(() {
+      data = next;
+      _primaryLocationIdProvider = () => primary;
+      if (!next.any((location) => location.id == _selectedLocationId)) {
+        _selectedLocationId = primary;
+      }
+      _isLoaded = true;
+      _loadFailed = false;
+    }, notifyListeners);
   }
 
   /// Set a function to provide the primary location ID from config

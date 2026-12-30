@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/spaces_home_control_plugin/spaces_home_control_plugin_client.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/light_targets/light_target.dart';
 import 'package:flutter/foundation.dart';
 
@@ -8,6 +9,17 @@ class LightTargetsRepository extends ChangeNotifier {
 
   /// Light targets indexed by space ID, then by light target ID
   final Map<String, Map<String, LightTargetModel>> _lightTargets = {};
+  void stageSnapshot(
+    SnapshotBatch batch,
+    String? spaceId,
+    Map<String, LightTargetModel> next,
+  ) {
+    batch.replace(() {
+      _lightTargets.clear();
+      if (spaceId != null) _lightTargets[spaceId] = next;
+    }, notifyListeners);
+  }
+
   bool _isLoading = false;
 
   LightTargetsRepository({

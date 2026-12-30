@@ -3356,6 +3356,10 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Aktualisieren Sie das Gateway, um dieses Display zu laden.';
+
+  @override
   String get app_error_initialization_failed =>
       'Verbindung zum Backend konnte nicht initialisiert werden.';
 

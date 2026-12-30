@@ -154,8 +154,14 @@ class DevicesModuleService {
     locator.registerSingleton(_channelInputOccurrences);
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     _isLoading = true;
+
+    if (scoped) {
+      await _devicesService.initialize(scoped: true);
+      _isLoading = false;
+      return;
+    }
 
     // Subscribed before the first read, not after it. A device hidden while the
     // panel is starting — the wizard replacing it a moment earlier — announces
@@ -225,6 +231,7 @@ class DevicesModuleService {
       locator.unregister<DeviceValidationRepository>();
     }
     if (locator.isRegistered<ChannelPropertiesRepository>()) {
+      _channelPropertiesRepository.dispose();
       locator.unregister<ChannelPropertiesRepository>();
     }
     if (locator.isRegistered<ChannelControlsRepository>()) {

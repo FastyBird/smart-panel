@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/constants.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/composite_command.dart';
@@ -43,6 +44,15 @@ class CompositeCommandService extends ChangeNotifier {
   }
 
   CompositeCommandOutcome? latestFor(String deviceId) => _latest[deviceId];
+
+  /// A late result must not restore a group after it has left the display.
+  void stageMembership(SnapshotBatch batch, Set<String> devices) {
+    batch.replace(() {
+      _pending.removeWhere((_, ticket) => !devices.contains(ticket.deviceId));
+      _latestRequest.removeWhere((id, _) => !devices.contains(id));
+      _latest.removeWhere((id, _) => !devices.contains(id));
+    }, notifyListeners);
+  }
 
   Future<CompositeCommandOutcome> send({
     required String deviceId,

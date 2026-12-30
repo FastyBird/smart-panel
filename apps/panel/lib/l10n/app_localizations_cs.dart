@@ -3355,6 +3355,10 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Pro načtení tohoto displeje aktualizujte bránu.';
+
+  @override
   String get app_error_initialization_failed =>
       'Inicializace připojení k serveru selhala.';
 

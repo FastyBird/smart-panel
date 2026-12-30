@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/current_day.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/forecast_day.dart';
@@ -15,7 +16,7 @@ import 'package:fastybird_smart_panel/modules/weather/views/forecast_day.dart';
 import 'package:fastybird_smart_panel/modules/weather/views/forecast_hour.dart';
 import 'package:flutter/foundation.dart';
 
-class WeatherService extends ChangeNotifier {
+class WeatherService extends ChangeNotifier with SnapshotViews {
   final CurrentWeatherRepository _currentDayRepository;
   final ForecastWeatherRepository _forecastRepository;
   final HourlyForecastWeatherRepository _hourlyForecastRepository;
@@ -292,8 +293,16 @@ class WeatherService extends ChangeNotifier {
   }
 
   void _scheduleUpdate() {
+    if (installingSnapshot) return;
     _updateDebounce?.cancel();
     _updateDebounce = Timer(const Duration(milliseconds: 50), _updateData);
+  }
+
+  void stageSnapshotViews(SnapshotBatch batch) {
+    stageViews(batch, () {
+      _updateDebounce?.cancel();
+      _updateData();
+    });
   }
 
   void _updateData() {
@@ -392,7 +401,7 @@ class WeatherService extends ChangeNotifier {
       triggerNotifyListeners = true;
     }
 
-    if (triggerNotifyListeners) {
+    if (triggerNotifyListeners && !installingSnapshot) {
       notifyListeners();
     }
   }

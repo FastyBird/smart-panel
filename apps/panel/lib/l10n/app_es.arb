@@ -1013,6 +1013,7 @@
   "app_error_permit_join_hint": "Pide al administrador que active \"Permit join\" en la app de administración y luego reinicia el panel.",
   "app_error_connection_failed_stored": "No se pudo conectar al servidor almacenado.",
   "app_error_connection_failed_backend": "No se pudo conectar a {name} en {address}",
+  "app_error_snapshot_unsupported": "Actualiza la pasarela para cargar esta pantalla.",
   "app_error_initialization_failed": "Error al inicializar la conexión con el servidor.",
   "app_error_connection_failed_url": "No se pudo conectar a {url}",
   "deck_empty_title": "No hay páginas configuradas",

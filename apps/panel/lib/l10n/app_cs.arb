@@ -1064,6 +1064,7 @@
   "app_error_permit_join_hint": "Požádejte administrátora, ať v administraci zapne \"Permit join\", a pak panel restartujte.",
   "app_error_connection_failed_stored": "Nepodařilo se připojit k uloženému serveru.",
   "app_error_connection_failed_backend": "Nepodařilo se připojit k {name} na {address}",
+  "app_error_snapshot_unsupported": "Pro načtení tohoto displeje aktualizujte bránu.",
   "app_error_initialization_failed": "Inicializace připojení k serveru selhala.",
   "app_error_connection_failed_url": "Nepodařilo se připojit k {url}",
   "deck_empty_title": "Žádné stránky nejsou nakonfigurovány",

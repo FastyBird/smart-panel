@@ -20,6 +20,7 @@ class SystemViewsBuildInput {
   /// Device categories for the room (for ROOM space type only).
   /// Used to determine which domain views to create.
   final List<DevicesModuleDeviceCategory> deviceCategories;
+  final DomainCounts? scopedCounts;
 
   /// Number of devices with energy-related channels in the room.
   /// Determined from channel categories (electrical_energy, etc.).
@@ -48,6 +49,7 @@ class SystemViewsBuildInput {
 
   const SystemViewsBuildInput({
     required this.display,
+    this.scopedCounts,
     this.space,
     this.deviceCategories = const [],
     this.energyDeviceCount = 0,

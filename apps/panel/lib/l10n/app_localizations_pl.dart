@@ -3386,6 +3386,10 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Zaktualizuj bramkę, aby wczytać ten ekran.';
+
+  @override
   String get app_error_initialization_failed =>
       'Nie udało się zainicjalizować połączenia z serwerem.';
 
