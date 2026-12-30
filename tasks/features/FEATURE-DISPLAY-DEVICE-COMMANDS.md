@@ -87,8 +87,9 @@ Use the registration ID, current Socket.IO socket ID and accepted report sequenc
 start time immediately before the **first** send of Ready for that socket and sequence. A retry of the
 same Ready must keep this time origin on both sides, including while its first acknowledgement is pending.
 Record a new origin for a new sequence or connection. The server verifies
-the token, connection and report. Repeating Ready for that sequence is idempotent. Ready may trigger
-initial execution **before its acknowledgement**. Discard old listeners, outstanding actions and results
+the token, connection and report. Repeating Ready for that sequence retries failed preference
+submissions while skipping applied and in-flight commands. Ready may trigger initial execution
+**before its acknowledgement**. Discard old listeners, outstanding actions and results
 on disconnect. Never queue a Ready or Result message across sessions.
 
 The server sends an `event` envelope with `event` set to `DisplaysModule.DisplayCommand.Execute`. Its
@@ -172,3 +173,8 @@ A fresh ready session reconciles the latest permitted brightness, speaker active
 active and genuine input gain. A refresh on the same connection skips already applied settings that
 remain supported. Wake, sleep, direct backlight power and indicator actions are transient. None of them
 writes a preference or survives a reconnect.
+
+The Displays API accepts legacy fractional percentages between 0 and 100 and rounds them to the
+nearest integer, with ties rounded up. Migration 1000000000072 applies the same rule to saved brightness,
+speaker volume and microphone volume. Downgrading keeps the rounded values. Direct Devices commands
+still require whole percentages.
