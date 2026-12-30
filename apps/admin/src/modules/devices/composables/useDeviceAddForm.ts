@@ -37,12 +37,10 @@ export const useDeviceAddForm = <TForm extends IDeviceAddForm = IDeviceAddForm>(
 
 	let timer: number;
 
-	const categoriesOptions: { value: DevicesModuleDeviceCategory; label: string }[] = Object.values(DevicesModuleDeviceCategory)
-		.filter((value) => value !== DevicesModuleDeviceCategory.display)
-		.map((value) => ({
-			value,
-			label: t(`devicesModule.categories.devices.${value}`),
-		}));
+	const categoriesOptions: { value: DevicesModuleDeviceCategory; label: string }[] = Object.values(DevicesModuleDeviceCategory).map((value) => ({
+		value,
+		label: t(`devicesModule.categories.devices.${value}`),
+	}));
 
 	const model = reactive<TForm>({
 		...getSchemaDefaults(element.value?.schemas?.deviceAddFormSchema || DeviceAddFormSchema),

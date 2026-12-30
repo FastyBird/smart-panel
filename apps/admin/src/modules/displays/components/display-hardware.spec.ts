@@ -281,6 +281,21 @@ describe('registered display hardware', () => {
 		expect(diagnostics(wrapper)).toContain('No current reading');
 	});
 
+	it('shows the last outcome offline without granting another write or implying a reading', async () => {
+		const last = slot('screen', 'brightness', '', { result: 'rejected', requested: 0 });
+		panels.set(hall, { ...hardware(hall, [last], 'offline'), ready: false });
+		const wrapper = open(hall);
+		await flushPromises();
+
+		expect(diagnostics(wrapper)).toContain('Requested 0 %');
+		expect(diagnostics(wrapper)).toContain('Rejected');
+		expect(diagnostics(wrapper)).not.toContain('Reported');
+		expect(slider(wrapper).props('disabled')).toBe(true);
+		expect(wrapper.findAll('button').some((button) => button.text().includes(devicesModule.buttons.retry.title))).toBe(false);
+		slider(wrapper).vm.$emit('change', 90);
+		expect(edit).not.toHaveBeenCalled();
+	});
+
 	it('offers only negotiated transient choices on the matching device, never microphone or persistent writes', async () => {
 		panels.set(
 			hall,

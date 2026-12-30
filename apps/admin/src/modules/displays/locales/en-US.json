@@ -458,6 +458,7 @@
 		"bulkRemoveFailed": "Failed to remove {count} display(s)",
 		"edited": "Display {display} has been updated",
 		"notEdited": "Display {display} was not updated",
+		"partiallyEdited": "Some settings for display {display} could not be saved.",
 		"deletedWhileEditing": "This display was deleted and is no longer available.",
 		"permitJoinActivated": "Permit join activated successfully",
 		"permitJoinDeactivated": "Permit join deactivated successfully",

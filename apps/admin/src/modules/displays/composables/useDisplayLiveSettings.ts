@@ -50,29 +50,47 @@ export const useDisplayLiveSettings = (display: () => IDisplay, allowed: (key: S
 
 	const saveQueued = async (): Promise<void> => {
 		const { id, name } = display();
+		const refused = new Set<Setting>();
+		let updated = false;
 
 		saving = true;
 
 		try {
 			while (Object.keys(queued.value).length > 0) {
-				const data = queued.value;
+				const data = { ...queued.value };
+				const sameDisplay = id === display().id;
 
 				queued.value = {};
 
+				// A grant can change while the preceding save is in flight. Keep unrelated preferences.
+				for (const key of Object.keys(data) as Setting[]) {
+					if (!sameDisplay || !allowed(key)) {
+						refused.add(key);
+						delete data[key];
+					}
+				}
+
 				sending.value = Object.keys(data) as Setting[];
-				if (id !== display().id || !sending.value.every(allowed)) throw new Error('Hardware access changed');
+				if (!sending.value.length) continue;
+
 				await displaysStore.edit({ id, data });
+				updated = true;
+				for (const key of sending.value) refused.delete(key);
 				failures.value = failures.value.filter((key) => !sending.value.includes(key));
 			}
 		} catch {
-			failures.value = [...new Set([...failures.value, ...sending.value, ...(Object.keys(queued.value) as Setting[])])];
+			for (const key of [...sending.value, ...(Object.keys(queued.value) as Setting[])]) refused.add(key);
 			// The store puts the saved values back; what was waiting is not sent after a failure
 			queued.value = {};
-
-			flashMessage.error(t('displaysModule.messages.notEdited', { display: name || t('displaysModule.menu.title') }));
 		} finally {
 			sending.value = [];
 			saving = false;
+		}
+
+		if (refused.size) {
+			failures.value = [...new Set([...failures.value, ...refused])];
+			const message = updated ? 'displaysModule.messages.partiallyEdited' : 'displaysModule.messages.notEdited';
+			flashMessage.error(t(message, { display: name || t('displaysModule.menu.title') }));
 		}
 	};
 

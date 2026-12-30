@@ -338,6 +338,36 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		expect(await hardware.inspect(randomUUID())).toBeNull();
 	});
 
+	it.each(['applied', 'rejected', 'timed_out', 'superseded'] as const)(
+		'retains the last %s command across disconnect and negotiation until the next Ready',
+		async (status) => {
+			const panel = await app.ready();
+			const hardware = new DisplayHardwareService(db, app.capabilities, app.transport, {
+				reading: () => null,
+			} as never);
+			const command = panel.command('screen.command', 'wake');
+			expect(await panel.answer(await app.next(), status)).toEqual({ success: true });
+			await command;
+			const inspect = async () => {
+				const snapshot = await hardware.inspect(panel.id);
+				return {
+					ready: snapshot.ready,
+					action: snapshot.functions.find((item) => item.property === PropertyCategory.COMMAND),
+				};
+			};
+			const retained = { ready: false, action: { result: status, requested: 'wake', value: null, permissions: [] } };
+
+			app.connections.transition(panel.id, 'current', DisplayState.DISCONNECTED);
+			await app.transport.connectionChanged({ user: panel.user } as never);
+			expect(await inspect()).toMatchObject(retained);
+
+			const next = await panel.connect('new', 1, []);
+			expect(await inspect()).toMatchObject(retained);
+			expect(await next.ready()).toEqual({ success: true });
+			expect(await inspect()).toMatchObject({ ready: true, action: { result: null, requested: null } });
+		},
+	);
+
 	it('targets one socket and waits for execution even when the preference was saved', async () => {
 		const panel = await app.ready();
 		const other = await app.panel();

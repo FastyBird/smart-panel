@@ -95,6 +95,10 @@ describe('useDeviceAddForm', () => {
 		expect(form.model.category).toBe(DevicesModuleDeviceCategory.generic);
 	});
 
+	it('offers the display category to other device integrations', () => {
+		expect(form.categoriesOptions).toContainEqual(expect.objectContaining({ value: DevicesModuleDeviceCategory.display }));
+	});
+
 	it('should mark form as changed when model updates', async () => {
 		expect(form.formChanged.value).toBe(false);
 

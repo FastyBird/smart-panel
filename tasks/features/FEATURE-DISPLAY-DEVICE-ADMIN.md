@@ -53,11 +53,13 @@ Mirroring the live screen, adding a separate generic device wizard or creating d
 [Admin interaction tests](../../apps/admin/src/modules/displays/components/display-hardware.spec.ts) mount two
 simulated registrations with the same name and different permissions. They cover independent navigation and
 controls, zero and false readings, expiration, offline and revoked sessions, grant loss during a drag, a failed
-slider save, recovery after refresh and a rejected command. The device editor tests cover read-only, write-only
-and read/write descriptors, blocked direct routes and ordinary light defaults.
+slider save, recovery after refresh and a rejected command. Queued settings tests cover mixed permissions and
+switching registrations during a save. The device editor tests cover read-only, write-only and read/write
+descriptors, blocked direct routes, ordinary light defaults and display categories owned by other integrations.
 
 The SQLite integration suites exercise [telemetry and the serialized response](../../apps/backend/src/plugins/devices-display/services/display-telemetry.integration.spec.ts)
-and [command isolation and disconnects](../../apps/backend/src/plugins/devices-display/services/display-command.integration.spec.ts).
+and [command isolation and disconnects](../../apps/backend/src/plugins/devices-display/services/display-command.integration.spec.ts),
+including retained outcomes while offline and their reset when a new command session starts.
 The fixtures use simulated clients. Physical execution and the end-to-end hardware matrix remain with DHI-7 and DHI-10.
 
 ## 6. Technical constraints

@@ -24,12 +24,10 @@ export const useDeviceEditForm = <TForm extends IDeviceEditForm = IDeviceEditFor
 
 	const { t } = useI18n();
 
-	const categoriesOptions: { value: DevicesModuleDeviceCategory; label: string }[] = Object.values(DevicesModuleDeviceCategory)
-		.filter((value) => value !== DevicesModuleDeviceCategory.display)
-		.map((value) => ({
-			value,
-			label: t(`devicesModule.categories.devices.${value}`),
-		}));
+	const categoriesOptions: { value: DevicesModuleDeviceCategory; label: string }[] = Object.values(DevicesModuleDeviceCategory).map((value) => ({
+		value,
+		label: t(`devicesModule.categories.devices.${value}`),
+	}));
 
 	const model = reactive<TForm>(device as unknown as TForm);
 

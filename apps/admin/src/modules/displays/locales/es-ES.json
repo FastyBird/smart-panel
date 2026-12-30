@@ -458,6 +458,7 @@
 		"bulkRemoveFailed": "Error al eliminar {count} pantalla(s)",
 		"edited": "La pantalla {display} ha sido actualizada",
 		"notEdited": "La pantalla {display} no fue actualizada",
+		"partiallyEdited": "No se pudieron guardar algunos ajustes de la pantalla {display}.",
 		"deletedWhileEditing": "Esta pantalla fue eliminada y ya no está disponible.",
 		"permitJoinActivated": "Permiso de unión activado correctamente",
 		"permitJoinDeactivated": "Permiso de unión desactivado correctamente",
