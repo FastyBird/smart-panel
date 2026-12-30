@@ -74,9 +74,15 @@ Local verification on 2026-12-30 against main `25f7e1460` passed.
   The display mapping uses the generic view fallback. No dedicated display screen was added.
 - Backend and admin `pnpm run type-check`, targeted ESLint, targeted `dart analyze` and `git diff --check` passed.
 
-These checks exercise declarative mappings and validation. DHI-2 owns the unique link and lifecycle, DHI-3 the
-authenticated capability report, and subsequent tasks own telemetry, command execution and picker enforcement.
-No migration, hardware operation, real-client compatibility test or end-to-end provisioning was performed.
+[Migration 71](../../apps/backend/src/migrations/1000000000071-AddDisplayDeviceCategories.ts) extends the SQLite
+category checks for `display`, `screen`, `proximity` and `diagnostic_temperature`. The
+[migration tests](../../apps/backend/src/migrations/__tests__/1000000000071-AddDisplayDeviceCategories.spec.ts)
+upgrade a database built from all earlier migrations, verify existing rows, indexes and triggers, and exercise
+rollback and retry. A downgrade stops if any new category is in use, preserving the original data.
+
+DHI-2 owns the unique link and lifecycle, DHI-3 the authenticated capability report, and subsequent tasks own
+telemetry, command execution and picker enforcement. Hardware operation, real-client compatibility and
+end-to-end provisioning remain untested here.
 
 ## 6. Technical constraints
 
