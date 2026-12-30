@@ -1,6 +1,8 @@
 import 'dart:async';
-import 'dart:ffi';
 import 'dart:io';
+
+import 'package:fastybird_smart_panel/core/services/process_clock_stub.dart'
+    if (dart.library.ffi) 'package:fastybird_smart_panel/core/services/process_clock_native.dart';
 
 /// Cumulative process / interface counters and instantaneous gauges. A missing
 /// or inaccessible source must not look like a quiet panel.
@@ -25,11 +27,6 @@ class RuntimeCounters {
     'FB_RUNTIME_INTERFACE',
     defaultValue: 'wlan0',
   );
-
-  // POSIX clock() counts user + system CPU for all threads in millionths
-  // of a second on bionic, glibc and Darwin. A 32-bit wrap invalidates a run.
-  static final _clock = DynamicLibrary.process()
-      .lookupFunction<Long Function(), int Function()>('clock');
 
   static int? _read(String path) {
     try {
@@ -56,11 +53,7 @@ class RuntimeCounters {
     int? cpu;
     int? rss;
     if (Platform.isAndroid || Platform.isLinux || Platform.isMacOS) {
-      try {
-        cpu = _clock();
-      } on ArgumentError {
-        // The embedder does not expose clock().
-      }
+      cpu = readProcessClock();
     }
     try {
       rss = ProcessInfo.currentRss;

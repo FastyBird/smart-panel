@@ -9,7 +9,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:path_provider/path_provider.dart';
 
 const _caseName = String.fromEnvironment('FB_RUNTIME_CASE');
-const runtimeBenchmarkEnabled = _caseName != '';
+const runtimeBenchmarkEnabled = !kIsWeb && _caseName != '';
 
 enum RuntimeCase {
   coldStart,
