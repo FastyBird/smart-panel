@@ -378,7 +378,7 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 		app.events.off(EventType.CHANNEL_PROPERTY_SAMPLE_ACCEPTED, samples);
 	});
 
-	it('silently seeds after reconnect, expiry and permission changes and cancels offline timers', async () => {
+	it('resumes level waits without replaying edges or offline time after reconnect and expiry', async () => {
 		const a = await app.panel();
 		await a.declare([proximity]);
 		const property = await a.read('proximity', PropertyCategory.DETECTED);
@@ -388,24 +388,29 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 		const duration = jest.fn();
 		const stop = [
 			app.tracker.watch({ propertyId, to: true }, edges),
-			app.tracker.watch({ propertyId, to: true, mode: 'level' }, levels),
 			app.tracker.watch({ propertyId, to: true, forSeconds: 2 }, duration),
 		];
 		await app.tracker.settled();
 		await expect(a.send(near(false))).resolves.toEqual(ok);
 		await a.disconnect();
 		expect(app.values.readQualifiedSample(property, 60000)).toBeNull();
+		stop.push(app.tracker.watch({ propertyId, to: true, mode: 'level' }, levels));
+		await app.tracker.settled();
+		expect(levels).not.toHaveBeenCalled();
 		await expect(a.send(near(true))).resolves.toMatchObject(denied);
 		const resumed = await a.connect();
 		await resumed.declare([proximity]);
 		await expect(a.send(near(true))).resolves.toMatchObject(denied);
 		await expect(resumed.send(near(true))).resolves.toEqual(ok);
 		expect(edges).not.toHaveBeenCalled();
-		expect(levels).not.toHaveBeenCalled();
+		expect(levels).toHaveBeenCalledTimes(1);
+		jest.advanceTimersByTime(1);
+		await expect(resumed.send(near(true))).resolves.toEqual(ok);
+		expect(levels).toHaveBeenCalledTimes(1);
 		await expect(resumed.send(near(false))).resolves.toEqual(ok);
 		await expect(resumed.send(near(true))).resolves.toEqual(ok);
 		expect(edges).toHaveBeenCalledTimes(1);
-		expect(levels).toHaveBeenCalledTimes(1);
+		expect(levels).toHaveBeenCalledTimes(2);
 		await resumed.disconnect();
 		jest.advanceTimersByTime(3000);
 		expect(duration).not.toHaveBeenCalled();
@@ -415,6 +420,7 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 		jest.advanceTimersByTime(30000);
 		await expect(current.send(near(true))).resolves.toEqual(ok);
 		expect(edges).toHaveBeenCalledTimes(1);
+		expect(levels).toHaveBeenCalledTimes(3);
 		await current.declare([
 			{ category: 'proximity', properties: [{ category: 'detected', read: 'permission_denied' }] },
 		]);
