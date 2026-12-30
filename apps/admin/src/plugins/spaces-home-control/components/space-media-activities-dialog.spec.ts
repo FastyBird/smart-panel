@@ -6,7 +6,9 @@ import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
 import { ApiRequestTimeoutError } from '../../../common';
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
-import type { IDerivedMediaEndpoint, IMediaActivityBinding } from '../composables/useSpaceMedia';
+import type { IDerivedMediaEndpoint, IMediaActivityBinding, MediaActivityKey } from '../composables/useSpaceMedia';
+
+import SpaceMediaActivitiesDialog from './space-media-activities-dialog.vue';
 
 // --- Shared mutable state for mocks ---
 const state: {
@@ -99,8 +101,6 @@ vi.mock('../../../common', async () => {
 		}),
 	};
 });
-
-import SpaceMediaActivitiesDialog from './space-media-activities-dialog.vue';
 
 // --- Test fixtures ---
 
@@ -226,9 +226,20 @@ const elDialogStub = defineComponent({
 	template: '<div class="el-dialog-stub"><slot /><slot name="footer" /></div>',
 });
 
+const elSliderStub = defineComponent({
+	props: {
+		modelValue: { type: Number, default: undefined },
+		min: { type: Number, default: undefined },
+		max: { type: Number, default: undefined },
+		showInput: { type: Boolean },
+	},
+	emits: ['update:modelValue'],
+	template: '<div class="slider-stub"></div>',
+});
+
 const stubs = {
 	'el-dialog': elDialogStub,
-	'el-collapse': { template: '<div class="collapse-stub"><slot /></div>' },
+	'el-collapse': { template: '<div class="collapse-stub" :data-open="modelValue"><slot /></div>', props: ['modelValue'] },
 	'el-collapse-item': {
 		template: '<div class="collapse-item-stub" :data-name="name"><slot name="title" /><slot /></div>',
 		props: ['name'],
@@ -246,10 +257,7 @@ const stubs = {
 		template: '<div class="option-stub" :data-value="value">{{ label }}</div>',
 		props: ['label', 'value'],
 	},
-	'el-slider': {
-		template: '<div class="slider-stub"></div>',
-		props: ['modelValue', 'min', 'max', 'showInput'],
-	},
+	'el-slider': elSliderStub,
 	'el-tag': {
 		template: '<span class="tag-stub"><slot /></span>',
 		props: ['type', 'size', 'round', 'effect'],
@@ -273,11 +281,12 @@ const stubs = {
 describe('SpaceMediaActivitiesDialog', () => {
 	let wrapper: VueWrapper;
 
-	const createWrapper = async (): Promise<void> => {
+	const createWrapper = async (activity: MediaActivityKey | null = null): Promise<void> => {
 		wrapper = mount(SpaceMediaActivitiesDialog, {
 			props: {
 				visible: true,
 				space: mockSpace,
+				activity,
 			},
 			global: {
 				stubs,
@@ -317,6 +326,58 @@ describe('SpaceMediaActivitiesDialog', () => {
 	});
 
 	describe('form rendering', () => {
+		it('leaves the forms alone when a read ends after the dialog was closed', async () => {
+			let answer: () => void = () => undefined;
+
+			mockFetchBindings.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)));
+
+			await createWrapper();
+
+			wrapper.findComponent(elDialogStub).vm.$emit('close');
+			await flushPromises();
+
+			answer();
+			await flushPromises();
+
+			// The binding on the server has 50, an empty form 30
+			expect(wrapper.findAllComponents(elSliderStub).map((slider) => slider.props('modelValue'))).not.toContain(50);
+		});
+
+		it('does not let a read of an earlier opening overwrite what is edited in the next', async () => {
+			let answerFirst: () => void = () => undefined;
+
+			mockFetchBindings.mockReturnValueOnce(new Promise<void>((resolve) => (answerFirst = resolve)));
+
+			await createWrapper();
+
+			// Closed and opened again while the first read is still running
+			const dialog = wrapper.findComponent(elDialogStub);
+
+			dialog.vm.$emit('open');
+			await flushPromises();
+
+			const volume = wrapper.findComponent(elSliderStub);
+
+			volume.vm.$emit('update:modelValue', 80);
+			await nextTick();
+
+			answerFirst();
+			await flushPromises();
+
+			expect(volume.props('modelValue')).toBe(80);
+		});
+
+		it('opens at the activity it is given, and with all of them closed without one', async () => {
+			await createWrapper('listen' as MediaActivityKey);
+
+			expect(wrapper.find('.collapse-stub').attributes('data-open')).toBe('listen');
+
+			wrapper.unmount();
+			await createWrapper();
+
+			expect(wrapper.find('.collapse-stub').attributes('data-open')).toBe('');
+		});
+
 		it('renders all 4 activity collapse panels', async () => {
 			await createWrapper();
 

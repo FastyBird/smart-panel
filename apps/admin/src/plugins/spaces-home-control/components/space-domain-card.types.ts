@@ -1,19 +1,28 @@
-import type { Domain } from '../../../common';
+import type { Domain, StatusTagStatus } from '../../../common';
 
-export interface IDomainTag {
+export interface ISpaceDomainRow {
+	key: string;
 	label: string;
-	type: 'primary' | 'success' | 'warning' | 'info' | 'danger';
-	icon: string;
-	count: number;
+	/** The devices of the row; without them it reads as not assigned */
+	devices: string[];
 }
 
 export interface ISpaceDomainCardProps {
-	/** Shown with the shared domain icon and colour (spec section 4); `icon` and `iconColor` only without it */
-	domain?: Domain;
-	icon: string;
-	iconColor: 'warning' | 'danger' | 'primary' | 'success' | 'info';
+	domain: Domain;
 	title: string;
-	description: string;
-	tags: IDomainTag[];
-	loading: boolean;
+	/** What the domain has, for example "3 lights · 2 roles" */
+	summary?: string;
+	/** Whether the wall display shows the domain */
+	status?: { status: StatusTagStatus; label: string };
+	/** Without rows the space has no device for the domain, and there is nothing to assign */
+	rows: ISpaceDomainRow[];
+	/** Said in place of the rows when there are none */
+	emptyText: string;
+	note?: string;
+	/** The note is something to fix */
+	noteWarn?: boolean;
+	actionLabel: string;
+	loading?: boolean;
+	/** The last read failed */
+	failed?: boolean;
 }

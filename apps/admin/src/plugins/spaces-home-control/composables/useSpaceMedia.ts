@@ -410,8 +410,14 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 	const refusal = (error: unknown): Error =>
 		new Error(getErrorReason<Record<string, unknown>>(error as never, t('spacesHomeControlPlugin.messages.unknownError')));
 
+	// Only the last request may fill in its answer: a read asked for while an older one runs has something newer to tell
+	let endpointsRequest = 0;
+	let bindingsRequest = 0;
+
 	const fetchEndpoints = async (): Promise<void> => {
-		if (!spaceId.value || fetchingEndpoints.value) return;
+		if (!spaceId.value) return;
+
+		const request = ++endpointsRequest;
 
 		fetchingEndpoints.value = true;
 		endpointsError.value = null;
@@ -426,18 +432,26 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 				throw refusal(error);
 			}
 
+			if (request !== endpointsRequest) return;
+
 			const result = responseData.data ?? {};
 			const rawEndpoints = ((result as Record<string, unknown>).endpoints ?? []) as Record<string, unknown>[];
 			endpointsData.value = rawEndpoints.map(transformEndpoint);
 		} catch (e: unknown) {
+			if (request !== endpointsRequest) return;
+
 			endpointsError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 		} finally {
-			fetchingEndpoints.value = false;
+			if (request === endpointsRequest) {
+				fetchingEndpoints.value = false;
+			}
 		}
 	};
 
 	const fetchBindings = async (): Promise<void> => {
-		if (!spaceId.value || fetchingBindings.value) return;
+		if (!spaceId.value) return;
+
+		const request = ++bindingsRequest;
 
 		fetchingBindings.value = true;
 		bindingsError.value = null;
@@ -452,12 +466,18 @@ export const useSpaceMedia = (spaceId: Ref<string | undefined>): IUseSpaceMedia 
 				throw refusal(error);
 			}
 
+			if (request !== bindingsRequest) return;
+
 			const rawBindings = responseData.data ?? [];
 			bindingsData.value = (rawBindings as Record<string, unknown>[]).map(transformBinding);
 		} catch (e: unknown) {
+			if (request !== bindingsRequest) return;
+
 			bindingsError.value = getRequestErrorMessage(e, t('spacesHomeControlPlugin.messages.unknownError'), t);
 		} finally {
-			fetchingBindings.value = false;
+			if (request === bindingsRequest) {
+				fetchingBindings.value = false;
+			}
 		}
 	};
 

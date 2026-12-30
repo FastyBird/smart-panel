@@ -30,7 +30,7 @@ const i18n = createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': e
 
 const sections: SettingsLayoutSection[] = [
 	{ id: 'urls', label: 'Access URLs', icon: 'mdi:link-variant' },
-	{ id: 'providers', label: 'Providers' },
+	{ id: 'providers', label: 'Providers', warning: 'Needs a provider' },
 	{ id: 'advisories', label: 'Advisories', count: 3 },
 ];
 
@@ -113,6 +113,37 @@ describe('SettingsLayout', () => {
 		// At the bottom the last section counts as read, however short it is
 		scroller.scrollTop = 1400;
 
+		await wrapper.trigger('scroll');
+
+		expect(wrapper.find('[data-section-id="advisories"]').attributes('aria-current')).toBe('location');
+	});
+
+	it('marks a section that needs attention', () => {
+		const wrapper = render();
+
+		expect(wrapper.findAll('[data-test-id="settings-layout-warning"]')).toHaveLength(1);
+		expect(wrapper.find('[data-section-id="providers"] [data-test-id="settings-layout-warning"]').attributes('aria-label')).toBe('Needs a provider');
+	});
+
+	it('takes the first of sections side by side, or the one chosen in the nav', async () => {
+		const wrapper = render();
+		const scroller = wrapper.element as HTMLElement;
+
+		await flushPromises();
+
+		Object.defineProperty(scroller, 'clientHeight', { value: 600, configurable: true });
+		Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true });
+
+		placeSections(wrapper, { urls: -400, providers: 40, advisories: 40 });
+		scroller.scrollTop = 400;
+
+		await wrapper.trigger('scroll');
+
+		expect(wrapper.find('[data-section-id="providers"]').attributes('aria-current')).toBe('location');
+
+		(wrapper.find('#advisories').element as HTMLElement).scrollIntoView = vi.fn();
+
+		await wrapper.find('[data-section-id="advisories"]').trigger('click');
 		await wrapper.trigger('scroll');
 
 		expect(wrapper.find('[data-section-id="advisories"]').attributes('aria-current')).toBe('location');

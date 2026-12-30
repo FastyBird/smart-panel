@@ -12,7 +12,8 @@
 		"removeSpace": "Usun przestrzen",
 		"bulkRemoveSpace": "Usun przestrzenie",
 		"discard": "Odrzuc zmiany",
-		"selectPlugin": "Wybierz typ przestrzeni"
+		"selectPlugin": "Wybierz typ przestrzeni",
+		"configure": "Konfiguracja: {space}"
 	},
 	"edit": {
 		"sections": {
@@ -45,7 +46,8 @@
 		"list": "Organizuj urzadzenia i wyswietlacze wedlug pokoi lub stref",
 		"add": "Dodaj nowa przestrzen",
 		"detail": "Szczegóły przestrzeni",
-		"wizard": "Kreator konfiguracji przestrzeni, urzadzen i wyswietlaczy"
+		"wizard": "Kreator konfiguracji przestrzeni, urzadzen i wyswietlaczy",
+		"configure": "decyduje, co pokazuje i czym steruje wyświetlacz ścienny"
 	},
 	"breadcrumbs": {
 		"spaces": {
@@ -327,7 +329,6 @@
 			"removeCanceled": "Usuwanie urzadzenia zostalo anulowane."
 		},
 		"parentZone": {
-			"title": "Pietro",
 			"none": "Nie przypisano pietra",
 			"select": "Wybierz pietro"
 		},

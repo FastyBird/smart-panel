@@ -347,26 +347,20 @@
 			"noActivities": "Zatiaľ nie sú nakonfigurované žiadne aktivity"
 		},
 		"domains": {
-			"notConfigured": "Nenakonfigurované",
 			"lighting": {
-				"title": "Osvetlenie",
-				"description": "Nastavte, ako sa v tomto priestore používajú svetlá — hlavné, pracovné, ambientné, akcentové a nočné role osvetlenia."
+				"title": "Osvetlenie"
 			},
 			"climate": {
-				"title": "Klíma",
-				"description": "Priraďte role vykurovania, chladenia a senzorov ku klimatickým zariadeniam v tomto priestore."
+				"title": "Klíma"
 			},
 			"covers": {
-				"title": "Žalúzie",
-				"description": "Nastavte role okenných krytín — primárne, zatemňovacie, záclonové a vonkajšie žalúzie."
+				"title": "Žalúzie"
 			},
 			"sensor": {
-				"title": "Senzory",
-				"description": "Zoskupte senzorové kanály podľa účelu — prostredie, bezpečnosť, zabezpečenie, kvalita vzduchu a energia."
+				"title": "Senzory"
 			},
 			"media": {
-				"title": "Médiá",
-				"description": "Definujte mediálne aktivity ako sledovanie, počúvanie a hranie hier so smerovaním koncových bodov zariadení."
+				"title": "Médiá"
 			}
 		},
 		"scenes": {
@@ -718,5 +712,58 @@
 		"presenceDescription": "Zvoľte, ako má priestor reagovať na príchod a odchod.",
 		"loading": "Načítava sa",
 		"unavailable": "Nedostupné"
+	},
+	"configure": {
+		"parentZone": {
+			"title": "Nadradená zóna",
+			"description": "Zóny združujú miestnosti, napríklad poschodie."
+		},
+		"domainsHint": "Oblasť sa na nástennom displeji zobrazí, keď má priradenú aspoň jednu rolu.",
+		"status": {
+			"onDisplay": "Na displeji",
+			"needsRoles": "Chýbajú roly",
+			"notOnDisplay": "Nie je na displeji",
+			"assigned": "Priradené"
+		},
+		"counts": {
+			"lights": "Žiadne svetlá | {count} svetlo | {count} svetlá | {count} svetiel",
+			"climate": "Žiadne zariadenia | {count} zariadenie | {count} zariadenia | {count} zariadení",
+			"covers": "Žiadne tienenie | {count} tienenie | {count} tienenia | {count} tienení",
+			"sensors": "Žiadne merania | {count} meranie | {count} merania | {count} meraní",
+			"cameras": "Žiadne kamery | {count} kamera | {count} kamery | {count} kamier",
+			"media": "Žiadne zariadenia | {count} zariadenie | {count} zariadenia | {count} zariadení",
+			"roles": "žiadne roly | {count} rola | {count} roly | {count} rolí",
+			"activities": "žiadne aktivity | {count} aktivita | {count} aktivity | {count} aktivít"
+		},
+		"empty": {
+			"lights": "V tomto priestore nie sú žiadne svetlá",
+			"climate": "V tomto priestore nie sú žiadne klimatické zariadenia",
+			"covers": "V tomto priestore nie je žiadne tienenie",
+			"sensors": "V tomto priestore nie sú žiadne senzory",
+			"cameras": "V tomto priestore nie sú žiadne kamery",
+			"media": "V tomto priestore nie sú žiadne mediálne zariadenia"
+		},
+		"notAssigned": "Nepriradené",
+		"unassigned": "Bez roly",
+		"withoutRole": "Všetko má rolu | {count} bez roly | {count} bez roly | {count} bez roly",
+		"assignRoles": "Priradiť roly",
+		"editActivities": "Upraviť aktivity",
+		"activitiesBelow": "Aktivity nižšie",
+		"cameras": {
+			"title": "Kamery",
+			"open": "Otvoriť kamery"
+		},
+		"loadFailed": "Roly sa nepodarilo načítať.",
+		"activities": {
+			"title": "Mediálne aktivity",
+			"description": "Čo zapnú Sledovať, Počúvať a ďalšie tlačidlá na displeji",
+			"activity": "Aktivita",
+			"edit": "Upraviť: {activity}",
+			"loadFailed": "Mediálne aktivity sa nepodarilo načítať.",
+			"missing": "Zariadenie chýba"
+		},
+		"showMore": "Ďalšie: {count}",
+		"showFewer": "Zobraziť menej",
+		"itemActions": "Akcie pre {name}"
 	}
 }

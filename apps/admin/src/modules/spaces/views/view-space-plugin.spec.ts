@@ -83,7 +83,11 @@ vi.mock('../../../common', async () => {
 			template: '<div />',
 		}),
 		AppBarScope: StubComponent,
-		ViewHeader: StubComponent,
+		ViewHeader: defineComponent({
+			name: 'ViewHeader',
+			props: { title: { type: String, required: true }, subtitle: { type: String, default: '' }, icon: { type: String, default: '' } },
+			template: '<div />',
+		}),
 		useBreakpoints: () => ({
 			isMDDevice: vueRef(false),
 			isLGDevice: vueRef(false),
@@ -100,6 +104,12 @@ vi.mock('../composables', () => ({
 		space: ref(mocks.space),
 		fetching: ref(mocks.fetching),
 		fetchSpace: mocks.fetchSpace,
+	}),
+	useSpacesPlugins: () => ({
+		options: ref([
+			{ value: 'room', label: 'Room' },
+			{ value: 'zone', label: 'Zone' },
+		]),
 	}),
 }));
 
@@ -238,5 +248,28 @@ describe('ViewSpacePlugin', () => {
 				},
 			},
 		]);
+	});
+
+	it('says what the page is for and which kind of space it configures', () => {
+		mocks.space = {
+			id: '7a1bafdc-8c7d-4d5a-9e2a-4dfdc3c8253d',
+			name: 'Kitchen',
+			description: null,
+			icon: null,
+			category: null,
+			type: 'room',
+			parentId: null,
+			suggestionsEnabled: false,
+		};
+
+		const wrapper = shallowMount(ViewSpacePlugin, {
+			props: { id: '7a1bafdc-8c7d-4d5a-9e2a-4dfdc3c8253d' },
+			global: { stubs: { RouterView: true, teleport: true } },
+		});
+
+		expect(wrapper.findComponent({ name: 'ViewHeader' }).props()).toMatchObject({
+			title: 'spacesModule.headings.configure',
+			subtitle: 'Room · spacesModule.subHeadings.configure',
+		});
 	});
 });

@@ -347,26 +347,20 @@
 			"noActivities": "No activities configured yet"
 		},
 		"domains": {
-			"notConfigured": "Not configured",
 			"lighting": {
-				"title": "Lighting",
-				"description": "Configure how lights in this space are used — main, task, ambient, accent, and night lighting roles."
+				"title": "Lighting"
 			},
 			"climate": {
-				"title": "Climate",
-				"description": "Assign heating, cooling, and sensor roles to climate devices in this space."
+				"title": "Climate"
 			},
 			"covers": {
-				"title": "Covers",
-				"description": "Set roles for window coverings — primary, blackout, sheer, and outdoor blinds."
+				"title": "Covers"
 			},
 			"sensor": {
-				"title": "Sensors",
-				"description": "Group sensor channels by purpose — environment, safety, security, air quality, and energy."
+				"title": "Sensors"
 			},
 			"media": {
-				"title": "Media",
-				"description": "Define media activities like watching, listening, and gaming with device endpoint routing."
+				"title": "Media"
 			}
 		},
 		"scenes": {
@@ -718,5 +712,58 @@
 		"presenceDescription": "Choose how the space responds when people arrive or leave.",
 		"loading": "Loading",
 		"unavailable": "Unavailable"
+	},
+	"configure": {
+		"parentZone": {
+			"title": "Parent zone",
+			"description": "Zones group rooms, for example a floor."
+		},
+		"domainsHint": "A domain appears on the wall display once at least one role is assigned.",
+		"status": {
+			"onDisplay": "On display",
+			"needsRoles": "Needs roles",
+			"notOnDisplay": "Not on display",
+			"assigned": "Assigned"
+		},
+		"counts": {
+			"lights": "No lights | {count} light | {count} lights",
+			"climate": "No devices | {count} device | {count} devices",
+			"covers": "No covers | {count} cover | {count} covers",
+			"sensors": "No readings | {count} reading | {count} readings",
+			"cameras": "No cameras | {count} camera | {count} cameras",
+			"media": "No devices | {count} device | {count} devices",
+			"roles": "no roles | {count} role | {count} roles",
+			"activities": "no activities | {count} activity | {count} activities"
+		},
+		"empty": {
+			"lights": "No lights in this space",
+			"climate": "No climate devices in this space",
+			"covers": "No covers in this space",
+			"sensors": "No sensors in this space",
+			"cameras": "No cameras in this space",
+			"media": "No media devices in this space"
+		},
+		"notAssigned": "Not assigned",
+		"unassigned": "Unassigned",
+		"withoutRole": "Everything has a role | {count} without a role | {count} without a role",
+		"assignRoles": "Assign roles",
+		"editActivities": "Edit activities",
+		"activitiesBelow": "Activities below",
+		"cameras": {
+			"title": "Cameras",
+			"open": "Open cameras"
+		},
+		"loadFailed": "The roles could not be loaded.",
+		"activities": {
+			"title": "Media activities",
+			"description": "What Watch, Listen and the other buttons on the display switch on",
+			"activity": "Activity",
+			"edit": "Edit {activity}",
+			"loadFailed": "The media activities could not be loaded.",
+			"missing": "Device missing"
+		},
+		"showMore": "{count} more",
+		"showFewer": "Show fewer",
+		"itemActions": "Actions for {name}"
 	}
 }

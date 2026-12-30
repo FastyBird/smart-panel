@@ -5,7 +5,17 @@
 	>
 		<el-button
 			plain
-			class="ml-2!"
+			data-test-id="space-wizard"
+			@click="onWizard"
+		>
+			<template #icon>
+				<icon icon="mdi:auto-fix" />
+			</template>
+
+			{{ t('spacesModule.buttons.wizard.title') }}
+		</el-button>
+		<el-button
+			plain
 			data-test-id="edit-space"
 			@click="onSpaceEdit"
 		>
@@ -21,25 +31,37 @@
 		v-show="!isSpaceEditRoute || isLGDevice"
 		class="flex flex-col flex-1 h-full min-h-0"
 	>
-		<!-- Template 5: the space summary on top, then one card per area with an anchor nav from desktop. Each area's
-		     add action sits in its own card -->
+		<!-- Template 5: what the space has on the wall display, then what belongs to it and what its modes do, with an
+		     anchor nav from desktop -->
 		<settings-layout :sections="sections">
-			<template #banner>
-				<space-detail :space="props.space">
-					<space-parent-zone-section
-						v-if="props.space.type === SpaceType.ROOM"
-						:space="props.space"
-					/>
-				</space-detail>
-			</template>
+			<space-parent-zone-section
+				v-if="props.space.type === SpaceType.ROOM"
+				:space="props.space"
+			/>
 
-			<settings-section
-				id="domains"
-				:title="t('spacesModule.detail.domains.title')"
-				icon="mdi:view-dashboard-outline"
-			>
-				<space-domains-section :space="props.space" />
-			</settings-section>
+			<space-domains-section
+				:space="props.space"
+				@needs-roles="needsRoles = $event"
+			/>
+
+			<div class="grid grid-cols-1 tp:grid-cols-2 dt:grid-cols-3 gap-4">
+				<space-devices-section
+					:space-id="props.space.id"
+					:space-type="props.space.type"
+					@open-add-dialog="onAddDevice"
+				/>
+
+				<space-displays-section
+					ref="displaysSectionRef"
+					:space-id="props.space.id"
+					@open-add-dialog="onAddDisplay"
+				/>
+
+				<space-scenes-section
+					:space-id="props.space.id"
+					@open-add-dialog="onAddScene"
+				/>
+			</div>
 
 			<settings-section
 				v-if="occupancySupported"
@@ -92,86 +114,6 @@
 						</div>
 					</div>
 				</div>
-			</settings-section>
-
-			<settings-section
-				id="devices"
-				:title="t('spacesModule.detail.devices.title')"
-				icon="mdi:devices"
-			>
-				<template #actions>
-					<el-button
-						plain
-						size="small"
-						data-test-id="add-space-device"
-						@click="onAddDevice"
-					>
-						<template #icon>
-							<icon icon="mdi:plus" />
-						</template>
-
-						{{ t('spacesModule.detail.devices.add') }}
-					</el-button>
-				</template>
-
-				<space-devices-section
-					:space-id="props.space.id"
-					:space-type="props.space.type"
-					@open-add-dialog="onAddDevice"
-				/>
-			</settings-section>
-
-			<settings-section
-				id="scenes"
-				:title="t('spacesModule.detail.scenes.title')"
-				icon="mdi:play-box-multiple-outline"
-			>
-				<template #actions>
-					<el-button
-						plain
-						size="small"
-						data-test-id="add-space-scene"
-						@click="onAddScene"
-					>
-						<template #icon>
-							<icon icon="mdi:plus" />
-						</template>
-
-						{{ t('spacesModule.detail.scenes.add') }}
-					</el-button>
-				</template>
-
-				<space-scenes-section
-					:space-id="props.space.id"
-					@open-add-dialog="onAddScene"
-				/>
-			</settings-section>
-
-			<settings-section
-				id="displays"
-				:title="t('spacesModule.detail.displays.title')"
-				icon="mdi:monitor"
-			>
-				<template #actions>
-					<el-button
-						plain
-						size="small"
-						data-test-id="add-space-display"
-						@click="onAddDisplay"
-					>
-						<template #icon>
-							<icon icon="mdi:plus" />
-						</template>
-
-						{{ t('spacesModule.detail.displays.add') }}
-					</el-button>
-				</template>
-
-				<space-displays-section
-					ref="displaysSectionRef"
-					:space-id="props.space.id"
-					@open-add-dialog="onAddDisplay"
-				/>
 			</settings-section>
 		</settings-layout>
 	</div>
@@ -316,13 +258,12 @@ import {
 import { useDevices } from '../../../modules/devices/composables/useDevices';
 import { useDisplays } from '../../../modules/displays/composables/useDisplays';
 import { useScenes } from '../../../modules/scenes/composables/useScenes';
-import { SpaceType, useSpaces } from '../../../modules/spaces';
+import { SpaceType, RouteNames as SpacesRouteNames, useSpaces } from '../../../modules/spaces';
 import {
 	SpaceActivityModesSection,
 	SpaceAddDeviceDialog,
 	SpaceAddDisplayDialog,
 	SpaceAddSceneDialog,
-	SpaceDetail,
 	SpaceDevicesSection,
 	SpaceDisplaysSection,
 	SpaceDomainsSection,
@@ -333,7 +274,7 @@ import {
 } from '../components/components';
 import { provideSpaceSchedule } from '../composables/useSpaceModeSchedule';
 import { provideSpaceOccupancy } from '../composables/useSpaceOccupancy';
-import { RouteNames as PluginRouteNames } from '../spaces-home-control.constants';
+import { RouteNames as PluginRouteNames, SPACES_HOME_CONTROL_PLUGIN_NAME } from '../spaces-home-control.constants';
 
 import type { IViewSpaceConfigureProps } from './view-space-configure.types';
 
@@ -369,13 +310,24 @@ const scheduleFooter = ref<HTMLElement | null>(null);
 const occupancyFooter = ref<HTMLElement | null>(null);
 const occupancySupported = computed(() => [SpaceType.ROOM, SpaceType.ZONE].includes(props.space.type));
 
+const needsRoles = ref<boolean>(false);
+
 // The anchor nav of template 5, in the order of the cards
 const sections = computed<SettingsLayoutSection[]>((): SettingsLayoutSection[] => [
-	{ id: 'domains', label: t('spacesModule.detail.domains.title'), icon: 'mdi:view-dashboard-outline' },
-	...(occupancySupported.value ? [{ id: 'modes', label: t('spacesHomeControlPlugin.activityModes.title'), icon: 'mdi:home-switch-outline' }] : []),
+	...(props.space.type === SpaceType.ROOM
+		? [{ id: 'parent-zone', label: t('spacesHomeControlPlugin.configure.parentZone.title'), icon: 'mdi:floor-plan' }]
+		: []),
+	{
+		id: 'domains',
+		label: t('spacesModule.detail.domains.title'),
+		icon: 'mdi:view-dashboard-outline',
+		warning: needsRoles.value ? t('spacesHomeControlPlugin.configure.status.needsRoles') : undefined,
+	},
+	{ id: 'media-activities', label: t('spacesHomeControlPlugin.configure.activities.title'), icon: 'mdi:play-circle-outline' },
 	{ id: 'devices', label: t('spacesModule.detail.devices.title'), icon: 'mdi:devices' },
-	{ id: 'scenes', label: t('spacesModule.detail.scenes.title'), icon: 'mdi:play-box-multiple-outline' },
 	{ id: 'displays', label: t('spacesModule.detail.displays.title'), icon: 'mdi:monitor' },
+	{ id: 'scenes', label: t('spacesModule.detail.scenes.title'), icon: 'mdi:play-box-multiple-outline' },
+	...(occupancySupported.value ? [{ id: 'modes', label: t('spacesHomeControlPlugin.activityModes.title'), icon: 'mdi:home-switch-outline' }] : []),
 ]);
 const occupancyEditorSpaceId = ref<string | null>(null);
 let occupancyTypeGeneration = 0;
@@ -462,6 +414,10 @@ const onSceneAdded = (): void => {
 
 const onDisplayAdded = (): void => {
 	displaysSectionRef.value?.fetchDisplays();
+};
+
+const onWizard = (): void => {
+	void router.push({ name: SpacesRouteNames.SPACES_WIZARD, params: { type: SPACES_HOME_CONTROL_PLUGIN_NAME } });
 };
 
 const onSpaceEdit = (): void => {

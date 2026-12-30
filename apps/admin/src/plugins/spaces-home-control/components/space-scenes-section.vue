@@ -1,104 +1,17 @@
 <template>
-	<el-table
-		v-loading="loading && scenes.length > 0"
-		:element-loading-text="t('spacesHomeControlPlugin.detail.scenes.loading')"
-		:data="scenes"
-		table-layout="fixed"
-		row-key="id"
-	>
-		<el-table-column :label="t('spacesHomeControlPlugin.detail.scenes.name')" min-width="200">
-			<template #default="{ row }">
-				<div class="flex items-center gap-2">
-					<el-avatar :size="32">
-						<icon :icon="getSceneIcon(row)" class="w[20px] h[20px]" />
-					</el-avatar>
-					<div>
-						<div class="font-medium">{{ row.name }}</div>
-						<div v-if="row.description" class="text-xs text-secondary">
-							{{ row.description }}
-						</div>
-					</div>
-				</div>
-			</template>
-		</el-table-column>
-
-		<el-table-column :label="t('spacesHomeControlPlugin.detail.scenes.category')" width="150">
-			<template #default="{ row }">
-				<el-tag size="small" type="info">
-					{{ t(`scenes.categories.${row.category}`) }}
-				</el-tag>
-			</template>
-		</el-table-column>
-
-		<el-table-column :label="t('spacesHomeControlPlugin.detail.scenes.status')" width="100" align="center">
-			<template #default="{ row }">
-				<el-tag
-					:type="row.enabled ? 'success' : 'info'"
-					size="small"
-				>
-					{{ row.enabled ? t('spacesHomeControlPlugin.detail.scenes.enabled') : t('spacesHomeControlPlugin.detail.scenes.disabled') }}
-				</el-tag>
-			</template>
-		</el-table-column>
-
-		<el-table-column label="" width="220" align="right">
-			<template #default="{ row }">
-				<div class="flex items-center gap-2 justify-end">
-					<el-button
-						type="warning"
-						plain
-						size="small"
-						@click="onReassignScene(row)"
-					>
-						<template #icon>
-							<icon icon="mdi:swap-horizontal" />
-						</template>
-						{{ t('spacesHomeControlPlugin.detail.scenes.reassign') }}
-					</el-button>
-					<el-button
-						type="danger"
-						plain
-						size="small"
-						@click="onRemoveScene(row)"
-					>
-						<template #icon>
-							<icon icon="mdi:close" />
-						</template>
-						{{ t('spacesHomeControlPlugin.detail.scenes.remove') }}
-					</el-button>
-				</div>
-			</template>
-		</el-table-column>
-
-		<template #empty>
-			<state-view
-				v-if="loading"
-				kind="loading"
-				:title="t('spacesHomeControlPlugin.detail.scenes.loading')"
-			/>
-
-			<state-view
-				v-else
-				kind="empty"
-				icon="mdi:play-box-multiple-outline"
-				:title="t('spacesHomeControlPlugin.detail.scenes.empty')"
-			>
-				<template #action>
-					<el-button
-						type="primary"
-						plain
-						@click="openAddDialog"
-					>
-						<template #icon>
-							<icon icon="mdi:plus" />
-						</template>
-
-						{{ t('spacesModule.detail.scenes.add') }}
-					</el-button>
-				</template>
-			</state-view>
-		</template>
-	</el-table>
+	<space-assignments-card
+		id="scenes"
+		:title="t('spacesModule.detail.scenes.title')"
+		:items="items"
+		:empty-text="t('spacesHomeControlPlugin.detail.scenes.empty')"
+		:add-label="t('spacesModule.detail.scenes.add')"
+		:reassign-label="t('spacesHomeControlPlugin.detail.scenes.reassign')"
+		:remove-label="t('spacesHomeControlPlugin.detail.scenes.remove')"
+		:loading="loading"
+		@add="openAddDialog"
+		@reassign="(id) => withScene(id, onReassignScene)"
+		@remove="(id) => withScene(id, onRemoveScene)"
+	/>
 
 	<!-- Reassign Scene Dialog -->
 	<el-dialog
@@ -127,7 +40,11 @@
 			<el-button @click="showReassignDialog = false">
 				{{ t('spacesModule.buttons.cancel.title') }}
 			</el-button>
-			<el-button type="primary" :loading="isReassigning" @click="confirmReassign">
+			<el-button
+				type="primary"
+				:loading="isReassigning"
+				@click="confirmReassign"
+			>
 				{{ t('spacesModule.buttons.save.title') }}
 			</el-button>
 		</template>
@@ -135,29 +52,19 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, toRef } from 'vue';
-
-import { Icon } from '@iconify/vue';
-import {
-	ElAvatar,
-	ElButton,
-	ElDialog,
-	ElMessageBox,
-	ElOption,
-	ElSelect,
-	ElTable,
-	ElTableColumn,
-	ElTag,
-	vLoading,
-} from 'element-plus';
+import { computed, onMounted, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { StateView, useFlashMessage } from '../../../common';
-import { SCENE_CATEGORY_ICONS, SceneCategory } from '../../../modules/scenes/scenes.constants';
+import { ElButton, ElDialog, ElMessageBox, ElOption, ElSelect } from 'element-plus';
+
+import { useFlashMessage } from '../../../common';
+import { SCENE_CATEGORY_ICONS, SceneCategory, RouteNames as ScenesRouteNames } from '../../../modules/scenes/scenes.constants';
 import type { IScene } from '../../../modules/scenes/store/scenes.store.types';
 import { useSpaces } from '../../../modules/spaces/composables';
 import { useSpaceScenes } from '../composables';
 
+import type { ISpaceAssignment } from './space-assignments-card.types';
+import SpaceAssignmentsCard from './space-assignments-card.vue';
 import type { ISpaceScenesSectionProps } from './space-scenes-section.types';
 
 defineOptions({
@@ -177,14 +84,7 @@ const { spaces: allSpaces } = useSpaces();
 
 const spaceIdRef = toRef(props, 'spaceId');
 
-const {
-	scenes,
-	loading,
-	firstLoadFinished,
-	fetchScenes,
-	reassignScene,
-	removeScene,
-} = useSpaceScenes(spaceIdRef);
+const { scenes, loading, firstLoadFinished, fetchScenes, reassignScene, removeScene } = useSpaceScenes(spaceIdRef);
 
 const showReassignDialog = ref(false);
 const selectedScene = ref<IScene | null>(null);
@@ -196,6 +96,25 @@ const getSceneIcon = (scene: IScene): string => {
 		return scene.icon;
 	}
 	return SCENE_CATEGORY_ICONS[scene.category] || SCENE_CATEGORY_ICONS[SceneCategory.generic];
+};
+
+// A scene that is turned off says so instead of its category
+const items = computed<ISpaceAssignment[]>((): ISpaceAssignment[] =>
+	scenes.value.map((scene) => ({
+		id: scene.id,
+		name: scene.name,
+		icon: getSceneIcon(scene),
+		meta: scene.enabled ? t(`scenes.categories.${scene.category}`) : t('spacesHomeControlPlugin.detail.scenes.disabled'),
+		route: { name: ScenesRouteNames.SCENES_EDIT, params: { id: scene.id } },
+	}))
+);
+
+const withScene = (id: IScene['id'], action: (scene: IScene) => void): void => {
+	const scene = scenes.value.find((row) => row.id === id);
+
+	if (scene) {
+		action(scene);
+	}
 };
 
 const openAddDialog = (): void => {

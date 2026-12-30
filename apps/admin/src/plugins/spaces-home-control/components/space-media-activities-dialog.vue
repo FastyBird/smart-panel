@@ -59,7 +59,7 @@
 								type="success"
 								circle
 								:loading="activating && activatingKey === activity"
-								:disabled="activating || deactivating || (activeState?.state === 'activating')"
+								:disabled="activating || deactivating || activeState?.state === 'activating'"
 								:title="t('spacesHomeControlPlugin.media.activities.run')"
 								@click.stop="onActivate(activity)"
 							>
@@ -87,11 +87,11 @@
 									<el-option
 										v-for="ep in displayEndpoints"
 										:key="ep.endpointId"
-										:label="endpointDisplayName(ep)"
+										:label="endpointName(ep)"
 										:value="ep.endpointId"
 									>
 										<div class="flex items-center justify-between w-full">
-											<span>{{ endpointDisplayName(ep) }}</span>
+											<span>{{ endpointName(ep) }}</span>
 											<div class="flex gap-1 ml-2">
 												<el-tag
 													v-if="ep.capabilities.inputSelect"
@@ -120,7 +120,7 @@
 									<el-option
 										v-for="opt in getInputSelectOptionsList(forms[activity].displayEndpointId)"
 										:key="String(opt)"
-										:label="mediaInputSourceLabel(opt)"
+										:label="inputName(opt)"
 										:value="String(opt)"
 									/>
 								</el-select>
@@ -145,11 +145,11 @@
 									<el-option
 										v-for="ep in audioEndpoints"
 										:key="ep.endpointId"
-										:label="endpointDisplayName(ep)"
+										:label="endpointName(ep)"
 										:value="ep.endpointId"
 									>
 										<div class="flex items-center justify-between w-full">
-											<span>{{ endpointDisplayName(ep) }}</span>
+											<span>{{ endpointName(ep) }}</span>
 											<div class="flex gap-1 ml-2">
 												<el-tag
 													v-if="ep.capabilities.volume"
@@ -185,7 +185,7 @@
 									<el-option
 										v-for="opt in getInputSelectOptionsList(forms[activity].audioEndpointId)"
 										:key="String(opt)"
-										:label="mediaInputSourceLabel(opt)"
+										:label="inputName(opt)"
 										:value="String(opt)"
 									/>
 								</el-select>
@@ -223,11 +223,11 @@
 									<el-option
 										v-for="ep in sourceEndpoints"
 										:key="ep.endpointId"
-										:label="endpointDisplayName(ep)"
+										:label="endpointName(ep)"
 										:value="ep.endpointId"
 									>
 										<div class="flex items-center justify-between w-full">
-											<span>{{ endpointDisplayName(ep) }}</span>
+											<span>{{ endpointName(ep) }}</span>
 											<div class="flex gap-1 ml-2">
 												<el-tag
 													v-if="ep.capabilities.inputSelect"
@@ -256,7 +256,7 @@
 									<el-option
 										v-for="opt in getInputSelectOptionsList(forms[activity].sourceEndpointId)"
 										:key="String(opt)"
-										:label="mediaInputSourceLabel(opt)"
+										:label="inputName(opt)"
 										:value="String(opt)"
 									/>
 								</el-select>
@@ -280,7 +280,7 @@
 								<el-option
 									v-for="ep in remoteEndpoints"
 									:key="ep.endpointId"
-									:label="endpointDisplayName(ep)"
+									:label="endpointName(ep)"
 									:value="ep.endpointId"
 								/>
 							</el-select>
@@ -356,7 +356,6 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { Icon } from '@iconify/vue';
 import {
 	ElAlert,
 	ElButton,
@@ -373,15 +372,17 @@ import {
 	vLoading,
 } from 'element-plus';
 
+import { Icon } from '@iconify/vue';
+
 import { getRequestErrorMessage, useFlashMessage } from '../../../common';
+import { useMediaLabels } from '../composables/useMediaLabels';
 import {
-	getActivityColor,
-	getActivityIcon,
-	type IDerivedMediaEndpoint,
 	type IMediaActivityBinding,
 	type MediaActivationState,
 	MediaActivityKey,
 	MediaEndpointType,
+	getActivityColor,
+	getActivityIcon,
 	useSpaceMedia,
 } from '../composables/useSpaceMedia';
 
@@ -391,7 +392,9 @@ defineOptions({
 	name: 'SpaceMediaActivitiesDialog',
 });
 
-const props = defineProps<ISpaceMediaActivitiesDialogProps>();
+const props = withDefaults(defineProps<ISpaceMediaActivitiesDialogProps>(), {
+	activity: null,
+});
 
 const emit = defineEmits<{
 	(e: 'update:visible', visible: boolean): void;
@@ -400,6 +403,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const flashMessage = useFlashMessage();
+const { endpointName, inputName } = useMediaLabels();
 
 const visible = computed({
 	get: () => props.visible,
@@ -432,12 +436,7 @@ const {
 
 type ConfiguredActivityKey = MediaActivityKey.watch | MediaActivityKey.listen | MediaActivityKey.gaming | MediaActivityKey.background;
 
-const activityKeys: ConfiguredActivityKey[] = [
-	MediaActivityKey.watch,
-	MediaActivityKey.listen,
-	MediaActivityKey.gaming,
-	MediaActivityKey.background,
-];
+const activityKeys: ConfiguredActivityKey[] = [MediaActivityKey.watch, MediaActivityKey.listen, MediaActivityKey.gaming, MediaActivityKey.background];
 
 const activePanel = ref<string>('');
 const activatingKey = ref<MediaActivityKey | null>(null);
@@ -581,18 +580,6 @@ const getInputSelectOptionsList = (endpointId: string): (string | number)[] => {
 	return result.type === 'select' ? result.options : [];
 };
 
-const mediaInputSourceLabel = (source: string | number): string => {
-	const key = `spacesHomeControlPlugin.media.activities.mediaInputSources.${source}`;
-	const translated = t(key);
-	return translated !== key ? translated : String(source);
-};
-
-const endpointDisplayName = (ep: IDerivedMediaEndpoint): string => {
-	const typeLabel = t(`spacesHomeControlPlugin.media.endpointTypes.${ep.type}`);
-	const suffix = ` (${typeLabel})`;
-	return ep.name.endsWith(suffix) ? ep.name.slice(0, -suffix.length) : ep.name;
-};
-
 // Status helpers
 const getStateTagType = (state: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' => {
 	switch (state) {
@@ -609,7 +596,9 @@ const getStateTagType = (state: string): 'primary' | 'success' | 'warning' | 'in
 	}
 };
 
-const getActivityContext = (key: MediaActivityKey): { isActive: boolean; state?: MediaActivationState; binding?: IMediaActivityBinding; hasSlots: boolean } => {
+const getActivityContext = (
+	key: MediaActivityKey
+): { isActive: boolean; state?: MediaActivationState; binding?: IMediaActivityBinding; hasSlots: boolean } => {
 	const isActive = activeState.value?.activityKey === key && activeState.value?.state !== 'deactivated';
 	const state = isActive ? (activeState.value!.state as MediaActivationState) : undefined;
 	const binding = findBindingByActivity(key);
@@ -636,9 +625,7 @@ const getActivityStatusLabel = (key: MediaActivityKey): string => {
 	}
 
 	if (!binding) return t('spacesHomeControlPlugin.media.activities.status.unconfigured');
-	return hasSlots
-		? t('spacesHomeControlPlugin.media.activities.status.configured')
-		: t('spacesHomeControlPlugin.media.activities.status.incomplete');
+	return hasSlots ? t('spacesHomeControlPlugin.media.activities.status.configured') : t('spacesHomeControlPlugin.media.activities.status.incomplete');
 };
 
 // Autosave with debounce
@@ -667,8 +654,7 @@ const performAutoSave = async (key: ConfiguredActivityKey): Promise<void> => {
 	try {
 		const existingBinding = findBindingByActivity(key);
 		const payload = buildPayload(key);
-		const isEmpty = !payload.displayEndpointId && !payload.audioEndpointId
-			&& !payload.sourceEndpointId && !payload.remoteEndpointId;
+		const isEmpty = !payload.displayEndpointId && !payload.audioEndpointId && !payload.sourceEndpointId && !payload.remoteEndpointId;
 
 		// Capture the form state that corresponds to what we're about to save,
 		// so edits made during the HTTP request aren't silently marked as saved.
@@ -700,10 +686,13 @@ const debouncedAutoSave = (key: ConfiguredActivityKey): void => {
 	const existing = pendingSaves.get(key);
 	if (existing) clearTimeout(existing);
 
-	pendingSaves.set(key, setTimeout(() => {
-		pendingSaves.delete(key);
-		performAutoSave(key);
-	}, 500));
+	pendingSaves.set(
+		key,
+		setTimeout(() => {
+			pendingSaves.delete(key);
+			performAutoSave(key);
+		}, 500)
+	);
 };
 
 // Set up deep watchers for autosave on each activity form
@@ -718,19 +707,28 @@ for (const key of activityKeys) {
 	);
 
 	// Clear stale overrides when endpoint changes
-	watch(() => forms[key].displayEndpointId, () => {
-		if (!autoSaveReady.value) return;
-		forms[key].displayInputId = '';
-	});
-	watch(() => forms[key].audioEndpointId, () => {
-		if (!autoSaveReady.value) return;
-		forms[key].audioInputId = '';
-		forms[key].audioVolumePreset = 30;
-	});
-	watch(() => forms[key].sourceEndpointId, () => {
-		if (!autoSaveReady.value) return;
-		forms[key].sourceInputId = '';
-	});
+	watch(
+		() => forms[key].displayEndpointId,
+		() => {
+			if (!autoSaveReady.value) return;
+			forms[key].displayInputId = '';
+		}
+	);
+	watch(
+		() => forms[key].audioEndpointId,
+		() => {
+			if (!autoSaveReady.value) return;
+			forms[key].audioInputId = '';
+			forms[key].audioVolumePreset = 30;
+		}
+	);
+	watch(
+		() => forms[key].sourceEndpointId,
+		() => {
+			if (!autoSaveReady.value) return;
+			forms[key].sourceInputId = '';
+		}
+	);
 }
 
 // Actions
@@ -770,10 +768,22 @@ const onApplyDefaults = async (): Promise<void> => {
 	autoSaveReady.value = true;
 };
 
+// Changes with every opening and closing: a read of an opening that is over must not fill the forms of the next, which may
+// be edited already
+let opening = 0;
+
 const onDialogOpen = async (): Promise<void> => {
+	const current = ++opening;
+
+	activePanel.value = props.activity ?? '';
 	autoSaveReady.value = false;
 
 	await Promise.all([fetchEndpoints(), fetchBindings(), fetchActiveState()]);
+
+	if (current !== opening) {
+		return;
+	}
+
 	initAllForms();
 
 	await nextTick();
@@ -811,6 +821,7 @@ onBeforeUnmount((): void => {
 });
 
 const onClose = async (): Promise<void> => {
+	opening++;
 	autoSaveReady.value = false;
 
 	await Promise.allSettled(flushPendingSaves());

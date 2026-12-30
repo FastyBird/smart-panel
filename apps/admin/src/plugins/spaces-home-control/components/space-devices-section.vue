@@ -1,129 +1,18 @@
 <template>
-	<el-table
-		v-loading="loading && devices.length > 0"
-		:element-loading-text="t('spacesModule.detail.devices.loading')"
-		:data="devices"
-		table-layout="fixed"
-		row-key="id"
-	>
-		<el-table-column
-			:label="t('spacesModule.wizard.deviceName')"
-			min-width="200"
-		>
-			<template #default="{ row }">
-				<div class="flex items-center gap-2">
-					<el-avatar :size="32">
-						<icon
-							:icon="getDeviceCategoryIcon(row.category)"
-							class="w[20px] h[20px]"
-						/>
-					</el-avatar>
-					<div>
-						<div class="font-medium">{{ row.name }}</div>
-						<div
-							v-if="row.description"
-							class="text-xs text-secondary"
-						>
-							{{ row.description }}
-						</div>
-					</div>
-				</div>
-			</template>
-		</el-table-column>
-
-		<el-table-column
-			:label="t('spacesModule.table.columns.category')"
-			width="150"
-		>
-			<template #default="{ row }">
-				<el-tag
-					size="small"
-					type="info"
-				>
-					{{ t(`devicesModule.categories.devices.${row.category}`) }}
-				</el-tag>
-			</template>
-		</el-table-column>
-
-		<el-table-column
-			:label="t('devicesModule.table.devices.columns.state.title')"
-			width="100"
-			align="center"
-		>
-			<template #default="{ row }">
-				<el-tag
-					:type="row.status?.online ? 'success' : 'danger'"
-					size="small"
-				>
-					{{ row.status?.online ? 'Online' : 'Offline' }}
-				</el-tag>
-			</template>
-		</el-table-column>
-
-		<el-table-column
-			label=""
-			:width="props.spaceType === SpaceType.ZONE ? 110 : 220"
-			align="right"
-		>
-			<template #default="{ row }">
-				<div class="flex items-center gap-2 justify-end">
-					<!-- Reassign button only shown for rooms (zones can have multiple assignments) -->
-					<el-button
-						v-if="props.spaceType === SpaceType.ROOM"
-						type="warning"
-						plain
-						size="small"
-						@click="onReassignDevice(row)"
-					>
-						<template #icon>
-							<icon icon="mdi:swap-horizontal" />
-						</template>
-						{{ t('spacesModule.detail.devices.reassign') }}
-					</el-button>
-					<el-button
-						type="danger"
-						plain
-						size="small"
-						@click="onRemoveDevice(row)"
-					>
-						<template #icon>
-							<icon icon="mdi:close" />
-						</template>
-						{{ t('spacesModule.detail.devices.remove') }}
-					</el-button>
-				</div>
-			</template>
-		</el-table-column>
-
-		<template #empty>
-			<state-view
-				v-if="loading"
-				kind="loading"
-				:title="t('spacesModule.detail.devices.loading')"
-			/>
-
-			<state-view
-				v-else
-				kind="empty"
-				icon="mdi:devices"
-				:title="t('spacesModule.detail.devices.empty')"
-			>
-				<template #action>
-					<el-button
-						type="primary"
-						plain
-						@click="openAddDialog"
-					>
-						<template #icon>
-							<icon icon="mdi:plus" />
-						</template>
-
-						{{ t('spacesModule.detail.devices.add') }}
-					</el-button>
-				</template>
-			</state-view>
-		</template>
-	</el-table>
+	<space-assignments-card
+		id="devices"
+		:title="t('spacesModule.detail.devices.title')"
+		:items="items"
+		:empty-text="t('spacesModule.detail.devices.empty')"
+		:add-label="t('spacesModule.detail.devices.add')"
+		:reassign-label="t('spacesModule.detail.devices.reassign')"
+		:remove-label="t('spacesModule.detail.devices.remove')"
+		:can-reassign="props.spaceType === SpaceType.ROOM"
+		:loading="loading"
+		@add="openAddDialog"
+		@reassign="(id) => withDevice(id, onReassignDevice)"
+		@remove="(id) => withDevice(id, onRemoveDevice)"
+	/>
 
 	<!-- Reassign Device Dialog -->
 	<el-dialog
@@ -164,18 +53,20 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, toRef } from 'vue';
+import { computed, onMounted, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAvatar, ElButton, ElDialog, ElMessageBox, ElOption, ElSelect, ElTable, ElTableColumn, ElTag, vLoading } from 'element-plus';
+import { ElButton, ElDialog, ElMessageBox, ElOption, ElSelect } from 'element-plus';
 
-import { Icon } from '@iconify/vue';
-
-import { StateView, useFlashMessage } from '../../../common';
+import { useFlashMessage } from '../../../common';
+import { getDeviceCategoryIcon, useDevicesPlugins } from '../../../modules/devices/composables/composables';
+import { RouteNames as DevicesRouteNames } from '../../../modules/devices/devices.constants';
 import type { IDevice } from '../../../modules/devices/store/devices.store.types';
 import { useSpaceDevices, useSpaces } from '../../../modules/spaces/composables';
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
 
+import type { ISpaceAssignment } from './space-assignments-card.types';
+import SpaceAssignmentsCard from './space-assignments-card.vue';
 import type { ISpaceDevicesSectionProps } from './space-devices-section.types';
 
 defineOptions({
@@ -192,6 +83,7 @@ const { t } = useI18n();
 const flashMessage = useFlashMessage();
 
 const { roomSpaces } = useSpaces();
+const { getByType } = useDevicesPlugins();
 
 const spaceIdRef = toRef(props, 'spaceId');
 const spaceTypeRef = toRef(props, 'spaceType');
@@ -203,23 +95,24 @@ const selectedDevice = ref<IDevice | null>(null);
 const selectedTargetSpace = ref<string | null>(null);
 const isReassigning = ref(false);
 
-const getDeviceCategoryIcon = (category: string): string => {
-	// Simple category-based icons
-	const categoryIcons: Record<string, string> = {
-		generic: 'mdi:devices',
-		lighting: 'mdi:lightbulb-outline',
-		switcher: 'mdi:toggle-switch-outline',
-		thermostat: 'mdi:thermostat',
-		sensor: 'mdi:gauge',
-		valve: 'mdi:pipe-valve',
-		media: 'mdi:cast',
-		camera: 'mdi:camera-outline',
-		door: 'mdi:door',
-		lock: 'mdi:lock-outline',
-		window_covering: 'mdi:blinds',
-	};
+// Where the device comes from; a device that is offline says so instead
+const items = computed<ISpaceAssignment[]>((): ISpaceAssignment[] =>
+	devices.value.map((device) => ({
+		id: device.id,
+		name: device.name,
+		icon: getDeviceCategoryIcon(device.category),
+		meta: device.status.online ? (getByType(device.type)?.name ?? device.type) : t('devicesModule.states.offline'),
+		warn: !device.status.online,
+		route: { name: DevicesRouteNames.DEVICE, params: { id: device.id } },
+	}))
+);
 
-	return categoryIcons[category] || 'mdi:devices';
+const withDevice = (id: IDevice['id'], action: (device: IDevice) => void): void => {
+	const device = devices.value.find((row) => row.id === id);
+
+	if (device) {
+		action(device);
+	}
 };
 
 const openAddDialog = (): void => {

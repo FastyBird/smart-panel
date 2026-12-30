@@ -12,7 +12,8 @@
 		"removeSpace": "Odebrat prostor",
 		"bulkRemoveSpace": "Odebrat prostory",
 		"discard": "Zahodit změny",
-		"selectPlugin": "Vyberte typ prostoru"
+		"selectPlugin": "Vyberte typ prostoru",
+		"configure": "Nastavení: {space}"
 	},
 	"edit": {
 		"sections": {
@@ -45,7 +46,8 @@
 		"list": "Organizujte zařízení a displeje podle místností nebo zón",
 		"add": "Přidat nový prostor",
 		"detail": "Detail prostoru",
-		"wizard": "Průvodce nastavením prostorů, zařízení a displejů"
+		"wizard": "Průvodce nastavením prostorů, zařízení a displejů",
+		"configure": "určuje, co nástěnný displej zobrazuje a ovládá"
 	},
 	"breadcrumbs": {
 		"spaces": {
@@ -327,7 +329,6 @@
 			"removeCanceled": "Odebrání zařízení bylo zrušeno."
 		},
 		"parentZone": {
-			"title": "Podlaží",
 			"none": "Žádné podlaží nepřiřazeno",
 			"select": "Vyberte podlaží"
 		},

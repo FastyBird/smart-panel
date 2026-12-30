@@ -347,26 +347,20 @@
 			"noActivities": "Nie skonfigurowano jeszcze zadnych aktywnosci"
 		},
 		"domains": {
-			"notConfigured": "Nie skonfigurowano",
 			"lighting": {
-				"title": "Oswietlenie",
-				"description": "Skonfiguruj sposob uzycia swiatel w tej przestrzeni — role oswietlenia glownego, roboczego, nastrojowego, akcentowego i nocnego."
+				"title": "Oswietlenie"
 			},
 			"climate": {
-				"title": "Klimat",
-				"description": "Przypisz role ogrzewania, chlodzenia i czujnikow do urzadzen klimatycznych w tej przestrzeni."
+				"title": "Klimat"
 			},
 			"covers": {
-				"title": "Oslony",
-				"description": "Ustaw role dla oslon okiennych — rolety glowne, zaciemniajace, firanki i zewnetrzne."
+				"title": "Oslony"
 			},
 			"sensor": {
-				"title": "Czujniki",
-				"description": "Grupuj kanaly czujnikow wedlug przeznaczenia — srodowisko, bezpieczenstwo, ochrona, jakosc powietrza i energia."
+				"title": "Czujniki"
 			},
 			"media": {
-				"title": "Multimedia",
-				"description": "Zdefiniuj aktywnosci multimedialne, takie jak ogladanie, sluchanie i granie z routingiem punktow koncowych urzadzen."
+				"title": "Multimedia"
 			}
 		},
 		"scenes": {
@@ -718,5 +712,58 @@
 		"presenceDescription": "Wybierz reakcję pomieszczenia na przyjście i wyjście.",
 		"loading": "Wczytywanie",
 		"unavailable": "Niedostępne"
+	},
+	"configure": {
+		"parentZone": {
+			"title": "Strefa nadrzędna",
+			"description": "Strefy grupują pokoje, na przykład piętro."
+		},
+		"domainsHint": "Obszar pojawia się na wyświetlaczu ściennym, gdy ma przypisaną co najmniej jedną rolę.",
+		"status": {
+			"onDisplay": "Na wyświetlaczu",
+			"needsRoles": "Brak ról",
+			"notOnDisplay": "Nie na wyświetlaczu",
+			"assigned": "Przypisano"
+		},
+		"counts": {
+			"lights": "Brak świateł | {count} światło | {count} światła | {count} świateł",
+			"climate": "Brak urządzeń | {count} urządzenie | {count} urządzenia | {count} urządzeń",
+			"covers": "Brak osłon | {count} osłona | {count} osłony | {count} osłon",
+			"sensors": "Brak odczytów | {count} odczyt | {count} odczyty | {count} odczytów",
+			"cameras": "Brak kamer | {count} kamera | {count} kamery | {count} kamer",
+			"media": "Brak urządzeń | {count} urządzenie | {count} urządzenia | {count} urządzeń",
+			"roles": "brak ról | {count} rola | {count} role | {count} ról",
+			"activities": "brak aktywności | {count} aktywność | {count} aktywności | {count} aktywności"
+		},
+		"empty": {
+			"lights": "Brak świateł w tej przestrzeni",
+			"climate": "Brak urządzeń klimatycznych w tej przestrzeni",
+			"covers": "Brak osłon w tej przestrzeni",
+			"sensors": "Brak czujników w tej przestrzeni",
+			"cameras": "Brak kamer w tej przestrzeni",
+			"media": "Brak urządzeń multimedialnych w tej przestrzeni"
+		},
+		"notAssigned": "Nieprzypisane",
+		"unassigned": "Bez roli",
+		"withoutRole": "Wszystko ma rolę | {count} bez roli | {count} bez roli | {count} bez roli",
+		"assignRoles": "Przypisz role",
+		"editActivities": "Edytuj aktywności",
+		"activitiesBelow": "Aktywności poniżej",
+		"cameras": {
+			"title": "Kamery",
+			"open": "Otwórz kamery"
+		},
+		"loadFailed": "Nie udało się wczytać ról.",
+		"activities": {
+			"title": "Aktywności multimedialne",
+			"description": "Co włączają Oglądaj, Słuchaj i pozostałe przyciski na wyświetlaczu",
+			"activity": "Aktywność",
+			"edit": "Edytuj: {activity}",
+			"loadFailed": "Nie udało się wczytać aktywności multimedialnych.",
+			"missing": "Brak urządzenia"
+		},
+		"showMore": "Jeszcze {count}",
+		"showFewer": "Pokaż mniej",
+		"itemActions": "Akcje dla {name}"
 	}
 }

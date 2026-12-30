@@ -138,6 +138,7 @@ vi.mock('../../../modules/spaces', async () => {
 	return {
 		RouteNames: {
 			SPACE_EDIT: 'spaces-plugin-edit',
+			SPACES_WIZARD: 'spaces-wizard',
 		},
 		SpaceType,
 		useSpaces: () => ({
@@ -171,7 +172,6 @@ vi.mock('../components/components', async () => {
 		SpaceAddDeviceDialog: StubComponent('SpaceAddDeviceDialog'),
 		SpaceAddDisplayDialog: StubComponent('SpaceAddDisplayDialog'),
 		SpaceAddSceneDialog: StubComponent('SpaceAddSceneDialog'),
-		SpaceDetail: StubComponent('SpaceDetail'),
 		SpaceDevicesSection: StubComponent('SpaceDevicesSection'),
 		SpaceDisplaysSection: StubComponent('SpaceDisplaysSection'),
 		SpaceDomainsSection: StubComponent('SpaceDomainsSection'),
@@ -328,9 +328,7 @@ describe('ViewSpaceConfigure', () => {
 			},
 		});
 
-		const detail = wrapper.findComponent({ name: 'SpaceDetail' });
-
-		expect(detail.findComponent({ name: 'SpaceParentZoneSection' }).exists()).toBe(true);
+		expect(wrapper.findComponent({ name: 'SpaceParentZoneSection' }).exists()).toBe(true);
 		const modes = wrapper.findComponent({ name: 'SpaceActivityModesSection' });
 		const domains = wrapper.findComponent({ name: 'SpaceDomainsSection' });
 		expect(modes.props('spaceId')).toBe('7a1bafdc-8c7d-4d5a-9e2a-4dfdc3c8253d');
@@ -343,11 +341,13 @@ describe('ViewSpaceConfigure', () => {
 		).toBe(true);
 		// One anchor per card, modes included for a room
 		expect((wrapper.findComponent({ name: 'SettingsLayout' }).props('sections') as { id: string }[]).map((section) => section.id)).toEqual([
+			'parent-zone',
 			'domains',
-			'modes',
+			'media-activities',
 			'devices',
-			'scenes',
 			'displays',
+			'scenes',
+			'modes',
 		]);
 		expect(domains.findComponent({ name: 'SpaceActivityModesSection' }).exists()).toBe(false);
 	});
