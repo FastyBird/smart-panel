@@ -64,7 +64,8 @@ See the [engine decision, licenses, builds and reproducible qualification](../..
 On macOS ARM64, the real Okay Nabu v2 detector recognized 12 of 15 isolated synthetic phrases. There were
 no triggers on 15 louder distractors, a synthetic spoken-news sequence, ten bursts or one accelerated
 hour of digital silence. The command starts exactly after the positive frame. With no added gap the
-detector missed 9 of 15 phrases and cut into the command on the other six. Keep continuous speech open.
+detector missed 9 of 15 phrases and cut into the command on the other six. With 300 ms of added silence
+the test received 12 complete commands and missed three. Keep continuous speech open.
 
 The Android ARM and Linux AArch64 libraries cross-compile. No hardware combination is enabled.
 Installed footprint, target CPU and memory, a quiet room, real TV and physical playback remain unverified.

@@ -119,11 +119,24 @@ Six additional native tests passed. A passing test that **measures** misses does
 | US English at 160 words/min, command placed at the measured detection boundary | Positive at byte 64,000. Split the final wake sample and first command sample across callbacks. The WAV began with the complete command byte-for-byte. A second phrase during capture produced no extra wake. One handoff, no restart before 2 s, fresh detection after cooldown. |
 | Continuous command data and revoked permission, separate runs | One WAV capped at 320,044 bytes on overfeed. Zero handoffs after permission loss. |
 
-**Open issue with uninterrupted speech.** Remove the added one-second gap and concatenate the
-synthesized command directly to each phrase. Nine of 15 attempts missed. The other six detected
-4,900–6,126 bytes (153–191 ms) into the command file. This measures file boundaries, not phoneme
-timing. Retaining audio from before the positive frame could expose ambient speech. Keep that
-boundary and require a verified solution for immediate commands before enabling a target.
+**Open issue with uninterrupted speech.** The native test varies the trailing silence after each
+of the same 15 phrases and appends the same spoken command. It finds the positive frame with a
+fresh detector, then repeats the input through the service. Each detected phrase must deliver
+exactly one WAV containing every byte after that frame and no earlier audio. A miss must send
+nothing. The callback stays offline.
+
+| Added silence | Missed | Detected after command onset | Complete command in WAV |
+| --- | ---: | ---: | ---: |
+| 0 ms | 9 | 6 | 0 |
+| 100 ms | 3 | 12 | 0 |
+| 200 ms | 3 | 3 | 9 |
+| 300 ms | 3 | 0 | 12 |
+
+With no added gap the six detections occurred 4,900–6,126 bytes (153–191 ms) into the command
+file. These measurements use file boundaries. They do not establish phoneme timing or a reliable
+pause length for real speakers. Retaining audio from before the positive frame could expose
+ambient speech. Keep that boundary and require a verified solution for immediate commands before
+enabling a target.
 
 **Paced idle.** After a three-second warm-up, send digital silence in 100 ms chunks for three consecutive
 10 s windows. The [DRO-1 counters](display-runtime-baseline.md) cover the whole Flutter test process,

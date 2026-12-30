@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/core/services/runtime_counters.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/audio_recording_service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/buddy_microphone.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/voice_pcm.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/wake_word.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/wake_word_native.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
@@ -1086,36 +1087,65 @@ void _nativeTests(String library, String samples) {
     });
   });
 
-  test('measure uninterrupted speech separately from a prompted command', () {
+  test('measure command onset and check the WAV at four speech gaps', () {
     final command = read('command');
-    final lost = <int>[];
-    var missed = 0;
-    for (final voice in [0, 1, 2]) {
-      for (final speed in [120, 140, 160, 180, 200]) {
-        final wake = read('wake-$voice-$speed');
-        final onset = wake.length - 32000; // Remove the added one-second gap.
-        final detector = load();
-        try {
-          final early = detector.consume(Uint8List.sublistView(wake, 0, onset));
-          if (early != null) {
-            lost.add(0);
-            continue;
+    for (final gapMs in [0, 100, 200, 300]) {
+      final clipped = <int>[];
+      var missed = 0;
+      var intact = 0;
+      for (final voice in [0, 1, 2]) {
+        for (final speed in [120, 140, 160, 180, 200]) {
+          final wake = read('wake-$voice-$speed');
+          // Keep the requested part of the one-second trailing silence.
+          final onset =
+              wake.length - (1000 - gapMs) * voiceBytesPerSecond ~/ 1000;
+          final input = Uint8List(onset + command.length)
+            ..setRange(0, onset, wake)
+            ..setRange(onset, onset + command.length, command);
+          final detector = load();
+          final int? boundary;
+          try {
+            boundary = detector.consume(input);
+          } finally {
+            detector.dispose();
           }
-          final bytes = detector.consume(command);
-          if (bytes == null) {
-            missed++;
-          } else {
-            lost.add(bytes);
-          }
-        } finally {
-          detector.dispose();
+          fakeAsync((time) {
+            final f = _Fixture(time, load: load)..start();
+            try {
+              f.recorder.audio.add(input);
+              f.silence();
+              if (boundary == null) {
+                missed++;
+                expect(f.wakes, 0);
+                expect(f.sent, isEmpty);
+                return;
+              }
+              expect(f.wakes, 1);
+              final pcm = Uint8List.sublistView(f.sent.single, 44);
+              final remaining = Uint8List.sublistView(input, boundary);
+              // No history before the positive frame, no dropped tail.
+              expect(pcm.take(remaining.length), orderedEquals(remaining));
+              if (boundary <= onset) {
+                intact++;
+                expect(pcm.take(onset - boundary).every((b) => b == 0), isTrue);
+              } else {
+                clipped.add(boundary - onset);
+              }
+            } finally {
+              f.dispose();
+            }
+          });
         }
       }
+      debugPrint(
+        'DRO7 gap ${gapMs}ms: $missed missed, $intact intact, clipped bytes $clipped',
+      );
+      expect(missed + intact + clipped.length, 15);
+      if (gapMs == 300) {
+        expect(intact, greaterThanOrEqualTo(12));
+        expect(clipped, isEmpty);
+      }
     }
-    debugPrint(
-      'DRO7 no added gap: $missed missed, bytes before detection $lost',
-    );
-    expect(lost, isNotEmpty);
   });
 
   test('native trigger byte, command onset, repeated phrase and cooldown', () {
