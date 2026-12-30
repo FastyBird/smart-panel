@@ -276,18 +276,26 @@ describe('SettingsProfileForm', (): void => {
 	});
 
 	it('keeps such a field when the theme is switched in the top bar before the save is done', async (): Promise<void> => {
+		let resolveEdit: (value: unknown) => void = () => {};
 		const firstNameInput = wrapper.find('input[name="firstName"]');
 
-		await firstNameInput.setValue('Jane');
-		await firstNameInput.setValue('John');
+		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
 
+		await firstNameInput.setValue('Jane');
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		await firstNameInput.setValue('John');
 		theme.value = 'dark';
 		await flushPromises();
 
+		// The store takes the saved profile as the save settles
 		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane' } });
+		resolveEdit({});
 		await flushPromises();
 
 		expect((firstNameInput.element as HTMLInputElement).value).toBe('John');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
 	});
 
 	it('follows later saves again once an edited field matches the saved profile', async (): Promise<void> => {
