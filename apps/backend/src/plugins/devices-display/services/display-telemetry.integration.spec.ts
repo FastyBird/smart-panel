@@ -231,7 +231,11 @@ async function fixture() {
 					client as unknown as Socket,
 				);
 				expect(response.results).toMatchObject([
-					{ handler: 'devices-display', success: true, data: { accepted_at: Date.now() } },
+					{
+						handler: 'devices-display',
+						success: true,
+						data: { accepted_at: Date.now(), received_at: Date.now(), sent_at: Date.now() },
+					},
 				]);
 				sequence = 0;
 			};
@@ -286,7 +290,8 @@ const press = (id: string, key = 'left') => ({
 	value: 'press',
 	occurrence_id: id,
 });
-const ok = { success: true };
+const timestamp: unknown = expect.any(Number);
+const ok = { success: true, data: { received_at: timestamp, sent_at: timestamp } };
 const denied = { success: false };
 
 describe('authenticated display telemetry on migrated SQLite', () => {
@@ -494,6 +499,25 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 		jest.advanceTimersByTime(30000);
 		expect((await panel.read('battery', PropertyCategory.STATUS)).value.value).toBeNull();
 		expect((await panel.read('device_information', PropertyCategory.STATUS)).value.value).toBe('connected');
+	});
+
+	it('returns clock samples on a rejected timestamp and distinguishes processing from transit', async () => {
+		const panel = await app.panel();
+		await panel.declare([button('left')]);
+		const received = Date.now();
+		await expect(panel.send({ ...press('1'), observed_at: received + 1 })).resolves.toMatchObject({
+			success: false,
+			data: { received_at: received, sent_at: received },
+		});
+		const read = app.properties.findOne.bind(app.properties) as typeof app.properties.findOne;
+		jest.spyOn(app.properties, 'findOne').mockImplementationOnce(async (id) => {
+			jest.advanceTimersByTime(700);
+			return read(id);
+		});
+		await expect(panel.send(press('2'))).resolves.toEqual({
+			success: true,
+			data: { received_at: received, sent_at: received + 700 },
+		});
 	});
 
 	it('limits input per connection, even across a capability refresh', async () => {

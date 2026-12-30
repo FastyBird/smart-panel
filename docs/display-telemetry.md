@@ -15,23 +15,32 @@ delivery. A repeated measurement keeps its actual new observation time. Never fe
 server event, a settings update or a command result into this stream. On a permission or peripheral
 change call `refreshCapabilities()`. On measurement failure withhold the reading.
 
+The platform fallback grants no sensor stream. [AWP-3](../tasks/features/FEATURE-ANDROID-DISPLAY-PERIPHERALS.md)
+provides the Android implementation in [#2120](https://github.com/FastyBird/smart-panel/pull/2120).
+Include it when testing physical light, proximity and battery readings. Keep models without usable
+evidence unavailable.
+
 The existing capability request stays unchanged. Its successful `devices-display` handler acknowledgement
 includes `data.accepted_at`, the server's Unix time in milliseconds when the grant became current.
-The panel records its local clock when that acknowledgement arrives. Without a positive integer timestamp
-the panel can still negotiate capabilities but leaves sensor reporting off.
+The panel accepts measurements taken from local acknowledgement receipt onward. Without a positive
+integer grant timestamp, it leaves sensor reporting off.
 
-For each subscription the panel computes the following timestamp, retaining the original capture time
-through queuing and coalescing.
+Capability and telemetry acknowledgements can also carry `data.received_at` and `data.sent_at` in
+server milliseconds. The panel measures both ends locally. Taking the midpoint of the possible offsets
+estimates transport delay while excluding time spent processing the request on the server.
 
 ```text
-observed_at = accepted_at + floor((local measurement time − local ACK receipt time) in milliseconds)
+low  = sent_at − local ACK receipt time
+high = received_at − local request time
+observed_at = local measurement time + low + floor((high − low) / 2)
 ```
 
-This cancels a steady difference between panel and server clocks. ACK transit time counts against the
-five-second age budget. Both sides reject future observations and measurements that predate their
-respective grant boundary. A large clock step, accumulated drift or excessive delay can cause rejection.
-Refresh capabilities to establish another clock reference. Discard all pending work on disconnect or
-refresh. Never translate an observation from a previous subscription using the new reference.
+The original measurement time survives queuing and coalescing. A tighter interval, detected drift or
+30 seconds since the last estimate allows a new reference. Even a rejected report can supply timing
+for the next measurement. A gateway providing only `accepted_at` uses the conservative offset from
+local ACK receipt. Asymmetric delays can still bias the estimate. Both sides reject future, expired
+and pre-grant observations. Refresh capabilities after a large clock change. Disconnect and refresh
+discard pending work including delayed sends.
 
 ## Telemetry envelope
 
@@ -70,14 +79,18 @@ out of every observation.
 
 The panel sends the first value promptly and keeps the latest changed lux reading per 500 ms window.
 Component temperature and link quality use two seconds. An unchanged value can confirm freshness
-after ten seconds only if another measurement arrives. Near/far changes and button presses retain order.
-The publisher permits one send in flight and 64 waiting observations. A full queue drops the new item.
-There is no offline queue or gesture retry. The backend accepts up to 64 attempts per one-second window
-and 32 pending reports per socket. An overloaded or expired report is rejected.
+after ten seconds only if another measurement arrives. Only a successful acknowledgement suppresses
+identical state reports. Adjacent identical pending states keep the newest measurement. Near/far changes
+and button presses retain order. The publisher permits one send in flight and 64 waiting observations.
+A full queue drops the new item. There is no offline queue or gesture retry. The panel paces attempts
+to 64 per second across capability refreshes on the same socket, rechecking age before each send.
+The backend independently limits each socket to 64 attempts per second and 32 pending reports.
 
 Devices records live evidence separately from scalar changes. A reading expires 30 seconds from
 observation, earlier on loss of authority. Disconnect, an invalidated grant or expiry withdraws current
 state and cancels pending automation durations. Stored history cannot restore live evidence. The first
-new value seeds the tracker silently even if it differs from the previous session. Subsequent transitions
-can fire. A button occurrence uses the normal input service and has no stored value. The backend also
+new value can satisfy a pending wait for a target state. It cannot establish an edge across the gap.
+Threshold watches retain their hysteresis state. Unfinished durations restart from the fresh reading
+and completed durations stay latched until the value leaves the target band. A button occurrence uses
+the normal input service and has no stored value. The backend also
 retains the last 512 channel and occurrence ID pairs on this socket to reject redelivery.

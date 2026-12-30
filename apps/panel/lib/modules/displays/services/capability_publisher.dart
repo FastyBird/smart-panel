@@ -15,13 +15,16 @@ class DisplayCapabilityPublisher {
 
   final DateTime Function() now;
   DisplayTelemetryPublisher? _telemetry;
+  final DisplayTelemetryBudget _budget;
 
   DisplayCapabilityPublisher(
     this.socket,
     this.displayId,
     this.provider, {
     DateTime Function()? now,
-  }) : now = now ?? DateTime.now;
+    Duration Function()? elapsed,
+  }) : now = now ?? DateTime.now,
+       _budget = DisplayTelemetryBudget(elapsed: elapsed);
 
   void _stopReporting() {
     _revision++;
@@ -91,12 +94,15 @@ class DisplayCapabilityPublisher {
               capabilitySequence: revision,
               current: current,
               now: now,
+              budget: _budget,
               capabilities: result,
             )
           : null;
       var accepted = false;
       int? serverAck;
       DateTime? localAck;
+      Map<String, dynamic>? timing;
+      final sent = now();
       await socket
           .sendCommand(
             'DisplaysModule.DisplayCapabilities.Report',
@@ -108,6 +114,7 @@ class DisplayCapabilityPublisher {
               if (accepted && stamp is int && stamp > 0) {
                 serverAck = stamp;
                 localAck = now();
+                timing = reply?.data;
               }
             },
           )
@@ -117,7 +124,7 @@ class DisplayCapabilityPublisher {
       // Keep that negotiation valid and do not start an unanchored stream.
       if (telemetry != null && localAck != null && serverAck != null) {
         _telemetry = telemetry;
-        telemetry.start(localAck!, serverAck!);
+        telemetry.start(localAck!, serverAck!, sent: sent, timing: timing);
       }
       return true;
     } catch (_) {
