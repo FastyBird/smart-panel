@@ -13,6 +13,16 @@ import { RoomSpaceEntity } from '../../../src/plugins/spaces-home-control/entiti
 import { DisplayHome, Panel } from './home';
 import { addDevices } from './sqlite';
 
+// In the fixed DDS-1 catalogue both panels are clients. Provisioning devices for them on
+// connect, room reassignment or restart would change the expected inventory mid-test.
+export const fixedHomeConfig = JSON.stringify({
+	plugins: {
+		'influx-v1-plugin': { enabled: false },
+		'devices-display-plugin': { enabled: false },
+	},
+	modules: {},
+});
+
 export async function seedDisplayHome(app: NestFastifyApplication, home: DisplayHome) {
 	const db = app.get(DataSource);
 	const { rooms, displays, scene } = home;

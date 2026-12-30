@@ -32,7 +32,7 @@ import { VirtualPropertyIndexService } from '../src/plugins/devices-virtual/serv
 
 import { Client } from './fixtures/display-scope/client';
 import { Panel, buildDisplayHome, timestamp } from './fixtures/display-scope/home';
-import { seedDisplayHome } from './fixtures/display-scope/seed';
+import { fixedHomeConfig, seedDisplayHome } from './fixtures/display-scope/seed';
 
 const home = buildDisplayHome(true);
 const panels = ['kitchen', 'hall'] as const;
@@ -125,10 +125,7 @@ describe('DDS-9 scaled home with legacy, protocol 1 and admin connections', () =
 	beforeAll(async () => {
 		process.env.FB_CONFIG_PATH = directory;
 		process.env.FB_TOKEN_SECRET = 'fixture-acceptance-secret';
-		writeFileSync(
-			join(directory, 'config.yaml'),
-			JSON.stringify({ plugins: { 'influx-v1-plugin': { enabled: false } }, modules: {} }),
-		);
+		writeFileSync(join(directory, 'config.yaml'), fixedHomeConfig);
 		jest
 			.spyOn(DisplayAwareThrottlerGuard.prototype as unknown as { shouldSkip: () => Promise<boolean> }, 'shouldSkip')
 			.mockResolvedValue(true);

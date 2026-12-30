@@ -131,9 +131,13 @@ disk reads for fixture files, network time, rendering, process startup, pairing,
 and on-demand details. The legacy comparison runs the retained DDS-1 loaders in this checkout. It does
 not reconstruct a historical application binary.
 
-The backend uses synthetic time-series observations and disables throttling. The scaled test suppresses
-virtual status recomputation and the device information backfill that would give the synthetic virtual
-lamp a fourth channel on restart. The restart replaces the Nest app and its sockets within Jest.
+The backend uses synthetic time-series observations and disables throttling. The snapshot test
+and scaled benchmark disable `devices-display-plugin` in their temporary configuration. This keeps
+both authenticated panels in the role of clients. Provisioning them as devices on connect, room
+reassignment or restart would change each test's fixed catalogue. The scaled benchmark also
+suppresses virtual status recomputation and the device information backfill that would give the
+synthetic virtual lamp a fourth channel on restart. The restart replaces the Nest app and its
+sockets within Jest.
 Flutter replays captured responses and events through a Dio adapter and socket callbacks.
 The fixture injects publications and simulates device action
 outcomes. It makes no claim about physical actuation, native startup, Android performance, rollout success

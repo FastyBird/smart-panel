@@ -51,7 +51,7 @@ import { MasterSpaceEntity } from '../src/plugins/spaces-synthetic-master/entiti
 import { TimeTileEntity } from '../src/plugins/tiles-time/entities/tiles-time.entity';
 
 import { Panel, buildDisplayHome } from './fixtures/display-scope/home';
-import { seedDisplayHome } from './fixtures/display-scope/seed';
+import { fixedHomeConfig, seedDisplayHome } from './fixtures/display-scope/seed';
 
 const me = '/modules/displays/displays/me';
 const snapshot = me + '/snapshot';
@@ -107,10 +107,7 @@ describe('Authenticated display snapshot (Fastify, real token guard and SQLite)'
 	beforeAll(async () => {
 		configDir = mkdtempSync(join(tmpdir(), 'display-snapshot-'));
 		process.env.FB_CONFIG_PATH = configDir;
-		writeFileSync(
-			join(configDir, 'config.yaml'),
-			JSON.stringify({ plugins: { 'influx-v1-plugin': { enabled: false } }, modules: {} }),
-		);
+		writeFileSync(join(configDir, 'config.yaml'), fixedHomeConfig);
 		const module = await Test.createTestingModule({
 			imports: [AppModule.register({ moduleExtensions: [], pluginExtensions: [] })],
 		}).compile();
