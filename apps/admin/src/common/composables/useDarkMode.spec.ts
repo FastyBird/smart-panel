@@ -1,4 +1,4 @@
-import { nextTick } from 'vue';
+import { effectScope, nextTick } from 'vue';
 
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -36,6 +36,18 @@ describe('useDarkMode', () => {
 
 		expect(second.theme.value).toBe('dark');
 		expect(second.isDark.value).toBe(true);
+		expect(localStorage.getItem('fb-theme-appearance')).toBe('dark');
+		expect(document.documentElement.classList.contains('dark')).toBe(true);
+	});
+
+	it('stores and applies the theme after its user is gone, as a late answer to a save does', async () => {
+		const scope = effectScope();
+		const { theme } = scope.run(() => useDarkMode())!;
+
+		scope.stop();
+		theme.value = 'dark';
+		await nextTick();
+
 		expect(localStorage.getItem('fb-theme-appearance')).toBe('dark');
 		expect(document.documentElement.classList.contains('dark')).toBe(true);
 	});

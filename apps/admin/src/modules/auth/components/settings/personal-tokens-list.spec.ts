@@ -42,7 +42,8 @@ const token = (data: object): object => ({
 	revoked: false,
 	expires_at: null,
 	last_used_at: null,
-	created_at: '2026-10-04T10:00:00Z',
+	// Noon of the reader's own day, so the date is the same in every time zone
+	created_at: new Date(2026, 9, 4, 12, 0).toISOString(),
 	...data,
 });
 

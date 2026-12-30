@@ -1,13 +1,15 @@
 import { computed } from 'vue';
 
-import { useDark, useStorage, useToggle } from '@vueuse/core';
+import { createGlobalState, useDark, useStorage, useToggle } from '@vueuse/core';
 
 import type { AppTheme, IUseDarkMode } from './types';
 
 const THEME_STORAGE_KEY = 'fb-theme-appearance';
 
-export const useDarkMode = (): IUseDarkMode => {
-	// `auto` follows the device; every use of this composable shares the stored choice
+// One state for the whole app, which outlives the component that changes it: a save that comes back after its form was
+// left still stores and applies the theme
+export const useDarkMode = createGlobalState((): IUseDarkMode => {
+	// `auto` follows the device
 	const theme = useStorage<AppTheme>(THEME_STORAGE_KEY, 'auto');
 
 	const darkMode = useDark({ storageRef: theme });
@@ -23,4 +25,4 @@ export const useDarkMode = (): IUseDarkMode => {
 		isDark,
 		toggleDark,
 	};
-};
+});
