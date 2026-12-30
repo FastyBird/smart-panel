@@ -193,7 +193,8 @@
 			"confirmBulkDisable": "Are you sure you want to disable {count} devices?",
 			"description": {
 				"input_controller": "The Input controller device represents a remote or a wall panel with buttons and inputs that trigger actions.",
-				"terminal": "The Terminal device represents a wall panel or a touch screen used to control the home.",
+				"display": "A registered display and its supported sensors and controls.",
+				"terminal": "The terminal is the local machine that runs the backend.",
 				"generic": "",
 				"air_conditioner": "The Air Conditioner device represents a cooling system with additional features for environmental monitoring and energy management.",
 				"air_dehumidifier": "The Air Dehumidifier device represents a system designed to reduce humidity levels in the environment while providing additional monitoring and control capabilities.",
@@ -268,6 +269,9 @@
 			"loadingChannel": "Loading channel...",
 			"confirmRemove": "Are you sure you want to remove channel: {channel}? This cannot be reversed.",
 			"description": {
+				"screen": "Handles brightness, wake, sleep and backlight power where available.",
+				"proximity": "Detects a nearby object at the display.",
+				"diagnostic_temperature": "Measures the temperature of a device component.",
 				"accelerometer": "Reports movement or vibration of the device.",
 				"buzzer": "Plays a sound signal, such as an alert or a confirmation.",
 				"indicator": "Controls a signal light, such as a status LED.",
@@ -842,6 +846,7 @@
 			"streaming_service": "Streaming service",
 			"switcher": "Switcher",
 			"television": "Television",
+			"display": "Registered display",
 			"terminal": "Terminal",
 			"thermostat": "Thermostat",
 			"valve": "Valve",
@@ -851,6 +856,9 @@
 		},
 		"channels": {
 			"generic": "Generic",
+			"screen": "Screen",
+			"proximity": "Proximity",
+			"diagnostic_temperature": "Diagnostic temperature",
 			"accelerometer": "Accelerometer",
 			"air_particulate": "Air particulate",
 			"air_quality": "Air quality",

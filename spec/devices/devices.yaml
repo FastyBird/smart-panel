@@ -2517,6 +2517,123 @@ sensor:
         en: Reports read-only numeric measurements with explicitly declared quantities and units.
 
 # =============================================================================
+# REGISTERED DISPLAYS
+# =============================================================================
+
+display:
+  category: display
+  name:
+    en: Registered display
+  description:
+    en: One managed device per display registration, with only the hardware that display can use.
+  docGroup: other
+  developerNotes:
+    en:
+      - Displays owns the registration ID, name, space and preferences. Devices exposes confirmed state and commands.
+      - Keep local host and companion peripherals with their existing owners. See docs/display-device-contract.md.
+      - Choose one permission mode per property from current evidence. A write-only setting has no reported value.
+      - Audio flags from older clients describe presence only. Never infer controls, readings or microphone access.
+  channels:
+    device_information:
+      category: device_information
+      required: true
+      multiple: false
+      description:
+        en: Registration metadata and connectivity. Leave unknown manufacturer, model and serial values unset.
+      propertyPermissions:
+        manufacturer: [ro]
+        model: [ro]
+        serial_number: [ro]
+        firmware_revision: [ro]
+        hardware_revision: [ro]
+        connection_type: [ro]
+        link_quality: [ro]
+        status: [ro]
+    screen:
+      category: screen
+      required: false
+      multiple: false
+      description:
+        en: Independent logical state, transient wake or sleep, brightness and physical power.
+      propertyPermissions:
+        state: [ro]
+        command: [wo]
+        brightness: [ro, wo, rw]
+        "on": [ro, wo, rw]
+    speaker:
+      category: speaker
+      required: false
+      multiple: false
+      description:
+        en: Output enabled (active is the inverse of mute) and optional independent volume in percent.
+      propertyPermissions:
+        active: [ro, wo, rw]
+        volume: [ro, wo, rw]
+    microphone:
+      category: microphone
+      required: false
+      multiple: false
+      description:
+        en: >-
+          Input enabled (active is the inverse of mute) and optional measured or adjustable input gain in percent.
+          Local mute and platform permission always take precedence. No audio content.
+      propertyPermissions:
+        active: [ro, wo, rw]
+        volume: [ro, wo, rw]
+    illuminance:
+      category: illuminance
+      required: false
+      multiple: false
+      description:
+        en: Ambient light measured in lux.
+      propertyPermissions:
+        illuminance: [ro]
+    proximity:
+      category: proximity
+      required: false
+      multiple: false
+      description:
+        en: Near or far at the panel surface, independent of room occupancy.
+      propertyPermissions:
+        detected: [ro]
+    diagnostic_temperature:
+      category: diagnostic_temperature
+      required: false
+      multiple: true
+      description:
+        en: One diagnostic reading per identified component, excluded from climate control.
+      propertyPermissions:
+        value: [ro]
+    battery:
+      category: battery
+      required: false
+      multiple: false
+      description:
+        en: Measured charge percentage and battery status.
+      propertyPermissions:
+        percentage: [ro]
+        status: [ro]
+    button:
+      category: button
+      required: false
+      multiple: true
+      description:
+        en: One input per physical button. Gestures are occurrences and held state is optional.
+      propertyPermissions:
+        event: [ev]
+        detected: [ro]
+    indicator:
+      category: indicator
+      required: false
+      multiple: true
+      description:
+        en: One independently addressable status LED per channel.
+      propertyPermissions:
+        "on": [ro, wo, rw]
+        brightness: [ro, wo, rw]
+        color_red: [ro, wo, rw]
+
+# =============================================================================
 # HOST DEVICES
 # =============================================================================
 

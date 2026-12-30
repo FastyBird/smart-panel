@@ -1,0 +1,63 @@
+[
+  {
+    "name": "legacy-audio-flags",
+    "category": "display",
+    "registration": { "audio_output_supported": true, "audio_input_supported": true },
+    "channels": [
+      { "category": "device_information", "properties": { "manufacturer": "ro", "model": "ro", "serial_number": "ro", "status": "ro" } }
+    ]
+  },
+  {
+    "name": "audio-only",
+    "category": "display",
+    "channels": [
+      { "category": "device_information", "properties": { "manufacturer": "ro", "model": "ro", "serial_number": "ro" } },
+      { "category": "speaker", "properties": { "active": "rw", "volume": "wo" } },
+      { "category": "microphone", "properties": { "active": "wo" } }
+    ]
+  },
+  {
+    "name": "sensor-equipped",
+    "category": "display",
+    "channels": [
+      { "category": "device_information", "properties": { "manufacturer": "ro", "model": "ro", "serial_number": "ro", "firmware_revision": "ro", "connection_type": "ro", "link_quality": "ro" } },
+      { "category": "screen", "properties": { "state": "ro", "command": "wo", "brightness": "rw", "on": "ro" } },
+      { "category": "speaker", "properties": { "active": "ro", "volume": "rw" } },
+      { "category": "microphone", "properties": { "active": "ro", "volume": "ro" } },
+      { "category": "illuminance", "properties": { "illuminance": "ro" } },
+      { "category": "proximity", "properties": { "detected": "ro" } },
+      { "category": "diagnostic_temperature", "identifier": "soc", "properties": { "value": "ro" } },
+      { "category": "diagnostic_temperature", "identifier": "battery", "properties": { "value": "ro" } },
+      { "category": "battery", "properties": { "percentage": "ro", "status": "ro" } },
+      { "category": "button", "identifier": "left", "properties": { "event": "ev", "detected": "ro" } },
+      { "category": "button", "identifier": "right", "properties": { "event": "ev" } },
+      { "category": "indicator", "identifier": "left", "properties": { "on": "wo" } },
+      { "category": "indicator", "identifier": "right", "properties": { "on": "rw", "brightness": "rw", "color_red": "rw" } }
+    ]
+  },
+  {
+    "name": "co-located-display",
+    "category": "display",
+    "channels": [
+      { "category": "device_information", "properties": { "manufacturer": "ro", "model": "ro", "serial_number": "ro" } },
+      { "category": "screen", "properties": { "state": "ro", "command": "wo", "brightness": "wo" } }
+    ]
+  },
+  {
+    "name": "co-located-reterminal",
+    "category": "terminal",
+    "channels": [
+      { "category": "device_information", "properties": { "manufacturer": "ro", "model": "ro", "serial_number": "ro", "firmware_revision": "ro", "hardware_revision": "ro" } },
+      { "category": "button", "identifier": "button_f1", "properties": { "event": "ev", "detected": "ro" } },
+      { "category": "button", "identifier": "button_f2", "properties": { "event": "ev", "detected": "ro" } },
+      { "category": "button", "identifier": "button_f3", "properties": { "event": "ev", "detected": "ro" } },
+      { "category": "button", "identifier": "button_o", "properties": { "event": "ev", "detected": "ro" } },
+      { "category": "indicator", "identifier": "usr_led", "properties": { "on": "rw", "brightness": "rw" } },
+      { "category": "indicator", "identifier": "sta_led", "properties": { "on": "rw", "brightness": "rw", "color_red": "rw" } },
+      { "category": "buzzer", "properties": { "on": "rw" } },
+      { "category": "illuminance", "identifier": "light_sensor", "properties": { "illuminance": "ro" } },
+      { "category": "accelerometer", "properties": { "acceleration_x": "ro", "acceleration_y": "ro", "acceleration_z": "ro", "orientation": "ro" } },
+      { "category": "temperature", "properties": { "temperature": "ro" } }
+    ]
+  }
+]

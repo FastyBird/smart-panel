@@ -458,6 +458,8 @@ export interface ChannelSpec {
 	category: ChannelCategoryType;
 	required: boolean;
 	multiple: boolean;
+	/** When present, each allowed property must use exactly one listed mode. */
+	propertyPermissions?: Partial<Record<PropertyCategory, readonly PermissionType[]>>;
 }
 
 /**

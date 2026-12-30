@@ -1,0 +1,59 @@
+# Task: Publish fresh display sensor values and input events through Devices
+
+ID: FEATURE-DISPLAY-SENSOR-REPORTING
+Type: feature
+Scope: backend, panel
+Size: medium
+Parent: EPIC-DISPLAY-HARDWARE-INTEGRATION
+Status: planned
+Priority: P0
+Created: 2026-12-30
+GitHub: [#2064](https://github.com/FastyBird/smart-panel/issues/2064)
+
+**DHI-4** · [Display Hardware Integration](../epics/EPIC-DISPLAY-HARDWARE-INTEGRATION.md) · Depends on [DHI-3](../features/FEATURE-DISPLAY-CAPABILITY-REPORT.md)
+
+## 1. Business goal
+
+An automation can respond to a real change in light or proximity without replaying yesterday's readings.
+
+## 2. Context
+
+Reports can outlive a session or arrive in bursts. Hardware input occurrences and stateful properties have
+different semantics in Devices.
+
+[`hardware-inputs.md`](../../docs/hardware-inputs.md) ·
+[`websocket-exchange.listener.ts`](../../apps/backend/src/modules/displays/listeners/websocket-exchange.listener.ts) ·
+[`websocket.gateway.ts`](../../apps/backend/src/modules/websocket/gateway/websocket.gateway.ts) ·
+[`application.dart`](../../apps/panel/lib/core/utils/application.dart)
+
+## 3. Scope
+
+**In scope**
+
+Connect the Flutter provider to authenticated reporting and the existing device state and event services. Add
+bounded rate limits and freshness handling.
+
+**Out of scope**
+
+Interpreting proximity as household presence, automatic brightness policy and raw microphone streaming.
+
+## 4. Acceptance criteria
+
+- [ ] Accept only declared channels on the reporting display. Validate units, ranges, quality, ordering and
+      observation time. Drop duplicate or late reports and invalidate readings when they expire.
+- [ ] Coalesce noisy lux and diagnostic samples and send periodic freshness confirmations. Keep local sampling
+      independent from network cadence. Preserve distinct button presses and near/far transitions.
+- [ ] Resuming after a disconnect seeds current state. Do not replay old edges or use cached readings as evidence
+      of new measurements. Suppress stale automation triggers while a device is offline.
+- [ ] Publish through normal property updates and hardware input occurrences. Bound queues when disconnected and
+      prevent feedback from reflected server events.
+
+## 5. Verification
+
+With fake clocks, test a noisy lux trace, comparable repeated samples, an actual threshold crossing, repeated
+button presses, an old-session packet and a disconnected source. Assert event counts and freshness.
+
+## 6. Technical constraints
+
+Follow the existing hardware-input contract. Report only sensor measurements and status. Exclude audio buffers,
+credentials, SSIDs and raw device logs.

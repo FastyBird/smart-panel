@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:fastybird_smart_panel/app/app.dart';
+import 'package:fastybird_smart_panel/core/services/runtime_benchmark.dart';
 import 'package:fastybird_smart_panel/modules/system/services/error_reporter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +9,7 @@ import 'package:flutter/services.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (runtimeBenchmarkEnabled) unawaited(RuntimeBenchmark.runConfigured());
 
   // Capture Flutter framework errors (layout, rendering, etc.)
   FlutterError.onError = (details) {
