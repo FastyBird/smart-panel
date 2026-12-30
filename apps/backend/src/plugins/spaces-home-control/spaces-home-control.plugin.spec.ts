@@ -37,6 +37,8 @@ describe('SpacesHomeControlPlugin', () => {
 			occupancy as never,
 			nodeTypeRegistry as never,
 			{ create: () => [card] } as never,
+			genericRegistry as never,
+			{} as never,
 		);
 
 		plugin.onModuleInit();

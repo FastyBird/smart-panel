@@ -8,6 +8,7 @@ import { PluginsTypeMapperService } from '../../modules/config/services/plugins-
 import { DevicesModule } from '../../modules/devices/devices.module';
 import { ChannelEntity, DeviceEntity } from '../../modules/devices/entities/devices.entity';
 import { DisplaysModule } from '../../modules/displays/displays.module';
+import { DisplaySpaceScopeRegistryService } from '../../modules/displays/services/display-space-scope-registry.service';
 import { SpaceHomePageResolverRegistryService } from '../../modules/displays/services/space-home-page-resolver-registry.service';
 import { ExtensionsModule } from '../../modules/extensions/extensions.module';
 import { ExtensionsService } from '../../modules/extensions/services/extensions.service';
@@ -58,6 +59,7 @@ import { ClimateIntentService } from './services/climate-intent.service';
 import { CoverGroupIntentPort } from './services/cover-group-intent.port';
 import { CoversIntentService } from './services/covers-intent.service';
 import { DerivedMediaEndpointService } from './services/derived-media-endpoint.service';
+import { HomeControlDisplayScopeService } from './services/home-control-display-scope.service';
 import { HomeControlHomePageResolver } from './services/home-control-home-page.resolver';
 import { HomeControlSpacesService } from './services/home-control-spaces.service';
 import { LightingContributionPlannerService } from './services/lighting-contribution-planner.service';
@@ -174,6 +176,7 @@ import { IntentSpecLoaderService } from './spec';
 		LightingContributionPlannerService,
 		ClimateContributionPlannerService,
 		// Resolvers + loader
+		HomeControlDisplayScopeService,
 		HomeControlHomePageResolver,
 		HomeControlSpacesService,
 		IntentSpecLoaderService,
@@ -271,6 +274,8 @@ export class SpacesHomeControlPlugin implements OnModuleInit {
 		private readonly spaceOccupancy: SpaceOccupancyService,
 		private readonly automationNodeTypeRegistry: AutomationNodeTypeRegistryService,
 		private readonly spaceAutomationNodeTypes: SpaceAutomationNodeTypesService,
+		private readonly displayScopes: DisplaySpaceScopeRegistryService,
+		private readonly homeControlScope: HomeControlDisplayScopeService,
 	) {}
 
 	onModuleInit() {
@@ -290,6 +295,8 @@ export class SpacesHomeControlPlugin implements OnModuleInit {
 
 		this.spaceHomePageResolverRegistry.register(SpaceType.ROOM, this.homeControlHomePageResolver);
 		this.spaceHomePageResolverRegistry.register(SpaceType.ZONE, this.homeControlHomePageResolver);
+		this.displayScopes.register(SpaceType.ROOM, SPACES_HOME_CONTROL_PLUGIN_NAME, this.homeControlScope);
+		this.displayScopes.register(SpaceType.ZONE, SPACES_HOME_CONTROL_PLUGIN_NAME, this.homeControlScope);
 
 		// Room/Zone space type mappings — entity files moved into this plugin
 		// in Phase 3a step 4. DTOs use CreateHomeControlSpaceDto /
