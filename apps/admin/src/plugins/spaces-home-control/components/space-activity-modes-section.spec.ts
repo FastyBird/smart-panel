@@ -113,6 +113,7 @@ let server: Record<string, Row>;
 let requests: { method: string; path: string; mode: string; body?: { data: Record<string, unknown> } }[];
 let conflictOn: string | null;
 let refuseOn: string | null;
+let loseAnswerOf: string | null;
 let results: { domain: string; status: string; reason: string }[];
 let previewStatus: number;
 let beforePreview: (() => Promise<void>) | null;
@@ -160,6 +161,7 @@ beforeEach(() => {
 	requests = [];
 	conflictOn = null;
 	refuseOn = null;
+	loseAnswerOf = null;
 	previewStatus = 200;
 	results = [
 		{ domain: 'lighting', status: 'ready', reason: '' },
@@ -198,6 +200,10 @@ beforeEach(() => {
 					activity_order: body.data.display_order,
 					activity_configuration: body.data.configuration,
 				};
+				if (loseAnswerOf === mode) {
+					loseAnswerOf = null;
+					return json(null, 502);
+				}
 			}
 			return json(server[mode]);
 		},
@@ -359,6 +365,28 @@ describe('activity modes list', { timeout: 15_000 }, () => {
 		expect(MODES.map((mode) => server[mode].activity_order)).toEqual([0, 1, 2, 3, 4]);
 		expect(order(wrapper)).toEqual(MODES);
 		expect(wrapper.get('[data-testid="modes-error"]').text()).toContain('listSaveFailed');
+	});
+
+	it('puts a mode back that was saved although its answer got lost', async () => {
+		const wrapper = await render();
+		loseAnswerOf = 'relax';
+		await wrapper.get('[data-testid="move-relax"]').trigger('keydown', { key: 'ArrowDown' });
+		await wrapper.vm.waitForSave();
+		await flushPromises();
+		expect(MODES.map((mode) => server[mode].activity_order)).toEqual([0, 1, 2, 3, 4]);
+		expect(order(wrapper)).toEqual(MODES);
+		expect(wrapper.get('[data-testid="modes-error"]').text()).toContain('listSaveFailed');
+	});
+
+	it('checks a mode anew when it was moved elsewhere before the check', async () => {
+		harness.devicesLoaded!.value = true;
+		const wrapper = await render();
+		server.work = { ...server.work, activity_revision: 2 };
+		results = [{ domain: 'lighting', status: 'no_targets', reason: 'no_compatible_lights' }];
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		harness.lightingSignal!.value++;
+		await settle();
+		expect(wrapper.find('[data-testid="blocked-work"]').exists()).toBe(true);
 	});
 
 	it('lets a user without rights look at a mode, not change it', async () => {

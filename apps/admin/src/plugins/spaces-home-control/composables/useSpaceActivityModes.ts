@@ -57,7 +57,11 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 			if (response.status === 409) {
 				// Changed elsewhere: what is saved now is shown, and checked in place of this one
 				const row = await read(id, mode);
-				if (isCurrent() && row.activity_revision > revision) return replace(row);
+				if (isCurrent() && row.activity_revision > revision) {
+					// The answer known so far is what was to be checked again, so it does not go along
+					checked.value = { ...checked.value, [mode]: undefined };
+					return replace(row);
+				}
 			}
 			results = data?.data ?? null;
 		} catch {
@@ -146,21 +150,22 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 				display_order: order,
 				configuration: row.activity_configuration,
 			});
-		const done: ActivityConfig[] = [];
+		const id = spaceId.value;
 		for (const row of moved) {
-			const saved = await place(row, row.activity_order);
-			if (saved) {
-				done.push(saved);
-			} else {
-				const reason = error.value;
-				// Another space has its own load on the way
-				if (reason === null) return;
-				// Half of a new order is no order anybody chose, so the modes saved before go back to their places
-				for (const written of done) await place(written, before[written.activity_mode]!);
-				await load();
-				error.value ??= reason;
-				return;
+			if (await place(row, row.activity_order)) continue;
+			const reason = error.value;
+			// Another space has its own load on the way
+			if (reason === null) return;
+			// Half of a new order is no order anybody chose. What is saved is read first: a write may have come through
+			// without its answer, and a place given by somebody else meanwhile is left alone
+			await load();
+			if (error.value !== null || id !== spaceId.value) return;
+			for (const { activity_mode: written, activity_order: order } of moved) {
+				const now = configs.value.find((found) => found.activity_mode === written);
+				if (now?.activity_order === order) await place(now, before[written]!);
 			}
+			error.value = reason;
+			return;
 		}
 	};
 	watch(
