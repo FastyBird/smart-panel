@@ -1,15 +1,9 @@
 import { DataSource, QueryRunner } from 'typeorm';
 
-import { Test, TestingModule } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
+import { TestingModule } from '@nestjs/testing';
 
 import { buildDisplayHome } from '../../../../test/fixtures/display-scope/home';
-import {
-	VirtualChannelEntity,
-	VirtualChannelPropertyEntity,
-	VirtualDeviceEntity,
-} from '../../../plugins/devices-virtual/entities/devices-virtual.entity';
-import { DeviceDetailPageEntity } from '../../../plugins/pages-device-detail/entities/pages-device-detail.entity';
+import { addDevices, createDisplayScopeFixture } from '../../../../test/fixtures/display-scope/sqlite';
 import {
 	SimulatorChannelEntity,
 	SimulatorChannelPropertyEntity,
@@ -17,15 +11,10 @@ import {
 } from '../../../plugins/simulator/entities/simulator.entity';
 import { RoomSpaceEntity } from '../../../plugins/spaces-home-control/entities/room-space.entity';
 import { SpaceClimateRoleEntity } from '../../../plugins/spaces-home-control/entities/space-climate-role.entity';
-import { SpaceCoversRoleEntity } from '../../../plugins/spaces-home-control/entities/space-covers-role.entity';
 import { SpaceLightingRoleEntity } from '../../../plugins/spaces-home-control/entities/space-lighting-role.entity';
 import { SpaceMediaActivityBindingEntity } from '../../../plugins/spaces-home-control/entities/space-media-activity-binding.entity';
 import { SpaceSensorRoleEntity } from '../../../plugins/spaces-home-control/entities/space-sensor-role.entity';
 import { ZoneSpaceEntity } from '../../../plugins/spaces-home-control/entities/zone-space.entity';
-import { DerivedMediaEndpointService } from '../../../plugins/spaces-home-control/services/derived-media-endpoint.service';
-import { HomeControlDisplayScopeService } from '../../../plugins/spaces-home-control/services/home-control-display-scope.service';
-import { HomeControlHomePageResolver } from '../../../plugins/spaces-home-control/services/home-control-home-page.resolver';
-import { MediaCapabilityService } from '../../../plugins/spaces-home-control/services/media-capability.service';
 import {
 	ClimateRole,
 	LightingRole,
@@ -33,35 +22,19 @@ import {
 	SPACES_HOME_CONTROL_PLUGIN_NAME,
 	SensorRole,
 } from '../../../plugins/spaces-home-control/spaces-home-control.constants';
-import { SpacesHomeControlPlugin } from '../../../plugins/spaces-home-control/spaces-home-control.plugin';
 import { SignageInfoPanelSpaceEntity } from '../../../plugins/spaces-signage-info-panel/entities/signage-info-panel-space.entity';
-import { SpacesSignageInfoPanelPlugin } from '../../../plugins/spaces-signage-info-panel/spaces-signage-info-panel.plugin';
 import { EntrySpaceEntity } from '../../../plugins/spaces-synthetic-entry/entities/entry-space.entity';
-import { SpacesSyntheticEntryPlugin } from '../../../plugins/spaces-synthetic-entry/spaces-synthetic-entry.plugin';
 import { MasterSpaceEntity } from '../../../plugins/spaces-synthetic-master/entities/master-space.entity';
-import { SpacesSyntheticMasterPlugin } from '../../../plugins/spaces-synthetic-master/spaces-synthetic-master.plugin';
-import { ConfigService } from '../../config/services/config.service';
-import { PageEntity } from '../../dashboard/entities/dashboard.entity';
 import { ChannelCategory, DeviceCategory, PropertyCategory } from '../../devices/devices.constants';
 import { DeviceZoneEntity } from '../../devices/entities/device-zone.entity';
-import {
-	ChannelControlEntity,
-	ChannelEntity,
-	ChannelPropertyEntity,
-	DeviceControlEntity,
-	DeviceEntity,
-} from '../../devices/entities/devices.entity';
-import { SpaceRoleEntity } from '../../spaces/entities/space-role.entity';
+import { DeviceEntity } from '../../devices/entities/devices.entity';
 import { SpaceEntity } from '../../spaces/entities/space.entity';
-import { SpacesService } from '../../spaces/services/spaces.service';
 import { SpaceRoleType, SpaceType, SpaceZoneCategory } from '../../spaces/spaces.constants';
 import { HomeMode } from '../displays.constants';
 import { DisplaysNotFoundException, DisplaysValidationException } from '../displays.exceptions';
 import { DisplayEntity } from '../entities/displays.entity';
 
-import { DisplaySpaceScopeRegistryService } from './display-space-scope-registry.service';
 import { DisplaySpaceScopeService } from './display-space-scope.service';
-import { HomeResolutionService } from './home-resolution.service';
 import { SpaceHomePageResolverRegistryService } from './space-home-page-resolver-registry.service';
 
 jest.mock('../../devices/utils/schema.utils', () => ({ channelsSchema: {}, devicesSchema: {} }));
@@ -78,124 +51,9 @@ describe('Display system scope with SQLite and the registered space plugins', ()
 	let module: TestingModule;
 	let service: DisplaySpaceScopeService;
 
-	async function addDevices(devices: typeof home.devices) {
-		for (const item of devices) {
-			const virtual = item.type === 'virtual';
-			await db.getRepository(virtual ? VirtualDeviceEntity : SimulatorDeviceEntity).insert({
-				id: item.id,
-				name: item.name,
-				roomId: item.room_id,
-				category: item.category as DeviceCategory,
-				hidden: item.hidden,
-			});
-			for (const channel of item.channels) {
-				await db.getRepository(virtual ? VirtualChannelEntity : SimulatorChannelEntity).insert({
-					id: channel.id,
-					device: item.id,
-					name: channel.name,
-					category: channel.category as ChannelCategory,
-				});
-				for (const property of channel.properties) {
-					await db.getRepository(virtual ? VirtualChannelPropertyEntity : SimulatorChannelPropertyEntity).insert({
-						id: property.id,
-						channel: channel.id,
-						category: property.category as PropertyCategory,
-						...(virtual && { sourcePropertyId: property.source_property }),
-					});
-				}
-			}
-		}
-	}
-
 	beforeAll(async () => {
-		db = await new DataSource({
-			type: 'sqlite',
-			database: ':memory:',
-			synchronize: true,
-			entities: [
-				SpaceEntity,
-				RoomSpaceEntity,
-				ZoneSpaceEntity,
-				EntrySpaceEntity,
-				MasterSpaceEntity,
-				SignageInfoPanelSpaceEntity,
-				SpaceRoleEntity,
-				SpaceLightingRoleEntity,
-				SpaceClimateRoleEntity,
-				SpaceCoversRoleEntity,
-				SpaceSensorRoleEntity,
-				SpaceMediaActivityBindingEntity,
-				DeviceEntity,
-				ChannelEntity,
-				ChannelPropertyEntity,
-				DeviceControlEntity,
-				ChannelControlEntity,
-				DeviceZoneEntity,
-				SimulatorDeviceEntity,
-				SimulatorChannelEntity,
-				SimulatorChannelPropertyEntity,
-				VirtualDeviceEntity,
-				VirtualChannelEntity,
-				VirtualChannelPropertyEntity,
-				DisplayEntity,
-				PageEntity,
-				DeviceDetailPageEntity,
-			],
-		}).initialize();
-		module = await Test.createTestingModule({
-			providers: [
-				{ provide: DataSource, useValue: db },
-				{
-					provide: ConfigService,
-					useValue: { getPluginConfig: (plugin: string) => ({ enabled: !disabled.has(plugin) }) },
-				},
-				...[SpaceEntity, PageEntity, DeviceEntity, DisplayEntity].map((entity) => ({
-					provide: getRepositoryToken(entity),
-					useValue: db.getRepository(entity),
-				})),
-				SpacesService,
-				HomeResolutionService,
-				SpaceHomePageResolverRegistryService,
-				HomeControlHomePageResolver,
-				MediaCapabilityService,
-				DerivedMediaEndpointService,
-				HomeControlDisplayScopeService,
-				DisplaySpaceScopeRegistryService,
-				DisplaySpaceScopeService,
-				SpacesHomeControlPlugin,
-				SpacesSyntheticEntryPlugin,
-				SpacesSyntheticMasterPlugin,
-				SpacesSignageInfoPanelPlugin,
-			],
-		})
-			.useMocker(() => ({
-				register: jest.fn(),
-				registerMapping: jest.fn(),
-				registerPluginMetadata: jest.fn(),
-				create: () => [],
-			}))
-			.compile();
-		await module.init();
+		({ db, module } = await createDisplayScopeFixture(home, disabled));
 		service = module.get(DisplaySpaceScopeService);
-		for (const [name, id] of Object.entries(rooms)) await db.getRepository(RoomSpaceEntity).insert({ id, name });
-		await addDevices(home.devices);
-		for (const d of Object.values(displays)) {
-			await db.getRepository(DisplayEntity).insert({
-				id: d.id,
-				spaceId: d.space_id,
-				macAddress: d.mac_address,
-				doorbellOverlay: d.doorbell_overlay,
-			});
-		}
-		for (const page of home.pages) {
-			await db.getRepository(DeviceDetailPageEntity).save({
-				id: page.id,
-				title: page.title,
-				order: page.order,
-				device: page.device,
-				displays: page.displays.map((id) => ({ id })),
-			});
-		}
 	});
 
 	beforeEach(async () => {
@@ -552,7 +410,7 @@ describe('Display system scope with SQLite and the registered space plugins', ()
 		const small = await resolve();
 		expect(small.queries).toBe(7);
 		const more = buildDisplayHome(true).devices.slice(home.devices.length);
-		await addDevices(more);
+		await addDevices(db, more);
 		expect(await resolve()).toEqual(small);
 		await db.getRepository(DeviceEntity).update(
 			more.map((device) => device.id),

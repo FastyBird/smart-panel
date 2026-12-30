@@ -56,6 +56,10 @@ export class PagesDeviceDetailPlugin {
 
 		this.pagesMapper.registerMapping<DeviceDetailPageEntity, CreateDeviceDetailPageDto, UpdateDeviceDetailPageDto>({
 			type: PAGES_DEVICE_DETAIL_TYPE,
+			display: {
+				plugin: PAGES_DEVICE_DETAIL_PLUGIN_NAME,
+				resolve: (page) => ({ kind: 'device', deviceId: page.deviceId }),
+			},
 			class: DeviceDetailPageEntity,
 			createDto: CreateDeviceDetailPageDto,
 			updateDto: UpdateDeviceDetailPageDto,

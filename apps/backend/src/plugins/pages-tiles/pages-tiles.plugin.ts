@@ -58,6 +58,10 @@ export class PagesTilesPlugin {
 
 		this.pagesMapper.registerMapping<TilesPageEntity, CreateTilesPageDto, UpdateTilesPageDto>({
 			type: PAGES_TILES_TYPE,
+			display: {
+				plugin: PAGES_TILES_PLUGIN_NAME,
+				resolve: () => ({ kind: 'tiles' }),
+			},
 			class: TilesPageEntity,
 			createDto: CreateTilesPageDto,
 			updateDto: UpdateTilesPageDto,

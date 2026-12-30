@@ -43,6 +43,10 @@ export class TilesTimePlugin {
 
 		this.tilesMapper.registerMapping<TimeTileEntity, CreateTimeTileDto, UpdateTimeTileDto>({
 			type: TILES_TIME_TYPE,
+			display: {
+				plugin: TILES_TIME_PLUGIN_NAME,
+				resolve: () => ({ kind: 'none' }),
+			},
 			class: TimeTileEntity,
 			createDto: CreateTimeTileDto,
 			updateDto: UpdateTimeTileDto,
