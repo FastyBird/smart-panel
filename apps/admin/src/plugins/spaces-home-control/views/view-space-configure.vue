@@ -64,7 +64,7 @@
 			</div>
 
 			<settings-section
-				v-if="occupancySupported"
+				v-if="occupancyEditorSpaceId === props.space.id"
 				id="modes"
 				:title="t('spacesHomeControlPlugin.activityModes.title')"
 				:description="t('spacesHomeControlPlugin.activityModes.description')"
@@ -373,14 +373,14 @@ const closeOccupancy = async (done: () => void): Promise<void> => {
 };
 onBeforeRouteLeave(() => confirmScheduleDiscard());
 onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || confirmScheduleDiscard());
-// A server-side type change is authoritative. Retain the draft read-only until the user agrees to discard it.
+// A server-side type change is authoritative. Retain the drafts read-only until the user agrees to discard them.
 watch(
 	() => [props.space.id, props.space.type] as const,
 	([id]) => {
 		const generation = ++occupancyTypeGeneration;
 		if (occupancySupported.value) occupancyEditorSpaceId.value = id;
 		else if (occupancyEditorSpaceId.value === id) {
-			void confirmScheduleDiscard([occupancySectionRef.value]).then((discard) => {
+			void confirmScheduleDiscard([occupancySectionRef.value, modesSectionRef.value]).then((discard) => {
 				if (discard && generation === occupancyTypeGeneration) occupancyEditorSpaceId.value = null;
 			});
 		} else occupancyEditorSpaceId.value = null;

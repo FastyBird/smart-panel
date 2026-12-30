@@ -135,20 +135,28 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 		const from = sorted.value.findIndex((row) => row.activity_mode === mode);
 		if (busy.value || loading.value || from === -1 || from === to || !sorted.value[to]) return;
 		const rows = [...sorted.value];
+		const before = Object.fromEntries(rows.map((row) => [row.activity_mode, row.activity_order]));
 		rows.splice(to, 0, ...rows.splice(from, 1));
 		const moved = rows.flatMap((row, order) => (row.activity_order === order ? [] : [{ ...row, activity_order: order }]));
 		// Shown at once: saved one by one, the rows would jump on the way
 		configs.value = rows.map((row, order) => ({ ...row, activity_order: order }));
-		for (const row of moved) {
-			const saved = await write(row.activity_mode, row.activity_revision, {
+		const place = (row: ActivityConfig, order: number) =>
+			write(row.activity_mode, row.activity_revision, {
 				enabled: row.activity_enabled,
-				display_order: row.activity_order,
+				display_order: order,
 				configuration: row.activity_configuration,
 			});
-			if (!saved) {
+		const done: ActivityConfig[] = [];
+		for (const row of moved) {
+			const saved = await place(row, row.activity_order);
+			if (saved) {
+				done.push(saved);
+			} else {
 				const reason = error.value;
 				// Another space has its own load on the way
 				if (reason === null) return;
+				// Half of a new order is no order anybody chose, so the modes saved before go back to their places
+				for (const written of done) await place(written, before[written.activity_mode]!);
 				await load();
 				error.value ??= reason;
 				return;

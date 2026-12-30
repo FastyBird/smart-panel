@@ -30,6 +30,7 @@ const harness = vi.hoisted(() => ({
 	endpoints: [] as { deviceId: string }[],
 	spaceDevices: null as Ref<{ id: string }[]> | null,
 	devicesLoaded: null as Ref<boolean> | null,
+	lightingSignal: null as Ref<number> | null,
 }));
 
 vi.mock('../../../common', async (importOriginal) => {
@@ -48,7 +49,11 @@ vi.mock('../../../modules/spaces/composables', async () => {
 	const { ref } = await import('vue');
 	harness.spaceDevices = ref([]);
 	harness.devicesLoaded = ref(false);
-	return { useSpaceDevices: () => ({ devices: harness.spaceDevices, firstLoadFinished: harness.devicesLoaded }) };
+	harness.lightingSignal = ref(0);
+	return {
+		useSpacesRefreshSignals: () => ({ lightingSignal: harness.lightingSignal }),
+		useSpaceDevices: () => ({ devices: harness.spaceDevices, firstLoadFinished: harness.devicesLoaded }),
+	};
 });
 vi.mock('../composables/useSpaceRoleTargets', () => ({
 	useSpaceRoleTargets: () => ({
@@ -136,6 +141,11 @@ const choose = async (wrapper: Wrapper, component: typeof ElSelect | typeof ElIn
 		.vm.$emit('update:modelValue', value);
 	await nextTick();
 };
+/** Lets the wait for further changes of the space run out */
+const settle = async () => {
+	await vi.advanceTimersByTimeAsync(1000);
+	await flushPromises();
+};
 const puts = () => requests.filter((request) => request.method === 'PUT');
 const previews = () => requests.filter((request) => request.path.endsWith('/preview'));
 const order = (wrapper: Wrapper) => wrapper.findAll('li').map((item) => item.attributes('data-testid')!.replace('mode-', ''));
@@ -194,6 +204,7 @@ beforeEach(() => {
 	});
 });
 afterEach(() => {
+	vi.useRealTimers();
 	document.body.innerHTML = '';
 	vi.restoreAllMocks();
 });
@@ -215,12 +226,27 @@ describe('activity modes list', { timeout: 15_000 }, () => {
 		expect(wrapper.find('[data-testid="blocked-away"]').exists()).toBe(false);
 		results = [{ domain: 'covers', status: 'ready', reason: '' }];
 		const checks = previews().length;
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 		harness.devicesLoaded!.value = true;
-		await flushPromises();
+		await settle();
 		expect(previews()).toHaveLength(checks);
 		harness.spaceDevices!.value = [{ id: 'blinds' }];
-		await flushPromises();
+		await settle();
 		expect(wrapper.find('[data-testid="blocked-work"]').exists()).toBe(false);
+	});
+
+	it('checks again once for a series of role changes', async () => {
+		harness.devicesLoaded!.value = true;
+		const wrapper = await render();
+		const checks = previews().length;
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		results = [{ domain: 'lighting', status: 'no_targets', reason: 'no_compatible_lights' }];
+		harness.lightingSignal!.value++;
+		await nextTick();
+		harness.lightingSignal!.value++;
+		await settle();
+		expect(previews()).toHaveLength(checks + 4);
+		expect(wrapper.get('[data-testid="blocked-work"]').text()).toBe('blocked:1');
 	});
 
 	it('enables a mode from the list over its own revision', async () => {
@@ -315,6 +341,22 @@ describe('activity modes list', { timeout: 15_000 }, () => {
 		refuseOn = 'sleep';
 		await wrapper.get('[data-testid="move-relax"]').trigger('keydown', { key: 'ArrowDown' });
 		await flushPromises();
+		expect(order(wrapper)).toEqual(MODES);
+		expect(wrapper.get('[data-testid="modes-error"]').text()).toContain('listSaveFailed');
+	});
+
+	it('puts the modes saved before a failure back to their places', async () => {
+		const wrapper = await render();
+		refuseOn = 'relax';
+		await wrapper.get('[data-testid="move-relax"]').trigger('keydown', { key: 'ArrowDown' });
+		await wrapper.vm.waitForSave();
+		await flushPromises();
+		expect(puts().map((request) => [request.mode, request.body?.data.display_order])).toEqual([
+			['sleep', 1],
+			['relax', 2],
+			['sleep', 2],
+		]);
+		expect(MODES.map((mode) => server[mode].activity_order)).toEqual([0, 1, 2, 3, 4]);
 		expect(order(wrapper)).toEqual(MODES);
 		expect(wrapper.get('[data-testid="modes-error"]').text()).toContain('listSaveFailed');
 	});
@@ -510,8 +552,10 @@ describe('activity mode editor', { timeout: 15_000 }, () => {
 		await click(wrapper, 'edit-work');
 		await choose(wrapper, ElInputNumber, 'lighting-brightness', 40);
 		server.work = { ...server.work, activity_revision: 4, activity_configuration: { ...configuration(), covers: { enabled: true, position: 30 } } };
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 		harness.spaceDevices!.value = [{ id: 'blinds' }];
-		await flushPromises();
+		await settle();
+		vi.useRealTimers();
 		expect(wrapper.find('[data-testid="mode-conflict"]').exists()).toBe(true);
 		expect(note(wrapper, 'covers')).toBeNull();
 		expect(wrapper.get('[data-testid="save"]').attributes('disabled')).toBeDefined();

@@ -105,7 +105,7 @@ vi.mock('../../../modules/auth/composables/useSession', async () => {
 vi.mock('../../../modules/spaces/composables', async () => {
 	const { ref } = await import('vue');
 
-	return { useSpaceDevices: () => ({ devices: ref([]), firstLoadFinished: ref(true) }) };
+	return { useSpaceDevices: () => ({ devices: ref([]), firstLoadFinished: ref(true) }), useSpacesRefreshSignals: () => ({}) };
 });
 
 vi.mock('../composables/useSpaceRoleTargets', () => ({
@@ -650,6 +650,31 @@ describe('mounted configure activity mode support', () => {
 			mocks.realRouter = false;
 		}
 	});
+	it('keeps the draft of a mode read-only when the space turns into one without modes', async () => {
+		const wrapper = render(SpaceType.ROOM);
+		const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel');
+		try {
+			await flushPromises();
+			const modes = wrapper.getComponent(SpaceActivityModesSection);
+			await modes.get('[data-testid="edit-work"]').trigger('click');
+			await flushPromises();
+			await modes.get('[data-testid="action-lighting"]').findAll('input')[2]!.setValue(true);
+			await wrapper.setProps({ space: space(SpaceType.MASTER) });
+			await flushPromises();
+			expect(confirm).toHaveBeenCalledTimes(1);
+			expect(modes.vm.hasUnsavedChanges).toBe(true);
+			expect(modes.get('[data-testid="save"]').attributes('disabled')).toBeDefined();
+			confirm.mockResolvedValue('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
+			await wrapper.setProps({ space: space(SpaceType.ROOM) });
+			await wrapper.setProps({ space: space(SpaceType.MASTER) });
+			await flushPromises();
+			expect(wrapper.findComponent(SpaceActivityModesSection).exists()).toBe(false);
+		} finally {
+			wrapper.unmount();
+			confirm.mockRestore();
+		}
+	});
+
 	it('asks before the page is left with unsaved changes of a mode', async () => {
 		mocks.realRouter = true;
 		const router = createRouter({

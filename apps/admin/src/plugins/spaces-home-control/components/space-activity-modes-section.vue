@@ -167,11 +167,12 @@ import { useI18n } from 'vue-i18n';
 import { ElAlert, ElButton, ElDrawer, ElMessageBox, ElSwitch, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
+import { watchDebounced } from '@vueuse/core';
 
 import { AppBarScope, StatusTag, useSizeClass } from '../../../common';
 import { useSession } from '../../../modules/auth/composables/useSession';
-import { useSpaceDevices } from '../../../modules/spaces/composables';
-import type { SpaceType } from '../../../modules/spaces/spaces.constants';
+import { useSpaceDevices, useSpacesRefreshSignals } from '../../../modules/spaces/composables';
+import { SpaceType } from '../../../modules/spaces/spaces.constants';
 import { UsersModuleUserRole } from '../../../openapi.constants';
 import { blockedDomains } from '../composables/activityModes.form';
 import { type ActivityConfig, type ActivityConfiguration, ActivityMode, useSpaceActivityModes } from '../composables/useSpaceActivityModes';
@@ -192,7 +193,12 @@ const { isPhone } = useSizeClass();
 const text = (key: string, params: Record<string, unknown> = {}) => t(`spacesHomeControlPlugin.activityModes.${key}`, params);
 
 const { profile } = useSession();
-const canEdit = computed(() => profile.value?.role === UsersModuleUserRole.owner || profile.value?.role === UsersModuleUserRole.admin);
+const canEdit = computed(
+	() =>
+		// Another type of space has no modes; a draft made before the change is only shown until it is let go
+		[SpaceType.ROOM, SpaceType.ZONE].includes(props.spaceType) &&
+		(profile.value?.role === UsersModuleUserRole.owner || profile.value?.role === UsersModuleUserRole.admin)
+);
 
 const spaceId = computed<string>(() => props.spaceId);
 const { configs, loading, busy, error, load, write, move, check, checkAll, readiness } = useSpaceActivityModes(spaceId);
@@ -396,20 +402,30 @@ const onMoveTo = async (event: KeyboardEvent, mode: ActivityConfig, to: number):
 	handle.focus();
 };
 
-// A device that joins or leaves the space changes what the modes can do in it. The first devices to arrive are no change
+// A device that joins or leaves the space, or gets another role in it, changes what the modes can do. The first devices to
+// arrive are no change
 const { devices: spaceDevices, firstLoadFinished: devicesLoaded } = useSpaceDevices(
 	spaceId,
 	computed(() => props.spaceType)
 );
 
-watch(
-	(): string | null => (devicesLoaded.value ? spaceDevices.value.map((device) => device.id).join() : null),
-	(_, before: string | null): void => {
+const { lightingSignal, climateSignal, coversSignal } = useSpacesRefreshSignals();
+
+// Late enough to answer a series of changes, as from the wizard, with one round of checks
+watchDebounced(
+	(): [string | null, ...unknown[]] => [
+		devicesLoaded.value ? spaceDevices.value.map((device) => device.id).join() : null,
+		lightingSignal?.value,
+		climateSignal?.value,
+		coversSignal?.value,
+	],
+	(_, [before]): void => {
 		if (before === null) return;
 
 		void checkAll();
 		if (visible.value) readDevices();
-	}
+	},
+	{ debounce: 1000 }
 );
 
 // What went wrong in the editor was about its draft
