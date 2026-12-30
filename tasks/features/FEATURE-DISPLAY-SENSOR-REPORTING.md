@@ -5,7 +5,7 @@ Type: feature
 Scope: backend, panel
 Size: medium
 Parent: EPIC-DISPLAY-HARDWARE-INTEGRATION
-Status: planned
+Status: done
 Priority: P0
 Created: 2026-12-30
 GitHub: [#2064](https://github.com/FastyBird/smart-panel/issues/2064)
@@ -39,19 +39,24 @@ Interpreting proximity as household presence, automatic brightness policy and ra
 
 ## 4. Acceptance criteria
 
-- [ ] Accept only declared channels on the reporting display. Validate units, ranges, quality, ordering and
+- [x] Accept only declared channels on the reporting display. Validate units, ranges, quality, ordering and
       observation time. Drop duplicate or late reports and invalidate readings when they expire.
-- [ ] Coalesce noisy lux and diagnostic samples and send periodic freshness confirmations. Keep local sampling
+- [x] Coalesce noisy lux and diagnostic samples and send periodic freshness confirmations. Keep local sampling
       independent from network cadence. Preserve distinct button presses and near/far transitions.
-- [ ] Resuming after a disconnect seeds current state. Do not replay old edges or use cached readings as evidence
+- [x] Resuming after a disconnect seeds current state. Do not replay old edges or use cached readings as evidence
       of new measurements. Suppress stale automation triggers while a device is offline.
-- [ ] Publish through normal property updates and hardware input occurrences. Bound queues when disconnected and
+- [x] Publish through normal property updates and hardware input occurrences. Bound queues when disconnected and
       prevent feedback from reflected server events.
 
 ## 5. Verification
 
 With fake clocks, test a noisy lux trace, comparable repeated samples, an actual threshold crossing, repeated
 button presses, an old-session packet and a disconnected source. Assert event counts and freshness.
+
+The [reporting guide](../../docs/display-telemetry.md) documents the wire example, clock reference and limits.
+The Flutter and Jest suites share the same measured lux fixture. The SQLite integration exercises two
+displays, live grant changes and revocation during asynchronous delivery with the Devices services and
+automation tracker. Flutter tests use fake providers and clocks with positive and negative offsets.
 
 ## 6. Technical constraints
 

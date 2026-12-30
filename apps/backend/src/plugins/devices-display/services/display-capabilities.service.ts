@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 
 import { SqliteDataSource, registerSqliteCommitGuard } from '../../../common/database/sqlite-data-source';
-import { TokenOwnerType } from '../../../modules/auth/auth.constants';
+import { EventType as AuthEvent, TokenOwnerType } from '../../../modules/auth/auth.constants';
 import { LongLiveTokenEntity } from '../../../modules/auth/entities/auth.entity';
 import { ChannelCategory, EventType, PropertyCategory } from '../../../modules/devices/devices.constants';
 import { ChannelEntity } from '../../../modules/devices/entities/devices.entity';
@@ -14,6 +14,7 @@ import { ChannelsService } from '../../../modules/devices/services/channels.serv
 import { DeviceCreationContext } from '../../../modules/devices/services/device-creation-context';
 import { DeviceStructureLockService } from '../../../modules/devices/services/device-structure-lock.service';
 import { ManagedDeviceCleanup } from '../../../modules/devices/services/managed-device-owner';
+import { EventType as DisplayEvent } from '../../../modules/displays/displays.constants';
 import { DisplayConnectionStateService } from '../../../modules/displays/services/display-connection-state.service';
 import { ClientUserDto } from '../../../modules/websocket/dto/client-user.dto';
 import {
@@ -34,6 +35,9 @@ import { DisplayChannelPropertyEntity, DisplayDeviceEntity } from '../entities/d
 
 import { DisplayDeviceLifecycleService } from './display-device-lifecycle.service';
 
+// The gateway reserves DevicesModule.Internal.ChannelProperty.Sample* for process-local evidence.
+export const DISPLAY_GRANT_INVALIDATED = 'DevicesModule.Internal.ChannelProperty.SampleDisplayGrantInvalidated';
+
 class DisplayInventoryFull extends Error {}
 
 interface SessionReports {
@@ -42,6 +46,7 @@ interface SessionReports {
 	accepted?: {
 		report: DisplayCapabilityReport;
 		generation: number;
+		acceptedAt: number;
 		expires: number;
 		tokenId: string;
 	};
@@ -69,6 +74,24 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 		);
 	}
 
+	@OnEvent(AuthEvent.TOKEN_REVOKED)
+	tokenRevoked({ id, displayId }: { id: string; displayId?: string }): void {
+		if (displayId) this.revoke(displayId, id);
+	}
+
+	@OnEvent(DisplayEvent.DISPLAY_TOKEN_REVOKED)
+	displayRevoked({ id }: { id: string }): void {
+		this.revoke(id);
+	}
+
+	private revoke(displayId: string, tokenId?: string): void {
+		const session = this.connections.currentSession(displayId);
+		const state = session && this.reports.get(session);
+		if (!state?.accepted || (tokenId && tokenId !== state.accepted.tokenId)) return;
+		state.accepted = undefined;
+		this.events.emit(DISPLAY_GRANT_INVALIDATED, displayId);
+	}
+
 	/** Live operation gate for telemetry and commands. Call again after awaits, including before delivery. */
 	async lookup(
 		displayId: string,
@@ -89,6 +112,8 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 			tokenOwnerId: displayId,
 			revoked: false,
 		});
+		if (!live && session === this.connections.currentSession(displayId) && state.accepted === accepted)
+			this.revoke(displayId, accepted.tokenId);
 		if (
 			!live ||
 			session !== this.connections.currentSession(displayId) ||
@@ -102,6 +127,16 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 		const evidence: DisplayEvidence = property?.evidence[operation] ?? 'unknown';
 		return {
 			socketId: session.socketId,
+			acceptedAt: accepted.acceptedAt,
+			expiresAt: accepted.expires,
+			// Synchronous veto for Devices callbacks. Still perform a new lookup after I/O to check the token row.
+			isCurrent: (tokenId: string) =>
+				tokenId === accepted.tokenId &&
+				session === this.connections.currentSession(displayId) &&
+				state.accepted === accepted &&
+				accepted.report.sequence === state.latest &&
+				accepted.generation === this.lifecycle.activeGeneration &&
+				accepted.expires > Date.now(),
 			sequence: accepted.report.sequence,
 			complete: accepted.report.complete,
 			evidence,
@@ -138,6 +173,7 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 		this.reports.set(session, state);
 		// Even a burst that exceeds the queue may carry a denial. Suspend older grants until a fresh report.
 		state.latest = report.sequence;
+		if (state.accepted) this.events.emit(DISPLAY_GRANT_INVALIDATED, displayId);
 		if (state.pending >= 2) return { success: false, reason: 'Display capability refresh busy' };
 		state.pending++;
 		let expires = Infinity;
@@ -168,11 +204,13 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 						if (!current()) throw new Error('Display session superseded');
 					},
 					() => {
-						if (current()) state.accepted = { report, generation, expires, tokenId };
+						if (current()) state.accepted = { report, generation, expires, tokenId, acceptedAt: Date.now() };
 					},
 				);
 			});
-			return current() && state.accepted?.report === report ? { success: true } : denied;
+			return current() && state.accepted?.report === report
+				? { success: true, data: { accepted_at: state.accepted.acceptedAt } }
+				: denied;
 		} catch (error) {
 			if (!current()) return denied;
 			if (error instanceof DisplayInventoryFull) return { success: false, reason: 'Too many display peripherals' };

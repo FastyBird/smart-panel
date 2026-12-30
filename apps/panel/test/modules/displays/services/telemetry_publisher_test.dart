@@ -1,0 +1,389 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:fastybird_smart_panel/modules/displays/models/hardware_capabilities.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/capability_publisher.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/telemetry_provider.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _yes = Evidence.supported;
+const _fixture = HardwareCapabilities([
+  DisplayPeripheral(DisplayChannel.illuminance, [
+    DisplayFunction(DisplayProperty.illuminance, read: _yes),
+  ]),
+  DisplayPeripheral(DisplayChannel.proximity, [
+    DisplayFunction(DisplayProperty.detected, read: _yes),
+  ]),
+  DisplayPeripheral(DisplayChannel.button, [
+    DisplayFunction(
+      DisplayProperty.event,
+      event: _yes,
+      values: ['press', 'up'],
+    ),
+  ], identifier: 'left'),
+  DisplayPeripheral(DisplayChannel.diagnosticTemperature, [
+    DisplayFunction(DisplayProperty.value, read: _yes),
+  ], identifier: 'cpu'),
+  DisplayPeripheral(DisplayChannel.deviceInformation, [
+    DisplayFunction(
+      DisplayProperty.connectionType,
+      read: _yes,
+      values: ['wifi'],
+    ),
+  ]),
+  DisplayPeripheral(DisplayChannel.battery, [
+    DisplayFunction(DisplayProperty.percentage, read: _yes),
+    DisplayFunction(DisplayProperty.status, read: _yes, values: ['ok']),
+  ]),
+  DisplayPeripheral(DisplayChannel.microphone, [
+    DisplayFunction(DisplayProperty.active, read: _yes),
+  ]),
+], complete: true);
+
+class _Source implements DisplayTelemetryProvider {
+  final stream = StreamController<DisplayObservation>.broadcast(sync: true);
+  HardwareCapabilities capabilities = _fixture;
+
+  @override
+  Future<HardwareCapabilities> probe() async => capabilities;
+
+  @override
+  Stream<DisplayObservation> observe() => stream.stream;
+}
+
+class _Socket extends SocketService {
+  @override
+  String? sessionId = 'fixture-socket';
+  final messages = <Map<String, dynamic>>[];
+  bool accepted = true;
+  late int? Function() serverClock;
+  Completer<void>? busy;
+  late void Function(bool) connection;
+
+  @override
+  void addConnectionListener(void Function(bool) listener) =>
+      connection = listener;
+  @override
+  void removeConnectionListener(void Function(bool) listener) {}
+
+  void connect(String? id) {
+    sessionId = id;
+    connection(id != null);
+  }
+
+  @override
+  Future<void> sendCommand(
+    String event,
+    dynamic data,
+    String handler, {
+    Function(SocketCommandResponseModel?)? onAck,
+  }) async {
+    expect(handler, 'devices-display');
+    if (event == 'DisplaysModule.DisplayCapabilities.Report') {
+      onAck?.call(
+        SocketCommandResponseModel(
+          status: accepted,
+          message: '',
+          data: {'accepted_at': serverClock()},
+        ),
+      );
+      return;
+    }
+    expect(event, 'DisplaysModule.DisplayTelemetry.Report');
+    messages.add(data as Map<String, dynamic>);
+    await busy?.future;
+  }
+}
+
+class _Panel {
+  _Panel(
+    this.clock, {
+    bool accepted = true,
+    this.offset = Duration.zero,
+    bool anchor = true,
+  }) {
+    socket.serverClock = () =>
+        anchor ? 1800000000000 + clock.elapsed.inMilliseconds : null;
+    socket.accepted = accepted;
+    publisher = DisplayCapabilityPublisher(
+      socket,
+      () => 'ff7ee487-85f1-46c5-9682-610a93dcaa52',
+      source,
+      now: () => now,
+    )..start();
+    clock.flushMicrotasks();
+  }
+  final FakeAsync clock;
+  final Duration offset;
+  final source = _Source();
+  final socket = _Socket();
+  late final DisplayCapabilityPublisher publisher;
+  DateTime get now => DateTime.fromMillisecondsSinceEpoch(
+    1800000000000,
+  ).add(clock.elapsed).add(offset);
+
+  void add(
+    DisplayChannel channel,
+    DisplayProperty property,
+    Object value, {
+    String? identifier,
+    String? occurrenceId,
+    String? unit,
+    DateTime? observedAt,
+  }) {
+    source.stream.add(
+      DisplayObservation(
+        channel: channel,
+        property: property,
+        value: value,
+        identifier: identifier,
+        occurrenceId: occurrenceId,
+        unit: unit,
+        observedAt: observedAt ?? now,
+      ),
+    );
+    clock.flushMicrotasks();
+  }
+
+  void lux(num value, {DateTime? time}) => add(
+    DisplayChannel.illuminance,
+    DisplayProperty.illuminance,
+    value,
+    unit: 'lx',
+    observedAt: time,
+  );
+
+  void press(String id, {String value = 'press', DateTime? time}) => add(
+    DisplayChannel.button,
+    DisplayProperty.event,
+    value,
+    identifier: 'left',
+    occurrenceId: id,
+    observedAt: time,
+  );
+}
+
+void main() {
+  for (final skew in [-35000, -100, 100, 35000]) {
+    test(
+      'server ACK anchors a panel with ${skew}ms clock offset without redating delayed readings',
+      () {
+        fakeAsync((clock) {
+          final panel = _Panel(clock, offset: Duration(milliseconds: skew));
+          panel.lux(8);
+          expect(panel.socket.messages.single['observed_at'], 1800000000000);
+          clock.elapse(const Duration(milliseconds: 300));
+          final measured = panel.now;
+          clock.elapse(const Duration(seconds: 2));
+          panel.lux(65, time: measured);
+          expect(panel.socket.messages.last['observed_at'], 1800000000300);
+          panel.socket.connect(null);
+          panel.socket.connect('second');
+          clock.flushMicrotasks();
+          panel.press('77', time: measured);
+          panel.lux(30, time: measured);
+          panel.lux(50, time: panel.now.add(const Duration(milliseconds: 1)));
+          expect(panel.socket.messages, hasLength(2));
+          panel.lux(25);
+          expect(panel.socket.messages.last['observed_at'], 1800000002300);
+          clock.elapse(const Duration(seconds: 6));
+          panel.press('78', time: measured);
+          expect(panel.socket.messages, hasLength(3));
+          panel.publisher.dispose();
+        });
+      },
+    );
+  }
+
+  test('an ACK with no clock never authorizes telemetry', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock, anchor: false);
+      expect(panel.source.stream.hasListener, isFalse);
+      panel.publisher.dispose();
+    });
+  });
+
+  test(
+    'latest measured lux wins a burst and only new observations refresh it',
+    () {
+      final fixture = jsonDecode(
+        File(
+          '../../spec/devices/fixtures/display-telemetry-v1.json',
+        ).readAsStringSync(),
+      );
+      fakeAsync((clock) {
+        final panel = _Panel(clock);
+        panel.lux(15.5);
+        expect(panel.socket.messages.single, fixture);
+        for (var i = 0; i < 49; i++) {
+          clock.elapse(const Duration(milliseconds: 10));
+          panel.lux(i == 48 ? 25 : 15 + i % 2);
+        }
+        expect(panel.socket.messages, hasLength(1));
+        clock.elapse(const Duration(milliseconds: 10));
+        expect(panel.socket.messages.last, containsPair('value', 25));
+        expect(panel.socket.messages.last['observed_at'], 1800000000490);
+        clock.elapse(const Duration(seconds: 9));
+        panel.lux(25);
+        expect(panel.socket.messages, hasLength(2));
+        clock.elapse(const Duration(seconds: 1));
+        panel.lux(25);
+        expect(panel.socket.messages.last['sequence'], 3);
+        final cached = panel.now;
+        clock.elapse(const Duration(seconds: 35));
+        panel.lux(25, time: cached);
+        expect(panel.socket.messages, hasLength(3));
+        panel.publisher.dispose();
+      });
+    },
+  );
+
+  test('diagnostics do not debounce rapid near/far and identical gestures', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      for (var i = 0; i < 5; i++) {
+        panel.add(
+          DisplayChannel.diagnosticTemperature,
+          DisplayProperty.value,
+          40 + i,
+          unit: '°C',
+          identifier: 'cpu',
+        );
+        panel.add(DisplayChannel.proximity, DisplayProperty.detected, i.isEven);
+        panel.press('$i');
+        clock.elapse(const Duration(milliseconds: 10));
+      }
+      expect(panel.socket.messages, hasLength(11));
+      expect(
+        panel.socket.messages
+            .where((m) => m['property'] == 'event')
+            .map((m) => m['occurrence_id']),
+        ['0', '1', '2', '3', '4'],
+      );
+      clock.elapse(const Duration(seconds: 2));
+      expect(panel.socket.messages.last['value'], 44);
+      expect(panel.socket.messages, hasLength(12));
+      panel.publisher.dispose();
+    });
+  });
+
+  test(
+    'requires an acknowledged grant and excludes untrusted or private fields',
+    () {
+      fakeAsync((clock) {
+        final panel = _Panel(clock, accepted: false);
+        expect(panel.source.stream.hasListener, isFalse);
+        panel.socket.accepted = true;
+        unawaited(panel.publisher.refresh());
+        clock.flushMicrotasks();
+        expect(panel.source.stream.hasListener, isTrue);
+        panel.add(
+          DisplayChannel.battery,
+          DisplayProperty.percentage,
+          100.1,
+          unit: '%',
+        );
+        panel.add(DisplayChannel.battery, DisplayProperty.status, 'charging');
+        panel.add(
+          DisplayChannel.deviceInformation,
+          DisplayProperty.connectionType,
+          'private network',
+        );
+        panel.add(DisplayChannel.microphone, DisplayProperty.active, true);
+        panel.add(
+          DisplayChannel.button,
+          DisplayProperty.event,
+          'press',
+          identifier: 'other',
+          occurrenceId: '23',
+        );
+        panel.add(
+          DisplayChannel.illuminance,
+          DisplayProperty.illuminance,
+          2,
+          unit: '%',
+        );
+        panel.lux(double.nan);
+        panel.lux(-1);
+        panel.lux(15, time: panel.now.add(const Duration(seconds: 1)));
+        panel.press('raw log');
+        panel.press('2', value: 'long_press');
+        panel.source.stream.addError(Exception('private platform error'));
+        expect(panel.socket.messages, isEmpty);
+        panel.add(
+          DisplayChannel.battery,
+          DisplayProperty.percentage,
+          100,
+          unit: '%',
+        );
+        panel.add(
+          DisplayChannel.deviceInformation,
+          DisplayProperty.connectionType,
+          'wifi',
+        );
+        expect(panel.socket.messages, hasLength(2));
+        panel.source.capabilities = const HardwareCapabilities.unknown();
+        unawaited(panel.publisher.refresh());
+        clock.flushMicrotasks();
+        expect(panel.source.stream.hasListener, isFalse);
+        panel.publisher.dispose();
+      });
+    },
+  );
+
+  test(
+    'drops queued states and occurrences across disconnect and rejects replay on resume',
+    () {
+      fakeAsync((clock) {
+        final panel = _Panel(clock);
+        final old = panel.now;
+        final blocked = panel.socket.busy = Completer<void>();
+        panel.lux(10);
+        panel.lux(12);
+        panel.press('1');
+        panel.socket.connect(null);
+        expect(panel.source.stream.hasListener, isFalse);
+        panel.press('2');
+        clock.elapse(const Duration(seconds: 1));
+        blocked.complete();
+        panel.socket.connect('next');
+        clock.flushMicrotasks();
+        panel.press('1', time: old);
+        panel.lux(10, time: old);
+        panel.lux(18);
+        expect(panel.socket.messages, hasLength(2));
+        expect(panel.socket.messages.last['session_id'], 'next');
+        expect(panel.socket.messages.last['sequence'], 1);
+        panel.publisher.dispose();
+        panel.press('3');
+        expect(panel.socket.messages, hasLength(2));
+      });
+    },
+  );
+
+  test(
+    'bounds pending input behind a slow socket and never retries expired gestures',
+    () {
+      fakeAsync((clock) {
+        final panel = _Panel(clock);
+        final blocked = panel.socket.busy = Completer<void>();
+        for (var i = 0; i < 1000; i++) {
+          panel.press('$i');
+        }
+        expect(panel.socket.messages, hasLength(1));
+        blocked.complete();
+        clock.flushMicrotasks();
+        expect(panel.socket.messages, hasLength(65));
+        panel.socket.busy = Completer<void>();
+        panel.press('1234');
+        panel.press('1235');
+        clock.elapse(const Duration(seconds: 12));
+        expect(panel.socket.messages.last['occurrence_id'], '1234');
+        panel.publisher.dispose();
+      });
+    },
+  );
+}

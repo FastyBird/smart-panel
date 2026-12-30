@@ -31,7 +31,7 @@ import {
 import { CreateChannelPropertyDto } from '../dto/create-channel-property.dto';
 import { UpdateChannelPropertyDto } from '../dto/update-channel-property.dto';
 import { ChannelPropertyEntity } from '../entities/devices.entity';
-import { PropertySampleEvidence } from '../models/property-sample.model';
+import { PROPERTY_VALUE_BASELINE, PropertySampleEvidence } from '../models/property-sample.model';
 import { PropertyValueState, clonePropertyValueState } from '../models/property-value-state.model';
 import {
 	type PropertyCommandValue,
@@ -1005,6 +1005,8 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			...(evidence.commandObservation ? { commandObservation: evidence.commandObservation } : {}),
 			...(evidence.isCurrent ? { isCurrent: evidence.isCurrent } : {}),
 			...(evidence.sourceIsCurrent ? { sourceIsCurrent: evidence.sourceIsCurrent } : {}),
+			...(evidence.revalidate ? { revalidate: evidence.revalidate } : {}),
+			...(evidence.baseline ? { baseline: evidence.baseline } : {}),
 			...(evidence.observedAt ? { observedAt: new Date(evidence.observedAt) } : {}),
 			...(evidence.replay === true ? { replay: true } : {}),
 			...(evidence.ageUnknown === true ? { ageUnknown: true } : {}),
@@ -1355,8 +1357,15 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 						current.value = this.snapshotValueState(result.state);
 					}
 
+					if (evidence?.revalidate && (evidence.isCurrent?.() === false || evidence.sourceIsCurrent?.() === false))
+						return { property: current };
+					const baseline = result.state !== null && evidence?.baseline?.() === true;
+					if (baseline) Object.defineProperty(current.value, PROPERTY_VALUE_BASELINE, { value: true });
 					if (result.changed || result.forceValueEvent) {
 						this.publishValueSet(current);
+					} else if (baseline) {
+						// Recovery to an unchanged value restores availability without another scalar change.
+						this.eventEmitter.emit(EventType.CHANNEL_PROPERTY_VALUE_STATE_CHANGED, current);
 					}
 
 					return { property: current };

@@ -82,6 +82,8 @@ export interface StateFireData {
 export type StateFireCallback = (data: StateFireData) => void;
 
 export interface StateSnapshot {
+	/** Fresh state after a break in this source's observation stream. */
+	baseline?: boolean;
 	/** null means the property has no value */
 	value: TrackedValue | null;
 	/** Whether the value can be trusted; defaults to true, and is always false for a null value */
@@ -406,6 +408,15 @@ export class StateTracker {
 
 		entry.hasGood = true;
 		entry.lastGood = value;
+
+		if (snapshot.baseline) {
+			for (const watch of entry.watches) {
+				this.cancelTimer(watch);
+				if (!holdsTargetState(watch.spec, value, false)) watch.fired = false;
+				this.prime(entry, watch);
+			}
+			return;
+		}
 
 		// Copy: a fire callback may add or remove watches
 		for (const watch of [...entry.watches]) {

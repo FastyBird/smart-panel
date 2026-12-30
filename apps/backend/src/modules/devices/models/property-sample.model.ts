@@ -1,5 +1,8 @@
 import { PropertyProducerQuality } from './property-value-state.model';
 
+/** Process-local marker on an event snapshot. Never persisted or sent to clients. */
+export const PROPERTY_VALUE_BASELINE = Symbol('property-value-baseline');
+
 /** Internal provider evidence; source clocks never establish command causality. */
 export interface PropertySampleEvidence {
 	readonly sampledAt: Date;
@@ -41,6 +44,10 @@ export interface PropertySampleEvidence {
 	readonly isCurrent?: () => boolean;
 	/** Stable connection/configuration identity after acceptance; ordinary newer packets do not revoke it. */
 	readonly sourceIsCurrent?: () => boolean;
+	/** Recheck revocable authority after asynchronous storage work, before accepting live evidence. */
+	readonly revalidate?: () => Promise<boolean>;
+	/** A new observation after an interruption establishes state without implying a transition. */
+	readonly baseline?: () => boolean;
 }
 
 /** Exact process-local live acceptance incorporated by a derived publication; never persisted. */

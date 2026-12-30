@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "display_id": "ff7ee487-85f1-46c5-9682-610a93dcaa52",
+  "session_id": "fixture-socket",
+  "capability_sequence": 1,
+  "sequence": 1,
+  "channel": "illuminance",
+  "property": "illuminance",
+  "observed_at": 1800000000000,
+  "quality": "good",
+  "value": 15.5,
+  "unit": "lx"
+}

@@ -60,7 +60,10 @@ export class ChannelInputOccurrencesService {
 	 * @param dto - Occurrence payload details
 	 * @returns Published occurrence payload envelope, or null if dropped (e.g. duplicate or disabled device)
 	 */
-	async publishOccurrence(dto: CreateChannelInputOccurrenceDto): Promise<ChannelInputOccurrencePayload | null> {
+	async publishOccurrence(
+		dto: CreateChannelInputOccurrenceDto,
+		guard?: { revalidate: () => Promise<boolean>; isCurrent: () => boolean },
+	): Promise<ChannelInputOccurrencePayload | null> {
 		const device = await this.devicesService.findOne(dto.deviceId);
 		if (!device) {
 			throw new DevicesNotFoundException(`Device with ID ${dto.deviceId} was not found.`);
@@ -119,6 +122,9 @@ export class ChannelInputOccurrencesService {
 				);
 			}
 		}
+
+		// The session can disappear during the ownership reads. Do not consume a rejected source ID.
+		if (guard && (!(await guard.revalidate()) || !guard.isCurrent())) return null;
 
 		// Transport-level source identity deduplication
 		if (

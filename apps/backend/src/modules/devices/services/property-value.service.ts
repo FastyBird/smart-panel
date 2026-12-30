@@ -393,6 +393,11 @@ export class PropertyValueService {
 				// A replay of unknown age carries no measurement time to order or record.
 				const ageUnknown = !live && replay && evidence.ageUnknown === true;
 				if (!ageUnknown && sampledAt < baseline) return { changed: false, state: null };
+				if (
+					evidence.revalidate &&
+					(!(await evidence.revalidate()) || evidence.isCurrent?.() === false || evidence.sourceIsCurrent?.() === false)
+				)
+					return { changed: false, state: null };
 				const result = ageUnknown
 					? this.writeDisplayOnly(property, key, value, this.valuesMap.get(key) ?? stored, baseline)
 					: await this.writeInternal(
@@ -407,11 +412,21 @@ export class PropertyValueService {
 							undefined,
 							undefined,
 							live,
+							!!evidence.revalidate,
 						);
-				// A generation may change while history I/O is pending. It cannot regain live authority.
-				if (evidence.isCurrent?.() === false || evidence.sourceIsCurrent?.() === false)
+				// A generation or a credential may change while history I/O is pending.
+				if (
+					(evidence.revalidate && !(await evidence.revalidate())) ||
+					evidence.isCurrent?.() === false ||
+					evidence.sourceIsCurrent?.() === false
+				)
 					return { changed: false, state: null };
 				if (result.state !== null) {
+					// Revocable sources must not expose a pending write to readers during history I/O.
+					if (evidence.revalidate && !ageUnknown) {
+						if (result.changed) result.state.trend = this.recordTrend(property, key, value);
+						this.setCachedState(key, result.state);
+					}
 					const sample: AcceptedPropertySample = Object.freeze({
 						propertyId: key,
 						value: result.state.value,
@@ -1008,6 +1023,7 @@ export class PropertyValueService {
 		ownedCurrent?: () => boolean,
 		ownedHistory?: OwnedPropertyHistory,
 		refreshUnchangedTimestamp = true,
+		deferCache = false,
 	): Promise<PropertyValueWriteResult> {
 		// A projected property owns no series — the value belongs to its source, and only the source's
 		// own reports may write it. This is the exact mirror of delete()'s guard below, and exists for
@@ -1059,11 +1075,12 @@ export class PropertyValueService {
 			// toISOString() also rejects an invalid timestamp (RangeError), as before.
 			const next = (valueTimestamp ?? new Date()).toISOString();
 			const previous = cached.lastUpdated === null ? NaN : Date.parse(cached.lastUpdated);
+			const state = deferCache ? clonePropertyValueState(cached) : cached;
 			if (refreshUnchangedTimestamp && (!Number.isFinite(previous) || previous < Date.parse(next))) {
-				cached.lastUpdated = next;
+				state.lastUpdated = next;
 			}
-			this.bumpCacheVersion(key);
-			return { changed: false, state: cached };
+			if (!deferCache) this.bumpCacheVersion(key);
+			return { changed: false, state };
 		}
 
 		// Validate value against format constraints
@@ -1100,26 +1117,11 @@ export class PropertyValueService {
 			}
 		}
 
-		// Update recent values cache for trend computation
-		if (
-			(!ownedCurrent || ownedCurrent()) &&
-			(typeof value === 'number' ||
-				(typeof value === 'string' && !isNaN(Number(value)) && this.isNumericDataType(property.dataType)))
-		) {
-			const numValue = Number(value);
-			const recent = this.recentValuesMap.get(key) ?? [];
-			recent.push(numValue);
-			if (recent.length > TREND_POINTS_COUNT) {
-				recent.shift();
-			}
-			this.recentValuesMap.set(key, recent);
-		}
-
-		const trend = this.computeTrend(property, key);
+		const trend = deferCache ? null : this.recordTrend(property, key, value, ownedCurrent);
 		const state = new PropertyValueState(value, now, trend);
 
 		// Update local cache regardless of storage availability
-		if (!ownedCurrent || ownedCurrent()) this.setCachedState(key, state);
+		if (!deferCache && (!ownedCurrent || ownedCurrent())) this.setCachedState(key, state);
 
 		if (strict) {
 			return { changed: true, state };
@@ -1158,6 +1160,30 @@ export class PropertyValueService {
 		}
 
 		return { changed: true, state }; // Value changed
+	}
+
+	private recordTrend(
+		property: ChannelPropertyEntity,
+		key: string,
+		value: string | number | boolean,
+		ownedCurrent?: () => boolean,
+	): PropertyValueTrend | null {
+		// Update recent values cache for trend computation
+		if (
+			(!ownedCurrent || ownedCurrent()) &&
+			(typeof value === 'number' ||
+				(typeof value === 'string' && !isNaN(Number(value)) && this.isNumericDataType(property.dataType)))
+		) {
+			const numValue = Number(value);
+			const recent = this.recentValuesMap.get(key) ?? [];
+			recent.push(numValue);
+			if (recent.length > TREND_POINTS_COUNT) {
+				recent.shift();
+			}
+			this.recentValuesMap.set(key, recent);
+		}
+
+		return this.computeTrend(property, key);
 	}
 
 	async readLatest(property: ChannelPropertyEntity): Promise<PropertyValueState | null> {
