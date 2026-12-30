@@ -454,11 +454,6 @@ const note = (domain: ActivityDomain): INote | null => {
 
 	const isChanged = changed.value.includes(domain);
 
-	// Every light that is not hidden can do what a mode asks of it, so there is nothing to wait for
-	if (domain === 'lighting' && props.devices.lighting !== null) {
-		return errors.value.lightingMode ? null : ready(domain);
-	}
-
 	if (isChanged && action !== 'stop') {
 		return { tone: 'info', text: text('readiness.later') };
 	}

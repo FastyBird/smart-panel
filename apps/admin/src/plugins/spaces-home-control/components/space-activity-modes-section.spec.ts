@@ -438,6 +438,8 @@ describe('activity mode editor', { timeout: 15_000 }, () => {
 		const wrapper = await render();
 		await click(wrapper, 'edit-work');
 		expect(note(wrapper, 'lighting')).toEqual(['ok', 'readiness.ready · spacesHomeControlPlugin.configure.counts.lights:3']);
+		await choose(wrapper, ElInputNumber, 'lighting-brightness', 40);
+		expect(note(wrapper, 'lighting')).toEqual(['info', 'readiness.later']);
 		expect(note(wrapper, 'covers')).toEqual(['warn', 'reasons.coversUnsupported']);
 		expect(note(wrapper, 'climate')).toBeNull();
 		await choose(wrapper, ElInputNumber, 'covers-position', 100);
