@@ -5,7 +5,7 @@ Type: technical
 Scope: panel, docs
 Size: small
 Parent: EPIC-ANDROID-WALL-PANEL-SUPPORT
-Status: planned
+Status: in-progress
 Priority: P1
 Created: 2026-12-30
 GitHub: [#2073](https://github.com/FastyBird/smart-panel/issues/2073)
@@ -40,11 +40,13 @@ guarantees an API.
 
 ## 4. Acceptance criteria
 
+- [x] Provide a [reusable form and candidate register](../../docs/android-wall-panel-inventory.md) and an
+      [opt-in diagnostic target](../../apps/panel/lib/main_wall_panel_probe.dart).
 - [ ] Record SKU, revision, firmware, OS/API, supported ABIs, RAM class, free space, physical and usable display
       sizes, density, input and supported installation options for each candidate.
-- [ ] List discoverable sensors and audio, brightness and wake facilities. Distinguish advertised,
+- [x] List discoverable sensors and audio, brightness and wake facilities. Distinguish advertised,
       permission-restricted, actually readable and missing features with a sample where safe.
-- [ ] Use anonymous unit labels and scrub serials, MACs, network names, IPs, tokens and personal data from shared
+- [x] Use anonymous unit labels and scrub serials, MACs, network names, IPs, tokens and personal data from shared
       evidence.
 - [ ] Produce a decision per unit covering Android pilot, blocked by installation policy, different OS or unknown.
       Unknown remains unqualified with the missing evidence recorded.
@@ -53,6 +55,15 @@ guarantees an API.
 
 Test formatting and redaction against a fake API 27 device, missing fields and a non-Android record. Inventory
 available units without changing their role or erasing their data.
+
+- [x] Run [Flutter fixture and channel tests](../../apps/panel/test/features/wall_panel_probe), including the
+      square diagnostic screen, denied and missing readings, invalid inputs, timeouts and privacy checks.
+- [x] Compile the diagnostic Flutter bundle and Kotlin activity and probe against Android SDK 36.
+- [x] Build the debug APK and check its signature, API 24 minimum, ARM32 and ARM64 libraries and separate
+      `com.fastybird.smartpanel.inventory` ID. Confirm the normal debug manifest keeps `com.fastybird.smartpanel`
+      and the original launcher label.
+- [ ] Confirm the stock OS, approved installation path and physical observations separately for A, B, P and M.
+      All four decisions remain **unknown**. No device, install, role change or firmware test was performed.
 
 ## 6. Technical constraints
 

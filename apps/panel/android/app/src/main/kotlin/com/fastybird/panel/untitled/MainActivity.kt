@@ -12,9 +12,27 @@ class MainActivity : FlutterActivity() {
 	private val SCREEN_POWER_CHANNEL = "com.fastybird.smartpanel/screen_power"
 	private val DEVICE_CONTROL_CHANNEL = "com.fastybird.smartpanel/device_control"
 	private var savedBrightness: Float = -1f
+	private var inventoryChannel: MethodChannel? = null
+	private var probe: WallPanelProbe? = null
 
 	override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 		super.configureFlutterEngine(flutterEngine)
+
+		inventoryChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.fastybird.smartpanel/inventory")
+		inventoryChannel?.setMethodCallHandler { call, result ->
+			when {
+				call.method != "capture" -> result.notImplemented()
+				probe != null -> result.success(null)
+				else -> {
+					val session = WallPanelProbe(this) { report ->
+						probe = null
+						result.success(report)
+					}
+					probe = session
+					session.start()
+				}
+			}
+		}
 
 		MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SCREEN_POWER_CHANNEL).setMethodCallHandler { call, result ->
 			when (call.method) {
@@ -57,6 +75,18 @@ class MainActivity : FlutterActivity() {
 				}
 			}
 		}
+	}
+
+	override fun onPause() {
+		probe?.finish()
+		super.onPause()
+	}
+
+	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+		probe?.finish()
+		inventoryChannel?.setMethodCallHandler(null)
+		inventoryChannel = null
+		super.cleanUpFlutterEngine(flutterEngine)
 	}
 
 	private fun setScreenOff(): Boolean {
