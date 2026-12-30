@@ -117,6 +117,7 @@ let loseAnswerOf: string | null;
 let results: { domain: string; status: string; reason: string }[];
 let previewStatus: number;
 let beforePreview: (() => Promise<void>) | null;
+let beforeRead: (() => void) | null;
 const json = (data: unknown, status = 200) => new Response(JSON.stringify({ data }), { status, headers: { 'Content-Type': 'application/json' } });
 const PROPS = { spaceId: 'space', spaceName: 'Living room', spaceType: SpaceType.ROOM };
 const render = async () => {
@@ -175,6 +176,7 @@ beforeEach(() => {
 	harness.targets = { lighting: 3, climate: 1, covers: 2 };
 	harness.hidden = 0;
 	beforePreview = null;
+	beforeRead = null;
 	harness.endpoints = [{ deviceId: 'tv' }];
 	harness.client = createClient<paths>({
 		baseUrl: 'http://localhost/api/v1',
@@ -187,6 +189,7 @@ beforeEach(() => {
 				await beforePreview?.();
 				return body.data.expected_revision === server[mode].activity_revision ? json(results, previewStatus) : json(null, 409);
 			}
+			if (request.method === 'GET') beforeRead?.();
 			if (request.method === 'PUT') {
 				if (refuseOn === mode) return json(null, 500);
 				if (conflictOn === mode) {
@@ -307,19 +310,63 @@ describe('activity modes list', { timeout: 15_000 }, () => {
 		expect([server.sleep.activity_order, server.relax.activity_order]).toEqual([1, 2]);
 	});
 
-	it('keeps the answer of a mode that moved while it was checked again', async () => {
+	it('asks again about a mode that moved while it was checked, and shows the known answer until then', async () => {
 		results = [{ domain: 'covers', status: 'no_targets', reason: 'no_compatible_covers' }];
 		const wrapper = await render();
-		let answer = () => {};
-		beforePreview = () => new Promise((resolve) => (answer = resolve));
+		const answers: (() => void)[] = [];
+		beforePreview = () => new Promise((resolve) => answers.push(resolve));
 		await click(wrapper, 'edit-relax');
 		await click(wrapper, 'cancel');
 		await wrapper.get('[data-testid="move-relax"]').trigger('keydown', { key: 'ArrowDown' });
 		await flushPromises();
-		answer();
-		await flushPromises();
 		expect(server.relax.activity_revision).toBe(2);
 		expect(wrapper.find('[data-testid="blocked-relax"]').exists()).toBe(true);
+		results = [{ domain: 'covers', status: 'ready', reason: '' }];
+		answers.forEach((answer) => answer());
+		await flushPromises();
+		expect(wrapper.find('[data-testid="blocked-relax"]').exists()).toBe(false);
+	});
+
+	it('leaves modes alone that a failed move did not get to', async () => {
+		const wrapper = await render();
+		refuseOn = 'relax';
+		// Somebody else puts the last mode where this move would have put it
+		server.away = { ...server.away, activity_order: 3, activity_revision: 5 };
+		const handle = wrapper.get('[data-testid="move-work"]');
+		handle.element.setPointerCapture = vi.fn();
+		wrapper.findAll('li').forEach((item, index) => {
+			item.element.getBoundingClientRect = () => ({ bottom: (index + 1) * 50 }) as DOMRect;
+		});
+		for (const [type, clientY] of [
+			['pointerdown', 0],
+			['pointermove', 240],
+			['pointerup', 240],
+		] as const) {
+			handle.element.dispatchEvent(new MouseEvent(type, { bubbles: true, clientY }));
+			await nextTick();
+		}
+		await wrapper.vm.waitForSave();
+		expect(server.away).toMatchObject({ activity_order: 3, activity_revision: 5 });
+	});
+
+	it('lets the page wait for a switch and for a failed move that is put back', async () => {
+		const wrapper = await render();
+		wrapper
+			.findAllComponents(ElSwitch)
+			.find((control) => control.attributes('data-testid') === 'toggle-away')!
+			.vm.$emit('change', true);
+		await wrapper.vm.waitForSave();
+		expect(server.away.activity_enabled).toBe(true);
+		refuseOn = 'relax';
+		// Another key is pressed while the list is read again after the failure
+		beforeRead = () => {
+			beforeRead = null;
+			void wrapper.get('[data-testid="move-work"]').trigger('keydown', { key: 'ArrowDown' });
+		};
+		await wrapper.get('[data-testid="move-relax"]').trigger('keydown', { key: 'ArrowDown' });
+		await vi.waitFor(() => expect(beforeRead).toBeNull());
+		await wrapper.vm.waitForSave();
+		expect(MODES.map((mode) => server[mode].activity_order)).toEqual([0, 1, 2, 3, 4]);
 	});
 
 	it('moves a mode by dragging its handle', async () => {

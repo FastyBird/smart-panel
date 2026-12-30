@@ -324,7 +324,7 @@ const step = async (by: -1 | 1): Promise<void> => {
 	if (mode && (await leave())) open(mode);
 };
 
-// The last save or move, for the page to wait for before it is left
+// The last write or move, for the page to wait for before it is left
 let submission: Promise<unknown> | null = null;
 
 const save = (from: ActivityConfig, configuration: ActivityConfiguration): Promise<ActivityConfig | null> => {
@@ -342,11 +342,13 @@ const save = (from: ActivityConfig, configuration: ActivityConfiguration): Promi
 const toggle = async (mode: ActivityConfig, enabled: boolean): Promise<void> => {
 	if (!canEdit.value || busy.value || loading.value) return;
 
-	await write(mode.activity_mode, mode.activity_revision, {
+	submission = write(mode.activity_mode, mode.activity_revision, {
 		enabled,
 		display_order: mode.activity_order,
 		configuration: mode.activity_configuration,
 	});
+
+	await submission;
 };
 
 // Reordering by the handle, with a mouse and by touch alike
@@ -383,7 +385,7 @@ const onDragEnd = (): void => {
 /** A move saves one mode after another, so leaving in the middle would keep only a part of the new order */
 const moveTo = (mode: ActivityMode, to: number): void => {
 	// A second move is refused while one is being saved, and must not take its place here
-	if (!busy.value) submission = move(mode, to);
+	if (!busy.value && !loading.value) submission = move(mode, to);
 };
 
 const onDrop = (): void => {

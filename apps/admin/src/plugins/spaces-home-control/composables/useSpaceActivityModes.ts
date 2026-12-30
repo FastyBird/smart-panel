@@ -25,6 +25,7 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 	const error = ref<'loadFailed' | 'saveFailed' | 'conflict' | null>(null);
 	let generation = 0;
 	const checks: Partial<Record<ActivityMode, number>> = {};
+	const checking = new Set<ActivityMode>();
 	const base = '/modules/spaces/spaces/{id}/activity-modes' as const;
 	const sorted = computed(() =>
 		[...configs.value].sort((a, b) => a.activity_order - b.activity_order || a.activity_mode.localeCompare(b.activity_mode))
@@ -43,6 +44,7 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 		const revision = config.activity_revision;
 		const request = (checks[mode] ?? 0) + 1;
 		checks[mode] = request;
+		checking.add(mode);
 		// A mode saved in the meantime has an answer or a check of its own
 		const isCurrent = () =>
 			id === spaceId.value &&
@@ -66,6 +68,8 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 			results = data?.data ?? null;
 		} catch {
 			// Told by `null`
+		} finally {
+			if (checks[mode] === request) checking.delete(mode);
 		}
 		if (isCurrent()) checked.value = { ...checked.value, [mode]: { revision, results } };
 	};
@@ -101,9 +105,10 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 		const known = before && readiness(before);
 		configs.value = configs.value.map((old) => (old.activity_mode === mode ? row : old));
 		// Another place in the list changes nothing about what the mode can do. The server limits how often it is asked
-		if (known && activity_enabled === before.activity_enabled && isEqual(activity_configuration, before.activity_configuration))
-			checked.value = { ...checked.value, [mode]: { revision: activity_revision, results: known } };
-		else void check(mode);
+		const isMoved = known && activity_enabled === before.activity_enabled && isEqual(activity_configuration, before.activity_configuration);
+		if (isMoved) checked.value = { ...checked.value, [mode]: { revision: activity_revision, results: known } };
+		// A check on its way asked about the revision before, so its answer will not count
+		if (!isMoved || checking.has(mode)) void check(mode);
 	};
 	const write = async (mode: ActivityMode, expectedRevision: number, draft: ActivityDraft): Promise<ActivityConfig | null> => {
 		const id = spaceId.value;
@@ -151,7 +156,7 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 				configuration: row.activity_configuration,
 			});
 		const id = spaceId.value;
-		for (const row of moved) {
+		for (const [index, row] of moved.entries()) {
 			if (await place(row, row.activity_order)) continue;
 			const reason = error.value;
 			// Another space has its own load on the way
@@ -160,7 +165,7 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 			// without its answer, and a place given by somebody else meanwhile is left alone
 			await load();
 			if (error.value !== null || id !== spaceId.value) return;
-			for (const { activity_mode: written, activity_order: order } of moved) {
+			for (const { activity_mode: written, activity_order: order } of moved.slice(0, index + 1)) {
 				const now = configs.value.find((found) => found.activity_mode === written);
 				if (now?.activity_order === order) await place(now, before[written]!);
 			}
