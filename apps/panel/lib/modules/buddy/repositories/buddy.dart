@@ -40,6 +40,7 @@ typedef _SendKey = ({String key, DateTime at});
 /// WebSocket events for real-time updates.
 class BuddyRepository extends ChangeNotifier {
 	final Dio _dio;
+	bool _disposed = false;
 
 	/// Creates the idempotency key for one sendMessage or sendAudioMessage call.
 	final String Function() _idempotencyKeyFactory;
@@ -563,6 +564,7 @@ class BuddyRepository extends ChangeNotifier {
 		Uint8List audioBytes,
 		String mimeType, {
 		String placeholderText = 'Transcribing audio...',
+		CancelToken? cancelToken,
 	}) async {
 		_activeSendCount++;
 		_sendErrorType = null;
@@ -581,7 +583,7 @@ class BuddyRepository extends ChangeNotifier {
 
 		// Ends the send at the deadline, whatever it waits for: the posts, the
 		// attempts of the retry interceptor and the waits between them.
-		final cancelToken = CancelToken();
+		cancelToken ??= CancelToken();
 		final deadline = Timer(
 			BuddyModuleConstants.replySettleDeadline,
 			cancelToken.cancel,
@@ -1020,8 +1022,15 @@ class BuddyRepository extends ChangeNotifier {
 		notifyListeners();
 	}
 
+	// A cancelled audio send or conversation lookup may settle after teardown.
+	@override
+	void notifyListeners() {
+		if (!_disposed) super.notifyListeners();
+	}
+
 	@override
 	void dispose() {
+		_disposed = true;
 		_conversations = [];
 		_messages = [];
 		_suggestions = [];

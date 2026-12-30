@@ -720,12 +720,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settings_voice_activation_settings_title => 'Voice activation';
 
   @override
-  String get settings_voice_activation_enable_label => 'Wake word';
+  String get settings_voice_activation_enable_label => 'Sound threshold';
 
   @override
-  String settings_voice_activation_enable_description(String wakeWord) {
-    return 'Listens for “$wakeWord”';
-  }
+  String get settings_voice_activation_enable_description =>
+      'Loud sounds trigger recording and sending';
 
   @override
   String get settings_voice_activation_sensitivity_label => 'Sensitivity';

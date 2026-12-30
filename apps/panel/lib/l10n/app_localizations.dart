@@ -1279,14 +1279,14 @@ abstract class AppLocalizations {
   /// Label for the voice activation enable toggle.
   ///
   /// In en, this message translates to:
-  /// **'Wake word'**
+  /// **'Sound threshold'**
   String get settings_voice_activation_enable_label;
 
-  /// Description for the voice activation enable toggle.
+  /// Warn that any loud sound can start recording and sending a command.
   ///
   /// In en, this message translates to:
-  /// **'Listens for “{wakeWord}”'**
-  String settings_voice_activation_enable_description(String wakeWord);
+  /// **'Loud sounds trigger recording and sending'**
+  String get settings_voice_activation_enable_description;
 
   /// Label for the detection sensitivity slider.
   ///
@@ -1306,13 +1306,13 @@ abstract class AppLocalizations {
   /// **'Stopped'**
   String get settings_voice_activation_status_stopped;
 
-  /// Status text when listening for voice activation wake word.
+  /// Status text when listening for sound.
   ///
   /// In en, this message translates to:
   /// **'Listening'**
   String get settings_voice_activation_status_listening;
 
-  /// Status text when recording speech after wake word detected.
+  /// Status text when recording after activation.
   ///
   /// In en, this message translates to:
   /// **'Recording'**
@@ -10408,13 +10408,13 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 minute} other{{count} minutes}}'**
   String settings_duration_minutes(int count);
 
-  /// Why the wake word switch is off on a panel without a microphone
+  /// Why the sound threshold switch is off on a panel without a microphone
   ///
   /// In en, this message translates to:
   /// **'This panel has no microphone'**
   String get settings_voice_activation_no_microphone;
 
-  /// Why the wake word switch is off while the microphone is turned off
+  /// Why the sound threshold switch is off while the microphone is turned off
   ///
   /// In en, this message translates to:
   /// **'The microphone is off. Turn it on in Audio'**

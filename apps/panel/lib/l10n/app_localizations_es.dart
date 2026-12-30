@@ -725,12 +725,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settings_voice_activation_settings_title => 'Activación por voz';
 
   @override
-  String get settings_voice_activation_enable_label => 'Palabra de activación';
+  String get settings_voice_activation_enable_label => 'Umbral de sonido';
 
   @override
-  String settings_voice_activation_enable_description(String wakeWord) {
-    return 'Escucha «$wakeWord»';
-  }
+  String get settings_voice_activation_enable_description =>
+      'Un sonido fuerte activa la grabación y el envío';
 
   @override
   String get settings_voice_activation_sensitivity_label => 'Sensibilidad';

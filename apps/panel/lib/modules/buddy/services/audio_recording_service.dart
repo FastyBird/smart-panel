@@ -1,323 +1,185 @@
 import 'dart:async';
-import 'dart:io';
 
+import 'package:fastybird_smart_panel/modules/buddy/services/buddy_microphone.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/voice_pcm.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:record/record.dart';
 
-/// Service for recording audio from the device microphone.
-///
-/// Handles recording lifecycle, permission checks, and provides
-/// the recorded audio as bytes for upload to the backend.
+/// Explicit push-to-talk has priority over automatic listening. Keep the native
+/// WAV path independent of PCM stream support. On Linux, record_linux's file
+/// mode additionally requires ffmpeg, so use its raw parecord stream instead.
 class AudioRecordingService extends ChangeNotifier {
-	final AudioRecorder _recorder = AudioRecorder();
+  AudioRecordingService(this._microphone) {
+    _microphone.addListener(_onMuted);
+  }
 
-	bool _isRecording = false;
-	bool _hasPermission = false;
-	bool _permissionChecked = false;
-	bool _disposed = false;
-	String? _currentRecordingPath;
-	Duration _recordingDuration = Duration.zero;
-	Timer? _durationTimer;
+  void _onMuted() {
+    if (_session != null || wasAutoStopped) unawaited(cancelRecording());
+  }
 
-	/// Holds the result from an auto-stop so the caller can retrieve it.
-	RecordedAudio? _autoStopResult;
+  final BuddyMicrophone _microphone;
+  static const maxDuration = Duration(seconds: 30);
+  BuddyRecording? _session;
+  PcmCommand? _pcm;
+  Timer? _progress;
+  Timer? _deadline;
+  Duration? _start;
+  Duration _duration = Duration.zero;
+  bool _disposed = false;
+  bool _finishing = false;
+  RecordedAudio? _autoStopResult;
 
-	/// Maximum recording duration before auto-stop.
-	static const Duration maxDuration = Duration(seconds: 30);
+  bool get isRecording => _session != null && !_finishing;
+  bool get wasAutoStopped => _autoStopResult != null;
 
-	bool get isRecording => _isRecording;
-	bool get hasPermission => _hasPermission;
-	bool get permissionChecked => _permissionChecked;
-	Duration get recordingDuration => _recordingDuration;
+  Duration get recordingDuration {
+    final start = _start;
+    if (start == null) return _duration;
+    final elapsed = _microphone.now() - start;
+    return elapsed > maxDuration ? maxDuration : elapsed;
+  }
 
-	/// Whether the recording was automatically stopped at the max duration.
-	bool get wasAutoStopped => _autoStopResult != null;
+  Future<bool> startRecording() async {
+    if (_disposed || _session != null) return false;
+    final session = _microphone.acquire(
+      manual: true,
+      onStreamError: cancelRecording,
+    );
+    if (session == null) return false;
+    _session = session;
+    _duration = Duration.zero;
+    _clearAutoStop();
+    if (_microphone.linux) _pcm = PcmCommand(maxDuration);
+    final started = await session.start(
+      requestPermission: true,
+      onData: _microphone.linux ? _addPcm : null,
+    );
+    if (_session != session) return false;
+    if (!started || !session.active) {
+      await cancelRecording();
+      return false;
+    }
 
-	@override
-	void notifyListeners() {
-		if (!_disposed) {
-			super.notifyListeners();
-		}
-	}
+    _start = _microphone.now();
+    _deadline = Timer(maxDuration, _autoStop);
+    _progress = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      if (recordingDuration >= maxDuration) {
+        unawaited(_autoStop());
+      } else {
+        notifyListeners();
+      }
+    });
+    notifyListeners();
+    return _session == session;
+  }
 
-	/// Check and request microphone permission.
-	Future<bool> checkPermission() async {
-		try {
-			_hasPermission = await _recorder.hasPermission();
-			_permissionChecked = true;
-			notifyListeners();
+  void _addPcm(Uint8List bytes) {
+    final pcm = _pcm;
+    if (pcm == null || _start == null || !isRecording) return;
+    pcm.add(bytes, 0, bytes.length);
+    if (pcm.full) unawaited(_autoStop());
+  }
 
-			return _hasPermission;
-		} catch (e) {
-			if (kDebugMode) {
-				debugPrint('[BUDDY MODULE] Permission check error: $e');
-			}
+  Future<void> _autoStop() async {
+    if (!isRecording) return;
+    await _finish(automatic: true);
+  }
 
-			_hasPermission = false;
-			_permissionChecked = true;
-			notifyListeners();
+  Future<RecordedAudio?> stopRecording() async {
+    final saved = _autoStopResult;
+    if (saved != null) {
+      _autoStopResult = null;
+      return saved;
+    }
+    return _finish(automatic: false);
+  }
 
-			return false;
-		}
-	}
+  Future<RecordedAudio?> _finish({required bool automatic}) async {
+    final session = _session;
+    if (session == null || _finishing) return null;
+    if (_start == null) {
+      await cancelRecording();
+      return null;
+    }
+    _finishing = true;
+    _stopTimers();
+    Uint8List? bytes;
+    try {
+      if (await session.stop() && session.active) {
+        bytes = _pcm?.wav() ?? await session.readManualFile();
+        if (!await session.permitted()) {
+          bytes?.fillRange(0, bytes.length, 0);
+          bytes = null;
+        }
+      }
+    } catch (_) {
+      bytes = null;
+    } finally {
+      await session.close();
+    }
+    if (_session != session || !_microphone.allowed) {
+      bytes?.fillRange(0, bytes.length, 0);
+      return null;
+    }
+    _session = null;
+    _pcm = null;
+    _finishing = false;
+    final result = bytes == null || bytes.length <= 44
+        ? null
+        : RecordedAudio(
+            bytes: bytes,
+            mimeType: 'audio/wav',
+            duration: _duration,
+          );
+    if (automatic) _autoStopResult = result;
+    notifyListeners();
+    return result;
+  }
 
-	/// Start recording audio.
-	///
-	/// Records in WAV format for maximum compatibility.
-	/// Automatically stops after [maxDuration].
-	Future<bool> startRecording() async {
-		if (_isRecording) return false;
+  void _stopTimers() {
+    _progress?.cancel();
+    _deadline?.cancel();
+    _duration = recordingDuration;
+    _start = null;
+  }
 
-		// Set _isRecording to true synchronously before any async work
-		// (including the permission check) so that a concurrent stop
-		// from the gesture ending early sees recording as in-progress
-		// instead of being a no-op that leaves recording orphaned.
-		_isRecording = true;
+  void _clearAutoStop() {
+    final bytes = _autoStopResult?.bytes;
+    bytes?.fillRange(0, bytes.length, 0);
+    _autoStopResult = null;
+  }
 
-		_autoStopResult = null;
-		_recordingDuration = Duration.zero;
+  Future<void> cancelRecording() {
+    final session = _session;
+    _session = null;
+    _stopTimers();
+    _clearAutoStop();
+    _duration = Duration.zero;
+    _finishing = false;
+    _pcm?.clear();
+    _pcm = null;
+    final closed =
+        session?.close() ?? _microphone.releasing ?? Future<void>.value();
+    if (!_disposed) notifyListeners();
+    return closed;
+  }
 
-		if (!_permissionChecked) {
-			await checkPermission();
-		}
-
-		if (!_hasPermission) {
-			_isRecording = false;
-			notifyListeners();
-
-			return false;
-		}
-
-		// A concurrent stop may have reset _isRecording during the
-		// async permission check. Bail out if that happened.
-		if (!_isRecording) {
-			return false;
-		}
-
-		try {
-			final dir = await getTemporaryDirectory();
-			_currentRecordingPath =
-				'${dir.path}/buddy_audio_${DateTime.now().millisecondsSinceEpoch}.wav';
-
-			// A concurrent stop/cancel may have reset _isRecording during
-			// getTemporaryDirectory(). Bail out before starting the recorder
-			// to avoid leaving it active while _isRecording is false.
-			if (!_isRecording) {
-				return false;
-			}
-
-			await _recorder.start(
-				const RecordConfig(
-					encoder: AudioEncoder.wav,
-					sampleRate: 16000,
-					numChannels: 1,
-					bitRate: 256000,
-				),
-				path: _currentRecordingPath!,
-			);
-
-			// A concurrent stop/cancel may have reset _isRecording while
-			// _recorder.start() was in-flight. If so, stop the recorder we
-			// just started and bail out — otherwise the timer created below
-			// would be orphaned (cancelRecording already tried to cancel a
-			// null _durationTimer) and run for 30 seconds unchecked.
-			if (!_isRecording) {
-				try {
-					await _recorder.stop();
-				} catch (_) {
-					// Ignore stop errors
-				}
-
-				return false;
-			}
-
-			notifyListeners();
-
-			// Start duration timer
-			_durationTimer = Timer.periodic(
-				const Duration(milliseconds: 100),
-				(timer) {
-					_recordingDuration += const Duration(milliseconds: 100);
-					notifyListeners();
-
-					// Auto-stop at max duration — cancel timer immediately to
-					// prevent a second tick from re-entering _performAutoStop.
-					if (_recordingDuration >= maxDuration) {
-						timer.cancel();
-						unawaited(_performAutoStop());
-					}
-				},
-			);
-
-			return true;
-		} catch (e) {
-			if (kDebugMode) {
-				debugPrint('[BUDDY MODULE] Start recording error: $e');
-			}
-
-			_isRecording = false;
-			notifyListeners();
-
-			return false;
-		}
-	}
-
-	/// Internal auto-stop that stores the result for later retrieval.
-	Future<void> _performAutoStop() async {
-		try {
-			final result = await _stopRecordingInternal();
-
-			if (result != null) {
-				_autoStopResult = result;
-				notifyListeners();
-			}
-		} catch (e) {
-			if (kDebugMode) {
-				debugPrint('[BUDDY MODULE] Auto-stop error: $e');
-			}
-		}
-	}
-
-	/// Stop recording and return the audio file bytes.
-	///
-	/// Returns null if recording failed or no audio was captured.
-	/// If the recording was auto-stopped, returns the stored result.
-	Future<RecordedAudio?> stopRecording() async {
-		// If auto-stop already captured the result, return it
-		if (_autoStopResult != null) {
-			final result = _autoStopResult;
-
-			_autoStopResult = null;
-
-			return result;
-		}
-
-		return _stopRecordingInternal();
-	}
-
-	Future<RecordedAudio?> _stopRecordingInternal() async {
-		if (!_isRecording) return null;
-
-		// Set _isRecording to false synchronously before the async
-		// _recorder.stop() call so that a concurrent caller (e.g.
-		// auto-stop timer + user long-press-end) is immediately
-		// blocked by the guard above.
-		_isRecording = false;
-
-		_durationTimer?.cancel();
-		_durationTimer = null;
-
-		try {
-			final path = await _recorder.stop();
-
-			notifyListeners();
-
-			if (path == null || path.isEmpty) return null;
-
-			final file = File(path);
-
-			if (!file.existsSync()) return null;
-
-			final bytes = await file.readAsBytes();
-
-			// Clean up the temp file
-			try {
-				await file.delete();
-			} catch (_) {
-				// Ignore cleanup errors
-			}
-
-			return RecordedAudio(
-				bytes: bytes,
-				mimeType: 'audio/wav',
-				duration: _recordingDuration,
-			);
-		} catch (e) {
-			if (kDebugMode) {
-				debugPrint('[BUDDY MODULE] Stop recording error: $e');
-			}
-
-			notifyListeners();
-
-			return null;
-		}
-	}
-
-	/// Cancel an in-progress recording without saving.
-	Future<void> cancelRecording() async {
-		_autoStopResult = null;
-
-		if (!_isRecording) return;
-
-		// Set synchronously before async work to prevent concurrent entries.
-		_isRecording = false;
-
-		_durationTimer?.cancel();
-		_durationTimer = null;
-
-		try {
-			await _recorder.stop();
-		} catch (_) {
-			// Ignore stop errors
-		}
-
-		// Clean up temp file
-		if (_currentRecordingPath != null) {
-			try {
-				final file = File(_currentRecordingPath!);
-
-				if (file.existsSync()) {
-					await file.delete();
-				}
-			} catch (_) {
-				// Ignore cleanup errors
-			}
-		}
-
-		_recordingDuration = Duration.zero;
-		notifyListeners();
-	}
-
-	@override
-	void dispose() {
-		_disposed = true;
-		_durationTimer?.cancel();
-
-		// Always attempt to stop the recorder regardless of _isRecording,
-		// in case a race left the recorder active while the flag is false.
-		// Use catchError to suppress async rejections from the returned Future
-		// (try/catch only catches synchronous exceptions from the call).
-		_isRecording = false;
-		_recorder.stop().catchError((_) => null);
-
-		// Clean up temp recording file if still on disk
-		if (_currentRecordingPath != null) {
-			try {
-				final file = File(_currentRecordingPath!);
-
-				if (file.existsSync()) {
-					file.deleteSync();
-				}
-			} catch (_) {
-				// Ignore cleanup errors during disposal
-			}
-		}
-
-		_recorder.dispose();
-		super.dispose();
-	}
+  @override
+  void dispose() {
+    _disposed = true;
+    _microphone.removeListener(_onMuted);
+    unawaited(cancelRecording());
+    super.dispose();
+  }
 }
 
-/// Represents a recorded audio clip.
 class RecordedAudio {
-	final Uint8List bytes;
-	final String mimeType;
-	final Duration duration;
+  final Uint8List bytes;
+  final String mimeType;
+  final Duration duration;
 
-	const RecordedAudio({
-		required this.bytes,
-		required this.mimeType,
-		required this.duration,
-	});
+  const RecordedAudio({
+    required this.bytes,
+    required this.mimeType,
+    required this.duration,
+  });
 }
