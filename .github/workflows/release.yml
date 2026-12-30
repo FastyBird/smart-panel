@@ -73,6 +73,7 @@ jobs:
 
     outputs:
       version: ${{ steps.set-version.outputs.version }}
+      buildNumber: ${{ steps.set-version.outputs.buildNumber }}
 
     steps:
       - name: "Checkout"
@@ -801,7 +802,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   release-to-discord:
-    needs: ["attach-artifacts", "build-docker"]
+    needs: ["sync-versions", "attach-artifacts", "build-docker"]
     name: "Discord Webhooks"
     runs-on: "${{ matrix.operating-system }}"
 
