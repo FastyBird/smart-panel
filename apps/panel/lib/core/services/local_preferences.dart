@@ -15,7 +15,6 @@ class LocalPreferencesService extends ChangeNotifier {
   static const _languageKey = 'ui_language';
   static const _darkModeKey = 'ui_dark_mode';
   static const _screenPowerOffKey = 'ui_screen_power_off';
-  static const _microphoneBlockKey = 'microphone_locally_blocked';
   static const _accentKey = 'ui_accent';
 
   final FlutterSecureStorage? _securedStorage;
@@ -34,33 +33,16 @@ class LocalPreferencesService extends ChangeNotifier {
   /// last choice is always the one left in storage.
   Future<void> _accentQueue = Future<void>.value();
   bool _loaded = false;
-  bool _microphoneBlocked = false;
-  int _privacyRevision = 0;
-  Future<void> _privacyWrites = Future.value();
-
-  /// A physical panel veto, independent of the server preference and pairing.
-  /// Only an explicit local choice can release it, never a gateway reset.
+  // An old grant on disk cannot prove that a later mute was saved. Keep
+  // consent in this app instance only, even when storage is unavailable.
+  bool _microphoneBlocked = true;
   bool get microphoneBlocked => _microphoneBlocked;
+  int _microphoneRevision = 0;
+  int get microphoneRevision => _microphoneRevision;
 
-  Future<bool> blockMicrophone(bool blocked) {
-    final revision = ++_privacyRevision;
-    if (blocked) _microphoneBlocked = true;
-    final result = _privacyWrites.then((_) async {
-      try {
-        await _write(
-          key: _microphoneBlockKey,
-          value: blocked.toString(),
-          throwOnFailure: true,
-        );
-        if (revision == _privacyRevision) _microphoneBlocked = blocked;
-        return true;
-      } catch (_) {
-        // A failed save must not restore access, including on the next load.
-        return false;
-      }
-    });
-    _privacyWrites = result.then((_) {});
-    return result;
+  void blockMicrophone(bool blocked) {
+    _microphoneRevision++;
+    _microphoneBlocked = blocked;
   }
 
   LocalPreferencesService({
@@ -78,14 +60,6 @@ class LocalPreferencesService extends ChangeNotifier {
   /// Load cached preferences from local storage.
   /// Should be called once during early startup.
   Future<void> load() async {
-    if (_privacyRevision == 0) {
-      try {
-        final blocked = await _read(key: _microphoneBlockKey);
-        if (_privacyRevision == 0) _microphoneBlocked = blocked != null && blocked != 'false';
-      } catch (_) {
-        _microphoneBlocked = true;
-      }
-    }
     try {
       final languageValue = await _read(key: _languageKey);
 
@@ -210,6 +184,7 @@ class LocalPreferencesService extends ChangeNotifier {
 
   /// Clear all cached preferences (used during factory reset).
   Future<void> clearAll() async {
+    blockMicrophone(true);
     _language = Language.english;
     _darkMode = false;
     _screenPowerOff = false;

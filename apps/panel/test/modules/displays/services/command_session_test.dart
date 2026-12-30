@@ -245,6 +245,18 @@ void main() {
     await pumpEventQueue();
   }
 
+  Future<void> enableLocally() async {
+    final success = InterceptorsWrapper(
+      onRequest: (options, handler) {
+        handler.resolve(Response(requestOptions: options, statusCode: 200));
+      },
+    );
+    display.dio.interceptors.add(success);
+    expect(await display.setMicrophoneState(true), isTrue);
+    display.dio.interceptors.remove(success);
+    expect(display.hasMicrophoneEnabled, isTrue);
+  }
+
   test(
     'only an explicitly unsupported Ready enables the legacy path',
     () async {
@@ -372,6 +384,8 @@ void main() {
   test(
     'rejects malformed, unauthorized, read-only and unnegotiated operations',
     () async {
+      await enableLocally();
+      hardware.permission = () async => true;
       await start();
       socket.send(1, 'speaker', 'active', 1);
       socket.send(2, 'speaker', 'volume', 101);
@@ -443,8 +457,57 @@ void main() {
   );
 
   test(
+    'a fresh app refuses remote microphone enable before local consent',
+    () async {
+      expect(display.hasMicrophoneEnabled, isFalse);
+      hardware.permission = () async => true;
+      await start();
+      socket.send(1, 'microphone', 'active', true, {'source': 'reconcile'});
+      socket.send(2, 'microphone', 'volume', 30);
+      await pumpEventQueue();
+      expect(hardware.writes, isEmpty);
+      expect(socket.statuses, ['rejected', 'rejected']);
+    },
+  );
+
+  test('reconnecting the socket preserves a confirmed local enable', () async {
+    hardware.permission = () async => true;
+    await start();
+    await enableLocally();
+    socket.connect(null);
+    display.insertDisplay(_display(brightness: 70));
+    socket.connect('reconnected');
+    await pumpEventQueue();
+    socket.send(1, 'microphone', 'active', true, {'source': 'reconcile'});
+    await pumpEventQueue();
+    expect(hardware.values, [true]);
+    expect(socket.statuses, ['applied']);
+  });
+
+  test('revoked input permission cannot prevent a negotiated mute', () async {
+    await enableLocally();
+    await start();
+    var permissions = 0;
+    hardware.permission = () async {
+      permissions++;
+      return false;
+    };
+    socket.send(1, 'microphone', 'active', false);
+    await pumpEventQueue();
+    expect(permissions, 0);
+    expect(hardware.values, [false]);
+    expect(socket.statuses, ['applied']);
+    socket.send(2, 'microphone', 'active', true);
+    await pumpEventQueue();
+    expect(permissions, 1);
+    expect(hardware.values, [false]);
+    expect(socket.statuses, ['applied', 'rejected']);
+  });
+
+  test(
     'denial, local privacy and expiry are checked again after permission checks',
     () async {
+      await enableLocally();
       await start();
       socket.send(1, 'microphone', 'active', true);
       await pumpEventQueue();
@@ -490,6 +553,7 @@ void main() {
   test(
     'a failed local mute save still vetoes input and gain after reconnect',
     () async {
+      await enableLocally();
       display.dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) {
@@ -552,6 +616,7 @@ void main() {
   );
 
   test('a revoked probe withdraws a grant even from queued writes', () async {
+    await enableLocally();
     await start();
     final permission = Completer<bool>();
     hardware.permission = () => permission.future;
