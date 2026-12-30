@@ -154,7 +154,7 @@ class _Peer {
                       'rows': 12,
                       'cols': 24,
                       'dark_mode': false,
-                      'brightness': 100,
+                      'brightness': me ? 64 : 32,
                       'screen_lock_duration': 30,
                       'screen_saver': true,
                       'screen_power_off': false,
@@ -243,7 +243,11 @@ void main() {
         },
       );
       expect(result, FetchDisplayResult.success);
-      verify(() => hardware.setBrightness(100)).called(1);
+      // The authenticated profile owns the preference. Hardware negotiation
+      // determines when to apply it, independently of the snapshot read.
+      expect(module.displayRepository.brightness, 64);
+      verifyNever(() => hardware.setBrightness(32));
+      clearInteractions(hardware);
       final reader = DisplaySnapshotService(
         client: peer.api.displaysModule,
         display: module.displayRepository,
@@ -252,6 +256,8 @@ void main() {
       );
       addTearDown(reader.dispose);
       expect(await reader.refresh(), DisplaySnapshotResult.ready);
+      expect(module.displayRepository.brightness, 64);
+      verifyNever(() => hardware.setBrightness(any()));
       expect(peer.paths, ['/modules/displays/register', _me, _snapshot]);
       expect(peer.requests.first.method, 'POST');
       expect(peer.requests.first.headers.containsKey('Authorization'), isFalse);
