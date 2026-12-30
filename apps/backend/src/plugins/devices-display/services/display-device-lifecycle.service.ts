@@ -5,6 +5,7 @@ import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 
 import { SqliteDataSource } from '../../../common/database/sqlite-data-source';
+import { createExtensionLogger } from '../../../common/logger';
 import {
 	ChannelCategory,
 	ConnectionState,
@@ -53,6 +54,7 @@ export class DisplayDeviceLifecycleService
 {
 	readonly owner = { kind: 'plugin', type: DEVICES_DISPLAY_PLUGIN_NAME } as const;
 	readonly serviceId = 'connector';
+	private readonly logger = createExtensionLogger(DEVICES_DISPLAY_PLUGIN_NAME, 'DisplayDeviceLifecycleService');
 	private state: ServiceState = 'stopped';
 
 	constructor(
@@ -76,7 +78,12 @@ export class DisplayDeviceLifecycleService
 
 	async onApplicationBootstrap(): Promise<void> {
 		// The service manager skips disabled plugins on cold start. Ignore old online history, too.
-		if (!this.active && process.env.FB_CLI !== 'on') await this.markUnavailable();
+		if (!this.active && process.env.FB_CLI !== 'on') {
+			// A damaged registration must not prevent the backend from starting and repairing it.
+			await this.stop().catch((error: unknown) => {
+				this.logger.error('Failed to mark registered displays offline on startup', error as Error);
+			});
+		}
 	}
 
 	async start(): Promise<void> {
@@ -97,8 +104,13 @@ export class DisplayDeviceLifecycleService
 
 	async stop(): Promise<void> {
 		this.state = 'stopping';
-		await this.markUnavailable();
-		this.state = 'stopped';
+		try {
+			await this.markUnavailable();
+			if (this.state === 'stopping') this.state = 'stopped';
+		} catch (error) {
+			if (this.state === 'stopping') this.state = 'error';
+			throw error;
+		}
 	}
 
 	private async markUnavailable(): Promise<void> {
@@ -108,15 +120,40 @@ export class DisplayDeviceLifecycleService
 				.select('device.id')
 				.callListeners(false)
 				.getMany();
+			const failures: unknown[] = [];
 			for (const { id } of devices) {
-				await this.connectivity.setConnectionState(id, { state: ConnectionState.DISCONNECTED }, () => !this.active);
+				if (this.active) return;
+				try {
+					await this.applyState(id, ConnectionState.DISCONNECTED, () => !this.active);
+				} catch (error) {
+					failures.push(error);
+				}
 			}
+			if (failures.length && !this.active)
+				throw new AggregateError(failures, `Failed to mark ${failures.length} registered display device(s) offline.`);
 		});
 	}
 
-	@OnEvent(SpacesEvent.DISPLAY_ASSIGNMENT_CHANGED, { suppressErrors: false })
-	async assigned(displayIds: string[]): Promise<void> {
-		for (const id of new Set(displayIds)) await this.reconcile(id);
+	/** Reserve structure before SQLite. All placements and their graphs commit or roll back together. */
+	async assignDisplays<T>(ids: string[], write: (manager: EntityManager) => Promise<T>): Promise<T> {
+		return this.lock.runExclusive(() =>
+			DeviceCreationContext.run<T>(
+				(operation) => this.withWriter(operation),
+				DEVICES_DISPLAY_TYPE,
+				async (context) => {
+					const result = await write(context.manager);
+					if (this.active) {
+						for (const displayId of ids) {
+							const id = await this.provision(displayId, context);
+							// Connectivity is external to placement. Run each refresh independently after commit.
+							if (id) context.defer(() => this.syncConnection(displayId, id));
+						}
+					}
+					return result;
+				},
+				() => undefined,
+			),
+		);
 	}
 
 	@OnEvent(SpacesEvent.SPACE_UPDATED)
@@ -128,7 +165,11 @@ export class DisplayDeviceLifecycleService
 			.where('display.spaceId = :id', { id: space.id })
 			.callListeners(false)
 			.getMany();
-		await this.assigned(displays.map(({ id }) => id));
+		if (displays.length)
+			await this.assignDisplays(
+				displays.map(({ id }) => id),
+				() => Promise.resolve(),
+			);
 	}
 
 	async reconcile(displayId: string): Promise<void> {
@@ -144,12 +185,21 @@ export class DisplayDeviceLifecycleService
 				(context) => this.provision(displayId, context),
 				() => undefined,
 			);
-			if (!id || !this.active) return;
-			const state = states[this.connections.currentState(displayId)];
-			const current = () => this.active && states[this.connections.currentState(displayId)] === state;
-			const applied = await this.connectivity.trySetConnectionState(id, { state }, current);
-			if (!applied && current()) throw new Error('Failed to synchronize registered display connectivity.');
+			if (id) await this.syncConnection(displayId, id);
 		});
+	}
+
+	private async syncConnection(displayId: string, id: string): Promise<void> {
+		const state = states[this.connections.currentState(displayId)];
+		await this.applyState(id, state, () => this.active && states[this.connections.currentState(displayId)] === state);
+	}
+
+	private async applyState(id: string, state: ConnectionState, current: () => boolean): Promise<void> {
+		// A stale transition also returns false. Only retry a failed write while it still applies.
+		for (let attempt = 0; attempt < 2 && current(); attempt++) {
+			if (await this.connectivity.trySetConnectionState(id, { state }, current)) return;
+		}
+		if (current()) throw new Error(`Failed to synchronize registered display device ${id} to ${state}.`);
 	}
 
 	private withWriter<T>(write: (manager: EntityManager) => Promise<T>): Promise<T> {

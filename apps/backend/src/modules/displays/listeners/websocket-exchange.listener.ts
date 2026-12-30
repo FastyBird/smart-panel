@@ -49,7 +49,7 @@ export class WebsocketExchangeListener {
 				return;
 			}
 
-			await this.displayConnectionStateService.write(display, status);
+			await this.displayConnectionStateService.write(display, this.displayConnectionStateService.currentState(id));
 			if (!current()) return;
 			if (status === ConnectionState.CONNECTED && ipAddress && ipAddress !== 'unknown') {
 				await this.displaysService.updateCurrentIpAddress(id, ipAddress);

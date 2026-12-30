@@ -42,6 +42,10 @@ import {
 	PropertyCategory,
 } from '../../../modules/devices/devices.constants';
 import { DevicesNotAllowedException } from '../../../modules/devices/devices.exceptions';
+import { CreateChannelPropertyDto } from '../../../modules/devices/dto/create-channel-property.dto';
+import { CreateChannelDto } from '../../../modules/devices/dto/create-channel.dto';
+import { UpdateChannelPropertyDto } from '../../../modules/devices/dto/update-channel-property.dto';
+import { UpdateChannelDto } from '../../../modules/devices/dto/update-channel.dto';
 import { DeviceZoneEntity } from '../../../modules/devices/entities/device-zone.entity';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import { ChannelsTypeMapperService } from '../../../modules/devices/services/channels-type-mapper.service';
@@ -76,12 +80,16 @@ import { SpaceSelectionValidatorRegistryService } from '../../../modules/display
 import { DisplayEntitySubscriber } from '../../../modules/displays/subscribers/display-entity.subscriber';
 import { SpaceEntity } from '../../../modules/spaces/entities/space.entity';
 import { SpacesService } from '../../../modules/spaces/services/spaces.service';
-import { EventType as SpaceEvent } from '../../../modules/spaces/spaces.constants';
 import { StorageService } from '../../../modules/storage/services/storage.service';
 import { UserRole } from '../../../modules/users/users.constants';
 import { WsClientDto, WsClientEventType } from '../../../modules/websocket/dto/ws-client.dto';
 import { DeviceChannelDataSourceEntity } from '../../data-sources-device-channel/entities/data-sources-device-channel.entity';
-import { ReTerminalDeviceEntity } from '../../devices-reterminal/entities/devices-reterminal.entity';
+import { DEVICES_RETERMINAL_TYPE } from '../../devices-reterminal/devices-reterminal.constants';
+import {
+	ReTerminalChannelEntity,
+	ReTerminalChannelPropertyEntity,
+	ReTerminalDeviceEntity,
+} from '../../devices-reterminal/entities/devices-reterminal.entity';
 import { RoomSpaceEntity } from '../../spaces-home-control/entities/room-space.entity';
 import { ZoneSpaceEntity } from '../../spaces-home-control/entities/zone-space.entity';
 import { DEVICES_DISPLAY_PLUGIN_NAME, DEVICES_DISPLAY_TYPE, DISPLAY_DEVICE_OWNER } from '../devices-display.constants';
@@ -176,6 +184,18 @@ async function setup(file: string) {
 	const metadata = new TokenMetadataService(db);
 	const tokens = new TokensService(db.getRepository(TokenEntity), tokenMapper, db, new TokenUsageService(db), metadata);
 	const repo = db.getRepository(DisplayEntity);
+	const spaces = new SpacesService(
+		db.getRepository(SpaceEntity),
+		db.getRepository(DeviceEntity),
+		repo,
+		zones,
+		devices,
+		{} as never,
+		deviceStates,
+		db,
+		events,
+		{} as never,
+	);
 	const displays = new DisplaysService(
 		repo,
 		db.getRepository(SpaceEntity),
@@ -184,6 +204,7 @@ async function setup(file: string) {
 		events,
 		new SpaceSelectionValidatorRegistryService(),
 		tokens,
+		spaces,
 	);
 	const displayTokens = new DisplayTokenService(tokens, new JwtService({ secret: 'display-lifecycle-test' }));
 	const registration = new RegistrationService(displays, tokens, displayTokens, repo);
@@ -212,20 +233,6 @@ async function setup(file: string) {
 	expect(register).toHaveBeenCalledWith(lifecycle);
 	const configMapping = config.getMapping(DEVICES_DISPLAY_PLUGIN_NAME);
 	expect(new configMapping.class().enabled).toBe(true);
-	const spaces = new SpacesService(
-		db.getRepository(SpaceEntity),
-		db.getRepository(DeviceEntity),
-		repo,
-		zones,
-		devices,
-		{} as never,
-		deviceStates,
-		db,
-		events,
-		{} as never,
-	);
-	// emitAsync awaits the listener result even though on() declares a void callback.
-	events.on(SpaceEvent.DISPLAY_ASSIGNMENT_CHANGED, (ids: string[]): unknown => lifecycle.assigned(ids));
 	const ws = new WebsocketExchangeListener(displays, connections, events);
 	const pair = (address = mac, ip = '192.0.2.1') =>
 		registration.registerDisplay(
@@ -253,6 +260,10 @@ async function setup(file: string) {
 	};
 	return {
 		db,
+		connectivity,
+		values,
+		channelMapper,
+		propertyMapper,
 		displays,
 		devices,
 		channels,
@@ -453,6 +464,84 @@ describe('Registered display devices on migrated SQLite', () => {
 		});
 	});
 
+	it('repairs a committed name and room on an identical retry without another display update', async () => {
+		await app.lifecycle.start();
+		const { display } = await app.pair();
+		const room = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });
+		const update = { name: 'Door', space_id: room.id };
+		const changed = jest.spyOn(app.repo, 'update');
+		jest.spyOn(app.lifecycle, 'reconcile').mockRejectedValueOnce(new Error('interrupted'));
+
+		await expect(app.displays.update(display.id, update)).rejects.toThrow('interrupted');
+		expect((await app.read(display.id)).roomId).toBeNull();
+		await app.displays.update(display.id, update);
+		expect(await app.read(display.id)).toMatchObject({ name: 'Door', roomId: room.id });
+		expect(changed).toHaveBeenCalledTimes(1);
+	});
+
+	it('rolls back a mixed assignment and unassignment when the last managed device cannot move', async () => {
+		await app.lifecycle.start();
+		const first = (await app.pair()).display.id;
+		const last = (await app.pair('aa:bb:cc:dd:ee:02')).display.id;
+		const host = await app.db.manager.save(ReTerminalDeviceEntity, {
+			name: 'Host',
+			category: DeviceCategory.TERMINAL,
+			identifier: 'local',
+		});
+		const room = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });
+		const displayIds = [first, first, last];
+		const assign = () => app.spaces.bulkAssign(room.id, { deviceIds: [host.id], displayIds });
+		const check = async (roomId: string | null) => {
+			for (const id of [first, last]) {
+				expect((await app.displays.getOneOrThrow(id)).spaceId).toBe(roomId);
+				expect((await app.read(id)).roomId).toBe(roomId);
+			}
+		};
+		const changed = jest.fn();
+		app.events.on(EventType.DEVICE_UPDATED, changed);
+		const block = () =>
+			app.db.query(
+				`CREATE TRIGGER fail_room BEFORE UPDATE OF roomId ON devices_module_devices
+				 WHEN OLD.identifier = '${last}' BEGIN SELECT RAISE(ABORT,'room failure'); END`,
+			);
+		await block();
+		await expect(assign()).rejects.toThrow(/room failure/);
+		await check(null);
+		expect((await app.db.manager.findOneByOrFail(ReTerminalDeviceEntity, { id: host.id })).roomId).toBeNull();
+		expect(changed).not.toHaveBeenCalled();
+		await app.db.query('DROP TRIGGER fail_room');
+		await expect(assign()).resolves.toEqual({ devicesAssigned: 1, displaysAssigned: 2 });
+		await check(room.id);
+		expect(changed).toHaveBeenCalledTimes(3);
+
+		await block();
+		await expect(app.spaces.unassignDisplays(displayIds)).rejects.toThrow(/room failure/);
+		await check(room.id);
+		expect(changed).toHaveBeenCalledTimes(3);
+		await app.db.query('DROP TRIGGER fail_room');
+		await expect(app.spaces.unassignDisplays(displayIds)).resolves.toBe(2);
+		await check(null);
+		expect(changed).toHaveBeenCalledTimes(5);
+	});
+
+	it('finishes every placement and later connectivity refresh despite a failed post-commit refresh', async () => {
+		await app.lifecycle.start();
+		const first = (await app.pair()).display.id;
+		const last = (await app.pair('aa:bb:cc:dd:ee:02')).display.id;
+		const room = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });
+		const refresh = jest
+			.spyOn(app.connectivity, 'trySetConnectionState')
+			.mockResolvedValueOnce(false)
+			.mockResolvedValueOnce(false);
+		await expect(app.spaces.bulkAssign(room.id, { displayIds: [first, last] })).resolves.toMatchObject({
+			displaysAssigned: 2,
+		});
+		const a = await app.read(first);
+		const b = await app.read(last);
+		expect(refresh.mock.calls.map(([id]) => id)).toEqual([a.id, a.id, b.id]);
+		expect([a.roomId, b.roomId]).toEqual([room.id, room.id]);
+	});
+
 	it('rejects two zero-address clients before lookup, preserves legacy credentials and recovers by separate pairing', async () => {
 		const room = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });
 		const legacy = await app.repo.save(app.repo.create({ macAddress: placeholder, spaceId: room.id }));
@@ -511,6 +600,43 @@ describe('Registered display devices on migrated SQLite', () => {
 		expect(ids(await app.read(display.id))).toEqual(ids(original));
 	});
 
+	it('keeps a display and its device online until the final socket closes even during pending lookups', async () => {
+		await app.lifecycle.start();
+		const { display } = await app.pair();
+		const old = socket(display.id, 'old');
+		const next = socket(display.id, 'new');
+		await Promise.all([
+			app.ws.handleClientConnected(old),
+			app.ws.handleClientConnected(next),
+			app.ws.handleClientDisconnected(next),
+		]);
+		await app.ws.handleClientLost(next);
+		expect((await app.displays.getOneOrThrow(display.id)).online).toBe(true);
+		expect((await app.read(display.id)).status.online).toBe(true);
+		await app.ws.handleClientLost(old);
+		expect((await app.displays.getOneOrThrow(display.id)).online).toBe(false);
+		expect((await app.read(display.id)).status).toMatchObject({ online: false, status: ConnectionState.LOST });
+	});
+
+	it('retries offline writes, attempts every device, and leaves a failed stop recoverable', async () => {
+		await app.lifecycle.start();
+		const a = (await app.pair()).display.id;
+		const b = (await app.pair('aa:bb:cc:dd:ee:02')).display.id;
+		await app.ws.handleClientConnected(socket(a, 'a'));
+		await app.ws.handleClientConnected(socket(b, 'b'));
+		const refresh = jest
+			.spyOn(app.connectivity, 'trySetConnectionState')
+			.mockResolvedValueOnce(false)
+			.mockResolvedValueOnce(false);
+		await expect(app.lifecycle.stop()).rejects.toThrow(/offline/);
+		expect(app.lifecycle.getState()).toBe('error');
+		expect(new Set(refresh.mock.calls.map(([id]) => id)).size).toBe(2);
+		expect([(await app.read(a)).status.online, (await app.read(b)).status.online].sort()).toEqual([false, true]);
+		await app.lifecycle.stop();
+		expect(app.lifecycle.getState()).toBe('stopped');
+		expect([(await app.read(a)).status.online, (await app.read(b)).status.online]).toEqual([false, false]);
+	});
+
 	it('restores a SQLite backup without inheriting a live session or replacing graph IDs', async () => {
 		await app.lifecycle.start();
 		const { display } = await app.pair();
@@ -524,12 +650,82 @@ describe('Registered display devices on migrated SQLite', () => {
 		await app.db.query('VACUUM INTO ?', [backup]);
 		await app.close();
 		app = await setup(backup);
+		const refresh = jest.spyOn(app.connectivity, 'trySetConnectionState').mockResolvedValueOnce(false);
 		await app.lifecycle.onApplicationBootstrap();
+		expect(refresh).toHaveBeenCalledTimes(2);
 		expect(status(await app.read(display.id))).toBe(ConnectionState.DISCONNECTED);
 		await app.lifecycle.start();
 		const restored = await app.read(display.id);
 		expect(ids(restored)).toEqual(ids(original));
 		expect(restored.status.online).toBe(false);
+	});
+
+	it('checks the stored device and channel owners even when the child belongs to another integration', async () => {
+		const type = DEVICES_RETERMINAL_TYPE;
+		app.channelMapper.registerMapping({
+			type,
+			class: ReTerminalChannelEntity,
+			createDto: CreateChannelDto,
+			updateDto: UpdateChannelDto,
+		});
+		app.propertyMapper.registerMapping({
+			type,
+			class: ReTerminalChannelPropertyEntity,
+			createDto: CreateChannelPropertyDto,
+			updateDto: UpdateChannelPropertyDto,
+		});
+		await app.lifecycle.start();
+		const device = await app.read((await app.pair()).display.id);
+		const channel = { type, name: 'Other', category: ChannelCategory.GENERIC };
+		const property = {
+			type,
+			category: PropertyCategory.GENERIC,
+			permissions: [PermissionType.READ_ONLY],
+			data_type: DataTypeType.STRING,
+		};
+		await expect(app.channels.create({ ...channel, device: device.id })).rejects.toThrow(DevicesNotAllowedException);
+		await expect(app.properties.create(device.channels[0].id, property)).rejects.toThrow(DevicesNotAllowedException);
+		expect(ids(await app.read(device.identifier))).toEqual(ids(device));
+
+		// Model an ordinary channel left on a managed device by an earlier release.
+		const existing = await app.db.manager.save(ReTerminalChannelEntity, {
+			device: device.id,
+			name: channel.name,
+			category: channel.category,
+		});
+		await expect(app.properties.create(existing.id, property)).rejects.toThrow(DevicesNotAllowedException);
+		const host = await app.db.manager.save(ReTerminalDeviceEntity, {
+			name: 'Host',
+			category: DeviceCategory.TERMINAL,
+			identifier: 'local',
+		});
+		const ordinary = await app.channels.create({ ...channel, device: host.id });
+		await expect(app.properties.create(ordinary.id, property)).resolves.toMatchObject({ type });
+	});
+
+	it('finishes history cleanup and deletion events after a post-commit listener throws', async () => {
+		await app.lifecycle.start();
+		const { display } = await app.pair();
+		const clear = jest.spyOn(app.values, 'delete');
+		const property = jest.fn();
+		const channel = jest.fn();
+		const device = jest.fn();
+		app.events.on(EventType.CHANNEL_PROPERTY_DELETED, property);
+		app.events.once(EventType.CHANNEL_PROPERTY_DELETED, () => {
+			throw new Error('failed property listener');
+		});
+		app.events.on(EventType.CHANNEL_DELETED, channel);
+		app.events.on(EventType.DEVICE_DELETED, device);
+		app.events.once(EventType.DEVICE_DELETED, () => {
+			throw new Error('failed device listener');
+		});
+
+		await expect(app.displays.remove(display.id)).resolves.toBeUndefined();
+		expect(clear).toHaveBeenCalledTimes(4);
+		expect(property).toHaveBeenCalledTimes(4);
+		expect(channel).toHaveBeenCalledTimes(1);
+		expect(device).toHaveBeenCalledTimes(1);
+		expect(await app.repo.count()).toBe(0);
 	});
 
 	it('blocks direct unlinking and cleans a referenced property only after owner deletion commits', async () => {
