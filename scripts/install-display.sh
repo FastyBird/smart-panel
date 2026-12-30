@@ -9,7 +9,7 @@
 #   - Android (via ADB sideload)
 #
 # Usage:
-#   curl -fsSL https://get.smart-panel.fastybird.com/panel | sudo bash
+#   curl -fsSL https://get.smart-panel.fastybird.com/display | sudo bash
 #
 # Options:
 #   --backend <url>   Backend URL (e.g., http://192.168.1.100:3000)
@@ -17,7 +17,8 @@
 #   --alpha           Install alpha (dev) version
 #   --beta            Install beta version
 #   --platform <p>    Force platform: flutter-pi, linux, android
-#   --kiosk           Enable kiosk mode (auto-start on boot, no desktop)
+#   --serial <id>     Required for Android. Set FB_PANEL_ANDROID_CERT_SHA256 independently.
+#   --kiosk           Enable kiosk mode on Linux (auto-start on boot, no desktop)
 #
 
 set -e
@@ -42,6 +43,9 @@ ALPHA=false
 BETA=false
 PLATFORM=""
 KIOSK=false
+SERIAL=""
+ANDROID_ARGS=()
+UNKNOWN_OPTION=false
 
 while [[ $# -gt 0 ]]; do
 	case $1 in
@@ -51,18 +55,33 @@ while [[ $# -gt 0 ]]; do
 			;;
 		--version)
 			VERSION="$2"
+			ANDROID_ARGS+=("--version=$2")
 			shift 2
 			;;
 		--alpha)
 			ALPHA=true
+			ANDROID_ARGS+=(--alpha)
 			shift
 			;;
 		--beta)
 			BETA=true
+			ANDROID_ARGS+=(--beta)
 			shift
 			;;
 		--platform)
 			PLATFORM="$2"
+			shift 2
+			;;
+		--platform=android|--serial=*)
+			echo "Use --platform android --serial <id> with space-separated arguments." >&2
+			exit 1
+			;;
+		--serial)
+			if [[ -n "$SERIAL" || -z "${2:-}" ]]; then
+				echo "Specify exactly one Android --serial." >&2
+				exit 1
+			fi
+			SERIAL="$2"
 			shift 2
 			;;
 		--kiosk)
@@ -70,6 +89,7 @@ while [[ $# -gt 0 ]]; do
 			shift
 			;;
 		*)
+			UNKNOWN_OPTION=true
 			shift
 			;;
 	esac
@@ -108,7 +128,8 @@ check_root() {
 }
 
 get_arch() {
-	local arch=$(uname -m)
+	local arch
+	arch=$(uname -m)
 	case $arch in
 		armv7l|armv6l)
 			print_error "32-bit ARM (armv7/armv6) is no longer supported. Please use a 64-bit OS."
@@ -132,7 +153,8 @@ detect_platform() {
 		return
 	fi
 
-	local arch=$(get_arch)
+	local arch
+	arch=$(get_arch)
 
 	# Check if this is a Raspberry Pi
 	if [[ -f /proc/device-tree/model ]] && grep -qi "raspberry" /proc/device-tree/model 2>/dev/null; then
@@ -215,6 +237,7 @@ install_flutter_pi_deps() {
 
 	local distro=""
 	if [[ -f /etc/os-release ]]; then
+		# shellcheck source=/dev/null
 		. /etc/os-release
 		distro="$ID"
 	fi
@@ -241,7 +264,7 @@ install_flutter_pi_deps() {
 				cd "$flutterpi_dir"
 				mkdir -p build && cd build
 				cmake ..
-				make -j$(nproc)
+				make -j"$(nproc)"
 				make install
 				cd /
 			fi
@@ -260,6 +283,7 @@ install_linux_desktop_deps() {
 
 	local distro=""
 	if [[ -f /etc/os-release ]]; then
+		# shellcheck source=/dev/null
 		. /etc/os-release
 		distro="$ID"
 	fi
@@ -309,11 +333,7 @@ download_and_extract() {
 
 	mkdir -p "$dest_dir"
 
-	if [[ "$asset_name" == *.apk ]]; then
-		curl -sL "$download_url" -o "${dest_dir}/${asset_name}"
-	else
-		curl -sL "$download_url" | tar -xzf - -C "$dest_dir"
-	fi
+	curl -sL "$download_url" | tar -xzf - -C "$dest_dir"
 
 	print_success "Downloaded and extracted to ${dest_dir}"
 }
@@ -391,44 +411,40 @@ EOF
 	systemctl enable "$SERVICE_NAME"
 }
 
-install_android() {
-	local tag="$1"
-
-	if ! command -v adb &> /dev/null; then
-		print_error "ADB is required for Android installation"
-		print_error "Install with: apt-get install android-tools-adb"
+install_android() (
+	if [[ -z "$SERIAL" || "$UNKNOWN_OPTION" == true ]]; then
+		print_error "Android requires --serial <id> and recognized options only."
 		exit 1
 	fi
-
-	# Check for connected device
-	local devices=$(adb devices | grep -c "device$")
-	if [[ "$devices" -eq 0 ]]; then
-		print_error "No Android device connected via ADB"
-		print_error "Connect your device and enable USB debugging"
-		exit 1
-	fi
-
-	local version="${tag#v}"
-	local download_url="https://github.com/${GITHUB_REPO}/releases/download/${tag}/smart-panel-display-android-${version}.apk"
-	local apk_path="/tmp/smart-panel-display-android-${version}.apk"
-
-	print_step "Downloading APK..."
-	curl -sL "$download_url" -o "$apk_path"
-
-	print_step "Installing APK via ADB..."
-	adb install -r "$apk_path"
-
-	rm -f "$apk_path"
-
-	print_success "APK installed on connected Android device"
-
-	# Optionally set as launcher/kiosk
 	if [[ "$KIOSK" == true ]]; then
-		print_step "Setting as default launcher (kiosk mode)..."
-		adb shell cmd package set-home-activity com.fastybird.smartpanel/.MainActivity 2>/dev/null || \
-			print_warning "Could not set as default launcher. Please set manually in device settings."
+		print_error "Android Home selection is separate. Omit --kiosk and check the vendor settings after launch."
+		exit 1
 	fi
-}
+	if [[ -n "$BACKEND_URL" ]]; then
+		print_warning "Configure the Android backend in the app on first launch."
+	fi
+
+	# A standalone or piped /display installer has no checkout. Only run the exact helper
+	# shipped with this script. Update the pin together with android_install.py.
+	local source_path="apps/backend/src/modules/system/scripts/android_install.py"
+	local expected="50ec1a798b590d492978a4257a26426541ac3f96ff08c8eb972f0d6c1974bdf1"
+	local helper="" temp_dir
+	if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
+		helper="$(dirname "${BASH_SOURCE[0]}")/../${source_path}"
+	fi
+	if [[ ! -f "$helper" ]]; then
+		temp_dir=$(mktemp -d)
+		trap 'rm -rf -- "$temp_dir"' EXIT
+		helper="$temp_dir/android_install.py"
+		curl -q -fsSL --proto '=https' --connect-timeout 10 --max-time 30 --max-filesize 1048576 \
+			"https://raw.githubusercontent.com/${GITHUB_REPO}/main/${source_path}" -o "$helper"
+	fi
+	if ! python3 -I -c 'import hashlib,sys; sys.exit(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest() != sys.argv[2])' "$helper" "$expected"; then
+		print_error "Cannot verify the Android installer. Check Python 3 and use a matching copy of the display script."
+		exit 1
+	fi
+	python3 -I "$helper" "--serial=$SERIAL" --yes "${ANDROID_ARGS[@]}"
+)
 
 install_discovery_service() {
 	local tag="$1"
@@ -527,11 +543,6 @@ print_completion() {
 				echo -e "    sudo systemctl start ${SERVICE_NAME}"
 			fi
 			;;
-		android)
-			echo -e "  Smart Panel Display installed on ${CYAN}Android device${NC}"
-			echo ""
-			echo -e "  Open the app from the Android launcher."
-			;;
 	esac
 
 	if [[ -n "$BACKEND_URL" ]]; then
@@ -550,15 +561,27 @@ print_completion() {
 main() {
 	print_header
 
-	local arch=$(get_arch)
-	local platform=$(detect_platform)
+	if [[ "$PLATFORM" == android ]]; then
+		install_android
+		return
+	fi
+	if [[ -n "$SERIAL" ]]; then
+		print_error "Use --platform android with --serial."
+		exit 1
+	fi
+
+	local arch
+	arch=$(get_arch)
+	local platform
+	platform=$(detect_platform)
 
 	print_step "Architecture: ${arch}"
 	print_step "Platform: ${platform}"
 	echo ""
 
 	# Get release tag
-	local tag=$(get_latest_release_tag)
+	local tag
+	tag=$(get_latest_release_tag)
 	if [[ -z "$tag" ]]; then
 		print_error "Could not determine release version"
 		exit 1
@@ -596,9 +619,6 @@ main() {
 			if [[ "$KIOSK" == true ]]; then
 				systemctl start "$SERVICE_NAME" || true
 			fi
-			;;
-		android)
-			install_android "$tag"
 			;;
 		*)
 			print_error "Unsupported platform: ${platform}"
