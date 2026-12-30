@@ -72,6 +72,12 @@ function readableProperty(property: ChannelPropertyEntity, active: (device: Devi
 	);
 }
 
+/** Live routing only. Source IDs invalidate a projection but never admit source observations. */
+export interface DisplayDeviceWatch {
+	readable: Set<string>;
+	dependencies: Set<string>;
+}
+
 @Injectable()
 export class DisplayDevicesService {
 	constructor(
@@ -84,7 +90,10 @@ export class DisplayDevicesService {
 	) {}
 
 	/** Server selection only. The caller binds the authenticated assignment and revision across the whole read. */
-	async read(deviceIds: Readonly<DisplayContentScope['deviceIds']>): Promise<DisplayDevices> {
+	async read(
+		deviceIds: Readonly<DisplayContentScope['deviceIds']>,
+		watch?: DisplayDeviceWatch,
+	): Promise<DisplayDevices> {
 		const ids = [...new Set(deviceIds)];
 		if (!Array.isArray(deviceIds) || ids.some((id) => typeof id !== 'string' || !id)) {
 			throw new TypeError('Expected resolved display device IDs');
@@ -94,7 +103,7 @@ export class DisplayDevicesService {
 		const results: DeviceValidationResult[] = [];
 		if (ids.length && this.config.getModuleConfig(DEVICES_MODULE_NAME).enabled === true) {
 			for (let i = 0; i < ids.length; i += DISPLAY_DEVICE_BATCH_SIZE) {
-				const batch = await this.load(ids.slice(i, i + DISPLAY_DEVICE_BATCH_SIZE));
+				const batch = await this.load(ids.slice(i, i + DISPLAY_DEVICE_BATCH_SIZE), false, watch);
 				for (const device of batch) {
 					results.push(this.validate(device));
 					devices.push(displayDevice(device));
@@ -225,7 +234,7 @@ export class DisplayDevicesService {
 		return bounded(graph);
 	}
 
-	private async load(ids: string[], summary = false) {
+	private async load(ids: string[], summary = false, watch?: DisplayDeviceWatch) {
 		const enabled = new Map<string, boolean>();
 		const active = (device: DeviceEntity) => {
 			if (!device.enabled) return false;
@@ -246,7 +255,19 @@ export class DisplayDevicesService {
 					property.channel = channel;
 					measurement(property);
 					property.value = null;
-					if (readableProperty(property, active)) readable.push(property);
+					if (watch && property instanceof VirtualChannelPropertyEntity && property.isProjecting) {
+						const source = property.sourceProperty;
+						if (source && typeof source.channel === 'object' && source.channel) {
+							watch.dependencies.add(source.id);
+							watch.dependencies.add(source.channel.id);
+							const owner = source.channel.device;
+							if (owner) watch.dependencies.add(typeof owner === 'string' ? owner : owner.id);
+						}
+					}
+					if (readableProperty(property, active)) {
+						readable.push(property);
+						watch?.readable.add(property.id);
+					}
 				}
 			}
 		}

@@ -82,6 +82,7 @@ export class DisplaysController {
 	@ApiNotFoundResponse('Display not found')
 	@Get('me')
 	@Header('X-Display-Snapshot-Protocols', DISPLAY_SNAPSHOT_PROTOCOL)
+	@Header('X-Display-Stream-Protocols', DISPLAY_SNAPSHOT_PROTOCOL)
 	async getMe(@Req() req: AuthenticatedRequest): Promise<DisplayResponseModel> {
 		const auth = req.auth;
 

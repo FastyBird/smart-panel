@@ -144,6 +144,8 @@ export class WsAuthService {
 			throw new WebsocketNotAllowedException('Invalid display token owner');
 		}
 
+		(client.data as object)['displayExpiresAt'] = storedToken.expiresAt?.getTime();
+
 		// Set universal long-live token client data
 		(client.data as object)['user'] = toInstance(ClientUserDto, {
 			id: storedToken.ownerId,

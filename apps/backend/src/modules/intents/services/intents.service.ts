@@ -6,6 +6,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { CompositeCommandOutcomeModel } from '../../devices/models/composite-command.model';
+import { bindDisplayIntent, displayRecipients } from '../display-command';
 import {
 	DEFAULT_TTL_DEVICE_COMMAND,
 	INTENTS_MODULE_NAME,
@@ -63,6 +64,7 @@ export class IntentsService implements OnModuleInit, OnModuleDestroy {
 			expiresAt: new Date(now.getTime() + ttlMs),
 		};
 
+		if (intent.context?.origin !== 'automation') bindDisplayIntent(intent);
 		this.intents.set(intent.id, intent);
 		this.logger.debug(
 			`Intent created: ${intent.id} (${intent.type})${input.requestId ? ` requestId=${input.requestId}` : ''}`,
@@ -298,6 +300,8 @@ export class IntentsService implements OnModuleInit, OnModuleDestroy {
 			);
 		}
 
+		const recipient = displayRecipients.get(intent);
+		if (recipient) displayRecipients.set(payload, recipient);
 		this.eventEmitter.emit(eventType, payload);
 	}
 }

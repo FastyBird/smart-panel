@@ -11,7 +11,7 @@ import {
 	Req,
 	ServiceUnavailableException,
 } from '@nestjs/common';
-import { ApiExtraModels, ApiOperation, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import { ApiExtraModels, ApiHeader, ApiOperation, ApiQuery, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger';
 
 import { RequestResultState } from '../../../app.constants';
 import { TokenOwnerType } from '../../auth/auth.constants';
@@ -27,13 +27,17 @@ import {
 	ApiUnprocessableEntityResponse,
 } from '../../swagger/decorators/api-documentation.decorator';
 import { SnapshotResponseModel } from '../models/snapshot-response.model';
+import { DisplayLiveService } from '../services/display-live.service';
 import { DisplaySnapshotService } from '../services/display-snapshot.service';
 
 @ApiTags(DISPLAYS_MODULE_API_TAG_NAME)
 @ApiExtraModels(SnapshotResponseModel)
 @Controller('displays/me')
 export class DisplaySnapshotController {
-	constructor(private readonly snapshots: DisplaySnapshotService) {}
+	constructor(
+		private readonly snapshots: DisplaySnapshotService,
+		private readonly live: DisplayLiveService,
+	) {}
 
 	@ApiOperation({
 		tags: [DISPLAYS_MODULE_API_TAG_NAME],
@@ -41,6 +45,12 @@ export class DisplaySnapshotController {
 		summary: 'Read one complete display snapshot',
 		description:
 			'Returns only the current display assignment and dependencies. Discard invalidated or incomplete reads and retry this endpoint without a revision.',
+	})
+	@ApiHeader({
+		name: 'X-Display-Stream',
+		required: false,
+		description: 'Single-use stream ID from display-scope-start on this display socket. Omit for a standalone read.',
+		schema: { type: 'string', format: 'uuid' },
 	})
 	@ApiQuery({ name: 'protocol', type: String, required: true, description: 'Snapshot protocol. Send 1.' })
 	@ApiQuery({
@@ -85,15 +95,21 @@ export class DisplaySnapshotController {
 			throw new BadRequestException('Unsupported snapshot protocol or selectors');
 		}
 
+		const stream = req.headers['x-display-stream'];
+		if (stream !== undefined && (typeof stream !== 'string' || !isUUID(stream, '4'))) {
+			throw new BadRequestException('Invalid display stream');
+		}
 		const response = new SnapshotResponseModel();
 		try {
-			response.data = await this.snapshots.read(
-				{ displayId: auth.ownerId, tokenId: auth.tokenId, hashedToken: hashToken(token) },
-				{
-					revision: typeof revision === 'string' ? revision : undefined,
-					masterRoomId: typeof masterRoomId === 'string' ? masterRoomId : undefined,
-				},
-			);
+			const principal = { displayId: auth.ownerId, tokenId: auth.tokenId, hashedToken: hashToken(token) };
+			const options = {
+				revision: typeof revision === 'string' ? revision : undefined,
+				masterRoomId: typeof masterRoomId === 'string' ? masterRoomId : undefined,
+			};
+			response.data =
+				typeof stream === 'string'
+					? await this.live.read(stream, principal, options)
+					: await this.snapshots.read(principal, options);
 		} catch (error) {
 			if (!(error instanceof ServiceUnavailableException)) throw error;
 			// The global HTTP filter passes 503 bodies through unchanged.

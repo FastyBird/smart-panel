@@ -1,0 +1,415 @@
+import { randomUUID } from 'node:crypto';
+import type { Socket } from 'socket.io';
+
+import { Injectable, OnModuleDestroy, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+
+import { EventType as Automations } from '../../automations/automations.constants';
+import { DisplayContentScopeService } from '../../dashboard/services/display-content-scope.service';
+import { ChannelCategory, EventType as Devices, PropertyCategory } from '../../devices/devices.constants';
+import { DisplayDevicesService } from '../../devices/services/display-devices.service';
+import { DISPLAY_SNAPSHOT_PROTOCOL, EventType as Displays } from '../../displays/displays.constants';
+import type { DisplayRecipient } from '../../intents/display-command';
+import { IntentEventType } from '../../intents/intents.constants';
+import { EventType as Security } from '../../security/security.constants';
+import type { DisplayDelivery, DisplayMessage } from '../../websocket/display-delivery';
+import { WebsocketGateway } from '../../websocket/gateway/websocket.gateway';
+import { DISPLAY_INTERNAL_ROOM } from '../../websocket/websocket.constants';
+
+import {
+	LiveSelection,
+	intentSummary,
+	occurrence,
+	securitySummary,
+	selectionKey,
+	structural,
+} from './display-live-selection';
+import { DisplaySnapshotService, Principal, SnapshotInvalidated } from './display-snapshot.service';
+
+const MAX_EVENTS = 128;
+const MAX_BYTES = 256 * 1024;
+const START_TIMEOUT = 30_000;
+const COALESCE_MS = 50;
+const intents = new Set<string>(Object.values(IntentEventType));
+
+interface Session {
+	socket: Socket;
+	displayId: string;
+	tokenId: string;
+	expiresAt: number;
+	expiry?: NodeJS.Timeout;
+	stream?: Stream;
+	hydrating?: boolean;
+	rings?: DisplayMessage[];
+	ringsDirty?: boolean;
+}
+
+interface Stream {
+	id: string;
+	sequence: number;
+	reading: boolean;
+	selection?: LiveSelection;
+	masterRoomId?: string;
+	pending: DisplayMessage[];
+	bytes: number;
+	timeout?: NodeJS.Timeout;
+	check?: NodeJS.Timeout;
+	checking?: boolean;
+	dirty?: boolean;
+	master?: NodeJS.Timeout;
+	masterDirty?: boolean;
+}
+
+type Ack = (reply: object | false) => void;
+
+function empty(request: unknown) {
+	return request && typeof request === 'object' && !Array.isArray(request) && !Object.keys(request).length;
+}
+
+/** One active socket per opted-in display, one single-use HTTP handover per socket.
+ * All asynchronous continuations must still own the same session and stream. */
+@Injectable()
+export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModuleDestroy {
+	private readonly sessions = new Map<string, Session>();
+	private readonly sockets = new Map<Socket, Session>();
+
+	constructor(
+		private readonly gateway: WebsocketGateway,
+		private readonly snapshots: DisplaySnapshotService,
+		private readonly resolver: DisplayContentScopeService,
+		private readonly devices: DisplayDevicesService,
+	) {}
+
+	onModuleInit() {
+		this.gateway.registerDisplayDelivery(this);
+	}
+
+	onModuleDestroy() {
+		for (const socket of this.sockets.keys()) this.disconnect(socket);
+	}
+
+	connect(socket: Socket, displayId: string, tokenId: string, expiresAt: number) {
+		const previous = this.sessions.get(displayId);
+		if (previous) previous.socket.disconnect(true);
+		const session: Session = { socket, displayId, tokenId, expiresAt };
+		this.sessions.set(displayId, session);
+		this.sockets.set(socket, session);
+		this.expire(session);
+		socket.on('display-scope-start', (body: unknown, ack: Ack) => {
+			if (typeof ack !== 'function') return;
+			if (!this.current(session) || !empty(body)) return ack(false);
+			this.clear(session);
+			const stream: Stream = { id: randomUUID(), sequence: 0, reading: false, pending: [], bytes: 0 };
+			session.stream = stream;
+			stream.timeout = setTimeout(() => this.invalidate(session, stream), START_TIMEOUT);
+			stream.timeout.unref();
+			ack({ protocol: DISPLAY_SNAPSHOT_PROTOCOL, stream_id: stream.id });
+		});
+		socket.on('display-scope-status', (body: unknown, ack: Ack) => {
+			if (typeof ack !== 'function') return;
+			const stream = session.stream;
+			ack(
+				this.current(session) && empty(body) && stream?.selection
+					? { stream_id: stream.id, sequence: stream.sequence }
+					: false,
+			);
+		});
+	}
+
+	disconnect(socket: Socket) {
+		const session = this.sockets.get(socket);
+		if (!session) return;
+		this.sockets.delete(socket);
+		if (this.sessions.get(session.displayId) === session) this.sessions.delete(session.displayId);
+		clearTimeout(session.expiry);
+		this.clear(session);
+	}
+
+	async read(streamId: string, principal: Principal, options: { revision?: string; masterRoomId?: string }) {
+		const session = this.sessions.get(principal.displayId);
+		const stream = session?.stream;
+		if (
+			!stream ||
+			stream.id !== streamId ||
+			stream.reading ||
+			session.hydrating ||
+			session.tokenId !== principal.tokenId ||
+			!this.current(session)
+		)
+			throw new SnapshotInvalidated();
+
+		session.hydrating = true;
+		stream.reading = true;
+		stream.masterRoomId = options.masterRoomId;
+		try {
+			return await this.snapshots.read(principal, options, (scope, watch, snapshot, assignment) => {
+				if (!this.current(session, stream)) throw new SnapshotInvalidated();
+				clearTimeout(stream.timeout);
+				stream.timeout = undefined;
+				stream.selection = new LiveSelection(scope, snapshot, watch, assignment);
+				session.socket.emit('display-scope', {
+					stream_id: stream.id,
+					sequence: 0,
+					kind: 'ready',
+					revision: snapshot.revision,
+				});
+				this.drain(session, stream);
+			});
+		} catch (error) {
+			this.invalidate(session, stream);
+			if (error instanceof UnauthorizedException && this.current(session)) session.socket.disconnect(true);
+			throw error;
+		} finally {
+			session.hydrating = false;
+		}
+	}
+
+	assignmentChanged(payload: Record<string, unknown>) {
+		if (typeof payload?.id !== 'string') return;
+		const session = this.sessions.get(payload.id);
+		const stream = session?.stream;
+		if (session?.rings) session.ringsDirty = true;
+		if (stream?.reading && (!stream.selection || stream.selection.assignmentChanged(payload)))
+			this.invalidate(session, stream);
+	}
+
+	publish(message: DisplayMessage, recipient?: DisplayRecipient, room?: string) {
+		const { payload } = message;
+		const event = message.event as Displays | Devices | Security;
+		for (const session of this.sessions.values()) {
+			if (!this.current(session) || (room && room !== DISPLAY_INTERNAL_ROOM && !session.socket.rooms.has(room)))
+				continue;
+			const { socket, stream, displayId } = session;
+			if (session.rings && structural(event)) session.ringsDirty = true;
+			if (
+				room === socket.id &&
+				(message.event === 'DisplaysModule.DisplayCapabilities.Refresh' ||
+					message.event === 'DisplaysModule.DisplayCommand.Execute')
+			) {
+				socket.emit('event', message);
+			} else if (intents.has(event)) {
+				if (recipient?.displayId === displayId && recipient.tokenId === session.tokenId)
+					socket.emit('event', { ...message, payload: intentSummary(payload) });
+			} else if (event === Security.SECURITY_STATUS) {
+				socket.emit('event', {
+					...message,
+					payload: securitySummary(payload, !!stream?.selection?.overview && !stream.check),
+				});
+			} else if (
+				event === Displays.DISPLAY_UPDATED ||
+				event === Displays.DISPLAY_DELETED ||
+				event === Displays.DISPLAY_TOKEN_REVOKED
+			) {
+				if (payload.id !== displayId) {
+					// Deleting the last assignee can turn a private page into a shared page.
+					if (event === Displays.DISPLAY_DELETED && stream?.reading) {
+						if (stream.selection) this.recheck(session, stream);
+						else this.invalidate(session, stream);
+					}
+					continue;
+				}
+				if (room && event === Displays.DISPLAY_UPDATED) this.assignmentChanged(payload);
+				socket.emit('event', message);
+			} else if (event === Devices.CHANNEL_INPUT_OCCURRENCE && payload.channelCategory === ChannelCategory.DOORBELL) {
+				this.ring(session, message);
+			} else if (stream?.reading) {
+				this.route(session, stream, message);
+			}
+		}
+	}
+
+	private route(session: Session, stream: Stream, message: DisplayMessage) {
+		const event = message.event as Automations;
+		const selection = stream.selection;
+		if (structural(event)) {
+			// The automation listener publishes a graph-free update after the admin-only bus event.
+			if (event === Automations.AUTOMATION_UPDATED && !stream.check && selection?.project(message)) {
+				this.deliver(session, stream, message);
+				return;
+			}
+			if (!selection || selection.touches(message)) return this.invalidate(session, stream);
+			// Pause synchronously before looking up possible additions. One check per burst,
+			// with at most one follow-up when another write races the lookup.
+			this.recheck(session, stream);
+			return;
+		}
+
+		if (!selection || stream.check) {
+			if (selection && !selection.project(message) && !selection.rooms) return;
+			if (
+				!/^(DevicesModule\.(ChannelProperty\.Value|Device\.Connection|ChannelInput\.)|ScenesModule\.Scene\.|SpacesModule\.|SystemModule\.HouseMode\.|WeatherModule\.Weather\.)/.test(
+					event,
+				)
+			)
+				return;
+			const json = JSON.stringify(message);
+			stream.bytes += Buffer.byteLength(json);
+			if (stream.pending.length >= MAX_EVENTS || stream.bytes > MAX_BYTES) return this.invalidate(session, stream);
+			stream.pending.push(JSON.parse(json) as DisplayMessage);
+			return;
+		}
+		this.deliver(session, stream, message);
+	}
+
+	private deliver(session: Session, stream: Stream, message: DisplayMessage) {
+		const { payload } = message;
+		const event = message.event as Devices;
+		const projected = stream.selection.project(message);
+		if (projected) this.send(session, stream, event, projected);
+		if (
+			stream.selection.rooms &&
+			(event === Devices.DEVICE_CONNECTION_CHANGED ||
+				((event === Devices.CHANNEL_PROPERTY_VALUE_SET || event === Devices.CHANNEL_PROPERTY_VALUE_STATE_CHANGED) &&
+					payload.category === PropertyCategory.TEMPERATURE))
+		) {
+			this.refreshMaster(session, stream);
+		}
+	}
+
+	private drain(session: Session, stream: Stream) {
+		stream.bytes = 0;
+		for (const message of stream.pending.splice(0)) this.deliver(session, stream, message);
+	}
+
+	private recheck(session: Session, stream: Stream) {
+		if (stream.checking) stream.dirty = true;
+		if (stream.check) return;
+		stream.timeout ??= setTimeout(() => this.invalidate(session, stream), START_TIMEOUT);
+		stream.timeout.unref();
+		stream.check = setTimeout(() => {
+			stream.checking = true;
+			this.resolver
+				.resolve(session.displayId, { masterRoomId: stream.masterRoomId })
+				.then((scope) => {
+					if (!this.current(session, stream)) return;
+					if (stream.selection.key !== selectionKey(scope)) return this.invalidate(session, stream);
+					stream.checking = false;
+					stream.check = undefined;
+					if (stream.dirty) {
+						stream.dirty = false;
+						return this.recheck(session, stream);
+					}
+					clearTimeout(stream.timeout);
+					stream.timeout = undefined;
+					this.drain(session, stream);
+					if (stream.selection.rooms) this.refreshMaster(session, stream);
+				})
+				.catch(() => this.invalidate(session, stream));
+		}, COALESCE_MS);
+		stream.check.unref();
+	}
+
+	private refreshMaster(session: Session, stream: Stream) {
+		stream.masterDirty = true;
+		if (stream.master) return;
+		stream.master = setTimeout(() => {
+			stream.masterDirty = false;
+			this.devices
+				.readMaster(stream.selection.rooms)
+				.then(({ totalDevices, onlineDevices, rooms }) => {
+					if (!this.current(session, stream)) return;
+					stream.master = undefined;
+					if (stream.check) return;
+					this.send(session, stream, 'DisplayScope.Master', {
+						total_devices: totalDevices,
+						online_devices: onlineDevices,
+						rooms: rooms.map((row) => ({
+							space_id: row.spaceId,
+							total_devices: row.totalDevices,
+							online_devices: row.onlineDevices,
+							temperature: row.temperature,
+						})),
+					});
+					if (stream.masterDirty) this.refreshMaster(session, stream);
+				})
+				.catch(() => this.invalidate(session, stream));
+		}, 500);
+		stream.master.unref();
+	}
+
+	// A ring cannot be recovered from a snapshot. During a handover use the same resolver for
+	// current overlay eligibility, independently of the outgoing room or any automatic retry.
+	private ring(session: Session, message: DisplayMessage) {
+		const { stream } = session;
+		const payload = occurrence(message.payload);
+		if (typeof payload.deviceId !== 'string') return;
+		if (session.rings) {
+			if (session.rings.length < MAX_EVENTS) session.rings.push({ ...message, payload });
+			return;
+		}
+		if (stream?.selection && !stream.check) {
+			if (
+				stream.selection.bells.has(payload.deviceId) &&
+				typeof payload.channelId === 'string' &&
+				stream.selection.doorbellChannels.has(payload.channelId) &&
+				stream.selection.channels.get(payload.channelId) === payload.deviceId
+			)
+				session.socket.emit('event', { ...message, payload });
+			return;
+		}
+		session.rings = [{ ...message, payload }];
+		void this.checkRings(session);
+	}
+
+	private async checkRings(session: Session) {
+		try {
+			// A second overlay change during the retry makes this batch unsafe to deliver.
+			for (let attempt = 0; attempt < 2; attempt++) {
+				session.ringsDirty = false;
+				const scope = await this.resolver.resolve(session.displayId);
+				if (!this.current(session)) return;
+				if (session.ringsDirty) continue;
+				for (const ring of session.rings) {
+					const id = ring.payload.deviceId;
+					if (typeof id === 'string' && scope.doorbellDeviceIds?.includes(id)) session.socket.emit('event', ring);
+				}
+				return;
+			}
+		} catch {
+			// A failed lookup grants no ring access. Leave unrelated delivery alone.
+		} finally {
+			session.rings = undefined;
+		}
+	}
+
+	private send(session: Session, stream: Stream, event: string, payload: Record<string, unknown>) {
+		session.socket.emit('display-scope', {
+			stream_id: stream.id,
+			sequence: ++stream.sequence,
+			kind: 'event',
+			event,
+			payload,
+		});
+	}
+
+	private invalidate(session: Session, stream: Stream) {
+		if (!this.current(session, stream)) return;
+		this.clear(session);
+		session.socket.emit('display-scope', { stream_id: stream.id, sequence: ++stream.sequence, kind: 'invalidated' });
+	}
+
+	private clear(session: Session) {
+		const stream = session.stream;
+		if (!stream) return;
+		clearTimeout(stream.timeout);
+		clearTimeout(stream.check);
+		clearTimeout(stream.master);
+		stream.pending = [];
+		session.stream = undefined;
+	}
+
+	private current(session: Session, stream?: Stream) {
+		return (
+			this.sessions.get(session.displayId) === session &&
+			!session.socket.disconnected &&
+			session.expiresAt > Date.now() &&
+			(!stream || session.stream === stream)
+		);
+	}
+
+	private expire(session: Session) {
+		const delay = session.expiresAt - Date.now();
+		if (delay <= 0) return session.socket.disconnect(true);
+		session.expiry = setTimeout(() => this.expire(session), Math.min(delay, 2_147_483_647));
+		session.expiry.unref();
+	}
+}

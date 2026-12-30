@@ -1,7 +1,8 @@
 import { validate } from 'class-validator';
 import { Repository } from 'typeorm';
 
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
@@ -11,7 +12,7 @@ import { REFRESH_TOKEN_REUSE_GRACE_MS, TokenOwnerType } from '../../auth/auth.co
 import { LongLiveTokenEntity } from '../../auth/entities/auth.entity';
 import { TokensService } from '../../auth/services/tokens.service';
 import { hashToken } from '../../auth/utils/token.utils';
-import { DISPLAYS_MODULE_NAME } from '../displays.constants';
+import { DISPLAYS_MODULE_NAME, DISPLAY_CREDENTIALS_CHANGED } from '../displays.constants';
 import { DisplaysValidationException } from '../displays.exceptions';
 import { RegisterDisplayDto } from '../dto/register-display.dto';
 import { DisplayEntity } from '../entities/displays.entity';
@@ -42,6 +43,7 @@ export class RegistrationService {
 		private readonly displayTokenService: DisplayTokenService,
 		@InjectRepository(DisplayEntity)
 		private readonly displayRepository: Repository<DisplayEntity>,
+		@Optional() private readonly events?: EventEmitter2,
 	) {}
 
 	async registerDisplay(
@@ -74,6 +76,7 @@ export class RegistrationService {
 
 			// Revoke existing tokens for this display
 			await this.tokensService.revokeByOwnerId(display.id, TokenOwnerType.DISPLAY);
+			this.events?.emit(DISPLAY_CREDENTIALS_CHANGED, { id: display.id });
 		} else {
 			// Create new display
 
@@ -137,6 +140,7 @@ export class RegistrationService {
 		});
 
 		if (rotated) {
+			this.events?.emit(DISPLAY_CREDENTIALS_CHANGED, { id: displayId, successorId: successor.tokenId });
 			this.logger.debug(`Rotated display token id=${storedToken.id} to id=${successor.tokenId} display=${displayId}`);
 
 			return { accessToken: successor.accessToken, expiresAt: successor.expiresAt };
