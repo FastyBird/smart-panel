@@ -9,6 +9,7 @@ import type { IPluginOptions } from '../../../app.types';
 import { PluginsManager } from '../../../common/services/plugins';
 import { DEVICES_VIRTUAL_TYPE } from '../../../plugins/devices-virtual/devices-virtual.constants';
 import DevicesVirtualPlugin from '../../../plugins/devices-virtual/devices-virtual.plugin';
+import { displayRegistrationRoute } from '../../displays/display-hardware';
 import { RouteNames } from '../devices.constants';
 import type { IDevice } from '../store/devices.store.types';
 
@@ -339,6 +340,31 @@ describe('ViewDevice plugin detail section mount gate', () => {
 
 		expect(section.exists()).toBe(true);
 		expect(section.props('active')).toBe(active);
+	});
+
+	it('keeps only the registration link on desktop and phone for a managed display', async () => {
+		mocks.tab = 'overview';
+		mocks.device.value = { ...device('devices-display'), identifier: 'registration' };
+		mocks.sections = [
+			{
+				id: 'registered-display',
+				component: defineComponent({ template: '<div />' }),
+				link: {
+					label: 'openDisplay',
+					icon: 'mdi:monitor',
+					to: displayRegistrationRoute,
+				},
+			},
+		];
+		const wrapper = mountView({ ViewHeader: false, ElDropdown: DropdownStub });
+		await flushPromises();
+		expect(wrapper.find('[data-test-id="device-edit"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="device-more"]').exists()).toBe(false);
+		expect(wrapper.find('[data-test-id="device-add-channel"]').exists()).toBe(false);
+		expect(wrapper.findComponent({ name: 'DeviceLiveState' }).exists()).toBe(false);
+		expect(wrapper.getComponent({ name: 'ViewHeader' }).props('actions')).toEqual([expect.objectContaining({ label: 'openDisplay' })]);
+		await wrapper.get('[data-test-id="device-section-link"]').trigger('click');
+		expect(mocks.push).toHaveBeenCalledWith({ name: 'displays_module-display', params: { id: 'registration' } });
 	});
 
 	it('links the page of the module that adds a category section', async () => {

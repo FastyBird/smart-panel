@@ -96,6 +96,7 @@
 			<el-form-item :prop="['brightness']">
 				<percent-slider
 					v-model="model.brightness"
+					:disabled="!canEditHardware('brightness')"
 					:label="t('displaysModule.fields.displays.brightness.title')"
 				/>
 			</el-form-item>
@@ -175,11 +176,11 @@
 		</plugin-form-section>
 
 		<plugin-form-section
-			v-if="display.audioOutputSupported || display.audioInputSupported"
+			v-if="display.audioOutputSupported || display.audioInputSupported || has('speaker') || has('microphone')"
 			:title="t('displaysModule.edit.sections.audio.title')"
 			data-test-id="display-form-audio"
 		>
-			<template v-if="display.audioOutputSupported">
+			<template v-if="display.audioOutputSupported || has('speaker')">
 				<el-form-item
 					:label="t('displaysModule.fields.displays.speaker.title')"
 					:prop="['speaker']"
@@ -188,6 +189,7 @@
 					<el-switch
 						v-model="model.speaker"
 						name="speaker"
+						:disabled="!canEditHardware('speaker')"
 					/>
 					<div class="text-help">
 						{{ t('displaysModule.detail.peripherals.speakerHint') }}
@@ -198,12 +200,12 @@
 					<percent-slider
 						v-model="model.speakerVolume"
 						:label="t('displaysModule.fields.displays.speakerVolume.title')"
-						:disabled="!model.speaker"
+						:disabled="!canEditHardware('speakerVolume') || (snapshot?.state === 'legacy' && !model.speaker)"
 					/>
 				</el-form-item>
 			</template>
 
-			<template v-if="display.audioInputSupported">
+			<template v-if="display.audioInputSupported || has('microphone')">
 				<el-form-item
 					:label="t('displaysModule.fields.displays.microphone.title')"
 					:prop="['microphone']"
@@ -212,6 +214,7 @@
 					<el-switch
 						v-model="model.microphone"
 						name="microphone"
+						:disabled="!canEditHardware('microphone')"
 					/>
 					<div class="text-help">
 						{{ t('displaysModule.detail.peripherals.microphoneHint') }}
@@ -222,7 +225,7 @@
 					<percent-slider
 						v-model="model.microphoneVolume"
 						:label="t('displaysModule.fields.displays.microphoneVolume.title')"
-						:disabled="!model.microphone"
+						:disabled="!canEditHardware('microphoneVolume') || (snapshot?.state === 'legacy' && !model.microphone)"
 					/>
 				</el-form-item>
 			</template>
@@ -365,6 +368,8 @@ import { useSpaces } from '../../spaces/composables';
 import { useLocations as useWeatherLocations } from '../../weather/composables/composables';
 import type { IDisplayEditForm } from '../composables/types';
 import { useDisplayEditForm } from '../composables/useDisplayEditForm';
+import { useDisplayHardware } from '../composables/useDisplayHardware';
+import { type HardwareSetting, canSaveSetting } from '../display-hardware';
 import { FormResult, type FormResultType, SCREEN_LOCK_DURATION_OPTIONS } from '../displays.constants';
 
 import type { IDisplayEditFormProps } from './display-edit-form.types';
@@ -453,7 +458,10 @@ onMounted(async () => {
 	}
 });
 
-const { model, formEl, formChanged, submit, formResult } = useDisplayEditForm({ display: props.display });
+const { snapshot } = useDisplayHardware(() => props.display.id);
+const canEditHardware = (key: HardwareSetting) => canSaveSetting(snapshot.value, props.display, key);
+const has = (channel: string) => snapshot.value?.functions.some((item) => item.channel === channel);
+const { model, formEl, formChanged, submit, formResult } = useDisplayEditForm({ display: props.display, canEditHardware });
 
 // Handle homeMode change - clear homePageId if switching away from explicit,
 // and re-evaluate the spaceId rule since its `required` flag flips with

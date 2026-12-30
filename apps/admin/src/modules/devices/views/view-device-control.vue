@@ -31,7 +31,7 @@
 		</state-view>
 
 		<device-control-form
-			v-else-if="device !== null && arePropertiesLoaded"
+			v-else-if="device !== null && arePropertiesLoaded && !managed"
 			:device-control="deviceControl"
 		/>
 
@@ -64,6 +64,7 @@ import { ElButton, vLoading } from 'element-plus';
 import { AppBreadcrumbs, StateView, ViewHeader, useEditDrawer, useFlashMessage, useUuid } from '../../../common';
 import { DeviceControlForm } from '../components/components';
 import { useDeviceControl, useDeviceIcon } from '../composables/composables';
+import { useManagedDisplayRedirect } from '../composables/useManagedDisplayRedirect';
 import { RouteNames } from '../devices.constants';
 import { DevicesApiException, DevicesException } from '../devices.exceptions';
 import type { IDevice } from '../store/devices.store.types';
@@ -88,6 +89,7 @@ const { inDrawer } = useEditDrawer();
 
 const deviceControl = useDeviceControl({ id: props.id });
 const { device, isLoading, arePropertiesLoaded, propertiesLoadFailed, fetchDevice, fetchChannels, fetchProperties } = deviceControl;
+const managed = useManagedDisplayRedirect(() => device.value);
 const { icon: deviceIcon } = useDeviceIcon({ id: props.id });
 
 // Track if device was previously loaded to detect deletion

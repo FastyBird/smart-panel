@@ -16,7 +16,7 @@
 		class="flex flex-col overflow-hidden h-full"
 	>
 		<el-scrollbar
-			v-if="channel !== null"
+			v-if="channel !== null && !managed"
 			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<component
@@ -109,6 +109,7 @@ import {
 } from '../../../common';
 import { ChannelPropertyAddForm } from '../components/components';
 import { useChannel, useChannelSpecification, useChannelsPropertiesPlugins } from '../composables/composables';
+import { useManagedDisplayRedirect } from '../composables/useManagedDisplayRedirect';
 import { FormResult, type FormResultType, RouteNames } from '../devices.constants';
 import { DevicesApiException, DevicesException } from '../devices.exceptions';
 import type { IChannelPropertyPluginsComponents, IChannelPropertyPluginsSchemas } from '../devices.types';
@@ -147,6 +148,7 @@ const { plugins } = useChannelsPropertiesPlugins();
 const flashMessage = useFlashMessage();
 
 const { channel, isLoading: isLoadingChannel, fetchChannel } = useChannel({ id: props.channelId });
+const managed = useManagedDisplayRedirect(() => channel.value);
 const { canAddAnotherProperty } = useChannelSpecification({ id: props.channelId });
 
 if (!validateUuid(props.channelId)) {

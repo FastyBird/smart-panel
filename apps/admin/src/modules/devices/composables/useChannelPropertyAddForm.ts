@@ -14,6 +14,7 @@ import {
 import { FormResult, type FormResultType } from '../devices.constants';
 import { DevicesApiException, DevicesValidationException } from '../devices.exceptions';
 import { type ChannelPropertySpec, channelChannelsPropertiesSpecificationMappers, getChannelPropertySpecification } from '../devices.mapping';
+import { isManagedDisplay } from '../managed-display';
 import { ChannelPropertyAddFormSchema } from '../schemas/channels.properties.schemas';
 import type { IChannelPropertyAddForm } from '../schemas/channels.properties.types';
 import type { IChannelProperty } from '../store/channels.properties.store.types';
@@ -62,7 +63,7 @@ export const useChannelPropertyAddForm = <TForm extends IChannelPropertyAddForm 
 
 	const mappedCategories = computed<{ required: DevicesModuleChannelPropertyCategory[]; optional: DevicesModuleChannelPropertyCategory[] } | null>(
 		(): { required: DevicesModuleChannelPropertyCategory[]; optional: DevicesModuleChannelPropertyCategory[] } | null => {
-			if (!channel.value) {
+			if (!channel.value || isManagedDisplay({ type }) || isManagedDisplay(channel.value)) {
 				return null;
 			}
 
@@ -87,7 +88,7 @@ export const useChannelPropertyAddForm = <TForm extends IChannelPropertyAddForm 
 	);
 
 	const channelsOptions = computed<{ value: IChannel['id']; label: string }[]>((): { value: IChannel['id']; label: string }[] => {
-		return channels.value.map((channel) => ({ value: channel.id, label: channel.name }));
+		return channels.value.filter((channel) => !isManagedDisplay(channel)).map((channel) => ({ value: channel.id, label: channel.name }));
 	});
 
 	const permissionsOptions: { value: DevicesModuleChannelPropertyPermissions; label: string }[] = Object.values(
@@ -130,6 +131,10 @@ export const useChannelPropertyAddForm = <TForm extends IChannelPropertyAddForm 
 	const formChanged = ref<boolean>(false);
 
 	const submit = async (): Promise<'added'> => {
+		if (isManagedDisplay({ type }) || isManagedDisplay(channel.value)) {
+			throw new DevicesValidationException('Display descriptors belong to Displays.');
+		}
+
 		formEl.value!.clearValidate();
 
 		const valid = await formEl.value!.validate();
@@ -247,6 +252,10 @@ export const useChannelPropertyAddForm = <TForm extends IChannelPropertyAddForm 
 	watch(
 		(): DevicesModuleChannelPropertyCategory => model.category,
 		(val: DevicesModuleChannelPropertyCategory): void => {
+			if (isManagedDisplay({ type }) || isManagedDisplay(channel.value)) {
+				model.permissions = [];
+				return;
+			}
 			const spec: ChannelPropertySpec | undefined = getChannelPropertySpecification(
 				channel.value?.category ?? DevicesModuleChannelCategory.generic,
 				val

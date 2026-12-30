@@ -15,9 +15,15 @@ import {
 	injectStoresManager,
 	refreshLoadedStores,
 } from '../../common';
+import { DevicesModuleDeviceCategory } from '../../openapi.constants';
 import { CONFIG_MODULE_MODULE_TYPE, CONFIG_MODULE_NAME } from '../config';
+import type { IModulesComponents } from '../config/config.types';
+import { DEVICES_MODULE_NAME } from '../devices/devices.constants';
+import type { IDevicesModuleElementComponents } from '../devices/devices.types';
 
 import { DisplaysConfigForm } from './components/components';
+import DisplayDeviceSection from './components/display-device-section.vue';
+import { displayRegistrationRoute } from './display-hardware';
 import { DISPLAYS_MODULE_EVENT_PREFIX, DISPLAYS_MODULE_NAME, EventType } from './displays.constants';
 import { locales } from './locales';
 import { ModuleRoutes } from './router';
@@ -26,7 +32,7 @@ import { DisplaysConfigSchema, DisplaysConfigUpdateReqSchema } from './store/con
 import { registerDisplaysStore } from './store/displays.store';
 import { displaysStoreKey } from './store/keys';
 
-const displaysAdminModuleKey: ModuleInjectionKey<IModule> = Symbol('FB-Module-Displays');
+const displaysAdminModuleKey: ModuleInjectionKey<IModule<IDevicesModuleElementComponents & IModulesComponents>> = Symbol('FB-Module-Displays');
 
 export default {
 	install: (app: App, options: IModuleOptions): void => {
@@ -53,6 +59,22 @@ export default {
 			name: 'Displays',
 			description: 'Manage your display devices and their access tokens.',
 			elements: [
+				{
+					type: DISPLAYS_MODULE_NAME,
+					modules: [DEVICES_MODULE_NAME],
+					components: {
+						deviceCategorySection: {
+							id: 'registered-display',
+							categories: [DevicesModuleDeviceCategory.display],
+							component: DisplayDeviceSection,
+							link: {
+								label: 'displaysModule.hardware.openDisplay',
+								icon: 'mdi:monitor',
+								to: displayRegistrationRoute,
+							},
+						},
+					},
+				},
 				{
 					type: CONFIG_MODULE_MODULE_TYPE,
 					components: {

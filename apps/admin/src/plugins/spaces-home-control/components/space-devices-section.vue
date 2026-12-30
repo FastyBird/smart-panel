@@ -61,6 +61,7 @@ import { ElButton, ElDialog, ElMessageBox, ElOption, ElSelect } from 'element-pl
 import { useFlashMessage } from '../../../common';
 import { getDeviceCategoryIcon, useDevicesPlugins } from '../../../modules/devices/composables/composables';
 import { RouteNames as DevicesRouteNames } from '../../../modules/devices/devices.constants';
+import { isManagedDisplay } from '../../../modules/devices/managed-display';
 import type { IDevice } from '../../../modules/devices/store/devices.store.types';
 import { useSpaceDevices, useSpaces } from '../../../modules/spaces/composables';
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
@@ -97,14 +98,16 @@ const isReassigning = ref(false);
 
 // Where the device comes from; a device that is offline says so instead
 const items = computed<ISpaceAssignment[]>((): ISpaceAssignment[] =>
-	devices.value.map((device) => ({
-		id: device.id,
-		name: device.name,
-		icon: getDeviceCategoryIcon(device.category),
-		meta: device.status.online ? (getByType(device.type)?.name ?? device.type) : t('devicesModule.states.offline'),
-		warn: !device.status.online,
-		route: { name: DevicesRouteNames.DEVICE, params: { id: device.id } },
-	}))
+	devices.value
+		.filter((device) => !isManagedDisplay(device))
+		.map((device) => ({
+			id: device.id,
+			name: device.name,
+			icon: getDeviceCategoryIcon(device.category),
+			meta: device.status.online ? (getByType(device.type)?.name ?? device.type) : t('devicesModule.states.offline'),
+			warn: !device.status.online,
+			route: { name: DevicesRouteNames.DEVICE, params: { id: device.id } },
+		}))
 );
 
 const withDevice = (id: IDevice['id'], action: (device: IDevice) => void): void => {

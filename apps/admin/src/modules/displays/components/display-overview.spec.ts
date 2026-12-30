@@ -20,6 +20,11 @@ vi.mock('../../../common', () => ({
 	KvGrid: { name: 'KvGrid', props: ['items'], template: '<div />' },
 }));
 
+vi.mock('./display-hardware.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('../composables/useDisplayHardware', () => ({
+	useDisplayHardware: () => ({ snapshot: ref({ state: 'legacy', functions: [] }), refresh: vi.fn() }),
+}));
+
 vi.mock('../composables/composables', () => ({
 	useDisplayLiveSettings: (display: () => IDisplay) => ({
 		settings: {
@@ -29,6 +34,8 @@ vi.mock('../composables/composables', () => ({
 			__v_isRef: true,
 		},
 		save,
+		pending: ref([]),
+		failed: ref([]),
 	}),
 }));
 
@@ -39,6 +46,7 @@ const mountOverview = (overrides: Record<string, unknown> = {}, props: { disable
 				id: '00000000-0000-4000-8000-00000000d001',
 				macAddress: 'aa:bb:cc:dd:ee:ff',
 				version: '1.0.0',
+				online: true,
 				createdAt: '2026-12-01T10:00:00Z',
 				...overrides,
 			}),
@@ -49,7 +57,7 @@ const mountOverview = (overrides: Record<string, unknown> = {}, props: { disable
 const setting = (wrapper: ReturnType<typeof mountOverview>, key: string) => wrapper.get(`[data-test-id="display-setting-${key}"]`);
 
 describe('DisplayOverview', () => {
-	beforeEach(() => save.mockReset());
+	beforeEach(() => save.mockReset().mockResolvedValue(undefined));
 
 	it('shows the stored settings and saves a switch and the lock delay as they change', async () => {
 		const wrapper = mountOverview({ doorbellOverlay: false });

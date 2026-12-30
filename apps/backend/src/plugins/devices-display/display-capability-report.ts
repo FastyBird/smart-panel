@@ -16,7 +16,7 @@ export const REPORT_EVENT = 'DisplaysModule.DisplayCapabilities.Report';
 export const MAX_CHANNELS = 32;
 const MAX_BYTES = 16 * 1024;
 const operations = ['read', 'write', 'event'] as const;
-const evidence = ['supported', 'unsupported', 'unavailable', 'permission_denied', 'unknown'] as const;
+export const evidence = ['supported', 'unsupported', 'unavailable', 'permission_denied', 'unknown'] as const;
 export type DisplayOperation = (typeof operations)[number];
 export type DisplayEvidence = (typeof evidence)[number];
 

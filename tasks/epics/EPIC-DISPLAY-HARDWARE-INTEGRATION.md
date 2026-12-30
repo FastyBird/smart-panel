@@ -57,7 +57,7 @@ screen mirroring, vendor firmware changes, raw audio transport over telemetry an
       duplicating co-located host peripherals.
 - [ ] Two simulated displays expose different capabilities. Reconnect, restored configuration and temporary sensor
       loss preserve references. Removal follows the normal cleanup rules.
-- [ ] The device detail and display settings agree on supported controls. Reported values and command failures
+- [x] The device detail and display settings agree on supported controls. Reported values and command failures
       remain distinguishable from desired settings.
 - [ ] Demonstrate proximity plus light as an automation trigger and condition, speaker or brightness in a scene,
       targeted wake, and an unavailable target in Buddy.
@@ -75,7 +75,7 @@ screen mirroring, vendor firmware changes, raw audio transport over telemetry an
 | DHI-5 | [#2065](https://github.com/FastyBird/smart-panel/issues/2065) | [Simulate two displays and their hardware without a physical panel](../technical/TECH-DISPLAY-HARDWARE-SIMULATOR.md) | backend, panel | medium | [DHI-4](../features/FEATURE-DISPLAY-SENSOR-REPORTING.md) | done |
 | DHI-6 | [#2066](https://github.com/FastyBird/smart-panel/issues/2066) | [Route device commands through the existing display settings owner](../features/FEATURE-DISPLAY-DEVICE-COMMANDS.md) | backend | medium | [DHI-3](../features/FEATURE-DISPLAY-CAPABILITY-REPORT.md) | done |
 | DHI-7 | [#2067](https://github.com/FastyBird/smart-panel/issues/2067) | [Apply display device commands and report actual outcomes](../features/FEATURE-PANEL-HARDWARE-EXECUTION.md) | panel | medium | [DHI-6](../features/FEATURE-DISPLAY-DEVICE-COMMANDS.md) | done |
-| DHI-8 | [#2068](https://github.com/FastyBird/smart-panel/issues/2068) | [Show linked hardware, availability and controls in the admin](../features/FEATURE-DISPLAY-DEVICE-ADMIN.md) | admin, backend | medium | [DHI-4](../features/FEATURE-DISPLAY-SENSOR-REPORTING.md), [DHI-6](../features/FEATURE-DISPLAY-DEVICE-COMMANDS.md) | planned |
+| DHI-8 | [#2068](https://github.com/FastyBird/smart-panel/issues/2068) | [Show linked hardware, availability and controls in the admin](../features/FEATURE-DISPLAY-DEVICE-ADMIN.md) | admin, backend | medium | [DHI-4](../features/FEATURE-DISPLAY-SENSOR-REPORTING.md), [DHI-6](../features/FEATURE-DISPLAY-DEVICE-COMMANDS.md) | done |
 | DHI-9 | [#2069](https://github.com/FastyBird/smart-panel/issues/2069) | [Use display properties in automations, scenes and Buddy](../features/FEATURE-DISPLAY-DEVICE-AUTOMATIONS.md) | backend, admin, panel | medium | [DHI-5](../technical/TECH-DISPLAY-HARDWARE-SIMULATOR.md), [DHI-7](../features/FEATURE-PANEL-HARDWARE-EXECUTION.md) | planned |
 | DHI-10 | [#2070](https://github.com/FastyBird/smart-panel/issues/2070) | [Verify multi-display hardware lifecycle and document device support](../technical/TECH-DISPLAY-HARDWARE-ACCEPTANCE.md) | backend, admin, panel, docs | medium | [DHI-8](../features/FEATURE-DISPLAY-DEVICE-ADMIN.md), [DHI-9](../features/FEATURE-DISPLAY-DEVICE-AUTOMATIONS.md), [DDS-8](../technical/TECH-PANEL-SCOPE-RECONCILIATION.md) | planned |
 

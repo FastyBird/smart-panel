@@ -23,6 +23,7 @@
 					</div>
 
 					<el-button
+						v-if="!isManagedDisplay(props.channel)"
 						size="small"
 						:disabled="!canAddAnotherProperty"
 						data-test-id="add-property"
@@ -35,6 +36,7 @@
 						{{ t('devicesModule.buttons.addProperty.title') }}
 					</el-button>
 					<devices-row-actions
+						v-if="!isManagedDisplay(props.channel)"
 						kind="channel"
 						:name="props.channel.name"
 						@edit="emit('channel-edit', props.channel.id)"
@@ -104,9 +106,9 @@ import { Icon } from '@iconify/vue';
 import { StateView } from '../../../../common';
 import { DevicesModuleChannelCategory } from '../../../../openapi.constants';
 import { channelIcon, useChannelSpecification, useChannelsPropertiesDataSource } from '../../composables/composables';
+import { isManagedDisplay } from '../../managed-display';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
-
 import DevicesRowActions from '../devices-row-actions.vue';
 
 import type { IChannelDetailProps } from './channel-detail.types';

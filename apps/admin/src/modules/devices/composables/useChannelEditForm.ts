@@ -9,6 +9,7 @@ import { DevicesModuleChannelCategory } from '../../../openapi.constants';
 import { FormResult, type FormResultType } from '../devices.constants';
 import { DevicesApiException, DevicesValidationException } from '../devices.exceptions';
 import { deviceChannelsSpecificationMappers } from '../devices.mapping';
+import { isManagedDisplay } from '../managed-display';
 import { ChannelEditFormSchema } from '../schemas/channels.schemas';
 import type { IChannelEditForm } from '../schemas/channels.types';
 import type { IChannel } from '../store/channels.store.types';
@@ -89,7 +90,7 @@ export const useChannelEditForm = <TForm extends IChannelEditForm = IChannelEdit
 	);
 
 	const devicesOptions = computed<{ value: IDevice['id']; label: string }[]>((): { value: IDevice['id']; label: string }[] => {
-		return devices.value.map((device) => ({ value: device.id, label: device.name }));
+		return devices.value.filter((device) => !isManagedDisplay(device)).map((device) => ({ value: device.id, label: device.name }));
 	});
 
 	const model = reactive<TForm>(channel as unknown as TForm);

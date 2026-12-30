@@ -41,6 +41,7 @@ export const DISPLAY_GRANT_INVALIDATED = 'DevicesModule.Internal.ChannelProperty
 class DisplayInventoryFull extends Error {}
 
 interface SessionReports {
+	revoked?: boolean;
 	latest: number;
 	pending: number;
 	accepted?: {
@@ -89,6 +90,7 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 		const state = session && this.reports.get(session);
 		if (!state?.accepted || (tokenId && tokenId !== state.accepted.tokenId)) return;
 		state.accepted = undefined;
+		state.revoked = true;
 		this.events.emit(DISPLAY_GRANT_INVALIDATED, displayId);
 	}
 
@@ -118,6 +120,36 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 			tokenOwnerId: displayId,
 			revoked: false,
 		});
+	}
+
+	/** One token check for the whole admin view. No credentials or socket identifiers leave this service. */
+	async inspect(displayId: string) {
+		const session = this.connections.currentSession(displayId);
+		if (!session) return { state: 'offline' as const };
+		if (this.lifecycle.activeGeneration === undefined) return { state: 'unavailable' as const };
+		const state = this.reports.get(session);
+		if (!state) return { state: 'legacy' as const };
+		const accepted = state.accepted;
+		if (state.revoked || (accepted && accepted.expires <= Date.now())) return { state: 'revoked' as const };
+		if (!accepted || !this.isCurrentReport(displayId, accepted.report.sequence, accepted.tokenId))
+			return { state: 'unavailable' as const };
+		const live = await this.hasLiveToken(displayId, accepted.tokenId);
+		if (
+			this.connections.currentSession(displayId) !== session ||
+			state.accepted !== accepted ||
+			!this.isCurrentReport(displayId, accepted.report.sequence, accepted.tokenId)
+		)
+			return { state: 'unavailable' as const };
+		if (!live) {
+			this.revoke(displayId, accepted.tokenId);
+			return { state: 'revoked' as const };
+		}
+		return {
+			state: 'connected' as const,
+			report: accepted.report,
+			acceptedAt: accepted.acceptedAt,
+			expires: accepted.expires,
+		};
 	}
 
 	/** Live operation gate for telemetry and commands. Call again after awaits, including before delivery. */
@@ -227,7 +259,10 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 						if (!current()) throw new Error('Display session superseded');
 					},
 					() => {
-						if (current()) state.accepted = { report, generation, expires, tokenId, acceptedAt: Date.now() };
+						if (current()) {
+							state.revoked = false;
+							state.accepted = { report, generation, expires, tokenId, acceptedAt: Date.now() };
+						}
 					},
 				);
 			});

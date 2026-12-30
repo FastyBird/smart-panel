@@ -62,6 +62,22 @@ describe('DevicesTable', () => {
 
 	// The relative time used to be worked out only when the row rendered, so a device that went offline
 	// a moment ago kept reading "now" for as long as the list stayed open.
+	it('excludes display registrations from bulk changes while retaining their detail view', async () => {
+		const regular = offlineDevice(new Date());
+		const panel = { ...regular, id: 'panel', type: 'devices-display' };
+		const wrapper = mount(DevicesTable, {
+			props: { items: [panel, regular], totalRows: 2, sortBy: undefined, sortDir: null, loading: false, filtersActive: false },
+			global: { stubs },
+		});
+		await vi.advanceTimersByTimeAsync(500);
+		const rows = wrapper.findAll('.el-table__body tr');
+		expect(rows[0].find('input[type="checkbox"]').attributes('disabled')).toBeDefined();
+		expect(rows[1].find('input[type="checkbox"]').attributes('disabled')).toBeUndefined();
+		await rows[0].trigger('click');
+		expect(wrapper.emitted('detail')).toEqual([['panel']]);
+		wrapper.unmount();
+	});
+
 	it('moves the Last seen time on while the list stays open', async () => {
 		const wrapper = mount(DevicesTable, {
 			props: {

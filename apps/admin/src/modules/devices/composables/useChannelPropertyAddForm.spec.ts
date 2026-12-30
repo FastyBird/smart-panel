@@ -4,7 +4,11 @@ import type { FormInstance } from 'element-plus';
 import { v4 as uuid } from 'uuid';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DevicesModuleChannelCategory, DevicesModuleChannelPropertyCategory } from '../../../openapi.constants';
+import {
+	DevicesModuleChannelCategory,
+	DevicesModuleChannelPropertyCategory,
+	DevicesModuleChannelPropertyPermissions,
+} from '../../../openapi.constants';
 import { DEVICES_MODULE_NAME, FormResult } from '../devices.constants';
 import { ChannelPropertySchema } from '../store/channels.properties.store.schemas';
 
@@ -15,7 +19,10 @@ const mockAdd = vi.fn();
 vi.mock('./useChannels', () => ({
 	useChannels: () => ({
 		channels: {
-			value: [{ id: 'channel-1', name: 'Channel 1', category: DevicesModuleChannelCategory.light }],
+			value: [
+				{ id: 'managed', type: 'devices-display', category: DevicesModuleChannelCategory.screen },
+				{ id: 'channel-1', name: 'Channel 1', category: DevicesModuleChannelCategory.light },
+			],
 		},
 		fetchChannels: vi.fn().mockResolvedValue(undefined),
 		areLoading: { value: false },
@@ -86,10 +93,6 @@ vi.mock('./useChannelsPropertiesPlugins', () => ({
 	}),
 }));
 
-vi.mock('../devices.mapping', () => ({
-	getChannelPropertySpecification: () => undefined,
-}));
-
 describe('useChannelPropertyAddForm', () => {
 	let form: ReturnType<typeof useChannelPropertyAddForm>;
 
@@ -102,6 +105,25 @@ describe('useChannelPropertyAddForm', () => {
 			clearValidate: vi.fn(),
 			validate: vi.fn().mockResolvedValue(true),
 		} as unknown as FormInstance;
+	});
+
+	it('withholds display channels, never seeds shared rw and refuses a forged add', async () => {
+		const managed = useChannelPropertyAddForm({ id: propertyId, type: 'devices-display', channelId: 'managed' });
+		managed.model.category = DevicesModuleChannelPropertyCategory.brightness;
+		await nextTick();
+		expect(managed.model.permissions).toEqual([]);
+		expect(managed.categoriesOptions.value).toEqual([]);
+		expect(form.channelsOptions.value.map((option) => option.value)).toEqual(['channel-1']);
+		managed.model.permissions = [DevicesModuleChannelPropertyPermissions.rw];
+		await expect(managed.submit()).rejects.toThrow('Display descriptors');
+		expect(mockAdd).not.toHaveBeenCalled();
+	});
+
+	it('still uses the shared brightness default for ordinary lights', async () => {
+		const light = useChannelPropertyAddForm({ id: propertyId, type: 'test-type', channelId: 'channel-1' });
+		light.model.category = DevicesModuleChannelPropertyCategory.brightness;
+		await nextTick();
+		expect(light.model.permissions).toEqual([DevicesModuleChannelPropertyPermissions.rw]);
 	});
 
 	it('initializes the form with provided id and channelId', () => {

@@ -44,7 +44,7 @@
 				/>
 			</template>
 
-			<template v-else-if="props.device">
+			<template v-else-if="props.device && !managed">
 				<component
 					:is="element?.components?.channelAddForm"
 					v-if="typeof element?.components?.channelAddForm !== 'undefined'"
@@ -136,6 +136,7 @@ import {
 import SelectChannelPlugin from '../components/channels/select-channel-plugin.vue';
 import { ChannelAddForm } from '../components/components';
 import { useChannelsPlugins } from '../composables/useChannelsPlugins';
+import { useManagedDisplayRedirect } from '../composables/useManagedDisplayRedirect';
 import { FormResult, type FormResultType, RouteNames } from '../devices.constants';
 import type { IChannelPluginsComponents, IChannelPluginsSchemas } from '../devices.types';
 
@@ -178,6 +179,7 @@ const selectedType = ref<IPluginElement['type'] | undefined>(undefined);
 
 // A channel added from a device is of the device's type, and the select is not there at all
 const channelType = computed<IPluginElement['type'] | undefined>(() => props.device?.type ?? selectedType.value);
+const managed = useManagedDisplayRedirect(() => props.device);
 
 const plugin = computed<IPlugin<IChannelPluginsComponents, IChannelPluginsSchemas> | undefined>(() => {
 	return plugins.value.find((plugin) => (plugin.elements ?? []).some((element) => element.type === channelType.value));

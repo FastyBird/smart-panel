@@ -59,6 +59,26 @@ describe('useDisplayLiveSettings', () => {
 		expect(error).not.toHaveBeenCalled();
 	});
 
+	it('drops a queued change when the display loses write permission during a save', async () => {
+		let allowed = true;
+		let finish!: () => void;
+		edit.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const { save, settled, pending, failed, settings } = useDisplayLiveSettings(
+			() => display.value,
+			() => allowed
+		);
+		save({ darkMode: true });
+		save({ brightness: 70 });
+		expect(pending.value).toEqual(['darkMode', 'brightness']);
+		allowed = false;
+		finish();
+		await settled();
+		expect(edit.mock.calls).toEqual([[{ id: 'd1', data: { darkMode: true } }]]);
+		expect(failed.value).toEqual(['brightness']);
+		expect(pending.value).toEqual([]);
+		expect(settings.value.brightness).toBe(50);
+	});
+
 	it('reports a failed save, shows the saved values again and can save the next change', async () => {
 		edit.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
 

@@ -16,7 +16,7 @@
 		class="flex flex-col overflow-hidden h-full"
 	>
 		<el-scrollbar
-			v-if="channel !== null"
+			v-if="channel !== null && !managed"
 			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<component
@@ -105,6 +105,7 @@ import {
 } from '../../../common';
 import { ChannelEditForm } from '../components/components';
 import { useChannel, useChannelsPlugins } from '../composables/composables';
+import { useManagedDisplayRedirect } from '../composables/useManagedDisplayRedirect';
 import { FormResult, type FormResultType, RouteNames } from '../devices.constants';
 import { DevicesApiException, DevicesException } from '../devices.exceptions';
 import type { IChannelPluginsComponents, IChannelPluginsSchemas } from '../devices.types';
@@ -135,6 +136,7 @@ const { inDrawer } = useEditDrawer();
 const { isPhone } = useSizeClass();
 
 const { channel, isLoading, fetchChannel } = useChannel({ id: props.id });
+const managed = useManagedDisplayRedirect(() => channel.value);
 
 // Track if channel was previously loaded to detect deletion
 const wasChannelLoaded = ref<boolean>(false);

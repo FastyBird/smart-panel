@@ -503,3 +503,15 @@ export const getChannelPropertySpecification = (
 		step: rawProp.step ?? null,
 	};
 };
+
+/** Alternatives on the device are an allowlist, never defaults or simultaneous permissions. */
+export const displayPermission = (
+	channel: DevicesModuleChannelCategory,
+	property: DevicesModuleChannelPropertyCategory,
+	permissions: readonly DevicesModuleChannelPropertyPermissions[]
+): DevicesModuleChannelPropertyPermissions | null => {
+	const allowed = deviceChannelsSpecificationMappers[DevicesModuleDeviceCategory.display].propertyPermissions[channel]?.[property];
+	const [mode] = permissions;
+
+	return permissions.length === 1 && mode && allowed?.includes(mode) ? mode : null;
+};

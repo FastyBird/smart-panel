@@ -124,6 +124,7 @@
 		>
 			<template #default="scope">
 				<devices-row-actions
+					v-if="!isManagedDisplay(scope.row)"
 					kind="channel"
 					:name="scope.row.name"
 					with-detail
@@ -145,6 +146,7 @@ import { ElButton, ElTable, ElTableColumn } from 'element-plus';
 import { Icon } from '@iconify/vue';
 
 import { StateView, useListRowActivation, useSizeClass, vTableRowActivation } from '../../../../common';
+import { isManagedDisplay } from '../../managed-display';
 import type { IChannel } from '../../store/channels.store.types';
 import type { IDevice } from '../../store/devices.store.types';
 import DevicesRowActions from '../devices-row-actions.vue';
@@ -186,6 +188,6 @@ const onSortData = ({ prop, order }: { prop: 'name' | 'description' | 'category'
 // A row opens the record's primary view (spec section 5, list page)
 const { onRowActivate, tableRowActivation } = useListRowActivation<IChannel>({
 	primary: (row) => (): void => emit('detail', row.id),
-	edit: (row) => (): void => emit('edit', row.id),
+	edit: (row) => !isManagedDisplay(row) && (() => emit('edit', row.id)),
 });
 </script>

@@ -4,7 +4,11 @@ import type { FormInstance } from 'element-plus';
 import { v4 as uuid } from 'uuid';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DevicesModuleChannelPropertyCategory, DevicesModuleChannelPropertyDataType } from '../../../openapi.constants';
+import {
+	DevicesModuleChannelPropertyCategory,
+	DevicesModuleChannelPropertyDataType,
+	DevicesModuleChannelPropertyPermissions,
+} from '../../../openapi.constants';
 import { DEVICES_MODULE_NAME, FormResult } from '../devices.constants';
 import { DevicesValidationException } from '../devices.exceptions';
 import { ChannelPropertySchema } from '../store/channels.properties.store.schemas';
@@ -121,6 +125,17 @@ describe('useChannelPropertyEditForm', () => {
 		mockSave.mockClear();
 		mockSuccess.mockClear();
 		mockError.mockClear();
+	});
+
+	it.each(['ro', 'wo', 'rw'] as const)('leaves the display descriptor at %s and refuses generic edits', async (mode) => {
+		const property = { ...mockProperty, type: 'devices-display', permissions: [DevicesModuleChannelPropertyPermissions[mode]] };
+		const form = useChannelPropertyEditForm({ property });
+		expect(form.model.permissions).toEqual([mode]);
+		form.model.permissions = [DevicesModuleChannelPropertyPermissions.rw];
+		await expect(form.submit()).rejects.toThrow('Display descriptors');
+		expect(mockEdit).not.toHaveBeenCalled();
+		expect(mockSave).not.toHaveBeenCalled();
+		expect(property.permissions).toEqual([mode]);
 	});
 
 	it('initializes model from property', () => {

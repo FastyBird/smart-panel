@@ -158,6 +158,25 @@ negotiation, local privacy and the separation between applied writes and sensor 
   prompt or start capture. Never use speaker or global gain for input. No raw audio, samples, transcripts, device
   logs, credentials or network identifiers belong in capabilities, telemetry or command results.
 
+## Admin hardware view
+
+Owners and administrators can open the linked device from Displays and return through the registration link
+in Devices. Change the name, room, persistent preferences and registration in Displays. Devices shows managed
+descriptors without generic add, edit or remove actions. Its hardware section offers only transient commands
+allowed by the current panel. The property table shows the retained descriptor, which can outlive a session.
+
+Both details read `GET /plugins/devices-display/hardware/{id}` using the display registration ID. The response
+contains the linked device ID, internal action targets, per-operation evidence, granted modes and command
+readiness. Use the single negotiated mode only when the device allowlist and the reconciled property agree.
+The UI refreshes while visible, clears access on a failed refresh and checks permissions again before sending
+queued changes. The server validates the session, token and operation at execution time.
+
+Measurement times use Unix milliseconds. The UI compares `fresh_until` with the server clock and elapsed time.
+A previous value may remain visible with its observation time after expiry. This diagnostic history is limited
+to the latest accepted scalar per property in memory. An execution result describes a particular request.
+A panel that accepts brightness without reporting it has no brightness measurement. An interrupted request
+can remain unconfirmed while offline. A new command session clears earlier results.
+
 ## Automation, scenes and Buddy
 
 Check support, access, availability and scope both when selecting a target and before execution. Apply normal

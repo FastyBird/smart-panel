@@ -29,7 +29,7 @@
 				<div class="flex items-center justify-between gap-3">
 					<h2 class="text-card-title m-0">{{ section.title }}</h2>
 					<span class="text-help truncate">
-						{{ props.disabled ? t('displaysModule.detail.settings.locked') : t('displaysModule.detail.settings.live') }}
+						{{ props.disabled ? t('displaysModule.detail.settings.locked') : t('displaysModule.hardware.preferences') }}
 					</span>
 				</div>
 			</template>
@@ -42,7 +42,7 @@
 					v-if="control.kind === 'level'"
 					:model-value="moving[control.key] ?? settings[control.key]"
 					:label="control.label"
-					:disabled="props.disabled || control.disabled"
+					:disabled="props.disabled || control.disabled || !allowed(control.key)"
 					:data-test-id="`display-setting-${control.key}`"
 					@update:model-value="(value: number) => (moving[control.key] = value)"
 					@change="(value: number) => onLevel(control.key, value)"
@@ -59,12 +59,33 @@
 					<el-switch
 						:model-value="settings[control.key]"
 						:aria-label="control.label"
-						:disabled="props.disabled"
+						:disabled="props.disabled || !allowed(control.key)"
 						class="h-[22px]!"
 						:data-test-id="`display-setting-${control.key}`"
 						@change="(value: string | number | boolean) => save({ [control.key]: Boolean(value) })"
 					/>
 				</div>
+				<span
+					v-if="pending.includes(control.key)"
+					role="status"
+					class="text-help"
+				>
+					{{ t('displaysModule.hardware.saving') }}
+				</span>
+				<span
+					v-else-if="failures.includes(control.key)"
+					role="alert"
+					class="text-warning text-help"
+				>
+					{{ t('displaysModule.hardware.saveFailed') }}
+				</span>
+				<el-button
+					v-if="canRetry(control.key) && allowed(control.key)"
+					:disabled="props.disabled || pending.includes(control.key)"
+					@click="save({ [control.key]: settings[control.key] })"
+				>
+					{{ t('devicesModule.buttons.retry.title') }} · {{ control.label }}
+				</el-button>
 			</template>
 
 			<div
@@ -89,20 +110,32 @@
 				</el-select>
 			</div>
 		</el-card>
+
+		<display-hardware
+			class="col-span-full"
+			:snapshot="snapshot"
+			:loading="loading"
+			:failed="failed"
+			:now="now"
+			@refresh="refresh"
+		/>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElCard, ElOption, ElSelect, ElSwitch } from 'element-plus';
+import { ElButton, ElCard, ElOption, ElSelect, ElSwitch } from 'element-plus';
 
 import { KvGrid, type KvGridItem } from '../../../common';
 import { useDisplayLiveSettings } from '../composables/composables';
+import { useDisplayHardware } from '../composables/useDisplayHardware';
+import { type HardwareSetting, canSaveSetting, settingFor, targets } from '../display-hardware';
 import { SCREEN_LOCK_DURATION_OPTIONS } from '../displays.constants';
 import type { IDisplay } from '../store/displays.store.types';
 
+import DisplayHardware from './display-hardware.vue';
 import { isLocalAddress } from './displays-status';
 import PercentSlider from './percent-slider.vue';
 
@@ -111,7 +144,7 @@ defineOptions({
 });
 
 // Disabled while the edit form is open: it holds the same settings and would save its own values over these
-const props = defineProps<{ display: IDisplay; disabled?: boolean }>();
+const props = withDefaults(defineProps<{ display: IDisplay; disabled?: boolean; active?: boolean }>(), { active: true });
 
 type LevelKey = 'brightness' | 'speakerVolume' | 'microphoneVolume';
 type SwitchKey = 'darkMode' | 'screenSaver' | 'screenPowerOff' | 'doorbellOverlay' | 'speaker' | 'microphone';
@@ -122,13 +155,31 @@ type Section = { id: 'peripherals' | 'settings'; title: string; controls: Contro
 
 const { t, locale } = useI18n();
 
-const { settings, save, settled } = useDisplayLiveSettings((): IDisplay => props.display);
+const { snapshot, now, failed, loading, refresh } = useDisplayHardware(
+	() => props.display.id,
+	() => props.active
+);
+const allowed = (key: string): boolean => !(key in targets) || canSaveSetting(snapshot.value, props.display, key as HardwareSetting);
+const { settings, save: submit, settled, pending, failed: failures } = useDisplayLiveSettings((): IDisplay => props.display, allowed);
+
+const save = (change: Parameters<typeof submit>[0]): void => {
+	if (props.disabled || !Object.keys(change).every(allowed)) return;
+	const saved = submit(change);
+	if (Object.keys(change).some((key) => key in targets)) void saved.then(refresh);
+};
+
+const canRetry = (key: string): boolean =>
+	snapshot.value?.functions.some((item) => settingFor(item) === key && ['rejected', 'timed_out', 'unconfirmed'].includes(item.result)) ?? false;
 
 // The edit form copies the display when it opens, so the page waits for the changes made here first
 defineExpose({ settled });
 
 // Where a handle is while it moves; the setting is saved once it is let go
 const moving = reactive<Partial<Record<LevelKey, number>>>({});
+
+watch(snapshot, () => {
+	for (const key of Object.keys(moving) as LevelKey[]) if (!allowed(key)) delete moving[key];
+});
 
 const onLevel = (key: LevelKey, value: number): void => {
 	delete moving[key];
@@ -155,7 +206,9 @@ const info = computed<KvGridItem[]>((): KvGridItem[] => {
 });
 
 const sections = computed<Section[]>((): Section[] => {
-	const { audioOutputSupported, audioInputSupported } = props.display;
+	const has = (channel: string) => snapshot.value?.functions.some((item) => item.channel === channel);
+	const audioOutputSupported = has('speaker') || props.display.audioOutputSupported;
+	const audioInputSupported = has('microphone') || props.display.audioInputSupported;
 
 	const peripherals: Control[] = [];
 
@@ -168,7 +221,12 @@ const sections = computed<Section[]>((): Section[] => {
 				label: t('displaysModule.detail.peripherals.speaker'),
 				hint: t('displaysModule.detail.peripherals.speakerHint'),
 			},
-			{ kind: 'level', key: 'speakerVolume', label: t('displaysModule.detail.peripherals.speakerVolume'), disabled: !settings.value.speaker }
+			{
+				kind: 'level',
+				key: 'speakerVolume',
+				label: t('displaysModule.detail.peripherals.speakerVolume'),
+				disabled: snapshot.value?.state === 'legacy' && !settings.value.speaker,
+			}
 		);
 	}
 
@@ -184,7 +242,7 @@ const sections = computed<Section[]>((): Section[] => {
 				kind: 'level',
 				key: 'microphoneVolume',
 				label: t('displaysModule.detail.peripherals.microphoneVolume'),
-				disabled: !settings.value.microphone,
+				disabled: snapshot.value?.state === 'legacy' && !settings.value.microphone,
 			}
 		);
 	}
