@@ -209,6 +209,9 @@ const profileValues = (profile: SettingsProfileFormProps['profile']): SettingsPr
 // A cleared field holds an empty string or undefined, the saved profile null: all of them mean nothing is filled in
 const sameValue = (a: string | null | undefined, b: string | null | undefined): boolean => (a ?? '') === (b ?? '');
 
+// The fields kept by the server; the theme stays in this browser
+const ACCOUNT_FIELDS: (keyof SettingsProfileFormFields)[] = ['email', 'firstName', 'lastName', 'language'];
+
 const profileForm = reactive<SettingsProfileFormFields>(profileValues(props.profile));
 
 // The form differs from the saved profile; the page's footer offers Discard and says whether everything is saved
@@ -269,7 +272,7 @@ const followSaved = (fields: (keyof SettingsProfileFormFields)[]): void => {
 
 watch(
 	(): SettingsProfileFormProps['profile'] => props.profile,
-	(): void => followSaved(['email', 'firstName', 'lastName', 'language'])
+	(): void => followSaved(ACCOUNT_FIELDS)
 );
 
 // Apart from the account: a field set back to its old value while a save runs must stay marked until what was saved, the
@@ -332,20 +335,25 @@ watch(
 				// What this save is about; the fields stay editable while it runs. A theme not chosen here is left to the top bar
 				const submitted: SettingsProfileFormFields = { ...profileForm };
 				const themeChosen = submitted.theme !== theme.value;
+				const saved = profileValues(props.profile);
+				// Nothing for the server then, so the theme does not depend on its answer
+				const themeOnly = themeChosen && ACCOUNT_FIELDS.every((field): boolean => sameValue(submitted[field], saved[field]));
 
 				saving = true;
 
 				try {
-					await sessionStore.edit({
-						id: props.profile.id,
-						data: {
-							// The server refuses an empty name or email; nothing filled in is null
-							firstName: submitted.firstName || null,
-							lastName: submitted.lastName || null,
-							email: submitted.email || null,
-							language: localeToLang(submitted.language),
-						},
-					});
+					if (!themeOnly) {
+						await sessionStore.edit({
+							id: props.profile.id,
+							data: {
+								// The server refuses an empty name or email; nothing filled in is null
+								firstName: submitted.firstName || null,
+								lastName: submitted.lastName || null,
+								email: submitted.email || null,
+								language: localeToLang(submitted.language),
+							},
+						});
+					}
 
 					if (themeChosen) {
 						theme.value = submitted.theme;

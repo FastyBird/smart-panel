@@ -159,6 +159,21 @@ describe('SettingsProfileForm', (): void => {
 
 		expect(theme.value).toBe('dark');
 		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+		// Nothing of the account changed, so the server has no say in it
+		expect(mockSessionStore.edit).not.toHaveBeenCalled();
+		expect(wrapper.emitted('update:remoteFormResult')?.at(-1)).toEqual([FormResult.OK]);
+	});
+
+	it('keeps the theme as an unsaved change when the account fields saved with it are refused', async (): Promise<void> => {
+		(mockSessionStore.edit as Mock).mockRejectedValueOnce(new Error());
+
+		await wrapper.find('input[name="firstName"]').setValue('Jane');
+		wrapper.findAllComponents(ElSelect)[1]!.vm.$emit('update:modelValue', 'dark');
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		expect(theme.value).toBe('auto');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
 	});
 
 	it('saves the theme it was submitted with, not one chosen while the save runs', async (): Promise<void> => {
@@ -167,13 +182,14 @@ describe('SettingsProfileForm', (): void => {
 
 		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
 
+		await wrapper.find('input[name="firstName"]').setValue('Jane');
 		select.vm.$emit('update:modelValue', 'dark');
 		await wrapper.setProps({ remoteFormSubmit: true });
 		await flushPromises();
 
 		// Back to what is still the saved one: newer input all the same
 		select.vm.$emit('update:modelValue', 'auto');
-		await wrapper.setProps({ profile: { ...wrapper.props().profile } });
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane' } });
 		await flushPromises();
 		resolveEdit({});
 		await flushPromises();
