@@ -424,9 +424,10 @@ install_android() (
 		print_warning "Configure the Android backend in the app on first launch."
 	fi
 
-	# A standalone or piped /display installer has no checkout. Only run the exact helper
-	# shipped with this script. Update the pin together with android_install.py.
+	# Release copies and cached /display scripts must still work when main changes.
+	# Update the Git blob ID (git hash-object) and SHA-256 together with android_install.py.
 	local source_path="apps/backend/src/modules/system/scripts/android_install.py"
+	local helper_blob="18198c6f789a19873322e13b863e1d9210529c21"
 	local expected="50ec1a798b590d492978a4257a26426541ac3f96ff08c8eb972f0d6c1974bdf1"
 	local helper="" temp_dir
 	if [[ -n "${BASH_SOURCE[0]:-}" ]]; then
@@ -437,7 +438,8 @@ install_android() (
 		trap 'rm -rf -- "$temp_dir"' EXIT
 		helper="$temp_dir/android_install.py"
 		curl -q -fsSL --proto '=https' --connect-timeout 10 --max-time 30 --max-filesize 1048576 \
-			"https://raw.githubusercontent.com/${GITHUB_REPO}/main/${source_path}" -o "$helper"
+			-H 'Accept: application/vnd.github.raw+json' \
+			"https://api.github.com/repos/${GITHUB_REPO}/git/blobs/${helper_blob}" -o "$helper"
 	fi
 	if ! python3 -I -c 'import hashlib,sys; sys.exit(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest() != sys.argv[2])' "$helper" "$expected"; then
 		print_error "Cannot verify the Android installer. Check Python 3 and use a matching copy of the display script."

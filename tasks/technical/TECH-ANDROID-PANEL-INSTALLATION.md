@@ -59,10 +59,12 @@ preflight failure.
 The [shared verifier](../../apps/backend/src/modules/system/scripts/android_install.py) serves the shell
 installer, `system:update:panel` and `smart-panel-service update-panel`. Use `--platform android --serial <id>`
 and an independently trusted `FB_PANEL_ANDROID_CERT_SHA256`. Select an exact `--version`, one prerelease
-channel (`--alpha` or `--beta`) or the latest stable release by default. Keep the helper SHA-256 pin in
-`scripts/install-display.sh` in sync when changing the verifier.
+channel (`--alpha` or `--beta`) or the latest stable release by default. Release copies and cached `/display`
+scripts fetch the exact verifier by Git blob ID regardless of the requested APK version. When the verifier
+changes, update both `helper_blob` (`git hash-object`) and `expected` (SHA-256) in `scripts/install-display.sh`.
+The installer checks the SHA-256 of both local and downloaded copies before execution.
 
-- `python3 -IB scripts/test_android_install.py` exercises the local and piped script, fake release assets,
+- `python3 -IB scripts/test_android_install.py` exercises local, standalone and piped scripts, fake release assets,
   device selection, failed preflight with zero writes, transfer errors, post-install reads and cleanup.
 - `python3 -IB scripts/test_android_install_signed.py` uses the AWP-1 test fixture builder, Python 3.11+,
   Java 17, Android platform 36 and Build Tools 36.0.0. Two distinct disposable signers reproduce the
@@ -72,9 +74,11 @@ channel (`--alpha` or `--beta`) or the latest stable release by default. Keep th
   covers CLI routing, Linux and flutter-pi confirmation and failures. Run
   `node --test build/tests/android-update.test.mjs` for the packaged command.
 
-All results use simulated GitHub and ADB responses. The published signing identity remains pending in
-AWP-1. No release binary or physical unit was used. AWP-6 owns device evidence, including registration,
-application health, startup and recovery.
+The automated tests use simulated GitHub and ADB responses. A separate check fetched the pinned blob from
+GitHub with both a standalone copy and a piped script. Both verified the helper and stopped at the missing
+certificate fingerprint with no ADB on the path. The published signing identity remains pending in AWP-1.
+No release binary or physical unit was used. AWP-6 owns device evidence, including registration, application
+health, startup and recovery.
 
 ## 6. Technical constraints
 

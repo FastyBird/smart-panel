@@ -439,6 +439,7 @@ print("List of devices attached\\nfixture-A\\tdevice\\nfixture-B\\tdevice")
             "curl",
             """
 if "-o" in sys.argv:
+    Path("helper-request").write_text("\\n".join(sys.argv[1:]))
     Path(sys.argv[-1]).write_bytes(Path(os.environ["HELPER"]).read_bytes())
 else:
     Path("request").write_text(sys.argv[-1])
@@ -474,6 +475,22 @@ else:
                 request = self.root / "request"
                 self.assertEqual(request.read_text(), installer.API + "/tags/v1.1.0-beta.0")
                 request.unlink()
+                self.assertEqual((self.root / "helper-request").exists(), piped)
+
+    def test_release_copy_fetches_the_exact_helper_blob_independent_of_apk_version(self):
+        self.script = Path(shutil.copyfile(self.script, self.root / "install-display.sh"))
+        helper = self.helper.read_bytes()
+        # Git uses the object header and contents for addressing. The installer verifies SHA-256 separately.
+        blob = hashlib.sha1(f"blob {len(helper)}\0".encode() + helper, usedforsecurity=False).hexdigest()
+        url = f"https://api.github.com/repos/{installer.REPO}/git/blobs/{blob}"
+        for tag in ("v1.1.0-alpha.74", "v1.1.0-beta.0"):
+            with self.subTest(tag=tag):
+                self.invoke("--serial", "fixture-B", "--version", tag)
+                args = (self.root / "helper-request").read_text().splitlines()
+                self.assertEqual([arg for arg in args if arg.startswith("https://")], [url])
+                self.assertIn("Accept: application/vnd.github.raw+json", args)
+                self.assertEqual((self.root / "request").read_text(), f"{installer.API}/tags/{tag}")
+                (self.root / "helper-request").unlink()
 
     def test_missing_duplicate_serial_home_request_and_untrusted_helper(self):
         self.assertIn("requires --serial", self.invoke())
