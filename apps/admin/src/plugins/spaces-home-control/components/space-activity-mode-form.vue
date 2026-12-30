@@ -5,7 +5,7 @@
 			class="flex-1 min-h-0 overflow-y-auto px-5 pt-1 pb-2"
 		>
 			<el-alert
-				v-if="props.error === 'conflict'"
+				v-if="conflict"
 				:title="text('conflict')"
 				type="warning"
 				:closable="false"
@@ -253,7 +253,7 @@
 				type="primary"
 				text
 				class="px-1.5! order-1 tp:order-none justify-self-end"
-				:disabled="!props.editable || props.saving || props.error === 'conflict'"
+				:disabled="!props.editable || props.saving || conflict"
 				data-testid="reset"
 				@click="reset"
 			>
@@ -277,7 +277,7 @@
 			<el-button
 				type="primary"
 				class="order-3 tp:order-none ml-0!"
-				:disabled="!props.editable || !dirty || props.error === 'conflict'"
+				:disabled="!props.editable || !dirty || conflict"
 				:loading="props.saving"
 				data-testid="save"
 				@click="onSave"
@@ -289,7 +289,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElButton, ElForm, ElFormItem, ElInputNumber, ElOption, ElSegmented, ElSelect } from 'element-plus';
@@ -314,9 +314,9 @@ import {
 	activityForm,
 	blockedDomains,
 	changedDomains,
-	defaultActivityForm,
+	defaultActivityConfiguration,
 } from '../composables/activityModes.form';
-import type { ActivityConfig } from '../composables/useSpaceActivityModes';
+import type { ActivityConfig, ActivityConfiguration } from '../composables/useSpaceActivityModes';
 
 import type { ISpaceActivityModeFormProps } from './space-activity-mode-form.types';
 
@@ -383,12 +383,21 @@ const bodyEl = ref<HTMLElement | null>(null);
 const base = ref<ActivityConfig>(props.mode);
 const form = ref<ActivityForm>(activityForm(props.mode.activity_configuration));
 
+// Where domains left unchanged take their values from: what is saved, or the defaults after a reset
+const kept = ref<ActivityConfiguration>(props.mode.activity_configuration);
+
 // A field without a value is told about once Save was tried, not while it is still being filled in
 const tried = ref<boolean>(false);
 const saved = ref<boolean>(false);
+const submitting = ref<boolean>(false);
 
-const changed = computed<ActivityDomain[]>((): ActivityDomain[] => changedDomains(form.value, base.value.activity_configuration));
+const changed = computed<ActivityDomain[]>((): ActivityDomain[] => changedDomains(form.value, base.value.activity_configuration, kept.value));
 const dirty = computed<boolean>((): boolean => changed.value.length > 0);
+
+// The mode was changed elsewhere since the form started, which a save or a check found out
+const outdated = computed<boolean>((): boolean => props.mode.activity_revision !== base.value.activity_revision);
+const conflict = computed<boolean>((): boolean => props.error === 'conflict' || (outdated.value && !submitting.value));
+
 const errors = computed<ActivityFormErrors>((): ActivityFormErrors => activityErrors(form.value));
 
 const message = (field: keyof ActivityFormErrors): string => (tried.value && errors.value[field] ? text(`errors.${errors.value[field]}`) : '');
@@ -445,13 +454,18 @@ const note = (domain: ActivityDomain): INote | null => {
 
 	const isChanged = changed.value.includes(domain);
 
-	// Every light can do what a mode asks of it, so there is nothing to wait for
+	// Every light that is not hidden can do what a mode asks of it, so there is nothing to wait for
 	if (domain === 'lighting' && props.devices.lighting !== null) {
 		return errors.value.lightingMode ? null : ready(domain);
 	}
 
 	if (isChanged && action !== 'stop') {
 		return { tone: 'info', text: text('readiness.later') };
+	}
+
+	// The check is about what is saved now, which is no longer what the form shows
+	if (outdated.value) {
+		return null;
 	}
 
 	const result = isChanged ? undefined : props.readiness?.find((entry) => (entry.domain as string) === domain);
@@ -486,10 +500,19 @@ const setAction = (domain: ActivityDomain, action: ActivityAction): void => {
 
 const start = (mode: ActivityConfig): void => {
 	base.value = mode;
+	kept.value = mode.activity_configuration;
 	form.value = activityForm(mode.activity_configuration);
 	tried.value = false;
 	saved.value = false;
 };
+
+// Without a draft there is nothing to lose, so the form follows what is saved
+watch(
+	(): number => props.mode.activity_revision,
+	(): void => {
+		if (!dirty.value) start(props.mode);
+	}
+);
 
 const onDiscard = (): void => {
 	start(props.mode);
@@ -498,7 +521,8 @@ const onDiscard = (): void => {
 
 // Only the form: nothing is saved until Save
 const reset = (): void => {
-	form.value = defaultActivityForm(base.value.activity_mode);
+	kept.value = defaultActivityConfiguration(base.value.activity_mode);
+	form.value = activityForm(kept.value);
 	tried.value = false;
 };
 
@@ -513,7 +537,11 @@ const onSave = async (): Promise<void> => {
 		return;
 	}
 
-	const mode = await props.save(base.value, activityConfiguration(form.value, base.value.activity_configuration));
+	submitting.value = true;
+
+	const mode = await props.save(base.value, activityConfiguration(form.value, kept.value));
+
+	submitting.value = false;
 
 	if (mode) {
 		start(mode);

@@ -26,6 +26,7 @@ const harness = vi.hoisted(() => ({
 	localized: false,
 	phone: false,
 	targets: { lighting: 3, climate: 1, covers: 2 } as Record<string, number>,
+	hidden: 0,
 	endpoints: [] as { deviceId: string }[],
 	spaceDevices: null as Ref<{ id: string }[]> | null,
 	devicesLoaded: null as Ref<boolean> | null,
@@ -55,7 +56,10 @@ vi.mock('../composables/useSpaceRoleTargets', () => ({
 		states: Object.fromEntries(
 			Object.entries(harness.targets).map(([domain, count]) => [
 				domain,
-				{ failed: false, targets: Array.from({ length: count }, (_, index) => ({ deviceId: `${domain}-${index}` })) },
+				{
+					failed: false,
+					targets: Array.from({ length: count }, (_, index) => ({ deviceId: `${domain}-${index}`, role: index < harness.hidden ? 'hidden' : null })),
+				},
 			])
 		),
 	}),
@@ -106,6 +110,7 @@ let conflictOn: string | null;
 let refuseOn: string | null;
 let results: { domain: string; status: string; reason: string }[];
 let previewStatus: number;
+let beforePreview: (() => Promise<void>) | null;
 const json = (data: unknown, status = 200) => new Response(JSON.stringify({ data }), { status, headers: { 'Content-Type': 'application/json' } });
 const PROPS = { spaceId: 'space', spaceName: 'Living room', spaceType: SpaceType.ROOM };
 const render = async () => {
@@ -156,6 +161,8 @@ beforeEach(() => {
 	harness.localized = false;
 	harness.phone = false;
 	harness.targets = { lighting: 3, climate: 1, covers: 2 };
+	harness.hidden = 0;
+	beforePreview = null;
 	harness.endpoints = [{ deviceId: 'tv' }];
 	harness.client = createClient<paths>({
 		baseUrl: 'http://localhost/api/v1',
@@ -164,7 +171,10 @@ beforeEach(() => {
 			const body = request.method === 'GET' ? undefined : await request.json();
 			const mode = path.split('/')[8];
 			requests.push({ method: request.method, path, mode, body });
-			if (path.endsWith('/preview')) return json(results, previewStatus);
+			if (path.endsWith('/preview')) {
+				await beforePreview?.();
+				return body.data.expected_revision === server[mode].activity_revision ? json(results, previewStatus) : json(null, 409);
+			}
 			if (request.method === 'PUT') {
 				if (refuseOn === mode) return json(null, 500);
 				if (conflictOn === mode) {
@@ -254,6 +264,30 @@ describe('activity modes list', { timeout: 15_000 }, () => {
 		await wrapper.get('[data-testid="move-work"]').trigger('keydown', { key: 'ArrowUp' });
 		await flushPromises();
 		expect(puts()).toHaveLength(2);
+	});
+
+	it('lets the page wait until every mode that moved is saved', async () => {
+		const wrapper = await render();
+		void wrapper.get('[data-testid="move-relax"]').trigger('keydown', { key: 'ArrowDown' });
+		void wrapper.get('[data-testid="move-work"]').trigger('keydown', { key: 'ArrowDown' });
+		await wrapper.vm.waitForSave();
+		expect(puts().map((request) => request.mode)).toEqual(['sleep', 'relax']);
+		expect([server.sleep.activity_order, server.relax.activity_order]).toEqual([1, 2]);
+	});
+
+	it('keeps the answer of a mode that moved while it was checked again', async () => {
+		results = [{ domain: 'covers', status: 'no_targets', reason: 'no_compatible_covers' }];
+		const wrapper = await render();
+		let answer = () => {};
+		beforePreview = () => new Promise((resolve) => (answer = resolve));
+		await click(wrapper, 'edit-relax');
+		await click(wrapper, 'cancel');
+		await wrapper.get('[data-testid="move-relax"]').trigger('keydown', { key: 'ArrowDown' });
+		await flushPromises();
+		answer();
+		await flushPromises();
+		expect(server.relax.activity_revision).toBe(2);
+		expect(wrapper.find('[data-testid="blocked-relax"]').exists()).toBe(true);
 	});
 
 	it('moves a mode by dragging its handle', async () => {
@@ -374,6 +408,28 @@ describe('activity mode editor', { timeout: 15_000 }, () => {
 		expect(puts()[0].body?.data.configuration).toMatchObject({ covers: { position: 75 }, media: { enabled: true, activity: 'off' } });
 	});
 
+	it('leaves no value from before a reset in a domain that is not set', async () => {
+		server.work.activity_configuration = { ...configuration(), climate: { enabled: true, mode: 'heat', setpoint: 21 } as { enabled: boolean } };
+		const wrapper = await render();
+		await click(wrapper, 'edit-work');
+		await click(wrapper, 'reset');
+		await click(wrapper, 'save');
+		expect(server.work.activity_configuration.climate).toEqual({ enabled: false });
+	});
+
+	it('counts only lights that are not hidden, and leaves a space with none but those to the check', async () => {
+		harness.hidden = 1;
+		const wrapper = await render();
+		await click(wrapper, 'edit-work');
+		expect(note(wrapper, 'lighting')).toEqual(['ok', 'readiness.ready · spacesHomeControlPlugin.configure.counts.lights:2']);
+		wrapper.unmount();
+		harness.hidden = 3;
+		results = [{ domain: 'lighting', status: 'no_targets', reason: 'no_compatible_lights' }];
+		const hidden = await render();
+		await click(hidden, 'edit-work');
+		expect(note(hidden, 'lighting')).toEqual(['warn', 'reasons.noTargets']);
+	});
+
 	it('says whether a domain can run, and only for what is saved', async () => {
 		results = [
 			{ domain: 'lighting', status: 'ready', reason: '' },
@@ -433,6 +489,33 @@ describe('activity mode editor', { timeout: 15_000 }, () => {
 		await choose(wrapper, ElInputNumber, 'covers-position', 70);
 		await click(wrapper, 'save');
 		expect(puts()[1].body?.data).toMatchObject({ expected_revision: 9 });
+	});
+
+	it('finds a mode changed elsewhere when it is opened, and shows what is saved now', async () => {
+		const wrapper = await render();
+		server.work = { ...server.work, activity_revision: 4, activity_configuration: { ...configuration(), covers: { enabled: true, position: 30 } } };
+		await click(wrapper, 'edit-work');
+		expect(wrapper.find('[data-testid="mode-conflict"]').exists()).toBe(false);
+		expect(note(wrapper, 'covers')?.[0]).toBe('ok');
+		await choose(wrapper, ElInputNumber, 'lighting-brightness', 40);
+		await click(wrapper, 'save');
+		expect(puts()[0].body?.data).toMatchObject({ expected_revision: 4, configuration: { covers: { position: 30 } } });
+	});
+
+	it('keeps a draft when a check finds the mode changed elsewhere, without judging it by the new values', async () => {
+		harness.devicesLoaded!.value = true;
+		const wrapper = await render();
+		await click(wrapper, 'edit-work');
+		await choose(wrapper, ElInputNumber, 'lighting-brightness', 40);
+		server.work = { ...server.work, activity_revision: 4, activity_configuration: { ...configuration(), covers: { enabled: true, position: 30 } } };
+		harness.spaceDevices!.value = [{ id: 'blinds' }];
+		await flushPromises();
+		expect(wrapper.find('[data-testid="mode-conflict"]').exists()).toBe(true);
+		expect(note(wrapper, 'covers')).toBeNull();
+		expect(wrapper.get('[data-testid="save"]').attributes('disabled')).toBeDefined();
+		await click(wrapper, 'discard');
+		expect(wrapper.find('[data-testid="mode-conflict"]').exists()).toBe(false);
+		expect(note(wrapper, 'covers')?.[0]).toBe('ok');
 	});
 
 	it('takes the whole width on a phone, without the arrows', async () => {

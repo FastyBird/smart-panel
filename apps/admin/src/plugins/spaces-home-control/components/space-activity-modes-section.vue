@@ -253,9 +253,12 @@ const devices = computed<ActivityDomainDevices>((): ActivityDomainDevices => {
 		!read[domain] || states[domain].failed ? null : states[domain].targets.map((found) => found.deviceId);
 
 	const climate = targets('climate');
+	const lights = targets('lighting');
+	// Modes leave hidden lights alone. With no other light, the check of the saved mode tells what is wrong
+	const shownLights = states.lighting.targets.filter((light) => light.role !== 'hidden').length;
 
 	return {
-		lighting: targets('lighting')?.length ?? null,
+		lighting: lights?.length ? shownLights || null : (lights?.length ?? null),
 		// A climate device is a target per role it can have
 		climate: climate && new Set(climate).size,
 		covers: targets('covers')?.length ?? null,
@@ -315,17 +318,19 @@ const step = async (by: -1 | 1): Promise<void> => {
 	if (mode && (await leave())) open(mode);
 };
 
-// The last write, for the page to wait for before it is left
-let submission: Promise<ActivityConfig | null> | null = null;
+// The last save or move, for the page to wait for before it is left
+let submission: Promise<unknown> | null = null;
 
 const save = (from: ActivityConfig, configuration: ActivityConfiguration): Promise<ActivityConfig | null> => {
-	submission = write(from.activity_mode, from.activity_revision, {
+	const saving = write(from.activity_mode, from.activity_revision, {
 		enabled: from.activity_enabled,
 		display_order: from.activity_order,
 		configuration,
 	});
 
-	return submission;
+	submission = saving;
+
+	return saving;
 };
 
 const toggle = async (mode: ActivityConfig, enabled: boolean): Promise<void> => {
@@ -369,8 +374,14 @@ const onDragEnd = (): void => {
 	target.value = -1;
 };
 
+/** A move saves one mode after another, so leaving in the middle would keep only a part of the new order */
+const moveTo = (mode: ActivityMode, to: number): void => {
+	// A second move is refused while one is being saved, and must not take its place here
+	if (!busy.value) submission = move(mode, to);
+};
+
 const onDrop = (): void => {
-	if (dragged.value !== null && target.value !== -1) void move(dragged.value, target.value);
+	if (dragged.value !== null && target.value !== -1) moveTo(dragged.value, target.value);
 
 	onDragEnd();
 };
@@ -378,7 +389,7 @@ const onDrop = (): void => {
 const onMoveTo = async (event: KeyboardEvent, mode: ActivityConfig, to: number): Promise<void> => {
 	const handle = event.currentTarget as HTMLElement;
 
-	void move(mode.activity_mode, to);
+	moveTo(mode.activity_mode, to);
 
 	// A row that changes its place in the page loses the focus
 	await nextTick();

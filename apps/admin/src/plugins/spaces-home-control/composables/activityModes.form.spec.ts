@@ -10,7 +10,7 @@ import {
 	activityForm,
 	blockedDomains,
 	changedDomains,
-	defaultActivityForm,
+	defaultActivityConfiguration,
 } from './activityModes.form';
 import { type ActivityConfiguration, ActivityMode, type ActivityReadiness } from './useSpaceActivityModes';
 
@@ -80,18 +80,23 @@ describe('activity mode form', () => {
 	});
 
 	it('starts a mode over with what a new space has', () => {
-		const saved = configuration();
-
-		expect(activityConfiguration(defaultActivityForm(ActivityMode.relax), saved)).toMatchObject({
+		expect(defaultActivityConfiguration(ActivityMode.relax)).toMatchObject({
 			lighting: { enabled: true, mode: LightingMode.relax },
 			covers: { enabled: true, position: 100 },
 			media: { enabled: true, activity: MediaActivity.background },
 		});
-		expect(activityConfiguration(defaultActivityForm(ActivityMode.away), saved)).toMatchObject({
+
+		const kept = defaultActivityConfiguration(ActivityMode.away);
+		const saved = configuration({ climate: { enabled: false, mode: 'heat', setpoint: 21 }, covers: { enabled: false, position: 50 } });
+
+		expect(activityConfiguration(activityForm(kept), kept)).toEqual({
 			lighting: { enabled: true, mode: LightingMode.off },
-			covers: { enabled: false },
+			climate: { enabled: false },
+			covers: { enabled: false, position: 0 },
 			media: { enabled: true, activity: MediaActivity.off },
+			security: { enabled: false },
 		});
+		expect(changedDomains(activityForm(kept), saved, kept)).toEqual(['lighting', 'climate', 'covers', 'media']);
 	});
 
 	it('counts domains that cannot run, but not a stop with nothing playing', () => {

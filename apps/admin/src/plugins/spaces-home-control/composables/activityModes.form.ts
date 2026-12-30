@@ -107,8 +107,9 @@ export const activityConfiguration = (form: ActivityForm, saved: ActivityConfigu
 	) as unknown as ActivityConfiguration;
 };
 
-export const changedDomains = (form: ActivityForm, saved: ActivityConfiguration): ActivityDomain[] => {
-	const configuration = activityConfiguration(form, saved);
+/** `kept` is where domains left unchanged take their values from, when that is not what is saved */
+export const changedDomains = (form: ActivityForm, saved: ActivityConfiguration, kept: ActivityConfiguration = saved): ActivityDomain[] => {
+	const configuration = activityConfiguration(form, kept);
 
 	return ACTIVITY_DOMAINS.filter((domain) => !isEqual(configuration[domain], omitBy(saved[domain], isNil)));
 };
@@ -153,23 +154,20 @@ export const activityErrors = ({ lighting, climate, covers, media }: ActivityFor
  * What a new space starts with, kept in step with `space-activity.defaults.ts` of the backend. The backend's own reset
  * saves at once, and it takes the switch and the place in the list back too
  */
-export const defaultActivityForm = (mode: ActivityMode): ActivityForm => {
-	const lighting: Partial<Record<ActivityMode, ActivityForm['lighting']>> = {
-		[ActivityMode.work]: { action: 'set', mode: LightingMode.work },
-		[ActivityMode.sleep]: { action: 'off' },
-		[ActivityMode.away]: { action: 'off' },
+export const defaultActivityConfiguration = (mode: ActivityMode): ActivityConfiguration => {
+	const lighting: Partial<Record<ActivityMode, LightingMode>> = {
+		[ActivityMode.work]: LightingMode.work,
+		[ActivityMode.sleep]: LightingMode.off,
+		[ActivityMode.away]: LightingMode.off,
 	};
 
 	return {
-		lighting: lighting[mode] ?? { action: 'set', mode: LightingMode.relax },
-		climate: { action: 'unchanged' },
-		covers: {
-			action: mode === ActivityMode.away ? 'unchanged' : 'set',
-			position: mode === ActivityMode.work ? 75 : mode === ActivityMode.relax ? 100 : 0,
-		},
-		media: mode === ActivityMode.relax ? { action: 'set', activity: MediaActivity.background } : { action: 'stop' },
-		security: { action: 'unchanged' },
-	};
+		lighting: { enabled: true, mode: lighting[mode] ?? LightingMode.relax },
+		climate: { enabled: false },
+		covers: { enabled: mode !== ActivityMode.away, position: mode === ActivityMode.work ? 75 : mode === ActivityMode.relax ? 100 : 0 },
+		media: { enabled: true, activity: mode === ActivityMode.relax ? MediaActivity.background : MediaActivity.off },
+		security: { enabled: false },
+	} as unknown as ActivityConfiguration;
 };
 
 /** Whether a checked domain cannot run. Stopping the playback has nothing to do while nothing plays, which is fine */

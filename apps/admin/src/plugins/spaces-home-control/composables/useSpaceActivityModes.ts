@@ -43,17 +43,27 @@ export const useSpaceActivityModes = (spaceId: Ref<string | undefined>) => {
 		const revision = config.activity_revision;
 		const request = (checks[mode] ?? 0) + 1;
 		checks[mode] = request;
+		// A mode saved in the meantime has an answer or a check of its own
+		const isCurrent = () =>
+			id === spaceId.value &&
+			checks[mode] === request &&
+			configs.value.some((row) => row.activity_mode === mode && row.activity_revision === revision);
 		let results: ActivityReadiness | null = null;
 		try {
-			const { data } = await client.POST(`${base}/{mode}/preview`, {
+			const { data, response } = await client.POST(`${base}/{mode}/preview`, {
 				params: { path: { id, mode } },
 				body: { data: { expected_revision: revision } },
 			});
+			if (response.status === 409) {
+				// Changed elsewhere: what is saved now is shown, and checked in place of this one
+				const row = await read(id, mode);
+				if (isCurrent() && row.activity_revision > revision) return replace(row);
+			}
 			results = data?.data ?? null;
 		} catch {
 			// Told by `null`
 		}
-		if (id === spaceId.value && checks[mode] === request) checked.value = { ...checked.value, [mode]: { revision, results } };
+		if (isCurrent()) checked.value = { ...checked.value, [mode]: { revision, results } };
 	};
 	const checkAll = async (): Promise<void> => {
 		await Promise.all(configs.value.map((row) => check(row.activity_mode)));
