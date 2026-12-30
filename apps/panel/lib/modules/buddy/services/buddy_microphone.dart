@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fastybird_smart_panel/modules/buddy/services/playback_isolation.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_pcm.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
@@ -15,11 +16,13 @@ import 'package:uuid/uuid.dart';
 class BuddyMicrophone extends ChangeNotifier {
   BuddyMicrophone(
     this._display, {
+    PlaybackIsolation? playback,
     RecordPlatform? platform,
     Duration Function()? elapsed,
     bool? linux,
     Future<Directory> Function()? temporaryDirectory,
-  }) : linux = linux ?? Platform.isLinux,
+  }) : playback = playback ?? PlaybackIsolation(),
+       linux = linux ?? Platform.isLinux,
        _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory,
        _platform = platform ?? RecordPlatform.instance {
     final clock = Stopwatch()..start();
@@ -29,6 +32,7 @@ class BuddyMicrophone extends ChangeNotifier {
   }
 
   final DisplayRepository _display;
+  final PlaybackIsolation playback;
   final RecordPlatform _platform;
   final bool linux;
   final Future<Directory> Function() _temporaryDirectory;
@@ -59,11 +63,11 @@ class BuddyMicrophone extends ChangeNotifier {
     required bool manual,
     required VoidCallback onStreamError,
   }) {
-    if (!allowed || this.manual) return null;
+    if (!allowed || !playback.canRecord || this.manual) return null;
     // The automatic listener relinquishes ownership synchronously. A late
     // platform start is still stopped and disposed before the next start.
     if (manual) onManualChanged?.call(true);
-    if (_owner != null || !allowed) return null;
+    if (_owner != null || !allowed || !playback.canRecord) return null;
     return _owner = BuddyRecording._(this, manual, onStreamError);
   }
 
@@ -83,6 +87,7 @@ class BuddyMicrophone extends ChangeNotifier {
     _display.removeListener(_privacyChanged);
     _display.choices.removeListener(_privacyChanged);
     onManualChanged = null;
+    playback.dispose();
     notifyListeners();
     super.dispose();
   }
@@ -98,7 +103,11 @@ class BuddyRecording {
   final VoidCallback _onStreamError;
   final _id = const Uuid().v4();
   RecordPlatform get _platform => _mic._platform;
-  bool get active => _mic._owner == this && _mic.allowed && _closing == null;
+  bool get active =>
+      _mic._owner == this &&
+      _mic.allowed &&
+      _mic.playback.canRecord &&
+      _closing == null;
   File? _manualFile;
   bool _created = false;
   bool _started = false;

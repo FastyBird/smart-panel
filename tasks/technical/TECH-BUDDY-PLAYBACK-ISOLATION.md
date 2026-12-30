@@ -5,7 +5,7 @@ Type: technical
 Scope: panel
 Size: medium
 Parent: EPIC-DISPLAY-RUNTIME-OPTIMIZATION
-Status: planned
+Status: in-progress
 Priority: P1
 Created: 2026-12-30
 GitHub: [#2085](https://github.com/FastyBird/smart-panel/issues/2085)
@@ -40,19 +40,30 @@ every device.
 
 ## 4. Acceptance criteria
 
-- [ ] Define states for idle, listening, recording, response playback, interruption, mute and recovery. Provide a
+- [x] Define states for idle, listening, recording, response playback, interruption, mute and recovery. Provide a
       deterministic fallback when there is no usable playback reference.
-- [ ] Buddy speaking its own wake phrase, a chime and repeated playback produce no self-triggered upload in the
+- [x] Buddy speaking its own wake phrase, a chime and repeated playback produce no self-triggered upload in the
       acceptance trace. User speech is accepted again after the documented recovery interval.
-- [ ] Cancel stale callbacks and buffers after playback errors, disconnection, alert interruption or mute. Avoid
+- [x] Cancel stale callbacks and buffers after playback errors, disconnection, alert interruption or mute. Avoid
       overlap with push-to-talk. Priority announcements still sound under the existing policy.
-- [ ] Measure the CPU cost of echo handling and keep it inactive when unnecessary. Document which devices support
+- [x] Measure the CPU cost of echo handling and keep it inactive when unnecessary. Document which devices support
       interruption by voice and which pause listening.
 
 ## 5. Verification
 
 Use paired synthetic playback and microphone streams for tests of echo-only audio, speech after playback, rapid
 mute, interruptions and disposal. Verify the fallback on a physical speaker and microphone pair.
+
+### Host evidence and open verification
+
+See the [state transitions, repeatable trace and CPU measurements](../../docs/buddy-playback-isolation.md).
+The checked criteria cover the offline panel implementation. The actual Okay Nabu v2 model produced
+zero wakes or handoffs during three synthetic replies, a chime, overlapping priority output and recovery.
+The same input at 2,000 ms produced one command from the exact detection boundary. The panel currently
+presents priority overlays without generating local alert audio. Their delivery and ordering are unchanged.
+
+- [ ] Verify echo decay, wake recovery, audible priority output and CPU on an authorized physical
+      speaker and microphone pair. No device has qualified echo cancellation or hands-free activation.
 
 ## 6. Technical constraints
 

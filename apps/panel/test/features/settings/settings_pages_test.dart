@@ -681,6 +681,22 @@ void main() {
       expect(phraseSwitch(tester).value, isTrue);
     });
 
+    testWidgets(
+      'an opted-in listener paused for playback can still be disabled',
+      (tester) async {
+        final voice = register(VoiceActivationState.stopped);
+        locator.registerSingleton<DisplayRepository>(_Display());
+        await mount(tester, const VoiceActivationSettingsPage());
+
+        expect(find.text('Paused'), findsOneWidget);
+        expect(phraseSwitch(tester).value, isTrue);
+        phraseSwitch(tester).onChanged!(false);
+        await tester.pump();
+        expect(voice.updates.single.enabled, isFalse);
+        expect(find.text('Stopped'), findsOneWidget);
+      },
+    );
+
     testWidgets('with the microphone on it listens', (tester) async {
       register();
       locator.registerSingleton<DisplayRepository>(_Display());

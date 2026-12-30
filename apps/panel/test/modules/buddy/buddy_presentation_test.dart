@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
@@ -32,7 +34,18 @@ class _MockBuddyConfigRepository extends Mock
 
 class _MockDisplayRepository extends Mock implements DisplayRepository {}
 
-class _MockAudioPlaybackService extends Mock implements AudioPlaybackService {}
+class _FakePlayback extends ChangeNotifier implements AudioPlaybackService {
+  @override
+  bool canRecord = true;
+
+  void allowRecording(bool value) {
+    canRecord = value;
+    notifyListeners();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _MockVoiceActivationService extends Mock
     implements VoiceActivationService {}
@@ -114,6 +127,21 @@ class _FakeBuddyService extends ChangeNotifier implements BuddyService {
     sent.add(content);
 
     return onSend(content);
+  }
+
+  // Create the pending reply in the widget test clock when the send starts.
+  late final audioReply = Completer<BuddyMessageModel?>();
+  final audioTokens = <CancelToken?>[];
+
+  @override
+  Future<BuddyMessageModel?> sendAudioMessage(
+    Uint8List audioBytes,
+    String mimeType, {
+    String placeholderText = '',
+    CancelToken? cancelToken,
+  }) {
+    audioTokens.add(cancelToken);
+    return audioReply.future;
   }
 
   @override
@@ -224,8 +252,7 @@ void main() {
     await tester.pump();
   }
 
-  Widget chat() =>
-      BuddyChatPage(audioPlaybackService: _MockAudioPlaybackService());
+  Widget chat() => BuddyChatPage(audioPlaybackService: _FakePlayback());
 
   group('Buddy chat', () {
     testWidgets(
@@ -257,6 +284,25 @@ void main() {
         expect(find.text('Ready'), findsOneWidget);
       },
     );
+
+    testWidgets('Speak follows playback isolation without reopening the chat', (
+      tester,
+    ) async {
+      final playback = _FakePlayback();
+      await pump(tester, BuddyChatPage(audioPlaybackService: playback));
+      await tester.pump();
+      bool enabled() => tester
+          .widget<Semantics>(find.bySemanticsLabel('Speak'))
+          .properties
+          .enabled!;
+      expect(enabled(), isTrue);
+      playback.allowRecording(false);
+      await tester.pump();
+      expect(enabled(), isFalse);
+      playback.allowRecording(true);
+      await tester.pump();
+      expect(enabled(), isTrue);
+    });
 
     testWidgets('sends a starter question when it is tapped', (tester) async {
       buddy.onSend = (_) async =>
@@ -666,6 +712,37 @@ void main() {
       expect(recording.cancels, 1);
       expect(find.byType(VoiceInputOverlay), findsNothing);
     });
+
+    for (final beforeSend in [true, false]) {
+      testWidgets(
+        "manual cancellation ${beforeSend ? 'before' : 'during'} send wipes the WAV",
+        (tester) async {
+          final recording = await openVoice(tester);
+          final sample = RecordedAudio(
+            bytes: Uint8List.fromList(List.filled(100, 42)),
+            mimeType: 'audio/wav',
+            duration: const Duration(seconds: 1),
+          );
+          await tester.tap(find.bySemanticsLabel('Send now'));
+          if (beforeSend) sample.cancelToken.cancel();
+          recording.stopped.complete(sample);
+          await tester.pump();
+          if (beforeSend) {
+            expect(buddy.audioTokens, isEmpty);
+          } else {
+            expect(buddy.audioTokens.single, same(sample.cancelToken));
+            sample.cancelToken.cancel();
+            buddy.audioReply.complete(
+              _message('late', BuddyMessageRole.assistant, 'late'),
+            );
+            await tester.pump();
+          }
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(sample.bytes, everyElement(0));
+          expect(find.byType(VoiceInputOverlay), findsNothing);
+        },
+      );
+    }
 
     testWidgets('sends at a tap on the microphone and hides Cancel', (
       tester,

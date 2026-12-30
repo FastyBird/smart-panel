@@ -14,6 +14,7 @@ class SettingChoice {
 class SettingChoices extends ChangeNotifier {
   /// Capture must respect a local mute even while its save is in flight.
   static final microphone = Object();
+  static final speaker = Object();
 
   final Map<Object, SettingChoice> _choices = {};
 

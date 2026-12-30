@@ -51,6 +51,8 @@ class VoiceActivationService extends ChangeNotifier {
   @visibleForTesting
   VoiceActivationService.withLoader(this.microphone, this._load) {
     microphone.addListener(_onMuted);
+    _playbackBlocked = !microphone.playback.canRecord;
+    microphone.playback.addListener(_playbackChanged);
     microphone.onManualChanged = _manualChanged;
   }
 
@@ -76,6 +78,7 @@ class VoiceActivationService extends ChangeNotifier {
   int _errors = 0;
   bool _disposed = false;
   bool _commandHasSound = false;
+  late bool _playbackBlocked;
 
   /// Resolve the conversation before the last permission check. No command
   /// bytes are handed to the caller while it awaits a new conversation.
@@ -128,6 +131,7 @@ class VoiceActivationService extends ChangeNotifier {
   Future<bool> _listen({required bool requestPermission}) async {
     if (_disposed ||
         !_config.enabled ||
+        !microphone.playback.canRecord ||
         microphone.manual ||
         _session != null ||
         _restart != null) {
@@ -293,7 +297,22 @@ class VoiceActivationService extends ChangeNotifier {
     }
   }
 
+  void _playbackChanged() {
+    final blocked = !microphone.playback.canRecord;
+    if (_playbackBlocked == blocked) return;
+    _playbackBlocked = blocked;
+    if (_disposed || !_config.enabled) return;
+    if (blocked) {
+      unawaited(_reset());
+    } else {
+      // The shared recovery timer has already elapsed. Recheck access
+      // without another permission prompt and create a fresh detector.
+      unawaited(_listen(requestPermission: false));
+    }
+  }
+
   void _scheduleRestart(Duration delay) {
+    if (!microphone.playback.canRecord) return;
     _restart?.cancel();
     _restart = Timer(delay, () {
       _restart = null;
@@ -352,6 +371,7 @@ class VoiceActivationService extends ChangeNotifier {
     _disposed = true;
     unawaited(stop());
     microphone.removeListener(_onMuted);
+    microphone.playback.removeListener(_playbackChanged);
     microphone.dispose();
     super.dispose();
   }
