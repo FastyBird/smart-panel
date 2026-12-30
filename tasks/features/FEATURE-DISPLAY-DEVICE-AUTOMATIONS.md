@@ -5,7 +5,7 @@ Type: feature
 Scope: backend, admin, panel
 Size: medium
 Parent: EPIC-DISPLAY-HARDWARE-INTEGRATION
-Status: planned
+Status: done
 Priority: P0
 Created: 2026-12-30
 GitHub: [#2069](https://github.com/FastyBird/smart-panel/issues/2069)
@@ -42,13 +42,13 @@ proximity in occupancy.
 
 ## 4. Acceptance criteria
 
-- [ ] A genuine near transition can trigger the hall light when lux is below a threshold. Registration, repeated
+- [x] A genuine near transition can trigger the hall light when lux is below a threshold. Registration, repeated
       reports, stale data and reconnect do not fire it.
-- [ ] A Night scene dims both displays to distinct targets. A ring wakes only selected displays. Leaving home can
+- [x] A Night scene dims both displays to distinct targets. A ring wakes only selected displays. Leaving home can
       request sleep without changing the configured timeout.
-- [ ] Read-only measurements cannot be written. Unsupported controls stay out of pickers, and saved references
+- [x] Read-only measurements cannot be written. Unsupported controls stay out of pickers, and saved references
       behave correctly on temporary loss and permanent removal.
-- [ ] Buddy reports the right device and allowed state and honors permissions and confirmation rules. An
+- [x] Buddy reports the right device and allowed state and honors permissions and confirmation rules. An
       unavailable or unconfirmed device is never reported as a successful action.
 
 ## 5. Verification
@@ -60,3 +60,10 @@ picker tests and verify one action produces one physical request.
 
 Respect existing automation safety checks and the command origin. Use normal channels and actions wherever
 possible. Keep local privacy restrictions in force across all entry points.
+
+## 7. Implementation and coverage
+
+The [paired scenario](../../docs/display-hardware-simulator.md#automations-scenes-and-buddy) covers the real
+automation engine, local scenes, device command dispatch and Buddy tools. The admin uses the live hardware
+view introduced by DHI-8. Picker tests cover grant changes, operation types and negotiated choices without
+changing the saved device catalogue. The existing panel execution protocol handles the commands unchanged.

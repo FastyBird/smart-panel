@@ -631,10 +631,12 @@ export class BuddyConversationService {
 					requestId: canonicalCallIds[callIndex],
 				});
 
+				const partial = result.status === ToolExecutionStatus.PARTIAL;
+				const outcome = partial ? 'PARTIAL' : result.success ? 'SUCCESS' : 'FAILED';
 				toolResults.push({
-					success: result.success,
-					summary: `Tool "${toolCall.name}" (id=${toolCall.id}): ${result.success ? 'SUCCESS' : 'FAILED'} — ${result.message}`,
-					compactSummary: `Tool "${toolCall.name}" (id=${toolCall.id}): ${result.success ? 'SUCCESS' : 'FAILED'} — ${BUDDY_TRUNCATED_TOOL_RESULT_MESSAGE}`,
+					success: result.success && !partial,
+					summary: `Tool "${toolCall.name}" (id=${toolCall.id}): ${outcome} — ${result.message}`,
+					compactSummary: `Tool "${toolCall.name}" (id=${toolCall.id}): ${outcome} — ${BUDDY_TRUNCATED_TOOL_RESULT_MESSAGE}`,
 				});
 			}
 
@@ -1097,7 +1099,8 @@ export class BuddyConversationService {
 						const val = prop.value != null ? JSON.stringify(prop.value) : 'null';
 						const reference = pid === null ? '' : ` [p=${pid}]`;
 
-						lines.push(`    - ${prop.category}${reference} value=${val}`);
+						const choices = prop.choices?.length ? ` choices=${JSON.stringify(prop.choices)}` : '';
+						lines.push(`    - ${prop.category}${reference} value=${val}${choices}`);
 					}
 				}
 			}

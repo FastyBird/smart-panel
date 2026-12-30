@@ -21,6 +21,7 @@
 				v-model:device-id="model.deviceId"
 				v-model:channel-id="model.channelId"
 				v-model:property-id="model.propertyId"
+				display-access="writable"
 				:property-filter="isPropertyWritable"
 				:texts="pickerTexts"
 				@change="onPickerChange"
@@ -33,6 +34,7 @@
 				<property-value-input
 					:model-value="model.value"
 					:property="selectedProperty"
+					:disabled="unavailable"
 					:option-filter="isValueAllowed"
 					:placeholder="t('scenesLocalPlugin.fields.value.placeholder')"
 					@update:model-value="onValueUpdate"
@@ -61,7 +63,6 @@ import { StateView } from '../../../common';
 import {
 	DevicePropertyPicker,
 	DevicesException,
-	type IChannelProperty,
 	type IDevicePropertyPickerField,
 	type IDevicePropertyPickerTexts,
 	PropertyValueInput,
@@ -73,7 +74,7 @@ import type { ISceneActionEditFormProps } from '../../../modules/scenes/componen
 import { FormResult, type FormResultType } from '../../../modules/scenes/scenes.constants';
 import type { ISceneActionEditForm } from '../../../modules/scenes/schemas/scenes.types';
 import { DevicesModuleChannelPropertyDataType } from '../../../openapi.constants';
-import { useGroupSceneControls } from '../../devices-virtual/composables/useGroupSceneControls';
+import { useSceneActionTarget } from '../composables/useSceneActionTarget';
 import { SCENES_LOCAL_TYPE } from '../scenes-local.constants';
 import type { ILocalSceneActionEditForm } from '../schemas/actions.types';
 
@@ -126,19 +127,12 @@ const { properties } = useChannelsProperties({
 // Hidden devices are never offered by the picker — the backend refuses a scene action targeting one
 const hasDevices = computed<boolean>(() => devices.value.some((device) => !device.hidden));
 
-const groupControls = useGroupSceneControls(
-	computed(() => devices.value.find((device) => device.id === model.deviceId)),
-	channels
+const { groupControls, selectedProperty, unavailable, isPropertyWritable, isValueAllowed } = useSceneActionTarget(
+	model,
+	devices,
+	channels,
+	properties
 );
-// Only writable properties are offered
-const isPropertyWritable = (property: IChannelProperty): boolean => groupControls.allowed(property);
-
-const selectedProperty = computed<IChannelProperty | undefined>(() => {
-	if (!model.propertyId) return undefined;
-	return properties.value.find((p) => p.id === model.propertyId);
-});
-
-const isValueAllowed = (value: string): boolean => !selectedProperty.value || groupControls.allowed(selectedProperty.value, value);
 
 const pickerTexts = computed<Partial<IDevicePropertyPickerTexts>>(() => ({
 	deviceTitle: t('scenesLocalPlugin.fields.device.title'),
@@ -185,7 +179,7 @@ const submit = async (): Promise<void> => {
 
 	const valid = await formEl.value.validate().catch(() => false);
 
-	if (!valid || (selectedProperty.value && !groupControls.allowed(selectedProperty.value, model.value))) {
+	if (!valid || !isValueAllowed(model.value)) {
 		formResult.value = FormResult.ERROR;
 		throw new Error('Form not valid');
 	}

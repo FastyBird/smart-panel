@@ -22,10 +22,10 @@
 		>
 			<el-select
 				:model-value="events"
-				:disabled="props.disabled"
+				:disabled="props.disabled || unavailable"
 				:placeholder="t(`automations.editor.fields.button.events.${known.length > 0 ? 'pick' : 'type'}`)"
 				:filterable="known.length === 0"
-				:allow-create="known.length === 0"
+				:allow-create="!unavailable && known.length === 0"
 				:default-first-option="known.length === 0"
 				:reserve-keyword="false"
 				:multiple-limit="AUTOMATION_BUTTON_MAX_EVENTS"
@@ -38,6 +38,7 @@
 					:key="event"
 					:label="event"
 					:value="event"
+					:disabled="known.length > 0 && !known.includes(event)"
 				/>
 			</el-select>
 			<el-text
@@ -93,7 +94,7 @@ const form = useAutomationNodeForm(props, emit, DeviceButtonPressedConfigSchema)
 
 const { errorsAt, errorText } = form;
 
-const lookups = useAutomationNodeLookups();
+const lookups = useAutomationNodeLookups('event');
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 
@@ -107,6 +108,11 @@ const knownOf = (propertyId: unknown): string[] => {
 
 	return id === null ? [] : enumValuesOf(lookups.property(id));
 };
+
+const unavailable = computed(() => {
+	const id = text(props.config.property_id);
+	return !!id && lookups.property(id)?.unavailable;
+});
 
 const known = computed<string[]>((): string[] => knownOf(props.config.property_id));
 

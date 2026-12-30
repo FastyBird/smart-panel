@@ -108,6 +108,9 @@ export interface IDevicePlatform {
 	getCommandReadiness?(update: IDevicePropertyData): Promise<{ commandable: boolean; reasons: string[] }>;
 	getCommandTimeoutMs?(commandCount: number): number;
 
+	/** Discovery only. A positive answer does not authorize a later write or confirm its application. */
+	canWriteProperty?(device: DeviceEntity, channel: ChannelEntity, property: ChannelPropertyEntity): Promise<boolean>;
+
 	usesAuthoritativePropertyReadback?(property: ChannelPropertyEntity): boolean;
 
 	/**

@@ -82,7 +82,7 @@ describe('LocalScenePlatform', () => {
 			};
 			expect(await platform.validateAction(action as any)).toBe(true);
 			expect(await platform.getCommandTtlMs([action as any])).toBe(30000);
-			const context = { intentId: 'scene', deadlineAt: Date.now() + 1000 };
+			const context = { intentId: 'scene', origin: 'automation' as const, deadlineAt: Date.now() + 1000 };
 			const result = await platform.execute({} as any, [action as any], context);
 			expect(result[0]).toMatchObject({ success: false, composite });
 			expect(dispatchBatch).toHaveBeenCalledTimes(1);

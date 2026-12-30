@@ -30,6 +30,24 @@ describe('DeviceControlToolService', () => {
 		expect(definition.outputSchema).toBeDefined();
 	});
 
+	it('reports a partial composite without claiming the device was set or retrying it', async () => {
+		const token = shortIdMapping.exposeScoped('chat', 'property-1', ScopedShortIdTargetKind.PROPERTY);
+		propertyCommandService.executePropertyCommandById.mockResolvedValue({
+			device: 'device-1',
+			channel: 'channel-1',
+			property: 'property-1',
+			value: true,
+			success: false,
+			composite: { status: 'partial', children: [{ status: 'confirmed' }, { status: 'unavailable' }] },
+		});
+		const result = await service.executeTool(
+			{ id: 'request-1', name: 'control_device', arguments: { property_id: token, value: true } },
+			{ audience: ToolAudience.BUDDY, conversationId: 'chat' },
+		);
+		expect(result).toMatchObject({ success: false, status: ToolExecutionStatus.PARTIAL });
+		expect(propertyCommandService.executePropertyCommandById).toHaveBeenCalledTimes(1);
+	});
+
 	it('uses the shared property command path and propagates MCP context', async () => {
 		const shortId = shortIdMapping.shorten('property-1');
 

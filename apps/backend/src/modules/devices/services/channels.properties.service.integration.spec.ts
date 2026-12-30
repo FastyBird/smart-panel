@@ -5,6 +5,7 @@ import { ChannelCategory, DataTypeType, PropertyCategory } from '../devices.cons
 import { ChannelsPropertiesService } from './channels.properties.service';
 
 interface TestDeviceRow {
+	category: string;
 	id: string;
 	name: string;
 	enabled: boolean;
@@ -47,6 +48,7 @@ const deviceSchema = new EntitySchema<TestDeviceRow>({
 	columns: {
 		id: { type: String, primary: true },
 		name: { type: String },
+		category: { type: String, default: 'generic' },
 		enabled: { type: Boolean },
 		hidden: { type: Boolean },
 		roomId: { type: String, nullable: true },

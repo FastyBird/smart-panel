@@ -34,13 +34,16 @@ export function diagnostics(percentage: number, status: 'ok' | 'low' | 'charging
 	];
 }
 
-export function hallAutomation(hall: Inventory) {
+export function hallAutomation(
+	hall: Inventory,
+	light?: { device_id: string; channel_id: string; property_id: string },
+) {
 	const target = (channel: string, property: string) => ({
 		device_id: hall.device,
 		channel_id: hall.channels[channel],
 		property_id: hall.properties[channel + '.' + property],
 	});
-	const led = target('indicator:left', 'on');
+	const output = light ?? target('indicator:left', 'on');
 	const node = (id: string, type: string, x: number, y: number, config: Record<string, unknown>) => ({
 		id,
 		type,
@@ -56,7 +59,7 @@ export function hallAutomation(hall: Inventory) {
 	});
 
 	return {
-		name: 'Hall indicator',
+		name: light ? 'Hall light' : 'Hall indicator',
 		space_id: hall.room,
 		enabled: true,
 		graph: {
@@ -68,12 +71,12 @@ export function hallAutomation(hall: Inventory) {
 					operator: 'lt',
 					value: 50,
 				}),
-				node('on', DEVICE_PROPERTY_SET_NODE_TYPE, 520, 0, { writes: [{ ...led, value: true }] }),
+				node('on', DEVICE_PROPERTY_SET_NODE_TYPE, 520, 0, { writes: [{ ...output, value: true }] }),
 				node('press', DEVICE_BUTTON_PRESSED_NODE_TYPE, 0, 200, {
 					...target('button:left', 'event'),
 					events: ['press'],
 				}),
-				node('off', DEVICE_PROPERTY_SET_NODE_TYPE, 260, 200, { writes: [{ ...led, value: false }] }),
+				node('off', DEVICE_PROPERTY_SET_NODE_TYPE, 260, 200, { writes: [{ ...output, value: false }] }),
 			],
 			edges: [edge('near', 'out', 'dark'), edge('dark', 'yes', 'on'), edge('press', 'out', 'off')],
 		},

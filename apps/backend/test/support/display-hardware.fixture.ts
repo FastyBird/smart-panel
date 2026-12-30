@@ -144,7 +144,8 @@ export async function connect(app: INestApplication, panel: SimulatedDisplay) {
 	await panel.declare(panel.profile.channels, 125);
 	jest.advanceTimersByTime(750);
 	await panel.ready();
-	const settings = panel.profile.audio ? ['speaker.active', 'speaker.volume'] : ['screen.brightness'];
+	const settings = panel.profile.audio ? ['speaker.active', 'speaker.volume'] : [];
+	if (panel.profile.channels.some((channel) => channel.category === 'screen')) settings.unshift('screen.brightness');
 	const received: string[] = [];
 	while (received.length < settings.length) {
 		const action = await panel.execute();

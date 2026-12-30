@@ -1,6 +1,8 @@
 import { type ComputedRef, computed, ref, watch } from 'vue';
 
 import { injectStoresManager } from '../../../common';
+import { type DisplayTargetAccess, useDisplayTargets } from '../../devices/composables/useDisplayTargets';
+import { isManagedDisplay } from '../../devices/managed-display';
 import { channelsPropertiesStoreKey, channelsStoreKey, devicesStoreKey } from '../../devices/store/keys';
 import { scenesStoreKey } from '../../scenes/store/keys';
 import { automationsStoreKey } from '../store/keys';
@@ -75,7 +77,7 @@ const collectionRead = (store: ICollectionStore): ICollectionRead => {
  * stores of the devices and scenes modules. A device is read with its channels and properties, so reading
  * the devices once is enough for every device card of a canvas.
  */
-export const useAutomationNodeLookups = (): IUseAutomationNodeLookups => {
+export const useAutomationNodeLookups = (access?: DisplayTargetAccess): IUseAutomationNodeLookups => {
 	const storesManager = injectStoresManager();
 
 	const devicesStore = storesManager.getStore(devicesStoreKey);
@@ -88,7 +90,14 @@ export const useAutomationNodeLookups = (): IUseAutomationNodeLookups => {
 
 	const channel: IUseAutomationNodeLookups['channel'] = (id) => channelsStore.findById(id);
 
-	const property: IUseAutomationNodeLookups['property'] = (id) => propertiesStore.findById(id);
+	const targets = useDisplayTargets();
+	const property: IUseAutomationNodeLookups['property'] = (id) => {
+		const item = propertiesStore.findById(id);
+		if (!item || !access || !isManagedDisplay(item)) return item;
+		const parent = channelsStore.findById(item.channel);
+		const device = parent && devicesStore.findById(parent.device);
+		return targets.project(device ?? undefined, item, access) ?? { ...item, permissions: [], format: null, unavailable: true };
+	};
 
 	const scene: IUseAutomationNodeLookups['scene'] = (id) => scenesStore.findById(id);
 

@@ -10,6 +10,7 @@ import { CompositePropertyCommandRegistryService } from '../../../modules/device
 import { DevicesService } from '../../../modules/devices/services/devices.service';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
 import { PropertyCommandDispatchService } from '../../../modules/devices/services/property-command-dispatch.service';
+import { isHomeChannel } from '../../../modules/devices/utils/home-property.utils';
 import { DEFAULT_TTL_SCENE } from '../../../modules/intents/intents.constants';
 import { SceneActionEntity, SceneEntity } from '../../../modules/scenes/entities/scenes.entity';
 import { ActionExecutionResultModel } from '../../../modules/scenes/models/scenes.model';
@@ -178,7 +179,7 @@ export class LocalScenePlatform implements IScenePlatform {
 			(p) => p === PermissionType.READ_WRITE || p === PermissionType.WRITE_ONLY,
 		);
 
-		if (!isWritable && !this.composites?.get(property)) {
+		if (!isHomeChannel(device, channel) || (!isWritable && !this.composites?.get(property))) {
 			return {
 				valid: false,
 				error: 'Referenced property is not writable',
@@ -355,7 +356,7 @@ export class LocalScenePlatform implements IScenePlatform {
 					? await this.composites.estimateTimeoutMs([{ device, channel, property, value: action.value }])
 					: null;
 				const updates = [{ device, channel, property, value: action.value }];
-				const { success, composite } =
+				const { success, composite, reason } =
 					ttlMs === null
 						? context
 							? await this.propertyCommandDispatchService.dispatchBatch(updates, {
@@ -365,6 +366,7 @@ export class LocalScenePlatform implements IScenePlatform {
 							: await this.propertyCommandDispatchService.dispatchBatch(updates)
 						: await this.propertyCommandDispatchService.dispatchBatch(updates, {
 								intentId: context?.intentId,
+								origin: context?.origin,
 								ttlMs: Math.min(ttlMs, context ? context.deadlineAt - Date.now() : Infinity),
 								deadlineAt: context?.deadlineAt,
 							});
@@ -372,7 +374,7 @@ export class LocalScenePlatform implements IScenePlatform {
 				results.push({
 					actionId: action.id,
 					success,
-					error: success ? null : 'Command execution failed',
+					error: success ? null : (reason ?? 'Command execution failed'),
 					composite,
 					executionTimeMs: Date.now() - startTime,
 				});

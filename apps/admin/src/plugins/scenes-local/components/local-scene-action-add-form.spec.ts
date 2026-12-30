@@ -68,6 +68,65 @@ describe('LocalSceneActionAddForm.vue', () => {
 		mockBackend.GET.mockResolvedValue({ data: undefined });
 	});
 
+	it('offers only the negotiated screen commands in the scene value editor', async () => {
+		const type = 'devices-display';
+		mockDevices.value = [{ id: 'device', name: 'Hall', type, identifier: 'registration', enabled: true, status: { online: true } } as IDevice];
+		mockChannels.value = [{ id: 'screen', name: 'Screen', device: 'device', category: 'screen', type } as IChannel];
+		mockProperties.value = [
+			{
+				id: 'command',
+				type,
+				category: 'command',
+				channel: 'screen',
+				dataType: 'enum',
+				format: ['wake', 'sleep'],
+				permissions: ['wo'],
+			} as IChannelProperty,
+		];
+		mockBackend.GET.mockResolvedValue({
+			data: {
+				data: {
+					state: 'connected',
+					ready: true,
+					device_id: 'device',
+					server_time: Date.now(),
+					functions: [
+						{
+							channel: 'screen',
+							channel_id: 'screen',
+							property: 'command',
+							property_id: 'command',
+							permissions: ['wo'],
+							write: 'supported',
+							choices: ['sleep'],
+						},
+					],
+				},
+			},
+		});
+		const wrapper = mountForm();
+		try {
+			const control = (name: string) => wrapper.findAllComponents({ name: 'ElSelect' }).find((item) => item.props('name') === name)!;
+			for (const [name, value] of [
+				['deviceId', 'device'],
+				['channelId', 'screen'],
+				['propertyId', 'command'],
+			]) {
+				control(name).vm.$emit('update:modelValue', value);
+				control(name).vm.$emit('change', value);
+				await flushPromises();
+			}
+			expect(
+				control('value')
+					.findAllComponents({ name: 'ElOption' })
+					.map((item) => item.props('value'))
+			).toEqual(['sleep']);
+			expect(mockBackend.GET).toHaveBeenCalledTimes(1);
+		} finally {
+			wrapper.unmount();
+		}
+	});
+
 	it('does not offer a hidden device', () => {
 		mockDevices.value = [
 			{ id: 'visible', name: 'Visible device', category: DevicesModuleDeviceCategory.generic, hidden: false } as IDevice,

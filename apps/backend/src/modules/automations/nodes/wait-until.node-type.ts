@@ -24,7 +24,7 @@ import {
 	DevicePropertyTargetDto,
 	IsPropertyValue,
 	PROPERTY_VALUE_SCHEMA,
-	checkPropertyTarget,
+	checkStateTarget,
 	describeValueMismatch,
 	devicePropertyReferences,
 	findPropertyForCheck,
@@ -135,7 +135,7 @@ export const createWaitUntilNodeType = (
 
 		if (!property) return [];
 
-		const problems = checkPropertyTarget(property, typed);
+		const problems = checkStateTarget(property, typed);
 		const kind = propertyValueKind(property.dataType);
 
 		for (const field of ['above', 'below'] as const) {

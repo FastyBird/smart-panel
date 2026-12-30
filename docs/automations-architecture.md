@@ -142,6 +142,19 @@ trigger again for any of the last 31 dates it fired on. Sun cards compute sunris
 (`time/sun.ts`) from the house `latitude` and `longitude` of the system configuration and are unavailable while
 the location is not set. Details: ADR decisions 6, 10, 11 and 17.
 
+### Registered displays
+
+Use ordinary property and button cards for [display devices](display-device-contract.md#automation-scenes-and-buddy).
+The editor shares one live hardware view per selected registration. It matches the device, channel and property
+IDs and offers only the operations and enum choices granted for that session. Catalogue entries keep their
+identity while a function is unavailable. Button gestures are occurrences. A readable held state can be
+compared like any other sensor. Proximity never opts the device into occupancy tracking.
+
+The backend accepts only public display channels for these cards. The telemetry source expires stale readings
+and resets the baseline on reconnect. A scene run inherits the automation origin and deadline through dispatch.
+The display platform checks the specific operation and value again before delivery. A saved preference or
+a socket acknowledgement alone cannot complete an action. See the [paired scenario](display-hardware-simulator.md#automations-scenes-and-buddy).
+
 ### Runs
 
 A fired trigger asks the mode policy whether a run may start, then the walker (`engine/run-walker.ts`) walks the

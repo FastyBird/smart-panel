@@ -62,6 +62,19 @@ describe('SceneExecutorService', () => {
 		});
 	});
 
+	it('does not claim success when a platform omits its only result', async () => {
+		service.registerPlatform({
+			getType: () => 'silent',
+			validateAction: () => Promise.resolve(true),
+			execute: () => Promise.resolve([]),
+		});
+		scene.actions = [Object.assign(action('missing', 0), { type: 'silent' })];
+		expect(await service.triggerScene('scene')).toMatchObject({
+			status: SceneExecutionStatus.FAILED,
+			actionResults: [{ actionId: 'missing', success: false, error: 'Scene platform omitted action result' }],
+		});
+	});
+
 	describe('findEnabledActions', () => {
 		it('lists the enabled actions in execution order and changes nothing', async () => {
 			const actions = await service.findEnabledActions('scene');

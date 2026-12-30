@@ -2,9 +2,16 @@ import { Injectable } from '@nestjs/common';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { ConfigService } from '../../config/services/config.service';
-import { DeviceHiddenFilter } from '../../devices/devices.constants';
+import { DataTypeType, DeviceCategory, DeviceHiddenFilter } from '../../devices/devices.constants';
 import { DeviceEntity } from '../../devices/entities/devices.entity';
 import { DevicesService } from '../../devices/services/devices.service';
+import { PlatformRegistryService } from '../../devices/services/platform.registry.service';
+import { PropertyValueService } from '../../devices/services/property-value.service';
+import {
+	DISPLAY_HOME_SAMPLE_MAX_AGE_MS,
+	isDisplayControl,
+	isDisplayReading,
+} from '../../devices/utils/home-property.utils';
 import { EnergyDataService } from '../../energy/services/energy-data.service';
 import { SceneEntity } from '../../scenes/entities/scenes.entity';
 import { ScenesService } from '../../scenes/services/scenes.service';
@@ -68,7 +75,7 @@ export interface BuddyContext {
 		channels: {
 			id: string;
 			name: string;
-			properties: { id: string; category: string; value: unknown }[];
+			properties: { id: string; category: string; value: unknown; choices?: string[] }[];
 		}[];
 	}[];
 	scenes: { id: string; name: string; space: string | null; enabled: boolean }[];
@@ -99,6 +106,8 @@ export class BuddyContextService {
 		private readonly weatherService: WeatherService,
 		private readonly energyDataService: EnergyDataService,
 		private readonly actionObserver: ActionObserverService,
+		private readonly platforms?: PlatformRegistryService,
+		private readonly values?: PropertyValueService,
 	) {}
 
 	async buildContext(spaceId?: string): Promise<BuddyContext> {
@@ -111,6 +120,9 @@ export class BuddyContextService {
 		}
 
 		const context = await this.buildContextInternal(spaceId);
+
+		// Display grants can disappear at any moment and a reading can expire before this cache does.
+		if (context.devices.some((device) => device.category === String(DeviceCategory.DISPLAY))) return context;
 
 		this.contextCache.set(cacheKey, { context, expiresAt: now + CONTEXT_CACHE_TTL_MS });
 
@@ -269,7 +281,8 @@ export class BuddyContextService {
 				devices = await this.devicesService.findAll(undefined, DeviceHiddenFilter.FALSE);
 			}
 
-			return devices.map((device) => {
+			const details = devices.map(async (device) => {
+				if (device.category === DeviceCategory.DISPLAY) return this.displayContext(device, spaceId);
 				const state: Record<string, unknown> = {};
 				const channels: BuddyContext['devices'][number]['channels'] = [];
 
@@ -309,11 +322,58 @@ export class BuddyContextService {
 					channels,
 				};
 			});
+			return await Promise.all(details);
 		} catch (error) {
 			this.logger.warn(`Failed to get devices: ${error}`);
 
 			return [];
 		}
+	}
+
+	/** Only current observations go into state. Only controllable slots get action tokens in the prompt. */
+	private async displayContext(device: DeviceEntity, spaceId?: string): Promise<BuddyContext['devices'][number]> {
+		const state: Record<string, unknown> = {};
+		const channels: BuddyContext['devices'][number]['channels'] = [];
+		if (device.enabled && !device.hidden && device.status?.online) {
+			const allowed = new Set(
+				await Promise.all(
+					(device.channels ?? []).flatMap((channel) =>
+						(channel.properties ?? []).map(async (property) =>
+							(await isDisplayControl(this.platforms, device, channel, property)) ? property.id : null,
+						),
+					),
+				),
+			);
+			for (const channel of device.channels ?? []) {
+				const name = channel.identifier ?? channel.name;
+				const properties: BuddyContext['devices'][number]['channels'][number]['properties'] = [];
+				for (const property of channel.properties ?? []) {
+					const writable = allowed.has(property.id);
+					const sample = isDisplayReading(channel, property)
+						? this.values?.readQualifiedSample(property, DISPLAY_HOME_SAMPLE_MAX_AGE_MS)
+						: null;
+					if (sample) state[`${name}.${property.category}`] = sample.value;
+					if (writable) {
+						properties.push({
+							id: property.id,
+							category: property.category,
+							value: sample?.value ?? null,
+							...(property.dataType === DataTypeType.ENUM ? { choices: property.format?.map(String) } : {}),
+						});
+					}
+				}
+				if (properties.length) channels.push({ id: channel.id, name, properties });
+			}
+		}
+
+		return {
+			id: device.id,
+			name: device.name,
+			space: spaceId ?? device.roomId ?? null,
+			category: device.category,
+			state,
+			channels,
+		};
 	}
 
 	private async getScenes(

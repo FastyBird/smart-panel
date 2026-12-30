@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils';
 
 import {
+	DevicesModuleChannelCategory,
+	DevicesModuleChannelPropertyCategory,
 	DevicesModuleChannelPropertyDataType,
 	DevicesModuleChannelPropertyPermissions,
 	DevicesModuleDeviceCategory,
@@ -15,6 +17,9 @@ import type { IDevice } from '../../store/devices.store.types';
 
 import type { IDevicePropertyPickerProps } from './device-property-picker.types';
 import DevicePropertyPicker from './device-property-picker.vue';
+
+const getHardware = vi.fn();
+vi.mock('../../../../common', () => ({ useBackend: () => ({ client: { GET: getHardware } }) }));
 
 const mockDevices = ref<IDevice[]>([]);
 const mockChannels = ref<IChannel[]>([]);
@@ -115,6 +120,124 @@ describe('DevicePropertyPicker', (): void => {
 		mockFetchDevices.mockResolvedValue(undefined);
 		mockFetchChannels.mockResolvedValue(undefined);
 		mockFetchProperties.mockResolvedValue(undefined);
+	});
+
+	describe('registered display', () => {
+		const catalogue = ['wake', 'sleep'];
+		const render = (access: 'readable' | 'writable' | 'event', propertyFilter?: (item: IChannelProperty) => boolean) =>
+			mountPicker({ deviceId: 'device', channelId: 'screen', propertyId: 'command', displayAccess: access, propertyFilter });
+		const screen = {
+			channel: 'screen',
+			channel_id: 'screen',
+			property: 'command',
+			property_id: 'command',
+			write: 'supported',
+			permissions: ['wo'],
+			choices: ['wake'],
+		};
+		const hardware = (functions: unknown[], device_id = 'device', ready = true) => ({
+			data: { data: { device_id, ready, server_time: Date.now(), state: 'connected', functions } },
+		});
+
+		beforeEach(() => {
+			mockDevices.value = [
+				device({ type: 'devices-display', enabled: true, identifier: 'registration', status: { online: true } as IDevice['status'] }),
+			];
+			mockChannels.value = [
+				DevicesModuleChannelCategory.screen,
+				DevicesModuleChannelCategory.button,
+				DevicesModuleChannelCategory.microphone,
+				DevicesModuleChannelCategory.illuminance,
+			].map((category) => channel({ id: category, category }));
+			mockProperties.value = [
+				property({
+					id: 'command',
+					channel: 'screen',
+					category: DevicesModuleChannelPropertyCategory.command,
+					dataType: DevicesModuleChannelPropertyDataType.enum,
+					permissions: [DevicesModuleChannelPropertyPermissions.wo],
+					format: catalogue,
+				}),
+			];
+		});
+
+		it('shares one live projection, narrows choices and preserves the catalogue and saved references on revocation', async () => {
+			vi.useFakeTimers();
+			getHardware
+				.mockResolvedValueOnce(
+					hardware([
+						screen,
+						{ channel: 'microphone', channel_id: 'microphone', property: 'active', property_id: 'active', permissions: ['wo'], write: 'supported' },
+					])
+				)
+				.mockResolvedValue(hardware([{ ...screen, permissions: [] }]));
+			const accepted = vi.fn(() => true);
+			const first = render('writable', accepted);
+			const second = render('writable');
+			try {
+				await flushPromises();
+				expect(getHardware).toHaveBeenCalledTimes(1);
+				expect(getHardware).toHaveBeenCalledWith(
+					'/plugins/devices-display/hardware/{id}',
+					expect.objectContaining({ params: { path: { id: 'registration' } } })
+				);
+				expect(optionValues(findSelect(first, 'channelId'))).toEqual(['screen']);
+				expect(optionValues(findSelect(second, 'propertyId'))).toEqual(['command']);
+				expect(accepted).toHaveBeenCalledWith(expect.objectContaining({ format: ['wake'] }));
+				expect(mockProperties.value[0].format).toEqual(['wake', 'sleep']);
+				await vi.advanceTimersByTimeAsync(3000);
+				expect(optionValues(findSelect(second, 'propertyId'))).toEqual([]);
+				expect(second.emitted('update:propertyId')).toBeUndefined();
+			} finally {
+				first.unmount();
+				second.unmount();
+				vi.useRealTimers();
+			}
+		});
+
+		it.each([
+			hardware([screen], 'another-device'),
+			hardware([screen], 'device', false),
+			hardware([{ ...screen, property_id: 'other' }]),
+			hardware([{ ...screen, write: 'permission_denied' }]),
+			hardware([{ ...screen, choices: [] }]),
+			hardware([{ ...screen, permissions: ['wo', 'rw'] }]),
+		])('does not offer a write without a matching ready grant', async (response) => {
+			getHardware.mockResolvedValue(response);
+			const wrapper = render('writable');
+			await flushPromises();
+			expect(optionValues(findSelect(wrapper, 'propertyId'))).toEqual([]);
+			wrapper.unmount();
+		});
+
+		it('separates button occurrences, readable lux and write-only commands', async () => {
+			const button = {
+				channel: 'button',
+				channel_id: 'button',
+				property: 'event',
+				property_id: 'event',
+				permissions: ['ev'],
+				choices: ['press'],
+				event: 'supported',
+			};
+			const lux = {
+				channel: 'illuminance',
+				channel_id: 'illuminance',
+				property: 'illuminance',
+				property_id: 'lux',
+				permissions: ['ro'],
+				read: 'supported',
+			};
+			getHardware.mockResolvedValue(hardware([screen, button, lux]));
+			const wrapper = render('readable');
+			await flushPromises();
+			expect(optionValues(findSelect(wrapper, 'channelId'))).toEqual(['illuminance']);
+			await wrapper.setProps({ displayAccess: 'event' });
+			expect(optionValues(findSelect(wrapper, 'channelId'))).toEqual(['button']);
+			await wrapper.setProps({ displayAccess: 'writable' });
+			expect(optionValues(findSelect(wrapper, 'channelId'))).toEqual(['screen']);
+			wrapper.unmount();
+		});
 	});
 
 	describe('devices', (): void => {

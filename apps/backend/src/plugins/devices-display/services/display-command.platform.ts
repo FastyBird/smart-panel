@@ -4,6 +4,8 @@ import { DataSource } from 'typeorm';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 
 import { createExtensionLogger } from '../../../common/logger';
+import { ChannelCategory } from '../../../modules/devices/devices.constants';
+import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../../modules/devices/entities/devices.entity';
 import {
 	IDevicePlatform,
 	IDevicePropertyData,
@@ -108,6 +110,17 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 
 	getCommandTimeoutMs(): number {
 		return COMMAND_TIMEOUT_MS;
+	}
+
+	async canWriteProperty(
+		device: DeviceEntity,
+		channel: ChannelEntity,
+		property: ChannelPropertyEntity,
+	): Promise<boolean> {
+		if (!device.enabled || device.hidden || !device.identifier || channel.category === ChannelCategory.MICROPHONE)
+			return false;
+		const session = this.transport.session(device.identifier);
+		return !!session && this.transport.offers(session, channel, property);
 	}
 
 	/** PATCH must never seed a readback, even for a property with a known baseline. */

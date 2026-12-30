@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
 import { ConfigService } from '../../config/services/config.service';
+import { DeviceCategory } from '../../devices/devices.constants';
 import { ChannelPropertyEntity } from '../../devices/entities/devices.entity';
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
 import { PropertyCommandService } from '../../devices/services/property-command.service';
+import { isHomeChannel } from '../../devices/utils/home-property.utils';
 import { NotificationsService } from '../../notifications/services/notifications.service';
 import { SceneExecutorService } from '../../scenes/services/scene-executor.service';
 import { SecurityService } from '../../security/services/security.service';
@@ -63,18 +65,21 @@ const categoryOf = (value: unknown): string | null => {
 
 /** What the device cards need to know about a property, read from its entity */
 export const toDevicePropertyInfo = (property: ChannelPropertyEntity): DevicePropertyInfo => {
-	const channel = property.channel as unknown;
-	const device = typeof channel === 'object' && channel !== null ? (channel as { device?: unknown }).device : undefined;
+	const channel = typeof property.channel === 'string' ? null : property.channel;
+	const device = channel?.device;
+	const display = typeof device === 'object' && device?.category === DeviceCategory.DISPLAY;
 
 	return {
 		id: property.id,
-		channelId: idOf(channel),
+		channelId: idOf(property.channel),
 		deviceId: idOf(device),
 		dataType: property.dataType,
 		format: property.format ?? null,
 		invalid: property.invalid ?? null,
 		step: property.step ?? null,
-		permissions: Array.isArray(property.permissions) ? property.permissions : [],
+		permissions:
+			Array.isArray(property.permissions) && (!display || isHomeChannel(device, channel)) ? property.permissions : [],
+		...(display ? { display: true } : {}),
 		category: typeof property.category === 'string' ? property.category : null,
 		channelCategory: categoryOf(channel),
 	};

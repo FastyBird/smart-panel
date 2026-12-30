@@ -189,7 +189,7 @@ const { errorsAt, errorText } = form;
 
 const { issueText } = useAutomationNodePresentation();
 
-const lookups = useAutomationNodeLookups();
+const lookups = useAutomationNodeLookups('writable');
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 

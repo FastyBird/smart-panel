@@ -1,11 +1,18 @@
 import { Injectable } from '@nestjs/common';
 
-import { ChannelPropertyEntity, DeviceConnectionStatus, DeviceEntity } from '../../devices/entities/devices.entity';
+import { DeviceCategory } from '../../devices/devices.constants';
+import {
+	ChannelEntity,
+	ChannelPropertyEntity,
+	DeviceConnectionStatus,
+	DeviceEntity,
+} from '../../devices/entities/devices.entity';
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
 import { ChannelsService } from '../../devices/services/channels.service';
 import { DeviceConnectionStateService } from '../../devices/services/device-connection-state.service';
 import { DevicesService } from '../../devices/services/devices.service';
 import { BucketDuration, PropertyTimeseriesService } from '../../devices/services/property-timeseries.service';
+import { isDisplayReading, isHomeChannel } from '../../devices/utils/home-property.utils';
 import { EnergyDataService } from '../../energy/services/energy-data.service';
 import { SecurityService } from '../../security/services/security.service';
 import { SpacesService } from '../../spaces/services/spaces.service';
@@ -75,10 +82,16 @@ export class HomeStateQueryService {
 		}
 		await this.hydrateDeviceStatusesStrict([device]);
 		const channelPage = await this.channelsService.findSummaryPage(device.id, limits.channelsPerDevice);
+		const display = device.category === DeviceCategory.DISPLAY;
+		const channels = display
+			? channelPage.channels.filter(
+					(channel) => device.enabled && device.status?.online && isHomeChannel(device, channel),
+				)
+			: channelPage.channels;
 		const properties = await this.propertiesService.findBoundedForChannels(
-			channelPage.channels.map((channel) => channel.id),
+			channels.map((channel) => channel.id),
 			limits.propertiesPerChannel,
-			true,
+			display ? 'live' : true,
 		);
 		const propertiesByChannel = new Map<string, ChannelPropertyEntity[]>();
 
@@ -90,8 +103,14 @@ export class HomeStateQueryService {
 			}
 		}
 
-		device.channels = channelPage.channels.map((channel) => {
-			channel.properties = propertiesByChannel.get(channel.id) ?? [];
+		device.channels = channels.flatMap<ChannelEntity>((channel) => {
+			const slots = propertiesByChannel.get(channel.id) ?? [];
+			if (display) {
+				channel.properties = slots.filter((property) => property.value != null && isDisplayReading(channel, property));
+				if (!channel.properties.length) return [];
+			} else {
+				channel.properties = slots;
+			}
 
 			return channel;
 		});
@@ -127,7 +146,15 @@ export class HomeStateQueryService {
 		const property = await this.propertiesService.findOne(query.propertyId);
 		const propertyDevice = property ? this.getPropertyDevice(property) : null;
 
-		if (!property || !propertyDevice || propertyDevice.hidden) {
+		if (
+			!property ||
+			!propertyDevice ||
+			propertyDevice.hidden ||
+			(propertyDevice.category === DeviceCategory.DISPLAY &&
+				(!propertyDevice.enabled ||
+					typeof property.channel === 'string' ||
+					!isDisplayReading(property.channel, property)))
+		) {
 			throw new HomeStatePropertyNotFoundError(query.propertyId);
 		}
 

@@ -92,7 +92,11 @@ export const createDeviceButtonPressedNodeType = (
 
 		const problems: AutomationNodeConfigProblem[] = checkPropertyTarget(property, typed);
 
-		if (!reportsOccurrences(property.permissions)) {
+		if (
+			property.display
+				? !property.permissions.includes(PermissionType.EVENT_ONLY)
+				: !reportsOccurrences(property.permissions)
+		) {
 			problems.push({ field: 'property_id', reason: 'This property does not report button presses.' });
 
 			return problems;

@@ -33,6 +33,7 @@ import { UpdateChannelPropertyDto } from '../dto/update-channel-property.dto';
 import { ChannelPropertyEntity } from '../entities/devices.entity';
 import { PROPERTY_VALUE_BASELINE, PropertySampleEvidence } from '../models/property-sample.model';
 import { PropertyValueState, clonePropertyValueState } from '../models/property-value-state.model';
+import { DISPLAY_HOME_CHANNELS, DISPLAY_HOME_SAMPLE_MAX_AGE_MS } from '../utils/home-property.utils';
 import {
 	type PropertyCommandValue,
 	SUPPORTED_PROPERTY_COMMAND_DATA_TYPES,
@@ -277,7 +278,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 	async findBoundedForChannels(
 		channelIds: string[],
 		perChannelLimit: number,
-		strictValues = false,
+		strictValues: boolean | 'live' = false,
 		propertyCategories?: string[],
 	): Promise<BoundedChannelProperties> {
 		if (channelIds.length === 0 || propertyCategories?.length === 0) {
@@ -339,7 +340,14 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 						.callListeners(!strictValues)
 						.getMany();
 
-		if (strictValues) {
+		if (strictValues === 'live') {
+			// A persisted value cannot prove a current grant or an observation in this session.
+			for (const property of properties) {
+				const sample = this.propertyValueService.readQualifiedSample(property, DISPLAY_HOME_SAMPLE_MAX_AGE_MS);
+				property.unit = resolvePropertyUnit(property);
+				property.value = sample ? new PropertyValueState(sample.value, sample.sampledAt.toISOString()) : null;
+			}
+		} else if (strictValues) {
 			const values = await this.propertyValueService.readLatestManyStrict(properties);
 
 			for (const property of properties) {
@@ -423,6 +431,10 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			.innerJoinAndSelect('property.channel', 'channel')
 			.innerJoinAndSelect('channel.device', 'device')
 			.where('device.hidden = :hidden', { hidden: false })
+			.andWhere('(device.category != :display OR (device.enabled = 1 AND channel.category IN (:...homeChannels)))', {
+				display: DeviceCategory.DISPLAY,
+				homeChannels: DISPLAY_HOME_CHANNELS,
+			})
 			.andWhere(
 				'(property.permissions = :readOnly OR property.permissions = :readWrite ' +
 					'OR property.permissions LIKE :readOnlyFirst OR property.permissions LIKE :readOnlyMiddle ' +
@@ -494,8 +506,16 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			'home_context_entity_search_fts.entity_kind = ?',
 			'home_context_entity_search_fts MATCH ?',
 			'device.hidden = 0',
+			// Apply the same privacy boundary before ranking and counting, including searches by name.
+			`(device.category != ? OR (device.enabled = 1 AND channel.category IN (${DISPLAY_HOME_CHANNELS.map(() => '?').join(', ')}) AND property.category != ?))`,
 		];
-		const parameters: Array<string | number> = ['property', input.match];
+		const parameters: Array<string | number> = [
+			'property',
+			input.match,
+			DeviceCategory.DISPLAY,
+			...DISPLAY_HOME_CHANNELS,
+			PropertyCategory.EVENT,
+		];
 
 		if (input.scope?.roomIds) {
 			predicates.push(`device."roomId" IN (${input.scope.roomIds.map(() => '?').join(', ')})`);
