@@ -688,7 +688,7 @@ export { DevicesModuleCreateDeviceChannelPropertyData_type as DevicesModuleChann
 
 export { DevicesModuleCreateDeviceChannelPropertyPermissions as DevicesModuleChannelPropertyPermissions } from './openapi';
 
-export { SpacesModuleDataSensorAdditionalReadingTrend as SpacesModuleDataSensorReadingTrend } from './openapi';
+export { PropertyValueStateTrend as SpacesModuleDataSensorReadingTrend } from './openapi';
 
 // Device Status Enums
 // ===================
@@ -741,7 +741,7 @@ export type ScenesModuleUpdateSceneActionSchema = components['schemas']['ScenesM
 export type ScenesModuleSceneExecutionResultSchema = components['schemas']['ScenesModuleDataSceneExecutionResult'];
 
 // Scenes Module Enums
-export { ScenesModuleCreateSceneCategory as SceneCategory } from './openapi';
+export { DisplaysModuleDataSnapshotSceneCategory as SceneCategory } from './openapi';
 export { ScenesModuleDataSceneExecutionResultStatus as SceneExecutionResultStatus } from './openapi';
 
 // Automations Module Types
@@ -777,9 +777,9 @@ export type AutomationsModuleExportAutomationOperation = operations['export-auto
 export type AutomationsModulePrepareImportOperation = operations['prepare-automations-module-automation-import'];
 
 // Automations Module Enums
-export { AutomationsModuleCreateAutomationMode as AutomationMode } from './openapi';
-export { AutomationsModuleDataAutomationStatus as AutomationStatus } from './openapi';
-export { AutomationsModuleDataAutomationLast_run_status as AutomationRunStatus } from './openapi';
+export { AutomationsModuleDataAutomationSummaryMode as AutomationMode } from './openapi';
+export { AutomationsModuleDataAutomationSummaryStatus as AutomationStatus } from './openapi';
+export { AutomationsModuleDataAutomationSummaryLast_run_status as AutomationRunStatus } from './openapi';
 export { AutomationsModuleDataNodeTypeKind as AutomationNodeKind } from './openapi';
 export { AutomationsModuleDataTemplateParameterType as AutomationTemplateParameterType } from './openapi';
 export { AutomationsModuleDataTemplateSource as AutomationTemplateSource } from './openapi';
@@ -848,7 +848,7 @@ export { SpacesModuleCoversIntentRole as SpacesModuleCoversRole } from './openap
 // kept here so consumers don't have to thread the longer plugin-scoped type
 // name through every call site.
 export { SpacesHomeControlPluginCreateHomeControlSpaceCategory as SpacesModuleCreateSpaceCategory } from './openapi';
-export { SpacesModuleCreateSpaceType } from './openapi';
+export { DisplaysModuleDataSnapshotSpaceType as SpacesModuleCreateSpaceType } from './openapi';
 export { SpacesModuleLightingIntentType } from './openapi';
 export { SpacesModuleLightingIntentDelta } from './openapi';
 export { SpacesModuleClimateIntentType } from './openapi';
