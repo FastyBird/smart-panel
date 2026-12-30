@@ -32,7 +32,11 @@ void main() async {
   buffer.writeln(
       'import \'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart\';');
   buffer.writeln(
-      'import \'package:fastybird_smart_panel/api/models/devices_module_device_category.dart\';\n');
+      'import \'package:fastybird_smart_panel/api/models/devices_module_device_category.dart\';');
+  buffer.writeln(
+      'import \'package:fastybird_smart_panel/api/models/devices_module_permission_type.dart\';');
+  buffer.writeln(
+      'import \'package:fastybird_smart_panel/api/models/devices_module_property_category.dart\';\n');
 
   // ChannelConstraintType enum
   buffer.writeln('/// Type of channel constraint');
@@ -61,10 +65,16 @@ void main() async {
   buffer.writeln('class DeviceChannelsSpecification {');
   buffer.writeln('  final List<DevicesModuleChannelCategory> required;');
   buffer.writeln('  final List<DevicesModuleChannelCategory> optional;');
+  buffer.writeln('  final List<DevicesModuleChannelCategory> multiple;');
+  buffer.writeln('  /// Alternative permission modes by channel and property.');
+  buffer.writeln(
+      '  final Map<DevicesModuleChannelCategory, Map<DevicesModulePropertyCategory, List<DevicesModulePermissionType>>> propertyPermissions;');
   buffer.writeln('  final List<ChannelConstraint> constraints;\n');
   buffer.writeln('  const DeviceChannelsSpecification({');
   buffer.writeln('    required this.required,');
   buffer.writeln('    required this.optional,');
+  buffer.writeln('    this.multiple = const [],');
+  buffer.writeln('    this.propertyPermissions = const {},');
   buffer.writeln('    this.constraints = const [],');
   buffer.writeln('  });\n');
   buffer.writeln('  List<DevicesModuleChannelCategory> get all => [');
@@ -87,13 +97,30 @@ void main() async {
 
     final required = <String>[];
     final optional = <String>[];
+    final multiple = <String>[];
+    final permissions = StringBuffer();
 
     for (final channel in channels.values) {
       final isRequired = channel['required'] == true;
       final channelCategory = channel['category'];
       if (channelCategory != null) {
-        (isRequired ? required : optional)
-            .add('DevicesModuleChannelCategory.${_camelToEnum(channelCategory)}');
+        final key = 'DevicesModuleChannelCategory.${_camelToEnum(channelCategory)}';
+        (isRequired ? required : optional).add(key);
+        if (channel['multiple'] == true) multiple.add(key);
+
+        final modes = channel['propertyPermissions'] as Map<String, dynamic>?;
+        if (modes == null) continue;
+
+        permissions.writeln('      $key: {');
+        for (final entry in modes.entries) {
+          // The generated API escapes the Dart keyword "on".
+          final property = entry.key == 'on' ? 'valueOn' : _camelToEnum(entry.key);
+          final values = (entry.value as List)
+              .map((mode) => 'DevicesModulePermissionType.$mode');
+          permissions.writeln(
+              '        DevicesModulePropertyCategory.$property: [${values.join(', ')}],');
+        }
+        permissions.writeln('      },');
       }
     }
 
@@ -147,6 +174,14 @@ void main() async {
         '  DevicesModuleDeviceCategory.${_camelToEnum(category)}: DeviceChannelsSpecification(');
     buffer.writeln('    required: [${required.join(', ')}],');
     buffer.writeln('    optional: [${optional.join(', ')}],');
+    if (multiple.isNotEmpty) {
+      buffer.writeln('    multiple: [${multiple.join(', ')}],');
+    }
+    if (permissions.isNotEmpty) {
+      buffer.writeln('    propertyPermissions: {');
+      buffer.write(permissions);
+      buffer.writeln('    },');
+    }
     if (constraints.isNotEmpty) {
       buffer.writeln('    constraints: [');
       for (final constraint in constraints) {

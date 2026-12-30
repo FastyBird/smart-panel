@@ -325,6 +325,7 @@ patternProperties:
           - cooler
           - dehumidifier
           - device_information
+          - diagnostic_temperature
           - door
           - doorbell
           - electrical_energy
@@ -353,7 +354,9 @@ patternProperties:
           - ozone
           - pressure
           - projector
+          - proximity
           - robot_vacuum
+          - screen
           - smoke
           - sound_detection
           - speaker

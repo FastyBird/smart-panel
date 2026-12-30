@@ -193,7 +193,8 @@
 			"confirmBulkDisable": "Sind Sie sicher, dass Sie {count} Geräte deaktivieren möchten?",
 			"description": {
 				"input_controller": "Die Eingangssteuerung steht für eine Fernbedienung oder ein Wandpanel mit Tasten und Eingängen, die Aktionen auslösen.",
-				"terminal": "Das Terminal steht für ein Wandpanel oder einen Touchscreen zur Steuerung des Zuhauses.",
+				"display": "Ein registriertes Display mit seinen unterstützten Sensoren und Bedienelementen.",
+				"terminal": "Das Terminal ist der lokale Rechner, auf dem das Backend läuft.",
 				"generic": "",
 				"air_conditioner": "Das Klimagerät stellt ein Kühlsystem mit zusätzlichen Funktionen für die Umweltüberwachung und das Energiemanagement dar.",
 				"air_dehumidifier": "Das Luftentfeuchtergerät stellt ein System dar, das entwickelt wurde, um die Luftfeuchtigkeit in der Umgebung zu reduzieren und gleichzeitig zusätzliche Überwachungs- und Steuerungsfunktionen bereitzustellen.",
@@ -268,6 +269,9 @@
 			"loadingChannel": "Kanal wird geladen...",
 			"confirmRemove": "Sind Sie sicher, dass Sie den Kanal: {channel} entfernen möchten? Dies kann nicht rückgängig gemacht werden.",
 			"description": {
+				"screen": "Steuert je nach Gerät Helligkeit, Aufwachen, Ruhezustand und Stromversorgung der Hintergrundbeleuchtung.",
+				"proximity": "Erkennt ein Objekt in der Nähe des Displays.",
+				"diagnostic_temperature": "Misst die Temperatur einer Gerätekomponente.",
 				"accelerometer": "Meldet Bewegungen oder Vibrationen des Geräts.",
 				"buzzer": "Gibt ein Tonsignal aus, etwa eine Warnung oder Bestätigung.",
 				"indicator": "Steuert eine Signalleuchte, etwa eine Status-LED.",
@@ -842,6 +846,7 @@
 			"streaming_service": "Streaming-Dienst",
 			"switcher": "Schalter",
 			"television": "Fernseher",
+			"display": "Registriertes Display",
 			"terminal": "Terminal",
 			"thermostat": "Thermostat",
 			"valve": "Ventil",
@@ -851,6 +856,9 @@
 		},
 		"channels": {
 			"generic": "Generisch",
+			"screen": "Bildschirm",
+			"proximity": "Annäherung",
+			"diagnostic_temperature": "Diagnosetemperatur",
 			"accelerometer": "Beschleunigungssensor",
 			"air_particulate": "Feinstaub",
 			"air_quality": "Luftqualität",

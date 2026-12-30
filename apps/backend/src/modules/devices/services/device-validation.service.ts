@@ -12,10 +12,12 @@ import {
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../entities/devices.entity';
 import { permissionSatisfied } from '../utils/property-permissions.utils';
 import {
+	type ChannelSpec,
 	type PropertyMetadata,
 	getAllProperties,
 	getAllowedChannels,
 	getChannelConstraints,
+	getChannelSpec,
 	getDeviceConstraints,
 	getRequiredProperties,
 	isChannelAllowed,
@@ -197,7 +199,7 @@ export class DeviceValidationService {
 
 		// Validate properties for each channel
 		for (const channel of device.channels || []) {
-			this.validateChannelProperties(channel, issues);
+			this.validateChannelProperties(device.category, channel, issues);
 		}
 
 		return {
@@ -245,7 +247,7 @@ export class DeviceValidationService {
 
 		// Validate properties for each channel
 		for (const channel of deviceData.channels || []) {
-			this.validateChannelPropertyStructure(channel, issues);
+			this.validateChannelPropertyStructure(deviceData.category, channel, issues);
 		}
 
 		return {
@@ -552,7 +554,12 @@ export class DeviceValidationService {
 	/**
 	 * Validate that all required properties exist for a channel
 	 */
-	private validateChannelProperties(channel: ChannelEntity, issues: ValidationIssue[]): void {
+	private validateChannelProperties(
+		deviceCategory: DeviceCategory,
+		channel: ChannelEntity,
+		issues: ValidationIssue[],
+	): void {
+		const modes = getChannelSpec(deviceCategory, channel.category)?.propertyPermissions;
 		const channelCategory = channel.category;
 		const properties = channel.properties || [];
 
@@ -575,6 +582,8 @@ export class DeviceValidationService {
 			if (propertySpec) {
 				this.validatePropertyAgainstSpec(channel, property, propertySpec, issues);
 			}
+
+			this.validatePropertyPermissions(channel, property, propertySpec, modes, issues);
 		}
 
 		// Check for missing required properties
@@ -714,29 +723,6 @@ export class DeviceValidationService {
 				expected: expectedDataTypes,
 				actual: property.dataType,
 			});
-		}
-
-		// Validate permissions (check if all required permissions are satisfied)
-		// READ_WRITE satisfies both READ_ONLY and WRITE_ONLY requirements
-		if (spec.permissions && spec.permissions.length > 0) {
-			const propertyPermissions = new Set(property.permissions);
-			const unsatisfiedPermissions = spec.permissions.filter(
-				(requiredPerm) => !permissionSatisfied(requiredPerm, propertyPermissions),
-			);
-
-			if (unsatisfiedPermissions.length > 0) {
-				issues.push({
-					type: ValidationIssueType.INVALID_PERMISSIONS,
-					severity: ValidationIssueSeverity.WARNING,
-					channelCategory: channel.category,
-					channelId: channel.id,
-					propertyCategory: property.category,
-					propertyId: property.id,
-					message: `Property '${property.category}' is missing permissions`,
-					expected: spec.permissions.join(', '),
-					actual: (property.permissions ?? []).join(', '),
-				});
-			}
 		}
 	}
 
@@ -1015,7 +1001,12 @@ export class DeviceValidationService {
 	/**
 	 * Validate channel property structure for pre-save validation (plain objects)
 	 */
-	private validateChannelPropertyStructure(channel: ChannelDataInput, issues: ValidationIssue[]): void {
+	private validateChannelPropertyStructure(
+		deviceCategory: DeviceCategory,
+		channel: ChannelDataInput,
+		issues: ValidationIssue[],
+	): void {
+		const modes = getChannelSpec(deviceCategory, channel.category)?.propertyPermissions;
 		const channelCategory = channel.category;
 		const properties = channel.properties || [];
 
@@ -1037,6 +1028,11 @@ export class DeviceValidationService {
 
 			if (propertySpec) {
 				this.validatePropertyDataAgainstSpec(channelCategory, property, propertySpec, issues);
+			}
+
+			// Ordinary pre-save structure checks can omit permissions.
+			if (modes || property.permissions) {
+				this.validatePropertyPermissions(channel, property, propertySpec, modes, issues);
 			}
 		}
 
@@ -1178,25 +1174,41 @@ export class DeviceValidationService {
 				});
 			}
 		}
+	}
 
-		// Validate permissions if provided
-		if (spec.permissions && spec.permissions.length > 0 && property.permissions) {
-			const propertyPermissions = new Set(property.permissions);
-			const unsatisfiedPermissions = spec.permissions.filter(
-				(requiredPerm) => !permissionSatisfied(requiredPerm, propertyPermissions),
-			);
+	private validatePropertyPermissions(
+		channel: Pick<ChannelDataInput, 'id' | 'category'>,
+		property: PropertyDataInput & { id?: string },
+		spec: PropertyMetadata | undefined,
+		modes: ChannelSpec['propertyPermissions'],
+		issues: ValidationIssue[],
+	): void {
+		// Device-specific modes are alternatives. A stronger permission can violate the contract
+		// (e.g. a writable sensor or a readable one-shot command).
+		const allowed = modes?.[property.category] ?? [];
+		const actual = property.permissions ?? [];
 
-			if (unsatisfiedPermissions.length > 0) {
-				issues.push({
-					type: ValidationIssueType.INVALID_PERMISSIONS,
-					severity: ValidationIssueSeverity.WARNING,
-					channelCategory,
-					propertyCategory: property.category,
-					message: `Property '${property.category}' is missing permissions`,
-					expected: spec.permissions.join(', '),
-					actual: property.permissions.join(', '),
-				});
-			}
+		if (modes) {
+			if (actual.length === 1 && allowed.includes(actual[0])) return;
+		} else {
+			// Ordinary channel specs list minimum requirements.
+			if (!spec?.permissions.length) return;
+			const permissions = new Set(actual);
+			if (spec.permissions.every((required) => permissionSatisfied(required, permissions))) return;
 		}
+
+		issues.push({
+			type: ValidationIssueType.INVALID_PERMISSIONS,
+			severity: modes ? ValidationIssueSeverity.ERROR : ValidationIssueSeverity.WARNING,
+			channelCategory: channel.category,
+			channelId: channel.id,
+			propertyCategory: property.category,
+			propertyId: property.id,
+			message: modes
+				? `Property '${property.category}' is not allowed with these permissions`
+				: `Property '${property.category}' is missing permissions`,
+			expected: modes ? allowed.join(' | ') : spec.permissions.join(', '),
+			actual: actual.join(', '),
+		});
 	}
 }

@@ -16,6 +16,7 @@ const DEVICE_CATEGORY_ICONS: Record<DevicesModuleDeviceCategory, string> = {
 	[DevicesModuleDeviceCategory.av_receiver]: 'mdi:audio-video',
 	[DevicesModuleDeviceCategory.alarm]: 'mdi:shield-home-outline',
 	[DevicesModuleDeviceCategory.camera]: 'mdi:cctv',
+	[DevicesModuleDeviceCategory.display]: 'mdi:tablet-dashboard',
 	[DevicesModuleDeviceCategory.door]: 'mdi:door',
 	[DevicesModuleDeviceCategory.doorbell]: 'mdi:doorbell',
 	[DevicesModuleDeviceCategory.fan]: 'mdi:fan',

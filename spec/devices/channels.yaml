@@ -3277,6 +3277,98 @@ projector:
 # MISCELLANEOUS CHANNELS
 # =============================================================================
 
+screen:
+  category: screen
+  name:
+    en: Screen
+  description:
+    en: Logical display state, temporary wake and sleep requests, brightness and physical backlight power.
+  docGroup: control
+  constraints:
+    oneOrMoreOf:
+      - ["state","command","brightness","on"]
+  properties:
+    state:
+      category: state
+      required: false
+      description:
+        en: Logical screen state. Sleep can leave the physical backlight on.
+      permissions:
+        - ro
+      data_type: enum
+      unit: null
+      format: ["awake","dimmed","asleep"]
+    command:
+      category: command
+      required: false
+      description:
+        en: Request a temporary state change without changing brightness or the sleep policy. Never replay.
+      permissions:
+        - wo
+      data_type: enum
+      unit: null
+      format: ["wake","sleep"]
+    brightness:
+      category: brightness
+      required: false
+      description:
+        en: Window or hardware brightness in percent, scoped to the supported control. Zero does not imply power off.
+      permissions:
+        - rw
+      data_type: uchar
+      unit: "%"
+      format: [0,100]
+      step: 1
+    on:
+      category: "on"
+      required: false
+      description:
+        en: Physical backlight power only. Requires an actual power interface.
+      permissions:
+        - rw
+      data_type: bool
+      unit: null
+      format: null
+
+proximity:
+  category: proximity
+  name:
+    en: Proximity
+  description:
+    en: Reports an object near the sensor. This reading conveys no room occupancy information.
+  docGroup: misc
+  properties:
+    detected:
+      category: detected
+      required: true
+      description:
+        en: True for near and false for far. A fresh change of state can trigger an automation.
+      permissions:
+        - ro
+      data_type: bool
+      unit: null
+      format: null
+
+diagnostic_temperature:
+  category: diagnostic_temperature
+  name:
+    en: Diagnostic temperature
+  description:
+    en: Internal component temperature for hardware diagnostics only. Excluded from room climate readings.
+  docGroup: misc
+  properties:
+    value:
+      category: value
+      required: true
+      description:
+        en: Measured chip or battery temperature in degrees Celsius. Omit thermal warnings without measurements.
+      permissions:
+        - ro
+      data_type: float
+      unit: °C
+      format: [-40,125]
+      measurement_kind: instantaneous
+
 device_information:
   category: device_information
   name:
