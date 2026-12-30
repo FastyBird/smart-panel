@@ -70,6 +70,12 @@ describe('SettingsProfileForm', (): void => {
 		}) as VueWrapper<SettingsPasswordFormInstance>;
 	});
 
+	afterEach((): void => {
+		if (wrapper.exists()) {
+			wrapper.unmount();
+		}
+	});
+
 	it('renders correctly', (): void => {
 		expect(wrapper.exists()).toBe(true);
 

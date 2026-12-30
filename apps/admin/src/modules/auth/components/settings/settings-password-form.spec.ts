@@ -74,6 +74,10 @@ describe('SettingsPasswordForm', (): void => {
 	});
 
 	afterEach((): void => {
+		if (wrapper.exists()) {
+			wrapper.unmount();
+		}
+
 		consoleWarnSpy.mockRestore();
 	});
 
