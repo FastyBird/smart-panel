@@ -50,6 +50,7 @@ class MainActivity : FlutterActivity() {
 
 		MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_CONTROL_CHANNEL).setMethodCallHandler { call, result ->
 			when (call.method) {
+				"describeControls" -> result.success(describeControls())
 				"setBrightness" -> {
 					val percent = call.argument<Int>("percent") ?: 100
 					result.success(setBrightness(percent))
@@ -214,5 +215,20 @@ class MainActivity : FlutterActivity() {
 		} catch (e: Exception) {
 			false
 		}
+	}
+
+	// Inspect only the routes used by this activity. No settings changes or permission requests.
+	private fun describeControls(): Map<String, Boolean?> {
+		val music = runCatching {
+			val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+			packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUDIO_OUTPUT) &&
+				!audio.isVolumeFixed && audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) > 0
+		}.getOrNull()
+		return mapOf(
+			"window" to (window != null && !isDestroyed),
+			"music" to music,
+			"microphoneDenied" to (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+				android.content.pm.PackageManager.PERMISSION_GRANTED),
+		)
 	}
 }

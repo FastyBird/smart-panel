@@ -516,6 +516,9 @@ class SocketService {
     _errorTypeListeners.remove(listener);
   }
 
+  /// Public Socket.IO connection ID, valid only for this live connection.
+  String? get sessionId => isConnected ? _socket?.id : null;
+
   /// Check if socket is currently connected
   bool get isConnected => _socket?.connected ?? false;
 

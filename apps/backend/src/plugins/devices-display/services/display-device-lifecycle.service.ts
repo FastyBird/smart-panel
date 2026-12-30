@@ -31,6 +31,7 @@ import {
 } from '../../../modules/extensions/services/managed-extension-service.interface';
 import { SpaceEntity } from '../../../modules/spaces/entities/space.entity';
 import { SpaceType, EventType as SpacesEvent } from '../../../modules/spaces/spaces.constants';
+import { WebsocketGateway } from '../../../modules/websocket/gateway/websocket.gateway';
 import { DEVICES_DISPLAY_PLUGIN_NAME, DEVICES_DISPLAY_TYPE, DISPLAY_DEVICE_OWNER } from '../devices-display.constants';
 import { DisplayDeviceEntity } from '../entities/devices-display.entity';
 
@@ -54,6 +55,7 @@ export class DisplayDeviceLifecycleService
 	readonly owner = { kind: 'plugin', type: DEVICES_DISPLAY_PLUGIN_NAME } as const;
 	readonly serviceId = 'connector';
 	private state: ServiceState = 'stopped';
+	private activation = 0;
 
 	constructor(
 		private readonly database: DataSource,
@@ -64,6 +66,7 @@ export class DisplayDeviceLifecycleService
 		private readonly connectivity: DeviceConnectivityService,
 		private readonly connections: DisplayConnectionStateService,
 		private readonly events: EventEmitter2,
+		private readonly gateway: WebsocketGateway,
 	) {}
 
 	getState(): ServiceState {
@@ -79,7 +82,13 @@ export class DisplayDeviceLifecycleService
 		if (!this.active && process.env.FB_CLI !== 'on') await this.markUnavailable();
 	}
 
+	/** A stop/start requires fresh evidence even if the display socket stayed connected. */
+	get activeGeneration(): number | undefined {
+		return this.active ? this.activation : undefined;
+	}
+
 	async start(): Promise<void> {
+		this.activation++;
 		this.state = 'starting';
 		try {
 			const displays = await this.database
@@ -87,11 +96,23 @@ export class DisplayDeviceLifecycleService
 				.select('display.id')
 				.callListeners(false)
 				.getMany();
-			for (const { id } of displays) await this.reconcile(id);
+			for (const { id } of displays) {
+				await this.reconcile(id);
+				// A display can stay connected while the plugin is disabled.
+				this.requestCapabilityRefresh(id);
+			}
 			if (this.state === 'starting') this.state = 'started';
 		} catch (error) {
 			this.state = 'error';
 			throw error;
+		}
+	}
+
+	/** Socket.IO gives each socket a private room. Do not broadcast a refresh to every display. */
+	requestCapabilityRefresh(displayId: string): void {
+		const session = this.connections.currentSession(displayId);
+		if (this.active && session) {
+			this.gateway.sendToRoom(session.socketId, 'DisplaysModule.DisplayCapabilities.Refresh', { version: 1 });
 		}
 	}
 

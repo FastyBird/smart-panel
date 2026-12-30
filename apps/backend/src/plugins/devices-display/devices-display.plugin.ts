@@ -22,6 +22,7 @@ import { DisplaysService } from '../../modules/displays/services/displays.servic
 import { ExtensionsModule } from '../../modules/extensions/extensions.module';
 import { ExtensionsService } from '../../modules/extensions/services/extensions.service';
 import { ManagedServiceManagerService } from '../../modules/extensions/services/managed-service-manager.service';
+import { WebsocketModule } from '../../modules/websocket/websocket.module';
 
 import { DEVICES_DISPLAY_PLUGIN_NAME, DEVICES_DISPLAY_TYPE } from './devices-display.constants';
 import {
@@ -29,6 +30,7 @@ import {
 	DisplayChannelPropertyEntity,
 	DisplayDeviceEntity,
 } from './entities/devices-display.entity';
+import { DisplayCapabilitiesService } from './services/display-capabilities.service';
 import { DisplayDeviceLifecycleService } from './services/display-device-lifecycle.service';
 
 class DisplayDeviceConfig extends PluginConfigModel {
@@ -50,9 +52,10 @@ function refuseStructuralUpdate(): never {
 		DevicesModule,
 		DisplaysModule,
 		ExtensionsModule,
+		WebsocketModule,
 	],
-	providers: [DisplayDeviceLifecycleService],
-	exports: [DisplayDeviceLifecycleService],
+	providers: [DisplayDeviceLifecycleService, DisplayCapabilitiesService],
+	exports: [DisplayDeviceLifecycleService, DisplayCapabilitiesService],
 })
 export class DevicesDisplayPlugin implements OnModuleInit {
 	constructor(

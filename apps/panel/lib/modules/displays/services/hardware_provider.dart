@@ -1,0 +1,123 @@
+import 'dart:io';
+
+import 'package:fastybird_smart_panel/modules/displays/models/hardware_capabilities.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+abstract interface class DisplayHardwareProvider {
+  Future<HardwareCapabilities> probe();
+}
+
+/// Inspect only routes implemented by DeviceControlService. Local microphone
+/// consent and hardware mute policy are not proven by a platform permission.
+class PlatformHardwareProvider implements DisplayHardwareProvider {
+  static const _controls = MethodChannel(
+    'com.fastybird.smartpanel/device_control',
+  );
+  final String _platform;
+  final Future<ProcessResult> Function(String, List<String>) _run;
+  final String _backlights;
+
+  PlatformHardwareProvider({
+    @visibleForTesting String? platform,
+    @visibleForTesting
+    Future<ProcessResult> Function(String, List<String>) run = Process.run,
+    @visibleForTesting String backlights = '/sys/class/backlight',
+  }) : _platform = platform ?? Platform.operatingSystem,
+       _run = run,
+       _backlights = backlights;
+
+  @override
+  Future<HardwareCapabilities> probe() async {
+    if (_platform == 'android') {
+      final routes = await _controls.invokeMapMethod<String, bool?>(
+        'describeControls',
+      );
+      final music = switch (routes?['music']) {
+        true => Evidence.supported,
+        false => Evidence.unsupported,
+        null => Evidence.unknown,
+      };
+      return _snapshot(
+        brightness: routes?['window'] == true ? BrightnessRoute.window : null,
+        speaker: music,
+        volume: music,
+        microphone: routes?['microphoneDenied'] == true
+            ? Evidence.permissionDenied
+            : Evidence.unknown,
+        gain: Evidence.unsupported,
+      );
+    }
+    if (_platform != 'linux') return const HardwareCapabilities.unknown();
+
+    BrightnessRoute? brightness;
+    try {
+      final path = (await Directory(_backlights).list().first).path;
+      final maximum = int.tryParse(
+        (await File('$path/max_brightness').readAsString()).trim(),
+      );
+      if (maximum != null &&
+          maximum > 0 &&
+          (await _run('test', ['-w', '$path/brightness'])).exitCode == 0) {
+        brightness = BrightnessRoute.backlight;
+      }
+    } catch (_) {
+      // Neither a sudo-only path nor a DISPLAY variable proves a usable brightness route.
+    }
+
+    var speaker = Evidence.unknown;
+    var volume = Evidence.unknown;
+    try {
+      // Keep only ALSA control metadata. Never pass the command output to the publisher.
+      final master = await _run('timeout', [
+        '-s',
+        'KILL',
+        '2',
+        'amixer',
+        'sget',
+        'Master',
+      ]);
+      if (master.exitCode == 0) {
+        final flags = RegExp(
+          r'^\s*Capabilities:\s*(.+)$',
+          multiLine: true,
+        ).firstMatch(master.stdout as String)?[1]?.split(RegExp(r'\s+'));
+        if (flags != null) {
+          speaker = flags.contains('pswitch')
+              ? Evidence.supported
+              : Evidence.unsupported;
+          volume = flags.contains('pvolume')
+              ? Evidence.supported
+              : Evidence.unsupported;
+        }
+      }
+    } catch (_) {
+      // The mixer can disappear independently of the screen.
+    }
+    return _snapshot(brightness: brightness, speaker: speaker, volume: volume);
+  }
+
+  HardwareCapabilities _snapshot({
+    required BrightnessRoute? brightness,
+    required Evidence speaker,
+    required Evidence volume,
+    Evidence microphone = Evidence.unknown,
+    Evidence gain = Evidence.unknown,
+  }) => HardwareCapabilities([
+    DisplayPeripheral(DisplayChannel.screen, [
+      DisplayFunction(
+        DisplayProperty.brightness,
+        write: brightness == null ? Evidence.unknown : Evidence.supported,
+        brightness: brightness,
+      ),
+    ]),
+    DisplayPeripheral(DisplayChannel.speaker, [
+      DisplayFunction(DisplayProperty.active, write: speaker),
+      DisplayFunction(DisplayProperty.volume, write: volume),
+    ]),
+    DisplayPeripheral(DisplayChannel.microphone, [
+      DisplayFunction(DisplayProperty.active, write: microphone),
+      DisplayFunction(DisplayProperty.volume, write: gain),
+    ]),
+  ], complete: false);
+}

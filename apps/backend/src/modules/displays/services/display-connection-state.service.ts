@@ -20,6 +20,12 @@ export class DisplayConnectionStateService {
 		return this.sessions.get(id)?.status ?? ConnectionState.UNKNOWN;
 	}
 
+	/** Compare by reference across awaits. Even a reused socket ID cannot revive an earlier grant. */
+	currentSession(id: string): Readonly<{ socketId: string }> | undefined {
+		const session = this.sessions.get(id);
+		return session?.status === ConnectionState.CONNECTED ? session : undefined;
+	}
+
 	/** Claim synchronously, before any lookup can reorder connect and disconnect callbacks. */
 	transition(id: string, socketId: string, status: ConnectionState): (() => boolean) | null {
 		const last = this.sessions.get(id);
