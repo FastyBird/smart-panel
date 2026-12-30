@@ -64,14 +64,19 @@
 			</div>
 
 			<settings-section
-				v-if="occupancySupported"
+				v-if="occupancyEditorSpaceId === props.space.id"
 				id="modes"
 				:title="t('spacesHomeControlPlugin.activityModes.title')"
 				:description="t('spacesHomeControlPlugin.activityModes.description')"
 				icon="mdi:home-switch-outline"
 			>
 				<div class="flex flex-col gap-4">
-					<space-activity-modes-section :space-id="props.space.id" />
+					<space-activity-modes-section
+						ref="modesSectionRef"
+						:space-id="props.space.id"
+						:space-name="props.space.name"
+						:space-type="props.space.type"
+					/>
 
 					<div class="grid gap-4 tp:grid-cols-2">
 						<div class="flex flex-col gap-3 p-4 border border-solid border-light rounded-lg">
@@ -332,8 +337,15 @@ const sections = computed<SettingsLayoutSection[]>((): SettingsLayoutSection[] =
 const occupancyEditorSpaceId = ref<string | null>(null);
 let occupancyTypeGeneration = 0;
 const occupancySectionRef = ref<InstanceType<typeof SpaceOccupancySection> | null>(null);
+const modesSectionRef = ref<InstanceType<typeof SpaceActivityModesSection> | null>(null);
 // This route survives the keyed child replacement on a space-id change: ask before it commits.
-const confirmScheduleDiscard = async (sections = [scheduleSectionRef.value, occupancySectionRef.value]): Promise<boolean> => {
+const confirmScheduleDiscard = async (
+	sections: ({ waitForSave: () => Promise<unknown>; hasUnsavedChanges: boolean } | null)[] = [
+		scheduleSectionRef.value,
+		occupancySectionRef.value,
+		modesSectionRef.value,
+	]
+): Promise<boolean> => {
 	await Promise.all(sections.map((section) => section?.waitForSave()));
 	if (!sections.some((section) => section?.hasUnsavedChanges)) return true;
 	try {
@@ -361,14 +373,14 @@ const closeOccupancy = async (done: () => void): Promise<void> => {
 };
 onBeforeRouteLeave(() => confirmScheduleDiscard());
 onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || confirmScheduleDiscard());
-// A server-side type change is authoritative. Retain the draft read-only until the user agrees to discard it.
+// A server-side type change is authoritative. Retain the drafts read-only until the user agrees to discard them.
 watch(
 	() => [props.space.id, props.space.type] as const,
 	([id]) => {
 		const generation = ++occupancyTypeGeneration;
 		if (occupancySupported.value) occupancyEditorSpaceId.value = id;
 		else if (occupancyEditorSpaceId.value === id) {
-			void confirmScheduleDiscard([occupancySectionRef.value]).then((discard) => {
+			void confirmScheduleDiscard([occupancySectionRef.value, modesSectionRef.value]).then((discard) => {
 				if (discard && generation === occupancyTypeGeneration) occupancyEditorSpaceId.value = null;
 			});
 		} else occupancyEditorSpaceId.value = null;

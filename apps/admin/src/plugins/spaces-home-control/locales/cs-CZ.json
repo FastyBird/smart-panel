@@ -403,55 +403,42 @@
 			"coversUnsupported": "Některé stínicí prvky nelze nastavit do této polohy. Zkontrolujte jejich ovládání a dostupnost.",
 			"mediaBindingMissing": "Než tuto mediální aktivitu použijete v režimu, nakonfigurujte ji.",
 			"mediaUnavailable": "Uložená mediální aktivita nemá kompatibilní plán přehrávání. Zkontrolujte její nastavení a zařízení.",
-			"noActiveMedia": "Není spuštěna žádná mediální aktivita, kterou by bylo možné zastavit.",
-			"noTargets": "V tomto prostoru nejsou dostupná žádná kompatibilní zařízení."
+			"noTargets": "V tomto prostoru nejsou dostupná žádná kompatibilní zařízení.",
+			"other": "Toto zde teď nelze provést."
 		},
 		"title": "Režimy",
-		"description": "Zvolte, co jednotlivé režimy aktivit v tomto prostoru provedou.",
+		"description": "Zvolte, co jednotlivé režimy aktivit v tomto prostoru provedou. Pořadí změníte přetažením.",
 		"enabled": "Povoleno",
 		"disabled": "Zakázáno",
 		"edit": "Upravit",
 		"save": "Uložit",
 		"cancel": "Zrušit",
 		"reset": "Obnovit výchozí nastavení",
-		"preview": "Náhled uloženého nastavení",
-		"enableBeforePreview": "Před náhledem režim povolte a uložte.",
-		"saveBeforePreview": "Před zobrazením náhledu uložte změny.",
-		"loading": "Načítání režimů aktivit…",
 		"loadFailed": "Režimy aktivit se nepodařilo načíst. Zkuste je obnovit.",
 		"saveFailed": "Změny se nepodařilo uložit. Váš návrh zůstal zachován.",
 		"conflict": "Toto nastavení bylo změněno jinde. Váš návrh zůstal zachován.",
 		"conflictReview": "Váš návrh zůstává zobrazený. Zahoďte ho, aby se načetlo nejnovější uložené nastavení, a poté ho znovu upravte a uložte.",
 		"discard": "Zahodit návrh",
-		"order": "Pořadí zobrazení",
-		"orderHelp": "Nižší čísla se zobrazí dříve. Pořadí každého režimu se ukládá samostatně.",
 		"lighting": "Osvětlení",
 		"climate": "Klima",
 		"covers": "Stínění",
 		"media": "Média",
 		"security": "Zabezpečení",
-		"brightness": "Jas (%)",
-		"defaultBrightness": "Použít výchozí jas režimu osvětlení",
-		"position": "Poloha (0 % zavřeno, 100 % otevřeno)",
+		"brightness": "Jas",
+		"position": "Poloha",
 		"lightingMode": "Režim osvětlení",
-		"mediaActivity": "Mediální aktivita",
+		"mediaActivity": "Aktivita",
 		"climateKind": "Nastavení teploty",
 		"none": "Nenastaveno",
-		"preset": "Předvolba termostatu",
-		"setpoint": "Cílová teplota (°C)",
-		"delta": "Změna teploty (°C)",
+		"preset": "Předvolba",
+		"setpoint": "Cíl",
+		"delta": "Změna",
 		"climateMode": "Režim klimatu",
 		"climateUnsupported": "Tato klimatická akce není pro vybraná zařízení dostupná. Ověřte předvolbu, povolení automatizace a kompatibilitu zařízení.",
-		"climateAutomation": "Povolte automatizaci termostatu a vyberte předvolbu nebo teplotní akci. Náhled ověří cíle bez provedení změn. Ruční pozastavení, vypnutí a ochranné limity zůstávají platné.",
-		"securityUnsupported": "Nastavení zabezpečení lze uložit, ale režimy aktivit ho zatím nedokážou použít.",
-		"invalid": "Před uložením zkontrolujte nastavení.",
+		"securityUnsupported": "Režimy zatím neumí měnit zabezpečení.",
 		"readOnly": "Nemáte oprávnění upravovat režimy aktivit.",
 		"refresh": "Obnovit",
-		"editTitle": "Upravit režimy",
-		"previewTitle": "Náhled uloženého nastavení",
 		"close": "Zavřít",
-		"switchTitle": "Neuložené změny",
-		"switchConfirm": "Otevřením jiného režimu zahodíte neuložené změny tohoto režimu.",
 		"missing": "Není k dispozici",
 		"modes": {
 			"work": "Práce",
@@ -460,14 +447,6 @@
 			"entertainment": "Zábava",
 			"away": "Pryč"
 		},
-		"statuses": {
-			"ready": "Připraveno",
-			"disabled": "Zakázáno",
-			"no_targets": "Žádná kompatibilní zařízení",
-			"unsupported": "Zatím nepodporováno",
-			"failed": "Nezdařilo se",
-			"succeeded": "Příkazy přijaty"
-		},
 		"lightingModes": {
 			"off": "Vypnuto",
 			"work": "Práce",
@@ -475,7 +454,6 @@
 			"night": "Noc"
 		},
 		"climateKinds": {
-			"none": "Nenastaveno",
 			"preset": "Předvolba termostatu",
 			"setpoint": "Cílová teplota",
 			"delta": "Změna teploty"
@@ -496,9 +474,59 @@
 			"background": "Na pozadí",
 			"off": "Vypnuto"
 		},
-		"leaveUnchanged": "Neměnit",
-		"apply": "Nastavit",
-		"noChanges": "Bez změn zařízení"
+		"noChanges": "Bez změn zařízení",
+		"listConflict": "Toto nastavení bylo změněno jinde. Seznam ukazuje aktuální stav, zkuste to znovu.",
+		"listSaveFailed": "Změnu se nepodařilo uložit. Zkuste to znovu.",
+		"reorder": {
+			"hint": "Pořadí změníte přetažením, nebo šipkami na klávesnici",
+			"handle": "Přesunout {mode}, pozice {position}"
+		},
+		"blocked": "Všechny oblasti lze provést | {count} oblast zde nelze provést | {count} oblasti zde nelze provést | {count} oblastí zde nelze provést",
+		"editMode": "Upravit režim: {mode}",
+		"appliedWhen": "{space} · použije se při spuštění režimu",
+		"hint": "Zvolte, co se při spuštění režimu změní. Neměnit ponechá oblast tak, jak je.",
+		"previous": "Předchozí režim",
+		"next": "Další režim",
+		"actions": {
+			"unchanged": "Neměnit",
+			"set": "Nastavit",
+			"off": "Vypnout",
+			"stop": "Zastavit"
+		},
+		"brightnessHelp": "Prázdné použije vlastní úroveň režimu",
+		"positionHelp": "0 % zavřeno, 100 % otevřeno",
+		"climateHelp": "Termostat musí mít povolenou automatizaci. Ruční pozastavení, vypnutí a ochranné limity zůstávají platné.",
+		"choose": {
+			"lighting": "Vyberte režim",
+			"brightness": "Výchozí",
+			"climate": "Vyberte nastavení",
+			"preset": "Vyberte předvolbu",
+			"climateMode": "Vytápění nebo chlazení",
+			"media": "Vyberte aktivitu"
+		},
+		"errors": {
+			"lighting": "Vyberte režim osvětlení, nebo u osvětlení zvolte Neměnit.",
+			"climate": "Vyberte nastavení teploty, nebo u klimatu zvolte Neměnit.",
+			"preset": "Vyberte předvolbu.",
+			"climateMode": "Vyberte vytápění nebo chlazení.",
+			"temperature": "Zadejte teplotu.",
+			"position": "Zadejte polohu.",
+			"media": "Vyberte aktivitu, nebo u médií zvolte Neměnit."
+		},
+		"readiness": {
+			"ready": "Připraveno",
+			"stop": "Zastaví, co právě hraje. Když nic nehraje, neudělá nic.",
+			"later": "Ověří se po uložení",
+			"enable": "Pro ověření režim povolte",
+			"failed": "Nepodařilo se ověřit, zda to zde lze provést"
+		},
+		"noDevices": {
+			"lighting": "V tomto prostoru nejsou žádná světla. Přidejte je v části Zařízení.",
+			"climate": "V tomto prostoru nejsou žádná klimatická zařízení. Přidejte je v části Zařízení.",
+			"covers": "V tomto prostoru není žádné stínění. Přidejte ho v části Zařízení.",
+			"media": "V tomto prostoru nejsou žádná mediální zařízení. Přidejte je v části Zařízení."
+		},
+		"noChangesMade": "Žádné změny"
 	},
 	"schedules": {
 		"title": "Časové plány",

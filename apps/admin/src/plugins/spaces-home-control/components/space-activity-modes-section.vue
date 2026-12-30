@@ -6,10 +6,11 @@
 	>
 		<el-alert
 			v-if="error && !visible"
-			:title="text(error)"
+			:title="text(LIST_ERRORS[error])"
 			type="warning"
 			:closable="false"
 			show-icon
+			data-testid="modes-error"
 		>
 			<el-button
 				v-if="error === 'loadFailed'"
@@ -28,22 +29,71 @@
 		</p>
 		<ul
 			v-if="configs.length"
-			class="list-none m-0 p-0 border border-solid border-light rounded-lg"
+			class="list-none m-0 p-0 border border-solid border-light rounded-lg overflow-hidden"
 		>
 			<li
 				v-for="(mode, index) in configs"
 				:key="mode.activity_mode"
-				:class="['flex flex-wrap items-center gap-3 px-4 py-3', { 'border-t border-t-solid border-light': index > 0 }]"
+				ref="rows"
+				:class="[
+					'space-activity-modes__row flex flex-wrap items-center gap-3 pl-2 pr-4 py-3',
+					{
+						'border-t border-t-solid border-light': index > 0,
+						'space-activity-modes__row--open': visible && mode.activity_mode === openedMode,
+						'bg-fill-light': mode.activity_mode === dragged,
+						'space-activity-modes__row--before': index === target && target < draggedIndex,
+						'space-activity-modes__row--after': index === target && target > draggedIndex,
+					},
+				]"
+				:data-testid="`mode-${mode.activity_mode}`"
 			>
+				<!-- `aria-disabled` keeps the focus on the handle while a move is saved, so the arrow keys can go on -->
+				<button
+					v-if="canEdit"
+					type="button"
+					:title="text('reorder.hint')"
+					:aria-label="text('reorder.handle', { mode: text(`modes.${mode.activity_mode}`), position: index + 1 })"
+					:aria-disabled="busy || loading"
+					class="space-activity-modes__handle flex items-center justify-center shrink-0 p-0 border-0 rounded bg-transparent text-muted cursor-grab"
+					:data-testid="`move-${mode.activity_mode}`"
+					@pointerdown="onDragStart($event, mode)"
+					@pointermove="onDragMove"
+					@pointerup="onDrop"
+					@pointercancel="onDragEnd"
+					@keydown.up.prevent="onMoveTo($event, mode, index - 1)"
+					@keydown.down.prevent="onMoveTo($event, mode, index + 1)"
+				>
+					<icon
+						icon="mdi:drag-vertical"
+						width="18"
+						height="18"
+						aria-hidden="true"
+					/>
+				</button>
 				<icon
 					:icon="icons[mode.activity_mode]"
 					width="20"
 					height="20"
-					class="shrink-0 text-secondary"
+					:class="['shrink-0 text-secondary', { 'ml-2': !canEdit }]"
 				/>
 				<!-- On a phone the controls go below the text, which would be left a narrow column beside them -->
 				<div class="flex flex-col flex-1 min-w-[70%] tp:min-w-0">
-					<span class="text-card-title">{{ text(`modes.${mode.activity_mode}`) }}</span>
+					<span class="flex flex-wrap items-center gap-x-2">
+						<span class="text-card-title">{{ text(`modes.${mode.activity_mode}`) }}</span>
+						<span
+							v-if="blockedCount(mode) > 0"
+							class="inline-flex items-center gap-1 text-caption text-warning!"
+							:data-testid="`blocked-${mode.activity_mode}`"
+						>
+							<icon
+								icon="mdi:alert-outline"
+								width="13"
+								height="13"
+								aria-hidden="true"
+							/>
+							{{ t('spacesHomeControlPlugin.activityModes.blocked', { count: blockedCount(mode) }, blockedCount(mode)) }}
+						</span>
+					</span>
 					<span class="text-help">{{ summary(mode) }}</span>
 				</div>
 				<status-tag
@@ -75,395 +125,86 @@
 			{{ text('missing') }}
 		</p>
 	</div>
-	<el-dialog
+
+	<el-drawer
 		v-model="visible"
-		:title="text('editTitle')"
-		width="min(640px, 94vw)"
+		:title="text('edit')"
+		:show-close="false"
+		:with-header="false"
+		:size="isPhone ? '100%' : '520px'"
 		destroy-on-close
-		:close-on-click-modal="false"
-		:before-close="close"
+		:before-close="(done) => leave().then((left) => left && done())"
+		data-testid="mode-drawer"
 	>
-		<div class="flex flex-col gap-3">
-			<el-alert
-				v-if="error && error !== 'conflict'"
-				:title="text(error)"
-				type="error"
-				:closable="false"
-				show-icon
+		<app-bar-scope @close="close">
+			<space-activity-mode-form
+				v-if="opened"
+				ref="form"
+				:key="opened.activity_mode"
+				:mode="opened"
+				:icon="icons[opened.activity_mode]"
+				:space-name="props.spaceName"
+				:devices="devices"
+				:readiness="readiness(opened)"
+				:editable="canEdit"
+				:saving="busy"
+				:error="error"
+				:has-previous="openedIndex > 0"
+				:has-next="openedIndex < configs.length - 1"
+				:save="save"
+				@close="close"
+				@step="step"
+				@discard="error = null"
 			/>
-			<el-alert
-				v-if="error === 'conflict'"
-				:title="text('conflict')"
-				type="warning"
-				:closable="false"
-				show-icon
-			>
-				<p class="m-0">{{ text('conflictReview') }}</p>
-				<el-button
-					size="small"
-					class="mt-2"
-					data-testid="discard"
-					@click="discard"
-				>
-					{{ text('discard') }}
-				</el-button>
-			</el-alert>
-			<el-collapse
-				:model-value="selected?.activity_mode ?? ''"
-				accordion
-				:before-collapse="confirmSwitch"
-				data-testid="modes-accordion"
-				@update:model-value="openMode"
-			>
-				<el-collapse-item
-					v-for="mode in configs"
-					:key="mode.activity_mode"
-					:name="mode.activity_mode"
-					:data-testid="`panel-${mode.activity_mode}`"
-				>
-					<template #title>
-						<div class="flex items-center gap-3 flex-1 min-w-0 pr-2">
-							<icon
-								:icon="icons[mode.activity_mode]"
-								width="20"
-								height="20"
-								class="shrink-0 text-secondary"
-							/>
-							<span class="text-card-title flex-1 min-w-0 text-left">{{ text(`modes.${mode.activity_mode}`) }}</span>
-							<status-tag
-								:status="mode.activity_enabled ? 'ok' : 'info'"
-								:label="text(mode.activity_enabled ? 'enabled' : 'disabled')"
-							/>
-						</div>
-					</template>
-					<template v-if="draft && selected?.activity_mode === mode.activity_mode">
-						<el-form
-							label-position="top"
-							:disabled="!canEdit || busy || previewing"
-						>
-							<el-form-item :label="text('enabled')">
-								<el-switch
-									v-model="draft.enabled"
-									data-testid="mode-enabled"
-								/>
-							</el-form-item>
-							<el-form-item :label="text('order')">
-								<el-input-number
-									v-model="draft.display_order"
-									:min="0"
-									:max="1000"
-									:precision="0"
-									data-testid="mode-order"
-								/>
-								<p class="w-full m-0 text-help">{{ text('orderHelp') }}</p>
-							</el-form-item>
-							<fieldset
-								v-for="domain in domains"
-								:key="domain"
-								class="m-0 mb-3 p-4 border border-solid border-light rounded-lg min-w-0"
-							>
-								<legend class="px-1 text-label">{{ text(domain) }}</legend>
-								<el-form-item :label="text(domain)">
-									<el-select
-										v-model="draft.configuration[domain].enabled"
-										:data-testid="`${domain}-enabled`"
-									>
-										<el-option
-											:value="false"
-											:label="text('leaveUnchanged')"
-										/>
-										<el-option
-											:value="true"
-											:label="text('apply')"
-										/>
-									</el-select>
-								</el-form-item>
-								<template v-if="draft.configuration[domain].enabled">
-									<template v-if="domain === 'lighting'">
-										<el-form-item :label="text('lightingMode')">
-											<el-select
-												v-model="draft.configuration.lighting.mode"
-												@change="lightingChanged"
-											>
-												<el-option
-													v-for="value in LightingMode"
-													:key="value"
-													:value="value"
-													:label="text(`lightingModes.${value}`)"
-												/>
-											</el-select>
-										</el-form-item>
-										<el-form-item
-											v-if="draft.configuration.lighting.mode !== LightingMode.off"
-											:label="text('brightness')"
-										>
-											<el-input-number
-												:model-value="draft.configuration.lighting.brightness"
-												:min="0"
-												:max="100"
-												:precision="0"
-												:placeholder="text('defaultBrightness')"
-												@update:model-value="brightnessChanged"
-											/>
-										</el-form-item>
-									</template>
-									<template v-if="domain === 'climate'">
-										<el-alert
-											:title="text('climateAutomation')"
-											type="info"
-											:closable="false"
-											class="mb-3"
-										/>
-										<el-form-item :label="text('climateKind')">
-											<el-select
-												:model-value="climateKind"
-												data-testid="climate-kind"
-												@update:model-value="setClimateKind"
-											>
-												<el-option
-													v-for="value in climateKinds"
-													:key="value"
-													:value="value"
-													:label="text(`climateKinds.${value}`)"
-												/>
-											</el-select>
-										</el-form-item>
-										<el-form-item
-											v-if="climateKind === 'preset'"
-											:label="text('preset')"
-										>
-											<el-select
-												v-model="draft.configuration.climate.thermostat_preset"
-												data-testid="thermostat-preset"
-											>
-												<el-option
-													v-for="value in Preset"
-													:key="value"
-													:value="value"
-													:label="text(`presets.${value}`)"
-												/>
-											</el-select>
-										</el-form-item>
-										<template v-if="climateKind === 'setpoint' || climateKind === 'delta'">
-											<el-form-item :label="text('climateMode')">
-												<el-select v-model="draft.configuration.climate.mode">
-													<el-option
-														v-for="value in [ClimateMode.heat, ClimateMode.cool]"
-														:key="value"
-														:value="value"
-														:label="text(`climateModes.${value}`)"
-													/>
-												</el-select>
-											</el-form-item>
-											<el-form-item :label="text(climateKind)">
-												<el-input-number
-													v-if="climateKind === 'setpoint'"
-													v-model="draft.configuration.climate.setpoint"
-													:precision="1"
-													:step="0.5"
-												/>
-												<el-input-number
-													v-else
-													v-model="draft.configuration.climate.setpoint_delta"
-													:precision="1"
-													:step="0.5"
-												/>
-											</el-form-item>
-										</template>
-									</template>
-									<el-form-item
-										v-if="domain === 'covers'"
-										:label="text('position')"
-									>
-										<el-input-number
-											v-model="draft.configuration.covers.position"
-											:min="0"
-											:max="100"
-											:precision="0"
-										/>
-									</el-form-item>
-									<el-form-item
-										v-if="domain === 'media'"
-										:label="text('mediaActivity')"
-									>
-										<el-select v-model="draft.configuration.media.activity">
-											<el-option
-												v-for="value in MediaActivity"
-												:key="value"
-												:value="value"
-												:label="text(`mediaActivities.${value}`)"
-											/>
-										</el-select>
-									</el-form-item>
-									<el-alert
-										v-if="domain === 'security'"
-										:title="text('securityUnsupported')"
-										type="warning"
-										:closable="false"
-									/>
-								</template>
-							</fieldset>
-						</el-form>
-						<el-alert
-							v-if="!valid"
-							:title="text('invalid')"
-							type="warning"
-							:closable="false"
-							show-icon
-						/>
-						<p
-							v-if="previewHint"
-							class="m-0 mt-2 text-help"
-							data-testid="preview-hint"
-						>
-							{{ text(previewHint) }}
-						</p>
-					</template>
-				</el-collapse-item>
-			</el-collapse>
-		</div>
-		<template #footer>
-			<div class="flex flex-wrap items-center gap-2">
-				<el-button
-					:disabled="!canPreview"
-					:loading="previewing"
-					data-testid="preview"
-					@click="showPreview"
-				>
-					<template #icon>
-						<icon icon="mdi:eye-outline" />
-					</template>
-					{{ text('preview') }}
-				</el-button>
-				<div class="flex-1" />
-				<el-button
-					:disabled="busy"
-					@click="visible = false"
-				>
-					{{ text('cancel') }}
-				</el-button>
-				<el-button
-					:disabled="!draft || !canEdit || busy || previewing || error === 'conflict'"
-					data-testid="reset"
-					@click="reset"
-				>
-					{{ text('reset') }}
-				</el-button>
-				<el-button
-					type="primary"
-					:disabled="!draft || !canEdit || !valid || !dirty || busy || previewing || error === 'conflict'"
-					:loading="busy"
-					data-testid="save"
-					@click="save"
-				>
-					{{ text('save') }}
-				</el-button>
-			</div>
-		</template>
-	</el-dialog>
-	<el-dialog
-		v-model="previewVisible"
-		:title="previewTitle"
-		width="min(560px, 94vw)"
-		destroy-on-close
-		data-testid="preview-dialog"
-	>
-		<div
-			v-loading="previewing"
-			class="flex flex-col gap-3 min-h-16"
-		>
-			<el-alert
-				v-if="previewError"
-				:title="text('loadFailed')"
-				type="error"
-				:closable="false"
-				show-icon
-			/>
-			<p
-				v-if="previewResults && !previewResults.length"
-				class="m-0 text-help"
-			>
-				{{ text('noChanges') }}
-			</p>
-			<section
-				v-for="result in previewResults ?? []"
-				:key="result.domain"
-				class="flex flex-col gap-2 p-4 border border-solid border-light rounded-lg"
-				data-testid="domain-result"
-			>
-				<div class="flex items-center gap-3">
-					<h3 class="m-0 flex-1 text-card-title">{{ text(result.domain) }}</h3>
-					<status-tag
-						:status="previewStatus(result.status)"
-						:label="text(`statuses.${result.status}`)"
-					/>
-				</div>
-				<el-alert
-					v-if="previewMessage(result)"
-					:title="previewMessage(result)"
-					:type="result.status === 'failed' ? 'error' : 'warning'"
-					:closable="false"
-					show-icon
-				/>
-			</section>
-		</div>
-		<template #footer>
-			<el-button @click="previewVisible = false">{{ text('close') }}</el-button>
-		</template>
-	</el-dialog>
+		</app-bar-scope>
+	</el-drawer>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import {
-	type CollapseModelValue,
-	ElAlert,
-	ElButton,
-	ElCollapse,
-	ElCollapseItem,
-	ElDialog,
-	ElForm,
-	ElFormItem,
-	ElInputNumber,
-	ElMessageBox,
-	ElOption,
-	ElSelect,
-	ElSwitch,
-	vLoading,
-} from 'element-plus';
+import { ElAlert, ElButton, ElDrawer, ElMessageBox, ElSwitch, vLoading } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
+import { watchDebounced } from '@vueuse/core';
 
-import { StatusTag, type StatusTagStatus } from '../../../common';
+import { AppBarScope, StatusTag, useSizeClass } from '../../../common';
 import { useSession } from '../../../modules/auth/composables/useSession';
+import { useSpaceDevices, useSpacesRefreshSignals } from '../../../modules/spaces/composables';
+import { SpaceType } from '../../../modules/spaces/spaces.constants';
 import { UsersModuleUserRole } from '../../../openapi.constants';
-import { ActivityDraftSchema, ClimateMode, LightingMode, MediaActivity, Preset } from '../composables/activityModes.schemas';
-import {
-	type ActivityConfig,
-	type ActivityDraft,
-	ActivityMode,
-	type ActivityPreview,
-	activityDraft,
-	useSpaceActivityModes,
-} from '../composables/useSpaceActivityModes';
+import { blockedDomains } from '../composables/activityModes.form';
+import { type ActivityConfig, type ActivityConfiguration, ActivityMode, useSpaceActivityModes } from '../composables/useSpaceActivityModes';
+import { useSpaceMedia } from '../composables/useSpaceMedia';
+import { useSpaceRoleTargets } from '../composables/useSpaceRoleTargets';
 
-const props = defineProps<{ spaceId: string }>();
+import type { ActivityDomainDevices } from './space-activity-mode-form.types';
+import SpaceActivityModeForm from './space-activity-mode-form.vue';
+
+defineOptions({
+	name: 'SpaceActivityModesSection',
+});
+
+const props = defineProps<{ spaceId: string; spaceName: string; spaceType: SpaceType }>();
+
 const { t } = useI18n();
-const text = (key: string) => t(`spacesHomeControlPlugin.activityModes.${key}`);
+const { isPhone } = useSizeClass();
+const text = (key: string, params: Record<string, unknown> = {}) => t(`spacesHomeControlPlugin.activityModes.${key}`, params);
+
 const { profile } = useSession();
-const canEdit = computed(() => profile.value?.role === UsersModuleUserRole.owner || profile.value?.role === UsersModuleUserRole.admin);
-const { configs, loading, busy, error, load, write, preview } = useSpaceActivityModes(computed(() => props.spaceId));
-const visible = ref(false);
-const selected = ref<ActivityConfig | null>(null);
-const draft = ref<ActivityDraft | null>(null);
-const previewResults = ref<ActivityPreview | null>(null);
-const previewing = ref(false);
-const previewError = ref(false);
-const previewVisible = ref(false);
-let previewGeneration = 0;
-const domains = ['lighting', 'climate', 'covers', 'media', 'security'] as const;
+const canEdit = computed(
+	() =>
+		// Another type of space has no modes; a draft made before the change is only shown until it is let go
+		[SpaceType.ROOM, SpaceType.ZONE].includes(props.spaceType) &&
+		(profile.value?.role === UsersModuleUserRole.owner || profile.value?.role === UsersModuleUserRole.admin)
+);
+
+const spaceId = computed<string>(() => props.spaceId);
+const { configs, loading, busy, error, load, write, move, check, checkAll, readiness } = useSpaceActivityModes(spaceId);
+
+const LIST_ERRORS = { loadFailed: 'loadFailed', saveFailed: 'listSaveFailed', conflict: 'listConflict' } as const;
+
 const icons: Record<ActivityMode, string> = {
 	work: 'mdi:briefcase-outline',
 	relax: 'mdi:sofa-single-outline',
@@ -471,6 +212,7 @@ const icons: Record<ActivityMode, string> = {
 	entertainment: 'mdi:television-play',
 	away: 'mdi:exit-run',
 };
+
 const summary = (mode: ActivityConfig): string => {
 	const config = mode.activity_configuration;
 	const parts: string[] = [];
@@ -492,163 +234,245 @@ const summary = (mode: ActivityConfig): string => {
 	}
 	if (config.covers.enabled) parts.push(`${text('covers')}: ${config.covers.position} %`);
 	if (config.media.enabled) parts.push(`${text('media')}: ${text(`mediaActivities.${config.media.activity}`)}`);
-	if (config.security.enabled) parts.push(text('securityUnsupported'));
+	if (config.security.enabled) parts.push(text('security'));
 	return parts.join(' · ') || text('noChanges');
 };
-const dirty = computed(() => !!draft.value && !!selected.value && JSON.stringify(draft.value) !== JSON.stringify(activityDraft(selected.value)));
-const valid = computed(() => ActivityDraftSchema.safeParse(draft.value).success);
-const canPreview = computed(
-	() => selected.value?.activity_enabled === true && !dirty.value && !busy.value && !previewing.value && error.value !== 'conflict'
-);
-const climateKinds = ['none', 'preset', 'setpoint', 'delta'] as const;
-const climateInputKind = ref('none');
-const climateKind = computed(() => climateInputKind.value);
-const setClimateKind = (kind: string) => {
-	if (!draft.value) return;
-	// Choosing an input type does not invent a preset or a numeric intent.
-	draft.value.configuration.climate = { enabled: draft.value.configuration.climate.enabled };
-	climateInputKind.value = kind;
+
+const blockedCount = (mode: ActivityConfig): number => blockedDomains(readiness(mode) ?? [], mode.activity_configuration).length;
+
+// What the domains of the space have, read when a mode is opened
+const { states, load: loadTargets } = useSpaceRoleTargets(spaceId);
+const { endpoints, endpointsError, fetchEndpoints } = useSpaceMedia(spaceId);
+// The domains read at least once; until then a domain without devices is not told from one that is still being read
+const read = reactive<Record<keyof ActivityDomainDevices, boolean>>({ lighting: false, climate: false, covers: false, media: false });
+
+const readDevices = (): void => {
+	for (const domain of ['lighting', 'climate', 'covers'] as const) {
+		void loadTargets(domain).then(() => (read[domain] = true));
+	}
+
+	void fetchEndpoints().then(() => (read.media = true));
 };
 
-const selectDraft = (row: ActivityConfig) => {
-	selected.value = row;
-	draft.value = activityDraft(row);
-	const climate = draft.value.configuration.climate;
-	climateInputKind.value =
-		climate.thermostat_preset !== undefined
-			? 'preset'
-			: climate.setpoint !== undefined
-				? 'setpoint'
-				: climate.setpoint_delta !== undefined
-					? 'delta'
-					: 'none';
+const devices = computed<ActivityDomainDevices>((): ActivityDomainDevices => {
+	const targets = (domain: 'lighting' | 'climate' | 'covers'): string[] | null =>
+		!read[domain] || states[domain].failed ? null : states[domain].targets.map((found) => found.deviceId);
+
+	const climate = targets('climate');
+	const lights = targets('lighting');
+	// Modes leave hidden lights alone. With no other light, the check of the saved mode tells what is wrong
+	const shownLights = states.lighting.targets.filter((light) => light.role !== 'hidden').length;
+
+	return {
+		lighting: lights?.length ? shownLights || null : (lights?.length ?? null),
+		// A climate device is a target per role it can have
+		climate: climate && new Set(climate).size,
+		covers: targets('covers')?.length ?? null,
+		media: !read.media || endpointsError.value !== null ? null : new Set(endpoints.value.map((endpoint) => endpoint.deviceId)).size,
+	};
+});
+
+// One mode is open at a time
+const visible = ref<boolean>(false);
+const openedMode = ref<ActivityMode | null>(null);
+const form = ref<InstanceType<typeof SpaceActivityModeForm> | null>(null);
+
+const openedIndex = computed<number>(() => configs.value.findIndex((mode) => mode.activity_mode === openedMode.value));
+const opened = computed<ActivityConfig | undefined>(() => configs.value[openedIndex.value]);
+
+const hasUnsavedChanges = computed<boolean>(() => visible.value && form.value?.dirty === true);
+
+const open = (mode: ActivityConfig): void => {
 	error.value = null;
-};
-const edit = (row: ActivityConfig) => {
-	selectDraft(row);
+	openedMode.value = mode.activity_mode;
 	visible.value = true;
+
+	// The space may have changed since the list was read
+	void check(mode.activity_mode);
 };
-const clearSelection = () => {
-	selected.value = null;
-	draft.value = null;
-	error.value = null;
+
+const edit = (mode: ActivityConfig): void => {
+	open(mode);
+	readDevices();
 };
-// One mode is open at a time and the draft belongs to it, so leaving unsaved changes asks first.
-const confirmSwitch = async (): Promise<boolean> => {
-	if (busy.value || previewing.value) return false;
-	if (!dirty.value) return true;
+
+/** Whether the open mode may be left, which asks first while it has unsaved changes. */
+const leave = async (): Promise<boolean> => {
+	if (busy.value) return false;
+	if (!hasUnsavedChanges.value) return true;
+
 	try {
-		await ElMessageBox.confirm(text('switchConfirm'), text('switchTitle'), {
-			confirmButtonText: text('discard'),
-			cancelButtonText: text('cancel'),
+		await ElMessageBox.confirm(t('spacesModule.texts.confirmDiscard'), t('spacesModule.headings.discard'), {
+			confirmButtonText: t('spacesModule.buttons.yes.title'),
+			cancelButtonText: t('spacesModule.buttons.no.title'),
 			type: 'warning',
 		});
+
 		return true;
 	} catch {
 		return false;
 	}
 };
-const openMode = (name: CollapseModelValue) => {
-	const mode = Array.isArray(name) ? name[0] : name;
-	if (mode === selected.value?.activity_mode) return;
-	const row = configs.value.find((config) => config.activity_mode === mode);
-	if (row) selectDraft(row);
-	else clearSelection();
+
+const close = async (): Promise<void> => {
+	if (await leave()) visible.value = false;
 };
-const previewHint = computed(() => {
-	if (!selected.value) return null;
-	if (!selected.value.activity_enabled) return 'enableBeforePreview';
-	return dirty.value ? 'saveBeforePreview' : null;
-});
-const previewTitle = computed(() =>
-	selected.value ? `${text('previewTitle')}: ${text(`modes.${selected.value.activity_mode}`)}` : text('previewTitle')
-);
-const toggle = async (row: ActivityConfig, enabled: boolean) => {
+
+const step = async (by: -1 | 1): Promise<void> => {
+	const mode = configs.value[openedIndex.value + by];
+
+	if (mode && (await leave())) open(mode);
+};
+
+// The last write or move, for the page to wait for before it is left
+let submission: Promise<unknown> | null = null;
+
+const save = (from: ActivityConfig, configuration: ActivityConfiguration): Promise<ActivityConfig | null> => {
+	const saving = write(from.activity_mode, from.activity_revision, {
+		enabled: from.activity_enabled,
+		display_order: from.activity_order,
+		configuration,
+	});
+
+	submission = saving;
+
+	return saving;
+};
+
+const toggle = async (mode: ActivityConfig, enabled: boolean): Promise<void> => {
 	if (!canEdit.value || busy.value || loading.value) return;
-	selectDraft(row);
-	const pendingDraft = draft.value;
-	if (!pendingDraft) return;
-	pendingDraft.enabled = enabled;
-	const saved = await write(row.activity_mode, row.activity_revision, pendingDraft);
-	if (saved) {
-		selected.value = saved;
-		draft.value = activityDraft(saved);
-	} else visible.value = true;
+
+	submission = write(mode.activity_mode, mode.activity_revision, {
+		enabled,
+		display_order: mode.activity_order,
+		configuration: mode.activity_configuration,
+	});
+
+	await submission;
 };
-const discard = () => {
-	const fresh = configs.value.find((row) => row.activity_mode === selected.value?.activity_mode);
-	if (fresh) edit(fresh);
+
+// Reordering by the handle, with a mouse and by touch alike
+const rows = ref<HTMLElement[]>([]);
+const dragged = ref<ActivityMode | null>(null);
+const target = ref<number>(-1);
+
+const draggedIndex = computed<number>(() => configs.value.findIndex((mode) => mode.activity_mode === dragged.value));
+
+const onDragStart = (event: PointerEvent, mode: ActivityConfig): void => {
+	if (event.button !== 0 || busy.value || loading.value) return;
+
+	(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+
+	dragged.value = mode.activity_mode;
+	target.value = draggedIndex.value;
 };
-const lightingChanged = () => {
-	if (draft.value?.configuration.lighting.mode === LightingMode.off) delete draft.value.configuration.lighting.brightness;
+
+const onDragMove = (event: PointerEvent): void => {
+	if (dragged.value === null) return;
+
+	// Not by the order of `rows`, which Vue doesn't promise to follow the list
+	const bottoms = rows.value.map((row) => row.getBoundingClientRect().bottom).sort((a, b) => a - b);
+	const index = bottoms.findIndex((bottom) => event.clientY < bottom);
+
+	target.value = index === -1 ? bottoms.length - 1 : index;
 };
-const brightnessChanged = (value: number | null | undefined) => {
-	if (!draft.value) return;
-	if (value === undefined || value === null) delete draft.value.configuration.lighting.brightness;
-	else draft.value.configuration.lighting.brightness = value;
+
+const onDragEnd = (): void => {
+	dragged.value = null;
+	target.value = -1;
 };
-const save = async () => {
-	if (!selected.value || !draft.value || !valid.value || !canEdit.value) return;
-	const row = await write(selected.value.activity_mode, selected.value.activity_revision, draft.value);
-	if (row) edit(row);
+
+/** A move saves one mode after another, so leaving in the middle would keep only a part of the new order */
+const moveTo = (mode: ActivityMode, to: number): void => {
+	// A second move is refused while one is being saved, and must not take its place here
+	if (!busy.value && !loading.value) submission = move(mode, to);
 };
-const reset = async () => {
-	if (!selected.value || !canEdit.value) return;
-	const row = await write(selected.value.activity_mode, selected.value.activity_revision);
-	if (row) edit(row);
+
+const onDrop = (): void => {
+	if (dragged.value !== null && target.value !== -1) moveTo(dragged.value, target.value);
+
+	onDragEnd();
 };
-const showPreview = async () => {
-	if (!selected.value || !canPreview.value) return;
-	const token = ++previewGeneration;
-	previewing.value = true;
-	previewResults.value = null;
-	previewError.value = false;
-	previewVisible.value = true;
-	try {
-		const results = await preview(selected.value.activity_mode, selected.value.activity_revision);
-		if (token === previewGeneration) previewResults.value = results;
-	} catch {
-		if (token === previewGeneration) previewError.value = true;
-	} finally {
-		if (token === previewGeneration) previewing.value = false;
-	}
+
+const onMoveTo = async (event: KeyboardEvent, mode: ActivityConfig, to: number): Promise<void> => {
+	const handle = event.currentTarget as HTMLElement;
+
+	moveTo(mode.activity_mode, to);
+
+	// A row that changes its place in the page loses the focus
+	await nextTick();
+	handle.focus();
 };
-const previewReason = (reason: string) => {
-	if (reason.startsWith('covers_require_')) return text('reasons.coversUnsupported');
-	if (reason === 'operator_media_binding_missing_or_invalid') return text('reasons.mediaBindingMissing');
-	if (reason === 'media_plan_empty_or_incompatible' || reason === 'media_deactivation_targets_unavailable') return text('reasons.mediaUnavailable');
-	if (reason === 'no_active_media_activity') return text('reasons.noActiveMedia');
-	if (reason.startsWith('no_compatible_') || reason === 'no_media_endpoints') return text('reasons.noTargets');
-	return '';
-};
-const previewStatus = (status: string): StatusTagStatus => {
-	if (status === 'ready' || status === 'succeeded') return 'ok';
-	if (status === 'failed') return 'danger';
-	if (status === 'no_targets' || status === 'unsupported') return 'warn';
-	return 'info';
-};
-const previewMessage = (result: ActivityPreview[number]): string => {
-	if (result.status === 'unsupported' && (result.domain === 'climate' || result.domain === 'security')) return text(`${result.domain}Unsupported`);
-	return previewReason(result.reason);
-};
-const invalidatePreview = () => {
-	previewGeneration++;
-	previewResults.value = null;
-	previewError.value = false;
-	previewing.value = false;
-	previewVisible.value = false;
-};
-const close = (done: () => void) => {
-	if (!busy.value) done();
-};
-watch(draft, invalidatePreview, { deep: true, flush: 'sync' });
-watch(visible, invalidatePreview);
-watch(
-	() => props.spaceId,
-	() => {
-		visible.value = false;
-		selected.value = null;
-		draft.value = null;
-	}
+
+// A device that joins or leaves the space, or gets another role in it, changes what the modes can do. The first devices to
+// arrive are no change
+const { devices: spaceDevices, firstLoadFinished: devicesLoaded } = useSpaceDevices(
+	spaceId,
+	computed(() => props.spaceType)
 );
+
+const { lightingSignal, climateSignal, coversSignal } = useSpacesRefreshSignals();
+
+// Late enough to answer a series of changes, as from the wizard, with one round of checks
+watchDebounced(
+	(): [string | null, ...unknown[]] => [
+		devicesLoaded.value ? spaceDevices.value.map((device) => device.id).join() : null,
+		lightingSignal?.value,
+		climateSignal?.value,
+		coversSignal?.value,
+	],
+	(_, [before]): void => {
+		if (before === null) return;
+
+		void checkAll();
+		if (visible.value) readDevices();
+	},
+	{ debounce: 1000 }
+);
+
+// What went wrong in the editor was about its draft
+watch(visible, (): void => void (error.value = null));
+
+watch(spaceId, (): void => {
+	visible.value = false;
+	openedMode.value = null;
+	Object.assign(read, { lighting: false, climate: false, covers: false, media: false });
+});
+
+defineExpose({
+	hasUnsavedChanges,
+	waitForSave: (): Promise<unknown> => submission ?? Promise.resolve(),
+});
 </script>
+
+<style scoped>
+.space-activity-modes__handle {
+	width: 24px;
+	height: 32px;
+	touch-action: none;
+}
+
+.space-activity-modes__handle[aria-disabled='true'] {
+	cursor: default;
+}
+
+@media (pointer: coarse) {
+	.space-activity-modes__handle {
+		width: 40px;
+		height: 40px;
+	}
+}
+
+.space-activity-modes__row--open {
+	background-color: var(--el-color-primary-light-9);
+	box-shadow: inset 3px 0 0 var(--el-color-primary);
+}
+
+.space-activity-modes__row--before {
+	box-shadow: inset 0 2px 0 var(--el-color-primary);
+}
+
+.space-activity-modes__row--after {
+	box-shadow: inset 0 -2px 0 var(--el-color-primary);
+}
+</style>

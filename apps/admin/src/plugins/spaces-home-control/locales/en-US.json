@@ -403,55 +403,42 @@
 			"coversUnsupported": "Some window coverings cannot use this position. Check their controls and availability.",
 			"mediaBindingMissing": "Configure this media activity before using it in a mode.",
 			"mediaUnavailable": "The saved media activity has no compatible playback plan. Check its configuration and devices.",
-			"noActiveMedia": "There is no active media activity to stop.",
-			"noTargets": "No compatible devices are available in this space."
+			"noTargets": "No compatible devices are available in this space.",
+			"other": "This can’t run here right now."
 		},
 		"title": "Modes",
-		"description": "Choose what each activity mode does in this space.",
+		"description": "Choose what each activity mode does in this space. Drag to reorder.",
 		"enabled": "Enabled",
 		"disabled": "Disabled",
 		"edit": "Edit",
 		"save": "Save",
 		"cancel": "Cancel",
 		"reset": "Reset to defaults",
-		"preview": "Preview saved settings",
-		"enableBeforePreview": "Enable and save this mode before previewing.",
-		"saveBeforePreview": "Save your changes before previewing.",
-		"loading": "Loading activity modes…",
 		"loadFailed": "Activity modes could not be loaded. Try refreshing.",
 		"saveFailed": "Changes could not be saved. Your draft is still available.",
 		"conflict": "These settings changed elsewhere. Your draft has been preserved.",
 		"conflictReview": "Your draft remains visible. Discard it to load the latest saved settings, then edit and save again.",
 		"discard": "Discard draft",
-		"order": "Display order",
-		"orderHelp": "Lower numbers appear first. Each mode’s order is saved separately.",
 		"lighting": "Lighting",
 		"climate": "Climate",
 		"covers": "Covers",
 		"media": "Media",
 		"security": "Security",
-		"brightness": "Brightness (%)",
-		"defaultBrightness": "Use the lighting mode’s default brightness",
-		"position": "Position (0% closed, 100% open)",
+		"brightness": "Brightness",
+		"position": "Position",
 		"lightingMode": "Lighting mode",
-		"mediaActivity": "Media activity",
+		"mediaActivity": "Activity",
 		"climateKind": "Temperature setting",
 		"none": "Not set",
-		"preset": "Thermostat preset",
-		"setpoint": "Target temperature (°C)",
-		"delta": "Temperature change (°C)",
+		"preset": "Preset",
+		"setpoint": "Target",
+		"delta": "Change",
 		"climateMode": "Climate mode",
 		"climateUnsupported": "This climate action is unavailable for the selected devices. Check the preset, automation opt-in and device compatibility.",
-		"climateAutomation": "Enable automation on the thermostat, then choose a preset or temperature action. Preview checks targets without applying changes. Manual hold, OFF and protective limits still apply.",
-		"securityUnsupported": "You can save security settings, but activity modes cannot apply them yet.",
-		"invalid": "Check the settings before saving.",
+		"securityUnsupported": "Modes can’t change security yet.",
 		"readOnly": "You do not have permission to edit activity modes.",
 		"refresh": "Refresh",
-		"editTitle": "Edit modes",
-		"previewTitle": "Preview saved settings",
 		"close": "Close",
-		"switchTitle": "Unsaved changes",
-		"switchConfirm": "Opening another mode discards your unsaved changes to this one.",
 		"missing": "Not available",
 		"modes": {
 			"work": "Work",
@@ -460,14 +447,6 @@
 			"entertainment": "Entertainment",
 			"away": "Away"
 		},
-		"statuses": {
-			"ready": "Ready",
-			"disabled": "Disabled",
-			"no_targets": "No compatible devices",
-			"unsupported": "Not supported yet",
-			"failed": "Failed",
-			"succeeded": "Commands accepted"
-		},
 		"lightingModes": {
 			"off": "Off",
 			"work": "Work",
@@ -475,7 +454,6 @@
 			"night": "Night"
 		},
 		"climateKinds": {
-			"none": "Not set",
 			"preset": "Thermostat preset",
 			"setpoint": "Target temperature",
 			"delta": "Temperature change"
@@ -496,9 +474,59 @@
 			"background": "Background",
 			"off": "Off"
 		},
-		"leaveUnchanged": "Leave unchanged",
-		"apply": "Set",
-		"noChanges": "No device changes"
+		"noChanges": "No device changes",
+		"listConflict": "These settings changed elsewhere. The list shows the latest ones, so try again.",
+		"listSaveFailed": "The change could not be saved. Try again.",
+		"reorder": {
+			"hint": "Drag, or focus and use the arrow keys, to change the order",
+			"handle": "Move {mode}, position {position}"
+		},
+		"blocked": "No domains are blocked | {count} domain can’t run here | {count} domains can’t run here",
+		"editMode": "Edit mode: {mode}",
+		"appliedWhen": "{space} · applied when this mode starts",
+		"hint": "Choose what changes when this mode starts. Unchanged leaves the domain as it is.",
+		"previous": "Previous mode",
+		"next": "Next mode",
+		"actions": {
+			"unchanged": "Unchanged",
+			"set": "Set",
+			"off": "Off",
+			"stop": "Stop"
+		},
+		"brightnessHelp": "Empty uses the mode’s own level",
+		"positionHelp": "0 % closed, 100 % open",
+		"climateHelp": "A thermostat must allow automation. Manual hold, off and protective limits still apply.",
+		"choose": {
+			"lighting": "Choose a mode",
+			"brightness": "Default",
+			"climate": "Choose a setting",
+			"preset": "Choose a preset",
+			"climateMode": "Heating or cooling",
+			"media": "Choose an activity"
+		},
+		"errors": {
+			"lighting": "Choose a lighting mode, or set Lighting to Unchanged.",
+			"climate": "Choose a temperature setting, or set Climate to Unchanged.",
+			"preset": "Choose a preset.",
+			"climateMode": "Choose heating or cooling.",
+			"temperature": "Enter a temperature.",
+			"position": "Enter a position.",
+			"media": "Choose an activity, or set Media to Unchanged."
+		},
+		"readiness": {
+			"ready": "Ready",
+			"stop": "Stops whatever is playing. Nothing to do if nothing plays.",
+			"later": "Checked once you save",
+			"enable": "Enable the mode to check this",
+			"failed": "It could not be checked whether this can run here"
+		},
+		"noDevices": {
+			"lighting": "No lights in this space. Add one under Devices to use it here.",
+			"climate": "No climate devices in this space. Add one under Devices to use it here.",
+			"covers": "No covers in this space. Add one under Devices to use it here.",
+			"media": "No media devices in this space. Add one under Devices to use it here."
+		},
+		"noChangesMade": "No changes"
 	},
 	"schedules": {
 		"title": "Time schedules",

@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<DomainIconProps>(), {
 	size: 32,
 });
 
-// The wall display's domain icons (apps/panel domain_type.dart); cameras added for the admin
+// The wall display's domain icons (apps/panel domain_type.dart); cameras and security added for the admin
 const ICONS: Record<Domain, string> = {
 	lights: 'mdi:lightbulb-outline',
 	climate: 'mdi:thermometer',
@@ -36,6 +36,7 @@ const ICONS: Record<Domain, string> = {
 	sensors: 'mdi:access-point',
 	energy: 'mdi:flash-outline',
 	cameras: 'mdi:cctv',
+	security: 'mdi:shield-check-outline',
 };
 
 // A tinted tile beside a domain name, never a status (spec section 2)
@@ -47,5 +48,6 @@ const TONES: Record<Domain, string> = {
 	sensors: 'text-[var(--fb-domain-sensors)] bg-[var(--fb-domain-sensors-soft)]',
 	energy: 'text-[var(--fb-domain-energy)] bg-[var(--fb-domain-energy-soft)]',
 	cameras: 'text-[var(--fb-domain-cameras)] bg-[var(--fb-domain-cameras-soft)]',
+	security: 'text-regular bg-fill-light',
 };
 </script>

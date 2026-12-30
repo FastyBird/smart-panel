@@ -403,55 +403,42 @@
 			"coversUnsupported": "Einige Beschattungen können diese Position nicht nutzen. Prüfen Sie ihre Steuerung und Verfügbarkeit.",
 			"mediaBindingMissing": "Konfigurieren Sie diese Medienaktivität, bevor Sie sie in einem Modus verwenden.",
 			"mediaUnavailable": "Für die gespeicherte Medienaktivität gibt es keinen kompatiblen Wiedergabeplan. Prüfen Sie ihre Konfiguration und Geräte.",
-			"noActiveMedia": "Es ist keine Medienaktivität aktiv, die beendet werden könnte.",
-			"noTargets": "In diesem Raum sind keine kompatiblen Geräte verfügbar."
+			"noTargets": "In diesem Raum sind keine kompatiblen Geräte verfügbar.",
+			"other": "Dies ist hier gerade nicht ausführbar."
 		},
 		"title": "Modi",
-		"description": "Wählen Sie, was jeder Aktivitätsmodus in diesem Raum bewirkt.",
+		"description": "Wählen Sie, was jeder Aktivitätsmodus in diesem Bereich bewirkt. Zum Sortieren ziehen.",
 		"enabled": "Aktiviert",
 		"disabled": "Deaktiviert",
 		"edit": "Bearbeiten",
 		"save": "Speichern",
 		"cancel": "Abbrechen",
 		"reset": "Auf Standardwerte zurücksetzen",
-		"preview": "Gespeicherte Einstellungen prüfen",
-		"enableBeforePreview": "Aktivieren und speichern Sie diesen Modus vor der Vorschau.",
-		"saveBeforePreview": "Speichern Sie Ihre Änderungen vor der Vorschau.",
-		"loading": "Aktivitätsmodi werden geladen…",
 		"loadFailed": "Aktivitätsmodi konnten nicht geladen werden. Versuchen Sie es mit Aktualisieren.",
 		"saveFailed": "Änderungen konnten nicht gespeichert werden. Ihr Entwurf bleibt erhalten.",
 		"conflict": "Diese Einstellungen wurden an anderer Stelle geändert. Ihr Entwurf bleibt erhalten.",
 		"conflictReview": "Ihr Entwurf bleibt sichtbar. Verwerfen Sie ihn, um die neuesten gespeicherten Einstellungen zu laden. Bearbeiten und speichern Sie diese anschließend erneut.",
 		"discard": "Entwurf verwerfen",
-		"order": "Anzeigereihenfolge",
-		"orderHelp": "Niedrigere Zahlen erscheinen zuerst. Die Reihenfolge jedes Modus wird einzeln gespeichert.",
 		"lighting": "Beleuchtung",
 		"climate": "Klima",
 		"covers": "Beschattung",
 		"media": "Medien",
 		"security": "Sicherheit",
-		"brightness": "Helligkeit (%)",
-		"defaultBrightness": "Standardhelligkeit des Beleuchtungsmodus verwenden",
-		"position": "Position (0 % geschlossen, 100 % offen)",
+		"brightness": "Helligkeit",
+		"position": "Position",
 		"lightingMode": "Beleuchtungsmodus",
-		"mediaActivity": "Medienaktivität",
+		"mediaActivity": "Aktivität",
 		"climateKind": "Temperatureinstellung",
 		"none": "Nicht festgelegt",
-		"preset": "Thermostatvorgabe",
-		"setpoint": "Zieltemperatur (°C)",
-		"delta": "Temperaturänderung (°C)",
+		"preset": "Vorgabe",
+		"setpoint": "Ziel",
+		"delta": "Änderung",
 		"climateMode": "Klimamodus",
 		"climateUnsupported": "Diese Klimaaktion ist für die ausgewählten Geräte nicht verfügbar. Prüfen Sie Voreinstellung, Automatisierungsfreigabe und Gerätekompatibilität.",
-		"climateAutomation": "Aktivieren Sie die Automatisierung am Thermostat und wählen Sie eine Voreinstellung oder Temperaturaktion. Die Vorschau prüft Ziele ohne Änderungen. Manuelle Sperren, AUS und Schutzgrenzen gelten weiterhin.",
-		"securityUnsupported": "Sie können Sicherheitseinstellungen speichern, aber Aktivitätsmodi können sie noch nicht anwenden.",
-		"invalid": "Prüfen Sie die Einstellungen vor dem Speichern.",
+		"securityUnsupported": "Modi können die Sicherheit noch nicht ändern.",
 		"readOnly": "Sie haben keine Berechtigung, Aktivitätsmodi zu bearbeiten.",
 		"refresh": "Aktualisieren",
-		"editTitle": "Modi bearbeiten",
-		"previewTitle": "Gespeicherte Einstellungen prüfen",
 		"close": "Schließen",
-		"switchTitle": "Nicht gespeicherte Änderungen",
-		"switchConfirm": "Wenn Sie einen anderen Modus öffnen, werden die nicht gespeicherten Änderungen an diesem Modus verworfen.",
 		"missing": "Nicht verfügbar",
 		"modes": {
 			"work": "Arbeiten",
@@ -460,14 +447,6 @@
 			"entertainment": "Unterhaltung",
 			"away": "Abwesend"
 		},
-		"statuses": {
-			"ready": "Bereit",
-			"disabled": "Deaktiviert",
-			"no_targets": "Keine kompatiblen Geräte",
-			"unsupported": "Noch nicht unterstützt",
-			"failed": "Fehlgeschlagen",
-			"succeeded": "Befehle angenommen"
-		},
 		"lightingModes": {
 			"off": "Aus",
 			"work": "Arbeiten",
@@ -475,7 +454,6 @@
 			"night": "Nacht"
 		},
 		"climateKinds": {
-			"none": "Nicht festgelegt",
 			"preset": "Thermostatvorgabe",
 			"setpoint": "Zieltemperatur",
 			"delta": "Temperaturänderung"
@@ -496,9 +474,59 @@
 			"background": "Hintergrund",
 			"off": "Aus"
 		},
-		"leaveUnchanged": "Unverändert lassen",
-		"apply": "Festlegen",
-		"noChanges": "Keine Geräteänderungen"
+		"noChanges": "Keine Geräteänderungen",
+		"listConflict": "Diese Einstellungen wurden an anderer Stelle geändert. Die Liste zeigt den aktuellen Stand, versuchen Sie es erneut.",
+		"listSaveFailed": "Die Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+		"reorder": {
+			"hint": "Reihenfolge durch Ziehen oder mit den Pfeiltasten ändern",
+			"handle": "{mode} verschieben, Position {position}"
+		},
+		"blocked": "Alle Funktionen sind ausführbar | {count} Funktion ist hier nicht ausführbar | {count} Funktionen sind hier nicht ausführbar",
+		"editMode": "Modus bearbeiten: {mode}",
+		"appliedWhen": "{space} · gilt, wenn dieser Modus startet",
+		"hint": "Wählen Sie, was sich beim Start dieses Modus ändert. Unverändert lässt alles, wie es ist.",
+		"previous": "Vorheriger Modus",
+		"next": "Nächster Modus",
+		"actions": {
+			"unchanged": "Unverändert",
+			"set": "Festlegen",
+			"off": "Aus",
+			"stop": "Stoppen"
+		},
+		"brightnessHelp": "Leer nutzt die eigene Stufe des Modus",
+		"positionHelp": "0 % geschlossen, 100 % offen",
+		"climateHelp": "Das Thermostat muss Automatisierung erlauben. Manuelle Sperren, Aus und Schutzgrenzen gelten weiterhin.",
+		"choose": {
+			"lighting": "Modus wählen",
+			"brightness": "Standard",
+			"climate": "Einstellung wählen",
+			"preset": "Vorgabe wählen",
+			"climateMode": "Heizen oder Kühlen",
+			"media": "Aktivität wählen"
+		},
+		"errors": {
+			"lighting": "Wählen Sie einen Beleuchtungsmodus oder stellen Sie die Beleuchtung auf Unverändert.",
+			"climate": "Wählen Sie eine Temperatureinstellung oder stellen Sie das Klima auf Unverändert.",
+			"preset": "Wählen Sie eine Vorgabe.",
+			"climateMode": "Wählen Sie Heizen oder Kühlen.",
+			"temperature": "Geben Sie eine Temperatur ein.",
+			"position": "Geben Sie eine Position ein.",
+			"media": "Wählen Sie eine Aktivität oder stellen Sie die Medien auf Unverändert."
+		},
+		"readiness": {
+			"ready": "Bereit",
+			"stop": "Stoppt die laufende Wiedergabe. Läuft nichts, passiert nichts.",
+			"later": "Wird nach dem Speichern geprüft",
+			"enable": "Aktivieren Sie den Modus, um dies zu prüfen",
+			"failed": "Es konnte nicht geprüft werden, ob dies hier ausführbar ist"
+		},
+		"noDevices": {
+			"lighting": "Keine Leuchten in diesem Bereich. Fügen Sie eine unter Geräte hinzu.",
+			"climate": "Keine Klimageräte in diesem Bereich. Fügen Sie eines unter Geräte hinzu.",
+			"covers": "Keine Beschattung in diesem Bereich. Fügen Sie eine unter Geräte hinzu.",
+			"media": "Keine Mediengeräte in diesem Bereich. Fügen Sie eines unter Geräte hinzu."
+		},
+		"noChangesMade": "Keine Änderungen"
 	},
 	"schedules": {
 		"title": "Zeitpläne",

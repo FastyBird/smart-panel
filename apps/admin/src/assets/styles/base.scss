@@ -404,6 +404,27 @@ body {
 	padding: 0;
 }
 
+// Segmented control: the choice is a raised pill on a grey track, not a primary button
+.el-segmented {
+	--el-segmented-bg-color: var(--el-fill-color);
+	--el-segmented-item-selected-bg-color: var(--el-bg-color);
+	--el-segmented-item-selected-disabled-bg-color: var(--el-bg-color);
+	--el-segmented-item-selected-color: var(--el-text-color-primary);
+}
+
+:where(.dark) .el-segmented {
+	--el-segmented-item-selected-bg-color: var(--el-fill-color-darker);
+	--el-segmented-item-selected-disabled-bg-color: var(--el-fill-color-darker);
+}
+
+.el-segmented__item-selected {
+	box-shadow: 0 1px 2px rgb(16 24 40 / 12%);
+}
+
+.el-segmented__item.is-selected {
+	font-weight: 600;
+}
+
 // Forms: small medium-weight labels above their fields, with the required mark after the text.
 .el-form--label-top > .el-form-item > .el-form-item__label,
 .el-form-item--label-top > .el-form-item__label {

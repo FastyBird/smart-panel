@@ -86,7 +86,11 @@ vi.mock('../../../common', async () => {
 			template: '<section :id="id"><slot name="actions" /><slot /></section>',
 		}),
 		StatusTag: (await import('../../../common/components/status-tag.vue')).default,
+		DomainIcon: defineComponent({ template: '<span />' }),
+		useAppBarHost: () => null,
 		useBackend: () => ({ client: mocks.client }),
+		useKeyboardOffset: () => ({ offset: ref(0) }),
+		useSizeClass: () => ({ isPhone: ref(false) }),
 		useBreakpoints: () => ({
 			isLGDevice: (mocks.lgDevice = ref(mocks.isLGDevice)),
 		}),
@@ -96,6 +100,25 @@ vi.mock('../../../common', async () => {
 vi.mock('../../../modules/auth/composables/useSession', async () => {
 	const { computed } = await import('vue');
 	return { useSession: () => ({ profile: computed(() => ({ role: 'owner' })) }) };
+});
+
+vi.mock('../../../modules/spaces/composables', async () => {
+	const { ref } = await import('vue');
+
+	return { useSpaceDevices: () => ({ devices: ref([]), firstLoadFinished: ref(true) }), useSpacesRefreshSignals: () => ({}) };
+});
+
+vi.mock('../composables/useSpaceRoleTargets', () => ({
+	useSpaceRoleTargets: () => ({
+		load: () => Promise.resolve(),
+		states: Object.fromEntries(['lighting', 'climate', 'covers'].map((domain) => [domain, { targets: [{ deviceId: domain }], failed: false }])),
+	}),
+}));
+
+vi.mock('../composables/useSpaceMedia', async () => {
+	const { ref } = await import('vue');
+
+	return { useSpaceMedia: () => ({ endpoints: ref([]), endpointsError: ref(null), fetchEndpoints: () => Promise.resolve() }) };
 });
 
 vi.mock('../../../modules/devices/composables/useDevices', async () => {
@@ -399,6 +422,9 @@ describe('mounted configure activity mode support', () => {
 		mocks.client = createClient<paths>({
 			baseUrl: 'http://localhost/api/v1',
 			fetch: async (request: Request) => {
+				// Whether the modes can run here: a question, though it is a POST
+				if (new URL(request.url).pathname.endsWith('/preview'))
+					return new Response('{"data":[]}', { headers: { 'Content-Type': 'application/json' } });
 				requests.push(request);
 				const occupancySpace = new URL(request.url).pathname.match(/\/spaces\/([^/]+)\/occupancy(?:\/(?:state|sensors))?$/)?.[1];
 				if (request.method === 'GET' && occupancySpace) {
@@ -618,6 +644,64 @@ describe('mounted configure activity mode support', () => {
 			expect(router.currentRoute.value.params.id).toBe('other');
 			await openEditors(wrapper);
 			expect(wrapper.getComponent(Selected).vm.$.uid).not.toBe(section.vm.$.uid);
+		} finally {
+			wrapper.unmount();
+			confirm.mockRestore();
+			mocks.realRouter = false;
+		}
+	});
+	it('keeps the draft of a mode read-only when the space turns into one without modes', async () => {
+		const wrapper = render(SpaceType.ROOM);
+		const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel');
+		try {
+			await flushPromises();
+			const modes = wrapper.getComponent(SpaceActivityModesSection);
+			await modes.get('[data-testid="edit-work"]').trigger('click');
+			await flushPromises();
+			await modes.get('[data-testid="action-lighting"]').findAll('input')[2]!.setValue(true);
+			await wrapper.setProps({ space: space(SpaceType.MASTER) });
+			await flushPromises();
+			expect(confirm).toHaveBeenCalledTimes(1);
+			expect(modes.vm.hasUnsavedChanges).toBe(true);
+			expect(modes.get('[data-testid="save"]').attributes('disabled')).toBeDefined();
+			confirm.mockResolvedValue('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
+			await wrapper.setProps({ space: space(SpaceType.ROOM) });
+			await wrapper.setProps({ space: space(SpaceType.MASTER) });
+			await flushPromises();
+			expect(wrapper.findComponent(SpaceActivityModesSection).exists()).toBe(false);
+		} finally {
+			wrapper.unmount();
+			confirm.mockRestore();
+		}
+	});
+
+	it('asks before the page is left with unsaved changes of a mode', async () => {
+		mocks.realRouter = true;
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [
+				{ path: '/configure', component: ViewSpaceConfigure, props: { space: space(SpaceType.ROOM) } },
+				{ path: '/elsewhere', component: defineComponent({ template: '<p>Elsewhere</p>' }) },
+			],
+		});
+		await router.push('/configure');
+		const wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
+			attachTo: document.body,
+			global: { plugins: [router], stubs: { teleport: false } },
+		});
+		const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel');
+		try {
+			await flushPromises();
+			await wrapper.get('[data-testid="edit-work"]').trigger('click');
+			await flushPromises();
+			await wrapper.get('[data-testid="action-lighting"]').findAll('input')[2]!.setValue(true);
+			await flushPromises();
+			await router.push('/elsewhere');
+			expect(router.currentRoute.value.path).toBe('/configure');
+			expect(confirm).toHaveBeenCalledTimes(1);
+			confirm.mockResolvedValue('confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>);
+			await router.push('/elsewhere');
+			expect(router.currentRoute.value.path).toBe('/elsewhere');
 		} finally {
 			wrapper.unmount();
 			confirm.mockRestore();
