@@ -3,6 +3,31 @@
 		<el-scrollbar class="flex-grow">
 			<el-collapse v-model="activeBoxes">
 				<el-collapse-item
+					name="status"
+					class="list-notifications-adjust__filter-item"
+				>
+					<template #title>
+						<el-text class="!px-2">
+							{{ t('notificationsModule.filters.notifications.status.title') }}
+						</el-text>
+					</template>
+
+					<el-radio-group
+						v-model="innerFilters.status"
+						class="flex flex-col items-start! px-4"
+						data-test-id="notifications-filter-status"
+					>
+						<el-radio
+							v-for="status of STATUSES"
+							:key="status"
+							:value="status"
+						>
+							{{ t(`notificationsModule.fields.filters.status.options.${status}`) }}
+						</el-radio>
+					</el-radio-group>
+				</el-collapse-item>
+
+				<el-collapse-item
 					name="severity"
 					class="list-notifications-adjust__filter-item"
 				>
@@ -76,7 +101,19 @@
 import { computed, onBeforeMount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElButton, ElCheckbox, ElCheckboxGroup, ElCollapse, ElCollapseItem, ElOption, ElScrollbar, ElSelect, ElText } from 'element-plus';
+import {
+	ElButton,
+	ElCheckbox,
+	ElCheckboxGroup,
+	ElCollapse,
+	ElCollapseItem,
+	ElOption,
+	ElRadio,
+	ElRadioGroup,
+	ElScrollbar,
+	ElSelect,
+	ElText,
+} from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
@@ -103,6 +140,8 @@ const { t } = useI18n();
 
 const innerFilters = useVModel(props, 'filters', emit);
 
+const STATUSES: INotificationsFilter['status'][] = ['all', 'active', 'dismissed', 'resolved'];
+
 const severityOptions = Object.values(NotificationsModuleNotificationSeverity);
 
 // The closed set of possible sources - every extension type the backend knows about, not merely
@@ -113,7 +152,7 @@ const sourceOptions = computed<{ value: string; label: string }[]>((): { value: 
 	extensions.value.map((extension) => ({ value: extension.type, label: extension.name }))
 );
 
-const activeBoxes = ref<string[]>(['severity', 'source']);
+const activeBoxes = ref<string[]>(['status', 'severity', 'source']);
 
 onBeforeMount((): void => {
 	void fetchExtensions();

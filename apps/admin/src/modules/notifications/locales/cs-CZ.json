@@ -28,9 +28,16 @@
 			"bulkRemove": "Odebrat oznámení",
 			"data": "Data",
 			"lifecycle": "Životní cyklus",
-			"adjustFilters": "Filtrovat oznámení"
+			"adjustFilters": "Filtrovat oznámení",
+			"detail": "Oznámení"
 		},
-		"aboutConfig": "O nastavení oznámení"
+		"aboutConfig": "O nastavení oznámení",
+		"periods": {
+			"today": "Dnes",
+			"yesterday": "Včera",
+			"week": "Posledních 7 dní",
+			"older": "Starší"
+		}
 	},
 	"subHeadings": {
 		"notifications": {
@@ -50,7 +57,8 @@
 			"noNotifications": "Zatím nejsou žádná oznámení",
 			"noFilteredNotifications": "Nebyla nalezena žádná oznámení odpovídající aktivním kritériím filtru",
 			"selectOne": "Vyberte oznámení, které chcete přečíst",
-			"notFound": "Toto oznámení už neexistuje"
+			"notFound": "Toto oznámení už neexistuje",
+			"unread": "{count} nepřečtených | {count} nepřečtené | {count} nepřečtená | {count} nepřečtených"
 		},
 		"actions": {
 			"confirmDangerous": "\"{title}\" chce spustit \"{label}\". Tato akce může být nebezpečná - pokračovat?",
@@ -88,7 +96,6 @@
 	"fields": {
 		"filters": {
 			"status": {
-				"title": "Stav",
 				"options": {
 					"all": "Vše",
 					"active": "Aktivní",
@@ -104,31 +111,33 @@
 				"placeholder": "Libovolný zdroj"
 			},
 			"unread": {
-				"title": "Pouze nepřečtené"
+				"title": "Stav přečtení",
+				"options": {
+					"all": "Vše",
+					"unread": "Nepřečtené"
+				}
 			}
 		},
 		"notifications": {
 			"occurrences": {
-				"title": "Počet výskytů"
+				"title": "Opakováno",
+				"total": "výskyt {count}× | výskyt jednou | výskyt {count}× | výskyt {count}×",
+				"more": "ještě {count}× | ještě jednou | ještě {count}× | ještě {count}×"
 			},
 			"createdAt": {
-				"title": "Vytvořeno"
-			},
-			"updatedAt": {
-				"title": "Aktualizováno"
+				"title": "Vzniklo"
 			},
 			"readAt": {
 				"title": "Přečteno",
 				"no": "Nepřečteno"
 			},
 			"dismissedAt": {
-				"title": "Skryto",
-				"no": "Neskryto"
+				"title": "Skryto"
 			},
 			"resolvedAt": {
-				"title": "Vyřešeno",
-				"no": "Nevyřešeno"
-			}
+				"title": "Vyřešeno"
+			},
+			"notYet": "Zatím ne"
 		},
 		"config": {
 			"retentionDays": {
@@ -153,6 +162,9 @@
 	},
 	"filters": {
 		"notifications": {
+			"status": {
+				"title": "Filtrovat podle stavu"
+			},
 			"severity": {
 				"title": "Filtrovat podle závažnosti"
 			},
@@ -184,7 +196,7 @@
 			"title": "Zobrazit vše"
 		},
 		"loadMore": {
-			"title": "Načíst další"
+			"title": "Načíst starší"
 		},
 		"close": {
 			"title": "Zavřít"
@@ -203,6 +215,9 @@
 		},
 		"settings": {
 			"title": "Nastavení oznámení"
+		},
+		"select": {
+			"title": "Vybrat oznámení"
 		}
 	},
 	"aria": {

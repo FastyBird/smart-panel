@@ -1,4 +1,4 @@
-import { type ComponentPublicInstance, reactive } from 'vue';
+import { type ComponentPublicInstance, type Ref, reactive } from 'vue';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,7 +14,19 @@ vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key, locale: { value: 'en-US' } }),
 }));
 
-const mountFilter = async (props: Partial<{ filtersActive: boolean; selectedCount: number }> = {}): Promise<VueWrapper<ComponentPublicInstance>> => {
+const mocks = vi.hoisted(() => ({ isPhone: null as unknown as Ref<boolean> }));
+
+vi.mock('../../../common', async () => {
+	const { ref } = await import('vue');
+
+	mocks.isPhone = ref(false);
+
+	return { useSizeClass: () => ({ isPhone: mocks.isPhone }) };
+});
+
+const mountFilter = async (
+	props: Partial<{ filters: INotificationsFilter; filtersActive: boolean; selectedCount: number; selecting: boolean; unreadCount: number }> = {}
+): Promise<VueWrapper<ComponentPublicInstance>> => {
 	const wrapper = mount(NotificationsFilter, {
 		props: {
 			filters: reactive<INotificationsFilter>({ status: 'all', severity: [], source: undefined, unread: false }),
@@ -41,9 +53,10 @@ const mountFilter = async (props: Partial<{ filtersActive: boolean; selectedCoun
 describe('NotificationsFilter', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		mocks.isPhone.value = false;
 	});
 
-	it('opens the drawer that holds severity and source', async () => {
+	it('opens the drawer that holds status, severity and source', async () => {
 		const wrapper = await mountFilter();
 
 		expect(wrapper.findComponent({ name: 'ListNotificationsAdjust' }).exists()).toBe(false);
@@ -53,23 +66,48 @@ describe('NotificationsFilter', () => {
 		expect(wrapper.findComponent({ name: 'ListNotificationsAdjust' }).exists()).toBe(true);
 	});
 
-	it('keeps status and Unread only in the row itself', async () => {
-		const wrapper = await mountFilter();
+	it('switches between all and unread in the row', async () => {
+		const filters = reactive<INotificationsFilter>({ status: 'all', severity: [], source: undefined, unread: false });
+		const wrapper = await mountFilter({ filters });
 
-		expect(wrapper.find('[data-test-id="notifications-filter-status"]').exists()).toBe(true);
-		expect(wrapper.find('[data-test-id="unread-only-notifications"]').exists()).toBe(true);
+		wrapper.findComponent({ name: 'ElSegmented' }).vm.$emit('update:modelValue', true);
+
+		expect(filters.unread).toBe(true);
 	});
 
-	it('shows the reset button only while a filter is active, and asks to reset from it', async () => {
-		const wrapper = await mountFilter({ filtersActive: false });
+	it('has chips on phone, with the number of unread ones', async () => {
+		mocks.isPhone.value = true;
 
-		expect(wrapper.find('[data-test-id="reset-notifications-filters"]').exists()).toBe(false);
+		const filters = reactive<INotificationsFilter>({ status: 'all', severity: [], source: undefined, unread: false });
+		const wrapper = await mountFilter({ filters, unreadCount: 3 });
+		const chips = wrapper.findAll('[data-test-id="notifications-filter-chip"]');
 
-		await wrapper.setProps({ filtersActive: true });
+		expect(chips.map((chip) => chip.attributes('aria-pressed'))).toEqual(['true', 'false']);
+		expect(chips[1].text()).toBe('notificationsModule.fields.filters.unread.options.unread · 3');
 
-		await wrapper.find('[data-test-id="reset-notifications-filters"]').trigger('click');
+		await chips[1].trigger('click');
 
-		expect(wrapper.emitted('reset-filters')).toHaveLength(1);
+		expect(filters.unread).toBe(true);
+	});
+
+	it('counts the filters only the drawer shows', async () => {
+		const wrapper = await mountFilter({ filters: { status: 'active', severity: [], source: 'system-module', unread: true } });
+
+		expect(wrapper.findComponent({ name: 'ElBadge' }).props('value')).toBe(2);
+	});
+
+	it('turns picking rows on and off', async () => {
+		const wrapper = await mountFilter();
+		const toggle = wrapper.find('[data-test-id="select-notifications"]');
+
+		await toggle.trigger('click');
+		await wrapper.setProps({ selecting: true });
+
+		expect(toggle.attributes('aria-pressed')).toBe('true');
+
+		await toggle.trigger('click');
+
+		expect(wrapper.emitted('update:selecting')).toEqual([[true], [false]]);
 	});
 
 	it('shows the bulk bar once rows are selected, Delete in the more menu, and forwards its actions', async () => {

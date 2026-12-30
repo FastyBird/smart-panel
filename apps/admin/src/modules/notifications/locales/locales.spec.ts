@@ -50,9 +50,6 @@ const ALLOWED_IDENTICAL: Record<string, string[]> = {
 	// "Data" is a normal Czech word spelled identically to its English counterpart - matches
 	// `extensions/locales/cs-CZ.json`'s own translation of the same heading.
 	'headings.notifications.data': ['cs-CZ'],
-	// "Status" is a fully naturalised German and Polish word, spelled identically to English -
-	// matches `extensions/locales/{de-DE,pl-PL}.json`'s own translation of the same filter label.
-	'fields.filters.status.title': ['de-DE', 'pl-PL'],
 	// "Detail" is the ordinary Czech and Slovak word for a detail view - matches
 	// `devices/locales/{cs-CZ,sk-SK}.json`'s own translation of the same button.
 	// "No" is simply the correct Spanish word for "no" - an unavoidable coincidence of spelling,
@@ -110,8 +107,10 @@ describe('Notifications module locales', () => {
 					return false;
 				}
 
-				const englishPlaceholders = [...englishValue.matchAll(/{[a-zA-Z]+}/g)].map((match) => match[0]).sort();
-				const localePlaceholders = [...localeValue.matchAll(/{[a-zA-Z]+}/g)].map((match) => match[0]).sort();
+				// Each once: the languages differ in how many plural forms repeat it
+				const placeholdersOf = (value: string): string[] => [...new Set([...value.matchAll(/{[a-zA-Z]+}/g)].map((match) => match[0]))].sort();
+				const englishPlaceholders = placeholdersOf(englishValue);
+				const localePlaceholders = placeholdersOf(localeValue);
 
 				return JSON.stringify(englishPlaceholders) !== JSON.stringify(localePlaceholders);
 			});

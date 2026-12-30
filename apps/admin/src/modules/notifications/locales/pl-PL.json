@@ -28,9 +28,16 @@
 			"bulkRemove": "Usuń powiadomienia",
 			"data": "Dane",
 			"lifecycle": "Cykl życia",
-			"adjustFilters": "Filtruj powiadomienia"
+			"adjustFilters": "Filtruj powiadomienia",
+			"detail": "Powiadomienie"
 		},
-		"aboutConfig": "O ustawieniach powiadomień"
+		"aboutConfig": "O ustawieniach powiadomień",
+		"periods": {
+			"today": "Dzisiaj",
+			"yesterday": "Wczoraj",
+			"week": "Ostatnie 7 dni",
+			"older": "Starsze"
+		}
 	},
 	"subHeadings": {
 		"notifications": {
@@ -50,7 +57,8 @@
 			"noNotifications": "Nie ma jeszcze żadnych powiadomień",
 			"noFilteredNotifications": "Nie znaleziono powiadomień pasujących do aktywnych kryteriów filtra",
 			"selectOne": "Wybierz powiadomienie, aby je przeczytać",
-			"notFound": "To powiadomienie już nie istnieje"
+			"notFound": "To powiadomienie już nie istnieje",
+			"unread": "{count} nieprzeczytanych | {count} nieprzeczytane | {count} nieprzeczytane | {count} nieprzeczytanych"
 		},
 		"actions": {
 			"confirmDangerous": "\"{title}\" chce uruchomić \"{label}\". Ta czynność może być niebezpieczna - kontynuować?",
@@ -88,7 +96,6 @@
 	"fields": {
 		"filters": {
 			"status": {
-				"title": "Status",
 				"options": {
 					"all": "Wszystkie",
 					"active": "Aktywne",
@@ -104,31 +111,33 @@
 				"placeholder": "Dowolne źródło"
 			},
 			"unread": {
-				"title": "Tylko nieprzeczytane"
+				"title": "Stan przeczytania",
+				"options": {
+					"all": "Wszystkie",
+					"unread": "Nieprzeczytane"
+				}
 			}
 		},
 		"notifications": {
 			"occurrences": {
-				"title": "Wystąpienia"
+				"title": "Powtórzono",
+				"total": "wystąpiło {count} razy | wystąpiło raz | wystąpiło {count} razy | wystąpiło {count} razy",
+				"more": "jeszcze {count} razy | jeszcze raz | jeszcze {count} razy | jeszcze {count} razy"
 			},
 			"createdAt": {
-				"title": "Utworzono"
-			},
-			"updatedAt": {
-				"title": "Zaktualizowano"
+				"title": "Zgłoszono"
 			},
 			"readAt": {
 				"title": "Przeczytano",
 				"no": "Nie przeczytano"
 			},
 			"dismissedAt": {
-				"title": "Ukryto",
-				"no": "Nie ukryto"
+				"title": "Ukryto"
 			},
 			"resolvedAt": {
-				"title": "Rozwiązano",
-				"no": "Nie rozwiązano"
-			}
+				"title": "Rozwiązano"
+			},
+			"notYet": "Jeszcze nie"
 		},
 		"config": {
 			"retentionDays": {
@@ -153,6 +162,9 @@
 	},
 	"filters": {
 		"notifications": {
+			"status": {
+				"title": "Filtruj według statusu"
+			},
 			"severity": {
 				"title": "Filtruj według ważności"
 			},
@@ -184,7 +196,7 @@
 			"title": "Wyświetl wszystkie"
 		},
 		"loadMore": {
-			"title": "Załaduj więcej"
+			"title": "Załaduj starsze"
 		},
 		"close": {
 			"title": "Zamknij"
@@ -203,6 +215,9 @@
 		},
 		"settings": {
 			"title": "Ustawienia powiadomień"
+		},
+		"select": {
+			"title": "Zaznacz powiadomienia"
 		}
 	},
 	"aria": {

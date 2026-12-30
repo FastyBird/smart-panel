@@ -14,13 +14,14 @@
 			-->
 			<!--
 				The top bar is 56px tall inside an overflow-hidden container, and a badge sits half its
-				height above the button it wraps - `offset` moves it down just enough to stay inside.
+				height above the button it wraps, and on phone the button is at the edge of the screen - `offset`
+				moves it down and in, onto the corner of the icon.
 			-->
 			<el-badge
 				:value="unreadCount"
 				:hidden="unreadCount === 0"
 				:max="99"
-				:offset="[0, 4]"
+				:offset="[-8, 9]"
 				class="notification-bell"
 			>
 				<el-button

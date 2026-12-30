@@ -1,47 +1,58 @@
 <template>
 	<div data-test-id="notifications-filter">
-		<!-- The inbox filter bar, sized for the 320 px list pane: status and Unread only in the row, severity and source in
-		     the filters drawer. Notifications are filtered by the backend and have no free-text search, so the shared
+		<!-- The inbox filter bar, sized for the list pane: all or unread in the row, status, severity and source in the
+		     filters drawer. Notifications are filtered by the backend and have no free-text search, so the shared
 		     list-filter-bar (always with a search field) does not fit here -->
-		<div class="flex items-center gap-2 px-4 py-3 border-b border-b-solid border-light">
-			<el-select
-				:model-value="innerFilters.status"
-				:aria-label="t('notificationsModule.fields.filters.status.title')"
-				class="flex-1 min-w-0"
-				data-test-id="notifications-filter-status"
-				@update:model-value="(value: INotificationsFilter['status']) => (innerFilters.status = value)"
+		<div :class="['flex items-center gap-1', isPhone ? 'pb-1' : 'pl-3 pr-2 py-3 border-b border-b-solid border-light']">
+			<div
+				v-if="isPhone"
+				:aria-label="t('notificationsModule.fields.filters.unread.title')"
+				class="flex items-center gap-2"
+				role="group"
 			>
-				<el-option
-					v-for="status in STATUSES"
-					:key="status"
-					:value="status"
-					:label="`${t('notificationsModule.fields.filters.status.title')}: ${t(`notificationsModule.fields.filters.status.options.${status}`)}`"
-				/>
-			</el-select>
-
-			<el-checkbox
+				<button
+					v-for="option in readOptions"
+					:key="String(option.value)"
+					:aria-pressed="innerFilters.unread === option.value"
+					:class="[
+						'h-9 px-4 border border-solid rounded-full font-inherit text-[14px] cursor-pointer',
+						innerFilters.unread === option.value
+							? 'border-[var(--el-color-primary)] bg-primary-soft text-primary font-600'
+							: 'border-default bg-surface text-regular',
+					]"
+					type="button"
+					data-test-id="notifications-filter-chip"
+					@click="innerFilters.unread = option.value"
+				>
+					{{ option.label }}
+				</button>
+			</div>
+			<el-segmented
+				v-else
 				v-model="innerFilters.unread"
-				border
-				class="mr-0! shrink-0"
-				data-test-id="unread-only-notifications"
-			>
-				{{ t('notificationsModule.fields.filters.unread.title') }}
-			</el-checkbox>
+				:options="readOptions"
+				:aria-label="t('notificationsModule.fields.filters.unread.title')"
+				data-test-id="notifications-filter-read"
+			/>
+
+			<span class="flex-1" />
 
 			<el-tooltip
-				v-if="props.filtersActive"
-				:content="t('notificationsModule.buttons.resetFilters.title')"
+				:content="t('notificationsModule.buttons.select.title')"
 				placement="top"
 			>
 				<el-button
-					:aria-label="t('notificationsModule.buttons.resetFilters.title')"
+					:aria-label="t('notificationsModule.buttons.select.title')"
+					:aria-pressed="props.selecting"
+					:type="props.selecting ? 'primary' : undefined"
 					text
 					circle
-					data-test-id="reset-notifications-filters"
-					@click="emit('reset-filters')"
+					:bg="props.selecting"
+					data-test-id="select-notifications"
+					@click="emit('update:selecting', !props.selecting)"
 				>
 					<template #icon>
-						<icon icon="mdi:filter-off-outline" />
+						<icon icon="mdi:checkbox-multiple-outline" />
 					</template>
 				</el-button>
 			</el-tooltip>
@@ -72,7 +83,10 @@
 
 		<div
 			v-if="props.selectedCount > 0"
-			class="flex flex-wrap items-center gap-2 px-4 py-2 bg-primary-soft border-b border-b-solid border-primary-soft"
+			:class="[
+				'flex flex-wrap items-center gap-2 px-4 py-2 bg-primary-soft border-b border-b-solid border-primary-soft',
+				isPhone ? 'mt-1 rounded-lg' : '',
+			]"
 			data-test-id="notifications-filter-bulk"
 		>
 			<span
@@ -166,7 +180,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElBadge, ElButton, ElCheckbox, ElDrawer, ElDropdown, ElDropdownItem, ElDropdownMenu, ElOption, ElSelect, ElTooltip } from 'element-plus';
+import { ElBadge, ElButton, ElDrawer, ElDropdown, ElDropdownItem, ElDropdownMenu, ElSegmented, ElTooltip } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 import { useVModel } from '@vueuse/core';
@@ -185,14 +199,20 @@ const props = withDefaults(
 		filters: INotificationsFilter;
 		filtersActive: boolean;
 		selectedCount?: number;
+		/** Rows are being picked for a bulk action (`v-model:selecting`) */
+		selecting?: boolean;
+		unreadCount?: number;
 	}>(),
 	{
 		selectedCount: 0,
+		selecting: false,
+		unreadCount: 0,
 	}
 );
 
 const emit = defineEmits<{
 	(e: 'update:filters', filters: INotificationsFilter): void;
+	(e: 'update:selecting', selecting: boolean): void;
 	(e: 'reset-filters'): void;
 	(e: 'bulk-action', key: string): void;
 	(e: 'clear-selection'): void;
@@ -200,8 +220,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const { isPhone } = useSizeClass();
-
-const STATUSES: INotificationsFilter['status'][] = ['all', 'active', 'dismissed', 'resolved'];
 
 // The reversible actions as buttons; Delete is in the more menu after them
 const BULK_ACTIONS: { key: string; label: string }[] = [
@@ -212,8 +230,19 @@ const BULK_ACTIONS: { key: string; label: string }[] = [
 
 const innerFilters = useVModel(props, 'filters', emit);
 
+const readOptions = computed<{ label: string; value: boolean }[]>((): { label: string; value: boolean }[] => {
+	const unread = t('notificationsModule.fields.filters.unread.options.unread');
+
+	return [
+		{ label: t('notificationsModule.fields.filters.unread.options.all'), value: false },
+		{ label: isPhone.value && props.unreadCount > 0 ? `${unread} · ${props.unreadCount}` : unread, value: true },
+	];
+});
+
 const drawerOpen = ref<boolean>(false);
 
 // The filters only the drawer shows, so the button tells there is more set than the row reveals
-const drawerFilterCount = computed<number>((): number => (innerFilters.value.severity.length > 0 ? 1 : 0) + (innerFilters.value.source ? 1 : 0));
+const drawerFilterCount = computed<number>(
+	(): number => (innerFilters.value.status !== 'all' ? 1 : 0) + (innerFilters.value.severity.length > 0 ? 1 : 0) + (innerFilters.value.source ? 1 : 0)
+);
 </script>

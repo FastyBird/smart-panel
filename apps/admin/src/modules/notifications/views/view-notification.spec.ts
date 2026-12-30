@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import type { Ref } from 'vue';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { shallowMount } from '@vue/test-utils';
 
@@ -7,6 +9,8 @@ import { RouteNames } from '../notifications.constants';
 import type { INotification } from '../store/notifications.store.schemas';
 
 import ViewNotification from './view-notification.vue';
+
+const mocks = vi.hoisted(() => ({ isPhone: null as unknown as Ref<boolean> }));
 
 vi.mock('vue-i18n', () => ({
 	useI18n: () => ({ t: (key: string) => key }),
@@ -17,10 +21,23 @@ vi.mock('vue-router', () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }));
 
-vi.mock('../../../common', () => ({
-	ViewHeader: { name: 'ViewHeader', props: ['title', 'subtitle', 'back', 'icon'], template: '<header />' },
-	StateView: { name: 'StateView', props: ['kind', 'title', 'icon'], template: '<div />' },
+vi.mock('../composables/composables', () => ({
+	useNotificationAction: vi.fn(),
+	useNotificationSources: () => ({ sourceName: () => 'System' }),
 }));
+
+vi.mock('../../../common', async () => {
+	const { ref } = await import('vue');
+
+	mocks.isPhone = ref(false);
+
+	return {
+		ViewHeader: { name: 'ViewHeader', props: ['title', 'subtitle', 'back', 'icon', 'actions'], template: '<header />' },
+		StateView: { name: 'StateView', props: ['kind', 'title', 'icon'], template: '<div />' },
+		useDayTime: () => ({ formatDayTime: () => 'Today 14:30' }),
+		useSizeClass: () => ({ isPhone: mocks.isPhone }),
+	};
+});
 
 const notification: INotification = {
 	id: 'n1',
@@ -42,12 +59,33 @@ const notification: INotification = {
 };
 
 describe('ViewNotification', () => {
+	beforeEach(() => {
+		mocks.isPhone.value = false;
+	});
+
 	it('carries a header leading back to the list, filters kept, on a page of its own', () => {
 		const wrapper = shallowMount(ViewNotification, { props: { id: 'n1', notification } });
 		const header = wrapper.findComponent({ name: 'ViewHeader' });
 
-		expect(header.props('title')).toBe('Backup finished');
+		expect(header.props('title')).toBe('notificationsModule.headings.notifications.detail');
+		expect(header.props('subtitle')).toBeUndefined();
 		expect(header.props('back')).toEqual({ name: RouteNames.NOTIFICATIONS, query: { unread: 'true' } });
+	});
+
+	it('names the source and the time in the phone app bar and has its actions there', () => {
+		mocks.isPhone.value = true;
+
+		const wrapper = shallowMount(ViewNotification, { props: { id: 'n1', notification } });
+		const header = wrapper.findComponent({ name: 'ViewHeader' });
+		const actions = header.props('actions') as { label: string; handler: () => void }[];
+
+		expect(header.props('subtitle')).toBe('System · Today 14:30');
+		expect(actions.map((action) => action.label)).toEqual(['notificationsModule.buttons.markRead.title', 'application.bulkActions.delete']);
+
+		actions.forEach((action) => action.handler());
+
+		expect(wrapper.emitted('mark-read')).toEqual([['n1', true]]);
+		expect(wrapper.emitted('remove')).toEqual([['n1']]);
 	});
 
 	it('leaves the header to the inbox in the right pane', () => {

@@ -28,9 +28,16 @@
 			"bulkRemove": "Remove notifications",
 			"data": "Data",
 			"lifecycle": "Lifecycle",
-			"adjustFilters": "Filter notifications"
+			"adjustFilters": "Filter notifications",
+			"detail": "Notification"
 		},
-		"aboutConfig": "About notification settings"
+		"aboutConfig": "About notification settings",
+		"periods": {
+			"today": "Today",
+			"yesterday": "Yesterday",
+			"week": "Last 7 days",
+			"older": "Older"
+		}
 	},
 	"texts": {
 		"bell": {
@@ -45,7 +52,8 @@
 			"noNotifications": "There are no notifications yet",
 			"noFilteredNotifications": "No notifications found matching the active filter criteria",
 			"selectOne": "Select a notification to read it",
-			"notFound": "This notification no longer exists"
+			"notFound": "This notification no longer exists",
+			"unread": "{count} unread | {count} unread | {count} unread"
 		},
 		"actions": {
 			"confirmDangerous": "\"{title}\" wants to run \"{label}\". This action is potentially dangerous - continue?",
@@ -103,7 +111,7 @@
 			"title": "Mark as unread"
 		},
 		"loadMore": {
-			"title": "Load more"
+			"title": "Load older"
 		},
 		"close": {
 			"title": "Close"
@@ -122,6 +130,9 @@
 		},
 		"settings": {
 			"title": "Notification settings"
+		},
+		"select": {
+			"title": "Select notifications"
 		}
 	},
 	"subHeadings": {
@@ -132,7 +143,6 @@
 	"fields": {
 		"filters": {
 			"status": {
-				"title": "Status",
 				"options": {
 					"all": "All",
 					"active": "Active",
@@ -148,31 +158,33 @@
 				"placeholder": "Any source"
 			},
 			"unread": {
-				"title": "Unread only"
+				"title": "Read state",
+				"options": {
+					"all": "All",
+					"unread": "Unread"
+				}
 			}
 		},
 		"notifications": {
 			"occurrences": {
-				"title": "Occurrences"
+				"title": "Repeated",
+				"total": "occurred {count} times | occurred once | occurred {count} times",
+				"more": "{count} more times | once more | {count} more times"
 			},
 			"createdAt": {
-				"title": "Created"
-			},
-			"updatedAt": {
-				"title": "Updated"
+				"title": "Raised"
 			},
 			"readAt": {
 				"title": "Read",
 				"no": "Unread"
 			},
 			"dismissedAt": {
-				"title": "Dismissed",
-				"no": "Not dismissed"
+				"title": "Dismissed"
 			},
 			"resolvedAt": {
-				"title": "Resolved",
-				"no": "Not resolved"
-			}
+				"title": "Resolved"
+			},
+			"notYet": "Not yet"
 		},
 		"config": {
 			"retentionDays": {
@@ -197,6 +209,9 @@
 	},
 	"filters": {
 		"notifications": {
+			"status": {
+				"title": "Filter by status"
+			},
 			"severity": {
 				"title": "Filter by severity"
 			},

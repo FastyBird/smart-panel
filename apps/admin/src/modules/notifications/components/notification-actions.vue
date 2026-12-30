@@ -1,15 +1,16 @@
 <template>
+	<!-- Laid out by the page, in one row with its own buttons -->
 	<div
 		v-if="notification.actions.length > 0"
-		class="notification-actions"
+		class="contents"
 	>
 		<el-button
 			v-for="(action, index) in notification.actions"
 			:key="index"
-			size="small"
 			:type="action.primary ? 'primary' : 'default'"
 			:loading="isExecuting"
 			:disabled="isExecuting"
+			class="ml-0!"
 			@click.stop="onExecute(action)"
 		>
 			{{ action.label }}
@@ -37,12 +38,3 @@ const onExecute = (action: INotificationAction): void => {
 	void execute(props.notification, action);
 };
 </script>
-
-<style scoped>
-.notification-actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.375rem;
-}
-</style>

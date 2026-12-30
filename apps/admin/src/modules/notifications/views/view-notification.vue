@@ -5,17 +5,23 @@
 	>
 		<!-- One notification. In the inbox's right pane from tablet landscape; below it its own page, with the header
 		     leading back to the list. The inbox, its parent route, owns the data and runs the actions. On phone the page
-		     scrolls as a whole, so the card does not clip and the detail's footer stays in view at the bottom -->
+		     scrolls as a whole and the detail draws its own card, so its buttons stay in view under it -->
 		<view-header
 			v-if="!props.inPane"
-			:title="props.notification?.title ?? t('notificationsModule.headings.notifications.list')"
-			:subtitle="props.notification?.source"
+			:title="t('notificationsModule.headings.notifications.detail')"
+			:subtitle="subtitle"
 			:back="backRoute"
+			:actions="actions"
 			icon="mdi:bell-outline"
 		/>
 
 		<div :class="props.inPane ? 'flex flex-col flex-1 min-h-0' : 'page-pad flex flex-col flex-1 min-h-0 box-border'">
-			<div :class="['flex flex-col flex-1 min-h-0', props.inPane ? '' : 'bg-surface border border-solid border-light rounded-lg']">
+			<div
+				:class="[
+					'flex flex-col flex-1 min-h-0',
+					props.inPane || (isPhone && props.notification) ? '' : 'bg-surface border border-solid border-light rounded-lg',
+				]"
+			>
 				<notification-detail
 					v-if="props.notification"
 					:key="props.notification.id"
@@ -60,8 +66,9 @@ import { type RouteLocationRaw, useRoute, useRouter } from 'vue-router';
 
 import { ElButton } from 'element-plus';
 
-import { StateView, ViewHeader } from '../../../common';
+import { type AppBarAction, StateView, ViewHeader, useDayTime, useSizeClass } from '../../../common';
 import NotificationDetail from '../components/notification-detail.vue';
+import { useNotificationSources } from '../composables/composables';
 import { RouteNames } from '../notifications.constants';
 import type { INotification } from '../store/notifications.store.schemas';
 
@@ -95,6 +102,38 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
+const { isPhone } = useSizeClass();
+const { formatDayTime } = useDayTime();
+const { sourceName } = useNotificationSources();
+
+// From tablet portrait up the detail itself says it
+const subtitle = computed<string | undefined>((): string | undefined =>
+	isPhone.value && props.notification ? `${sourceName(props.notification.source)} · ${formatDayTime(props.notification.createdAt)}` : undefined
+);
+
+// Of the phone app bar; from tablet portrait up the detail has them as buttons
+const actions = computed<AppBarAction[]>((): AppBarAction[] => {
+	const notification = props.notification;
+
+	if (notification === null) {
+		return [];
+	}
+
+	const unread = notification.readAt === null;
+
+	return [
+		{
+			icon: unread ? 'mdi:check' : 'mdi:inbox-outline',
+			label: unread ? t('notificationsModule.buttons.markRead.title') : t('notificationsModule.buttons.markUnread.title'),
+			handler: (): void => emit('mark-read', notification.id, unread),
+		},
+		{
+			icon: 'mdi:trash-can-outline',
+			label: t('application.bulkActions.delete'),
+			handler: (): void => emit('remove', notification.id),
+		},
+	];
+});
 
 // Back to the list as it was left: the list keeps its filters in the query
 const backRoute = computed<RouteLocationRaw>((): RouteLocationRaw => ({ name: RouteNames.NOTIFICATIONS, query: route.query }));

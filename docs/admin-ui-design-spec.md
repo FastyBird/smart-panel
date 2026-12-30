@@ -235,6 +235,16 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 | 9 Wizard | header · stepper card · centred step card (max 720 px for form steps, 960 px for steps with a table: Select, Confirm) · sticky footer | progress bar and one column | device wizards, Buddy setup, Onboarding (no shell) |
 | 10 Standalone | centred card 400–480 px, brand mark, large buttons | same | Sign in, Lock, OAuth consent, Rebooting |
 
+**Notifications (template 7).** The rows are grouped under Today, Yesterday, Last 7 days and Older by the day they were
+raised. A row has a round icon of its source tinted by severity (critical is filled), the title, the number of
+occurrences, the time (the weekday in the last 7 days, the date before that), the message under it and a dot while it is
+unread. The filter bar has All / Unread; status, severity and source are in the filters drawer. There is no search field,
+as the backend filters the list and has no text search. Bulk actions start with the select button, which turns the icons
+into checkboxes. The detail has Mark as unread and Delete as icon buttons in its header, then the message, the data as
+a table and the lifecycle as a timeline; the notification's own actions and Dismiss come last. A repeat has a count but
+no time, as the backend keeps only the time it was raised. On phone every row is a card, All / Unread are chips, and the
+detail has its icon buttons in the app bar and the others at full width at the bottom.
+
 **Device detail (template 3).** The header has the device's name with "Device detail" under it. The summary card names
 the product under the device's name ("Shelly Plus 1PM · firmware 1.4.4") and has category, integration, room (a link)
 and serial number next to it. The Overview tab has two columns, 2:1: the live state (or what a category adds, such as
@@ -526,7 +536,7 @@ page right after.
 | Primary colour across apps | Admin moves primary to blue; the wall display keeps red until its own redesign |
 | Media domain colour | Rose `#c2185b` in the admin so it never reads as an error; the display is revisited in its redesign |
 | Two-factor sign-in | Out of scope; no screen shows 2FA |
-| Notifications layout | Two-pane inbox from tablet landscape; list, then detail route below. "Mark all as read" and "Mark as unread" are new UI on the existing API |
+| Notifications layout | Two-pane inbox from tablet landscape; list, then detail route below. "Mark all as read" and "Mark as unread" are new UI on the existing API. No search and no linked device card: the API has neither |
 | Sidebar | Groups Home, Wall displays, Integrations, System; Cameras after Spaces |
 | Icons | MDI outline variants wherever the set has one (`mdi:pencil-outline`, not `mdi:pencil`). Automations `mdi:sitemap-outline`, MCP clients `mdi:power-plug-outline`, Weather `mdi:weather-partly-cloudy`, System `mdi:wrench-outline`, Cameras `mdi:cctv` |
 | Tile preview font | Roboto, to match the display; DIN 1451 is not bundled in the admin |

@@ -29,3 +29,38 @@ export const formatRelativeTime = (date: Date, locale: string, now: Date = new D
 
 	return formatter.format(0, 'second');
 };
+
+// By the first word of the source, so the plugins of a module share its icon: `devices-shelly-ng-plugin`
+const SOURCE_ICONS: Record<string, string> = {
+	automations: 'mdi:sitemap-outline',
+	buddy: 'mdi:robot-happy-outline',
+	cameras: 'mdi:cctv',
+	devices: 'mdi:devices',
+	displays: 'mdi:monitor',
+	extensions: 'mdi:puzzle-outline',
+	mcp: 'mdi:power-plug-outline',
+	remote: 'mdi:cloud-lock-outline',
+	scenes: 'mdi:play-box-multiple-outline',
+	security: 'mdi:shield-home-outline',
+	spaces: 'mdi:home-group',
+	storage: 'mdi:database-outline',
+	system: 'mdi:wrench-outline',
+	users: 'mdi:account-group-outline',
+	weather: 'mdi:weather-partly-cloudy',
+};
+
+export const notificationSourceIcon = (source: string): string => SOURCE_ICONS[source.split('-')[0] ?? ''] ?? 'mdi:bell-outline';
+
+export type NotificationPeriod = 'today' | 'yesterday' | 'week' | 'older';
+
+/** The heading a notification is listed under; days are those of the reader's clock */
+export const notificationPeriod = (date: Date, now: Date = new Date()): NotificationPeriod => {
+	const midnight = (of: Date): number => new Date(of).setHours(0, 0, 0, 0);
+	// Rounded, as a day has 23 or 25 hours when the clocks change
+	const days = Math.round((midnight(now) - midnight(date)) / 86_400_000);
+
+	if (days <= 0) return 'today';
+	if (days === 1) return 'yesterday';
+
+	return days < 7 ? 'week' : 'older';
+};
