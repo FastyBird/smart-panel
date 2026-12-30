@@ -1,118 +1,135 @@
 <template>
-	<div>
-		<div class="p-4">
-			<el-alert
-				:title="t('authModule.tokens.description')"
-				type="info"
-				:closable="false"
-			/>
-		</div>
+	<el-card
+		shadow="never"
+		body-class="p-0!"
+		data-test-id="personal-tokens"
+	>
+		<template #header>
+			<div class="flex items-center gap-2">
+				<h2 class="flex-1 m-0 text-card-title">
+					{{ t('authModule.tokens.title') }}
+				</h2>
 
+				<el-button
+					plain
+					data-test-id="personal-tokens-create"
+					@click="showCreateDialog = true"
+				>
+					<template #icon>
+						<icon icon="mdi:plus" />
+					</template>
+					{{ t('authModule.tokens.create') }}
+				</el-button>
+			</div>
+		</template>
+
+		<!-- The rows are from an earlier read: a token created since would be missing without a word -->
 		<div
-			v-loading="loading && tokens.length > 0"
-			class="min-h-[100px]"
+			v-if="failed && tokens.length > 0"
+			class="flex flex-wrap items-center gap-3 px-4 py-2 bg-danger-soft"
+			role="alert"
+			data-test-id="personal-tokens-stale"
 		>
-			<el-table
-				:data="tokens"
-				class="w-full"
-				table-layout="fixed"
+			<span class="flex-1 text-[13px] text-danger">{{ t('authModule.tokens.messages.loadError') }}</span>
+			<el-button
+				:loading="loading"
+				plain
+				size="small"
+				data-test-id="personal-tokens-retry"
+				@click="fetchTokens"
 			>
-				<template #empty>
-					<state-view
-						v-if="loading"
-						kind="loading"
-					/>
-
-					<state-view
-						v-else
-						kind="empty"
-						icon="mdi:key-outline"
-						:title="t('authModule.tokens.noTokens')"
-					/>
-				</template>
-
-				<el-table-column
-					:label="t('authModule.tokens.columns.name')"
-					prop="name"
-					min-width="150"
-				>
-					<template #default="{ row }">
-						<div>
-							<strong class="block">{{ row.name }}</strong>
-							<el-text
-								v-if="row.description"
-								size="small"
-								type="info"
-								class="block leading-4"
-								truncated
-							>
-								{{ row.description }}
-							</el-text>
-						</div>
-					</template>
-				</el-table-column>
-
-				<el-table-column
-					:label="t('authModule.tokens.columns.created')"
-					prop="created_at"
-					width="180"
-				>
-					<template #default="{ row }">
-						{{ formatDate(row.created_at) }}
-					</template>
-				</el-table-column>
-
-				<el-table-column
-					:label="t('authModule.tokens.columns.lastUsed')"
-					prop="last_used_at"
-					width="180"
-				>
-					<template #default="{ row }">
-						{{ row.last_used_at ? formatDate(row.last_used_at) : t('authModule.tokens.never') }}
-					</template>
-				</el-table-column>
-
-				<el-table-column
-					:label="t('authModule.tokens.columns.expires')"
-					prop="expires_at"
-					width="180"
-				>
-					<template #default="{ row }">
-						<template v-if="row.expires_at">
-							<el-text :type="isExpired(row.expires_at) ? 'danger' : undefined">
-								{{ formatDate(row.expires_at) }}
-							</el-text>
-						</template>
-						<template v-else>
-							{{ t('authModule.tokens.never') }}
-						</template>
-					</template>
-				</el-table-column>
-
-				<el-table-column
-					:label="t('authModule.tokens.columns.actions')"
-					width="120"
-					align="right"
-				>
-					<template #default="{ row }">
-						<div @click.stop>
-							<el-button
-								size="small"
-								type="danger"
-								plain
-								:loading="revokingTokenId === row.id"
-								@click="onRevokeToken(row)"
-							>
-								<template #icon>
-									<icon icon="mdi:key-remove" />
-								</template>
-								{{ t('authModule.tokens.revoke') }}
-							</el-button>
-						</div>
-					</template>
-				</el-table-column>
-			</el-table>
+				{{ t('authModule.buttons.retry.title') }}
+			</el-button>
 		</div>
+
+		<ul
+			v-if="tokens.length > 0"
+			class="m-0 p-0 list-none"
+		>
+			<li
+				v-for="token in tokens"
+				:key="token.id"
+				class="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-b-solid border-light"
+				data-test-id="personal-token"
+			>
+				<icon
+					icon="mdi:key-outline"
+					width="18"
+					height="18"
+					class="shrink-0 text-secondary"
+				/>
+
+				<div class="flex flex-col flex-1 min-w-[200px]">
+					<span class="text-row-title break-words">{{ token.name }}</span>
+					<span
+						v-if="token.description"
+						class="text-help break-words"
+					>
+						{{ token.description }}
+					</span>
+					<span class="text-help">
+						{{ t('authModule.tokens.created', { date: formatDate(token.created_at) }) }} ·
+						<span :title="token.last_used_at ? formatDateTime(token.last_used_at) : undefined">
+							{{ token.last_used_at ? t('authModule.tokens.lastUsed', { when: formatDay(token.last_used_at) }) : t('authModule.tokens.neverUsed') }}
+						</span>
+					</span>
+				</div>
+
+				<span
+					:class="['text-[13px]', isExpired(token) ? 'text-danger' : 'text-regular']"
+					:title="token.expires_at ? formatDateTime(token.expires_at) : undefined"
+					data-test-id="personal-token-expiry"
+				>
+					{{ expiry(token) }}
+				</span>
+
+				<el-button
+					:loading="revokingTokenId === token.id"
+					:disabled="revokingTokenId !== null"
+					:aria-label="t('authModule.tokens.revokeOne', { name: token.name })"
+					size="small"
+					type="danger"
+					plain
+					data-test-id="personal-token-revoke"
+					@click="onRevokeToken(token)"
+				>
+					{{ t('authModule.tokens.revoke') }}
+				</el-button>
+			</li>
+		</ul>
+
+		<state-view
+			v-else-if="loading"
+			kind="loading"
+		/>
+
+		<state-view
+			v-else-if="failed"
+			kind="error"
+			icon="mdi:key-outline"
+			:title="t('authModule.tokens.messages.loadError')"
+		>
+			<template #action>
+				<el-button
+					plain
+					data-test-id="personal-tokens-retry"
+					@click="fetchTokens"
+				>
+					{{ t('authModule.buttons.retry.title') }}
+				</el-button>
+			</template>
+		</state-view>
+
+		<state-view
+			v-else
+			kind="empty"
+			icon="mdi:key-outline"
+			:title="t('authModule.tokens.noTokens')"
+		/>
+
+		<p class="m-0 px-4 py-3 text-help">
+			{{ t('authModule.tokens.description') }}
+		</p>
 
 		<!-- Create Token Dialog -->
 		<el-dialog
@@ -227,7 +244,7 @@
 				</el-button>
 			</template>
 		</el-dialog>
-	</div>
+	</el-card>
 </template>
 
 <script setup lang="ts">
@@ -237,6 +254,7 @@ import { useI18n } from 'vue-i18n';
 import {
 	ElAlert,
 	ElButton,
+	ElCard,
 	ElDialog,
 	ElForm,
 	ElFormItem,
@@ -244,15 +262,12 @@ import {
 	ElMessageBox,
 	ElOption,
 	ElSelect,
-	ElTable,
-	ElTableColumn,
-	ElText,
 	type FormInstance,
 	type FormRules,
-	vLoading,
 } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
+import { useNow } from '@vueuse/core';
 
 import { StateView, useClipboard, useFlashMessage } from '../../../../common';
 import type { IPersonalToken } from '../../composables/usePersonalTokens';
@@ -268,11 +283,11 @@ defineOptions({
 	name: 'PersonalTokensList',
 });
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const flashMessage = useFlashMessage();
 const { copy } = useClipboard();
 
-const { tokens, loading, fetchTokens, createToken, revokeToken } = usePersonalTokens();
+const { tokens, loading, failed, fetchTokens, createToken, revokeToken } = usePersonalTokens();
 
 const showCreateDialog = ref(false);
 const showTokenValueDialog = ref(false);
@@ -299,15 +314,29 @@ const createRules = reactive<FormRules<ICreateTokenForm>>({
 	],
 });
 
-const formatDate = (date: string): string => {
-	return new Intl.DateTimeFormat(undefined, {
-		dateStyle: 'medium',
-		timeStyle: 'short',
-	}).format(new Date(date));
+const formatDate = (date: string): string => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }).format(new Date(date));
+
+const formatDateTime = (date: string): string =>
+	new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
+
+// So a token expires on a page that stays open
+const now = useNow({ interval: 60_000 });
+
+// "today", "yesterday" or "in 60 days"; the exact time is in the tooltip
+const formatDay = (date: string): string => {
+	const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - new Date(now.value).setHours(0, 0, 0, 0)) / 86_400_000);
+
+	return new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' }).format(days, 'day');
 };
 
-const isExpired = (date: string): boolean => {
-	return new Date(date) < new Date();
+const isExpired = (token: IPersonalToken): boolean => token.expires_at !== null && new Date(token.expires_at) <= now.value;
+
+const expiry = (token: IPersonalToken): string => {
+	if (token.expires_at === null) {
+		return t('authModule.tokens.neverExpires');
+	}
+
+	return t(isExpired(token) ? 'authModule.tokens.expired' : 'authModule.tokens.expires', { when: formatDay(token.expires_at) });
 };
 
 const resetCreateForm = (): void => {
@@ -347,18 +376,12 @@ const onCreateToken = async (): Promise<void> => {
 				showTokenValueDialog.value = true;
 				resetCreateForm();
 
-				flashMessage.success(
-					t('authModule.tokens.messages.created'),
-				);
+				flashMessage.success(t('authModule.tokens.messages.created'));
 			} else {
-				flashMessage.error(
-					t('authModule.tokens.messages.createError'),
-				);
+				flashMessage.error(t('authModule.tokens.messages.createError'));
 			}
 		} catch {
-			flashMessage.error(
-				t('authModule.tokens.messages.createError'),
-			);
+			flashMessage.error(t('authModule.tokens.messages.createError'));
 		} finally {
 			isCreating.value = false;
 		}
@@ -369,9 +392,7 @@ const onCopyToken = async (): Promise<void> => {
 	if (await copy(createdTokenValue.value)) {
 		tokenCopied.value = true;
 	} else {
-		flashMessage.error(
-			t('authModule.tokens.messages.copyError'),
-		);
+		flashMessage.error(t('authModule.tokens.messages.copyError'));
 	}
 };
 
@@ -382,16 +403,12 @@ const onTokenValueDialogClose = (): void => {
 };
 
 const onRevokeToken = (token: IPersonalToken): void => {
-	ElMessageBox.confirm(
-		t('authModule.tokens.revokeDialog.message'),
-		t('authModule.tokens.revokeDialog.title'),
-		{
-			confirmButtonText: t('authModule.tokens.revokeDialog.confirm'),
-			cancelButtonText: t('authModule.tokens.revokeDialog.cancel'),
-			type: 'warning',
-			confirmButtonClass: 'el-button--danger',
-		},
-	)
+	ElMessageBox.confirm(t('authModule.tokens.revokeDialog.message'), t('authModule.tokens.revokeDialog.title'), {
+		confirmButtonText: t('authModule.tokens.revokeDialog.confirm'),
+		cancelButtonText: t('authModule.tokens.revokeDialog.cancel'),
+		type: 'warning',
+		confirmButtonClass: 'el-button--danger',
+	})
 		.then(async () => {
 			revokingTokenId.value = token.id;
 
@@ -399,18 +416,12 @@ const onRevokeToken = (token: IPersonalToken): void => {
 				const result = await revokeToken(token.id);
 
 				if (result) {
-					flashMessage.success(
-						t('authModule.tokens.messages.revoked'),
-					);
+					flashMessage.success(t('authModule.tokens.messages.revoked'));
 				} else {
-					flashMessage.error(
-						t('authModule.tokens.messages.revokeError'),
-					);
+					flashMessage.error(t('authModule.tokens.messages.revokeError'));
 				}
 			} catch {
-				flashMessage.error(
-					t('authModule.tokens.messages.revokeError'),
-				);
+				flashMessage.error(t('authModule.tokens.messages.revokeError'));
 			} finally {
 				revokingTokenId.value = null;
 			}
@@ -419,12 +430,6 @@ const onRevokeToken = (token: IPersonalToken): void => {
 			// Cancelled
 		});
 };
-
-const openCreateDialog = (): void => {
-	showCreateDialog.value = true;
-};
-
-defineExpose({ openCreateDialog });
 
 onMounted(async () => {
 	await fetchTokens();

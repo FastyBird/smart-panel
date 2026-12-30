@@ -34,7 +34,8 @@
     "lockScreen": "Bildschirm gesperrt",
     "profileGeneral": "Allgemeine Einstellungen",
     "profileSecurity": "Sicherheitseinstellungen",
-    "yourProfile": "Ihr Profil"
+    "yourProfile": "Ihr Profil",
+    "preferences": "Einstellungen"
   },
   "messages": {
     "sessionExpired": "Ihre Sitzung ist nicht mehr gültig. Bitte melden Sie sich erneut an.",
@@ -62,7 +63,8 @@
       "title": "Benutzername",
       "validation": {
         "required": "Bitte geben Sie Ihren Benutzernamen ein"
-      }
+      },
+      "help": "Kann hier nicht geändert werden"
     },
     "password": {
       "title": "Passwort",
@@ -94,7 +96,17 @@
     },
     "language": {
       "title": "Sprache",
-      "placeholder": "Standard-Browsersprache verwenden"
+      "placeholder": "Standard-Browsersprache verwenden",
+      "help": "Nur für die Verwaltung; jedes Display hat eine eigene."
+    },
+    "theme": {
+      "title": "Design",
+      "help": "In diesem Browser gespeichert.",
+      "options": {
+        "auto": "System",
+        "light": "Hell",
+        "dark": "Dunkel"
+      }
     },
     "currentPassword": {
       "title": "Aktuelles Passwort",
@@ -115,7 +127,7 @@
       "help": "Bestätigen Sie Ihr neues Passwort",
       "validation": {
         "required": "Bitte wiederholen Sie Ihr neues Passwort",
-        "different": "Die eingegebenen neuen Passwörter stimmen nicht überein"
+        "different": "Die Passwörter stimmen nicht überein."
       }
     }
   },
@@ -143,22 +155,43 @@
     },
     "goToSignIn": {
       "title": "Zur Anmeldung"
+    },
+    "updatePassword": {
+      "title": "Passwort ändern"
+    },
+    "retry": {
+      "title": "Erneut versuchen"
+    }
+  },
+  "avatar": {
+    "alt": "Ihr Bild",
+    "title": "Avatar aus Ihrer E-Mail",
+    "help": "Verwendet Gravatar für {email}. Gibt es keinen, werden die Initialen angezeigt.",
+    "noEmail": "Gravatar wird verwendet, sobald Sie Ihre E-Mail angeben. Bis dahin werden die Initialen angezeigt.",
+    "change": "Auf Gravatar ändern"
+  },
+  "strength": {
+    "title": "Passwortstärke",
+    "levels": {
+      "1": "Schwach. Verwenden Sie mindestens 8 Zeichen.",
+      "2": "Mittel. Länger ist stärker: Versuchen Sie einen kurzen Satz.",
+      "3": "Gut.",
+      "4": "Stark."
     }
   },
   "tokens": {
     "title": "Persönliche Zugriffstoken",
-    "create": "Token erstellen",
+    "create": "Neuer Token",
     "revoke": "Widerrufen",
-    "never": "Nie",
-    "description": "Persönliche Zugriffstoken ermöglichen externen Anwendungen, sich in Ihrem Namen mit der API zu authentifizieren.",
+    "revokeOne": "Token {name} widerrufen",
+    "created": "Erstellt am {date}",
+    "lastUsed": "zuletzt verwendet: {when}",
+    "neverUsed": "nie verwendet",
+    "expires": "Läuft ab: {when}",
+    "expired": "Abgelaufen: {when}",
+    "neverExpires": "Läuft ab: nie",
+    "description": "Token handeln in Ihrem Namen, für Skripte und Integrationen. Das Geheimnis wird nur einmal beim Erstellen angezeigt.",
     "noTokens": "Noch keine persönlichen Zugriffstoken.",
-    "columns": {
-      "name": "Name",
-      "created": "Erstellt",
-      "lastUsed": "Zuletzt verwendet",
-      "expires": "Läuft ab",
-      "actions": "Aktionen"
-    },
     "createDialog": {
       "title": "Persönlichen Zugriffstoken erstellen",
       "name": "Token-Name",
@@ -192,7 +225,8 @@
       "createError": "Fehler beim Erstellen des persönlichen Zugriffstokens.",
       "revoked": "Token erfolgreich widerrufen.",
       "revokeError": "Fehler beim Widerrufen des Tokens.",
-      "copyError": "Fehler beim Kopieren des Tokens in die Zwischenablage."
+      "copyError": "Fehler beim Kopieren des Tokens in die Zwischenablage.",
+      "loadError": "Die Token konnten nicht geladen werden."
     }
   },
   "subHeadings": {

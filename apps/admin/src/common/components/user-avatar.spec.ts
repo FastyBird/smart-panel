@@ -31,6 +31,12 @@ describe('UserAvatar.vue', () => {
 		expect(wrapper.find('i').find('svg').exists()).toBe(true);
 	});
 
+	it('shows what the page puts in it when there is no picture', () => {
+		const wrapper = mount(UserAvatar, { slots: { default: 'JD' } });
+
+		expect(wrapper.text()).toBe('JD');
+	});
+
 	it('applies correct size class when "size" prop is provided', () => {
 		const wrapper = mount(UserAvatar, {
 			props: {

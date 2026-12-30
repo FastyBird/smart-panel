@@ -36,7 +36,11 @@ export interface IUseSizeClass {
 	isTouch: ComputedRef<boolean>;
 }
 
+/** `auto` follows the device */
+export type AppTheme = 'auto' | 'light' | 'dark';
+
 export interface IUseDarkMode {
+	theme: Ref<AppTheme>;
 	isDark: ComputedRef<boolean>;
 	toggleDark: (mode?: boolean) => boolean;
 }

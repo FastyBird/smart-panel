@@ -286,6 +286,13 @@ says so, and neither has security, which modes cannot change yet. Climate has no
 the order are not repeated in the drawer. "Reset to defaults" fills the form in and saves nothing. A missing value is told
 about under its field once Save was tried. Save keeps the drawer open, so the answer to the check is seen there.
 
+**Profile.** Two tabs, on phones too. General saves from the page's footer: the avatar with where it comes from, the names,
+the read-only username, the email, then Preferences with the language (kept with the account) and the theme (System, Light
+or Dark, kept in the browser and shared with the switch in the top bar). The canvas also draws a time format and the first
+day of the week. Neither exists per user, the time format being a system setting, so they are left out. Security has no
+footer: the password card has its own button and tells how strong the new password is, as a hint and not a rule, and the
+personal access tokens are a list beside it.
+
 **System.** Info, Backups and Logs are tabs under one header, each a route of its own. *Info* shows cards in two columns from
 tablet landscape: About (the version and the system it runs on) and Power and temperature beside Software update, Hardware
 and Network, then Manage system over the whole width, a row per action that says what it does. A banner stands over the

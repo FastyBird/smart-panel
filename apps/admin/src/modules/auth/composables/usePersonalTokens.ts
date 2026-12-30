@@ -1,7 +1,7 @@
 import { type Ref, ref } from 'vue';
 
-import { useBackend } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
+import { useBackend } from '../../../common';
 import { AUTH_MODULE_PREFIX } from '../auth.constants';
 
 export interface IPersonalToken {
@@ -30,6 +30,8 @@ export interface IPersonalTokenWithValue extends IPersonalToken {
 interface IUsePersonalTokens {
 	tokens: Ref<IPersonalToken[]>;
 	loading: Ref<boolean>;
+	/** The tokens could not be read, so an empty list says nothing */
+	failed: Ref<boolean>;
 	fetchTokens: () => Promise<void>;
 	createToken: (payload: ICreatePersonalTokenPayload) => Promise<IPersonalTokenWithValue | null>;
 	revokeToken: (id: string) => Promise<boolean>;
@@ -40,22 +42,30 @@ export const usePersonalTokens = (): IUsePersonalTokens => {
 	const backend = useBackend();
 	const tokens = ref<IPersonalToken[]>([]);
 	const loading = ref(false);
+	const failed = ref(false);
+
+	// Every change reads the list again; an older answer that comes later must not bring back what is gone
+	let latestFetch = 0;
 
 	const fetchTokens = async (): Promise<void> => {
+		const current = ++latestFetch;
+
 		loading.value = true;
 		try {
 			const tokensPath = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/tokens`;
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			const { data: responseData } = await backend.client.GET(tokensPath as any, {});
+			if (current !== latestFetch) return;
 			if (responseData?.data) {
-				tokens.value = (responseData.data as IPersonalToken[]).filter(
-					(t) => !t.revoked && t.owner_type === 'user',
-				);
+				tokens.value = (responseData.data as IPersonalToken[]).filter((t) => !t.revoked && t.owner_type === 'user');
+				failed.value = false;
+			} else {
+				failed.value = true;
 			}
 		} catch {
-			// handled by caller
+			if (current === latestFetch) failed.value = true;
 		} finally {
-			loading.value = false;
+			if (current === latestFetch) loading.value = false;
 		}
 	};
 
@@ -79,10 +89,14 @@ export const usePersonalTokens = (): IUsePersonalTokens => {
 		try {
 			const revokePath = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/tokens/{id}`;
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			await backend.client.PATCH(revokePath as any, {
+			const { response } = await backend.client.PATCH(revokePath as any, {
 				params: { path: { id } },
 				body: { data: { type: 'long-live', revoked: true } },
 			});
+			// The client does not throw when the server refuses, and an empty answer leaves its error empty too: a token that
+			// still works must not read as revoked
+			if (!response.ok) return false;
+			tokens.value = tokens.value.filter((token) => token.id !== id);
 			await fetchTokens();
 			return true;
 		} catch {
@@ -94,7 +108,8 @@ export const usePersonalTokens = (): IUsePersonalTokens => {
 		try {
 			const deletePath = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/tokens/{id}`;
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			await backend.client.DELETE(deletePath as any, { params: { path: { id } } });
+			const { response } = await backend.client.DELETE(deletePath as any, { params: { path: { id } } });
+			if (!response.ok) return false;
 			await fetchTokens();
 			return true;
 		} catch {
@@ -102,5 +117,5 @@ export const usePersonalTokens = (): IUsePersonalTokens => {
 		}
 	};
 
-	return { tokens, loading, fetchTokens, createToken, revokeToken, deleteToken };
+	return { tokens, loading, failed, fetchTokens, createToken, revokeToken, deleteToken };
 };

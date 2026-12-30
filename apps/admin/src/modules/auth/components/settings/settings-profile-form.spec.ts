@@ -1,4 +1,4 @@
-import { type ComponentPublicInstance } from 'vue';
+import { type ComponentPublicInstance, ref } from 'vue';
 
 import { ElForm, ElFormItem, ElSelect } from 'element-plus';
 import { v4 as uuid } from 'uuid';
@@ -30,7 +30,12 @@ const mockFlash = {
 	exception: vi.fn(),
 };
 
+const theme = ref('auto');
+
 vi.mock('../../../../common', () => ({
+	PluginFormSection: { template: '<div><slot /></div>' },
+	UserAvatar: { props: ['email'], template: '<div data-test-id="avatar"><slot /></div>' },
+	useDarkMode: vi.fn(() => ({ theme })),
 	injectStoresManager: vi.fn(),
 	useFlashMessage: vi.fn(() => mockFlash),
 }));
@@ -46,6 +51,8 @@ describe('SettingsProfileForm', (): void => {
 
 	beforeEach((): void => {
 		vi.clearAllMocks();
+
+		theme.value = 'auto';
 
 		(injectStoresManager as Mock).mockReturnValue({
 			getStore: vi.fn(() => mockSessionStore),
@@ -80,7 +87,8 @@ describe('SettingsProfileForm', (): void => {
 		expect(wrapper.exists()).toBe(true);
 
 		expect(wrapper.findComponent(ElForm).exists()).toBe(true);
-		expect(wrapper.findAllComponents(ElFormItem).length).toBe(4);
+		expect(wrapper.findAllComponents(ElFormItem).length).toBe(6);
+		expect(wrapper.find('[data-test-id="avatar"]').text()).toBe('JD');
 	});
 
 	it('sets initial values from props', async (): Promise<void> => {
@@ -129,6 +137,111 @@ describe('SettingsProfileForm', (): void => {
 		const mockFlashMessage = useFlashMessage();
 
 		expect(mockFlashMessage.error).toHaveBeenCalledWith('authModule.messages.profileNotEdited');
+	});
+
+	it('sends null for what is not filled in, as the server refuses empty texts', async (): Promise<void> => {
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, email: null } });
+
+		expect((wrapper.find('input[name="email"]').element as HTMLInputElement).value).toBe('');
+
+		await wrapper.find('input[name="firstName"]').setValue('');
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		expect(mockSessionStore.edit).toHaveBeenCalledWith(
+			expect.objectContaining({ data: { firstName: null, lastName: 'Doe', email: null, language: null } })
+		);
+	});
+
+	it('applies the theme once the form is saved', async (): Promise<void> => {
+		wrapper.findAllComponents(ElSelect)[1]!.vm.$emit('update:modelValue', 'dark');
+		await flushPromises();
+
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+		expect(theme.value).toBe('auto');
+
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		expect(theme.value).toBe('dark');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+		// Nothing of the account changed, so the server has no say in it
+		expect(mockSessionStore.edit).not.toHaveBeenCalled();
+		expect(wrapper.emitted('update:remoteFormResult')?.at(-1)).toEqual([FormResult.OK]);
+	});
+
+	it('keeps the theme as an unsaved change when the account fields saved with it are refused', async (): Promise<void> => {
+		(mockSessionStore.edit as Mock).mockRejectedValueOnce(new Error());
+
+		await wrapper.find('input[name="firstName"]').setValue('Jane');
+		wrapper.findAllComponents(ElSelect)[1]!.vm.$emit('update:modelValue', 'dark');
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		expect(theme.value).toBe('auto');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+	});
+
+	it('saves the theme it was submitted with, not one chosen while the save runs', async (): Promise<void> => {
+		let resolveEdit: (value: unknown) => void = () => {};
+		const select = wrapper.findAllComponents(ElSelect)[1]!;
+
+		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
+
+		await wrapper.find('input[name="firstName"]').setValue('Jane');
+		select.vm.$emit('update:modelValue', 'dark');
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		// Back to what is still the saved one: newer input all the same
+		select.vm.$emit('update:modelValue', 'auto');
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane' } });
+		await flushPromises();
+		resolveEdit({});
+		await flushPromises();
+
+		expect(theme.value).toBe('dark');
+		expect(select.props('modelValue')).toBe('auto');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+	});
+
+	it('leaves a theme switched in the top bar while a save of other fields runs', async (): Promise<void> => {
+		let resolveEdit: (value: unknown) => void = () => {};
+
+		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
+
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		theme.value = 'dark';
+		resolveEdit({});
+		await flushPromises();
+
+		expect(theme.value).toBe('dark');
+		expect(wrapper.findAllComponents(ElSelect)[1]!.props('modelValue')).toBe('dark');
+	});
+
+	it('follows the top bar again once the theme is set back', async (): Promise<void> => {
+		const select = wrapper.findAllComponents(ElSelect)[1]!;
+
+		select.vm.$emit('update:modelValue', 'dark');
+		await flushPromises();
+		select.vm.$emit('update:modelValue', 'auto');
+		await flushPromises();
+
+		theme.value = 'light';
+		await flushPromises();
+
+		expect(select.props('modelValue')).toBe('light');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
+	});
+
+	it('follows a theme switched in the top bar', async (): Promise<void> => {
+		theme.value = 'light';
+		await flushPromises();
+
+		expect(wrapper.findAllComponents(ElSelect)[1]!.props('modelValue')).toBe('light');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([false]);
 	});
 
 	it('treats a cleared name as the saved empty name', async (): Promise<void> => {
@@ -180,6 +293,29 @@ describe('SettingsProfileForm', (): void => {
 		await firstNameInput.setValue('John');
 
 		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane' } });
+		await flushPromises();
+
+		expect((firstNameInput.element as HTMLInputElement).value).toBe('John');
+		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
+	});
+
+	it('keeps such a field when the theme is switched in the top bar before the save is done', async (): Promise<void> => {
+		let resolveEdit: (value: unknown) => void = () => {};
+		const firstNameInput = wrapper.find('input[name="firstName"]');
+
+		(mockSessionStore.edit as Mock).mockReturnValueOnce(new Promise((resolve) => (resolveEdit = resolve)));
+
+		await firstNameInput.setValue('Jane');
+		await wrapper.setProps({ remoteFormSubmit: true });
+		await flushPromises();
+
+		await firstNameInput.setValue('John');
+		theme.value = 'dark';
+		await flushPromises();
+
+		// The store takes the saved profile as the save settles
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane' } });
+		resolveEdit({});
 		await flushPromises();
 
 		expect((firstNameInput.element as HTMLInputElement).value).toBe('John');
