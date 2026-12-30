@@ -729,7 +729,7 @@ export class DeviceValidationService {
 	/**
 	 * Calculate summary statistics from validation results
 	 */
-	private calculateSummary(results: DeviceValidationResult[]): ValidationSummary {
+	calculateSummary(results: readonly DeviceValidationResult[]): ValidationSummary {
 		let errorCount = 0;
 		let warningCount = 0;
 
