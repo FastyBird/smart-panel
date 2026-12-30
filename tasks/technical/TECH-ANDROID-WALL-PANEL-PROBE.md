@@ -59,6 +59,9 @@ available units without changing their role or erasing their data.
 - [x] Run [Flutter fixture and channel tests](../../apps/panel/test/features/wall_panel_probe), including the
       square diagnostic screen, denied and missing readings, invalid inputs, timeouts and privacy checks.
 - [x] Compile the diagnostic Flutter bundle and Kotlin activity and probe against Android SDK 36.
+- [x] Build the debug APK and check its signature, API 24 minimum, ARM32 and ARM64 libraries and separate
+      `com.fastybird.smartpanel.inventory` ID. Confirm the normal debug manifest keeps `com.fastybird.smartpanel`
+      and the original launcher label.
 - [ ] Confirm the stock OS, approved installation path and physical observations separately for A, B, P and M.
       All four decisions remain **unknown**. No device, install, role change or firmware test was performed.
 

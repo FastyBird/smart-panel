@@ -23,9 +23,10 @@ and repeat after a firmware change.
 2. Stop for another OS, an unknown OS, a blocked or uncertain install path or a risk to the existing installation.
    Record the reason below. Never enable debugging, sideloading or a vendor service to work around restrictions.
 3. For an authorized Android test, check API 24 or later and the ABI against the actual candidate package.
-   The diagnostic uses the **same application ID** as Smart Panel. Do not install over a provisioned app,
-   uninstall, clear data, replace the reference build or change startup settings. Use a cleared-for-testing
-   unit and an already permitted delivery route. If this is impossible, leave the readings unverified.
+   The diagnostic uses its own application ID, `com.fastybird.smartpanel.inventory`. It can coexist with
+   `com.fastybird.smartpanel`. It has its own data and permissions, so the microphone permission shown in
+   the report applies to the diagnostic only. Do not replace a provisioned app, clear data, change the
+   reference build or change startup settings. If no approved route is available, leave readings unverified.
 
 ## Run the diagnostic
 
@@ -39,11 +40,16 @@ dart tools/build_display_grid_spec.dart
 flutter build apk --debug --no-pub --target lib/main_wall_panel_probe.dart
 ```
 
-Open the authorized diagnostic build from the ordinary launcher. Tap **Show details** under **Device Details**
+Before installation, use Android SDK `apkanalyzer manifest application-id build/app/outputs/flutter-apk/app-debug.apk`
+and check that the package is `com.fastybird.smartpanel.inventory`. Stop if it differs or if the installer offers
+to replace Smart Panel. The diagnostic and main debug builds share an output filename.
+
+Open **FastyBird Panel Probe** from the ordinary launcher. Tap **Show details** under **Device Details**
 to take one reading, then scroll through the report. **Check again** takes a new reading. Use Android Back
 to exit. The normal display entry point never starts this probe. The diagnostic skips pairing, backend discovery,
-persistent device identity, audio recording and control actions. It asks for no permissions. The report stays
-in memory on screen. There is no file, clipboard, log or network export.
+persistent device identity, audio recording and control actions. The shared audio plugin declares the microphone
+permission in the APK manifest. The probe only checks its grant state and never asks for runtime permissions.
+The report stays in memory on screen. There is no file, clipboard, log or network export.
 
 Record only the fields below. Transcribe public product/version codes after checking them for unit-specific text.
 Replace ambiguous values with `unknown`. Exclude serials, QR codes, device IDs, build fingerprints, network names,
