@@ -314,6 +314,23 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
+  testWidgets(
+    'command mode keeps the slider optimistic without a second hardware path',
+    (tester) async {
+      display.choices.usesHardwareCommands = true;
+      await pump(tester);
+      await drag(tester, 40);
+      await drag(tester, 60);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(shown(tester), 60);
+      expect(display.savedBrightness.single.$1, 60);
+      display.savedBrightness.single.$2.complete(true);
+      await tester.pump();
+      expect(shown(tester), 60);
+      verifyZeroInteractions(device);
+    },
+  );
+
   testWidgets('sets the stored brightness when saving is done', (tester) async {
     await pump(tester);
     await drag(tester, 40);

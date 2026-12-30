@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
@@ -6,7 +7,8 @@ import 'package:fastybird_smart_panel/core/services/device_control.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Process extends Fake implements Process {
-  _Process(this.command);
+  _Process(this.command, {this.output = ''});
+  final String output;
 
   final String command;
   final Completer<int> _end = Completer<int>();
@@ -18,7 +20,7 @@ class _Process extends Fake implements Process {
   int get pid => 1;
 
   @override
-  Stream<List<int>> get stdout => const Stream.empty();
+  Stream<List<int>> get stdout => Stream.value(utf8.encode(output));
 
   @override
   Stream<List<int>> get stderr => const Stream.empty();
@@ -57,6 +59,42 @@ void main() {
 
     return pumpEventQueue();
   }
+
+  test(
+    'negotiated volume checks the live mixer and its budget before setting a level',
+    () async {
+      var output = 'Front: Playback 5 [40%] [off]';
+      final calls = <String>[];
+      device = DeviceControlService(
+        isLinux: true,
+        startProcess: (executable, arguments, {environment}) async {
+          expect(executable, 'amixer');
+          calls.add(arguments.join(' '));
+          final process = _Process(calls.last, output: output);
+          started.add(process);
+          return process;
+        },
+      );
+      final muted = device.writeSpeakerVolume(40, () => true);
+      await finish(0);
+      expect(await muted, isFalse);
+      output = 'Left: Playback 4 [on]\nRight: Playback 5 [off]';
+      final mixed = device.writeSpeakerVolume(40, () => true);
+      await finish(1);
+      expect(await mixed, isFalse);
+      output = 'Left: Playback 4 [on]\nRight: Playback 5 [on]';
+      var allowed = true;
+      final late = device.writeSpeakerVolume(40, () => allowed);
+      allowed = false;
+      await finish(2);
+      expect(await late, isFalse);
+      final applied = device.writeSpeakerVolume(40, () => true);
+      await finish(3);
+      await finish(4);
+      expect(await applied, isTrue);
+      expect(calls, [...List.filled(4, 'sget Master'), 'set Master 40%']);
+    },
+  );
 
   test('unmutes only after the volume is set', () async {
     final volume = device.setSpeakerVolume(50);

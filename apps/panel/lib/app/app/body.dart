@@ -27,6 +27,7 @@ import 'package:fastybird_smart_panel/modules/security/repositories/security_sta
 import 'package:fastybird_smart_panel/modules/system/models/system.dart';
 import 'package:fastybird_smart_panel/modules/system/module.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
+import 'package:fastybird_smart_panel/modules/displays/module.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/deck/export.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +42,7 @@ class AppBody extends StatefulWidget {
 }
 
 class _AppBodyState extends State<AppBody> {
+  final DisplaysModuleService _displays = locator<DisplaysModuleService>();
   final DisplayRepository _displayRepository = locator<DisplayRepository>();
   final ConfigModuleService _configModule = locator<ConfigModuleService>();
   late final ModuleConfigRepository<SystemConfigModel> _systemConfigRepository =
@@ -124,6 +126,7 @@ class _AppBodyState extends State<AppBody> {
     _doorbellOverlayProvider.init();
     _systemActionsOverlayProvider.init();
     _inactivityOverlayProvider.init();
+    _displays.inactivity = _inactivityOverlayProvider;
 
     _syncStateWithRepository();
     _initializeDeck();
@@ -253,6 +256,9 @@ class _AppBodyState extends State<AppBody> {
     _securityOverlayProvider.dispose();
     _doorbellOverlayProvider.dispose();
     _systemActionsOverlayProvider.dispose();
+    if (_displays.inactivity == _inactivityOverlayProvider) {
+      _displays.inactivity = null;
+    }
     _inactivityOverlayProvider.dispose();
 
     _displayRepository.removeListener(_syncStateWithRepository);

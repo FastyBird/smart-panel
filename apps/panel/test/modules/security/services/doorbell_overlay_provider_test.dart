@@ -26,7 +26,7 @@ import '../overlay_fixtures.dart';
 /// When the backend received the first ring.
 final _start = DateTime.utc(2026, 12, 19, 20, 47);
 
-class _ScreenPower implements ScreenPowerService {
+class _ScreenPower extends ScreenPowerService {
   final List<String> calls = [];
 
   @override

@@ -10,6 +10,7 @@ Future<HttpServer> _startBackend(
   Set<String> validTokens,
   List<String> failures, {
   Map<String, dynamic>? commandAnswer,
+  String? event,
 }) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
 
@@ -51,6 +52,18 @@ Future<HttpServer> _startBackend(
             ? '40${jsonEncode({'sid': 'client'})}'
             : '44${jsonEncode({'message': 'Unauthorized'})}',
       );
+      if (event != null && validTokens.contains(token)) {
+        socket.add(
+          '42${jsonEncode([
+            'event',
+            {
+              'event': event,
+              'payload': <String, dynamic>{},
+              'metadata': {'timestamp': '2026-12-30T12:00:00Z'},
+            },
+          ])}',
+        );
+      }
     });
   });
 
@@ -83,6 +96,27 @@ void main() {
       expect(socket.sessionId, isNull);
     },
   );
+
+  test('dispatches Execute once to each exact and wildcard listener', () async {
+    const event = 'DisplaysModule.DisplayCommand.Execute';
+    final backend = await _startBackend({'token'}, [], event: event);
+    final service = SocketService();
+    final delivered = Completer<void>();
+    final calls = <String>[];
+    try {
+      service.registerEventHandler(event, (_, _) => calls.add('exact'));
+      service.registerEventHandler('DisplaysModule.*', (_, _) {
+        calls.add('wildcard');
+        delivered.complete();
+      });
+      service.initialize('token', 'http://127.0.0.1:${backend.port}/api/v1');
+      await delivered.future.timeout(const Duration(seconds: 10));
+      expect(calls, ['exact', 'wildcard']);
+    } finally {
+      service.dispose();
+      await backend.close(force: true);
+    }
+  });
 
   group('SocketService command answer', () {
     Future<SocketCommandResponseModel?> answerTo(

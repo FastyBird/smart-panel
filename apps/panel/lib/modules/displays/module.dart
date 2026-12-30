@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/device_control.dart';
+import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
@@ -13,7 +14,11 @@ import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/displays_config.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/capability_publisher.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/command_executor.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/command_provider.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/command_session.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/hardware_provider.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 import 'package:flutter/foundation.dart';
 
 class DisplaysModuleService {
@@ -25,6 +30,8 @@ class DisplaysModuleService {
   late final DisplayCapabilityPublisher _capabilities;
 
   bool _isLoading = true;
+  bool _listening = false;
+  InactivityOverlayProvider? inactivity;
 
   DisplaysModuleService({
     required ApiClient apiClient,
@@ -37,12 +44,26 @@ class DisplaysModuleService {
     _displayRepository = DisplayRepository(
       apiClient: _apiClient,
       dio: _dio,
+      preferences: locator.isRegistered<LocalPreferencesService>()
+          ? locator<LocalPreferencesService>()
+          : null,
+    );
+    final provider = hardwareProvider ?? PlatformHardwareProvider();
+    final executor = DisplayCommandExecutor(
+      display: _displayRepository,
+      device: locator<DeviceControlService>(),
+      inactivity: () => inactivity,
+      provider: provider is DisplayCommandProvider ? provider : null,
     );
 
     _capabilities = DisplayCapabilityPublisher(
       _socketService,
       () => displayId,
-      hardwareProvider ?? PlatformHardwareProvider(),
+      provider,
+      commands: DisplayCommandSession(_socketService, executor),
+      onNegotiating: () => _displayRepository.choices.usesHardwareCommands = true,
+      onLegacy: _enableLegacy,
+      refreshSettings: _displayRepository.refreshSettings,
     );
     locator.registerSingleton(_displayRepository);
   }
@@ -130,9 +151,6 @@ class DisplaysModuleService {
         profileUnitSize: _displayRepository.unitSize,
       );
 
-      // Apply stored hardware settings to the device
-      _applyInitialHardwareState();
-
       // Register socket event handlers
       _registerSocketEventHandlers();
 
@@ -161,9 +179,6 @@ class DisplaysModuleService {
         profileRows: _displayRepository.rows,
         profileUnitSize: _displayRepository.unitSize,
       );
-
-      // Apply stored hardware settings to the device
-      _applyInitialHardwareState();
     }
 
     _isLoading = false;
@@ -189,9 +204,6 @@ class DisplaysModuleService {
       profileUnitSize: display.unitSize,
     );
 
-    // Apply stored hardware settings to the device
-    _applyInitialHardwareState();
-
     _isLoading = false;
 
     _registerSocketEventHandlers();
@@ -211,6 +223,7 @@ class DisplaysModuleService {
   Future<bool> refreshCapabilities() => _capabilities.refresh();
 
   void dispose() {
+    _displayRepository.choices.usesHardwareCommands = true;
     _capabilities.dispose();
     _unregisterSocketEventHandlers();
 
@@ -220,6 +233,14 @@ class DisplaysModuleService {
   }
 
   void _registerSocketEventHandlers() {
+    if (_listening) {
+      unawaited(_capabilities.refresh());
+      return;
+    }
+    _listening = true;
+    // The socket may be initialized after the display. Wait for negotiation
+    // before applying anything, including the initial registration snapshot.
+    _displayRepository.choices.usesHardwareCommands = true;
     _capabilities.start();
     _socketService.registerEventHandler(
       DisplaysModuleConstants.displayUpdatedEvent,
@@ -346,7 +367,9 @@ class DisplaysModuleService {
   // them in the order given, also with those made on the settings pages. One
   // held back here could put an older value over a newer one.
 
-  void _applyInitialHardwareState() {
+  void _enableLegacy() {
+    if (!_displayRepository.choices.usesHardwareCommands) return;
+    _displayRepository.choices.usesHardwareCommands = false;
     final display = _displayRepository.display;
 
     if (display == null) return;
@@ -366,13 +389,10 @@ class DisplaysModuleService {
       }
 
       if (display.audioInputSupported) {
-        // On Android, setMicrophoneVolume manipulates the same mute flag as
-        // setMicrophoneMute, so skip the volume call when muted to avoid a
-        // transient unmute window
-        if (display.microphone) {
+        if (_displayRepository.hasMicrophoneEnabled) {
           unawaited(deviceControl.setMicrophoneVolume(display.microphoneVolume));
         }
-        unawaited(deviceControl.setMicrophoneMute(!display.microphone));
+        unawaited(deviceControl.setMicrophoneMute(!_displayRepository.hasMicrophoneEnabled));
       }
 
       if (kDebugMode) {
@@ -399,6 +419,7 @@ class DisplaysModuleService {
     required int previousMicrophoneVolume,
     required DisplayModel updatedDisplay,
   }) {
+    if (_displayRepository.choices.usesHardwareCommands) return;
     try {
       final deviceControl = locator<DeviceControlService>();
 
@@ -426,17 +447,13 @@ class DisplaysModuleService {
       if (updatedDisplay.audioInputSupported) {
         final micUnmuting = !previousMicrophone && updatedDisplay.microphone;
 
-        // On Android, setMicrophoneVolume manipulates the same mute flag as
-        // setMicrophoneMute, so skip the volume call when muted to avoid a
-        // transient unmute window. But when transitioning to unmuted,
-        // always apply volume to sync hardware with the stored value.
-        if (updatedDisplay.microphone &&
+        if (_displayRepository.hasMicrophoneEnabled &&
             (previousMicrophoneVolume != updatedDisplay.microphoneVolume || micUnmuting)) {
           unawaited(deviceControl.setMicrophoneVolume(updatedDisplay.microphoneVolume));
         }
 
         if (previousMicrophone != updatedDisplay.microphone) {
-          unawaited(deviceControl.setMicrophoneMute(!updatedDisplay.microphone));
+          unawaited(deviceControl.setMicrophoneMute(!_displayRepository.hasMicrophoneEnabled));
         }
       }
     } catch (e) {
@@ -465,6 +482,7 @@ class DisplaysModuleService {
       }
 
       // Clear display model
+      _capabilities.dispose();
       _displayRepository.setDisplay(null);
 
       // Disconnect from sockets
@@ -495,6 +513,7 @@ class DisplaysModuleService {
 
       // Token was revoked - immediately reset to discovery state
       // This will trigger re-registration which requires permit join to be enabled
+      _capabilities.dispose();
       _displayRepository.setDisplay(null);
 
       // Disconnect from sockets (prevent reconnection attempts)

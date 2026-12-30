@@ -141,6 +141,30 @@ void main() {
     for (final index in [0, 1]) (slider(tester, index).value * 100).round(),
   ];
 
+  testWidgets(
+    'command mode shares immediate mute choices with Buddy without local writes',
+    (tester) async {
+      display.choices.usesHardwareCommands = true;
+      await pump(tester);
+      for (final toggle in tester.widgetList<SettingsToggle>(
+        find.byType(SettingsToggle),
+      )) {
+        toggle.onChanged!(false);
+      }
+      await tester.pump();
+      expect(display.choices.shown(SettingChoices.speaker, true), isFalse);
+      expect(display.choices.shown(SettingChoices.microphone, true), isFalse);
+      for (final (_, _, answer) in display.saved) {
+        answer.complete(true);
+      }
+      await tester.pump();
+      expect(display.choices.shown(SettingChoices.speaker, true), isTrue);
+      expect(display.choices.shown(SettingChoices.microphone, true), isTrue);
+      expect(display.hasMicrophoneEnabled, isFalse);
+      verifyZeroInteractions(device);
+    },
+  );
+
   testWidgets('keeps both volumes changed right after each other', (
     tester,
   ) async {

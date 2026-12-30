@@ -15,6 +15,7 @@ class LocalPreferencesService extends ChangeNotifier {
   static const _languageKey = 'ui_language';
   static const _darkModeKey = 'ui_dark_mode';
   static const _screenPowerOffKey = 'ui_screen_power_off';
+  static const _microphoneBlockKey = 'microphone_locally_blocked';
   static const _accentKey = 'ui_accent';
 
   final FlutterSecureStorage? _securedStorage;
@@ -33,6 +34,34 @@ class LocalPreferencesService extends ChangeNotifier {
   /// last choice is always the one left in storage.
   Future<void> _accentQueue = Future<void>.value();
   bool _loaded = false;
+  bool _microphoneBlocked = false;
+  int _privacyRevision = 0;
+  Future<void> _privacyWrites = Future.value();
+
+  /// A physical panel veto, independent of the server preference and pairing.
+  /// Only an explicit local choice can release it, never a gateway reset.
+  bool get microphoneBlocked => _microphoneBlocked;
+
+  Future<bool> blockMicrophone(bool blocked) {
+    final revision = ++_privacyRevision;
+    if (blocked) _microphoneBlocked = true;
+    final result = _privacyWrites.then((_) async {
+      try {
+        await _write(
+          key: _microphoneBlockKey,
+          value: blocked.toString(),
+          throwOnFailure: true,
+        );
+        if (revision == _privacyRevision) _microphoneBlocked = blocked;
+        return true;
+      } catch (_) {
+        // A failed save must not restore access, including on the next load.
+        return false;
+      }
+    });
+    _privacyWrites = result.then((_) {});
+    return result;
+  }
 
   LocalPreferencesService({
     FlutterSecureStorage? securedStorage,
@@ -49,6 +78,14 @@ class LocalPreferencesService extends ChangeNotifier {
   /// Load cached preferences from local storage.
   /// Should be called once during early startup.
   Future<void> load() async {
+    if (_privacyRevision == 0) {
+      try {
+        final blocked = await _read(key: _microphoneBlockKey);
+        if (_privacyRevision == 0) _microphoneBlocked = blocked != null && blocked != 'false';
+      } catch (_) {
+        _microphoneBlocked = true;
+      }
+    }
     try {
       final languageValue = await _read(key: _languageKey);
 

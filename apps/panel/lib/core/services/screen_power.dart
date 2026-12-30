@@ -156,6 +156,7 @@ class ScreenPowerService {
 
 	/// What was asked for last, whether or not it was done yet.
 	bool _wantsOff = false;
+	bool Function()? _lastGuard;
 
 	/// How many calls have been started, to notice one that another did not wait
 	/// for.
@@ -173,6 +174,7 @@ class ScreenPowerService {
 	/// No-op if the screen is already off, to avoid overwriting the saved
 	/// brightness with the dimmed value.
 	Future<bool> screenOff() {
+		_lastGuard = null;
 		_wantsOff = true;
 
 		return _inOrder(_powerOff, off: true);
@@ -183,17 +185,31 @@ class ScreenPowerService {
 	/// Always issues the platform call regardless of [isScreenOff]: the flag
 	/// may be wrong after a call that failed.
 	Future<bool> screenOn() {
+		_lastGuard = null;
 		_wantsOff = false;
 
 		return _inOrder(_powerOn, off: false);
 	}
 
+	/// Check the remote budget after queueing as well as after each platform
+	/// preparation. Local wake and any repair it needs are never time limited.
+	Future<bool> requestPower({required bool off, required bool Function() mayApply}) {
+		if (!mayApply()) return Future.value(false);
+		_lastGuard = mayApply;
+		_wantsOff = off;
+		return _inOrder(() => off ? _powerOff(mayApply) : _powerOn(mayApply), off: off, guard: mayApply);
+	}
+
 	/// One call after the other. Waking the screen while it is still being
 	/// turned off would restore nothing, and leave it dark.
-	Future<bool> _inOrder(Future<bool> Function() call, {required bool off}) {
+	Future<bool> _inOrder(Future<bool> Function() call, {required bool off, bool Function()? guard}) {
 		final result = Completer<bool>();
 
 		_ready = _ready.then((_) async {
+			if (guard != null && (!guard() || _lastGuard != guard)) {
+				result.complete(false);
+				return;
+			}
 			final running = _run(call, off: off);
 
 			result.complete(running);
@@ -215,13 +231,21 @@ class ScreenPowerService {
 			// that did just that needs no repair: where every call is slow, each repair
 			// would be late as well and ask for another.
 			_isScreenOff = false;
-			unawaited(_wantsOff ? screenOff() : screenOn());
+			final guard = _lastGuard;
+			if (guard == null) {
+				unawaited(_wantsOff ? screenOff() : screenOn());
+			} else if (guard()) {
+				unawaited(requestPower(off: _wantsOff, mayApply: guard));
+			} else if (off) {
+				// Local safety recovery for a late off, never replay a stale sleep.
+				unawaited(screenOn());
+			}
 		}
 
 		return success;
 	}
 
-	Future<bool> _powerOff() async {
+	Future<bool> _powerOff([bool Function()? guard]) async {
 		if (_isScreenOff) return true;
 
 		try {
@@ -230,7 +254,7 @@ class ScreenPowerService {
 			if (_testOff case final off?) {
 				success = await off();
 			} else if (Platform.isLinux) {
-				success = await _linuxScreenOff();
+				success = await _linuxScreenOff(guard);
 			} else if (Platform.isAndroid) {
 				success = await _androidScreenOff();
 			}
@@ -248,7 +272,7 @@ class ScreenPowerService {
 		}
 	}
 
-	Future<bool> _powerOn() async {
+	Future<bool> _powerOn([bool Function()? guard]) async {
 		// Turning it off must not be skipped while this is under way
 		_isScreenOff = false;
 
@@ -258,7 +282,7 @@ class ScreenPowerService {
 			if (_testOn case final on?) {
 				success = await on();
 			} else if (Platform.isLinux) {
-				success = await _linuxScreenOn();
+				success = await _linuxScreenOn(guard);
 			} else if (Platform.isAndroid) {
 				success = await _androidScreenOn();
 			}
@@ -278,21 +302,22 @@ class ScreenPowerService {
 
 	// ---- Linux implementations ----
 
-	Future<bool> _linuxScreenOff() async {
+	Future<bool> _linuxScreenOff(bool Function()? guard) async {
+		bool wanted() => _wantsOff && (guard == null || guard());
 		// Strategy 1: Backlight sysfs (Raspberry Pi official display, etc.)
-		if (await _backlight.off(isWanted: () => _wantsOff)) {
+		if (await _backlight.off(isWanted: wanted)) {
 			_linuxMethod = _LinuxScreenOffMethod.backlight;
 			return true;
 		}
 
 		// Strategy 2: DPMS via xset (X11 sessions)
-		if (_wantsOff && await _linuxDpmsOff()) {
+		if (wanted() && await _linuxDpmsOff()) {
 			_linuxMethod = _LinuxScreenOffMethod.dpms;
 			return true;
 		}
 
 		// Strategy 3: Framebuffer blanking (DRM/KMS without backlight sysfs)
-		if (_wantsOff && await _linuxFbBlankOff()) {
+		if (wanted() && await _linuxFbBlankOff()) {
 			_linuxMethod = _LinuxScreenOffMethod.framebuffer;
 			return true;
 		}
@@ -303,7 +328,7 @@ class ScreenPowerService {
 		return false;
 	}
 
-	Future<bool> _linuxScreenOn() async {
+	Future<bool> _linuxScreenOn(bool Function()? guard) async {
 		final method = _linuxMethod;
 		_linuxMethod = null;
 
@@ -317,7 +342,9 @@ class ScreenPowerService {
 			case null:
 				// No method recorded — try all as a fallback
 				if (await _backlight.on()) return true;
+				if (guard != null && !guard()) return false;
 				if (await _linuxDpmsOn()) return true;
+				if (guard != null && !guard()) return false;
 				if (await _linuxFbBlankOn()) return true;
 				return false;
 		}

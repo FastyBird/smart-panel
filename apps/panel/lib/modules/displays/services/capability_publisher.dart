@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/hardware_capabilities.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/command_session.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/hardware_provider.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/telemetry_provider.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/telemetry_publisher.dart';
@@ -14,6 +15,11 @@ class DisplayCapabilityPublisher {
   final DisplayHardwareProvider provider;
 
   final DateTime Function() now;
+  final DisplayCommandSession? commands;
+  final Future<void> Function(bool Function() current)? refreshSettings;
+  String? _lastSession;
+  final void Function()? onLegacy;
+  final void Function()? onNegotiating;
   DisplayTelemetryPublisher? _telemetry;
 
   DisplayCapabilityPublisher(
@@ -21,14 +27,20 @@ class DisplayCapabilityPublisher {
     this.displayId,
     this.provider, {
     DateTime Function()? now,
+    this.commands,
+    this.refreshSettings,
+    this.onLegacy,
+    this.onNegotiating,
   }) : now = now ?? DateTime.now;
 
   void _stopReporting() {
     _revision++;
+    commands?.stop();
     _telemetry?.dispose();
     _telemetry = null;
   }
 
+  static const _report = 'DisplaysModule.DisplayCapabilities.Report';
   static const _refreshEvent = 'DisplaysModule.DisplayCapabilities.Refresh';
   int _revision = 0;
   bool _active = false;
@@ -63,12 +75,16 @@ class DisplayCapabilityPublisher {
     final session = socket.sessionId;
     final id = displayId();
     if (!_active || session == null || id == null) return false;
+    onNegotiating?.call();
     final revision = _revision;
     bool current() =>
         _active &&
         revision == _revision &&
         socket.sessionId == session &&
         displayId() == id;
+    final settings = _lastSession != null && _lastSession != session
+        ? refreshSettings?.call(current)
+        : null;
     Map<String, dynamic> payload;
     HardwareCapabilities result;
     try {
@@ -94,16 +110,20 @@ class DisplayCapabilityPublisher {
               capabilities: result,
             )
           : null;
+      final grants = commands == null ? null : DisplayWriteGrants(result);
       var accepted = false;
+      var unsupported = false;
       int? serverAck;
       DateTime? localAck;
       await socket
           .sendCommand(
-            'DisplaysModule.DisplayCapabilities.Report',
+            _report,
             payload,
             'devices-display',
             onAck: (reply) {
               accepted = reply?.status == true;
+              unsupported =
+                  reply?.message == "Event '$_report' is not supported.";
               final stamp = reply?.data?['accepted_at'];
               if (accepted && stamp is int && stamp > 0) {
                 serverAck = stamp;
@@ -112,12 +132,38 @@ class DisplayCapabilityPublisher {
             },
           )
           .timeout(const Duration(seconds: 5));
-      if (!current() || !accepted) return false;
+      if (!current()) return false;
       // An older server may accept capabilities without providing a clock.
       // Keep that negotiation valid and do not start an unanchored stream.
-      if (telemetry != null && localAck != null && serverAck != null) {
+      if (accepted &&
+          telemetry != null &&
+          localAck != null &&
+          serverAck != null) {
         _telemetry = telemetry;
-        telemetry.start(localAck!, serverAck!);
+        try {
+          telemetry.start(localAck!, serverAck!);
+        } catch (_) {
+          // A failed sensor subscription must not disable writes.
+          telemetry.dispose();
+          _telemetry = null;
+        }
+      }
+      if (settings != null) await settings;
+      if (!current()) return false;
+      _lastSession = session;
+      if (!accepted) {
+        if (unsupported) onLegacy?.call();
+        return false;
+      }
+      if (grants != null) {
+        commands!.start(
+          displayId: id,
+          sessionId: session,
+          sequence: revision,
+          grants: grants,
+          current: current,
+          legacy: () => onLegacy?.call(),
+        );
       }
       return true;
     } catch (_) {

@@ -5,7 +5,7 @@ Type: feature
 Scope: panel
 Size: medium
 Parent: EPIC-DISPLAY-HARDWARE-INTEGRATION
-Status: planned
+Status: done
 Priority: P0
 Created: 2026-12-30
 GitHub: [#2067](https://github.com/FastyBird/smart-panel/issues/2067)
@@ -41,19 +41,27 @@ Creating a second preference store, remote recording or treating an unsupported 
 
 ## 4. Acceptance criteria
 
-- [ ] Local changes, initial sync and incoming requests use a single execution path. Distinguish application
+- [x] Local changes, initial sync and incoming requests use a single execution path. Distinguish application
       success, hardware readback and unavailable readback.
-- [ ] Coalesce superseded slider values while preserving mute and power ordering. A late screen-off completion
+- [x] Coalesce superseded slider values while preserving mute and power ordering. A late screen-off completion
       cannot leave the display dark after a ring or touch.
-- [ ] Enforce local microphone mute and permission denial even when reconnecting. Never substitute global audio
+- [x] Enforce local microphone mute and permission denial even when reconnecting. Never substitute global audio
       gain for an unsupported microphone control.
-- [ ] Clean up handlers on session change and stop duplicate commands on reconnect. Keep the display usable after a
+- [x] Clean up handlers on session change and stop duplicate commands on reconnect. Keep the display usable after a
       failed platform call.
 
 ## 5. Verification
 
-Flutter tests with delayed platform fakes cover off/on races, volume while muted, revoked microphone access, an
-unsupported LED, conflicting slider changes and reconnection with new settings.
+The [session suite](../../apps/panel/test/modules/displays/services/command_session_test.dart) exercises
+execution before the Ready ACK, retry timing, both expiry limits in the platform queue, stale sessions,
+a 100-value slider burst, mute barriers, revoked access, unsupported indicators, late screen-off completion
+and independent telemetry. The [repository tests](../../apps/panel/test/modules/displays/repositories/display_test.dart)
+cover a refused mute save through restart. The [settings tests](../../apps/panel/test/features/settings)
+check optimistic controls without duplicate writes. The [Socket.IO test](../../apps/panel/test/core/services/socket_test.dart)
+checks that exact and wildcard subscriptions each receive one event.
+
+See [panel execution and AWP-3 integration](../../docs/display-hardware-execution.md). Platform tests use
+fakes. Physical qualification remains with AWP-6 and DHI-10.
 
 ## 6. Technical constraints
 

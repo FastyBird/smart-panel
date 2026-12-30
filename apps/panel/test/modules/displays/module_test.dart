@@ -21,6 +21,22 @@ class _Socket extends SocketService {
   final Map<String, Function(String, Map<String, dynamic>)> handlers = {};
 
   @override
+  String? get sessionId => 'legacy';
+
+  @override
+  Future<void> sendCommand(
+    String event,
+    dynamic data,
+    String handler, {
+    Function(SocketCommandResponseModel?)? onAck,
+  }) async {
+    onAck?.call(SocketCommandResponseModel(
+      status: false,
+      message: "Event '$event' is not supported.",
+    ));
+  }
+
+  @override
   void registerEventHandler(
     String event,
     Function(String, Map<String, dynamic>) handler,

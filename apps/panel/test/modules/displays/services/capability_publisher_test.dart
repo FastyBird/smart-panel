@@ -305,10 +305,14 @@ void main() {
       final provider = PlatformHardwareProvider(platform: 'android');
       final result = await provider.probe();
       expect(
-        result.channels.first.properties.single.brightness,
+        result.channels.first.properties.first.brightness,
         BrightnessRoute.window,
       );
-      expect(result.channels.first.properties.single.read, isNull);
+      expect(result.channels.first.properties.first.read, isNull);
+      final logical = result.channels.first.properties.last;
+      expect(logical.category, DisplayProperty.command);
+      expect(logical.values, ['wake', 'sleep']);
+      expect(logical.read, isNull);
       expect(result.channels[1].properties.first.write, Evidence.supported);
       expect(
         result.channels.last.properties.first.write,
@@ -350,7 +354,7 @@ void main() {
       );
       final first = await provider.probe();
       expect(
-        first.channels.first.properties.single.brightness,
+        first.channels.first.properties.first.brightness,
         BrightnessRoute.backlight,
       );
       expect(first.channels[1].properties.first.write, Evidence.supported);
@@ -362,7 +366,7 @@ void main() {
       mixer = false;
       final second = await provider.probe();
       expect(
-        second.channels.first.properties.single.brightness,
+        second.channels.first.properties.first.brightness,
         BrightnessRoute.backlight,
       );
       expect(second.channels[1].properties.first.write, Evidence.unknown);

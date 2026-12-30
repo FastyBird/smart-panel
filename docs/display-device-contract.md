@@ -140,6 +140,9 @@ session has no grant. No device values are seeded by negotiation.
 
 ## Commands, reports and privacy
 
+See [panel execution and the native adapter interface](display-hardware-execution.md) for session
+negotiation, local privacy and the separation between applied writes and sensor observations.
+
 - Displays owns persistent `brightness`, `speaker`, `speaker_volume`, `microphone` and `microphone_volume`.
   The booleans map directly to `active`. Both entry points converge on one validated setting and one targeted
   application via the property command path. Never store another desired value in Devices.

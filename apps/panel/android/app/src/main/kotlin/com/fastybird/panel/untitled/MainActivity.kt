@@ -57,15 +57,11 @@ class MainActivity : FlutterActivity() {
 				}
 				"setSpeakerVolume" -> {
 					val percent = call.argument<Int>("percent") ?: 50
-					result.success(setSpeakerVolume(percent))
+					result.success(setSpeakerVolume(percent, call.argument<Boolean>("requireActive") == true))
 				}
 				"setSpeakerMute" -> {
 					val mute = call.argument<Boolean>("mute") ?: false
 					result.success(setSpeakerMute(mute))
-				}
-				"setMicrophoneVolume" -> {
-					val percent = call.argument<Int>("percent") ?: 50
-					result.success(setMicrophoneVolume(percent))
 				}
 				"setMicrophoneMute" -> {
 					val mute = call.argument<Boolean>("mute") ?: false
@@ -157,9 +153,11 @@ class MainActivity : FlutterActivity() {
 		}
 	}
 
-	private fun setSpeakerVolume(percent: Int): Boolean {
+	private fun setSpeakerVolume(percent: Int, requireActive: Boolean): Boolean {
 		return try {
 			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+			if (audioManager.isVolumeFixed) return false
+			if (requireActive && audioManager.isStreamMute(AudioManager.STREAM_MUSIC)) return false
 			val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
 			val volume = (percent * maxVolume / 100).coerceIn(0, maxVolume)
 
@@ -174,6 +172,7 @@ class MainActivity : FlutterActivity() {
 	private fun setSpeakerMute(mute: Boolean): Boolean {
 		return try {
 			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+			if (audioManager.isVolumeFixed) return false
 
 			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
 				audioManager.adjustStreamVolume(
@@ -192,23 +191,11 @@ class MainActivity : FlutterActivity() {
 		}
 	}
 
-	private fun setMicrophoneVolume(percent: Int): Boolean {
-		// Android has no public API to set microphone input gain level.
-		// We use isMicrophoneMute for on/off, and treat volume as a
-		// mute threshold: 0% = mute, >0% = unmute.
-		return try {
-			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-			audioManager.isMicrophoneMute = (percent <= 0)
-
-			true
-		} catch (e: Exception) {
-			false
-		}
-	}
-
 	private fun setMicrophoneMute(mute: Boolean): Boolean {
 		return try {
 			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+			if (!mute && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+				android.content.pm.PackageManager.PERMISSION_GRANTED) return false
 			audioManager.isMicrophoneMute = mute
 
 			true

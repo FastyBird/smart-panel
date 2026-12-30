@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_data_display_home_mode.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
+import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
 import 'package:fastybird_smart_panel/core/utils/jwt.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
@@ -100,10 +101,19 @@ class DisplayRepository extends ChangeNotifier {
   /// The choices on the settings pages that are not stored yet
   final SettingChoices choices = SettingChoices();
 
+  final LocalPreferencesService _privacy;
+  int _microphoneChoice = 0;
+  Future<bool>? _enablingMicrophone;
+
+  /// Execute can precede the HTTP response that releases a local mute.
+  Future<bool>? get enablingMicrophone => _enablingMicrophone;
+
   DisplayRepository({
     required ApiClient apiClient,
     required Dio dio,
-  })  : _apiClient = apiClient,
+    LocalPreferencesService? preferences,
+  })  : _privacy = preferences ?? LocalPreferencesService(),
+        _apiClient = apiClient,
         _dio = dio;
 
   /// Set callbacks for token management
@@ -142,7 +152,8 @@ class DisplayRepository extends ChangeNotifier {
 
   int get speakerVolume => _display?.speakerVolume ?? 50;
 
-  bool get hasMicrophoneEnabled => _display?.microphone ?? false;
+  bool get hasMicrophoneEnabled =>
+      !_privacy.microphoneBlocked && _display?.microphone == true;
 
   int get microphoneVolume => _display?.microphoneVolume ?? 50;
 
@@ -181,6 +192,8 @@ class DisplayRepository extends ChangeNotifier {
   void setDisplay(DisplayModel? display) {
     // A setting chosen before a reset must not reach the next pairing.
     _pairing++;
+    _microphoneChoice++;
+    _enablingMicrophone = null;
     choices.clear();
     _saves.clear();
     for (final save in _saving.toList()) {
@@ -433,6 +446,30 @@ class DisplayRepository extends ChangeNotifier {
       notifyListeners();
 
       return false;
+    }
+  }
+
+  /// Refresh preferences missed while disconnected without applying them.
+  /// A later socket update, PATCH, pairing or capability refresh takes priority.
+  Future<void> refreshSettings(bool Function() current) async {
+    final snapshot = _display;
+    if (snapshot == null) return;
+    try {
+      final result = await _apiClient.displaysModule
+          .getDisplaysModuleDisplayMe()
+          .timeout(const Duration(seconds: 5));
+      if (!current() || !identical(snapshot, _display) ||
+          result.response.statusCode != 200 || result.data.data.id != snapshot.id) {
+        return;
+      }
+      final updated = _displayModelFromApiData(result.data.data);
+      _markReceived(updated);
+      if (updated != snapshot) {
+        _display = updated;
+        notifyListeners();
+      }
+    } catch (_) {
+      // The socket's own reconcile still carries the latest permitted writes.
     }
   }
 
@@ -725,11 +762,35 @@ class DisplayRepository extends ChangeNotifier {
   );
 
   /// Update microphone enabled state
-  Future<bool> setMicrophoneState(bool enabled) => _save(
-    'microphone',
-    enabled,
-    (display) => display.copyWith(microphone: enabled),
-  );
+  Future<bool> setMicrophoneState(bool enabled) async {
+    final choice = ++_microphoneChoice;
+    final saving = _saveMicrophone(enabled, choice);
+    _enablingMicrophone = enabled ? saving : null;
+    try {
+      return await saving;
+    } finally {
+      if (choice == _microphoneChoice) _enablingMicrophone = null;
+    }
+  }
+
+  Future<bool> _saveMicrophone(bool enabled, int choice) async {
+    // Stop access synchronously, including while offline or saving. A failed
+    // PATCH or a later server snapshot cannot undo local privacy.
+    final veto = enabled ? null : _privacy.blockMicrophone(true);
+    if (!enabled) notifyListeners();
+    final saved = await _save(
+      'microphone',
+      enabled,
+      (display) => display.copyWith(microphone: enabled),
+    );
+    if (veto != null) return await veto && saved;
+    if (!saved || choice != _microphoneChoice) return saved;
+    if (_privacy.microphoneBlocked) {
+      if (!await _privacy.blockMicrophone(false)) return false;
+      if (choice == _microphoneChoice) notifyListeners();
+    }
+    return true;
+  }
 
   /// Update microphone volume
   Future<bool> setMicrophoneVolume(int volume) => _save(
