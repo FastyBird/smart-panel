@@ -11,7 +11,33 @@ export class DisplayConnectionStateService {
 
 	private statusMap: Map<DisplayEntity['id'], { online: boolean; status: ConnectionState }> = new Map();
 
+	private readonly sessions = new Map<string, { socketId: string; status: ConnectionState }>();
+
 	constructor(private readonly storageService: StorageService) {}
+
+	/** A historical CONNECTED sample is not a session in this process. */
+	currentState(id: string): ConnectionState {
+		return this.sessions.get(id)?.status ?? ConnectionState.UNKNOWN;
+	}
+
+	/** Claim synchronously, before any lookup can reorder connect and disconnect callbacks. */
+	transition(id: string, socketId: string, status: ConnectionState): (() => boolean) | null {
+		const last = this.sessions.get(id);
+		if (
+			status !== ConnectionState.CONNECTED &&
+			(last?.socketId !== socketId || last.status !== ConnectionState.CONNECTED)
+		) {
+			return null;
+		}
+
+		const next = { socketId, status };
+		this.sessions.set(id, next);
+		return () => this.sessions.get(id) === next;
+	}
+
+	forgetSession(id: string): void {
+		this.sessions.delete(id);
+	}
 
 	async write(display: DisplayEntity, status: ConnectionState): Promise<void> {
 		if (this.statusMap.has(display.id) && this.statusMap.get(display.id)?.status === status) {
@@ -94,7 +120,8 @@ export class DisplayConnectionStateService {
 				};
 			}
 
-			const latest = result[0];
+			// A live transition could have arrived while storage was being queried.
+			const latest = this.statusMap.get(display.id) ?? result[0];
 
 			this.logger.debug(`Read latest value id=${display.id} status=${latest.status}`);
 
@@ -116,6 +143,7 @@ export class DisplayConnectionStateService {
 	async delete(display: DisplayEntity): Promise<void> {
 		// Always clear local cache
 		this.statusMap.delete(display.id);
+		this.forgetSession(display.id);
 
 		if (!this.storageService.isConnected()) {
 			return;

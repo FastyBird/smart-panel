@@ -28,6 +28,7 @@ import {
 	VisibleDeviceSummaryPage,
 	VisibleDeviceSummaryScope,
 } from '../../devices/services/devices.service';
+import { assertDeviceOwner } from '../../devices/services/managed-device-owner';
 import { PlatformRegistryService } from '../../devices/services/platform.registry.service';
 import { DisplayEntity } from '../../displays/entities/displays.entity';
 import { BulkAssignDto } from '../dto/bulk-assign.dto';
@@ -1039,7 +1040,7 @@ export class SpacesService {
 				throw new SpacesValidationException('Devices can only be assigned to rooms, not zones');
 			}
 
-			await this.assertNoHiddenDevices(dtoInstance.deviceIds);
+			await this.assertPlacementAllowed(dtoInstance.deviceIds);
 
 			// The visibility condition travels into the statement, not only into the preflight above — a
 			// device hidden between the two, which is what the virtual-device wizard does to its source the
@@ -1115,6 +1116,8 @@ export class SpacesService {
 				.execute();
 
 			displaysAssigned = result.affected || 0;
+			if (displaysAssigned)
+				await this.eventEmitter.emitAsync(EventType.DISPLAY_ASSIGNMENT_CHANGED, dtoInstance.displayIds);
 			this.logger.debug(`Assigned ${displaysAssigned} displays to space`);
 		}
 
@@ -1130,7 +1133,7 @@ export class SpacesService {
 			return 0;
 		}
 
-		await this.assertNoHiddenDevices(deviceIds);
+		await this.assertPlacementAllowed(deviceIds);
 
 		// Same condition and the same transaction on the way out as on the way in: unassigning is a
 		// placement change too, a device hidden between the preflight and the statement is as inert for one
@@ -1198,13 +1201,14 @@ export class SpacesService {
 			.execute();
 
 		const unassigned = result.affected || 0;
+		if (unassigned) await this.eventEmitter.emitAsync(EventType.DISPLAY_ASSIGNMENT_CHANGED, displayIds);
 		this.logger.debug(`Unassigned ${unassigned} displays`);
 
 		return unassigned;
 	}
 
 	/**
-	 * Refuses a bulk placement write that targets a hidden device.
+	 * Refuses a bulk placement write that targets a hidden device or a registered display.
 	 *
 	 * `bulkAssign()` and `unassignDevices()` write `roomId` with a raw query builder UPDATE, so they
 	 * never reach `DevicesService.update()` and the placement guard living there cannot see them. That
@@ -1217,9 +1221,17 @@ export class SpacesService {
 	 * would be a silent partial write: the caller asked for one thing, got another, and the response
 	 * says `success: true`. A refusal naming the offending ids is something the caller can act on.
 	 */
-	private async assertNoHiddenDevices(deviceIds: string[]): Promise<void> {
-		const hidden = await this.deviceRepository.find({ where: { id: In(deviceIds), hidden: true } });
+	private async assertPlacementAllowed(deviceIds: string[]): Promise<void> {
+		const candidates = await this.deviceRepository.find({
+			where: [
+				{ id: In(deviceIds), hidden: true },
+				{ id: In(deviceIds), category: DeviceCategory.DISPLAY },
+			],
+		});
 
+		for (const device of candidates) assertDeviceOwner(device);
+
+		const hidden = candidates.filter((device) => device.hidden);
 		if (hidden.length === 0) {
 			return;
 		}

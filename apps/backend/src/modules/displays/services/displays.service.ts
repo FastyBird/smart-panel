@@ -1,7 +1,7 @@
 import { validate } from 'class-validator';
 import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -21,9 +21,25 @@ import { DisplayEntity } from '../entities/displays.entity';
 
 import { SpaceSelectionValidatorRegistryService } from './space-selection-validator-registry.service';
 
+/** Installed by the Devices integration. Removal remains active while the plugin is stopped. */
+export interface DisplayDeviceLifecycle {
+	reconcile(displayId: string): Promise<void>;
+	remove(displayId: string, removeRegistration: (manager: EntityManager) => Promise<void>): Promise<void>;
+}
+
 @Injectable()
 export class DisplaysService {
 	private readonly logger = createExtensionLogger(DISPLAYS_MODULE_NAME, 'DisplaysService');
+
+	private deviceLifecycle?: DisplayDeviceLifecycle;
+
+	registerDeviceLifecycle(lifecycle: DisplayDeviceLifecycle): void {
+		this.deviceLifecycle = lifecycle;
+	}
+
+	async reconcileDevice(id: string): Promise<void> {
+		await this.deviceLifecycle?.reconcile(id);
+	}
 
 	/** For each display the update that its next one waits for; it never fails. */
 	private readonly updates = new Map<string, Promise<void>>();
@@ -94,6 +110,7 @@ export class DisplaysService {
 		this.logger.debug(`Successfully created display with id=${savedDisplay.id}`);
 
 		this.eventEmitter.emit(EventType.DISPLAY_CREATED, savedDisplay);
+		await this.reconcileDevice(savedDisplay.id);
 
 		return savedDisplay;
 	}
@@ -152,6 +169,9 @@ export class DisplaysService {
 		this.logger.debug(`Successfully updated display with id=${id}`);
 
 		this.eventEmitter.emit(EventType.DISPLAY_UPDATED, updatedDisplay);
+		if ('name' in changes || 'spaceId' in changes) {
+			await this.reconcileDevice(id);
+		}
 
 		return updatedDisplay;
 	}
@@ -162,7 +182,7 @@ export class DisplaysService {
 
 		const display = await this.getOneOrThrow(id);
 
-		await this.dataSource.transaction(async (manager) => {
+		const removeRegistration = async (manager: EntityManager) => {
 			await this.tokensService.revokeByOwnerId(id, TokenOwnerType.DISPLAY, manager);
 
 			// Explicitly clean up page-display relations in the join table
@@ -175,7 +195,13 @@ export class DisplaysService {
 				.execute();
 
 			await manager.getRepository(DisplayEntity).remove(display);
-		});
+		};
+
+		if (this.deviceLifecycle) {
+			await this.deviceLifecycle.remove(id, removeRegistration);
+		} else {
+			await this.dataSource.transaction(removeRegistration);
+		}
 
 		this.logger.debug(`Successfully removed display with id=${id}`);
 

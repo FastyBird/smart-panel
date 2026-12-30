@@ -209,6 +209,7 @@ describe('SpacesService', () => {
 					provide: EventEmitter2,
 					useValue: {
 						emit: jest.fn(),
+						emitAsync: jest.fn(),
 					},
 				},
 				{

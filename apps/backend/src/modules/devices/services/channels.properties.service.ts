@@ -50,6 +50,7 @@ import { ControllerPublicationContext } from './controller-publication-context';
 import { captureCreation, creationMapping } from './creation-capture';
 import { DeviceCreationContext } from './device-creation-context';
 import { DeviceStructureLockService } from './device-structure-lock.service';
+import { ManagedDeviceCleanup, assertDeviceOwner } from './managed-device-owner';
 import {
 	PropertyCommandReceipt,
 	PropertyCommandWindowHandle,
@@ -836,6 +837,8 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 				channel: channelId,
 			}),
 		);
+
+		if (!creation) assertDeviceOwner(property);
 
 		// A property whose value is stored under *another* property's key — a virtual device's linked
 		// property, say — has no series of its own to seed, and creation dispatches no command that the
@@ -1653,6 +1656,8 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 						this.logger.warn(`Property with id=${id} not found during removal (skipping)`);
 						return;
 					}
+					const cleanup = ManagedDeviceCleanup.current(manager);
+					assertDeviceOwner(property, cleanup?.owner);
 					const remove = async () => {
 						this.propertyCommandWindowService.cancel(id);
 						this.propertyCommandWindowService.cancel(this.valueSourceRegistry.resolve(property));
@@ -1670,7 +1675,11 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 						this.logger.log(`Successfully removed property with id=${id}`);
 
 						// Emit event with the property entity captured before removal to preserve ID
-						this.eventEmitter.emit(EventType.CHANNEL_PROPERTY_DELETED, propertyForEvent);
+						const publish = () => {
+							this.eventEmitter.emit(EventType.CHANNEL_PROPERTY_DELETED, propertyForEvent);
+						};
+						if (cleanup) cleanup.defer(publish);
+						else publish();
 					};
 					// Custody only: deletion grants no new read/publication authority. Nested removals
 					// keep their original outer manager and completion owner; never drain under that owner.
