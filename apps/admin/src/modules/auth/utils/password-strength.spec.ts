@@ -16,6 +16,7 @@ describe('passwordStrength', (): void => {
 		['newsecretnewsecret', 2],
 		['password12345678', 2],
 		['abcdefghijklmnop', 1],
+		['🔑12345678password', 3],
 		['my dog eats 3 shoes', 4],
 	])('rates "%s" as %i', (password: string, strength: number): void => {
 		expect(passwordStrength(password)).toBe(strength);

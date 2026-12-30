@@ -12,7 +12,8 @@ const lengthOnce = (password: string): number => {
 
 /** How many characters only carry on a run: "3456" in "123456", "cdef" in "abcdef" */
 const inRuns = (password: string): number => {
-	const steps = [...password].slice(1).map((char, index): number => char.charCodeAt(0) - password.charCodeAt(index));
+	const codes = Array.from({ length: password.length }, (_, index): number => password.charCodeAt(index));
+	const steps = codes.slice(1).map((code, index): number => code - codes[index]!);
 
 	return steps.filter((step, index) => index > 0 && Math.abs(step) <= 1 && step === steps[index - 1]).length;
 };
