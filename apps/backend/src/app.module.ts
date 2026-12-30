@@ -30,6 +30,7 @@ import { DASHBOARD_MODULE_PREFIX } from './modules/dashboard/dashboard.constants
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { DEVICES_MODULE_PREFIX } from './modules/devices/devices.constants';
 import { DevicesModule } from './modules/devices/devices.module';
+import { DisplaySnapshotModule } from './modules/display-snapshot/display-snapshot.module';
 import { DISPLAYS_MODULE_PREFIX } from './modules/displays/displays.constants';
 import { DisplaysModule } from './modules/displays/displays.module';
 import { ENERGY_MODULE_PREFIX } from './modules/energy/energy.constants';
@@ -272,6 +273,10 @@ export class AppModule {
 								module: DisplaysModule,
 							},
 							{
+								path: DISPLAYS_MODULE_PREFIX,
+								module: DisplaySnapshotModule,
+							},
+							{
 								path: EXTENSIONS_MODULE_PREFIX,
 								module: ExtensionsModule,
 							},
@@ -496,6 +501,7 @@ export class AppModule {
 				DashboardModule,
 				DevicesModule,
 				DisplaysModule,
+				DisplaySnapshotModule,
 				ExtensionsModule,
 				PlatformModule,
 				ScenesModule,

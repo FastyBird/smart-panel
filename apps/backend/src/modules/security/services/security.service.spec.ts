@@ -83,6 +83,7 @@ describe('SecurityService', () => {
 			const alert = makeAlert('sensor:dev1:smoke', '2025-01-01T00:00:00Z');
 			aggregator.aggregateBounded.mockResolvedValue({
 				status: makeStatus([alert]),
+				providerErrors: 0,
 				devicesTruncated: true,
 				channelsTruncated: false,
 				propertiesTruncated: false,

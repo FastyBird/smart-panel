@@ -80,11 +80,11 @@ export class DisplayContentScopeService {
 			selection.contributions(sources, this.sources),
 		);
 
-		const automations =
+		const summaries =
 			content.automationSpaceIds.length && selection.moduleEnabled(AUTOMATIONS_MODULE_NAME)
-				? (await this.automations.findSummaryPage(AUTOMATIONS_MAX_COUNT, { spaceIds: content.automationSpaceIds }))
-						.automations
-				: [];
+				? await this.automations.findSummaryPage(AUTOMATIONS_MAX_COUNT, { spaceIds: content.automationSpaceIds })
+				: { automations: [], total: 0 };
+		if (summaries.automations.length !== summaries.total) throw new Error('Incomplete display automation summaries');
 
 		return {
 			...system,
@@ -98,7 +98,7 @@ export class DisplayContentScopeService {
 				channels: [...selection.channels.values()],
 				weatherLocationIds: [...selection.weather],
 				scenes,
-				automations,
+				automations: summaries.automations,
 			},
 			unavailable: [...unavailable, ...selection.unavailable],
 		};

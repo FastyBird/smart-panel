@@ -12,7 +12,7 @@ import { VirtualTransformConfigEntity } from '../../../plugins/devices-virtual/e
 import { transformContractErrors } from '../../../plugins/devices-virtual/services/virtual-transform-contract.utils';
 import { ConfigService } from '../../config/services/config.service';
 import type { DisplayContentScope } from '../../dashboard/services/display-content-scope';
-import { DEVICES_MODULE_NAME, PermissionType } from '../devices.constants';
+import { ChannelCategory, DEVICES_MODULE_NAME, PermissionType, PropertyCategory } from '../devices.constants';
 import { ChannelPropertyEntity, DeviceEntity } from '../entities/devices.entity';
 import { resolvePropertyUnit } from '../utils/property-metadata.utils';
 import { permissionSatisfied } from '../utils/property-permissions.utils';
@@ -118,7 +118,51 @@ export class DisplayDevicesService {
 			.orderBy('device.id');
 	}
 
-	private structure(ids: string[]) {
+	/** Master needs counts and reported room temperatures, never other rooms' controls or full graphs. */
+	async readMaster(roomIds: string[]) {
+		const rooms = new Map(
+			roomIds.map((spaceId) => [
+				spaceId,
+				{ spaceId, totalDevices: 0, onlineDevices: 0, temperature: null as number | null },
+			]),
+		);
+		const summary = { totalDevices: 0, onlineDevices: 0, rooms: [...rooms.values()] };
+		if (!this.config.getModuleConfig(DEVICES_MODULE_NAME).enabled) return summary;
+		const ids = await this.db
+			.createQueryBuilder(DeviceEntity, 'device')
+			.select('device.id', 'id')
+			.where('device.hidden = :hidden AND device.enabled = :enabled', { hidden: false, enabled: true })
+			.orderBy('device.id')
+			.limit(501)
+			.getRawMany<{ id: string }>();
+		if (ids.length > 500) throw new RangeError('Master summary exceeds device limit');
+		for (let i = 0; i < ids.length; i += DISPLAY_DEVICE_BATCH_SIZE) {
+			const batch = await this.load(
+				ids.slice(i, i + DISPLAY_DEVICE_BATCH_SIZE).map(({ id }) => id),
+				true,
+			);
+			for (const device of batch) {
+				summary.totalDevices++;
+				if (device.status.online) summary.onlineDevices++;
+				const room = rooms.get(device.roomId);
+				if (!room) continue;
+				room.totalDevices++;
+				if (!device.status.online) continue;
+				room.onlineDevices++;
+				for (const channel of device.channels) {
+					for (const property of channel.properties) {
+						const state = property.value;
+						if (typeof state?.value === 'number' && state.producer?.quality !== 'unavailable') {
+							room.temperature ??= state.value;
+						}
+					}
+				}
+			}
+		}
+		return summary;
+	}
+
+	private structure(ids: string[], summary: boolean) {
 		// Select the discriminators for provider-specific behavior, never device credentials or eager relations.
 		const graph = this.selected(ids)
 			.addSelect([
@@ -133,8 +177,15 @@ export class DisplayDevicesService {
 				'device.createdAt',
 				'device.updatedAt',
 			])
-			.leftJoinAndSelect('device.channels', 'channel')
-			.leftJoinAndSelect('channel.properties', 'property')
+			.leftJoinAndSelect('device.channels', 'channel', summary ? 'channel.category = :temperatureChannel' : undefined, {
+				temperatureChannel: ChannelCategory.TEMPERATURE,
+			})
+			.leftJoinAndSelect(
+				'channel.properties',
+				'property',
+				summary ? 'property.category = :temperatureProperty' : undefined,
+				{ temperatureProperty: PropertyCategory.TEMPERATURE },
+			)
 			.addOrderBy('channel.id')
 			.addOrderBy('property.id');
 		if (this.db.hasMetadata(VirtualDeviceEntity)) graph.addSelect('device.mode');
@@ -174,7 +225,7 @@ export class DisplayDevicesService {
 		return bounded(graph);
 	}
 
-	private async load(ids: string[]) {
+	private async load(ids: string[], summary = false) {
 		const enabled = new Map<string, boolean>();
 		const active = (device: DeviceEntity) => {
 			if (!device.enabled) return false;
@@ -183,10 +234,10 @@ export class DisplayDevicesService {
 			if (!enabled.has(plugin)) enabled.set(plugin, this.config.getPluginConfig(plugin).enabled === true);
 			return enabled.get(plugin);
 		};
-		const devices = (await this.structure(ids)).filter(active);
+		const devices = (await this.structure(ids, summary)).filter(active);
 		if (!devices.length) return [];
 
-		await this.attachControlsAndZones(devices);
+		if (!summary) await this.attachControlsAndZones(devices);
 		const readable: ChannelPropertyEntity[] = [];
 		for (const device of devices) {
 			for (const channel of device.channels) {
