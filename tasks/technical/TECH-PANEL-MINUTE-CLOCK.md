@@ -5,7 +5,7 @@ Type: technical
 Scope: panel
 Size: small
 Parent: EPIC-DISPLAY-RUNTIME-OPTIMIZATION
-Status: planned
+Status: done
 Priority: P1
 Created: 2026-12-30
 GitHub: [#2080](https://github.com/FastyBird/smart-panel/issues/2080)
@@ -18,8 +18,8 @@ A wall clock that only shows hours and minutes stays accurate without waking twi
 
 ## 2. Context
 
-The saver subscribes to a one-second stream. FlipClock also advances an internal time value once a second. Only
-four digits are displayed, and BurnInDrift has its own movement schedule.
+On the DRO-1 baseline the saver subscribed to a one-second stream. FlipClock advanced an internal time value once
+a second. Only four digits were displayed, and BurnInDrift had its own movement schedule.
 
 [`screen_saver.dart`](../../apps/panel/lib/modules/displays/presentation/screen_saver.dart) ·
 [`flip_clock.dart`](../../apps/panel/lib/core/widgets/flip_clock.dart) ·
@@ -40,18 +40,47 @@ seconds.
 
 ## 4. Acceptance criteria
 
-- [ ] Remove duplicate per-second clock work for the saver. Render the correct time immediately on entry and
+- [x] Remove duplicate per-second clock work for the saver. Render the correct time immediately on entry and
       schedule the next actual minute boundary.
-- [ ] Resynchronize after sleep, app resume, clock adjustment or time-zone change. Crossing midnight updates the
+- [x] Resynchronize after sleep, app resume, clock adjustment or time-zone change. Crossing midnight updates the
       localized date and hour together.
-- [ ] Animate only changed digits, preserve burn-in movement and release all subscriptions when hidden or disposed.
-- [ ] An unchanged 59-second span within one minute schedules no digit updates. Rebuilding the parent does not
+- [x] Animate only changed digits, preserve burn-in movement and release all subscriptions when hidden or disposed.
+- [x] An unchanged 59-second span within one minute schedules no digit updates. Rebuilding the parent does not
       accumulate subscriptions.
 
 ## 5. Verification
 
-Flutter fake-clock tests cover 12:34:59 to 12:35, 23:59 to midnight, a backwards time change, skipped minutes and
-disposal. Test compact square and larger layouts.
+The saver reads local wall time on entry and schedules one timer from the seconds and milliseconds already
+elapsed in the minute. Each callback reads the clock again. A clock or time-zone change without a lifecycle
+notification takes effect on the next callback, within one scheduled minute. Returning from app pause or
+`TickerMode` coverage samples immediately and discards any unfinished flip. The same sample drives the
+date, accessibility label and four digits. A changed minute also advances the shared burn-in path.
+
+The [widget tests](../../apps/panel/test/modules/displays/presentation/screen_saver_test.dart) vary local wall
+time independently of Flutter's elapsed time. They cover 12:34:59 to 12:35, Czech midnight, a locale change,
+skipped minutes, a repeated hour, a clock correction within the minute, coverage, resume and disposal.
+They check the eight drift positions at 240 × 240 and 960 × 540 and the unchanged one-second stream.
+
+### Host comparison on 2026-12-30
+
+The unmodified [DRO-1 fixture](../../docs/display-runtime-baseline.md) ran in three fresh processes on
+`967ae3233b9fd4e5fb285ada7a07912266cd1174`, then three with the minute clock. Each saver window lasted
+eight seconds within one minute on the same M1 Max, macOS 27.3.1, Flutter 3.41.5 / Dart 3.11.3,
+debug JIT, 2400 × 1800 at DPR 3. A separate real-binding smoke test verified the displayed local time
+and date. The final change to detach the lifecycle observer while covered was verified by widget tests.
+
+| Saver | Frames per run | CPU per run (% of one core) |
+| --- | --- | --- |
+| DRO-1 | 8, 8, 8 | 1.253, 1.419, 1.550 |
+| Minute clock | 0, 0, 0 | 0.068, 0.099, 0.090 |
+
+All six steady-room windows had zero frames. Each interaction had six taps, six feedback samples, six
+acknowledgements and 96 TX / 48 RX loopback bytes. No temporary file changes were recorded.
+
+**CPU and latency are inconclusive under variable host load.** Before the saver mounted, median time to
+usable controls rose from 628 to 1236 ms, median cold and interaction frame p95 rose from 9.1 to 17.3 ms
+and 14.0 to 25.3 ms, and median feedback p95 rose from 45.0 to 57.2 ms. These crossed the DRO-1 review
+thresholds. Repeat under controlled load after integration. Physical display performance remains unmeasured.
 
 ## 6. Technical constraints
 

@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
-import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/burn_in_drift.dart';
 import 'package:fastybird_smart_panel/core/widgets/flip_clock.dart';
@@ -45,12 +45,104 @@ class ScreenSaverMetrics {
 /// The screen saver (spec §14): the flip clock on black, the digits in the
 /// accent so a panel glows in its own colour, the date below. The block
 /// moves a few px every minute against burn-in.
-class ScreenSaverScreen extends StatelessWidget {
-  const ScreenSaverScreen({super.key});
+class ScreenSaverScreen extends StatefulWidget {
+  const ScreenSaverScreen({super.key, this.now = DateTime.now});
+
+  /// Local wall time, sampled on entry, on wake and at each minute boundary.
+  final DateTime Function() now;
+
+  @override
+  State<ScreenSaverScreen> createState() => _ScreenSaverScreenState();
+}
+
+class _ScreenSaverScreenState extends State<ScreenSaverScreen>
+    with WidgetsBindingObserver {
+  Timer? _timer;
+  DateTime? _time;
+  bool _enabled = false;
+  int _driftStep = 0;
+  int _session = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = TickerMode.valuesOf(context).enabled;
+    if (enabled == _enabled) return;
+
+    _enabled = enabled;
+    if (enabled) {
+      WidgetsBinding.instance.addObserver(this);
+    } else {
+      WidgetsBinding.instance.removeObserver(this);
+    }
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(ScreenSaverScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.now != oldWidget.now) _sync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Cancel synchronously. A paused app may not get another frame.
+    if (state == AppLifecycleState.resumed || _time != null) setState(_sync);
+  }
+
+  void _sync() {
+    _timer?.cancel();
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!_enabled || (state != null && state != AppLifecycleState.resumed)) {
+      _time = null;
+      return;
+    }
+
+    // A pause and resume can share a frame. Drop any half-flipped old cards.
+    if (_time == null) _session++;
+    _time = _readAndSchedule();
+  }
+
+  DateTime _readAndSchedule() {
+    final now = widget.now();
+    // Count from the current second, even in a repeated local hour. Round
+    // the delay up to whole milliseconds so Timer never truncates it to zero.
+    final delay = Duration(
+      seconds: Duration.secondsPerMinute - now.second,
+      milliseconds: -now.millisecond,
+    );
+    _timer = Timer(delay, _tick);
+    return now;
+  }
+
+  void _tick() {
+    final previous = _time!;
+    final now = _readAndSchedule();
+    if (DateUtils.isSameDay(now, previous) &&
+        now.hour == previous.hour &&
+        now.minute == previous.minute) {
+      return;
+    }
+
+    setState(() {
+      _time = now;
+      _driftStep++;
+    });
+  }
+
+  @override
+  void dispose() {
+    if (_enabled) WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
+    final now = _time;
+    if (now == null) return const ColoredBox(color: AppColors.black);
+
+    final locale = AppLocalizations.of(context)!.localeName;
     final sizeClass = locator<ScreenService>().sizeClass;
     final accent =
         Theme.of(context).extension<AppAccentTheme>()?.accent ??
@@ -70,47 +162,43 @@ class ScreenSaverScreen extends StatelessWidget {
           );
 
           return Center(
-            child: BurnInDrift(
-              amplitude: Offset(
-                AppSpacings.scale(amplitude.dx),
-                AppSpacings.scale(amplitude.dy),
+            child: Transform.translate(
+              offset: BurnInDrift.offsetAt(
+                _driftStep,
+                Offset(
+                  AppSpacings.scale(amplitude.dx),
+                  AppSpacings.scale(amplitude.dy),
+                ),
               ),
-              child: StreamBuilder<DateTime>(
-                stream: DatetimeUtils.getTimeStream(),
-                builder: (context, snapshot) {
-                  final now = snapshot.data ?? DateTime.now();
-                  final locale = localizations.localeName;
-
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing:
-                        digitWidth *
-                        FlipClockMetrics.heightShare *
-                        ScreenSaverMetrics.dateGapShare,
-                    children: [
-                      Semantics(
-                        label: DateFormat('HH:mm', locale).format(now),
-                        child: ExcludeSemantics(
-                          child: FlipClock(
-                            startTime: now,
-                            digitWidth: digitWidth,
-                            digitColor: digitColor,
-                          ),
-                        ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing:
+                    digitWidth *
+                    FlipClockMetrics.heightShare *
+                    ScreenSaverMetrics.dateGapShare,
+                children: [
+                  Semantics(
+                    label: DateFormat('HH:mm', locale).format(now),
+                    child: ExcludeSemantics(
+                      child: FlipClock(
+                        key: ValueKey(_session),
+                        time: now,
+                        digitWidth: digitWidth,
+                        digitColor: digitColor,
                       ),
-                      Text(
-                        DateFormat.MMMMEEEEd(locale).format(now),
-                        style: TextStyle(
-                          fontSize: AppSpacings.scale(
-                            ScreenSaverMetrics.dateFor(sizeClass),
-                          ),
-                          fontWeight: FontWeight.w500,
-                          color: dateColor,
-                        ),
+                    ),
+                  ),
+                  Text(
+                    DateFormat.MMMMEEEEd(locale).format(now),
+                    style: TextStyle(
+                      fontSize: AppSpacings.scale(
+                        ScreenSaverMetrics.dateFor(sizeClass),
                       ),
-                    ],
-                  );
-                },
+                      fontWeight: FontWeight.w500,
+                      color: dateColor,
+                    ),
+                  ),
+                ],
               ),
             ),
           );
