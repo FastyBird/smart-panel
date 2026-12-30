@@ -4,11 +4,11 @@
 	<view-header
 		v-if="twoPane || !detailId"
 		:title="t('notificationsModule.headings.notifications.list')"
-		:subtitle="t('notificationsModule.subHeadings.notifications.list')"
+		:subtitle="subtitle"
 		icon="mdi:bell-outline"
 		:actions="[
 			{
-				icon: 'mdi:email-open-multiple-outline',
+				icon: 'mdi:check',
 				label: t('notificationsModule.buttons.markAllRead.title'),
 				handler: onMarkAllRead,
 				disabled: unreadCount === 0,
@@ -24,7 +24,7 @@
 				@click="onMarkAllRead"
 			>
 				<template #icon>
-					<icon icon="mdi:email-open-multiple-outline" />
+					<icon icon="mdi:check" />
 				</template>
 
 				{{ t('notificationsModule.buttons.markAllRead.title') }}
@@ -49,7 +49,7 @@
 		</template>
 	</view-header>
 
-	<!-- Template 7 from tablet landscape: the list in a 320 px pane and the open notification beside it, each
+	<!-- Template 7 from tablet landscape: the list in a pane of 320 px, 380 px at wide, and the open notification beside it, each
 	     scrolling on its own. Below it the list, and the detail as a page of its own -->
 	<div
 		v-if="twoPane"
@@ -58,12 +58,14 @@
 	>
 		<section
 			:aria-label="t('notificationsModule.headings.notifications.list')"
-			class="flex flex-col w-[320px] shrink-0 min-h-0 bg-surface border border-solid border-light rounded-lg overflow-hidden"
+			class="flex flex-col w-[320px] wd:w-[380px] shrink-0 min-h-0 bg-surface border border-solid border-light rounded-lg overflow-hidden"
 		>
 			<notifications-filter
 				v-model:filters="filters"
+				v-model:selecting="selecting"
 				:filters-active="filtersActive"
 				:selected-count="selectedIds.length"
+				:unread-count="unreadCount"
 				@reset-filters="onResetFilters"
 				@bulk-action="onBulkAction"
 				@clear-selection="selectedIds = []"
@@ -71,6 +73,7 @@
 			<div class="flex-1 min-h-0 overflow-y-auto">
 				<notifications-inbox-list
 					v-model:selected-ids="selectedIds"
+					:selecting="selecting"
 					:items="notifications"
 					:active-id="detailId"
 					:loading="areLoading"
@@ -124,11 +127,14 @@
 		v-else
 		class="page-pad flex flex-col flex-1 min-h-0 box-border"
 	>
-		<section class="flex flex-col flex-1 min-h-0 bg-surface border border-solid border-light rounded-lg overflow-hidden">
+		<!-- On phone the rows are cards of their own -->
+		<section :class="['flex flex-col flex-1 min-h-0', isPhone ? '' : 'bg-surface border border-solid border-light rounded-lg overflow-hidden']">
 			<notifications-filter
 				v-model:filters="filters"
+				v-model:selecting="selecting"
 				:filters-active="filtersActive"
 				:selected-count="selectedIds.length"
+				:unread-count="unreadCount"
 				@reset-filters="onResetFilters"
 				@bulk-action="onBulkAction"
 				@clear-selection="selectedIds = []"
@@ -136,6 +142,7 @@
 			<div class="flex-1 min-h-0 overflow-y-auto">
 				<notifications-inbox-list
 					v-model:selected-ids="selectedIds"
+					:selecting="selecting"
 					:items="notifications"
 					:loading="areLoading"
 					:filters-active="filtersActive"
@@ -163,7 +170,12 @@ import { AppBreadcrumbs, StateView, ViewHeader, injectStoresManager, useSizeClas
 import { RouteNames as ConfigRouteNames } from '../../config/config.constants';
 import NotificationsFilter from '../components/notifications-filter.vue';
 import NotificationsInboxList from '../components/notifications-inbox-list.vue';
-import { type NotificationsBulkActionOutcome, useNotificationsActions, useNotificationsDataSource } from '../composables/composables';
+import {
+	type NotificationsBulkActionOutcome,
+	useNotificationSources,
+	useNotificationsActions,
+	useNotificationsDataSource,
+} from '../composables/composables';
 import { NOTIFICATIONS_MODULE_NAME, RouteNames } from '../notifications.constants';
 import { NotificationsException } from '../notifications.exceptions';
 import { notificationsStoreKey } from '../store/keys';
@@ -188,6 +200,7 @@ const notificationsStore = injectStoresManager().getStore(notificationsStoreKey)
 const { notifications, hasMore, areLoading, filters, filtersActive, fetchNotifications, loadMoreNotifications, resetFilters } =
 	useNotificationsDataSource();
 const { markRead, markAllRead, markEverythingRead, dismiss, remove, bulkMarkUnread, bulkDismiss, bulkRemove } = useNotificationsActions();
+const { fetchSources } = useNotificationSources();
 
 // Template 7: two panes from tablet landscape; below it the list, then the detail as a page of its own
 const twoPane = computed<boolean>((): boolean => !isPhone.value && !isTabletPortrait.value);
@@ -206,7 +219,24 @@ const openLoading = ref<boolean>(false);
 
 const unreadCount = computed<number>((): number => notificationsStore.unreadCount());
 
-// The rows picked for a bulk action
+const unreadLabel = computed<string>((): string =>
+	t('notificationsModule.texts.notifications.unread', { count: unreadCount.value }, unreadCount.value)
+);
+
+// The phone app bar has room for the count only
+const subtitle = computed<string>((): string => {
+	const text = t('notificationsModule.subHeadings.notifications.list');
+
+	if (unreadCount.value === 0) {
+		return text;
+	}
+
+	return isPhone.value ? unreadLabel.value : `${text} · ${unreadLabel.value}`;
+});
+
+// Picking rows for a bulk action; leaving it drops what was picked
+const selecting = ref<boolean>(false);
+
 const selectedIds = ref<INotification['id'][]>([]);
 
 const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneric }[]>(
@@ -371,6 +401,12 @@ const onBulkAction = (action: string): void => {
 	});
 };
 
+watch(selecting, (value: boolean): void => {
+	if (!value) {
+		selectedIds.value = [];
+	}
+});
+
 // A filter change starts a different list, so a selection made in the old one does not carry over; rows that left the
 // list (removed, or no longer matching after a refresh) drop out of the selection too
 watch(
@@ -444,6 +480,8 @@ watch(
 );
 
 onBeforeMount((): void => {
+	void fetchSources();
+
 	fetchNotifications().catch((error: unknown): void => {
 		const err = error as Error;
 

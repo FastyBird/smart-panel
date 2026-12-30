@@ -28,9 +28,16 @@
 			"bulkRemove": "Odstrániť upozornenia",
 			"data": "Dáta",
 			"lifecycle": "Životný cyklus",
-			"adjustFilters": "Filtrovať upozornenia"
+			"adjustFilters": "Filtrovať upozornenia",
+			"detail": "Upozornenie"
 		},
-		"aboutConfig": "O nastaveniach upozornení"
+		"aboutConfig": "O nastaveniach upozornení",
+		"periods": {
+			"today": "Dnes",
+			"yesterday": "Včera",
+			"week": "Posledných 7 dní",
+			"older": "Staršie"
+		}
 	},
 	"subHeadings": {
 		"notifications": {
@@ -50,7 +57,8 @@
 			"noNotifications": "Zatiaľ nie sú žiadne upozornenia",
 			"noFilteredNotifications": "Neboli nájdené žiadne upozornenia zodpovedajúce aktívnym filtrom",
 			"selectOne": "Vyberte upozornenie, ktoré si chcete prečítať",
-			"notFound": "Toto upozornenie už neexistuje"
+			"notFound": "Toto upozornenie už neexistuje",
+			"unread": "{count} neprečítaných | {count} neprečítané | {count} neprečítané | {count} neprečítaných"
 		},
 		"actions": {
 			"confirmDangerous": "\"{title}\" chce spustiť \"{label}\". Táto akcia môže byť nebezpečná - pokračovať?",
@@ -88,7 +96,6 @@
 	"fields": {
 		"filters": {
 			"status": {
-				"title": "Stav",
 				"options": {
 					"all": "Všetky",
 					"active": "Aktívne",
@@ -104,31 +111,33 @@
 				"placeholder": "Akýkoľvek zdroj"
 			},
 			"unread": {
-				"title": "Len neprečítané"
+				"title": "Stav prečítania",
+				"options": {
+					"all": "Všetky",
+					"unread": "Neprečítané"
+				}
 			}
 		},
 		"notifications": {
 			"occurrences": {
-				"title": "Počet výskytov"
+				"title": "Opakované",
+				"total": "výskyt {count}× | výskyt raz | výskyt {count}× | výskyt {count}×",
+				"more": "ešte {count}× | ešte raz | ešte {count}× | ešte {count}×"
 			},
 			"createdAt": {
-				"title": "Vytvorené"
-			},
-			"updatedAt": {
-				"title": "Aktualizované"
+				"title": "Vzniklo"
 			},
 			"readAt": {
 				"title": "Prečítané",
 				"no": "Neprečítané"
 			},
 			"dismissedAt": {
-				"title": "Skryté",
-				"no": "Neskryté"
+				"title": "Skryté"
 			},
 			"resolvedAt": {
-				"title": "Vyriešené",
-				"no": "Nevyriešené"
-			}
+				"title": "Vyriešené"
+			},
+			"notYet": "Zatiaľ nie"
 		},
 		"config": {
 			"retentionDays": {
@@ -153,6 +162,9 @@
 	},
 	"filters": {
 		"notifications": {
+			"status": {
+				"title": "Filtrovať podľa stavu"
+			},
 			"severity": {
 				"title": "Filtrovať podľa závažnosti"
 			},
@@ -184,7 +196,7 @@
 			"title": "Zobraziť všetky"
 		},
 		"loadMore": {
-			"title": "Načítať viac"
+			"title": "Načítať staršie"
 		},
 		"close": {
 			"title": "Zavrieť"
@@ -203,6 +215,9 @@
 		},
 		"settings": {
 			"title": "Nastavenia upozornení"
+		},
+		"select": {
+			"title": "Vybrať upozornenia"
 		}
 	},
 	"aria": {

@@ -51,6 +51,15 @@ describe('ListNotificationsAdjust', () => {
 		expect(mockFetchExtensions).toHaveBeenCalledTimes(1);
 	});
 
+	it('writes the chosen status into the filters', async () => {
+		const filters = reactive<INotificationsFilter>({ status: 'all', severity: [], source: undefined, unread: false });
+		const wrapper = await mountAdjust({ filters });
+
+		await wrapper.find('input[type="radio"][value="dismissed"]').setValue(true);
+
+		expect(filters.status).toBe('dismissed');
+	});
+
 	it('offers one checkbox per severity and writes the selection into the filters', async () => {
 		const filters = reactive<INotificationsFilter>({ status: 'all', severity: [], source: undefined, unread: false });
 

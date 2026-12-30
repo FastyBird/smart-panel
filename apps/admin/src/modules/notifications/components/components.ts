@@ -1,4 +1,5 @@
 export { default as NotificationBell } from './notification-bell.vue';
+export { default as NotificationIcon } from './notification-icon.vue';
 export { default as NotificationItem } from './notification-item.vue';
 export { default as NotificationActions } from './notification-actions.vue';
 export { default as NotificationDetail } from './notification-detail.vue';
