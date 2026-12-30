@@ -807,6 +807,27 @@ class AppLocalizationsCs extends AppLocalizations {
       'Vymaže všechna data na tomto panelu i na jeho bráně. Nelze to vrátit.';
 
   @override
+  String get android_home_title => 'Plocha Androidu';
+
+  @override
+  String get android_home_choose => 'Vybrat';
+
+  @override
+  String get android_home_offer =>
+      'Nabídnout Smart Panel jako plochu? Vyberte ho v Androidu. Pro návrat zde vyberte původní aplikaci.';
+
+  @override
+  String get android_home_unavailable => 'Nastavení plochy není dostupné';
+
+  @override
+  String get startup_retry_message =>
+      'Panel se dál pokouší připojit. Zkontrolujte síť a bránu.';
+
+  @override
+  String get startup_forget_gateway =>
+      'Zapomenout bránu a párování? Panel bude nutné znovu spárovat.';
+
+  @override
   String get settings_maintenance_system_heading => 'Systém';
 
   @override

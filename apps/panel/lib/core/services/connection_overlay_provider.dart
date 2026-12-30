@@ -36,6 +36,8 @@ class ConnectionOverlayProvider {
 
 	final VoidCallback onReconnect;
 	final VoidCallback onChangeGateway;
+	final Future<bool> Function()? onOpenHomeSettings;
+	bool _homeUnavailable = false;
 
 	/// Whether times read in the 12-hour clock (Settings › Language). The
 	/// 24-hour clock when not given.
@@ -69,6 +71,7 @@ class ConnectionOverlayProvider {
 		required NavigationService navigationService,
 		required this.onReconnect,
 		required this.onChangeGateway,
+		this.onOpenHomeSettings,
 		this.useTwelveHourClock,
 	})	: _overlayManager = overlayManager,
 		_connectionManager = connectionManager,
@@ -160,6 +163,7 @@ class ConnectionOverlayProvider {
 		switch (severity) {
 			case ConnectionUISeverity.none:
 			case ConnectionUISeverity.splash:
+				_homeUnavailable = false;
 				_overlayManager.hide(ConnectionOverlayIds.connection);
 				_userDismissedConnection = false;
 				break;
@@ -353,7 +357,20 @@ class ConnectionOverlayProvider {
 			message: message,
 			rows: const [],
 			rowTotal: null,
-			actions: actions,
+			actions: [
+				if (onOpenHomeSettings != null)
+					OverlayAction(
+						label: (l) => _homeUnavailable ? l.android_home_unavailable : l.android_home_title,
+						onPressed: () async {
+							final opened = await onOpenHomeSettings!();
+							if (!_isInitialized) return;
+							_homeUnavailable = !opened;
+							_syncOverlay();
+						},
+						style: OverlayActionStyle.outlined,
+					),
+				...actions,
+			],
 		);
 	}
 

@@ -1,6 +1,7 @@
 package com.fastybird.smartpanel
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
 import android.view.WindowManager
@@ -13,10 +14,22 @@ class MainActivity : FlutterActivity() {
 	private val DEVICE_CONTROL_CHANNEL = "com.fastybird.smartpanel/device_control"
 	private var savedBrightness: Float = -1f
 	private var inventoryChannel: MethodChannel? = null
+	private var homeChannel: MethodChannel? = null
 	private var probe: WallPanelProbe? = null
 
 	override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 		super.configureFlutterEngine(flutterEngine)
+
+		if (packageName == HomeActivity.PANEL_PACKAGE) {
+			homeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.fastybird.smartpanel/home")
+			homeChannel?.setMethodCallHandler { call, result ->
+				when (call.method) {
+					"offer" -> result.success(HomeActivity.openSettings(this, offer = true))
+					"restore" -> result.success(HomeActivity.openSettings(this, offer = false))
+					else -> result.notImplemented()
+				}
+			}
+		}
 
 		inventoryChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.fastybird.smartpanel/inventory")
 		inventoryChannel?.setMethodCallHandler { call, result ->
@@ -77,12 +90,23 @@ class MainActivity : FlutterActivity() {
 		}
 	}
 
+	override fun onNewIntent(intent: Intent) {
+		super.onNewIntent(intent)
+		// HomeActivity normalizes HOME to this same ordinary launcher intent.
+		// Only signal a warm launch. Never forward a route or credentials.
+		if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+			homeChannel?.invokeMethod("launch", null)
+		}
+	}
+
 	override fun onPause() {
 		probe?.finish()
 		super.onPause()
 	}
 
 	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+		homeChannel?.setMethodCallHandler(null)
+		homeChannel = null
 		probe?.finish()
 		inventoryChannel?.setMethodCallHandler(null)
 		inventoryChannel = null

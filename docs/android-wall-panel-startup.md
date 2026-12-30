@@ -1,0 +1,94 @@
+# Android startup and launcher recovery
+
+[AWP-4](../tasks/features/FEATURE-ANDROID-WALL-PANEL-STARTUP.md) covers the display application.
+**No stock firmware has been qualified.** Complete the [inventory](android-wall-panel-inventory.md) and
+record an approved recovery route for each unit before changing a default. Keep the vendor launcher installed
+and available. If settings, installation or recovery are blocked by policy, stop and record the restriction.
+
+## Choose a startup path
+
+| Path | Installer action | How to undo it |
+| --- | --- | --- |
+| Ordinary application | Open **FastyBird Smart Panel** from the app list. Pair and verify the assigned room. | Use Android Home to return to the existing launcher. |
+| Standard Android Home | From the paired panel, open **Settings › Maintenance › Android Home › Choose**. Confirm that Android may offer the panel, then select **FastyBird Smart Panel** in the system Home picker. | Open the same picker and select the original launcher. Press Home and verify it opens. |
+| Vendor startup | If explicitly allowed on this firmware, record the existing value of the vendor's app-on-start selector and select the ordinary panel application there. Keep the standard Home default unchanged for this test. | Restore the previous value in the vendor selector and verify it on the next boot. |
+
+On a small panel scroll Maintenance or the startup screen to reach the action. The Android Home shortcut on
+startup, discovery, room selection and full-screen connection errors only opens system settings. It cannot
+enable Home or forget pairing. If a lock or security overlay is active, use its normal dismissal or unlock
+procedure first. If the panel cannot start, use the device's own **Settings › Apps › Default apps › Home app**
+or its documented equivalent. Verify that route before opting in. Do not clear application data to exit.
+
+The Home component is disabled on install. Confirmation makes it eligible for selection, including after leaving
+the picker without choosing it. Only Android controls the default. The panel checks for another accessible
+launcher and a Home picker before offering itself. On API 29 and later it also checks role availability.
+If the picker cannot open, the panel reports the problem and rolls back a new offer. A vendor setting named
+“Home App” may only launch an app on boot. Record that result as **vendor startup only** unless the standard
+picker, Home key and restoration have been verified independently.
+
+The ordinary launcher remains enabled. Home forwards a fresh launcher intent to the same task without copying
+caller data. Warm launches may bring forward one scheduled retry. They do not open a route, unlock the panel
+or start a second connection. App resume reapplies immersive display mode. There is no boot receiver, device
+owner requirement or automatic role request. The **FastyBird Panel Probe** has a separate package, no Home
+intent category and no Home channel.
+
+## Recover a gateway
+
+For a configured or previously paired display, the first health check has an eight-second deadline. A failed
+connection leaves **Try again**, **Gateway setup** and Android Home available. A new attempt starts five seconds
+after a failed attempt finishes. Canceling gateway setup resumes retries. Confirming a pairing reset forgets
+the gateway and token and requires pairing again. A build with a fixed gateway continues to use that setting.
+A new display can discover a gateway or enter an address manually. Android debug builds also respect the
+saved gateway. For an emulator, the host bridge address can still be selected in discovery or entered manually.
+
+A temporary failure to read the display, renew its token or load modules preserves the stored endpoint and
+pairing. An explicit rejection or deletion still requires registration. After a successful retry, check the
+current room and live values against the gateway. A later socket outage uses the existing connection overlays
+and refreshes module data on reconnection.
+
+## Verification
+
+From `apps/panel` with the generated API client and display specs present, build each debug APK separately.
+The output path is shared. Save each merged manifest before building the other target.
+
+```sh
+out=$(mktemp -d)
+manifest=build/app/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+flutter build apk --debug --no-pub --target lib/main.dart
+cp "$manifest" "$out/panel.xml"
+flutter build apk --debug --no-pub --target lib/main_wall_panel_probe.dart
+cp "$manifest" "$out/probe.xml"
+python3 test/android/check_home_manifests.py "$out/panel.xml" "$out/probe.xml"
+flutter test --no-pub --concurrency=1 test/core/services/startup_manager_test.dart \
+  test/core/services/connection_overlay_provider_test.dart test/features/discovery/presentation \
+  test/features/settings/settings_pages_test.dart test/features/wall_panel_probe \
+  test/core/services/socket_test.dart test/core/utils/token_store_test.dart \
+  test/modules/displays/repositories/display_token_refresh_test.dart test/modules/displays/services \
+  test/tools/design_system_checker_test.dart test/features/overlay \
+  test/modules/security/security_overlay_controller_test.dart test/modules/security/services \
+  test/core/interceptors/retry_interceptor_test.dart test/core/services/size_system_test.dart \
+  test/modules/displays/module_test.dart
+dart run tools/check_design_system.dart
+flutter analyze --no-pub
+```
+
+The Flutter tests use simulated HTTP responses, storage, lifecycle and channel messages. Validate real Android
+intent delivery, task reuse and boot separately. Record each step against the exact model and stock firmware.
+
+1. Verify the ordinary launcher, the untouched default, cancellation of both choices, the vendor recovery route
+   and the absence of the diagnostic in the Home picker.
+2. Select Home if available. Alternate ordinary and Home launches, rotate and recreate the activity, and
+   restart the process. Verify one display, room, navigation stack and socket. Check lock, alarm, permission
+   and system dialogs on the actual usable screen.
+3. Cold boot with the network absent and then with only the gateway unavailable. Restore each separately.
+   Change a room value while offline. Verify automatic and manual recovery, current data, unchanged pairing
+   and exit from the offline screen. Test gateway setup cancellation without erasing data.
+4. Restore the original launcher and verify Home and a cold boot. Test the vendor selector independently
+   where available and restore its previous setting.
+
+| Unit | Ordinary launch and recreation | Android Home and exit | Vendor startup | Cold boot and late network |
+| --- | --- | --- | --- | --- |
+| Sonoff NSPanel Pro Gen1 A | Pending | Unknown | Unknown | Pending |
+| Sonoff NSPanel Pro Gen1 B | Pending | Unknown | Unknown | Pending |
+| Portworld | Identify model first | Unknown | Unknown | Pending |
+| MOES / Tuya | Confirm SKU and OS first | Unknown | Unknown | Pending |

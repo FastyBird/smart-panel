@@ -1408,6 +1408,42 @@ abstract class AppLocalizations {
   /// **'It erases all data on this panel and on its gateway. This can’t be undone.'**
   String get settings_maintenance_factory_reset_confirm_description;
 
+  /// Opens the Android Home app picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Android Home'**
+  String get android_home_title;
+
+  /// Button to offer the panel in Android Home settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get android_home_choose;
+
+  /// Confirm before making Smart Panel an eligible Home app.
+  ///
+  /// In en, this message translates to:
+  /// **'Offer Smart Panel as a Home app? Choose it in Android to use it. To switch back, choose the original launcher here.'**
+  String get android_home_offer;
+
+  /// Android cannot offer a safe Home picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Home settings unavailable'**
+  String get android_home_unavailable;
+
+  /// Unavailable gateway during startup. Retries continue automatically.
+  ///
+  /// In en, this message translates to:
+  /// **'The panel will keep trying. Check the network and gateway.'**
+  String get startup_retry_message;
+
+  /// Confirm clearing the current pairing to discover a different gateway.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget this gateway and pairing? You will need to pair the panel again.'**
+  String get startup_forget_gateway;
+
   /// Section heading for system maintenance actions.
   ///
   /// In en, this message translates to:

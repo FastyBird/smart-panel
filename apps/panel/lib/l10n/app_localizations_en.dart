@@ -797,6 +797,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'It erases all data on this panel and on its gateway. This can’t be undone.';
 
   @override
+  String get android_home_title => 'Android Home';
+
+  @override
+  String get android_home_choose => 'Choose';
+
+  @override
+  String get android_home_offer =>
+      'Offer Smart Panel as a Home app? Choose it in Android to use it. To switch back, choose the original launcher here.';
+
+  @override
+  String get android_home_unavailable => 'Home settings unavailable';
+
+  @override
+  String get startup_retry_message =>
+      'The panel will keep trying. Check the network and gateway.';
+
+  @override
+  String get startup_forget_gateway =>
+      'Forget this gateway and pairing? You will need to pair the panel again.';
+
+  @override
   String get settings_maintenance_system_heading => 'System';
 
   @override

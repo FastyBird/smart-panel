@@ -1,11 +1,214 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:fastybird_smart_panel/app/app.dart';
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
+import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
+import 'package:fastybird_smart_panel/core/utils/secure_storage.dart';
+import 'package:fastybird_smart_panel/features/discovery/presentation/room_selection.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _gateway = 'https://gateway.invalid/api/v1';
+
+class _Storage implements SecureStorageFallback {
+  final values = {
+    'api_secret': 'paired',
+    'backend_url': _gateway,
+    'app_uid': 'unit',
+  };
+
+  @override
+  Future<String?> read({required String key}) async => values[key];
+
+  @override
+  Future<void> write({
+    required String key,
+    required String value,
+    bool throwOnFailure = false,
+  }) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete({required String key}) async {
+    values.remove(key);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Gateway implements HttpClientAdapter {
+  final requests = <RequestOptions>[];
+  bool networkAvailable = true;
+  int healthStatus = 200;
+  int displayStatus = 200;
+  int refreshStatus = 503;
+  Completer<void>? healthGate;
+  String? room = 'kitchen';
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    await requestStream?.drain<void>();
+    requests.add(options);
+    if (!networkAvailable) {
+      throw DioException.connectionError(
+        requestOptions: options,
+        reason: 'Network unreachable',
+      );
+    }
+    final path = options.path;
+    if (path.endsWith('/health')) await healthGate?.future;
+
+    final (status, data) = switch (path.split('/').last) {
+      'logs' => (201, {'accepted': 1, 'rejected': 0}),
+      'status' => (200, {'open': false, 'remaining_time': null}),
+      'health' => (healthStatus, {'status': 'ok', 'version': '1'}),
+      'me' => (
+        options.headers['Authorization'] == 'Bearer renewed'
+            ? 200
+            : displayStatus,
+        {
+          'id': 'display',
+          'mac_address': '00:00:00:00:00:01',
+          'version': '1.0.0',
+          'screen_width': 480,
+          'screen_height': 480,
+          'pixel_ratio': 2,
+          'unit_size': 120,
+          'rows': 12,
+          'cols': 24,
+          'dark_mode': false,
+          'brightness': 100,
+          'screen_lock_duration': 30,
+          'screen_saver': true,
+          'screen_power_off': false,
+          'audio_output_supported': false,
+          'audio_input_supported': false,
+          'speaker': false,
+          'speaker_volume': 50,
+          'microphone': false,
+          'microphone_volume': 50,
+          'home_mode': 'auto_space',
+          'created_at': '2026-12-01T00:00:00.000Z',
+          'space_id': room,
+          'doorbell_overlay': true,
+        },
+      ),
+      'refresh-token' => (
+        refreshStatus,
+        {'access_token': 'renewed', 'expires_at': '2027-01-30T00:00:00Z'},
+      ),
+      _ => (503, const <String, dynamic>{}),
+    };
+
+    return ResponseBody.fromString(
+      jsonEncode({
+        'status': 'success',
+        'timestamp': '2026-12-30T12:00:00Z',
+        'request_id': 'fixture',
+        'path': path,
+        'method': options.method,
+        'data': data,
+        'metadata': {
+          'request_duration_ms': 1,
+          'server_time': '2026-12-30T12:00:00Z',
+          'cpu_usage': 0,
+        },
+      }),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _Socket extends SocketService {
+  final starts = <(String, String)>[];
+  bool closed = false;
+
+  @override
+  void initialize(
+    String apiSecret,
+    String backendUrl, {
+    void Function()? onTokenInvalid,
+  }) {
+    starts.add((apiSecret, backendUrl));
+  }
+
+  @override
+  void dispose() {
+    closed = true;
+    super.dispose();
+  }
+}
+
+/// Exercise the real health and display requests, secure store callbacks,
+/// module registration, teardown and socket handoff without loading every
+/// feature's HTTP fixtures or connecting to a server.
+class _Startup extends StartupManagerService {
+  _Startup(_Storage store, _Gateway gateway, List<_Socket> sockets)
+    : super(
+        screenHeight: 480,
+        screenWidth: 480,
+        pixelRatio: 2,
+        storage: store,
+        createDio: (options) => Dio(options)..httpClientAdapter = gateway,
+        createSocket: () {
+          final socket = _Socket();
+          sockets.add(socket);
+          return socket;
+        },
+      );
+
+  bool modulesReady = true;
+
+  @override
+  Future<void> initializeModules(String appUid) async {
+    if (!modulesReady) throw StateError('Gateway restarted');
+  }
+}
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _Storage store;
+  late _Gateway gateway;
+  late List<_Socket> sockets;
+  late _Startup startup;
+
+  setUp(() {
+    store = _Storage();
+    gateway = _Gateway();
+    sockets = [];
+    startup = _Startup(store, gateway, sockets);
+  });
+
+  tearDown(() async {
+    locator<ScreenService>().dispose();
+    await locator.reset();
+  });
+
   group('InitializationResult', () {
     test('should have all expected values', () {
       expect(InitializationResult.values, hasLength(4));
-      expect(InitializationResult.values, contains(InitializationResult.success));
+      expect(
+        InitializationResult.values,
+        contains(InitializationResult.success),
+      );
       expect(
         InitializationResult.values,
         contains(InitializationResult.needsDiscovery),
@@ -39,81 +242,288 @@ void main() {
     });
   });
 
-  // Note: Full StartupManagerService tests require mocking Flutter platform
-  // channels and secure storage, which is complex in unit tests.
-  // The following tests document the expected behavior.
+  test(
+    'network, gateway and module restarts keep pairing and load the latest room once',
+    () async {
+      gateway.healthStatus = 503;
+      expect(
+        await startup.initializeWithUrl(_gateway),
+        InitializationResult.connectionFailed,
+      );
+      expect(sockets, isEmpty);
+      expect(
+        gateway.requests.single.headers.containsKey('Authorization'),
+        isFalse,
+      );
 
-  group('StartupManagerService - Documentation', () {
-    test('should define storage keys', () {
-      // These are private constants, but we document their expected values
-      // _apiSecretKey = 'api_secret'
-      // _appUniqueIdentifierKey = 'app_uid'
-      // _backendUrlKey = 'backend_url'
-      expect(true, isTrue); // Placeholder for documentation
-    });
+      gateway.healthStatus = 200;
+      gateway.displayStatus = 503;
+      expect(
+        await startup.initializeWithUrl(_gateway),
+        InitializationResult.connectionFailed,
+      );
+      expect(sockets.single.closed, isTrue);
+      expect(locator.isRegistered<DisplayRepository>(), isFalse);
 
-    test('hasStoredBackendUrl should check secure storage', () {
-      // Expected behavior:
-      // - Returns true if 'backend_url' key exists in secure storage
-      // - Returns false otherwise
-      expect(true, isTrue);
-    });
+      gateway.displayStatus = 200;
+      startup.modulesReady = false;
+      expect(
+        await startup.initializeWithUrl(_gateway),
+        InitializationResult.connectionFailed,
+      );
+      expect(sockets.last.closed, isTrue);
+      expect(store.values, {
+        'api_secret': 'paired',
+        'backend_url': _gateway,
+        'app_uid': 'unit',
+      });
 
-    test('getEffectiveBackendUrl should prioritize environment variables', () {
-      // Expected priority:
-      // 1. FB_APP_HOST environment variable (for embedded deployments)
-      // 2. Stored URL from secure storage (from previous discovery)
-      // 3. null if neither is available
-      expect(true, isTrue);
-    });
+      // A freshly created engine has no Dart singletons, only persisted keys.
+      locator<ScreenService>().dispose();
+      await locator.reset();
+      startup = _Startup(store, gateway, sockets);
+      gateway.room = 'living-room';
+      startup.modulesReady = true;
+      expect(
+        await startup.initializeWithUrl(_gateway),
+        InitializationResult.success,
+      );
+      expect(locator<DisplayRepository>().display?.spaceId, 'living-room');
+      expect(sockets.expand((socket) => socket.starts), [('paired', _gateway)]);
+      expect(
+        gateway.requests.where((r) => r.path.contains('/register')),
+        isEmpty,
+      );
+      startup.dispose();
+    },
+  );
 
-    test('initializeWithUrl should configure API client', () {
-      // Expected behavior:
-      // - Creates Dio instance with provided URL
-      // - Creates ApiClient with Dio instance
-      // - Calls _performInitialization
-      expect(true, isTrue);
-    });
-
-    test('initializeWithBackend should store URL and initialize', () {
-      // Expected behavior:
-      // - Stores backend.baseUrl in secure storage
-      // - Calls initializeWithUrl with backend.baseUrl
-      expect(true, isTrue);
-    });
-
-    test('tryInitialize should attempt stored URL first', () {
-      // Expected behavior:
-      // - Gets effective backend URL
-      // - If null, returns InitializationResult.needsDiscovery
-      // - Otherwise, calls initializeWithUrl
-      expect(true, isTrue);
-    });
-
-    test('should clear stored URL on connection failure', () {
-      // Expected behavior:
-      // - When backend connection fails in _performInitialization
-      // - Clears 'backend_url' from secure storage
-      // - Returns InitializationResult.connectionFailed
-      expect(true, isTrue);
-    });
-
-    test('should clear stored URL on module initialization failure', () {
-      // Expected behavior:
-      // - When backend connects but module initialization fails
-      // - Clears 'backend_url' from secure storage
-      // - Returns InitializationResult.error
-      // - This ensures consistent behavior with connection failures
-      //   and prevents repeated failures on subsequent app launches
-      expect(true, isTrue);
-    });
-
-    test('should register modules only once', () {
-      // Expected behavior:
-      // - _registerModules checks locator.isRegistered
-      // - Only registers if not already registered
-      // - Prevents duplicate registration errors
-      expect(true, isTrue);
-    });
+  test('an offline gateway can be forgotten only on explicit reset', () async {
+    gateway.networkAvailable = false;
+    expect(
+      await startup.initializeWithUrl(_gateway),
+      InitializationResult.connectionFailed,
+    );
+    expect(await startup.hasStoredPairing(), isTrue);
+    expect(await startup.getEffectiveBackendUrl(), _gateway);
+    await startup.resetToDiscovery();
+    expect(await startup.hasStoredPairing(), isFalse);
+    expect(await startup.getEffectiveBackendUrl(), isNull);
+    expect(store.values['app_uid'], 'unit');
+    expect(sockets, isEmpty);
   });
+
+  test('a different gateway receives no stored credential', () async {
+    const other = 'https://other.invalid/api/v1';
+    expect(
+      await startup.initializeWithUrl(other),
+      InitializationResult.connectionFailed,
+    );
+    expect(
+      gateway.requests.single.headers.containsKey('Authorization'),
+      isFalse,
+    );
+    expect(store.values['api_secret'], 'paired');
+    expect(sockets, isEmpty);
+  });
+
+  testWidgets(
+    'automatic retry loads live data and warm launches do not stack screens or sockets',
+    (tester) async {
+      gateway.networkAvailable = false;
+      await tester.pumpWidget(MyApp(startupManager: startup));
+      await tester.pumpAndSettle();
+      expect(find.text('Try again'), findsOneWidget);
+      gateway.networkAvailable = true;
+      gateway.room = null;
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.byType(RoomSelectionScreen), findsOneWidget);
+      final first = tester.state(find.byType(RoomSelectionScreen));
+      for (var i = 0; i < 4; i++) {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'com.fastybird.smartpanel/home',
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('launch'),
+          ),
+          null,
+        );
+        await tester.pump();
+      }
+      await tester.pump(const Duration(seconds: 10));
+      expect(tester.state(find.byType(RoomSelectionScreen)), same(first));
+      expect(sockets.single.starts, [('paired', _gateway)]);
+      expect(
+        gateway.requests.where((r) => r.path.endsWith('/me')),
+        hasLength(1),
+      );
+      expect(store.values['api_secret'], 'paired');
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(sockets.single.closed, isTrue);
+      expect(store.values['api_secret'], 'paired');
+      await tester.pump();
+    },
+  );
+
+  test(
+    'a refresh during startup connects only once with the renewed token',
+    () async {
+      gateway.displayStatus = 401;
+      gateway.refreshStatus = 200;
+      expect(
+        await startup.initializeWithUrl(_gateway),
+        InitializationResult.success,
+      );
+      expect(store.values['api_secret'], 'renewed');
+      expect(
+        gateway.requests.where((r) => r.path.endsWith('/refresh-token')),
+        hasLength(1),
+      );
+      expect(sockets.single.starts, [('renewed', _gateway)]);
+      startup.dispose();
+    },
+  );
+
+  test(
+    'an unavailable refresh after 401 cannot discard a valid pairing',
+    () async {
+      gateway.displayStatus = 401;
+      expect(
+        await startup.initializeWithUrl(_gateway),
+        InitializationResult.connectionFailed,
+      );
+      expect(store.values['api_secret'], 'paired');
+      expect(
+        gateway.requests.where((r) => r.path.endsWith('/refresh-token')),
+        hasLength(1),
+      );
+      expect(
+        gateway.requests.where((r) => r.path.contains('/register')),
+        isEmpty,
+      );
+      expect(sockets.single.starts, isEmpty);
+    },
+  );
+
+  test(
+    'a refused refresh still revokes access and requires registration',
+    () async {
+      gateway.displayStatus = 401;
+      gateway.refreshStatus = 403;
+      expect(
+        await startup.initializeWithUrl(_gateway),
+        InitializationResult.connectionFailed,
+      );
+      expect(store.values['api_secret'], isNull);
+      expect(gateway.requests.any((r) => r.path.contains('/register')), isTrue);
+      expect(sockets.single.starts, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a stalled health check times out, retry stays single across Home resumes and rotation',
+    (tester) async {
+      final gate = gateway.healthGate = Completer<void>();
+      await tester.pumpWidget(MyApp(startupManager: startup));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(gateway.requests, hasLength(1));
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pump();
+      expect(find.text('Gateway setup'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(gateway.requests, hasLength(2));
+      expect(find.text('Trying…'), findsOneWidget);
+      final navigation = tester.state<NavigatorState>(find.byType(Navigator));
+      for (final size in [
+        const Size(480, 800),
+        const Size(800, 480),
+        const Size(480, 480),
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'com.fastybird.smartpanel/home',
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('launch'),
+          ),
+          null,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpWidget(MyApp(startupManager: startup));
+        expect(
+          tester.state<NavigatorState>(find.byType(Navigator)),
+          same(navigation),
+        );
+        expect(navigation.canPop(), isFalse);
+      }
+      addTearDown(tester.view.reset);
+      await tester.pump(const Duration(seconds: 6));
+      expect(gateway.requests, hasLength(2));
+      gateway.healthStatus = 503;
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Try again'), findsOneWidget);
+      expect(sockets, isEmpty);
+      expect(store.values['api_secret'], 'paired');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 10));
+      expect(gateway.requests, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'manual retry and cancelled setup preserve the gateway and only restore opens Android',
+    (tester) async {
+      const channel = MethodChannel('com.fastybird.smartpanel/home');
+      final calls = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      gateway.healthStatus = 503;
+      await tester.pumpWidget(MyApp(startupManager: startup));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      await tester.ensureVisible(find.text('Android Home'));
+      await tester.tap(find.text('Android Home'));
+      await tester.pumpAndSettle();
+      expect(calls, ['restore']);
+      await tester.tap(find.text('Gateway setup'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 6));
+      expect(gateway.requests, hasLength(1));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(gateway.requests, hasLength(2));
+      expect(store.values['api_secret'], 'paired');
+      expect(await startup.getEffectiveBackendUrl(), _gateway);
+      final pending = gateway.healthGate = Completer<void>();
+      for (var i = 0; i < 4; i++) {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          channel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            const MethodCall('launch'),
+          ),
+          null,
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(gateway.requests, hasLength(3));
+      pending.complete();
+      await tester.pumpAndSettle();
+      expect(calls, ['restore']);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

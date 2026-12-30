@@ -805,6 +805,27 @@ class AppLocalizationsDe extends AppLocalizations {
       'Es löscht alle Daten auf diesem Panel und seinem Gateway. Das lässt sich nicht rückgängig machen.';
 
   @override
+  String get android_home_title => 'Start-App';
+
+  @override
+  String get android_home_choose => 'Wählen';
+
+  @override
+  String get android_home_offer =>
+      'Smart Panel als Start-App anbieten? Wählen Sie es in Android aus. Wählen Sie hier die bisherige Start-App, um zurückzuwechseln.';
+
+  @override
+  String get android_home_unavailable => 'Start-App nicht einstellbar';
+
+  @override
+  String get startup_retry_message =>
+      'Das Panel versucht es weiter. Prüfen Sie Netzwerk und Gateway.';
+
+  @override
+  String get startup_forget_gateway =>
+      'Gateway und Kopplung vergessen? Das Panel muss erneut gekoppelt werden.';
+
+  @override
   String get settings_maintenance_system_heading => 'System';
 
   @override
