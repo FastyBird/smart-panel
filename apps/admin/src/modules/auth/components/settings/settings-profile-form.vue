@@ -251,12 +251,12 @@ let syncing = false;
 // A save can settle after this form was built from the profile it replaces (switching tabs while it runs remounts the
 // form). Fields the user has not typed into follow the saved profile; fields typed into keep the newer input, and are
 // clean again once they match it
-watch([(): SettingsProfileFormProps['profile'] => props.profile, theme], (): void => {
+const followSaved = (fields: (keyof SettingsProfileFormFields)[]): void => {
 	const saved = profileValues(props.profile);
 
 	syncing = true;
 
-	(Object.keys(edited) as (keyof SettingsProfileFormFields)[]).forEach((field): void => {
+	fields.forEach((field): void => {
 		if (!edited[field]) {
 			Object.assign(profileForm, { [field]: saved[field] });
 		} else if (sameValue(profileForm[field], saved[field])) {
@@ -265,7 +265,15 @@ watch([(): SettingsProfileFormProps['profile'] => props.profile, theme], (): voi
 	});
 
 	syncing = false;
-});
+};
+
+watch(
+	(): SettingsProfileFormProps['profile'] => props.profile,
+	(): void => followSaved(Object.keys(edited) as (keyof SettingsProfileFormFields)[])
+);
+
+// The theme alone: a field typed back to its old value while a save runs must stay marked until the saved profile comes
+watch(theme, (): void => followSaved(['theme']));
 
 watch(
 	formChanged,

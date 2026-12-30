@@ -275,6 +275,21 @@ describe('SettingsProfileForm', (): void => {
 		expect(wrapper.emitted('update:remoteFormChanged')?.at(-1)).toEqual([true]);
 	});
 
+	it('keeps such a field when the theme is switched in the top bar before the save is done', async (): Promise<void> => {
+		const firstNameInput = wrapper.find('input[name="firstName"]');
+
+		await firstNameInput.setValue('Jane');
+		await firstNameInput.setValue('John');
+
+		theme.value = 'dark';
+		await flushPromises();
+
+		await wrapper.setProps({ profile: { ...wrapper.props().profile, firstName: 'Jane' } });
+		await flushPromises();
+
+		expect((firstNameInput.element as HTMLInputElement).value).toBe('John');
+	});
+
 	it('follows later saves again once an edited field matches the saved profile', async (): Promise<void> => {
 		const firstNameInput = wrapper.find('input[name="firstName"]');
 
