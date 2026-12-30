@@ -89,12 +89,13 @@ export const usePersonalTokens = (): IUsePersonalTokens => {
 		try {
 			const revokePath = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/tokens/{id}`;
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			const { error } = await backend.client.PATCH(revokePath as any, {
+			const { response } = await backend.client.PATCH(revokePath as any, {
 				params: { path: { id } },
 				body: { data: { type: 'long-live', revoked: true } },
 			});
-			// The client does not throw when the server refuses: a token that still works must not read as revoked
-			if (error) return false;
+			// The client does not throw when the server refuses, and an empty answer leaves its error empty too: a token that
+			// still works must not read as revoked
+			if (!response.ok) return false;
 			tokens.value = tokens.value.filter((token) => token.id !== id);
 			await fetchTokens();
 			return true;
@@ -107,7 +108,8 @@ export const usePersonalTokens = (): IUsePersonalTokens => {
 		try {
 			const deletePath = `/${MODULES_PREFIX}/${AUTH_MODULE_PREFIX}/tokens/{id}`;
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
-			await backend.client.DELETE(deletePath as any, { params: { path: { id } } });
+			const { response } = await backend.client.DELETE(deletePath as any, { params: { path: { id } } });
+			if (!response.ok) return false;
 			await fetchTokens();
 			return true;
 		} catch {

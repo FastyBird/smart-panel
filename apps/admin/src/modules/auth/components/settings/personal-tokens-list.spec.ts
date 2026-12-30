@@ -96,8 +96,9 @@ describe('PersonalTokensList', (): void => {
 	});
 
 	it.each([
-		['revoked', {}, 0],
-		['still there when the server refuses', { error: {} }, 1],
+		['revoked', { response: { ok: true } }, 0],
+		['still there when the server refuses', { error: {}, response: { ok: false } }, 1],
+		['still there when the refusal says nothing', { response: { ok: false } }, 1],
 	])('shows a token as %s', async (_result: string, answer: object, left: number): Promise<void> => {
 		vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never);
 		mocks.client.GET.mockResolvedValueOnce({ data: { data: [token({})] } }).mockResolvedValue({ data: { data: [] } });
@@ -129,7 +130,7 @@ describe('PersonalTokensList', (): void => {
 		mocks.client.GET.mockResolvedValueOnce({ data: { data: [token({}), token({ id: 'two' })] } })
 			.mockResolvedValueOnce({ error: {} })
 			.mockResolvedValueOnce({ data: { data: [token({ id: 'two' }), token({ id: 'new' })] } });
-		mocks.client.PATCH.mockResolvedValue({});
+		mocks.client.PATCH.mockResolvedValue({ response: { ok: true } });
 
 		const wrapper = await show();
 
@@ -157,5 +158,21 @@ describe('PersonalTokensList', (): void => {
 		const buttons = wrapper.findAll('[data-test-id="personal-token-revoke"]');
 
 		expect(buttons.map((button) => button.attributes('disabled') !== undefined)).toEqual([true, true]);
+	});
+
+	it('lets a token expire on a page that stays open', async (): Promise<void> => {
+		vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+		mocks.client.GET.mockResolvedValue({ data: { data: [token({ expires_at: new Date(Date.now() + 90_000).toISOString() })] } });
+
+		const wrapper = await show();
+		const expiry = wrapper.find('[data-test-id="personal-token-expiry"]');
+
+		expect(expiry.classes()).not.toContain('text-danger');
+
+		vi.advanceTimersByTime(120_000);
+		await flushPromises();
+		vi.useRealTimers();
+
+		expect(expiry.classes()).toContain('text-danger');
 	});
 });

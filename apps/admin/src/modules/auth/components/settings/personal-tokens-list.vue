@@ -267,6 +267,7 @@ import {
 } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
+import { useNow } from '@vueuse/core';
 
 import { StateView, useClipboard, useFlashMessage } from '../../../../common';
 import type { IPersonalToken } from '../../composables/usePersonalTokens';
@@ -318,14 +319,17 @@ const formatDate = (date: string): string => new Intl.DateTimeFormat(locale.valu
 const formatDateTime = (date: string): string =>
 	new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
 
+// So a token expires on a page that stays open
+const now = useNow({ interval: 60_000 });
+
 // "today", "yesterday" or "in 60 days"; the exact time is in the tooltip
 const formatDay = (date: string): string => {
-	const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
+	const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - new Date(now.value).setHours(0, 0, 0, 0)) / 86_400_000);
 
 	return new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' }).format(days, 'day');
 };
 
-const isExpired = (token: IPersonalToken): boolean => token.expires_at !== null && new Date(token.expires_at) < new Date();
+const isExpired = (token: IPersonalToken): boolean => token.expires_at !== null && new Date(token.expires_at) <= now.value;
 
 const expiry = (token: IPersonalToken): string => {
 	if (token.expires_at === null) {

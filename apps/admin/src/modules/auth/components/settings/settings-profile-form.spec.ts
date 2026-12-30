@@ -173,6 +173,8 @@ describe('SettingsProfileForm', (): void => {
 
 		// Back to what is still the saved one: newer input all the same
 		select.vm.$emit('update:modelValue', 'auto');
+		await wrapper.setProps({ profile: { ...wrapper.props().profile } });
+		await flushPromises();
 		resolveEdit({});
 		await flushPromises();
 

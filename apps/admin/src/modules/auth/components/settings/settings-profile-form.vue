@@ -269,10 +269,11 @@ const followSaved = (fields: (keyof SettingsProfileFormFields)[]): void => {
 
 watch(
 	(): SettingsProfileFormProps['profile'] => props.profile,
-	(): void => followSaved(Object.keys(edited) as (keyof SettingsProfileFormFields)[])
+	(): void => followSaved(['email', 'firstName', 'lastName', 'language'])
 );
 
-// The theme alone: a field typed back to its old value while a save runs must stay marked until the saved profile comes
+// Apart from the account: a field set back to its old value while a save runs must stay marked until what was saved, the
+// profile or the theme, is there
 watch(theme, (): void => followSaved(['theme']));
 
 watch(

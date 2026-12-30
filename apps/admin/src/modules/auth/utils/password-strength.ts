@@ -10,6 +10,13 @@ const lengthOnce = (password: string): number => {
 	return password.length;
 };
 
+/** How many characters only carry on a run: "3456" in "123456", "cdef" in "abcdef" */
+const inRuns = (password: string): number => {
+	const steps = [...password].slice(1).map((char, index): number => char.charCodeAt(0) - password.charCodeAt(index));
+
+	return steps.filter((step, index) => index > 0 && Math.abs(step) <= 1 && step === steps[index - 1]).length;
+};
+
 /** A hint only, no rule: length counts most, as a short sentence is stronger than a few odd characters */
 export const passwordStrength = (password: string): PasswordStrength => {
 	if (password === '') return 0;
@@ -17,7 +24,7 @@ export const passwordStrength = (password: string): PasswordStrength => {
 	// "aaaaaaaaaaaaaaaa" and "1212121212121212" are long, and still the first to be tried
 	if (new Set(password).size < 5) return 1;
 
-	const length = lengthOnce(password);
+	const length = Math.min(lengthOnce(password), password.length - inRuns(password));
 
 	return (1 + [8, 12, 16].filter((step) => length >= step).length) as PasswordStrength;
 };
