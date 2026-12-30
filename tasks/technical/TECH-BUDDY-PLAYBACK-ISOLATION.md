@@ -61,6 +61,8 @@ The checked criteria cover the offline panel implementation. The actual Okay Nab
 zero wakes or handoffs during three synthetic replies, a chime, overlapping priority output and recovery.
 The same input at 2,000 ms produced one command from the exact detection boundary. The panel currently
 presents priority overlays without generating local alert audio. Their delivery and ordering are unchanged.
+Regression tests also cover failed and timed-out player shutdown, a replacement after reopening chat,
+late confirmation of silence and changes to microphone access while the chat stays open.
 
 - [ ] Verify echo decay, wake recovery, audible priority output and CPU on an authorized physical
       speaker and microphone pair. No device has qualified echo cancellation or hands-free activation.

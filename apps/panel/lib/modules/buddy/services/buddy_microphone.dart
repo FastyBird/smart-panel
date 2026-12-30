@@ -27,6 +27,7 @@ class BuddyMicrophone extends ChangeNotifier {
        _platform = platform ?? RecordPlatform.instance {
     final clock = Stopwatch()..start();
     now = elapsed ?? () => clock.elapsed;
+    _access.value = allowed;
     _display.addListener(_privacyChanged);
     _display.choices.addListener(_privacyChanged);
   }
@@ -51,8 +52,14 @@ class BuddyMicrophone extends ChangeNotifier {
 
   bool get manual => _owner?.manual ?? false;
 
+  // Capture listeners treat every notification on the microphone as a
+  // revocation. UI consumers also need to observe restored local access.
+  final _access = ValueNotifier(false);
+  ValueListenable<bool> get access => _access;
+
   void _privacyChanged() {
     if (!allowed) _revoke();
+    if (!_disposed) _access.value = allowed;
   }
 
   void _revoke() {
@@ -87,6 +94,8 @@ class BuddyMicrophone extends ChangeNotifier {
     _display.removeListener(_privacyChanged);
     _display.choices.removeListener(_privacyChanged);
     onManualChanged = null;
+    _access.value = false;
+    _access.dispose();
     playback.dispose();
     notifyListeners();
     super.dispose();

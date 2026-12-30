@@ -40,10 +40,14 @@ class PlaybackIsolation extends ChangeNotifier {
   bool _speaker = true;
   bool _disposed = false;
   int _outputs = 0;
+  int _responses = 0;
   Timer? _tail;
 
   bool get _interrupted => _disposed || !_connected || _priority;
   bool get canPlayResponse => !_interrupted && _speaker;
+  // The new reply already holds a reservation. A second reservation means
+  // an earlier player (possibly from a closed chat) has not confirmed silence.
+  bool get canStartReservedResponse => canPlayResponse && _responses == 1;
   bool get canRecord => state == PlaybackState.quiet;
 
   PlaybackState get state {
@@ -55,15 +59,17 @@ class PlaybackIsolation extends ChangeNotifier {
 
   /// Each source owns only its own release. Priority announcements never
   /// need permission from Buddy. Only ordinary TTS checks [canPlayResponse].
-  VoidCallback beginPlayback() {
+  VoidCallback beginPlayback({bool response = false}) {
     if (_disposed) return () {};
     _outputs++;
+    if (response) _responses++;
     _changed();
     var released = false;
     return () {
       if (_disposed || released) return;
       released = true;
       _outputs--;
+      if (response) _responses--;
       _changed();
     };
   }

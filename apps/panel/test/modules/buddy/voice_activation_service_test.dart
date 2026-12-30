@@ -1373,6 +1373,7 @@ class _Player extends Fake implements AudioPlayer {
   final finished = Completer<void>();
   Completer<Duration?>? loading;
   Completer<void>? stopping;
+  Completer<void>? disposing;
   bool failStop = false;
   bool failDispose = false;
   bool disposed = false;
@@ -1410,6 +1411,7 @@ class _Player extends Fake implements AudioPlayer {
   @override
   Future<void> dispose() async {
     if (failDispose) throw StateError('failed disposal');
+    await disposing?.future;
     disposed = true;
   }
 }
@@ -1589,6 +1591,77 @@ void _playbackTests() {
       });
     },
   );
+
+  for (final timeout in [false, true]) {
+    test(
+      'failed shutdown blocks replacement until silence (timeout: $timeout)',
+      () {
+        fakeAsync((time) {
+          final p = _Panel(time);
+          final first = p.player;
+          if (timeout) {
+            first.stopping = Completer<void>();
+            first.disposing = Completer<void>();
+          } else {
+            first.failStop = first.failDispose = true;
+          }
+          p.play('first');
+          final second = p.player = _Player();
+          p.play('second');
+          time.elapse(const Duration(seconds: 5));
+          expect(second.plays, 0);
+          expect(p.tts.currentMessageId, 'second');
+          expect(p.tts.isLoading || p.tts.isPlaying, isFalse);
+          expect(p.tts.error, isNotNull);
+          expect(p.tts.canRecord, isFalse);
+          p.play('third');
+          expect(second.plays, 0);
+
+          if (timeout) {
+            first.stopping!.complete();
+          } else {
+            first.finished.complete();
+          }
+          time.flushMicrotasks();
+          p.play('fresh');
+          expect(second.plays, 1);
+          first.disposing?.complete();
+          time.elapse(PlaybackIsolation.recovery);
+          expect(p.tts.canRecord, isFalse);
+          expect(p.tts.isPlayingMessage('fresh'), isTrue);
+          second.finished.complete();
+          time.elapse(PlaybackIsolation.recovery);
+          expect(p.tts.canRecord, isTrue);
+          p.dispose();
+        });
+      },
+    );
+  }
+
+  test('a reopened chat cannot play over a previous unconfirmed response', () {
+    fakeAsync((time) {
+      final p = _Panel(time);
+      final old = AudioPlaybackService(
+        microphone: p.f.service.microphone,
+        createPlayer: () => p.player,
+      );
+      final first = p.player
+        ..failStop = true
+        ..failDispose = true;
+      unawaited(old.playMessageAudio('first', 'synthetic'));
+      time.flushMicrotasks();
+      old.dispose();
+      time.flushMicrotasks();
+      p.player = _Player();
+      p.play('second');
+      expect(p.player.plays, 0);
+      first.finished.complete();
+      time.flushMicrotasks();
+      p.play('fresh');
+      expect(p.player.plays, 1);
+      p.dispose();
+    });
+  });
 
   test('unconfirmed output stays isolated until its late completion', () {
     fakeAsync((time) {

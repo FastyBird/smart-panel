@@ -26,9 +26,14 @@ Settings shows **Paused** when activation is enabled and the engine is stopped.
 
 TTS has a 15 s loading deadline and a playback deadline of the reported duration plus 15 s
 (135 s total for unknown duration). Completion, pause, failure, replacement, cancellation
-and page disposal retire the request. Stop and disposal each get 2 s. When both fail on an
-audible request, keep input closed until a late completion confirms silence. A timeout alone
-cannot prove that output stopped. Module disposal cancels recovery and removes observers.
+and page disposal retire the request. Stop and disposal each get 2 s. When neither confirms
+silence, the microphone stays closed and Buddy rejects replacement replies, even in a reopened
+chat. A late successful stop, disposal or playback completion releases that response. A rejected
+reply must be requested again. Priority announcements remain independent.
+
+The Speak button follows effective microphone access while the chat stays open. A pending
+local mute disables it immediately. Restoring access can enable the button again when playback
+is quiet. It never starts recording by itself. Module disposal cancels recovery and removes observers.
 
 Buddy TTS is the local audio player in this revision. The doorbell and security providers
 show overlays and do not synthesize sounds. Their accepted lifetimes provide conservative

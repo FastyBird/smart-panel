@@ -60,6 +60,7 @@ class AudioPlaybackService extends ChangeNotifier {
        _getToken = getToken,
        _createPlayer = createPlayer ?? AudioPlayer.new {
     _microphone.playback.addListener(_policyChanged);
+    _microphone.access.addListener(_policyChanged);
   }
 
   final BuddyMicrophone _microphone;
@@ -100,7 +101,7 @@ class AudioPlaybackService extends ChangeNotifier {
     if (_currentMessageId == messageId && _current != null) return stop();
 
     // Reserve before any await, including a previous stop or URL load.
-    final request = _Response(isolation.beginPlayback());
+    final request = _Response(isolation.beginPlayback(response: true));
     if (_disposed || !isolation.canPlayResponse) return request.close();
     _closeCurrent();
     _current = request;
@@ -120,6 +121,12 @@ class AudioPlaybackService extends ChangeNotifier {
     try {
       await _closing;
       if (_current != request) return;
+      // Teardown has a deadline. Returning from it alone cannot establish
+      // silence. Reject this reply instead of playing it later without consent.
+      if (!_microphone.playback.canStartReservedResponse) {
+        _finish(request, failed: true);
+        return;
+      }
       final player = request.player = _createPlayer();
       void failed(Object _) => _finish(request, failed: true);
       // just_audio 0.9 filters platform errors from playerStateStream.
@@ -193,6 +200,7 @@ class AudioPlaybackService extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _microphone.playback.removeListener(_policyChanged);
+    _microphone.access.removeListener(_policyChanged);
     _closeCurrent();
     super.dispose();
   }

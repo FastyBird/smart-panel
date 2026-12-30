@@ -18,10 +18,12 @@ import 'package:fastybird_smart_panel/modules/buddy/repositories/buddy.dart';
 import 'package:fastybird_smart_panel/modules/buddy/service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/audio_playback_service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/audio_recording_service.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/buddy_microphone.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -303,6 +305,39 @@ void main() {
       await tester.pump();
       expect(enabled(), isTrue);
     });
+
+    testWidgets(
+      'Speak follows local microphone access in a chat opened muted',
+      (tester) async {
+        final choices = SettingChoices();
+        when(() => display.choices).thenReturn(choices);
+        when(() => display.hasMicrophoneEnabled).thenReturn(false);
+        final microphone = BuddyMicrophone(display);
+        final playback = AudioPlaybackService(microphone: microphone);
+        addTearDown(() {
+          playback.dispose();
+          microphone.dispose();
+          choices.dispose();
+        });
+        await pump(tester, BuddyChatPage(audioPlaybackService: playback));
+        await tester.pump();
+        bool enabled() => tester
+            .widget<Semantics>(find.bySemanticsLabel('Speak'))
+            .properties
+            .enabled!;
+        expect(enabled(), isFalse);
+        when(() => display.hasMicrophoneEnabled).thenReturn(true);
+        choices.choose(SettingChoices.microphone, true);
+        await tester.pump();
+        expect(enabled(), isTrue);
+        choices.choose(SettingChoices.microphone, false);
+        await tester.pump();
+        expect(enabled(), isFalse);
+        choices.clear();
+        await tester.pump();
+        expect(enabled(), isTrue);
+      },
+    );
 
     testWidgets('sends a starter question when it is tapped', (tester) async {
       buddy.onSend = (_) async =>

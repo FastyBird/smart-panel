@@ -558,13 +558,10 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 		final theme = Theme.of(context);
 		final neutrals = theme.neutrals;
 
-		final displayRepo = locator<DisplayRepository>();
-		final canRecordAudio = displayRepo.audioInputSupported && displayRepo.hasMicrophoneEnabled;
-
 		final off = notSetUp || (_initialized && _initFailed);
 		final isDisabled = !_initialized || off;
 		final isSending = buddyService.isSendingMessage;
-		final isMicDisabled = isDisabled || isSending || buddyService.isSttNotConfigured || !canRecordAudio;
+		final isMicDisabled = isDisabled || isSending || buddyService.isSttNotConfigured;
 		final isSendDisabled = isDisabled || isSending;
 		final height = AppSpacings.scale(metrics.input);
 
