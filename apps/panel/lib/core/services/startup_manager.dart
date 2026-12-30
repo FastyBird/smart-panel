@@ -1121,7 +1121,9 @@ class StartupManagerService {
       await _checkRegistrationStatus();
 
       // Get device information
-      final macAddress = await AppInfo.getMacAddress();
+      final macAddress = await AppInfo.getMacAddress(
+        linuxStorage: Platform.isAndroid || Platform.isIOS ? null : _securedStorageFallback,
+      );
       final appVersion = await AppInfo.getAppVersionInfo();
 
       // Detect audio capabilities
@@ -1147,7 +1149,6 @@ class StartupManagerService {
 
       if (kDebugMode) {
         debugPrint('[REGISTER DISPLAY] Registration data:');
-        debugPrint('  macAddress: ${macAddress.toUpperCase()}');
         debugPrint('  version: ${appVersion.version}');
         debugPrint('  build: ${appVersion.build}');
         debugPrint('  screenWidth: ${screenWidth.toInt()}');
