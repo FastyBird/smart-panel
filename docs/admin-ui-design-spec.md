@@ -267,6 +267,15 @@ activities are fixed, so each only has an edit button. The devices, displays and
 and how many more there are; reassigning and removing are in the menu of the row. On a phone the tag, the switch and the
 button of a mode go below its text.
 
+The modes are in the order of the wall display: a mode is moved by its handle, by dragging or with the arrow keys. A mode
+with domains that cannot run in the space says how many. Edit opens one mode in a 520 px drawer (the whole screen on a
+phone), with arrows to the modes beside it in the drawer's bar. Each domain is a row with Unchanged / Set, and Off for
+lights or Stop for media; its fields show only under Set, and under them whether it can run, or why not. Only what is
+saved can be checked, so a changed domain says "Checked once you save". A domain without devices has nothing to set and
+says so, and neither has security, which modes cannot change yet. Climate has no Off for the same reason. The switch and
+the order are not repeated in the drawer. "Reset to defaults" fills the form in and saves nothing. A missing value is told
+about under its field once Save was tried. Save keeps the drawer open, so the answer to the check is seen there.
+
 **System.** Info, Backups and Logs are tabs under one header, each a route of its own. *Info* shows cards in two columns from
 tablet landscape: About (the version and the system it runs on) and Power and temperature beside Software update, Hardware
 and Network, then Manage system over the whole width, a row per action that says what it does. A banner stands over the

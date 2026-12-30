@@ -331,7 +331,7 @@ const onAction = (domain: Domain): void => {
 		void router.push({ name: CamerasRouteNames.CAMERAS });
 	} else if (domain === 'media') {
 		onEditActivity(null);
-	} else if (domain !== 'energy') {
+	} else if (domain !== 'energy' && domain !== 'security') {
 		dialogs[domain] = true;
 	}
 };

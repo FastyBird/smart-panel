@@ -403,55 +403,42 @@
 			"coversUnsupported": "Niektórych osłon okiennych nie można ustawić w tej pozycji. Sprawdź ich sterowanie i dostępność.",
 			"mediaBindingMissing": "Skonfiguruj tę aktywność multimedialną przed użyciem jej w trybie.",
 			"mediaUnavailable": "Zapisana aktywność multimedialna nie ma zgodnego planu odtwarzania. Sprawdź jej konfigurację i urządzenia.",
-			"noActiveMedia": "Nie ma aktywnej aktywności multimedialnej do zatrzymania.",
-			"noTargets": "W tej przestrzeni nie ma dostępnych zgodnych urządzeń."
+			"noTargets": "W tej przestrzeni nie ma dostępnych zgodnych urządzeń.",
+			"other": "Teraz nie można tego tu wykonać."
 		},
 		"title": "Tryby",
-		"description": "Wybierz, co robi każdy tryb aktywności w tej przestrzeni.",
+		"description": "Wybierz, co robi każdy tryb aktywności w tej przestrzeni. Przeciągnij, aby zmienić kolejność.",
 		"enabled": "Włączony",
 		"disabled": "Wyłączony",
 		"edit": "Edytuj",
 		"save": "Zapisz",
 		"cancel": "Anuluj",
 		"reset": "Przywróć ustawienia domyślne",
-		"preview": "Podgląd zapisanych ustawień",
-		"enableBeforePreview": "Włącz i zapisz ten tryb przed wyświetleniem podglądu.",
-		"saveBeforePreview": "Zapisz zmiany przed wyświetleniem podglądu.",
-		"loading": "Ładowanie trybów aktywności…",
 		"loadFailed": "Nie udało się wczytać trybów aktywności. Spróbuj odświeżyć.",
 		"saveFailed": "Nie udało się zapisać zmian. Twoja wersja robocza została zachowana.",
 		"conflict": "Te ustawienia zmieniono w innym miejscu. Twoja wersja robocza została zachowana.",
 		"conflictReview": "Twoja wersja robocza pozostaje widoczna. Odrzuć ją, aby wczytać najnowsze zapisane ustawienia, a następnie ponownie je edytuj i zapisz.",
 		"discard": "Odrzuć wersję roboczą",
-		"order": "Kolejność wyświetlania",
-		"orderHelp": "Niższe liczby są wyświetlane wcześniej. Kolejność każdego trybu jest zapisywana osobno.",
 		"lighting": "Oświetlenie",
 		"climate": "Klimat",
 		"covers": "Osłony okienne",
 		"media": "Media",
 		"security": "Bezpieczeństwo",
-		"brightness": "Jasność (%)",
-		"defaultBrightness": "Użyj domyślnej jasności trybu oświetlenia",
-		"position": "Pozycja (0% zamknięte, 100% otwarte)",
+		"brightness": "Jasność",
+		"position": "Pozycja",
 		"lightingMode": "Tryb oświetlenia",
-		"mediaActivity": "Aktywność multimedialna",
+		"mediaActivity": "Aktywność",
 		"climateKind": "Ustawienie temperatury",
 		"none": "Nie ustawiono",
-		"preset": "Ustawienie termostatu",
-		"setpoint": "Temperatura docelowa (°C)",
-		"delta": "Zmiana temperatury (°C)",
+		"preset": "Ustawienie",
+		"setpoint": "Cel",
+		"delta": "Zmiana",
 		"climateMode": "Tryb klimatu",
 		"climateUnsupported": "Ta akcja klimatyzacji jest niedostępna dla wybranych urządzeń. Sprawdź ustawienie wstępne, włączenie automatyzacji i zgodność urządzeń.",
-		"climateAutomation": "Włącz automatyzację termostatu i wybierz ustawienie wstępne lub działanie dotyczące temperatury. Podgląd sprawdza cele bez wprowadzania zmian. Wstrzymanie ręczne, wyłączenie i limity ochronne nadal obowiązują.",
-		"securityUnsupported": "Możesz zapisać ustawienia bezpieczeństwa, ale tryby aktywności nie mogą ich jeszcze zastosować.",
-		"invalid": "Sprawdź ustawienia przed zapisaniem.",
+		"securityUnsupported": "Tryby nie mogą jeszcze zmieniać zabezpieczeń.",
 		"readOnly": "Nie masz uprawnień do edycji trybów aktywności.",
 		"refresh": "Odśwież",
-		"editTitle": "Edytuj tryby",
-		"previewTitle": "Podgląd zapisanych ustawień",
 		"close": "Zamknij",
-		"switchTitle": "Niezapisane zmiany",
-		"switchConfirm": "Otwarcie innego trybu odrzuci niezapisane zmiany w tym trybie.",
 		"missing": "Niedostępne",
 		"modes": {
 			"work": "Praca",
@@ -460,14 +447,6 @@
 			"entertainment": "Rozrywka",
 			"away": "Poza domem"
 		},
-		"statuses": {
-			"ready": "Gotowe",
-			"disabled": "Wyłączone",
-			"no_targets": "Brak zgodnych urządzeń",
-			"unsupported": "Jeszcze nieobsługiwane",
-			"failed": "Niepowodzenie",
-			"succeeded": "Polecenia przyjęte"
-		},
 		"lightingModes": {
 			"off": "Wyłączone",
 			"work": "Praca",
@@ -475,7 +454,6 @@
 			"night": "Noc"
 		},
 		"climateKinds": {
-			"none": "Nie ustawiono",
 			"preset": "Ustawienie termostatu",
 			"setpoint": "Temperatura docelowa",
 			"delta": "Zmiana temperatury"
@@ -496,9 +474,59 @@
 			"background": "W tle",
 			"off": "Wyłączone"
 		},
-		"leaveUnchanged": "Bez zmian",
-		"apply": "Ustaw",
-		"noChanges": "Brak zmian urządzeń"
+		"noChanges": "Brak zmian urządzeń",
+		"listConflict": "Te ustawienia zmieniono w innym miejscu. Lista pokazuje aktualny stan, spróbuj ponownie.",
+		"listSaveFailed": "Nie udało się zapisać zmiany. Spróbuj ponownie.",
+		"reorder": {
+			"hint": "Kolejność zmienisz przeciąganiem lub klawiszami strzałek",
+			"handle": "Przesuń {mode}, pozycja {position}"
+		},
+		"blocked": "Wszystkie funkcje można wykonać | {count} funkcji nie można tu wykonać | {count} funkcji nie można tu wykonać | {count} funkcji nie można tu wykonać",
+		"editMode": "Edytuj tryb: {mode}",
+		"appliedWhen": "{space} · stosowane po uruchomieniu trybu",
+		"hint": "Wybierz, co się zmienia po uruchomieniu trybu. Bez zmian pozostawia wszystko tak, jak jest.",
+		"previous": "Poprzedni tryb",
+		"next": "Następny tryb",
+		"actions": {
+			"unchanged": "Bez zmian",
+			"set": "Ustaw",
+			"off": "Wyłącz",
+			"stop": "Zatrzymaj"
+		},
+		"brightnessHelp": "Puste użyje własnego poziomu trybu",
+		"positionHelp": "0% zamknięte, 100% otwarte",
+		"climateHelp": "Termostat musi zezwalać na automatyzację. Wstrzymanie ręczne, wyłączenie i limity ochronne nadal obowiązują.",
+		"choose": {
+			"lighting": "Wybierz tryb",
+			"brightness": "Domyślna",
+			"climate": "Wybierz ustawienie",
+			"preset": "Wybierz ustawienie",
+			"climateMode": "Ogrzewanie lub chłodzenie",
+			"media": "Wybierz aktywność"
+		},
+		"errors": {
+			"lighting": "Wybierz tryb oświetlenia lub pozostaw oświetlenie bez zmian.",
+			"climate": "Wybierz ustawienie temperatury lub pozostaw klimat bez zmian.",
+			"preset": "Wybierz ustawienie termostatu.",
+			"climateMode": "Wybierz ogrzewanie lub chłodzenie.",
+			"temperature": "Podaj temperaturę.",
+			"position": "Podaj pozycję.",
+			"media": "Wybierz aktywność lub pozostaw media bez zmian."
+		},
+		"readiness": {
+			"ready": "Gotowe",
+			"stop": "Zatrzymuje to, co jest odtwarzane. Jeśli nic nie gra, nic nie robi.",
+			"later": "Sprawdzane po zapisaniu",
+			"enable": "Włącz tryb, aby to sprawdzić",
+			"failed": "Nie udało się sprawdzić, czy można to tu wykonać"
+		},
+		"noDevices": {
+			"lighting": "W tej przestrzeni nie ma świateł. Dodaj je w sekcji Urządzenia.",
+			"climate": "W tej przestrzeni nie ma urządzeń klimatycznych. Dodaj je w sekcji Urządzenia.",
+			"covers": "W tej przestrzeni nie ma osłon. Dodaj je w sekcji Urządzenia.",
+			"media": "W tej przestrzeni nie ma urządzeń multimedialnych. Dodaj je w sekcji Urządzenia."
+		},
+		"noChangesMade": "Brak zmian"
 	},
 	"schedules": {
 		"title": "Harmonogramy",

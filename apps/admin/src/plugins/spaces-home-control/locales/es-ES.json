@@ -403,55 +403,42 @@
 			"coversUnsupported": "Algunas persianas no admiten esta posición. Comprueba sus controles y disponibilidad.",
 			"mediaBindingMissing": "Configura esta actividad multimedia antes de usarla en un modo.",
 			"mediaUnavailable": "La actividad multimedia guardada no tiene un plan de reproducción compatible. Comprueba su configuración y sus dispositivos.",
-			"noActiveMedia": "No hay ninguna actividad multimedia activa que detener.",
-			"noTargets": "No hay dispositivos compatibles disponibles en este espacio."
+			"noTargets": "No hay dispositivos compatibles disponibles en este espacio.",
+			"other": "Ahora mismo no puede ejecutarse aquí."
 		},
 		"title": "Modos",
-		"description": "Elige qué hace cada modo de actividad en este espacio.",
+		"description": "Elige qué hace cada modo de actividad en este espacio. Arrastra para reordenar.",
 		"enabled": "Activado",
 		"disabled": "Desactivado",
 		"edit": "Editar",
 		"save": "Guardar",
 		"cancel": "Cancelar",
 		"reset": "Restablecer valores predeterminados",
-		"preview": "Vista previa de los ajustes guardados",
-		"enableBeforePreview": "Activa y guarda este modo antes de ver la vista previa.",
-		"saveBeforePreview": "Guarda los cambios antes de ver la vista previa.",
-		"loading": "Cargando modos de actividad…",
 		"loadFailed": "No se pudieron cargar los modos de actividad. Prueba a actualizar.",
 		"saveFailed": "No se pudieron guardar los cambios. Tu borrador se ha conservado.",
 		"conflict": "Estos ajustes se cambiaron en otro lugar. Tu borrador se ha conservado.",
 		"conflictReview": "Tu borrador sigue visible. Descártalo para cargar los últimos ajustes guardados y después vuelve a editarlos y guardarlos.",
 		"discard": "Descartar borrador",
-		"order": "Orden de visualización",
-		"orderHelp": "Los números más bajos aparecen primero. El orden de cada modo se guarda por separado.",
 		"lighting": "Iluminación",
 		"climate": "Climatización",
 		"covers": "Persianas",
 		"media": "Multimedia",
 		"security": "Seguridad",
-		"brightness": "Brillo (%)",
-		"defaultBrightness": "Usar el brillo predeterminado del modo de iluminación",
-		"position": "Posición (0 % cerrada, 100 % abierta)",
+		"brightness": "Brillo",
+		"position": "Posición",
 		"lightingMode": "Modo de iluminación",
-		"mediaActivity": "Actividad multimedia",
+		"mediaActivity": "Actividad",
 		"climateKind": "Ajuste de temperatura",
 		"none": "Sin configurar",
-		"preset": "Preajuste del termostato",
-		"setpoint": "Temperatura objetivo (°C)",
-		"delta": "Cambio de temperatura (°C)",
+		"preset": "Preajuste",
+		"setpoint": "Objetivo",
+		"delta": "Cambio",
 		"climateMode": "Modo de climatización",
 		"climateUnsupported": "Esta acción de climatización no está disponible para los dispositivos seleccionados. Comprueba el preajuste, la activación de la automatización y la compatibilidad de los dispositivos.",
-		"climateAutomation": "Activa la automatización del termostato y elige un preajuste o una acción de temperatura. La vista previa comprueba los destinos sin aplicar cambios. La pausa manual, el apagado y los límites de protección siguen vigentes.",
-		"securityUnsupported": "Puedes guardar los ajustes de seguridad, pero los modos de actividad aún no pueden aplicarlos.",
-		"invalid": "Revisa los ajustes antes de guardar.",
+		"securityUnsupported": "Los modos aún no pueden cambiar la seguridad.",
 		"readOnly": "No tienes permiso para editar los modos de actividad.",
 		"refresh": "Actualizar",
-		"editTitle": "Editar modos",
-		"previewTitle": "Vista previa de los ajustes guardados",
 		"close": "Cerrar",
-		"switchTitle": "Cambios sin guardar",
-		"switchConfirm": "Al abrir otro modo se descartan los cambios sin guardar de este.",
 		"missing": "No disponible",
 		"modes": {
 			"work": "Trabajo",
@@ -460,14 +447,6 @@
 			"entertainment": "Entretenimiento",
 			"away": "Ausente"
 		},
-		"statuses": {
-			"ready": "Listo",
-			"disabled": "Desactivado",
-			"no_targets": "Sin dispositivos compatibles",
-			"unsupported": "Aún no compatible",
-			"failed": "Fallido",
-			"succeeded": "Órdenes aceptadas"
-		},
 		"lightingModes": {
 			"off": "Apagado",
 			"work": "Trabajo",
@@ -475,7 +454,6 @@
 			"night": "Noche"
 		},
 		"climateKinds": {
-			"none": "Sin configurar",
 			"preset": "Preajuste del termostato",
 			"setpoint": "Temperatura objetivo",
 			"delta": "Cambio de temperatura"
@@ -496,9 +474,59 @@
 			"background": "De fondo",
 			"off": "Apagado"
 		},
-		"leaveUnchanged": "Sin cambios",
-		"apply": "Configurar",
-		"noChanges": "Sin cambios en dispositivos"
+		"noChanges": "Sin cambios en dispositivos",
+		"listConflict": "Estos ajustes se cambiaron en otro lugar. La lista muestra los más recientes; inténtalo de nuevo.",
+		"listSaveFailed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
+		"reorder": {
+			"hint": "Arrastra, o usa las teclas de flecha, para cambiar el orden",
+			"handle": "Mover {mode}, posición {position}"
+		},
+		"blocked": "Todas las funciones pueden ejecutarse | {count} función no puede ejecutarse aquí | {count} funciones no pueden ejecutarse aquí",
+		"editMode": "Editar modo: {mode}",
+		"appliedWhen": "{space} · se aplica al iniciar este modo",
+		"hint": "Elige qué cambia al iniciar este modo. Sin cambios lo deja todo como está.",
+		"previous": "Modo anterior",
+		"next": "Modo siguiente",
+		"actions": {
+			"unchanged": "Sin cambios",
+			"set": "Ajustar",
+			"off": "Apagar",
+			"stop": "Detener"
+		},
+		"brightnessHelp": "Vacío usa el nivel propio del modo",
+		"positionHelp": "0 % cerrada, 100 % abierta",
+		"climateHelp": "El termostato debe permitir la automatización. La pausa manual, el apagado y los límites de protección siguen vigentes.",
+		"choose": {
+			"lighting": "Elige un modo",
+			"brightness": "Por defecto",
+			"climate": "Elige un ajuste",
+			"preset": "Elige un preajuste",
+			"climateMode": "Calefacción o refrigeración",
+			"media": "Elige una actividad"
+		},
+		"errors": {
+			"lighting": "Elige un modo de iluminación o deja la iluminación sin cambios.",
+			"climate": "Elige un ajuste de temperatura o deja la climatización sin cambios.",
+			"preset": "Elige un preajuste.",
+			"climateMode": "Elige calefacción o refrigeración.",
+			"temperature": "Introduce una temperatura.",
+			"position": "Introduce una posición.",
+			"media": "Elige una actividad o deja la multimedia sin cambios."
+		},
+		"readiness": {
+			"ready": "Listo",
+			"stop": "Detiene lo que se esté reproduciendo. Si no hay nada, no hace nada.",
+			"later": "Se comprueba al guardar",
+			"enable": "Activa el modo para comprobarlo",
+			"failed": "No se pudo comprobar si puede ejecutarse aquí"
+		},
+		"noDevices": {
+			"lighting": "No hay luces en este espacio. Añade una en Dispositivos.",
+			"climate": "No hay dispositivos de clima en este espacio. Añade uno en Dispositivos.",
+			"covers": "No hay persianas en este espacio. Añade una en Dispositivos.",
+			"media": "No hay dispositivos multimedia en este espacio. Añade uno en Dispositivos."
+		},
+		"noChangesMade": "Sin cambios"
 	},
 	"schedules": {
 		"title": "Programaciones horarias",
