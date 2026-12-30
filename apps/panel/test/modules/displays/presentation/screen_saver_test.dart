@@ -6,6 +6,9 @@ import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/burn_in_drift.dart';
 import 'package:fastybird_smart_panel/core/widgets/flip_clock.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/overlay_renderer.dart';
+import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
+import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/presentation/lock.dart';
 import 'package:fastybird_smart_panel/modules/displays/presentation/screen_saver.dart';
@@ -13,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 /// Timer delays use the test binding's elapsed time. Only the local wall
 /// clock jumps when the system changes time or time zone.
@@ -268,6 +272,79 @@ void main() {
       await tester.pumpAndSettle();
       expectClock(tester, '02:01');
     });
+
+    testWidgets('keeps time while unfocused and sleeps only when hidden', (
+      tester,
+    ) async {
+      final clock = _WallClock(tester, DateTime(2026, 1, 1, 12, 34, 59));
+      final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+      addTearDown(() => lifecycle(AppLifecycleState.resumed));
+      await pump(tester, ScreenSaverScreen(now: clock.now));
+      lifecycle(AppLifecycleState.inactive);
+      await tester.pump();
+      expectClock(tester, '12:34');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expectClock(tester, '12:35');
+      expect(clock.reads, 2);
+
+      lifecycle(AppLifecycleState.hidden);
+      await tester.pump(const Duration(minutes: 2));
+      expect(clock.reads, 2);
+      lifecycle(AppLifecycleState.inactive);
+      await tester.pump();
+      expectClock(tester, '12:37');
+      lifecycle(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(clock.reads, 3);
+    });
+
+    testWidgets(
+      'a banner leaves the clock running until it covers the screen',
+      (tester) async {
+        final clock = _WallClock(tester, DateTime(2026, 1, 1, 12, 34, 59));
+        final overlays = OverlayManager();
+        addTearDown(overlays.dispose);
+        overlays.register(
+          AppOverlayEntry(
+            id: 'saver',
+            priority: 50,
+            isActive: true,
+            displayType: OverlayDisplayType.fullScreen,
+            customBuilder: (_) => ScreenSaverScreen(now: clock.now),
+          ),
+        );
+        overlays.register(
+          AppOverlayEntry(
+            id: 'connection',
+            priority: 200,
+            isActive: true,
+            displayType: OverlayDisplayType.banner,
+            customBuilder: (_) => const SizedBox(height: 32),
+          ),
+        );
+        await pump(
+          tester,
+          ChangeNotifierProvider.value(
+            value: overlays,
+            child: const OverlayRenderer(),
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expectClock(tester, '12:35');
+        expect(clock.reads, 2);
+        overlays.show('connection', displayType: OverlayDisplayType.fullScreen);
+        await tester.pump();
+        await expectNoFrame(tester, const Duration(seconds: 61));
+        expect(clock.reads, 2);
+        overlays.hide('connection');
+        await tester.pump();
+        expectClock(tester, '12:36');
+        expect(clock.reads, 3);
+        expect(tester.binding.transientCallbackCount, 0);
+      },
+    );
 
     testWidgets('stops when covered and resumes once even across app sleep', (
       tester,

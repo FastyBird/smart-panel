@@ -59,6 +59,9 @@ date, accessibility label and four digits. A changed minute also advances the sh
 The [widget tests](../../apps/panel/test/modules/displays/presentation/screen_saver_test.dart) vary local wall
 time independently of Flutter's elapsed time. They cover 12:34:59 to 12:35, Czech midnight, a locale change,
 skipped minutes, a repeated hour, a clock correction within the minute, coverage, resume and disposal.
+The clock keeps ticking while the panel is visible but unfocused. A connection banner leaves it running.
+Escalating that banner to a full-screen overlay stops wall-clock reads for 61 seconds in the renderer
+test. Dismissing it samples the current time once without replaying missed flips.
 They check the eight drift positions at 240 × 240 and 960 × 540 and the unchanged one-second stream.
 
 ### Host comparison on 2026-12-30

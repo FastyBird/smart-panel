@@ -86,14 +86,20 @@ class _ScreenSaverScreenState extends State<ScreenSaverScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Cancel synchronously. A paused app may not get another frame.
-    if (state == AppLifecycleState.resumed || _time != null) setState(_sync);
+    // Inactive windows are still visible. Only cross the visibility boundary
+    // once, even when hidden, paused and resumed arrive between two frames.
+    if (_visible(state) != (_time != null)) setState(_sync);
   }
+
+  bool _visible(AppLifecycleState? state) =>
+      _enabled &&
+      (state == null ||
+          state == AppLifecycleState.resumed ||
+          state == AppLifecycleState.inactive);
 
   void _sync() {
     _timer?.cancel();
-    final state = WidgetsBinding.instance.lifecycleState;
-    if (!_enabled || (state != null && state != AppLifecycleState.resumed)) {
+    if (!_visible(WidgetsBinding.instance.lifecycleState)) {
       _time = null;
       return;
     }
