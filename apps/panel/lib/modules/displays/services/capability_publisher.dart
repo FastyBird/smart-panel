@@ -89,13 +89,15 @@ class DisplayCapabilityPublisher {
     final session = socket.sessionId;
     final id = displayId();
     if (!_active || session == null || id == null) return false;
-    onNegotiating?.call();
     final revision = _revision;
     bool current() =>
         _active &&
         revision == _revision &&
         socket.sessionId == session &&
         displayId() == id;
+    // The hook can start a newer refresh or end this session synchronously.
+    onNegotiating?.call();
+    if (!current()) return false;
     final settings = _lastSession != null && _lastSession != session
         ? refreshSettings?.call(current)
         : null;
