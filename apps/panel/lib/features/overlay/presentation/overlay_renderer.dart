@@ -34,10 +34,15 @@ class OverlayRenderer extends StatelessWidget {
 				}
 
 				final children = <Widget>[];
+				// Entries paint in this order. A banner leaves the clock visible.
+				final cover = active.lastIndexWhere(
+					(entry) => entry.displayType == OverlayDisplayType.fullScreen,
+				);
 
-				for (final entry in active) {
-					final keyed = KeyedSubtree(
+				for (final (index, entry) in active.indexed) {
+					final keyed = TickerMode(
 						key: ValueKey(entry.id),
+						enabled: index >= cover,
 						child: _buildEntry(context, entry, manager),
 					);
 

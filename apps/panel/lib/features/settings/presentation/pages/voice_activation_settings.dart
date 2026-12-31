@@ -5,16 +5,12 @@ import 'package:fastybird_smart_panel/features/settings/presentation/widgets/set
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Settings page for voice activation: the wake word switch, its sensitivity
-/// and what the engine is doing.
-///
-/// Without a microphone the switch stays visible, off and disabled, with the
-/// reason under it. With the microphone off in Audio a wake word that is off
-/// cannot be turned on, but one that is on stays on and can be turned off,
-/// whatever the engine is doing.
+/// Explicit opt-in to a sound threshold. The description stays visible even
+/// on Compact displays so the user knows what can start a command.
 class VoiceActivationSettingsPage extends StatefulWidget {
   const VoiceActivationSettingsPage({super.key});
 
@@ -39,12 +35,14 @@ class _VoiceActivationSettingsPageState
     _syncState();
     _voiceActivationService.addListener(_syncState);
     _displayRepository.addListener(_syncState);
+    _displayRepository.choices.addListener(_syncState);
   }
 
   @override
   void dispose() {
     _voiceActivationService.removeListener(_syncState);
     _displayRepository.removeListener(_syncState);
+    _displayRepository.choices.removeListener(_syncState);
     super.dispose();
   }
 
@@ -64,7 +62,10 @@ class _VoiceActivationSettingsPageState
     HapticFeedback.lightImpact();
 
     await _voiceActivationService.updateConfig(
-      _voiceActivationService.config.copyWith(enabled: value),
+      _voiceActivationService.config.copyWith(
+        enabled: value,
+        mode: VoiceActivationMode.soundThreshold,
+      ),
     );
   }
 
@@ -88,7 +89,9 @@ class _VoiceActivationSettingsPageState
 
     final hasMicrophone = _displayRepository.audioInputSupported;
     final microphoneOn =
-        hasMicrophone && _displayRepository.hasMicrophoneEnabled;
+        hasMicrophone &&
+        _displayRepository.hasMicrophoneEnabled &&
+        _displayRepository.choices.shown(SettingChoices.microphone, true);
 
     // Why the switch is off, when it cannot be turned on.
     final reason = !hasMicrophone
@@ -101,9 +104,7 @@ class _VoiceActivationSettingsPageState
     // once the engine has stopped, so a recorder still running shows.
     final engineState = _voiceActivationService.state;
 
-    // With the microphone off an enabled wake word stays on and can still be
-    // turned off: a running engine is not stopped by the microphone alone,
-    // and a stopped one keeps its configuration.
+    // A pending opt-out must remain available during a state change.
     final canTurnOff = hasMicrophone && !microphoneOn && _enabled;
     final (String status, Color? statusColor) = !hasMicrophone
         ? (localizations.settings_voice_activation_status_unavailable, null)
@@ -136,10 +137,8 @@ class _VoiceActivationSettingsPageState
             label: localizations.settings_voice_activation_enable_label,
             subtitle:
                 reason ??
-                localizations.settings_voice_activation_enable_description(
-                  _voiceActivationService.config.wakeWord,
-                ),
-            essentialSubtitle: reason != null,
+                localizations.settings_voice_activation_enable_description,
+            essentialSubtitle: true,
             value: _enabled && (microphoneOn || canTurnOff),
             onChanged: microphoneOn || canTurnOff
                 ? _handleEnabledChanged

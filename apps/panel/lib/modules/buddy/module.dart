@@ -8,6 +8,7 @@ import 'package:fastybird_smart_panel/modules/buddy/constants.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/buddy_config.dart';
 import 'package:fastybird_smart_panel/modules/buddy/repositories/buddy.dart';
 import 'package:fastybird_smart_panel/modules/buddy/service.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/buddy_microphone.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/buddy_suggestion_provider.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
@@ -39,7 +40,7 @@ class BuddyModuleService {
 
 		_suggestionProvider = BuddySuggestionProvider();
 
-		_voiceActivationService = VoiceActivationService();
+		_voiceActivationService = VoiceActivationService(BuddyMicrophone(locator<DisplayRepository>()));
 
 		// Wire up voice activation speech detection → screen wake
 		_voiceActivationService.onSpeechDetected = () {
@@ -57,16 +58,17 @@ class BuddyModuleService {
 		};
 
 		// Wire up voice activation capture → send audio through buddy pipeline
-		_voiceActivationService.onCapture = (result) async {
-			// Ensure we have an active conversation
+		_voiceActivationService.onPrepare = () async {
 			if (!_buddyService.hasActiveConversation) {
 				await _buddyService.startNewConversation();
 			}
-
-			if (_buddyService.hasActiveConversation) {
+		};
+		_voiceActivationService.onCapture = (result) async {
+			if (_buddyService.hasActiveConversation && !result.cancelToken.isCancelled) {
 				await _buddyService.sendAudioMessage(
 					result.audioBytes,
 					result.mimeType,
+					cancelToken: result.cancelToken,
 				);
 			}
 		};
@@ -168,6 +170,7 @@ class BuddyModuleService {
 		);
 
 		_voiceActivationService.onSpeechDetected = null;
+		_voiceActivationService.onPrepare = null;
 		_voiceActivationService.onCapture = null;
 		_voiceActivationService.dispose();
 		_buddyRepository.onSuggestionCreated = null;

@@ -1,5 +1,5 @@
 <template>
-	<el-card v-if="isMDDevice">
+	<el-card shadow="never">
 		<settings-profile-form
 			v-if="profile"
 			v-model:remote-form-submit="remoteFormSubmit"
@@ -9,18 +9,6 @@
 			@update:remote-form-changed="(changed: boolean) => emit('update:remoteFormChanged', changed)"
 		/>
 	</el-card>
-
-	<div v-else>
-		<settings-profile-form
-			v-if="profile"
-			v-model:remote-form-submit="remoteFormSubmit"
-			v-model:remote-form-result="remoteFormResult"
-			v-model:remote-form-reset="remoteFormReset"
-			:profile="profile"
-			:layout="Layout.PHONE"
-			@update:remote-form-changed="(changed: boolean) => emit('update:remoteFormChanged', changed)"
-		/>
-	</div>
 </template>
 
 <script setup lang="ts">
@@ -30,8 +18,7 @@ import { useMeta } from 'vue-meta';
 
 import { ElCard } from 'element-plus';
 
-import { useBreakpoints } from '../../../common';
-import { FormResult, type FormResultType, Layout } from '../auth.constants';
+import { FormResult, type FormResultType } from '../auth.constants';
 import { SettingsProfileForm } from '../components/components';
 import { useSession } from '../composables/composables';
 
@@ -55,8 +42,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-
-const { isMDDevice } = useBreakpoints();
 
 const { profile } = useSession();
 

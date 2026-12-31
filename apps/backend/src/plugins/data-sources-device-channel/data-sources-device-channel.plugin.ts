@@ -68,6 +68,15 @@ export class DataSourcesDeviceChannelPlugin {
 			UpdateDeviceChannelDataSourceDto
 		>({
 			type: DATA_SOURCES_DEVICE_TYPE,
+			display: {
+				plugin: DATA_SOURCES_DEVICE_PLUGIN_NAME,
+				resolve: (source) => ({
+					kind: 'channel',
+					deviceId: source.deviceId,
+					channelId: source.channelId,
+					propertyId: source.propertyId,
+				}),
+			},
 			class: DeviceChannelDataSourceEntity,
 			createDto: CreateDeviceChannelDataSourceDto,
 			updateDto: UpdateDeviceChannelDataSourceDto,

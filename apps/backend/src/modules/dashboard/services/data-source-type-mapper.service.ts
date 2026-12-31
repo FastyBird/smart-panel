@@ -7,11 +7,14 @@ import { CreateDataSourceDto } from '../dto/create-data-source.dto';
 import { UpdateDataSourceDto } from '../dto/update-data-source.dto';
 import { DataSourceEntity } from '../entities/dashboard.entity';
 
+import type { DisplayContributor, DisplaySourceDependency } from './display-content-scope';
+
 export interface DataSourceTypeMapping<
 	TDataSource extends DataSourceEntity,
 	TCreateDTO extends CreateDataSourceDto,
 	TUpdateDTO extends UpdateDataSourceDto,
 > {
+	display?: DisplayContributor<TDataSource, DisplaySourceDependency>;
 	type: string; // e.g., 'device-channel', 'time'
 	class: new (...args: any[]) => TDataSource; // Constructor for the dataSource class
 	createDto: new (...args: any[]) => TCreateDTO; // Constructor for the Create DTO
@@ -22,7 +25,10 @@ export interface DataSourceTypeMapping<
 export class DataSourcesTypeMapperService {
 	private readonly logger = createExtensionLogger(DASHBOARD_MODULE_NAME, 'DataSourcesTypeMapperService');
 
-	private readonly mappings = new Map<string, DataSourceTypeMapping<any, any, any>>();
+	private readonly mappings = new Map<
+		string,
+		DataSourceTypeMapping<DataSourceEntity, CreateDataSourceDto, UpdateDataSourceDto>
+	>();
 
 	registerMapping<
 		TDataSource extends DataSourceEntity,
@@ -32,6 +38,13 @@ export class DataSourcesTypeMapperService {
 		this.mappings.set(mapping.type, mapping);
 
 		this.logger.log(`[REGISTERED] Data source type '${mapping.type}' added. Total mappings: ${this.mappings.size}`);
+	}
+
+	getDisplayContributor(
+		entity: DataSourceEntity,
+	): DisplayContributor<DataSourceEntity, DisplaySourceDependency> | undefined {
+		const mapping = this.mappings.get(entity.type);
+		return mapping?.class === entity.constructor ? mapping.display : undefined;
 	}
 
 	getMapping<

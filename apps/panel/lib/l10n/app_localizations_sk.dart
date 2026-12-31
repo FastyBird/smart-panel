@@ -731,12 +731,11 @@ class AppLocalizationsSk extends AppLocalizations {
   String get settings_voice_activation_settings_title => 'Hlasová aktivácia';
 
   @override
-  String get settings_voice_activation_enable_label => 'Prebúdzacie slovo';
+  String get settings_voice_activation_enable_label => 'Prah hlasitosti';
 
   @override
-  String settings_voice_activation_enable_description(String wakeWord) {
-    return 'Čaká na „$wakeWord“';
-  }
+  String get settings_voice_activation_enable_description =>
+      'Hlasný zvuk spustí nahrávanie a odoslanie';
 
   @override
   String get settings_voice_activation_sensitivity_label => 'Citlivosť';

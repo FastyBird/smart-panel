@@ -38,13 +38,9 @@ jest.mock('node:fs/promises', () => {
 
 const SECRET_AUTH_KEY = 'tskey-auth-kABCDE1234-verysecretsuffixvalue123456';
 
-// Auth-key I/O and the timeout-specific cases keep real timers: real fs/promises
-// completion goes through libuv's thread pool independently of a fake clock.
-// The interactive-only concurrency case below owns a fake clock because its
-// requirements/supervisor/process are promise/EventEmitter fixtures with no disk
-// I/O. Advancing that clock proves first-block ordering without relying on wall
-// time between registering the 50ms overall and 15ms first-block deadlines.
-// Constants stay short for the genuine real-time timeout cases.
+// Keep real timers for auth-key file I/O and the overall interactive timeout.
+// Tests that need to observe the child between the two deadlines use a fake
+// clock because their interactive process is an EventEmitter with no disk I/O.
 jest.mock('../remote-access-tailscale.constants', () => ({
 	...jest.requireActual<typeof import('../remote-access-tailscale.constants')>('../remote-access-tailscale.constants'),
 	TAILSCALE_LOGIN_AUTH_KEY_TIMEOUT_MS: 50,
@@ -689,16 +685,34 @@ describe('TailscaleLoginService', () => {
 		});
 
 		describe('first-block timeout (mocked to 15ms, well under the 50ms overall timeout)', () => {
+			beforeEach(() => {
+				jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+			});
+
+			afterEach(() => {
+				try {
+					service.stopPendingLogin();
+				} finally {
+					jest.useRealTimers();
+				}
+			});
+
+			async function loginUntilFirstTimeout() {
+				// Stop at the initial response. Even a slow worker cannot advance the
+				// overall timeout while the test delivers the late CLI output.
+				const [result] = await Promise.all([
+					service.login(),
+					jest.advanceTimersByTimeAsync(TAILSCALE_LOGIN_FIRST_BLOCK_TIMEOUT_MS),
+				]);
+
+				return result;
+			}
+
 			it('resolves pending-auth with no URL when the child never prints, leaving the child and the marker in place', async () => {
 				const child = new FakeChildProcess();
 				cli.spawnUp.mockReturnValue(child);
 
-				const loginPromise = service.login();
-
-				// Never emits any data — the mocked 15ms first-block constant
-				// fires instead of the (larger, also mocked) 50ms overall
-				// interactive timeout.
-				const result = await loginPromise;
+				const result = await loginUntilFirstTimeout();
 
 				expect(result).toEqual({ state: 'pending-auth' });
 				expect(result.authUrl).toBeUndefined();
@@ -719,9 +733,7 @@ describe('TailscaleLoginService', () => {
 				const child = new FakeChildProcess();
 				cli.spawnUp.mockReturnValue(child);
 
-				const loginPromise = service.login();
-
-				const result = await loginPromise; // settles via the first-block timeout
+				const result = await loginUntilFirstTimeout();
 
 				expect(result).toEqual({ state: 'pending-auth' });
 
@@ -744,9 +756,7 @@ describe('TailscaleLoginService', () => {
 				const child = new FakeChildProcess();
 				cli.spawnUp.mockReturnValue(child);
 
-				const loginPromise = service.login();
-
-				await loginPromise;
+				await loginUntilFirstTimeout();
 
 				child.emit('close', 0);
 				await flushMicrotasks();
@@ -762,7 +772,7 @@ describe('TailscaleLoginService', () => {
 				nodeManagedService.computeStatus.mockResolvedValue({ state: 'pending-auth' });
 				const operations = nodeManagedService.getOperationCoordinator() as TailscaleOperationCoordinatorService;
 
-				const loginPromise = service.login();
+				const loginPromise = loginUntilFirstTimeout();
 				await expect(loginPromise).resolves.toEqual({ state: 'pending-auth' });
 				expect(operations.getOperation()).toBe('login');
 				expect(operations['children'].size).toBe(1);
@@ -793,9 +803,7 @@ describe('TailscaleLoginService', () => {
 				cli.spawnUp.mockReturnValue(child);
 				nodeManagedService.computeStatus.mockResolvedValue({ state: 'connected' });
 
-				const loginPromise = service.login();
-
-				await loginPromise; // settles pending-auth via the first-block timeout
+				await loginUntilFirstTimeout();
 
 				child.stdout.emit('data', Buffer.from('{"BackendState":"Running"}'));
 				await flushMicrotasks();

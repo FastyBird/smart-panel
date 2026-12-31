@@ -66,6 +66,10 @@ export class DataSourcesWeatherPlugin {
 			UpdateCurrentWeatherDataSourceDto
 		>({
 			type: DATA_SOURCES_WEATHER_CURRENT_TYPE,
+			display: {
+				plugin: DATA_SOURCES_WEATHER_PLUGIN_NAME,
+				resolve: (source) => ({ kind: 'weather', locationId: source.locationId ?? null }),
+			},
 			class: CurrentWeatherDataSourceEntity,
 			createDto: CreateCurrentWeatherDataSourceDto,
 			updateDto: UpdateCurrentWeatherDataSourceDto,
@@ -78,6 +82,10 @@ export class DataSourcesWeatherPlugin {
 			UpdateForecastDayDataSourceDto
 		>({
 			type: DATA_SOURCES_WEATHER_FORECAST_DAY_TYPE,
+			display: {
+				plugin: DATA_SOURCES_WEATHER_PLUGIN_NAME,
+				resolve: (source) => ({ kind: 'weather', locationId: source.locationId ?? null }),
+			},
 			class: ForecastDayDataSourceEntity,
 			createDto: CreateForecastDayDataSourceDto,
 			updateDto: UpdateForecastDayDataSourceDto,
