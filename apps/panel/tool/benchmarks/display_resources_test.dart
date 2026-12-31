@@ -354,7 +354,13 @@ Future<void> _run() async {
     expect(find.text('6°'), findsOneWidget);
     await pop();
     await push(_grid);
-    await _until(() => snapshots.slow != null && _images.length == 5);
+    await _until(
+      () =>
+          snapshots.slow != null &&
+          _images.length == 5 &&
+          find.text('2 min ago').evaluate().length == 1 &&
+          find.text('No image').evaluate().length == 2,
+    );
     expect(find.text('2 min ago'), findsOneWidget);
     expect(find.text('No image'), findsNWidgets(2));
     if (measure) grid.add(_bytes);

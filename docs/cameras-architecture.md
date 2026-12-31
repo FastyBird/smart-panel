@@ -811,9 +811,12 @@ in 16 px steps. It never requests an upscale. The output is capped at 1920 × 10
 either side. These limits apply to decoded output. Transport bytes and temporary native codec memory vary by source.
 
 Across all views, two downloads and one decode may run concurrently. Each stage has one extra slot for a ring
-or security overlay. A cancelled operation still occupies its slot until it settles. A hidden or replaced view
-cancels its queued work and drops late results. On memory pressure a covered view also drops its last still and
-compressed response, retaining its polling deadline. Visible pictures, including an offline camera's last known
+or security overlay. A cancelled operation still occupies its slot until it settles. When a queue fills, each
+affected view can register one retry for the next available slot. Local contention leaves valid bytes and the
+camera's failure count intact. A hidden or replaced view withdraws its retry, cancels queued work and drops late
+results. On memory pressure a covered view drops its last still and compressed response, retaining its polling
+deadline. With rendering suspended it also releases the render object's clone and any handles awaiting the next
+frame immediately. Visible pictures, including an offline camera's last known
 frame, keep their normal age rules. See [the resource trace](../tasks/technical/TECH-PANEL-RESOURCE-BUDGETS.md)
 for limits and verification.
 

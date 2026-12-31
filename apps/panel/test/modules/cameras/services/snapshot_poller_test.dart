@@ -281,6 +281,51 @@ void main() {
     });
   });
 
+  test(
+    'download overflow waits for capacity without failing or backing off',
+    () {
+      fakeAsync((async) {
+        final queue = SnapshotQueue(parallel: 2);
+        final release = Completer<int>();
+        for (var i = 0; i < queue.parallel + SnapshotQueue.maxWaiting; i++) {
+          expect(
+            queue.run(CancelToken(), () => release.future, alert: false),
+            isNotNull,
+          );
+        }
+        final paused = _Harness(async, downloads: queue);
+        final removed = _Harness(async, downloads: queue);
+        final visible = _Harness(async, downloads: queue);
+        paused.poller.setActive(true);
+        removed.poller.setActive(true);
+        visible.poller.setActive(true);
+        async.elapse(const Duration(seconds: 31));
+        expect(visible.poller.status, SnapshotStatus.loading);
+        expect(visible.told, 0);
+        expect(visible.requests, isEmpty);
+        expect(async.pendingTimers, isEmpty);
+
+        paused.poller.setActive(false);
+        removed.poller.dispose();
+        release.complete(0);
+        async.flushMicrotasks();
+        expect(paused.requests, isEmpty);
+        expect(removed.requests, isEmpty);
+        expect(visible.starts, [31000]);
+
+        // Only a real failure counts towards the exponential delay.
+        visible.fail();
+        expect(visible.poller.status, SnapshotStatus.failed);
+        async.elapse(const Duration(milliseconds: 3999));
+        expect(visible.starts, [31000]);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(visible.starts, [31000, 35000]);
+        paused.poller.dispose();
+        visible.poller.dispose();
+      });
+    },
+  );
+
   test('pressure releases hidden bytes and keeps the resume deadline', () {
     _run((h) {
       h.poller.setActive(true);

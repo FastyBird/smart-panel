@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
@@ -11,7 +13,9 @@ import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/cameras/models/camera.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_snapshot_view.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_queue.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderImage;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../../helpers/screen_service.dart';
@@ -305,6 +309,48 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('background pressure frees both image handles without a frame', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app(view()));
+    await tester.pump();
+    await decode(tester);
+    final still = tester.widget<RawImage>(raw).image!;
+    final render = tester.renderObject<RenderImage>(raw);
+    final painted = render.image!;
+    expect(painted.debugDisposed, isFalse);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    try {
+      expect(tester.binding.framesEnabled, isFalse);
+      tester.binding.handleMemoryPressure();
+      tester.binding.handleMemoryPressure();
+      expect(still.debugDisposed, isTrue);
+      expect(painted.debugDisposed, isTrue);
+      expect(render.image, isNull);
+      expect(snapshots.requests, hasLength(1));
+    } finally {
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+    }
+    await tester.pump();
+    expect(shows(tester), isFalse);
+    await expectPolling(tester);
+    await decode(tester);
+    expect(shows(tester), isTrue);
+    await close(tester);
+  });
+
   testWidgets('pressure releases a covered frame and keeps the alert', (
     tester,
   ) async {
@@ -470,6 +516,41 @@ void main() {
     await tester.pump();
     expect(cachedImages(), 0);
   });
+
+  testWidgets(
+    'decode overflow keeps the last frame and retries the same bytes offline',
+    (tester) async {
+      await tester.pumpWidget(app(view()));
+      await tester.pump();
+      await decode(tester);
+      final old = tester.widget<RawImage>(raw).image!;
+      final queue = SnapshotQueues.of(snapshots).decodes;
+      final release = Completer<int>();
+      for (var i = 0; i < queue.parallel + SnapshotQueue.maxWaiting; i++) {
+        expect(
+          queue.run(CancelToken(), () => release.future, alert: false),
+          isNotNull,
+        );
+      }
+
+      await tester.pump(_interval);
+      await tester.pump();
+      await tester.pumpWidget(app(view(online: false)));
+      expect(snapshots.requests, hasLength(2));
+      expect(tester.widget<RawImage>(raw).image, same(old));
+      expect(old.debugDisposed, isFalse);
+      expect(noImage, findsNothing);
+
+      // Even without another fetch, the new picture should replace the old one.
+      release.complete(0);
+      await tester.pump();
+      await decode(tester);
+      expect(tester.widget<RawImage>(raw).image, isNot(same(old)));
+      expect(old.debugDisposed, isTrue);
+      expect(snapshots.requests, hasLength(2));
+      await close(tester);
+    },
+  );
 
   testWidgets('bytes that are no picture say so, and the next one shows', (
     tester,

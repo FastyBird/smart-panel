@@ -119,9 +119,7 @@ class SnapshotPoller extends ChangeNotifier {
     _active = active;
 
     if (!active) {
-      _next?.cancel();
-      _request?.cancel();
-      _request = null;
+      _stopRequests();
 
       return;
     }
@@ -153,8 +151,16 @@ class SnapshotPoller extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _stopRequests() {
+    _next?.cancel();
+    _downloads.cancelRetry(_ask);
+    _request?.cancel();
+    _request = null;
+  }
+
   void _schedule(Duration wait) {
     _next?.cancel();
+    _downloads.cancelRetry(_ask);
     if (!_active || _request != null) return;
     if (wait <= Duration.zero) {
       unawaited(_ask());
@@ -167,20 +173,31 @@ class SnapshotPoller extends ChangeNotifier {
     final token = _request = CancelToken();
     late final DateTime startedAt;
 
-    SnapshotResult result;
+    final admitted = _downloads.run(
+      token,
+      () {
+        // Queue time must not shorten the interval between real requests.
+        startedAt = _clock();
+        return _fetch(token);
+      },
+      alert: alert,
+      retry: _ask,
+    );
+    if (admitted == null) {
+      // Local pressure says nothing about the camera or its retry interval.
+      _request = null;
+      return;
+    }
+
+    SnapshotResult? result;
     try {
-      result =
-          await _downloads.run(token, () {
-            // Queue time must not shorten the interval between real requests.
-            startedAt = _clock();
-            return _fetch(token);
-          }, alert: alert) ??
-          const SnapshotFailure();
+      result = await admitted;
     } catch (_) {
       result = const SnapshotFailure();
     }
     if (_disposed || !identical(token, _request)) return;
     _request = null;
+    if (result == null) return;
 
     switch (result) {
       case SnapshotImage(:final bytes, :final takenAt)
@@ -255,8 +272,7 @@ class SnapshotPoller extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _dropPicture();
-    _next?.cancel();
-    _request?.cancel();
+    _stopRequests();
     super.dispose();
   }
 }

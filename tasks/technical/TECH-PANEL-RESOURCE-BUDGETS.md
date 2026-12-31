@@ -89,8 +89,9 @@ room card uses a raster image cache in this workload. No extra deck or metrics c
   fetches per camera service so one slow camera leaves room for another, and serialize ordinary decodes to
   limit simultaneous pixel buffers. Each stage reserves one more slot for an active overlay and serves
   it first. There are at most 32 ordinary waiters and one extra overlay waiter per stage, enough for
-  the visible grid on the supported canvases. Excess work follows the normal failure retry path.
-  Cancellation removes a waiter. A started job retains its slot through actual completion.
+  the visible grid on the supported canvases. When full, each stage accepts one cancellable capacity
+  notification per interested view. Waiting for space preserves valid bytes and camera backoff.
+  Cancellation removes a waiter or its notification. A started job retains its slot through actual completion.
 - A view has one current poll, one age timer at most and one current decode target. Replacements
   invalidate old work. The poll interval starts at dispatch, excluding queue delay. Hidden views have
   no polling or ageing timers. Each mounted snapshot listens to its poller and the overlay manager
@@ -100,7 +101,8 @@ room card uses a raster image cache in this workload. No extra deck or metrics c
   and the source aspect ratio. A 16 px step absorbs small layout changes. The largest supported display
   motivates a ceiling of 2,073,600 output pixels (7.91 MiB at four bytes per pixel) with a 4096 px side
   limit for extreme crops. A mounted view owns one still and can briefly overlap its replacement.
-  Pressure reclaims hidden stills and compressed bytes, keeping the visible alert. The camera service,
+  Pressure reclaims hidden stills and compressed bytes, keeping the visible alert. When rendering is
+  paused the view releases both its image handle and the renderer's clone before resume. The camera service,
   quality selection, expiry and retry contract stay unchanged.
 - At every room return require zero mounted pictures, active fetches and codecs, zero pending, live
   and retained Flutter image-cache entries and the original overlay listener count. Allow the last
@@ -153,12 +155,19 @@ The serial Flutter run passed 480 tests, including the camera, device detail, se
 weather, sky and saver suites. Static analysis of the changed Dart files and the panel design
 system check were clean.
 
+After adding capacity notifications and paused-frame release, 331 camera, security and overlay tests
+passed. The updated host trace completed another 100 measured cycles after 10 warm-ups. It recorded
+1,100 fetches and 700 decodes with peaks of two and one respectively. Mounted pictures under pressure
+still occupied 7,680,000 bytes. The separate paused-app test checks both image handles before any new frame.
+
 - [Queue tests](../../apps/panel/test/modules/cameras/services/snapshot_queue_test.dart) cover
-  saturation, cancellation, failure, FIFO ordering and reserved alert capacity.
+  saturation, coalesced retries, cancellation, failure, FIFO ordering and reserved alert capacity.
 - [Poller tests](../../apps/panel/test/modules/cameras/services/snapshot_poller_test.dart) verify
   the post-queue interval and pressure recovery deadline with fake time.
 - [View tests](../../apps/panel/test/modules/cameras/presentation/widgets/camera_snapshot_view_test.dart)
-  check real frame disposal, invalid bytes and late answers. With two unresponsive downloads, a ring
+  check disposal without a frame, valid bytes waiting for a decode slot, invalid bytes and late answers.
+  The trace waits for both failure labels as well as the five images and the slow request before measuring.
+  With two unresponsive downloads, a ring
   starts as the third request and renders before either settles. The
   [layer tests](../../apps/panel/test/features/overlay/panel_visibility_test.dart) model Dio completing
   on cancellation and cover the lock, ring, higher-priority alert, app pause and signage.

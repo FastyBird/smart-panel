@@ -26,30 +26,75 @@ class SnapshotQueue {
   final int parallel;
 
   // Room for a screenful of tiles, even on a 1920 × 1080 display. Never
-  // accumulate work for a whole catalogue. An overflow can retry next poll.
+  // accumulate work for a whole catalogue.
   static const maxWaiting = 32;
   final _waiting = <_Waiter>[];
   int _running = 0;
 
+  // A full queue retains no extra jobs, byte buffers or token listeners.
+  // Just one method tear-off per still interested view, in arrival order.
+  final _ordinaryRetries = <void Function()>{};
+  final _alertRetries = <void Function()>{};
+
   bool _available(bool alert) => _running < parallel + (alert ? 1 : 0);
 
-  /// Returns null if cancelled before starting or the queue is full.
+  bool _canAdmit(bool alert) =>
+      _available(alert) || _waiting.length < maxWaiting + (alert ? 1 : 0);
+
+  /// Null means no admission. The owner may supply a stable [retry] method
+  /// to submit its current work when space opens. Withdraw it on hide,
+  /// replacement or disposal with [cancelRetry].
+  ///
+  /// An admitted future completes with null if cancelled before starting.
   /// A started task owns the slot until its future actually completes.
-  Future<T?> run<T>(
+  Future<T?>? run<T>(
     CancelToken token,
     Future<T> Function() task, {
     required bool alert,
-  }) async {
-    if (token.isCancelled) return null;
+    void Function()? retry,
+  }) {
+    if (token.isCancelled) return Future<T?>.value();
+    if (!_canAdmit(alert)) {
+      if (retry != null) {
+        (alert ? _alertRetries : _ordinaryRetries).add(retry);
+      }
+      return null;
+    }
+    return _run(token, task, alert);
+  }
+
+  void cancelRetry(void Function() retry) {
+    _ordinaryRetries.remove(retry);
+    _alertRetries.remove(retry);
+  }
+
+  void _notifyCapacity() {
+    while (_alertRetries.isNotEmpty || _ordinaryRetries.isNotEmpty) {
+      final alert = _alertRetries.isNotEmpty;
+      if (!_canAdmit(alert)) return;
+      final owners = alert ? _alertRetries : _ordinaryRetries;
+      final retry = owners.first;
+      owners.remove(retry);
+      retry();
+    }
+  }
+
+  Future<T?> _run<T>(
+    CancelToken token,
+    Future<T> Function() task,
+    bool alert,
+  ) async {
     if (_available(alert)) {
       _running++;
     } else {
-      if (_waiting.length >= maxWaiting + (alert ? 1 : 0)) return null;
       final waiter = _Waiter(alert);
       _waiting.add(waiter);
       unawaited(
         token.whenCancel.then((_) {
-          if (_waiting.remove(waiter)) waiter.ready.complete(false);
+          if (_waiting.remove(waiter)) {
+            waiter.ready.complete(false);
+            _notifyCapacity();
+          }
         }),
       );
       if (!await waiter.ready.future) return null;
@@ -67,6 +112,7 @@ class SnapshotQueue {
         _running++;
         next.ready.complete(true);
       }
+      _notifyCapacity();
     }
   }
 }

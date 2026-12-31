@@ -15,6 +15,8 @@ import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_decoder.
 import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_poller.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_queue.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderImage;
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 /// A camera's picture that refreshes itself while it can be seen
@@ -79,6 +81,8 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
   late SnapshotQueues _queues;
 
   bool _visible = false;
+  final _imageKey = GlobalKey();
+  final _retired = <ui.Image>[];
   ui.Image? _shown;
   ({Uint8List bytes, Size box, BoxFit fit})? _target;
   CancelToken? _decode;
@@ -130,6 +134,15 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
     if (_visible) return;
     _dropImages();
     _poller.releaseHiddenPicture();
+    final binding = WidgetsBinding.instance;
+    if (!binding.framesEnabled &&
+        binding.schedulerPhase == SchedulerPhase.idle) {
+      // No replacement frame will run until resume. RawImage's render
+      // object owns a separate clone, possibly of the previous still.
+      final render = _imageKey.currentContext?.findRenderObject();
+      if (render is RenderImage) render.image = null;
+      _disposeRetired();
+    }
   }
 
   @override
@@ -181,6 +194,7 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
 
   void _cancelDecode() {
     if (_decode == null) return;
+    _queues.decodes.cancelRetry(_load);
     _decode!.cancel();
     _decode = null;
     _target = null;
@@ -196,20 +210,36 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
     final old = _shown;
     _shown = image;
     // RawImage can still need its handle until the current frame ends.
-    if (old != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    if (old == null) return;
+    if (_retired.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _disposeRetired());
     }
+    _retired.add(old);
   }
 
-  Future<void> _load(Uint8List bytes, Size box, BoxFit fit) async {
-    final token = _decode = CancelToken();
+  void _disposeRetired() {
+    for (final image in _retired) {
+      image.dispose();
+    }
+    _retired.clear();
+  }
+
+  Future<void> _load() async {
+    final (:bytes, :box, :fit) = _target!;
+    final token = _decode ??= CancelToken();
+    final admitted = _queues.decodes.run<ui.Image?>(
+      token,
+      () => SnapshotDecoder.decode(bytes, box, fit, token),
+      alert: widget.overlayId != null,
+      retry: _load,
+    );
+    // Keep the current target and any picture already shown. A full queue
+    // has not even inspected these bytes.
+    if (admitted == null) return;
+
     ui.Image? image;
     try {
-      image = await _queues.decodes.run<ui.Image?>(
-        token,
-        () => SnapshotDecoder.decode(bytes, box, fit, token),
-        alert: widget.overlayId != null,
-      );
+      image = await admitted;
     } catch (_) {
       // The poller applies the usual failure backoff to a broken image.
     }
@@ -263,13 +293,13 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
       if (target != _target) {
         _cancelDecode();
         _target = target;
-        unawaited(_load(bytes, box, widget.fit));
+        unawaited(_load());
       }
     }
 
     return _shown == null
         ? const SkeletonBlock(radius: 0)
-        : RawImage(image: _shown, fit: widget.fit);
+        : RawImage(key: _imageKey, image: _shown, fit: widget.fit);
   }
 }
 
