@@ -1012,9 +1012,21 @@
   "@startup_retry_message": {
     "description": "Unavailable gateway during startup. Retries continue automatically."
   },
-  "startup_gateway_changed": "The gateway address changed. Pair this panel again.",
+  "startup_gateway_changed": "The saved gateway address is missing or has changed. Pair this panel again.",
   "@startup_gateway_changed": {
     "description": "A new configured gateway cannot use the saved pairing."
+  },
+  "startup_forget_failed": "Could not clear the pairing. Try setup again.",
+  "@startup_forget_failed": {
+    "description": "The panel could not read or remove its pairing. Setup can be retried locally."
+  },
+  "startup_registration_closed": "Turn on “Permit join” in the admin app, then try again.",
+  "@startup_registration_closed": {
+    "description": "Registration is closed. Automatic retries are paused."
+  },
+  "startup_registration_conflict": "This panel is already registered. Ask the administrator to check its registration.",
+  "@startup_registration_conflict": {
+    "description": "The gateway rejected a duplicate registration."
   },
   "startup_forget_gateway": "Forget this gateway and pairing? You will need to pair the panel again.",
   "@startup_forget_gateway": {

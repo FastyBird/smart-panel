@@ -827,7 +827,19 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get startup_gateway_changed =>
-      'Adresa brány sa zmenila. Spárujte panel znova.';
+      'Adresa pôvodnej brány chýba alebo sa zmenila. Spárujte panel znova.';
+
+  @override
+  String get startup_forget_failed =>
+      'Párovanie sa nepodarilo odstrániť. Skúste nastavenie znova.';
+
+  @override
+  String get startup_registration_closed =>
+      'V administrácii zapnite „Povoliť pripojenie“ a skúste to znova.';
+
+  @override
+  String get startup_registration_conflict =>
+      'Panel už je zaregistrovaný. Požiadajte správcu o kontrolu registrácie.';
 
   @override
   String get startup_forget_gateway =>

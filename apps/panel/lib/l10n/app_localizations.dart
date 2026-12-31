@@ -1441,8 +1441,26 @@ abstract class AppLocalizations {
   /// A new configured gateway cannot use the saved pairing.
   ///
   /// In en, this message translates to:
-  /// **'The gateway address changed. Pair this panel again.'**
+  /// **'The saved gateway address is missing or has changed. Pair this panel again.'**
   String get startup_gateway_changed;
+
+  /// The panel could not read or remove its pairing. Setup can be retried locally.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not clear the pairing. Try setup again.'**
+  String get startup_forget_failed;
+
+  /// Registration is closed. Automatic retries are paused.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on “Permit join” in the admin app, then try again.'**
+  String get startup_registration_closed;
+
+  /// The gateway rejected a duplicate registration.
+  ///
+  /// In en, this message translates to:
+  /// **'This panel is already registered. Ask the administrator to check its registration.'**
+  String get startup_registration_conflict;
 
   /// Confirm clearing the current pairing to discover a different gateway.
   ///

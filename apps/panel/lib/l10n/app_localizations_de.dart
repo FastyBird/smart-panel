@@ -823,7 +823,19 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get startup_gateway_changed =>
-      'Die Gateway-Adresse hat sich geändert. Koppeln Sie das Panel erneut.';
+      'Die gespeicherte Gateway-Adresse fehlt oder hat sich geändert. Koppeln Sie das Panel erneut.';
+
+  @override
+  String get startup_forget_failed =>
+      'Kopplung konnte nicht gelöscht werden. Versuchen Sie die Einrichtung erneut.';
+
+  @override
+  String get startup_registration_closed =>
+      'Aktivieren Sie „Beitritt erlauben“ in der Admin-App und versuchen Sie es erneut.';
+
+  @override
+  String get startup_registration_conflict =>
+      'Dieses Panel ist bereits registriert. Bitten Sie den Administrator, die Registrierung zu prüfen.';
 
   @override
   String get startup_forget_gateway =>

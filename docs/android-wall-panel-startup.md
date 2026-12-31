@@ -42,10 +42,19 @@ A new display can discover a gateway or enter an address manually. Android debug
 saved gateway. For an emulator, the host bridge address can still be selected in discovery or entered manually.
 
 If a build changes `FB_APP_HOST` or `FB_BACKEND_PORT` while a panel is paired to another URL, the panel
-shows **Gateway setup** and stops automatic retries. It does not contact the new address with the old
-pairing. Canceling keeps the original address and token. To keep using that pairing, restore the previous
-gateway configuration. To switch gateways, choose **Set up gateway** and confirm the reset. The panel
+shows **Gateway setup** and stops automatic retries. The same applies if a previous build saved a token
+without its gateway address. The panel never sends the token to an unverified destination.
+Canceling keeps the saved data. When the original address is on file, restoring the matching build
+configuration lets the panel reuse its pairing. Otherwise, choose **Set up gateway** and confirm the reset. The panel
 then contacts the configured gateway without the old credentials. The installation ID stays the same.
+
+If the panel cannot read or clear the pairing, it displays a setup error and pauses network requests.
+Retry **Set up gateway** after fixing storage. The panel clears the token before the address so an
+interrupted reset cannot transfer the credential to a new gateway.
+
+When registration is closed or the gateway refuses it with HTTP 403, enable **Permit join** in the admin
+app. For HTTP 409, check the existing display registration. Both cases wait for **Try again** or a new
+gateway selection. Temporary connection and server failures still retry automatically.
 
 A display deletion and a factory reset can arrive during startup. The panel lets the active attempt finish
 before clearing the pairing. Multiple reset requests during that attempt lead to one restart.
@@ -76,7 +85,7 @@ flutter test --no-pub --concurrency=1 test/core/services/startup_manager_test.da
   test/tools/design_system_checker_test.dart test/features/overlay \
   test/modules/security/security_overlay_controller_test.dart test/modules/security/services \
   test/core/interceptors/retry_interceptor_test.dart test/core/services/size_system_test.dart \
-  test/modules/displays/module_test.dart
+  test/modules/displays/module_test.dart test/core/widgets/accent_scope_test.dart
 dart run tools/check_design_system.dart
 flutter analyze --no-pub
 ```

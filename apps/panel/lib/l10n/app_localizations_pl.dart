@@ -841,7 +841,19 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get startup_gateway_changed =>
-      'Adres bramy się zmienił. Sparuj panel ponownie.';
+      'Brakuje zapisanego adresu bramy lub adres się zmienił. Sparuj panel ponownie.';
+
+  @override
+  String get startup_forget_failed =>
+      'Nie udało się usunąć parowania. Ponów konfigurację.';
+
+  @override
+  String get startup_registration_closed =>
+      'Włącz „Zezwól na dołączanie” w aplikacji administracyjnej i spróbuj ponownie.';
+
+  @override
+  String get startup_registration_conflict =>
+      'Ten panel jest już zarejestrowany. Poproś administratora o sprawdzenie rejestracji.';
 
   @override
   String get startup_forget_gateway =>

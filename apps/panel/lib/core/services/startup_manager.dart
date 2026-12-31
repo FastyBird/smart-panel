@@ -87,8 +87,12 @@ enum InitializationResult {
   /// Backend connection failed - should retry discovery
   connectionFailed,
 
-  /// Credentials belong to a different gateway. Require a confirmed reset.
+  /// The credential's original gateway is unknown or different.
   gatewayChanged,
+
+  /// Registration requires an administrator before a retry can succeed.
+  registrationClosed,
+  registrationConflict,
 
   /// Initialization failed with error
   error,
@@ -128,7 +132,10 @@ class StartupManagerService {
             value: token,
             throwOnFailure: true,
           ),
-          delete: () => _securedStorageFallback.delete(key: _apiSecretKey),
+          delete: () => _securedStorageFallback.delete(
+            key: _apiSecretKey,
+            throwOnFailure: true,
+          ),
         );
 
   String? get _apiSecret => _tokenStore.value;
@@ -298,12 +305,12 @@ class StartupManagerService {
     _apiIoService.interceptors.add(JsonSerializerInterceptor());
     _apiClient = ApiClient(_apiIoService);
 
-    // A changed build-time host cannot be fixed by retrying. Keep the
-    // pairing until the user explicitly confirms setup, even when offline.
+    // Older builds could store a token without its destination. The current
+    // build's configured host is no proof of where that token was issued.
     await _tokenStore.load();
     if (_apiSecret != null) {
-      final pairedUrl = await _readStoredBackendUrl() ?? await getEffectiveBackendUrl();
-      if (pairedUrl != backendUrl) {
+      final pairedUrl = await _readStoredBackendUrl();
+      if (pairedUrl == null || pairedUrl.isEmpty || pairedUrl != backendUrl) {
         _apiIoService.close(force: true);
         return InitializationResult.gatewayChanged;
       }
@@ -346,11 +353,10 @@ class StartupManagerService {
       // Clean up registered modules on failure
       _unregisterModulesIfNeeded();
 
-      // Keep the stored URL so the app can retry automatically when the
-      // backend comes back online (e.g. after a reboot on AIO setups).
-      // The URL is only cleared on an explicit reset-to-discovery action.
-
-      return InitializationResult.connectionFailed;
+      // Only transient failures should start the automatic reconnect loop.
+      return e is InitializationException
+          ? e.result
+          : InitializationResult.connectionFailed;
     }
 
     // The initial display fetch handles its own token refresh. Only install
@@ -1072,6 +1078,27 @@ class StartupManagerService {
     await _tokenStore.clear();
   }
 
+  /// Read local hardware only after the gateway permits registration.
+  @protected
+  Future<DisplaysModuleRegisterDisplay> buildRegistrationData() async {
+    final macAddress = await AppInfo.getMacAddress();
+    final appVersion = await AppInfo.getAppVersionInfo();
+    final screenService = locator.get<ScreenService>();
+    return DisplaysModuleRegisterDisplay(
+      macAddress: macAddress.toUpperCase(),
+      version: appVersion.version,
+      build: appVersion.build,
+      screenWidth: screenWidth.toInt(),
+      screenHeight: screenHeight.toInt(),
+      pixelRatio: pixelRatio,
+      unitSize: screenService.unitSize,
+      rows: screenService.defaultRows,
+      cols: screenService.defaultColumns,
+      audioOutputSupported: await AppInfo.hasAudioOutputSupport(),
+      audioInputSupported: await AppInfo.hasAudioInputSupport(),
+    );
+  }
+
   /// Register the display with the backend
   Future<void> _registerDisplay() async {
     if (kDebugMode) {
@@ -1082,48 +1109,9 @@ class StartupManagerService {
       // Check registration status before attempting registration
       await _checkRegistrationStatus();
 
-      // Get device information
-      final macAddress = await AppInfo.getMacAddress();
-      final appVersion = await AppInfo.getAppVersionInfo();
-
-      // Detect audio capabilities
-      final audioOutputSupported = await AppInfo.hasAudioOutputSupport();
-      final audioInputSupported = await AppInfo.hasAudioInputSupport();
-
-      // Calculate grid dimensions
-      final screenService = locator.get<ScreenService>();
-
-      final registrationData = DisplaysModuleRegisterDisplay(
-        macAddress: macAddress.toUpperCase(),
-        version: appVersion.version,
-        build: appVersion.build,
-        screenWidth: screenWidth.toInt(),
-        screenHeight: screenHeight.toInt(),
-        pixelRatio: pixelRatio,
-        unitSize: screenService.unitSize,
-        rows: screenService.defaultRows,
-        cols: screenService.defaultColumns,
-        audioOutputSupported: audioOutputSupported,
-        audioInputSupported: audioInputSupported,
-      );
-
-      if (kDebugMode) {
-        debugPrint('[REGISTER DISPLAY] Registration data:');
-        debugPrint('  macAddress: ${macAddress.toUpperCase()}');
-        debugPrint('  version: ${appVersion.version}');
-        debugPrint('  build: ${appVersion.build}');
-        debugPrint('  screenWidth: ${screenWidth.toInt()}');
-        debugPrint('  screenHeight: ${screenHeight.toInt()}');
-        debugPrint('  pixelRatio: $pixelRatio');
-        debugPrint('  unitSize: ${screenService.unitSize}');
-        debugPrint('  rows: ${screenService.defaultRows}');
-        debugPrint('  cols: ${screenService.defaultColumns}');
-        debugPrint('  audioOutputSupported: $audioOutputSupported');
-        debugPrint('  audioInputSupported: $audioInputSupported');
-      }
-
+      final registrationData = await buildRegistrationData();
       final response = await _apiClient.displaysModule.createDisplaysModuleRegister(
-        userAgent: 'FastyBird Smart Panel/${appVersion.version}',
+        userAgent: 'FastyBird Smart Panel/${registrationData.version}',
         body: DisplaysModuleReqRegisterDisplay(data: registrationData),
       );
 
@@ -1190,25 +1178,24 @@ class StartupManagerService {
         debugPrint(
           '[REGISTER DISPLAY] Registration failed: ${e.response?.statusCode} - ${e.message}',
         );
-        debugPrint('[REGISTER DISPLAY] Response body: ${e.response?.data}');
       }
 
       // Handle specific error cases
       if (e.response?.statusCode == 403) {
         throw InitializationException(
           'Registration is not currently permitted. Please activate permit join in the admin panel.',
-          InitializationResult.error,
+          InitializationResult.registrationClosed,
         );
       } else if (e.response?.statusCode == 409) {
         throw InitializationException(
           'Display already registered with this IP address. Please contact the administrator.',
-          InitializationResult.error,
+          InitializationResult.registrationConflict,
         );
       }
 
       throw InitializationException(
-        'Display registration failed: ${e.response?.data ?? e.message}',
-        InitializationResult.error,
+        'Display registration failed (HTTP ${e.response?.statusCode}).',
+        InitializationResult.connectionFailed,
       );
     } catch (e) {
       if (kDebugMode) {
@@ -1221,7 +1208,7 @@ class StartupManagerService {
 
       throw InitializationException(
         'Display registration failed: $e',
-        InitializationResult.error,
+        InitializationResult.connectionFailed,
       );
     }
   }
@@ -1285,7 +1272,7 @@ class StartupManagerService {
         if (!isOpen) {
           throw InitializationException(
             'Registration is not currently permitted. Please activate permit join in the admin panel.',
-            InitializationResult.error,
+            InitializationResult.registrationClosed,
           );
         }
       }
@@ -1360,7 +1347,11 @@ class StartupManagerService {
     if (Platform.isAndroid || Platform.isIOS) {
       await _securedStorage.write(key: _backendUrlKey, value: url);
     } else {
-      await _securedStorageFallback.write(key: _backendUrlKey, value: url);
+      await _securedStorageFallback.write(
+        key: _backendUrlKey,
+        value: url,
+        throwOnFailure: true,
+      );
     }
   }
 
@@ -1368,7 +1359,7 @@ class StartupManagerService {
     if (Platform.isAndroid || Platform.isIOS) {
       await _securedStorage.delete(key: _backendUrlKey);
     } else {
-      await _securedStorageFallback.delete(key: _backendUrlKey);
+      await _securedStorageFallback.delete(key: _backendUrlKey, throwOnFailure: true);
     }
   }
 

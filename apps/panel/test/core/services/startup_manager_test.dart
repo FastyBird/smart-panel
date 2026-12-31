@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:event_bus/event_bus.dart';
+import 'package:fastybird_smart_panel/api/models/displays_module_register_display.dart';
 import 'package:fastybird_smart_panel/app/app.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
@@ -24,8 +25,14 @@ class _Storage implements SecureStorageFallback {
     'app_uid': 'unit',
   };
 
+  String? failRead;
+  String? failDelete;
+
   @override
-  Future<String?> read({required String key}) async => values[key];
+  Future<String?> read({required String key}) async {
+    if (key == failRead) throw StateError('Storage unavailable');
+    return values[key];
+  }
 
   @override
   Future<void> write({
@@ -37,7 +44,11 @@ class _Storage implements SecureStorageFallback {
   }
 
   @override
-  Future<void> delete({required String key}) async {
+  Future<void> delete({
+    required String key,
+    bool throwOnFailure = false,
+  }) async {
+    if (key == failDelete) throw StateError('Storage unavailable');
     values.remove(key);
   }
 
@@ -51,6 +62,8 @@ class _Gateway implements HttpClientAdapter {
   int healthStatus = 200;
   int displayStatus = 200;
   int refreshStatus = 503;
+  bool registrationOpen = false;
+  int registrationStatus = 503;
   Completer<void>? healthGate;
   final healthStarted = Completer<void>();
   String? room = 'kitchen';
@@ -77,7 +90,8 @@ class _Gateway implements HttpClientAdapter {
 
     final (status, data) = switch (path.split('/').last) {
       'logs' => (201, {'accepted': 1, 'rejected': 0}),
-      'status' => (200, {'open': false, 'remaining_time': null}),
+      'status' => (200, {'open': registrationOpen, 'remaining_time': null}),
+      'register' => (registrationStatus, {'message': 'private backend detail'}),
       'health' => (healthStatus, {'status': 'ok', 'version': '1'}),
       'me' => (
         options.headers['Authorization'] == 'Bearer renewed'
@@ -188,6 +202,21 @@ class _Startup extends StartupManagerService {
       configuredUrl ?? await super.getEffectiveBackendUrl();
 
   @override
+  Future<DisplaysModuleRegisterDisplay> buildRegistrationData() async =>
+      const DisplaysModuleRegisterDisplay(
+        macAddress: '00:00:00:00:00:01',
+        version: '1.0.0',
+        screenWidth: 480,
+        screenHeight: 480,
+        pixelRatio: 2,
+        unitSize: 120,
+        rows: 12,
+        cols: 24,
+        audioOutputSupported: false,
+        audioInputSupported: false,
+      );
+
+  @override
   Future<void> initializeModules(String appUid) async {
     if (!modulesReady) throw StateError('Gateway restarted');
   }
@@ -214,7 +243,13 @@ void main() {
 
   group('InitializationResult', () {
     test('should have all expected values', () {
-      expect(InitializationResult.values, hasLength(5));
+      expect(
+        InitializationResult.values,
+        containsAll([
+          InitializationResult.registrationClosed,
+          InitializationResult.registrationConflict,
+        ]),
+      );
       expect(
         InitializationResult.values,
         contains(InitializationResult.gatewayChanged),
@@ -327,6 +362,19 @@ void main() {
     expect(sockets, isEmpty);
   });
 
+  test('a configured host cannot inherit a token with no saved URL', () async {
+    store.values.remove('backend_url');
+    startup.configuredUrl = _gateway;
+    expect(
+      await startup.initializeWithUrl(_gateway),
+      InitializationResult.gatewayChanged,
+    );
+    expect(gateway.requests, isEmpty);
+    expect(sockets, isEmpty);
+    expect(store.values['api_secret'], 'paired');
+    expect(await startup.hasStoredPairing(), isTrue);
+  });
+
   test('a different gateway receives no stored credential', () async {
     const other = 'https://other.invalid/api/v1';
     expect(
@@ -404,7 +452,9 @@ void main() {
       await tester.pumpWidget(MyApp(startupManager: startup));
       await tester.pumpAndSettle();
       expect(
-        find.text('The gateway address changed. Pair this panel again.'),
+        find.text(
+          'The saved gateway address is missing or has changed. Pair this panel again.',
+        ),
         findsOneWidget,
       );
       expect(find.text('Try again'), findsNothing);
@@ -436,6 +486,93 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  for (final failure in ['read', 'api_secret', 'backend_url']) {
+    testWidgets('failed setup ($failure) is visible and retryable', (
+      tester,
+    ) async {
+      await locator.reset();
+      startup = _Startup(store, gateway, sockets)
+        ..configuredUrl = 'https://other.invalid/api/v1';
+      await tester.pumpWidget(MyApp(startupManager: startup));
+      await tester.pumpAndSettle();
+      if (failure == 'read') {
+        store.failRead = 'backend_url';
+      } else {
+        store.failDelete = failure;
+      }
+
+      Future<void> setup({required bool confirm}) async {
+        await tester.tap(find.text('Set up gateway'));
+        await tester.pumpAndSettle();
+        if (confirm) {
+          await tester.tap(find.text('Set up gateway').last);
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await setup(confirm: failure != 'read');
+      await tester.pump(const Duration(seconds: 15));
+      expect(
+        find.text('Could not clear the pairing. Try setup again.'),
+        findsOneWidget,
+      );
+      expect(gateway.requests, isEmpty);
+      expect(store.values['backend_url'], _gateway);
+      expect(
+        store.values['api_secret'],
+        failure == 'backend_url' ? isNull : 'paired',
+      );
+      store.failRead = null;
+      store.failDelete = null;
+      gateway.healthStatus = 503;
+      await setup(confirm: true);
+      expect(store.values['api_secret'], isNull);
+      expect(store.values['backend_url'], isNull);
+      expect(
+        gateway.requests.single.headers.containsKey('Authorization'),
+        isFalse,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  for (final status in [null, 403, 409]) {
+    testWidgets('registration refusal $status waits for manual retry', (
+      tester,
+    ) async {
+      store.values.remove('api_secret');
+      gateway.registrationOpen = status != null;
+      gateway.registrationStatus = status ?? 503;
+      await tester.pumpWidget(MyApp(startupManager: startup));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          status == 409 ? 'already registered' : 'Permit join',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private backend detail'), findsNothing);
+      expect(find.text('Try again'), findsOneWidget);
+      final count = gateway.requests.length;
+      expect(
+        gateway.requests.where((r) => r.path.endsWith('/register')),
+        hasLength(status == null ? 0 : 1),
+      );
+      await tester.pump(const Duration(seconds: 15));
+      expect(gateway.requests, hasLength(count));
+      gateway.registrationOpen = true;
+      gateway.registrationStatus = 503;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(gateway.requests.last.path, endsWith('/register'));
+      final afterRetry = gateway.requests.length;
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(gateway.requests.length, greaterThan(afterRetry));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets(
     'automatic retry loads live data and warm launches do not stack screens or sockets',
@@ -522,7 +659,7 @@ void main() {
       gateway.refreshStatus = 403;
       expect(
         await startup.initializeWithUrl(_gateway),
-        InitializationResult.connectionFailed,
+        InitializationResult.registrationClosed,
       );
       expect(store.values['api_secret'], isNull);
       expect(gateway.requests.any((r) => r.path.contains('/register')), isTrue);

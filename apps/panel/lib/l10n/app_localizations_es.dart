@@ -821,7 +821,19 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get startup_gateway_changed =>
-      'La dirección de la pasarela ha cambiado. Vuelve a enlazar el panel.';
+      'Falta la dirección guardada de la pasarela o ha cambiado. Vuelve a enlazar el panel.';
+
+  @override
+  String get startup_forget_failed =>
+      'No se pudo borrar el enlace. Vuelve a intentar la configuración.';
+
+  @override
+  String get startup_registration_closed =>
+      'Activa «Permitir unión» en la aplicación de administración y vuelve a intentarlo.';
+
+  @override
+  String get startup_registration_conflict =>
+      'Este panel ya está registrado. Pide al administrador que revise el registro.';
 
   @override
   String get startup_forget_gateway =>

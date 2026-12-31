@@ -815,7 +815,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get startup_gateway_changed =>
-      'The gateway address changed. Pair this panel again.';
+      'The saved gateway address is missing or has changed. Pair this panel again.';
+
+  @override
+  String get startup_forget_failed =>
+      'Could not clear the pairing. Try setup again.';
+
+  @override
+  String get startup_registration_closed =>
+      'Turn on “Permit join” in the admin app, then try again.';
+
+  @override
+  String get startup_registration_conflict =>
+      'This panel is already registered. Ask the administrator to check its registration.';
 
   @override
   String get startup_forget_gateway =>
