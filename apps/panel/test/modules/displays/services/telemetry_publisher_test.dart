@@ -462,6 +462,32 @@ void main() {
     });
   });
 
+  test('a replacement publisher inherits the live socket telemetry budget', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      for (var i = 0; i < 64; i++) {
+        panel.press('$i');
+      }
+      panel.publisher.dispose();
+      final replacement = DisplayCapabilityPublisher(
+        panel.socket,
+        () => 'ff7ee487-85f1-46c5-9682-610a93dcaa52',
+        panel.source,
+        now: () => panel.now,
+        elapsed: () => clock.elapsed,
+      )..start();
+      clock.flushMicrotasks();
+      panel.press('64');
+      clock.elapse(const Duration(milliseconds: 999));
+      expect(panel.socket.messages, hasLength(64));
+      clock.elapse(const Duration(milliseconds: 1));
+      expect(panel.socket.messages, hasLength(65));
+      expect(panel.socket.messages.last['occurrence_id'], '64');
+      replacement.dispose();
+      expect(clock.pendingTimers, isEmpty);
+    });
+  });
+
   test(
     'a refresh keeps the socket budget and disconnect cancels its deferred drain',
     () {

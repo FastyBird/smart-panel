@@ -86,12 +86,16 @@ after ten seconds only if another measurement arrives. Only a successful acknowl
 identical state reports. Adjacent identical pending states keep the newest measurement. Near/far changes
 and button presses retain order. The publisher permits one send in flight and 64 waiting observations.
 A full queue drops the new item. There is no offline queue or gesture retry. The panel paces attempts
-to 64 per second across capability refreshes on the same socket, rechecking age before each send.
+to 64 per second across capability refreshes and module reloads on the same socket, rechecking age before
+each send. Sequence numbers order changed readings within a single millisecond. Another report of the
+same state at that timestamp is a duplicate.
 The backend independently limits each socket to 64 attempts per second and 32 pending reports.
 
 Devices prepares the reading locally and rechecks the credential before publishing the sample.
-Only accepted samples can reach the history queue or shared storage. Revocation during a later
-write withdraws live access and leaves the previously accepted point in history.
+Acceptance fixes whether the previous reading was still live and ends the transit check. A slow history
+write cannot turn an uninterrupted transition into a new baseline. Only accepted samples can reach the
+history queue or shared storage. Revocation during a later write withdraws live access and leaves the
+previously accepted point in history.
 
 Devices records live evidence separately from scalar changes. A reading expires 30 seconds from
 observation, earlier on loss of authority. Disconnect, an invalidated grant or expiry withdraws current

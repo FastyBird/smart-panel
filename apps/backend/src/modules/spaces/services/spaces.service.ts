@@ -1054,7 +1054,7 @@ export class SpacesService {
 
 		const dtoInstance = await this.validateDto(BulkAssignDto, bulkAssignDto);
 
-		const requested = [...new Set(dtoInstance.deviceIds)];
+		const requested = [...new Set(dtoInstance.deviceIds ?? [])];
 		if (requested.length) {
 			if (space.type !== SpaceType.ROOM) {
 				throw new SpacesValidationException('Devices can only be assigned to rooms, not zones');
