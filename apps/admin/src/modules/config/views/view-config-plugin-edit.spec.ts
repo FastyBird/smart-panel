@@ -183,6 +183,69 @@ describe('ViewConfigPluginEdit', () => {
 		expect(enabled().element.disabled).toBe(true);
 	});
 
+	it('waits with leaving until the running save ends, and asks only when it failed', async () => {
+		slowSave.value = true;
+
+		const wrapper = await render();
+		const form = wrapper.findComponent(PluginForm);
+
+		const leaveDuringSave = async (): Promise<{ answer: () => boolean | undefined }> => {
+			await wrapper.find('[data-test-id="form-footer-save"]').trigger('click');
+			await flushPromises();
+
+			let answer: boolean | undefined;
+
+			void leaveGuards[0]().then((value) => (answer = value));
+			await flushPromises();
+
+			return { answer: () => answer };
+		};
+
+		await wrapper.find('[data-test-id="config-identity-enabled"] input').setValue(true);
+		await flushPromises();
+		confirmDiscard.mockResolvedValue(false);
+
+		const failed = await leaveDuringSave();
+
+		expect(failed.answer()).toBeUndefined();
+		expect(confirmDiscard).not.toHaveBeenCalled();
+
+		form.vm.$emit('update:remote-form-result', FormResult.ERROR);
+		await flushPromises();
+
+		expect(confirmDiscard).toHaveBeenCalledTimes(1);
+		expect(failed.answer()).toBe(false);
+
+		const saved = await leaveDuringSave();
+
+		expect(saved.answer()).toBeUndefined();
+
+		form.vm.$emit('update:remote-form-result', FormResult.OK);
+		await flushPromises();
+
+		expect(confirmDiscard).toHaveBeenCalledTimes(1);
+		expect(saved.answer()).toBe(true);
+	});
+
+	it('goes where the phone user was going when the save ends, not back to the list', async () => {
+		phone.value = true;
+		slowSave.value = true;
+
+		const wrapper = await render();
+
+		await wrapper.find('[data-test-id="config-identity-enabled"] input').setValue(true);
+		await flushPromises();
+		(wrapper.findComponent({ name: 'ViewHeader' }).props('primary') as { handler: () => void }).handler();
+		await flushPromises();
+
+		const left = leaveGuards[0]();
+
+		wrapper.findComponent(PluginForm).vm.$emit('update:remote-form-result', FormResult.OK);
+
+		await expect(left).resolves.toBe(true);
+		expect(push).not.toHaveBeenCalled();
+	});
+
 	it('discards in place: the form starts over from the saved settings', async () => {
 		const wrapper = await render();
 

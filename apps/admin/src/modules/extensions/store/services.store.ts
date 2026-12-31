@@ -66,6 +66,8 @@ export const useServices = defineStore<'extensions_module-services', ServicesSto
 
 	const firstLoad = ref<boolean>(false);
 
+	const fetchFailed = ref<boolean>(false);
+
 	const data = ref<{ [key: string]: IService }>({});
 
 	const pendingGetPromises: Record<string, Promise<IService>> = {};
@@ -195,6 +197,7 @@ export const useServices = defineStore<'extensions_module-services', ServicesSto
 			}
 
 			semaphore.value.fetching.items = true;
+			fetchFailed.value = false;
 
 			try {
 				const {
@@ -231,6 +234,10 @@ export const useServices = defineStore<'extensions_module-services', ServicesSto
 				}
 
 				throw new ExtensionsApiException(errorReason, response?.status);
+			} catch (error: unknown) {
+				fetchFailed.value = true;
+
+				throw error;
 			} finally {
 				semaphore.value.fetching.items = false;
 			}
@@ -401,6 +408,7 @@ export const useServices = defineStore<'extensions_module-services', ServicesSto
 	return {
 		semaphore,
 		firstLoad,
+		fetchFailed,
 		data,
 		firstLoadFinished,
 		getting,

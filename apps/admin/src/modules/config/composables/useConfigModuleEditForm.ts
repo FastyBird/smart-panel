@@ -71,9 +71,8 @@ export const useConfigModuleEditForm = <TForm extends IConfigModuleEditForm = IC
 		formChanged.value = false;
 	};
 
-	const submit = async (): Promise<'saved'> => {
-		const errorMessage = messages && messages.error ? messages.error : t('configModule.messages.configModule.notEdited');
-
+	/** Checks the fields and gives what is to be saved, or throws */
+	const validate = async (): Promise<IConfigModuleEditForm> => {
 		formEl.value!.clearValidate();
 
 		const valid = await formEl.value!.validate();
@@ -88,17 +87,35 @@ export const useConfigModuleEditForm = <TForm extends IConfigModuleEditForm = IC
 			throw new ConfigValidationException('Failed to validate create module model.');
 		}
 
+		return parsedModel.data;
+	};
+
+	const submit = async (): Promise<'saved'> => {
+		const errorMessage = messages && messages.error ? messages.error : t('configModule.messages.configModule.notEdited');
+
 		// The page stays open after a save: the timer of the last one must not end this one early
 		window.clearTimeout(timer);
 
+		// Under way from here, not only once the request is sent: the fields may take a while to validate, and what is being
+		// saved must not be sent twice or discarded meanwhile
 		formResult.value = FormResult.WORKING;
+
+		let data: IConfigModuleEditForm;
+
+		try {
+			data = await validate();
+		} catch (error: unknown) {
+			clear();
+
+			throw error;
+		}
 
 		let saved: IConfigModule;
 
 		try {
 			saved = await configModulesStore.edit({
 				data: {
-					...parsedModel.data,
+					...data,
 					type: config.type,
 				},
 			});

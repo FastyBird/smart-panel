@@ -100,9 +100,31 @@ export const useConfigFormHost = <T extends object>({ config, fetchConfig, param
 		void router.push({ name: listRoute });
 	};
 
+	// Whether a way out waits for a save to end
+	let leaving = false;
+
+	const saveEnd = (): Promise<void> =>
+		new Promise((resolve): void => {
+			const stop = watch(saving, (isSaving: boolean): void => {
+				if (!isSaving) {
+					stop();
+					resolve();
+				}
+			});
+		});
+
 	// Whatever replaces these settings with changes in them asks first: Close, another plugin of the list, a tab, a
 	// breadcrumb, the menu, browser Back. Kept changes stay, and so does the route
 	const confirmLeave = async (): Promise<boolean> => {
+		// Changes already on their way can not be discarded any more. Only when the save fails is there something to ask
+		if (saving.value) {
+			leaving = true;
+
+			await saveEnd();
+
+			leaving = false;
+		}
+
 		if (!remoteFormChanged.value) {
 			return true;
 		}
@@ -125,7 +147,8 @@ export const useConfigFormHost = <T extends object>({ config, fetchConfig, param
 
 		remoteFormChanged.value = false;
 
-		if (isPhone.value) {
+		// A way out that waited for this goes where it was going
+		if (isPhone.value && !leaving) {
 			onClose();
 		}
 	});

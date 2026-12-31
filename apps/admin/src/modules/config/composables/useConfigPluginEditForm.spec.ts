@@ -143,6 +143,26 @@ describe('useConfigPluginEditForm', () => {
 		await expect(form.submit()).rejects.toThrow(ConfigValidationException);
 	});
 
+	it('counts as saving from the press on, also while the fields validate, and no more when they are not valid', async () => {
+		const form = useConfigPluginEditForm({ config: { ...mockConfig } });
+
+		let finish: (valid: boolean) => void = () => {};
+
+		form.formEl.value = {
+			clearValidate: vi.fn(),
+			validate: vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve))),
+		} as unknown as FormInstance;
+
+		const submitted = form.submit();
+
+		expect(form.formResult.value).toBe(FormResult.WORKING);
+
+		finish(false);
+
+		await expect(submitted).rejects.toThrow(ConfigValidationException);
+		expect(form.formResult.value).toBe(FormResult.NONE);
+	});
+
 	it('submits and edits if plugin config', async () => {
 		const config = { ...mockConfig, draft: false };
 		const form = useConfigPluginEditForm<ITestConfigPluginEditForm>({ config });

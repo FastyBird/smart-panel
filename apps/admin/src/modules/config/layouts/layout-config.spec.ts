@@ -30,6 +30,7 @@ const services = ref<{ extensionType: string; state: ExtensionsModuleServiceStat
 const updating = reactive<string[]>([]);
 const savingPlugins = reactive<string[]>([]);
 const areServicesLoading = ref<boolean>(false);
+const servicesFailed = ref<boolean>(false);
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
@@ -83,7 +84,19 @@ vi.mock('../../extensions/composables/useServices', () => ({
 		services,
 		areLoading: areServicesLoading,
 		loaded: computed(() => mocks.servicesLoaded.value),
-		fetchServices: mocks.fetchServices,
+		failed: servicesFailed,
+		// As the store does: it keeps whether the last read failed
+		fetchServices: async (): Promise<void> => {
+			servicesFailed.value = false;
+
+			try {
+				await mocks.fetchServices();
+			} catch (error: unknown) {
+				servicesFailed.value = true;
+
+				throw error;
+			}
+		},
 	}),
 }));
 
@@ -164,6 +177,7 @@ describe('LayoutConfig.vue', (): void => {
 		mocks.enabledTypes.add('devices-shelly-ng');
 		mocks.loaded.value = true;
 		mocks.servicesLoaded.value = true;
+		servicesFailed.value = false;
 		mocks.size.value = 'dt';
 		mocks.dirty.value = false;
 		services.value = [];
@@ -400,6 +414,18 @@ describe('LayoutConfig.vue', (): void => {
 		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
 
 		expect(state(wrapper, 'devices-shelly-ng').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="config-services-error"]').exists()).toBe(true);
+	});
+
+	it('says also when a read that a page left before had started fails', async (): Promise<void> => {
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		expect(wrapper.find('[data-test-id="config-services-error"]').exists()).toBe(false);
+
+		// The store holds it, whoever asked for the read
+		servicesFailed.value = true;
+		await nextTick();
+
 		expect(wrapper.find('[data-test-id="config-services-error"]').exists()).toBe(true);
 	});
 

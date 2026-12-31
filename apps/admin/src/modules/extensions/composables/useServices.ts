@@ -11,6 +11,8 @@ interface IUseServices {
 	areLoading: Ref<boolean>;
 	/** Whether the services were read at least once: until then an empty list says nothing */
 	loaded: Ref<boolean>;
+	/** Whether the last read failed, whoever asked for it: what is shown may be old */
+	failed: Ref<boolean>;
 	fetchServices: () => Promise<void>;
 }
 
@@ -19,7 +21,7 @@ export const useServices = (): IUseServices => {
 
 	const servicesStore = storesManager.getStore(servicesStoreKey);
 
-	const { data, semaphore, firstLoad } = storeToRefs(servicesStore);
+	const { data, semaphore, firstLoad, fetchFailed } = storeToRefs(servicesStore);
 
 	const services = computed<IService[]>(() => {
 		return Object.values(data.value);
@@ -33,6 +35,10 @@ export const useServices = (): IUseServices => {
 		return firstLoad.value;
 	});
 
+	const failed = computed<boolean>(() => {
+		return fetchFailed.value;
+	});
+
 	const fetchServices = async (): Promise<void> => {
 		await servicesStore.fetch();
 	};
@@ -41,6 +47,7 @@ export const useServices = (): IUseServices => {
 		services,
 		areLoading,
 		loaded,
+		failed,
 		fetchServices,
 	};
 };

@@ -213,7 +213,7 @@ const { plugins } = usePlugins();
 const { enabled, loaded, fetchConfigPlugins } = useConfigPlugins();
 const { modules: extensionModules, fetchExtensions } = useExtensions();
 const { toggleEnabled } = useExtensionActions();
-const { services, areLoading: areServicesLoading, loaded: servicesLoaded, fetchServices } = useServices();
+const { services, areLoading: areServicesLoading, loaded: servicesLoaded, failed: servicesFailed, fetchServices } = useServices();
 
 const storesManager = injectStoresManager();
 const extensionsStore = storesManager.getStore(extensionsStoreKey);
@@ -223,7 +223,6 @@ const configPluginsStore = storesManager.getStore(configPluginsStoreKey);
 const SERVICES_SETTLE_MS = 1500;
 
 const loadFailed = ref<boolean>(false);
-const servicesFailed = ref<boolean>(false);
 
 const activeTab = computed<ConfigTab>(
 	(): ConfigTab => (route.name === RouteNames.CONFIG_PLUGINS || route.name === RouteNames.CONFIG_PLUGIN_EDIT ? 'plugins' : 'modules')
@@ -344,12 +343,10 @@ const onModuleToggle = (module: string, value: boolean): void => {
 };
 
 const loadServices = async (): Promise<void> => {
-	servicesFailed.value = false;
-
 	try {
 		await fetchServices();
 	} catch {
-		servicesFailed.value = true;
+		// The store keeps that it failed, also for a page opened meanwhile
 	}
 };
 
@@ -364,8 +361,8 @@ const refreshServices = async (): Promise<void> => {
 
 let servicesTimer: number | undefined;
 
-// The end of a save is told by the store, not by the open form: the form may be left before its save ends. The read runs
-// also when this page is left meanwhile, as the store keeps the states for the next visit
+// The end of a save is told by the store, not by the open form, which is gone at once when it was being left. The read
+// runs also when this page is left meanwhile, as the store keeps the states for the next visit
 watch(
 	(): number => configPluginsStore.semaphore.updating.length,
 	(saves, before): void => {

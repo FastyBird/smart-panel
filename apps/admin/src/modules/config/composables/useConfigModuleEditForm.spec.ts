@@ -150,6 +150,26 @@ describe('useConfigModuleEditForm', () => {
 		expect(form.formChanged.value).toBe(true);
 	});
 
+	it('counts as saving from the press on, also while the fields validate, and no more when they are not valid', async () => {
+		const form = useConfigModuleEditForm({ config: { ...mockConfig } });
+
+		let finish: (valid: boolean) => void = () => {};
+
+		form.formEl.value = {
+			clearValidate: vi.fn(),
+			validate: vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve))),
+		} as unknown as FormInstance;
+
+		const submitted = form.submit();
+
+		expect(form.formResult.value).toBe(FormResult.WORKING);
+
+		finish(false);
+
+		await expect(submitted).rejects.toThrow(ConfigValidationException);
+		expect(form.formResult.value).toBe(FormResult.NONE);
+	});
+
 	it('submits and edits if module config', async () => {
 		const config = { ...mockConfig, enabled: true };
 		const form = useConfigModuleEditForm<ITestConfigModuleEditForm>({ config });
