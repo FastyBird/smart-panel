@@ -193,7 +193,7 @@ const { plugins } = usePlugins();
 const { enabled, loaded, fetchConfigPlugins } = useConfigPlugins();
 const { modules: extensionModules, fetchExtensions } = useExtensions();
 const { toggleEnabled } = useExtensionActions();
-const { services, fetchServices } = useServices();
+const { services, loaded: servicesLoaded, fetchServices } = useServices();
 
 const storesManager = injectStoresManager();
 const extensionsStore = storesManager.getStore(extensionsStoreKey);
@@ -253,16 +253,19 @@ const pluginGroups = computed<ConfigPluginGroup[]>((): ConfigPluginGroup[] =>
 		items: plugins.value
 			.filter((plugin) => configPluginFamily(plugin.type).id === family.id)
 			.map((plugin) => {
+				const isEnabled = enabled(plugin.type);
 				const state = configPluginState(
-					enabled(plugin.type),
+					isEnabled,
 					services.value.filter((service) => service.extensionType === plugin.type)
 				);
+				// Until the settings are read, and for a plugin that is on also its services, the state is not known
+				const isKnown = loaded.value && (!isEnabled || servicesLoaded.value);
 
 				return {
 					id: plugin.type,
 					name: plugin.name,
-					// Until the settings are read the state is not known, so none is shown rather than a wrong one
-					state: loaded.value ? { status: CONFIG_PLUGIN_STATE_TAG[state], label: t(`configModule.pluginStatus.${state}`) } : undefined,
+					// None is shown rather than a wrong one
+					state: isKnown ? { status: CONFIG_PLUGIN_STATE_TAG[state], label: t(`configModule.pluginStatus.${state}`) } : undefined,
 				};
 			}),
 	})).filter((group) => group.items.length > 0)

@@ -24,6 +24,8 @@ const { push, phone, confirmDiscard, fetchConfigPlugin, fetchServices, leaveGuar
 const config = reactive<{ type: string; enabled: boolean; webhookUrl: string }>({ type: 'notifications-slack', enabled: false, webhookUrl: '' });
 const services = ref<{ extensionType: string; state: ExtensionsModuleServiceState; healthy?: boolean }[]>([]);
 const hasForm = ref<boolean>(true);
+// Whether a save stays under way instead of being answered at once
+const slowSave = ref<boolean>(false);
 // What the form held when the host asked it to save
 const submitted: Record<string, unknown>[] = [];
 
@@ -46,7 +48,7 @@ const PluginForm = defineComponent({
 				if (submit) {
 					submitted.push({ ...props.config });
 					emit('update:remote-form-submit', false);
-					emit('update:remote-form-result', FormResult.OK);
+					emit('update:remote-form-result', slowSave.value ? FormResult.WORKING : FormResult.OK);
 				}
 			}
 		);
@@ -117,6 +119,7 @@ describe('ViewConfigPluginEdit', () => {
 		config.webhookUrl = '';
 		services.value = [];
 		hasForm.value = true;
+		slowSave.value = false;
 		phone.value = false;
 		submitted.length = 0;
 		leaveGuards.length = 0;
@@ -165,6 +168,23 @@ describe('ViewConfigPluginEdit', () => {
 		expect(wrapper.find('[data-test-id="form-footer-status"]').text()).toBe('application.formFooter.saved');
 	});
 
+	it('holds the Enabled switch while a save runs, so no change is made that the answer would replace', async () => {
+		slowSave.value = true;
+
+		const wrapper = await render();
+
+		const enabled = () => wrapper.find<HTMLInputElement>('[data-test-id="config-identity-enabled"] input');
+
+		expect(enabled().element.disabled).toBe(false);
+
+		await enabled().setValue(true);
+		await flushPromises();
+		await wrapper.find('[data-test-id="form-footer-save"]').trigger('click');
+		await flushPromises();
+
+		expect(enabled().element.disabled).toBe(true);
+	});
+
 	it('reads how the plugin runs again once it had time to restart with its new settings', async () => {
 		const wrapper = await render();
 
@@ -177,6 +197,9 @@ describe('ViewConfigPluginEdit', () => {
 			await wrapper.find('[data-test-id="form-footer-save"]').trigger('click');
 			await wrapper.vm.$nextTick();
 			await wrapper.vm.$nextTick();
+
+			// The list shows it too, so closing the settings, as a save does on phone, does not stop it
+			wrapper.unmount();
 
 			expect(fetchServices).not.toHaveBeenCalled();
 

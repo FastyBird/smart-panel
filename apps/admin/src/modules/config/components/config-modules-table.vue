@@ -235,7 +235,7 @@ const rows = computed<ConfigModuleItem[]>((): ConfigModuleItem[] => {
 	const query = search.value.trim().toLowerCase();
 
 	return props.items.filter((item) => {
-		if (show.value === 'enabled' && item.enabled === false) {
+		if (show.value === 'enabled' && item.enabled !== true) {
 			return false;
 		}
 

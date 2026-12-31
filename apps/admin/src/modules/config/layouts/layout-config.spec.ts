@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 	size: { value: 'dt' },
 	dirty: { value: false },
 	loaded: { value: true },
+	servicesLoaded: { value: true },
 	enabledTypes: new Set<string>(),
 	fetchConfigPlugins: vi.fn(),
 	fetchExtensions: vi.fn(),
@@ -73,7 +74,7 @@ vi.mock('../../extensions/composables/useExtensionActions', () => ({
 }));
 
 vi.mock('../../extensions/composables/useServices', () => ({
-	useServices: () => ({ services, fetchServices: mocks.fetchServices }),
+	useServices: () => ({ services, loaded: computed(() => mocks.servicesLoaded.value), fetchServices: mocks.fetchServices }),
 }));
 
 vi.mock('../composables/useModules', () => ({
@@ -152,6 +153,7 @@ describe('LayoutConfig.vue', (): void => {
 		mocks.enabledTypes.clear();
 		mocks.enabledTypes.add('devices-shelly-ng');
 		mocks.loaded.value = true;
+		mocks.servicesLoaded.value = true;
 		mocks.size.value = 'dt';
 		mocks.dirty.value = false;
 		services.value = [];
@@ -237,6 +239,17 @@ describe('LayoutConfig.vue', (): void => {
 		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
 
 		expect(state(wrapper, 'devices-shelly-ng').exists()).toBe(false);
+	});
+
+	it('shows no state for a plugin that is on while its services are not read', async (): Promise<void> => {
+		mocks.servicesLoaded.value = false;
+		mocks.fetchServices.mockRejectedValue(new Error('No answer'));
+
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		expect(state(wrapper, 'devices-shelly-ng').exists()).toBe(false);
+		// A plugin that is off is off, whatever its services do
+		expect(state(wrapper, 'notifications-slack').attributes('aria-label')).toBe('configModule.pluginStatus.disabled');
 	});
 
 	it('finds a plugin by its name or its family', async (): Promise<void> => {

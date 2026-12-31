@@ -3,7 +3,7 @@ import type { IPlugin, StatusTagStatus } from '../../../common';
 export type ConfigPluginItem = {
 	id: IPlugin['type'];
 	name: string;
-	/** Whether the plugin is on and how it runs. Left out until its settings are read */
+	/** Whether the plugin is on and how it runs. Left out while that is not known */
 	state?: { status: StatusTagStatus; label: string };
 };
 

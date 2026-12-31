@@ -45,6 +45,7 @@
 				:name="pluginName"
 				:meta="identityMeta"
 				:status="identityStatus"
+				:disabled="saving"
 				toggleable
 			/>
 
@@ -93,7 +94,7 @@
 </template>
 
 <script setup lang="ts">
-import { type Component, computed, onBeforeUnmount, toRef, watch } from 'vue';
+import { type Component, computed, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 
@@ -137,8 +138,6 @@ const { services, fetchServices } = useServices();
 // How long a plugin gets to start again with its new settings before its state is read
 const SERVICES_SETTLE_MS = 1500;
 
-let servicesTimer: number | undefined;
-
 const {
 	formConfig,
 	formVersion,
@@ -159,10 +158,9 @@ const {
 	param: 'plugin',
 	listRoute: RouteNames.CONFIG_PLUGINS,
 	onSaved: (): void => {
-		window.clearTimeout(servicesTimer);
-
-		// The state is extra: without it the form still works
-		servicesTimer = window.setTimeout((): void => {
+		// The state is extra: without it the form still works. It also runs once these settings are closed, for the list
+		// they were opened from: on phone a save closes them
+		window.setTimeout((): void => {
 			fetchServices().catch((): void => {});
 		}, SERVICES_SETTLE_MS);
 	},
@@ -233,8 +231,4 @@ watch(
 	},
 	{ immediate: true }
 );
-
-onBeforeUnmount((): void => {
-	window.clearTimeout(servicesTimer);
-});
 </script>

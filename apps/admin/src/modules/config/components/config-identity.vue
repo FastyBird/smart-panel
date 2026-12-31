@@ -42,11 +42,12 @@
 
 		<label
 			v-if="props.toggleable"
-			class="flex items-center gap-2 text-label cursor-pointer"
+			:class="['flex items-center gap-2 text-label', props.disabled ? 'cursor-not-allowed' : 'cursor-pointer']"
 		>
 			{{ t('configModule.identity.enabled') }}
 			<el-switch
 				v-model="enabled"
+				:disabled="props.disabled"
 				name="enabled"
 				data-test-id="config-identity-enabled"
 			/>
@@ -73,6 +74,7 @@ const props = withDefaults(defineProps<ConfigIdentityProps>(), {
 	meta: undefined,
 	status: null,
 	toggleable: false,
+	disabled: false,
 });
 
 const enabled = defineModel<boolean>('enabled', { default: false });
