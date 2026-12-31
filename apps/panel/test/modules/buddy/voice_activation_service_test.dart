@@ -1771,6 +1771,31 @@ void _playbackTests() {
     },
   );
 
+  test(
+    'slow synthesis gets its full budget before a separate playback deadline',
+    () {
+      fakeAsync((time) {
+        final p = _Panel(time);
+        final player = p.player..loading = Completer<Duration?>();
+        p.play();
+        time.elapse(const Duration(seconds: 134));
+        expect(p.tts.isLoadingMessage('reply'), isTrue);
+        expect(p.tts.canRecord, isFalse);
+        expect(player.plays, 0);
+
+        player.loading!.complete(const Duration(seconds: 5));
+        time.elapse(const Duration(seconds: 2));
+        expect(p.tts.isPlayingMessage('reply'), isTrue);
+        expect(player.plays, 1);
+        expect(p.tts.error, isNull);
+        player.finished.complete();
+        time.elapse(PlaybackIsolation.recovery);
+        expect(p.f.service.isListening, isTrue);
+        p.dispose();
+      });
+    },
+  );
+
   for (final event in [
     'failed load',
     'late load',
@@ -1792,7 +1817,8 @@ void _playbackTests() {
           case 'failed load':
             player.loading!.completeError(StateError('load'));
           case 'late load':
-            time.elapse(const Duration(seconds: 15));
+            time.elapse(const Duration(seconds: 135));
+            expect(p.tts.error, isNotNull);
             player.loading!.complete(null);
           case 'error':
             player.finished.completeError(StateError('play'));

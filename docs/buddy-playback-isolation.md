@@ -24,8 +24,11 @@ Settings shows **Paused** when activation is enabled and the engine is stopped.
 | Mute | A local microphone mute takes effect immediately, including while its save is pending. Mute disarms automatic input and cancels manual capture. Unmuting requires a new opt-in. Speaker mute independently stops or rejects Buddy TTS. |
 | Recovery | After the last source releases, all priority overlays clear and the socket is connected, wait **2,000 ms**. Another source cancels this timer. No manual start, retry, cooldown or explicit start bypasses recovery. Reopen with fresh detector state only if still enabled, checking permission without prompting. A slow recorder release or native startup can add latency. |
 
-TTS has a 15 s loading deadline and a playback deadline of the reported duration plus 15 s
-(135 s total for unknown duration). Completion, pause, failure, replacement, cancellation
+Loading a reply can take up to 135 s. On a cache miss, the gateway can spend up to
+[120 s synthesizing speech](../apps/backend/src/modules/buddy/buddy.constants.ts) before
+delivery. The panel allows another 15 s for transfer and buffering. Once loaded, playback
+has a separate deadline of the reported duration plus 15 s (135 s for unknown duration).
+Completion, pause, failure, replacement, cancellation
 and page disposal retire the request. Stop and disposal each get 2 s. When neither confirms
 silence, the microphone stays closed and Buddy rejects replacement replies, even in a reopened
 chat. A late successful stop, disposal or playback completion releases that response. A rejected

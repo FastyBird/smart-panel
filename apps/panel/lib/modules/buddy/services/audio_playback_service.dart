@@ -52,6 +52,12 @@ class _Response {
 
 /// One TTS response at a time. Priority output is owned outside Buddy.
 class AudioPlaybackService extends ChangeNotifier {
+  // On a cache miss the gateway synthesizes the whole response before
+  // sending it. The display has no provider settings, so allow the backend's
+  // PROVIDER_TIMEOUT_MAX_MS plus time for transport and buffering.
+  static const _synthesisLimit = Duration(minutes: 2);
+  static const _transferAllowance = Duration(seconds: 15);
+
   AudioPlaybackService({
     required BuddyMicrophone microphone,
     TokenGetter? getToken,
@@ -108,10 +114,6 @@ class AudioPlaybackService extends ChangeNotifier {
     _currentMessageId = messageId;
     _loading = true;
     _error = null;
-    request.deadline = Timer(
-      const Duration(seconds: 15),
-      () => _finish(request, failed: true),
-    );
     notifyListeners();
     unawaited(_play(request, audioUrl));
     return request.done.future;
@@ -137,6 +139,10 @@ class AudioPlaybackService extends ChangeNotifier {
         onDone: () => _finish(request),
       );
       final token = _getToken?.call();
+      request.deadline = Timer(
+        _synthesisLimit + _transferAllowance,
+        () => _finish(request, failed: true),
+      );
       final duration = await player.setUrl(
         url,
         headers: {if (token != null) 'Authorization': 'Bearer $token'},
