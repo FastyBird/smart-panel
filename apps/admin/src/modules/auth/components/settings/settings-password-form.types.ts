@@ -1,5 +1,4 @@
 import type { IUser } from '../../../users';
-import type { FormResultType, LayoutType } from '../../auth.constants';
 
 export type SettingsPasswordFormFields = {
 	currentPassword: string;
@@ -9,8 +8,4 @@ export type SettingsPasswordFormFields = {
 
 export type SettingsPasswordFormProps = {
 	profile: IUser;
-	remoteFormSubmit?: boolean;
-	remoteFormResult?: FormResultType;
-	remoteFormReset?: boolean;
-	layout?: LayoutType;
 };

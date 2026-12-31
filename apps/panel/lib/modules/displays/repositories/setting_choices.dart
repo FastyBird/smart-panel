@@ -12,6 +12,9 @@ class SettingChoice {
 /// All pages share them: a page that was left is still saving its choice, and
 /// the next one shows it and may replace it.
 class SettingChoices extends ChangeNotifier {
+  /// Capture must respect a local mute even while its save is in flight.
+  static final microphone = Object();
+
   final Map<Object, SettingChoice> _choices = {};
 
   /// What a page shows for a setting: the last choice, or else what is [stored]

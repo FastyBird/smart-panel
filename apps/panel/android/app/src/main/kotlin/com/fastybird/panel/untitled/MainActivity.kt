@@ -1,6 +1,7 @@
 package com.fastybird.smartpanel
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.os.Build
 import android.view.WindowManager
@@ -13,10 +14,24 @@ class MainActivity : FlutterActivity() {
 	private val DEVICE_CONTROL_CHANNEL = "com.fastybird.smartpanel/device_control"
 	private var savedBrightness: Float = -1f
 	private var inventoryChannel: MethodChannel? = null
+	private var homeChannel: MethodChannel? = null
+	private var homeSettings: HomeActivity.SettingsLauncher? = null
 	private var probe: WallPanelProbe? = null
 
 	override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 		super.configureFlutterEngine(flutterEngine)
+
+		if (packageName == HomeActivity.PANEL_PACKAGE) {
+			val launcher = HomeActivity.SettingsLauncher(this)
+			homeSettings = launcher
+			homeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.fastybird.smartpanel/home")
+			homeChannel?.setMethodCallHandler { call, result ->
+				when (call.method) {
+					"offer", "restore" -> launcher.open(call.method == "offer", result::success)
+					else -> result.notImplemented()
+				}
+			}
+		}
 
 		inventoryChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.fastybird.smartpanel/inventory")
 		inventoryChannel?.setMethodCallHandler { call, result ->
@@ -78,12 +93,41 @@ class MainActivity : FlutterActivity() {
 		}
 	}
 
+	override fun onNewIntent(intent: Intent) {
+		super.onNewIntent(intent)
+		// HomeActivity normalizes HOME to this same ordinary launcher intent.
+		// Only signal a warm launch. Never forward a route or credentials.
+		if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+			homeChannel?.invokeMethod("launch", null)
+		}
+	}
+
+	override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+		super.onTopResumedActivityChanged(isTopResumedActivity)
+		// In split screen or freeform, Settings can take over without pausing us.
+		if (!isTopResumedActivity && isInMultiWindowMode) {
+			homeSettings?.onTransition()
+		}
+	}
+
 	override fun onPause() {
+		homeSettings?.onTransition()
 		probe?.finish()
 		super.onPause()
 	}
 
+	override fun onStop() {
+		// The role picker can replace its entry after pause but before it covers us.
+		homeSettings?.onTransition()
+		super.onStop()
+	}
+
 	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+		homeSettings?.cancel()
+		homeSettings = null
+		homeChannel?.setMethodCallHandler(null)
+		homeChannel = null
 		probe?.finish()
 		inventoryChannel?.setMethodCallHandler(null)
 		inventoryChannel = null

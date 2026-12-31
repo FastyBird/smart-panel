@@ -120,6 +120,15 @@ describe('AppTopBar.vue', () => {
 		expect(useDarkMode().toggleDark).toHaveBeenCalled();
 	});
 
+	it('follows a theme changed elsewhere without switching it back', async () => {
+		toggleDarkMock.mockClear();
+		mockIsDark.value = !mockIsDark.value;
+		await nextTick();
+
+		expect(wrapper.findComponent(ElSwitch).props('modelValue')).toBe(mockIsDark.value);
+		expect(toggleDarkMock).not.toHaveBeenCalled();
+	});
+
 	it('calls sign out method when clicking sign out', async () => {
 		const dropdownItems = wrapper.findAllComponents(ElDropdownItem);
 		const signOutItem = dropdownItems[dropdownItems.length - 1];

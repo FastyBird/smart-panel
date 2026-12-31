@@ -34,7 +34,8 @@
     "lockScreen": "Screen locked",
     "profileGeneral": "General settings",
     "profileSecurity": "Security settings",
-    "yourProfile": "Your profile"
+    "yourProfile": "Your profile",
+    "preferences": "Preferences"
   },
   "messages": {
     "sessionExpired": "Your session is no longer valid. Please sign in again.",
@@ -62,7 +63,8 @@
       "title": "Username",
       "validation": {
         "required": "Please fill in your username"
-      }
+      },
+      "help": "Cannot be changed here"
     },
     "password": {
       "title": "Password",
@@ -94,7 +96,17 @@
     },
     "language": {
       "title": "Language",
-      "placeholder": "Use browser default"
+      "placeholder": "Use browser default",
+      "help": "Admin only; each display has its own."
+    },
+    "theme": {
+      "title": "Theme",
+      "help": "Kept in this browser.",
+      "options": {
+        "auto": "System",
+        "light": "Light",
+        "dark": "Dark"
+      }
     },
     "currentPassword": {
       "title": "Current password",
@@ -115,27 +127,42 @@
       "help": "Confirm your new password",
       "validation": {
         "required": "Please repeat your new password",
-        "different": "Entered new passwords are not same"
+        "different": "Passwords don't match."
       }
     }
   },
+  "avatar": {
+    "alt": "Your picture",
+    "title": "Avatar from your email",
+    "help": "Uses Gravatar for {email}. Initials are shown when there is none.",
+    "noEmail": "Uses Gravatar once you add your email. Until then your initials are shown.",
+    "change": "Change on Gravatar"
+  },
+  "strength": {
+    "title": "Password strength",
+    "levels": {
+      "1": "Weak. Use at least 8 characters.",
+      "2": "Fair. Longer is stronger: try a short sentence.",
+      "3": "Good.",
+      "4": "Strong."
+    }
+  },
   "tokens": {
-    "title": "Personal Access Tokens",
-    "create": "Create Token",
+    "title": "Personal access tokens",
+    "create": "New token",
     "revoke": "Revoke",
-    "never": "Never",
-    "description": "Personal access tokens allow external applications to authenticate with the API on your behalf.",
+    "revokeOne": "Revoke the token {name}",
+    "created": "Created {date}",
+    "lastUsed": "last used {when}",
+    "neverUsed": "never used",
+    "expires": "Expires: {when}",
+    "expired": "Expired: {when}",
+    "neverExpires": "Expires: Never",
+    "description": "Tokens act as you, for scripts and integrations. The secret is shown once when you create one.",
     "noTokens": "No personal access tokens yet.",
-    "columns": {
-      "name": "Name",
-      "created": "Created",
-      "lastUsed": "Last Used",
-      "expires": "Expires",
-      "actions": "Actions"
-    },
     "createDialog": {
-      "title": "Create Personal Access Token",
-      "name": "Token Name",
+      "title": "Create a personal access token",
+      "name": "Token name",
       "namePlaceholder": "e.g. CI/CD Pipeline, Home Assistant",
       "nameRequired": "Token name is required",
       "description": "Description (optional)",
@@ -146,17 +173,17 @@
       "expiry365": "1 year",
       "expiryNever": "No expiration",
       "cancel": "Cancel",
-      "submit": "Create Token"
+      "submit": "Create token"
     },
     "createdDialog": {
-      "title": "Token Created Successfully",
+      "title": "Token created",
       "warning": "Copy this token now. You won't be able to see it again.",
       "copy": "Copy",
       "copied": "Copied!",
       "done": "Done"
     },
     "revokeDialog": {
-      "title": "Revoke Token",
+      "title": "Revoke token",
       "message": "Are you sure you want to revoke this token? This action cannot be undone.",
       "confirm": "Revoke",
       "cancel": "Cancel"
@@ -166,7 +193,8 @@
       "createError": "Failed to create personal access token.",
       "revoked": "Token revoked successfully.",
       "revokeError": "Failed to revoke token.",
-      "copyError": "Failed to copy token to clipboard."
+      "copyError": "Failed to copy token to clipboard.",
+      "loadError": "The tokens could not be loaded."
     }
   },
   "buttons": {
@@ -193,6 +221,12 @@
     },
     "goToSignIn": {
       "title": "Go to sign in"
+    },
+    "updatePassword": {
+      "title": "Update password"
+    },
+    "retry": {
+      "title": "Try again"
     }
   },
   "subHeadings": {

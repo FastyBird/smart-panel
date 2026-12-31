@@ -97,6 +97,10 @@ Downgrade is refused while the new categories are in use. Take a database backup
   retry failed connectivity updates using the current registration and socket. Stop and restart cancel
   pending retries. A failed registration during startup uses the same retry schedule while the remaining
   registrations continue. A late startup error cannot overwrite a newer lifecycle state.
+- If the initial registration query fails, the connector still handles live registrations and retries
+  the full query after one second, doubling the delay up to 30 seconds. A failed offline sweep uses
+  the same schedule even when the plugin is disabled at boot. Stop reports the failure and the state
+  returns to stopped once the sweep succeeds. A new start, stop or module shutdown cancels older retries.
 - Restore the SQLite backup containing both registrations and Devices, then restart the backend. A backup
   from before this integration gets new devices on first start. A pairing retry also repairs interrupted
   provisioning. Losing a client's app identity does not authorize relinking by model, IP or name.

@@ -793,7 +793,9 @@ class SocketService {
         ? _maxRetryIntervalSeconds
         : exponentialDelay;
 
-    _retryAttempt++;
+    // Stop increasing the shift once capped. Long outages must never wrap
+    // the delay back to zero and spin on the first connection.
+    if (retryInterval < _maxRetryIntervalSeconds) _retryAttempt++;
 
     if (kDebugMode) {
       debugPrint(

@@ -2,17 +2,11 @@
 	<app-breadcrumbs :items="breadcrumbs" />
 
 	<view-header
-		:title="t('authModule.headings.yourProfile')"
-		:subtitle="sessionStore.profile?.email || sessionStore.profile?.username"
+		:title="name"
+		:subtitle="subtitle"
 		:actions="headerActions"
+		icon="mdi:account-outline"
 	>
-		<template #icon>
-			<user-avatar
-				:size="32"
-				:email="sessionStore.profile?.email"
-			/>
-		</template>
-
 		<!-- The account's own actions; Save sits in the form footer at the bottom -->
 		<template #actions>
 			<el-button
@@ -51,69 +45,45 @@
 			data-test-id="profile-content"
 		>
 			<el-tabs
-				v-if="isMDDevice"
 				v-model="activeTab"
 				class="page-pad"
 				@tab-click="onTabClick"
 			>
 				<el-tab-pane
-					:label="t('authModule.tabs.general')"
-					:name="'general'"
+					v-for="tab in TABS"
+					:key="tab.name"
+					:label="t(`authModule.tabs.${tab.name}`)"
+					:name="tab.name"
 				>
 					<template #label>
 						<span class="flex flex-row items-center gap-2">
 							<el-icon>
-								<icon icon="mdi:account-edit-outline" />
+								<icon :icon="tab.icon" />
 							</el-icon>
-							<span>{{ t('authModule.tabs.general') }}</span>
+							<span>{{ t(`authModule.tabs.${tab.name}`) }}</span>
 						</span>
 					</template>
 
-					<router-view
-						v-if="route.name === RouteNames.PROFILE_GENERAL"
-						v-model:remote-form-submit="remoteFormSubmit"
-						v-model:remote-form-result="remoteFormResult"
-						v-model:remote-form-reset="remoteFormReset"
-						@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
-					/>
-				</el-tab-pane>
-
-				<el-tab-pane
-					:label="t('authModule.tabs.security')"
-					:name="'security'"
-				>
-					<template #label>
-						<span class="flex flex-row items-center gap-2">
-							<el-icon>
-								<icon icon="mdi:account-lock-outline" />
-							</el-icon>
-							<span>{{ t('authModule.tabs.security') }}</span>
-						</span>
+					<template v-if="route.name === tab.route">
+						<router-view
+							v-if="tab.route === RouteNames.PROFILE_GENERAL"
+							v-model:remote-form-submit="remoteFormSubmit"
+							v-model:remote-form-result="remoteFormResult"
+							v-model:remote-form-reset="remoteFormReset"
+							@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
+						/>
+						<router-view v-else />
 					</template>
-
-					<router-view
-						v-if="route.name === RouteNames.PROFILE_SECURITY"
-						v-model:remote-form-submit="remoteFormSubmit"
-						v-model:remote-form-result="remoteFormResult"
-						v-model:remote-form-reset="remoteFormReset"
-						@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
-					/>
 				</el-tab-pane>
 			</el-tabs>
-
-			<router-view
-				v-if="!isMDDevice"
-				v-model:remote-form-submit="remoteFormSubmit"
-				v-model:remote-form-result="remoteFormResult"
-				v-model:remote-form-reset="remoteFormReset"
-				class="p-2"
-				@update:remote-form-changed="(changed: boolean) => (remoteFormChanged = changed)"
-			/>
 		</el-scrollbar>
 
-		<!-- Settings pages save from the shared sticky footer (spec section 4); it says whether everything is saved -->
+		<!-- Settings pages save from the shared sticky footer (spec section 4); it says whether everything is saved. The
+		cards of the security tab save on their own -->
 		<form-footer
+			v-if="route.name === RouteNames.PROFILE_GENERAL"
 			:dirty="remoteFormChanged"
+			:can-save="remoteFormChanged"
 			:saving="saving"
 			show-saved
 			@save="onSave"
@@ -124,7 +94,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { type RouteLocationRaw, type RouteRecordName, useRoute, useRouter } from 'vue-router';
 
@@ -137,7 +107,6 @@ import {
 	type AppBarAction,
 	AppBreadcrumbs,
 	FormFooter,
-	UserAvatar,
 	ViewHeader,
 	injectAccountManager,
 	injectStoresManager,
@@ -162,9 +131,23 @@ const accountManager = injectAccountManager();
 const sessionStore = storesManager.getStore(sessionStoreKey);
 
 const { isMDDevice } = useBreakpoints();
+const TABS: { name: PageTabName; route: string; icon: string }[] = [
+	{ name: 'general', route: RouteNames.PROFILE_GENERAL, icon: 'mdi:account-outline' },
+	{ name: 'security', route: RouteNames.PROFILE_SECURITY, icon: 'mdi:lock-outline' },
+];
+
+const name = computed<string>((): string => {
+	const { firstName, lastName, username } = sessionStore.profile ?? {};
+
+	return [firstName, lastName].filter(Boolean).join(' ') || username || t('authModule.headings.yourProfile');
+});
+
+const subtitle = computed<string | undefined>((): string | undefined =>
+	sessionStore.profile ? `${sessionStore.profile.username} · ${t(`usersModule.role.${sessionStore.profile.role}`)}` : undefined
+);
+
 const activeTab = ref<PageTabName>(route.name === RouteNames.PROFILE_GENERAL ? 'general' : 'security');
 
-const mounted = ref<boolean>(false);
 const remoteFormSubmit = ref<boolean>(false);
 const remoteFormResult = ref<FormResult>(FormResult.NONE);
 const remoteFormReset = ref<boolean>(false);
@@ -204,13 +187,10 @@ const breadcrumbs = computed<{ label: string; route: RouteLocationRaw }[]>((): {
 
 // Tabs replace the history entry, so Close leaves the profile instead of going back to the other tab
 const onTabClick = (pane: TabsPaneContext): void => {
-	switch (pane.paneName) {
-		case 'general':
-			router.replace({ name: RouteNames.PROFILE_GENERAL });
-			break;
-		case 'security':
-			router.replace({ name: RouteNames.PROFILE_SECURITY });
-			break;
+	const tab = TABS.find(({ name: tabName }): boolean => tabName === pane.paneName);
+
+	if (tab) {
+		router.replace({ name: tab.route });
 	}
 };
 
@@ -256,10 +236,6 @@ const headerActions = computed<AppBarAction[]>((): AppBarAction[] => [
 	{ icon: 'mdi:logout', label: t('application.userMenu.signOut'), handler: onSignOut },
 ]);
 
-onMounted((): void => {
-	mounted.value = true;
-});
-
 watch(
 	(): RouteRecordName | string | null | undefined => route.name,
 	(val: RouteRecordName | string | null | undefined): void => {
@@ -268,13 +244,7 @@ watch(
 		remoteFormResult.value = FormResult.NONE;
 		remoteFormChanged.value = false;
 
-		if (mounted.value) {
-			if (val === RouteNames.PROFILE_GENERAL && activeTab.value !== 'general') {
-				activeTab.value = 'general';
-			} else if (val === RouteNames.PROFILE_SECURITY && activeTab.value !== 'security') {
-				activeTab.value = 'security';
-			}
-		}
+		activeTab.value = TABS.find((tab): boolean => tab.route === val)?.name ?? activeTab.value;
 	}
 );
 </script>
