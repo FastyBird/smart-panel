@@ -57,6 +57,7 @@ export class DisplayDeviceLifecycleService
 	private readonly logger = createExtensionLogger(DEVICES_DISPLAY_PLUGIN_NAME, 'DisplayDeviceLifecycleService');
 	private state: ServiceState = 'stopped';
 	private attempt = 0;
+	private sweepRetry?: NodeJS.Timeout;
 	private readonly retries = new Map<string, NodeJS.Timeout>();
 	private destroyed = false;
 
@@ -80,6 +81,8 @@ export class DisplayDeviceLifecycleService
 	}
 
 	private beginAttempt(): number {
+		clearTimeout(this.sweepRetry);
+		this.sweepRetry = undefined;
 		for (const timer of this.retries.values()) clearTimeout(timer);
 		this.retries.clear();
 		return ++this.attempt;
@@ -87,7 +90,9 @@ export class DisplayDeviceLifecycleService
 
 	onModuleDestroy(): void {
 		this.destroyed = true;
-		this.beginAttempt();
+		// The service manager can call stop before or after this hook. An
+		// explicit stop already cancelled all retries and must finish its write.
+		if (this.state !== 'stopping') this.beginAttempt();
 	}
 
 	async onApplicationBootstrap(): Promise<void> {
@@ -103,7 +108,7 @@ export class DisplayDeviceLifecycleService
 	async start(): Promise<void> {
 		const attempt = this.beginAttempt();
 		this.state = 'starting';
-		try {
+		const backfill = async (): Promise<void> => {
 			const displays = await this.database
 				.createQueryBuilder(DisplayEntity, 'display')
 				.select('display.id')
@@ -119,27 +124,51 @@ export class DisplayDeviceLifecycleService
 					this.retryConnection(id, attempt, 1000);
 				}
 			}
-			if (attempt === this.attempt) this.state = 'started';
+		};
+		try {
+			await backfill();
 		} catch (error) {
-			if (attempt === this.attempt) this.state = 'error';
-			throw error;
+			if (attempt !== this.attempt) throw error;
+			// Live registrations can proceed while the initial list is unavailable.
+			this.retrySweep(attempt, backfill, error);
 		}
+		if (attempt === this.attempt) this.state = 'started';
 	}
 
 	async stop(): Promise<void> {
 		const attempt = this.beginAttempt();
 		this.state = 'stopping';
-		try {
-			await this.markUnavailable();
+		const offline = async (): Promise<void> => {
+			await this.markUnavailable(attempt);
 			if (attempt === this.attempt) this.state = 'stopped';
+		};
+		try {
+			await offline();
 		} catch (error) {
-			if (attempt === this.attempt) this.state = 'error';
+			if (attempt === this.attempt) {
+				this.state = 'error';
+				this.retrySweep(attempt, offline, error);
+			}
 			throw error;
 		}
 	}
 
-	private async markUnavailable(): Promise<void> {
+	// A sweep is either startup backfill or marking devices offline. Retry only
+	// that operation, without opening a new generation or cancelling per-display work.
+	private retrySweep(attempt: number, sweep: () => Promise<void>, error: unknown, delayMs = 1000): void {
+		if (this.destroyed || attempt !== this.attempt) return;
+		this.logger.warn(`Failed to refresh registered displays, retrying in ${delayMs} ms`, (error as Error).stack);
+		this.sweepRetry = setTimeout(() => {
+			if (this.destroyed || attempt !== this.attempt) return;
+			this.sweepRetry = undefined;
+			void sweep().catch((failure: unknown) => this.retrySweep(attempt, sweep, failure, Math.min(30000, delayMs * 2)));
+		}, delayMs).unref();
+	}
+
+	private async markUnavailable(attempt: number): Promise<void> {
+		const current = () => attempt === this.attempt && !this.active;
 		await this.lock.runExclusive(async () => {
+			if (!current()) return;
 			const devices = await this.database
 				.createQueryBuilder(DisplayDeviceEntity, 'device')
 				.select('device.id')
@@ -147,14 +176,14 @@ export class DisplayDeviceLifecycleService
 				.getMany();
 			const failures: unknown[] = [];
 			for (const { id } of devices) {
-				if (this.active) return;
+				if (!current()) return;
 				try {
-					await this.applyState(id, ConnectionState.DISCONNECTED, () => !this.active);
+					await this.applyState(id, ConnectionState.DISCONNECTED, current);
 				} catch (error) {
 					failures.push(error);
 				}
 			}
-			if (failures.length && !this.active)
+			if (failures.length && current())
 				throw new AggregateError(failures, `Failed to mark ${failures.length} registered display device(s) offline.`);
 		});
 	}
