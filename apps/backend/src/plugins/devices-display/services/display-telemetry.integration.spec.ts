@@ -637,8 +637,9 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 			jest.advanceTimersByTime(interval);
 			jest.spyOn(app.storage, 'isConnected').mockReturnValue(true);
 			app.storage.queryStrict.mockResolvedValue([]);
-			app.storage.enqueueWritePoint.mockClear().mockImplementationOnce(async () => {
+			app.storage.enqueueWritePoint.mockClear().mockImplementationOnce(() => {
 				jest.advanceTimersByTime(writeTime);
+				return Promise.resolve();
 			});
 			await expect(panel.send(light(30))).resolves.toEqual(ok);
 			expect(app.storage.enqueueWritePoint).toHaveBeenCalledTimes(1);
