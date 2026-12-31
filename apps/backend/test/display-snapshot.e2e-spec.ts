@@ -70,7 +70,7 @@ interface SnapshotBody {
 	};
 }
 
-// A temporary cross-language test channel. Only synthetic success envelopes, never request headers.
+// Only synthetic success envelopes and the scene trigger body, never request headers.
 function capture(name: string, body: { data: unknown }) {
 	const dir = process.env.FB_DDS_SNAPSHOT_FIXTURE_DIR;
 	if (dir) writeFileSync(join(dir, name + '.json'), JSON.stringify(body));
@@ -584,17 +584,19 @@ describe('Authenticated display snapshot (Fastify, real token guard and SQLite)'
 				})),
 			),
 		);
+		const triggerBody = { data: { source: 'panel' } };
 		const trigger = await app.inject({
 			method: 'POST',
 			url: '/modules/scenes/scenes/' + home.scene.id + '/trigger',
 			headers,
-			payload: { data: { source: 'panel' } },
+			payload: triggerBody,
 		});
 		expect(trigger.statusCode).toBe(201);
 		expect(execute).toHaveBeenCalledTimes(1);
 		expect(trigger.json()).toMatchObject({
 			data: { status: 'partially_completed', successful_actions: 1, failed_actions: 1 },
 		});
+		capture('trigger-request', triggerBody);
 		capture('partial', trigger.json<{ data: unknown }>());
 	});
 

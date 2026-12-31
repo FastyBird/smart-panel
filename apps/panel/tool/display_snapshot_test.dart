@@ -208,6 +208,12 @@ class _Panel {
               return;
             }
           }
+          if (options.method == 'POST' && path.endsWith('/trigger')) {
+            expect(
+              jsonDecode(jsonEncode(options.data)),
+              _fixture('trigger-request'),
+            );
+          }
           if (options.method != 'GET' && actions.isNotEmpty) {
             final action = actions.removeAt(0);
             expect(action['method'], options.method);
