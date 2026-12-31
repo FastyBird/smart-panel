@@ -77,14 +77,15 @@ class DisplayCapabilityPublisher {
         _sequences[socket]?.sequence == revision &&
         socket.sessionId == session &&
         displayId() == id;
-    var fallback = false;
+    bool retryDiscovery;
     Map<String, dynamic> payload;
     try {
       final result = await provider.probe().timeout(const Duration(seconds: 5));
       payload = result.report(id, session, revision);
+      retryDiscovery = result.retryDiscovery;
     } catch (_) {
       // Unknown evidence blocks use while retaining the last known graph. No probe errors on the wire.
-      fallback = true;
+      retryDiscovery = true;
       payload = const HardwareCapabilities.unknown().report(
         id,
         session,
@@ -108,9 +109,8 @@ class DisplayCapabilityPublisher {
     }
     if (!current()) return false;
     final accepted = ack?.status == true;
-    // ACK confirms delivery of the fallback, not successful discovery. A
-    // provider that explicitly reports unknown hardware needs no retry.
-    if (accepted && !fallback) return true;
+    // An ACK can confirm a partial report while one probe still needs a retry.
+    if (accepted && !retryDiscovery) return true;
     final unsupported =
         !accepted && ack?.message == "Event '$_report' is not supported.";
     if (!unsupported && attempt < _retryDelays.length) {
