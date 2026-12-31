@@ -32,7 +32,7 @@ estimates transport delay while excluding time spent processing the request on t
 ```text
 low  = sent_at − local ACK receipt time
 high = received_at − local request time
-observed_at = local measurement time + low + floor((high − low) / 2)
+estimated server time = local measurement time + low + floor((high − low) / 2)
 ```
 
 The original measurement time survives queuing and coalescing. A tighter interval, detected drift or
@@ -44,6 +44,18 @@ when processing observations. If the clock moves backwards or falls more than on
 the expected time since the grant, the panel requests a fresh grant on the same socket. It drops
 the triggering observation and all pending work, including delayed sends. A delayed sensor
 timestamp alone never triggers a refresh. Reporting resumes with new measurements after the ACK.
+
+An acknowledgement can lower the estimate while later measurements are queued. For each channel
+and property in the current capability revision, the panel remembers the local measurement time
+and the last `observed_at` the gateway accepted. It discards older local samples and checks the
+grant boundary before adjusting the estimate. A later change or distinct gesture can share the
+last accepted millisecond. A newer measurement repeating the same state needs at least the next
+millisecond. The panel waits for that tick if necessary and checks freshness again before sending.
+
+Only a positive acknowledgement advances this time. A missing reply leaves delivery uncertain.
+The panel allows a subsequent return to the last confirmed state and never retries a gesture.
+If the gateway accepted a later timestamp but its reply was lost, it can still reject an earlier
+estimate after another clock correction.
 
 ## Telemetry envelope
 
