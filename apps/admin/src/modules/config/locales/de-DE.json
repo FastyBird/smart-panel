@@ -122,9 +122,9 @@
 		}
 	},
 	"subHeadings": {
-		"config": "Smart Panel Konfiguration",
-		"configModule": "Modul-Konfiguration",
-		"configPlugin": "Plugin-Konfiguration"
+		"config": "Einstellungen der Kernmodule und installierten Plugins",
+		"configModule": "Moduleinstellungen",
+		"configPlugin": "Plugin-Einstellungen"
 	},
 	"tabs": {
 		"configAudio": "Audio-Konfig.",
@@ -133,7 +133,9 @@
 		"configWeather": "Wetter-Konfig.",
 		"configSystem": "System-Konfig.",
 		"configPlugins": "Plugin-Konfig.",
-		"configModules": "Modul-Konfig."
+		"configModules": "Modul-Konfig.",
+		"modules": "Module · {count}",
+		"plugins": "Plugins · {count}"
 	},
 	"texts": {
 		"loadingAudioConfig": "Audio-Konfiguration wird geladen...",
@@ -145,7 +147,12 @@
 		"loadingModuleConfig": "Modul-Konfiguration wird geladen...",
 		"misc": {
 			"confirmDiscard": "Sie haben ungespeicherte Änderungen. Möchten Sie diese wirklich verwerfen?"
-		}
+		},
+		"noModuleFound": "Kein passendes Modul",
+		"noPluginFound": "Kein passendes Plugin",
+		"modulesWithSettings": "{count} von {total} Modulen haben Einstellungen",
+		"moduleOff": "Ein ausgeschaltetes Modul verschwindet aus dem Menü, seine Daten bleiben erhalten.",
+		"selectPlugin": "Wählen Sie ein Plugin, um seine Einstellungen zu sehen"
 	},
 	"fields": {
 		"speaker": {
@@ -247,6 +254,16 @@
 		"logLevels": {
 			"title": "Protokollstufen",
 			"placeholder": "Wählen Sie, welche Protokollstufen überwacht werden sollen"
+		},
+		"searchModules": {
+			"placeholder": "Module suchen"
+		},
+		"searchPlugins": {
+			"placeholder": "Plugins suchen"
+		},
+		"plugin": {
+			"title": "Plugin",
+			"placeholder": "Plugin auswählen"
 		}
 	},
 	"buttons": {
@@ -273,6 +290,12 @@
 		},
 		"keepEditing": {
 			"title": "Weiter bearbeiten"
+		},
+		"settings": {
+			"title": "Einstellungen"
+		},
+		"resetFilters": {
+			"title": "Filter zurücksetzen"
 		}
 	},
 	"languages": {
@@ -316,45 +339,40 @@
 		"fail": "Fehlgeschlagen",
 		"fatal": "Tödlich"
 	},
-	"sections": {
-		"modules": {
-			"title": "Module",
-			"description": "Einstellungen der Kernfunktionen"
-		}
-	},
 	"families": {
 		"devices": {
 			"title": "Geräteintegrationen",
-			"description": "Verbindungen zu den Plattformen und Protokollen Ihrer Geräte"
+			"plugin": "Geräte-Plugin"
 		},
 		"buddy": {
 			"title": "Buddy-Anbieter und -Kanäle",
-			"description": "KI-Modelle, Sprache und die Chats, in denen Buddy antwortet"
+			"plugin": "Buddy-Plugin"
 		},
 		"notifications": {
 			"title": "Benachrichtigungskanäle",
-			"description": "Wohin Systembenachrichtigungen zugestellt werden"
+			"plugin": "Benachrichtigungs-Plugin"
 		},
 		"storage": {
 			"title": "Speicherung und Protokollierung",
-			"description": "Wo Verlauf und Protokolle gespeichert werden"
+			"plugin": "Speicher-Plugin"
 		},
 		"remoteAccess": {
 			"title": "Fernzugriff",
-			"description": "Wege, diese Installation von außerhalb des lokalen Netzes zu erreichen"
+			"plugin": "Fernzugriff-Plugin"
 		},
 		"weather": {
 			"title": "Wetteranbieter",
-			"description": "Quellen für Wetter und Vorhersage"
+			"plugin": "Wetter-Plugin"
 		},
 		"other": {
 			"title": "Weitere Plugins",
-			"description": "Plugins anderer Art"
+			"plugin": "Plugin"
 		}
 	},
 	"states": {
 		"enabled": "Aktiviert",
-		"disabled": "Deaktiviert"
+		"disabled": "Deaktiviert",
+		"alwaysOn": "Immer an"
 	},
 	"identity": {
 		"enabled": "Aktiviert"
@@ -365,6 +383,24 @@
 		"starting": "Startet",
 		"stopping": "Wird gestoppt",
 		"stopped": "Gestoppt",
-		"error": "Fehler"
+		"error": "Fehler",
+		"enabled": "Aktiviert",
+		"disabled": "Deaktiviert"
+	},
+	"filters": {
+		"show": {
+			"title": "Anzeigen"
+		}
+	},
+	"table": {
+		"columns": {
+			"module": {
+				"title": "Modul"
+			}
+		}
+	},
+	"aria": {
+		"enableModule": "{module} einschalten",
+		"moduleSettings": "Einstellungen von {module}"
 	}
 }

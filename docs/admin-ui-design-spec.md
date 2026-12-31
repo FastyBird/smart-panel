@@ -227,7 +227,7 @@ Every screen is one of ten templates; a new module picks one and fills its slots
 | 1 List page | header · one card with filter bar, table and pagination | app bar with search and add, row list | Devices, Displays, Users, Scenes, Weather, Pages, Automations |
 | 2 Catalogue | header · filter card · grid `minmax(280px, 1fr)` | single column of cards | Extensions, remote-access providers, templates |
 | 3 Detail | header · summary card · `el-tabs` with icons · cards per tab | summary and scrolling tabs | Device, Display, Weather location, Extension |
-| 4 Edit / create | tablet landscape and up: 640 px drawer over the list; wide: the drawer docks beside the list; tablet portrait: full-width drawer | own route: full page, app bar with close and Save | every add and edit, plugin forms; Scenes use a page of their own (below) |
+| 4 Edit / create | tablet landscape and up: 640 px drawer over the list; wide: the drawer docks beside the list; tablet portrait: full-width drawer | own route: full page, app bar with close and Save | every add and edit; Scenes use a page of their own, and so do the settings of modules and plugins (below) |
 | 5 Settings / status | header · one health banner · anchor nav 168 px (desktop and up) · section cards | banner and stacked cards | Remote access, MCP, Configuration, Spaces configure |
 | 6 Dashboard | stat tiles `minmax(150px, 1fr)` · panels 2:1 | tiles 2 per row | Overview |
 | 7 Two-pane | list 320 px and content, independent scroll (tablet landscape and up) | list, then content as its own route (also tablet portrait) | Buddy, Notifications |
@@ -265,6 +265,15 @@ millimetres; providers give no chance of rain. The location stays on the page wh
 settings. The settings there apply at once ("Applied live"): one change is saved at a time and only the newest waiting
 value is sent, and a failed save puts the control back and says so. The controls are locked while the edit form is
 open, so the two never save against each other. The Access tokens tab counts its tokens.
+
+**Configuration.** Two tabs, Modules and Plugins, each with its count. Modules is a table of the modules that have
+settings (template 1): what each one does, whether it is on ("Always on" for the core ones, a switch for the others that
+applies at once), and a gear to its settings. A module's settings are a page of their own under the same tabs, in a card
+of at most 760 px. Plugins has its list at the left, 260 px (300 px at wide), grouped by family with a search field and a
+dot per plugin: green runs, or is on without a service of its own; amber does not respond; red has an error; grey is off
+or stopped. The settings open beside it. On tablet portrait the list is a picker above the settings; on phone the settings
+replace the list and have an app bar with Close and Save. The settings stay open after Save and say "All changes saved";
+Discard puts the saved values back. Anything that would replace changed settings asks first.
 
 **Space configuration (template 5).** The header says "Configure <space>", with the kind of the space and what the page
 decides under it. The cards follow one another: the parent zone (rooms only, saved as soon as it is chosen), the

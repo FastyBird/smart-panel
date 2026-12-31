@@ -1,4 +1,4 @@
-import type { IPlugin } from '../../../common';
+import type { IModule, IPlugin } from '../../../common';
 
 export type ConfigPluginFamilyId = 'devices' | 'buddy' | 'notifications' | 'storage' | 'remoteAccess' | 'weather' | 'other';
 
@@ -21,6 +21,23 @@ export const CONFIG_PLUGIN_FAMILIES: ConfigPluginFamily[] = [
 ];
 
 export const CONFIG_MODULE_ICON = 'mdi:package-variant';
+
+// A module looks here as it does in the menu
+const CONFIG_MODULE_ICONS: Record<string, string> = {
+	'buddy-module': 'mdi:robot-happy-outline',
+	'cameras-module': 'mdi:cctv',
+	'displays-module': 'mdi:monitor',
+	'mcp-module': 'mdi:power-plug-outline',
+	'mdns-module': 'mdi:access-point-network',
+	'notifications-module': 'mdi:bell-outline',
+	'remote-access-module': 'mdi:cloud-lock-outline',
+	'scenes-module': 'mdi:play-box-multiple-outline',
+	'storage-module': 'mdi:database-outline',
+	'system-module': 'mdi:wrench-outline',
+	'weather-module': 'mdi:weather-partly-cloudy',
+};
+
+export const configModuleIcon = (type: IModule['type']): string => CONFIG_MODULE_ICONS[type] ?? CONFIG_MODULE_ICON;
 
 export const configPluginFamily = (type: IPlugin['type']): ConfigPluginFamily =>
 	CONFIG_PLUGIN_FAMILIES.find((family) => family.types.some((prefix) => (prefix.endsWith('-') ? type.startsWith(prefix) : type === prefix))) ??

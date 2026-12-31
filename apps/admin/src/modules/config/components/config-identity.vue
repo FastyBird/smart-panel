@@ -2,7 +2,7 @@
 	<!-- The host's identity row of a settings form (spec section 7): what is being set, how it runs, and whether it is on.
 	     The plugin's own form follows, and the host's footer saves it -->
 	<div
-		class="flex flex-wrap items-center gap-3 px-4 tp:px-5 py-3 border-b border-b-solid border-light"
+		class="flex flex-wrap items-center gap-3 px-4 tp:px-5 py-4 border-b border-b-solid border-light"
 		data-test-id="config-identity"
 	>
 		<div
@@ -17,12 +17,20 @@
 		</div>
 
 		<div class="flex flex-col flex-1 min-w-[160px]">
-			<span
-				class="text-card-title"
-				data-test-id="config-identity-name"
-			>
-				{{ props.name }}
-			</span>
+			<div class="flex flex-wrap items-center gap-2">
+				<span
+					class="text-section"
+					data-test-id="config-identity-name"
+				>
+					{{ props.name }}
+				</span>
+				<status-tag
+					v-if="props.status"
+					:status="props.status.status"
+					:label="props.status.label"
+					data-test-id="config-identity-status"
+				/>
+			</div>
 			<span
 				v-if="props.meta"
 				class="text-help"
@@ -31,13 +39,6 @@
 				{{ props.meta }}
 			</span>
 		</div>
-
-		<status-tag
-			v-if="props.status"
-			:status="props.status.status"
-			:label="props.status.label"
-			data-test-id="config-identity-status"
-		/>
 
 		<label
 			v-if="props.toggleable"

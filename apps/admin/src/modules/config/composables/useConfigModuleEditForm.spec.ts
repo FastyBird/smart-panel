@@ -127,6 +127,29 @@ describe('useConfigModuleEditForm', () => {
 		await expect(form.submit()).rejects.toThrow(ConfigValidationException);
 	});
 
+	it('goes on from the saved settings: the value before them is a change again', async () => {
+		const form = useConfigModuleEditForm<ITestConfigModuleEditForm>({ config: { ...mockConfig } });
+
+		form.formEl.value = {
+			clearValidate: vi.fn(),
+			validate: vi.fn().mockResolvedValue(true),
+		} as unknown as FormInstance;
+
+		mockEdit.mockResolvedValue({ ...mockConfig, value: 'Saved' });
+
+		form.model.value = 'Updated';
+		await form.submit();
+		await nextTick();
+
+		expect(form.model.value).toBe('Saved');
+		expect(form.formChanged.value).toBe(false);
+
+		form.model.value = mockConfig.value;
+		await nextTick();
+
+		expect(form.formChanged.value).toBe(true);
+	});
+
 	it('submits and edits if module config', async () => {
 		const config = { ...mockConfig, enabled: true };
 		const form = useConfigModuleEditForm<ITestConfigModuleEditForm>({ config });

@@ -11,11 +11,11 @@ import ViewConfigPluginEdit from './view-config-plugin-edit.vue';
 
 enableAutoUnmount(afterEach);
 
-const { push, replace, confirmDiscard, fetchConfigPlugin, fetchServices, leaveGuards, updateGuards } = vi.hoisted(() => ({
+const { push, phone, confirmDiscard, fetchConfigPlugin, fetchServices, leaveGuards, updateGuards } = vi.hoisted(() => ({
 	leaveGuards: [] as (() => Promise<boolean>)[],
 	updateGuards: [] as ((to: { params: Record<string, string> }, from: { params: Record<string, string> }) => Promise<boolean> | boolean)[],
 	push: vi.fn(),
-	replace: vi.fn(),
+	phone: { value: false },
 	confirmDiscard: vi.fn(),
 	fetchConfigPlugin: vi.fn(),
 	fetchServices: vi.fn(),
@@ -66,7 +66,7 @@ vi.mock('vue-meta', () => ({
 
 vi.mock('vue-router', async (importOriginal) => ({
 	...(await importOriginal<typeof import('vue-router')>()),
-	useRouter: () => ({ push, replace, resolve: () => ({}) }),
+	useRouter: () => ({ push, resolve: () => ({}) }),
 	onBeforeRouteLeave: (guard: () => Promise<boolean>) => leaveGuards.push(guard),
 	onBeforeRouteUpdate: (guard: (typeof updateGuards)[number]) => updateGuards.push(guard),
 }));
@@ -77,10 +77,9 @@ vi.mock('../../../common', async () => {
 
 	return {
 		...actual,
-		AppBreadcrumbs: { template: '<div />' },
 		ViewHeader: { name: 'ViewHeader', props: ['title', 'primary'], template: '<h1 data-test-id="view-header">{{ title }}</h1>' },
 		injectStoresManager: () => ({ getStore: () => ({ findByType: () => ({ version: '1.4.0' }) }) }),
-		useEditDrawer: () => ({ inDrawer: computed(() => true) }),
+		useSizeClass: () => ({ isPhone: computed(() => phone.value) }),
 	};
 });
 
@@ -118,6 +117,7 @@ describe('ViewConfigPluginEdit', () => {
 		config.webhookUrl = '';
 		services.value = [];
 		hasForm.value = true;
+		phone.value = false;
 		submitted.length = 0;
 		leaveGuards.length = 0;
 		updateGuards.length = 0;
@@ -130,7 +130,7 @@ describe('ViewConfigPluginEdit', () => {
 		const wrapper = await render();
 
 		expect(wrapper.find('[data-test-id="config-identity-name"]').text()).toBe('Slack');
-		expect(wrapper.find('[data-test-id="config-identity-meta"]').text()).toBe('configModule.families.notifications.title · 1.4.0');
+		expect(wrapper.find('[data-test-id="config-identity-meta"]').text()).toBe('configModule.families.notifications.plugin · v1.4.0');
 		expect(wrapper.find('[data-test-id="config-identity-enabled"]').exists()).toBe(true);
 		expect(wrapper.find('[data-test-id="config-identity-status"]').exists()).toBe(false);
 		expect(wrapper.find('[data-test-id="plugin-form"]').exists()).toBe(true);
@@ -159,8 +159,49 @@ describe('ViewConfigPluginEdit', () => {
 		await wrapper.find('[data-test-id="form-footer-save"]').trigger('click');
 		await flushPromises();
 
+		// The settings stay open beside the list, with nothing left to save
 		expect(submitted).toEqual([expect.objectContaining({ type: 'notifications-slack', enabled: true })]);
-		expect(replace).toHaveBeenCalledWith({ name: RouteNames.CONFIG_PLUGINS });
+		expect(push).not.toHaveBeenCalled();
+		expect(wrapper.find('[data-test-id="form-footer-status"]').text()).toBe('application.formFooter.saved');
+	});
+
+	it('reads how the plugin runs again once it had time to restart with its new settings', async () => {
+		const wrapper = await render();
+
+		await wrapper.find('[data-test-id="config-identity-enabled"] input').setValue(true);
+		await flushPromises();
+
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		try {
+			await wrapper.find('[data-test-id="form-footer-save"]').trigger('click');
+			await wrapper.vm.$nextTick();
+			await wrapper.vm.$nextTick();
+
+			expect(fetchServices).not.toHaveBeenCalled();
+
+			vi.advanceTimersByTime(1500);
+
+			expect(fetchServices).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('discards in place: the form starts over from the saved settings', async () => {
+		const wrapper = await render();
+
+		const enabled = () => wrapper.find<HTMLInputElement>('[data-test-id="config-identity-enabled"] input');
+
+		await enabled().setValue(true);
+		await flushPromises();
+		await wrapper.find('[data-test-id="form-footer-discard"]').trigger('click');
+		await flushPromises();
+
+		expect(enabled().element.checked).toBe(false);
+		expect(wrapper.find('[data-test-id="form-footer-discard"]').exists()).toBe(false);
+		expect(confirmDiscard).not.toHaveBeenCalled();
+		expect(push).not.toHaveBeenCalled();
 	});
 
 	it('lets the settings go without asking while nothing changed', async () => {
@@ -178,11 +219,6 @@ describe('ViewConfigPluginEdit', () => {
 		await wrapper.find('[data-test-id="config-identity-enabled"] input').setValue(true);
 		await flushPromises();
 
-		// Discard routes back to the list; the route guard asks, as it does for Back, a breadcrumb or the menu
-		await wrapper.find('[data-test-id="form-footer-discard"]').trigger('click');
-
-		expect(replace).toHaveBeenCalledWith({ name: RouteNames.CONFIG_PLUGINS });
-
 		confirmDiscard.mockResolvedValue(false);
 
 		await expect(leaveGuards[0]()).resolves.toBe(false);
@@ -199,10 +235,13 @@ describe('ViewConfigPluginEdit', () => {
 		expect(config.enabled).toBe(false);
 	});
 
-	it('keeps the phone Save off until something changed', async () => {
+	it('keeps the phone Save off until something changed, and goes back to the list once saved', async () => {
+		phone.value = true;
+
 		const wrapper = await render();
 
-		const primary = () => wrapper.findComponent({ name: 'ViewHeader' }).props('primary') as { disabled: boolean; loading: boolean };
+		const primary = () =>
+			wrapper.findComponent({ name: 'ViewHeader' }).props('primary') as { disabled: boolean; loading: boolean; handler: () => void };
 
 		expect(primary()).toMatchObject({ disabled: true, loading: false });
 
@@ -210,6 +249,11 @@ describe('ViewConfigPluginEdit', () => {
 		await flushPromises();
 
 		expect(primary()).toMatchObject({ disabled: false, loading: false });
+
+		primary().handler();
+		await flushPromises();
+
+		expect(push).toHaveBeenCalledWith({ name: RouteNames.CONFIG_PLUGINS });
 	});
 
 	it('says when the plugin has no settings form', async () => {

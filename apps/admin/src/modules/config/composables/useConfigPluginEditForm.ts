@@ -76,7 +76,8 @@ export const useConfigPluginEditForm = <TForm extends IConfigPluginEditForm = IC
 	 */
 	const reconcile = (saved: IConfigPlugin): void => {
 		const current = model as unknown as Record<string, unknown>;
-		const next = saved as unknown as Record<string, unknown>;
+		// A copy: the answer is what the store keeps, and the form goes on editing nested values
+		const next = deepClone(toRaw(saved)) as unknown as Record<string, unknown>;
 
 		for (const key of Object.keys(current)) {
 			if (!(key in next)) {
@@ -103,6 +104,9 @@ export const useConfigPluginEditForm = <TForm extends IConfigPluginEditForm = IC
 
 			throw new ConfigValidationException('Failed to validate create tile model.');
 		}
+
+		// The page stays open after a save: the timer of the last one must not end this one early
+		window.clearTimeout(timer);
 
 		formResult.value = FormResult.WORKING;
 
