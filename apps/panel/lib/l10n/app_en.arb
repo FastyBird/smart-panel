@@ -898,19 +898,13 @@
   "@settings_voice_activation_settings_title": {
     "description": "Subtitle for the Voice Activation settings tile."
   },
-  "settings_voice_activation_enable_label": "Wake word",
+  "settings_voice_activation_enable_label": "Sound threshold",
   "@settings_voice_activation_enable_label": {
     "description": "Label for the voice activation enable toggle."
   },
-  "settings_voice_activation_enable_description": "Listens for “{wakeWord}”",
+  "settings_voice_activation_enable_description": "Loud sounds trigger recording and sending",
   "@settings_voice_activation_enable_description": {
-    "description": "Description for the voice activation enable toggle.",
-    "placeholders": {
-      "wakeWord": {
-        "type": "String",
-        "example": "Hey Buddy"
-      }
-    }
+    "description": "Warn that any loud sound can start recording and sending a command."
   },
   "settings_voice_activation_sensitivity_label": "Sensitivity",
   "@settings_voice_activation_sensitivity_label": {
@@ -926,11 +920,11 @@
   },
   "settings_voice_activation_status_listening": "Listening",
   "@settings_voice_activation_status_listening": {
-    "description": "Status text when listening for voice activation wake word."
+    "description": "Status text when listening for sound."
   },
   "settings_voice_activation_status_recording": "Recording",
   "@settings_voice_activation_status_recording": {
-    "description": "Status text when recording speech after wake word detected."
+    "description": "Status text when recording after activation."
   },
   "settings_voice_activation_status_processing": "Processing",
   "@settings_voice_activation_status_processing": {
@@ -6956,11 +6950,11 @@
   },
   "settings_voice_activation_no_microphone": "This panel has no microphone",
   "@settings_voice_activation_no_microphone": {
-    "description": "Why the wake word switch is off on a panel without a microphone"
+    "description": "Why the sound threshold switch is off on a panel without a microphone"
   },
   "settings_voice_activation_microphone_off": "The microphone is off. Turn it on in Audio",
   "@settings_voice_activation_microphone_off": {
-    "description": "Why the wake word switch is off while the microphone is turned off"
+    "description": "Why the sound threshold switch is off while the microphone is turned off"
   },
   "settings_voice_activation_status_unavailable": "Unavailable",
   "@settings_voice_activation_status_unavailable": {

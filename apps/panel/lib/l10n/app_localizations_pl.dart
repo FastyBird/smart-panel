@@ -745,12 +745,11 @@ class AppLocalizationsPl extends AppLocalizations {
   String get settings_voice_activation_settings_title => 'Aktywacja głosowa';
 
   @override
-  String get settings_voice_activation_enable_label => 'Słowo aktywujące';
+  String get settings_voice_activation_enable_label => 'Próg głośności';
 
   @override
-  String settings_voice_activation_enable_description(String wakeWord) {
-    return 'Nasłuchuje „$wakeWord”';
-  }
+  String get settings_voice_activation_enable_description =>
+      'Głośny dźwięk uruchamia nagrywanie i wysyłanie';
 
   @override
   String get settings_voice_activation_sensitivity_label => 'Czułość';

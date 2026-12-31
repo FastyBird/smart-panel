@@ -368,6 +368,40 @@ void main() {
       });
     }
 
+    test('cancelling voice activation prevents a pending 409 audio retry', () {
+      fakeAsync((async) {
+        final adapter = _FakeAdapter([409, 201]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+        final token = CancelToken();
+
+        repository.sendAudioMessage('c1', recording, 'audio/wav', cancelToken: token);
+        async.elapse(const Duration(milliseconds: 10));
+        expect(adapter.postBodies, hasLength(1));
+
+        token.cancel();
+        async.elapse(BuddyModuleConstants.replySettleDeadline);
+        expect(adapter.postBodies, hasLength(1));
+        expect(repository.isSendingMessage, isFalse);
+        expect(repository.messages, isEmpty);
+      });
+    });
+
+    test('an audio cancellation can settle after Buddy is disposed', () {
+      fakeAsync((async) {
+        final adapter = _FakeAdapter([409]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+        final token = CancelToken();
+
+        repository.sendAudioMessage('c1', recording, 'audio/wav', cancelToken: token);
+        async.elapse(const Duration(milliseconds: 10));
+        token.cancel();
+        repository.dispose();
+        async.elapse(BuddyModuleConstants.replySettleDeadline);
+        expect(adapter.postBodies, hasLength(1));
+        expect(repository.isSendingMessage, isFalse);
+      });
+    });
+
     test('posts the same key and audio again after replyPollInterval while the backend answers 409', () {
       fakeAsync((async) {
         final adapter = _FakeAdapter([409, 201]);

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:fastybird_smart_panel/modules/buddy/models/buddy_config.dart';
@@ -175,6 +176,7 @@ class BuddyService extends ChangeNotifier {
 		Uint8List audioBytes,
 		String mimeType, {
 		String placeholderText = 'Transcribing audio...',
+		CancelToken? cancelToken,
 	}) async {
 		final conversationId = _buddyRepository.activeConversationId;
 
@@ -185,6 +187,7 @@ class BuddyService extends ChangeNotifier {
 			audioBytes,
 			mimeType,
 			placeholderText: placeholderText,
+			cancelToken: cancelToken,
 		);
 	}
 

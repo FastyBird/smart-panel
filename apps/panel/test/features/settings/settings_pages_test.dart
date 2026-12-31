@@ -133,7 +133,7 @@ class _System extends ChangeNotifier implements SystemService {
 class _Voice extends ChangeNotifier implements VoiceActivationService {
   _Voice([this.state = VoiceActivationState.listening, this.enabled = true]);
 
-  /// Whether the wake word is configured on.
+  /// Whether sound activation is configured on.
   bool enabled;
 
   @override
@@ -446,7 +446,7 @@ void main() {
       return voice;
     }
 
-    SettingsSwitchRow wakeWord(WidgetTester tester) =>
+    SettingsSwitchRow thresholdSwitch(WidgetTester tester) =>
         tester.widget<SettingsSwitchRow>(find.byType(SettingsSwitchRow));
 
     testWidgets('without a microphone the switch is off and says why', (
@@ -463,8 +463,8 @@ void main() {
         size: const Size(400, 240),
       );
 
-      expect(wakeWord(tester).value, isFalse);
-      expect(wakeWord(tester).onChanged, isNull);
+      expect(thresholdSwitch(tester).value, isFalse);
+      expect(thresholdSwitch(tester).onChanged, isNull);
       expect(find.text('This panel has no microphone'), findsOneWidget);
       expect(find.byType(SettingsSliderRow), findsNothing);
       expect(find.text('Unavailable'), findsOneWidget);
@@ -477,8 +477,8 @@ void main() {
       );
       await mount(tester, const VoiceActivationSettingsPage());
 
-      expect(wakeWord(tester).value, isFalse);
-      expect(wakeWord(tester).onChanged, isNull);
+      expect(thresholdSwitch(tester).value, isFalse);
+      expect(thresholdSwitch(tester).onChanged, isNull);
       expect(
         find.text('The microphone is off. Turn it on in Audio'),
         findsOneWidget,
@@ -487,9 +487,9 @@ void main() {
       expect(find.text('Paused'), findsOneWidget);
     });
 
-    testWidgets('with the microphone off an enabled wake word can be '
+    testWidgets('with the microphone off enabled sound activation can be '
         'turned off', (tester) async {
-      // The engine stopped, e.g. it failed to resume, but the wake word
+      // The engine stopped, e.g. it failed to resume, but sound activation
       // stays configured on.
       final voice = register(VoiceActivationState.stopped);
       locator.registerSingleton<DisplayRepository>(
@@ -502,9 +502,9 @@ void main() {
         find.text('The microphone is off. Turn it on in Audio'),
         findsOneWidget,
       );
-      expect(wakeWord(tester).value, isTrue);
-      expect(wakeWord(tester).onChanged, isNotNull);
-      wakeWord(tester).onChanged!(false);
+      expect(thresholdSwitch(tester).value, isTrue);
+      expect(thresholdSwitch(tester).onChanged, isNotNull);
+      thresholdSwitch(tester).onChanged!(false);
       await tester.pump();
       expect(voice.updates.single.enabled, isFalse);
     });
@@ -512,7 +512,7 @@ void main() {
     testWidgets('with the microphone off a running engine still shows', (
       tester,
     ) async {
-      // Turning the microphone off does not stop the recorder by itself.
+      // The indicator must reflect the actual engine during a state change.
       final voice = register();
       locator.registerSingleton<DisplayRepository>(
         _Display(hasMicrophoneEnabled: false),
@@ -523,9 +523,9 @@ void main() {
       expect(find.text('Listening'), findsOneWidget);
 
       // So the switch stays on, and turns the engine off.
-      expect(wakeWord(tester).value, isTrue);
-      expect(wakeWord(tester).onChanged, isNotNull);
-      wakeWord(tester).onChanged!(false);
+      expect(thresholdSwitch(tester).value, isTrue);
+      expect(thresholdSwitch(tester).onChanged, isNotNull);
+      thresholdSwitch(tester).onChanged!(false);
       await tester.pump();
       expect(voice.updates.single.enabled, isFalse);
     });
@@ -554,15 +554,36 @@ void main() {
       expect(find.text('Stopped'), findsOneWidget);
     });
 
-    testWidgets('the switch follows the saved wake word', (tester) async {
-      register();
+    testWidgets('a pending local mute blocks opt-in immediately on Compact', (
+      tester,
+    ) async {
+      register(VoiceActivationState.stopped, false);
+      final display = _Display();
+      locator.registerSingleton<DisplayRepository>(display);
+      await mount(
+        tester,
+        const VoiceActivationSettingsPage(),
+        size: const Size(400, 240),
+      );
+      expect(
+        find.text('Loud sounds trigger recording and sending'),
+        findsOneWidget,
+      );
+      display.choices.choose(SettingChoices.microphone, false);
+      await tester.pump();
+      expect(thresholdSwitch(tester).onChanged, isNull);
+      expect(find.text('Paused'), findsOneWidget);
+    });
+
+    testWidgets('the switch follows the saved sound threshold', (tester) async {
+      final voice = register();
       locator.registerSingleton<DisplayRepository>(_Display());
       await mount(tester, const VoiceActivationSettingsPage());
-      expect(wakeWord(tester).value, isTrue);
+      expect(thresholdSwitch(tester).value, isTrue);
 
-      wakeWord(tester).onChanged!(false);
+      thresholdSwitch(tester).onChanged!(false);
       await tester.pump();
-      expect(wakeWord(tester).value, isFalse);
+      expect(thresholdSwitch(tester).value, isFalse);
       expect(
         tester
             .widget<SettingsSliderRow>(find.byType(SettingsSliderRow))
@@ -570,9 +591,10 @@ void main() {
         isFalse,
       );
 
-      wakeWord(tester).onChanged!(true);
+      thresholdSwitch(tester).onChanged!(true);
+      expect(voice.updates.last.mode, VoiceActivationMode.soundThreshold);
       await tester.pump();
-      expect(wakeWord(tester).value, isTrue);
+      expect(thresholdSwitch(tester).value, isTrue);
     });
 
     testWidgets('with the microphone on it listens', (tester) async {
@@ -580,9 +602,14 @@ void main() {
       locator.registerSingleton<DisplayRepository>(_Display());
       await mount(tester, const VoiceActivationSettingsPage());
 
-      expect(wakeWord(tester).value, isTrue);
-      expect(wakeWord(tester).onChanged, isNotNull);
-      expect(find.text('Listens for “Hey panel”'), findsOneWidget);
+      expect(thresholdSwitch(tester).value, isTrue);
+      expect(thresholdSwitch(tester).onChanged, isNotNull);
+      expect(find.text('Sound threshold'), findsOneWidget);
+      expect(
+        find.text('Loud sounds trigger recording and sending'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Hey panel'), findsNothing);
       expect(find.byType(SettingsSliderRow), findsOneWidget);
       expect(find.text('Listening'), findsOneWidget);
     });
