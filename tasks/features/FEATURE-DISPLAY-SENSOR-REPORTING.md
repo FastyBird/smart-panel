@@ -58,6 +58,9 @@ The Flutter and Jest suites share the same measured lux fixture. The SQLite inte
 displays, live grant changes and revocation during asynchronous delivery with the Devices services and
 automation tracker. Flutter tests cover positive and negative clock offsets, delayed acknowledgements,
 server processing time, a 65-gesture burst and resumption after rejected or expired measurements.
+Clock rollback tests exercise both a queued gesture and a correction during silence. SQLite tests
+reject an old gesture after 513 other presses and a capability refresh. Cold-reader tests cover
+both buffered and shared history writes after credential revocation.
 The tracker tests distinguish recovered level waits from edges and exercise both hysteresis directions.
 Physical Android input is covered by [AWP-3](FEATURE-ANDROID-DISPLAY-PERIPHERALS.md).
 

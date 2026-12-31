@@ -42,6 +42,7 @@ class DisplayInventoryFull extends Error {}
 
 interface SessionReports {
 	latest: number;
+	lastQueued?: number;
 	pending: number;
 	accepted?: {
 		report: DisplayCapabilityReport;
@@ -200,6 +201,7 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 		if (state.accepted) this.events.emit(DISPLAY_GRANT_INVALIDATED, displayId);
 		if (state.pending >= 2) return { success: false, reason: 'Display capability refresh busy' };
 		state.pending++;
+		state.lastQueued = report.sequence;
 		let expires = Infinity;
 		const current = () =>
 			generation === this.lifecycle.activeGeneration &&
@@ -245,6 +247,16 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 			throw error;
 		} finally {
 			state.pending--;
+			// A refused newer report can exhaust the panel's retries while both slots are occupied.
+			// Request one fresh probe on drain unless another report has already taken its place.
+			if (
+				state.pending === 0 &&
+				state.lastQueued !== state.latest &&
+				generation === this.lifecycle.activeGeneration &&
+				session === this.connections.currentSession(displayId)
+			) {
+				this.lifecycle.requestCapabilityRefresh(displayId);
+			}
 		}
 	}
 

@@ -131,7 +131,9 @@ export class DisplayTelemetryFreshnessService implements IPropertyValueSource, O
 					baseline: () => !previous?.current(),
 				},
 			);
-			return admitted && current();
+			// A later disconnect can withdraw live access during persistence. It cannot
+			// undo an already published sample or turn its history into a rejected point.
+			return admitted;
 		} finally {
 			this.pending.delete(ingressSequence);
 		}

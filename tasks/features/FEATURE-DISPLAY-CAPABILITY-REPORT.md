@@ -60,14 +60,16 @@ choices, brightness routes, scoped identifiers and explicit removal.
 - [SQLite integration tests](../../apps/backend/src/plugins/devices-display/services/display-device-lifecycle.integration.spec.ts)
   exercise a display JWT, the command gateway, cross-display attempts, token rotation, null expiry, revocation,
   expired and missing tokens, superseded transactions, reconnect and plugin restart. They check stable IDs,
-  bounded inventory, grant loss, recovery and deletion events.
+  bounded inventory, grant loss, recovery and deletion events. Holding the structure lock through all
+  retries verifies a single refresh on drain and suppression after a socket change or plugin stop.
 - [Panel tests](../../apps/panel/test/modules/displays/services/capability_publisher_test.dart) exercise a fake
   provider, mocked Linux and Android routes, reordered and timed-out probes, a busy backend, late acknowledgements,
-  bounded retries and cancellation when the display or connection changes. A
+  bounded recovery after an acknowledged fallback, sequence continuity across publisher replacement and cancellation when the display or
+  connection changes. A
   [loopback test](../../apps/panel/test/core/services/socket_test.dart) checks the Socket.IO session ID.
   [Pairing tests](../../apps/panel/test/core/utils/installation_address_test.dart) cover missing Ethernet,
   placeholder addresses, retries and failed persistence.
-- Local verification passed 225 Jest tests across Devices Display, Displays and the gateway, plus 116 Flutter
+- Local verification passed 234 Jest tests across Devices Display, Displays and the gateway, plus 117 Flutter
   tests across Displays, registration identity, token storage, device control and sockets. The Android activity
   compiled against SDK 36. Physical peripherals and permission dialogs were not exercised.
 
