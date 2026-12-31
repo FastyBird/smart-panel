@@ -32,6 +32,7 @@ import {
 } from '../../../modules/extensions/services/managed-extension-service.interface';
 import { SpaceEntity } from '../../../modules/spaces/entities/space.entity';
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
+import { WebsocketGateway } from '../../../modules/websocket/gateway/websocket.gateway';
 import { DEVICES_DISPLAY_PLUGIN_NAME, DEVICES_DISPLAY_TYPE, DISPLAY_DEVICE_OWNER } from '../devices-display.constants';
 import { DisplayDeviceEntity } from '../entities/devices-display.entity';
 
@@ -58,7 +59,7 @@ export class DisplayDeviceLifecycleService
 	private state: ServiceState = 'stopped';
 	private attempt = 0;
 	private sweepRetry?: NodeJS.Timeout;
-	private readonly retries = new Map<string, NodeJS.Timeout>();
+	private readonly retries = new Map<string, { timer: NodeJS.Timeout; refresh: boolean }>();
 	private destroyed = false;
 
 	constructor(
@@ -70,6 +71,7 @@ export class DisplayDeviceLifecycleService
 		private readonly connectivity: DeviceConnectivityService,
 		private readonly connections: DisplayConnectionStateService,
 		private readonly events: EventEmitter2,
+		private readonly gateway: WebsocketGateway,
 	) {}
 
 	getState(): ServiceState {
@@ -83,7 +85,7 @@ export class DisplayDeviceLifecycleService
 	private beginAttempt(): number {
 		clearTimeout(this.sweepRetry);
 		this.sweepRetry = undefined;
-		for (const timer of this.retries.values()) clearTimeout(timer);
+		for (const { timer } of this.retries.values()) clearTimeout(timer);
 		this.retries.clear();
 		return ++this.attempt;
 	}
@@ -105,6 +107,11 @@ export class DisplayDeviceLifecycleService
 		}
 	}
 
+	/** A stop/start requires fresh evidence even if the display socket stayed connected. */
+	get activeGeneration(): number | undefined {
+		return this.active ? this.attempt : undefined;
+	}
+
 	async start(): Promise<void> {
 		const attempt = this.beginAttempt();
 		this.state = 'starting';
@@ -118,10 +125,12 @@ export class DisplayDeviceLifecycleService
 				if (attempt !== this.attempt) return;
 				try {
 					await this.reconcile(id);
+					// A display can stay connected while the plugin is disabled.
+					if (attempt === this.attempt) this.requestCapabilityRefresh(id);
 				} catch (error) {
 					if (attempt !== this.attempt) throw error;
 					this.logger.warn(`Failed to provision display ${id} on startup, scheduling a retry`, (error as Error).stack);
-					this.retryConnection(id, attempt, 1000);
+					this.retryConnection(id, attempt, 1000, true);
 				}
 			}
 		};
@@ -133,6 +142,14 @@ export class DisplayDeviceLifecycleService
 			this.retrySweep(attempt, backfill, error);
 		}
 		if (attempt === this.attempt) this.state = 'started';
+	}
+
+	/** Socket.IO gives each socket a private room. Do not broadcast a refresh to every display. */
+	requestCapabilityRefresh(displayId: string): void {
+		const session = this.connections.currentSession(displayId);
+		if (this.active && session) {
+			this.gateway.sendToRoom(session.socketId, 'DisplaysModule.DisplayCapabilities.Refresh', { version: 1 });
+		}
 	}
 
 	async stop(): Promise<void> {
@@ -220,18 +237,29 @@ export class DisplayDeviceLifecycleService
 		return result;
 	}
 
-	private retryConnection(id: string, attempt: number, delayMs: number): void {
-		if (!this.active || attempt !== this.attempt || this.retries.has(id)) return;
+	private retryConnection(id: string, attempt: number, delayMs: number, refresh = false): void {
+		if (!this.active || attempt !== this.attempt) return;
+		const pending = this.retries.get(id);
+		if (pending) {
+			// A placement retry can also own startup recovery. Keep the original deadline.
+			pending.refresh ||= refresh;
+			return;
+		}
 		const timer = setTimeout(() => {
-			this.retries.delete(id);
 			if (!this.active || attempt !== this.attempt) return;
+			this.retries.delete(id);
 			// Re-read the registration and the live socket, never replay a captured online state.
-			void this.reconcile(id).catch((error: unknown) => {
-				this.logger.warn(`Failed to refresh display device ${id}`, (error as Error).stack);
-				this.retryConnection(id, attempt, Math.min(30000, delayMs * 2));
-			});
+			void this.reconcile(id)
+				.then(() => {
+					if (retry.refresh && attempt === this.attempt) this.requestCapabilityRefresh(id);
+				})
+				.catch((error: unknown) => {
+					this.logger.warn(`Failed to refresh display device ${id}`, (error as Error).stack);
+					this.retryConnection(id, attempt, Math.min(30000, delayMs * 2), retry.refresh);
+				});
 		}, delayMs);
-		this.retries.set(id, timer.unref());
+		const retry = { timer: timer.unref(), refresh };
+		this.retries.set(id, retry);
 	}
 
 	/** Use the space writer's transaction. Never provision a device or change availability here. */

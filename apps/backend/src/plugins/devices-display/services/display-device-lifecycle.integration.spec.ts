@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Socket } from 'socket.io';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
@@ -68,6 +69,7 @@ import { PropertyValueService } from '../../../modules/devices/services/property
 import { ChannelPropertyEntitySubscriber } from '../../../modules/devices/subscribers/channel-property-entity.subscriber';
 import { DeviceEntitySubscriber } from '../../../modules/devices/subscribers/device-entity.subscriber';
 import { DeviceExistsConstraintValidator } from '../../../modules/devices/validators/device-exists-constraint.validator';
+import { ConnectionState as DisplayState } from '../../../modules/displays/displays.constants';
 import { DisplaysValidationException } from '../../../modules/displays/displays.exceptions';
 import { DisplayEntity } from '../../../modules/displays/entities/displays.entity';
 import { WebsocketExchangeListener } from '../../../modules/displays/listeners/websocket-exchange.listener';
@@ -90,6 +92,10 @@ import {
 import { StorageService } from '../../../modules/storage/services/storage.service';
 import { UserRole } from '../../../modules/users/users.constants';
 import { WsClientDto, WsClientEventType } from '../../../modules/websocket/dto/ws-client.dto';
+import { WebsocketGateway } from '../../../modules/websocket/gateway/websocket.gateway';
+import { CommandEventRegistryService } from '../../../modules/websocket/services/command-event-registry.service';
+import { WsAuthService } from '../../../modules/websocket/services/ws-auth.service';
+import { WsEventType } from '../../../modules/websocket/websocket.constants';
 import { DeviceChannelDataSourceEntity } from '../../data-sources-device-channel/entities/data-sources-device-channel.entity';
 import { DEVICES_RETERMINAL_TYPE } from '../../devices-reterminal/devices-reterminal.constants';
 import {
@@ -103,12 +109,14 @@ import { RoomSpaceEntity } from '../../spaces-home-control/entities/room-space.e
 import { ZoneSpaceEntity } from '../../spaces-home-control/entities/zone-space.entity';
 import { DEVICES_DISPLAY_PLUGIN_NAME, DEVICES_DISPLAY_TYPE, DISPLAY_DEVICE_OWNER } from '../devices-display.constants';
 import { DevicesDisplayPlugin } from '../devices-display.plugin';
+import { REPORT_EVENT } from '../display-capability-report';
 import {
 	DisplayChannelEntity,
 	DisplayChannelPropertyEntity,
 	DisplayDeviceEntity,
 } from '../entities/devices-display.entity';
 
+import { DisplayCapabilitiesService } from './display-capabilities.service';
 import { DisplayDeviceLifecycleService } from './display-device-lifecycle.service';
 
 jest.setTimeout(60000);
@@ -228,7 +236,10 @@ async function setup(file: string) {
 		tokens,
 		spaces,
 	);
-	const displayTokens = new DisplayTokenService(tokens, new JwtService({ secret: 'display-lifecycle-test' }));
+	const jwt = new JwtService({ secret: 'display-lifecycle-test' });
+	const displayTokens = new DisplayTokenService(tokens, jwt);
+	const auth = new WsAuthService(jwt, tokens, {} as never);
+	const sendToRoom = jest.fn();
 	const registration = new RegistrationService(displays, tokens, displayTokens, repo);
 	const lifecycle = new DisplayDeviceLifecycleService(
 		db,
@@ -239,7 +250,20 @@ async function setup(file: string) {
 		connectivity,
 		connections,
 		events,
+		{ sendToRoom } as never,
 	);
+	const registry = new CommandEventRegistryService();
+	const capabilities = new DisplayCapabilitiesService(
+		registry,
+		connections,
+		lifecycle,
+		db,
+		lock,
+		channels,
+		properties,
+		events,
+	);
+	capabilities.onModuleInit();
 	const config = new PluginsTypeMapperService();
 	const register = jest.fn();
 	new DevicesDisplayPlugin(
@@ -298,7 +322,13 @@ async function setup(file: string) {
 		close,
 		ws,
 		events,
+		lock,
 		lifecycle,
+		capabilities,
+		auth,
+		sendToRoom,
+		registry,
+		connections,
 		spaces,
 		registration,
 		displayTokens,
@@ -351,6 +381,289 @@ describe('Registered display devices on migrated SQLite', () => {
 	afterAll(async () => {
 		useContainer(undefined);
 		if (directory) await rm(directory, { force: true, recursive: true });
+	});
+
+	async function connect(displayId: string, socketId = 'socket-a') {
+		const peer = socket(displayId, socketId);
+		peer.user.tokenId = (await app.live(displayId))[0].id;
+		await app.ws.handleClientConnected(peer);
+		const client = { id: socketId, join: jest.fn(), leave: jest.fn() };
+		const [route] = app.registry.get(REPORT_EVENT);
+		const send = (sequence: number, channels: object[], extra: object = {}) =>
+			route.handler(
+				peer.user,
+				{
+					version: 1,
+					display_id: displayId,
+					session_id: socketId,
+					sequence,
+					complete: true,
+					channels,
+					...extra,
+				},
+				client,
+			);
+		return { peer, send, client, route };
+	}
+
+	const proximity = { category: 'proximity', properties: [{ category: 'detected', read: 'supported' }] };
+	const mic = (write: string, read = 'unknown') => ({
+		category: 'microphone',
+		properties: [{ category: 'active', read, write }],
+	});
+
+	it('negotiates through the JWT handshake and command gateway and narrows individual command choices', async () => {
+		await app.lifecycle.start();
+		const { display, accessToken } = await app.pair();
+		const client = {
+			id: 'current',
+			data: {},
+			handshake: { auth: { token: accessToken } },
+			join: jest.fn(),
+			disconnect: jest.fn(),
+		} as unknown as Socket;
+		const gateway = new WebsocketGateway(
+			app.registry,
+			app.events,
+			app.auth,
+			{ resolve: () => ({ address: '192.0.2.1' }) } as never,
+			{} as never,
+			{} as never,
+		);
+		let admission: Promise<void>;
+		app.events.on(WsEventType.CLIENT_CONNECTED, (peer: WsClientDto) => {
+			admission = app.ws.handleClientConnected(peer);
+		});
+		expect(await app.auth.validateClient(client)).toBe(true);
+		await gateway.handleConnection(client);
+		await admission;
+		const payload = {
+			version: 1,
+			display_id: display.id,
+			session_id: client.id,
+			sequence: 1,
+			complete: true,
+			channels: [{ category: 'screen', properties: [{ category: 'command', write: 'supported', values: ['wake'] }] }],
+		};
+		const reply = await gateway.handleCommand({ event: REPORT_EVENT, payload }, client);
+		expect(reply.results).toMatchObject([{ handler: DEVICES_DISPLAY_TYPE, success: true }]);
+		const lookup = (value: string) =>
+			app.capabilities.lookup(display.id, 'screen', PropertyCategory.COMMAND, 'write', value);
+		expect(await lookup('wake')).toMatchObject({ allowed: true, format: ['wake'] });
+		expect(await lookup('sleep')).toMatchObject({ allowed: false });
+		const command = (await app.read(display.id)).channels.find((c) => c.identifier === 'screen').properties[0];
+		expect(command.format).toEqual(['wake']);
+		expect(command.value?.value ?? null).toBeNull();
+		const replay = await gateway.handleCommand({ event: REPORT_EVENT, payload }, client);
+		expect(replay.results).toMatchObject([{ success: false }]);
+		await app.registration.refreshDisplayToken(display.id, accessToken);
+		expect(await lookup('wake')).toBeNull();
+	});
+
+	it('accepts only a current display socket and the matching live token, never a body-selected target', async () => {
+		await app.lifecycle.start();
+		const a = (await app.pair()).display.id;
+		const b = (await app.pair('aa:bb:cc:dd:ee:02')).display.id;
+		const { send, peer, route, client } = await connect(a);
+		const other = await connect(b, 'other');
+		const malicious = {
+			version: 1,
+			display_id: a,
+			session_id: client.id,
+			sequence: 1,
+			complete: true,
+			channels: [proximity],
+		};
+		await expect(route.handler({ ...peer.user, type: 'user' }, malicious, client)).resolves.toMatchObject({
+			success: false,
+		});
+		await expect(
+			route.handler({ ...peer.user, ownerType: TokenOwnerType.USER }, malicious, client),
+		).resolves.toMatchObject({ success: false });
+		await expect(send(1, [proximity], { display_id: b })).resolves.toMatchObject({ success: false });
+		await expect(send(1, [proximity], { session_id: 'other' })).resolves.toMatchObject({ success: false });
+		await expect(other.send(1, [mic('supported')])).resolves.toMatchObject({ success: true });
+		await expect(send(1, [proximity])).resolves.toMatchObject({ success: true });
+		expect((await app.read(a)).channels.map((c) => c.identifier).sort()).toEqual(['device_information', 'proximity']);
+		expect((await app.read(b)).channels.map((c) => c.identifier).sort()).toEqual(['device_information', 'microphone']);
+		await app.pair();
+		expect(await app.capabilities.lookup(a, 'proximity', PropertyCategory.DETECTED, 'read')).toBeNull();
+		await expect(send(2, [mic('supported')])).resolves.toMatchObject({ success: false });
+		expect((await app.read(a)).channels).toHaveLength(2);
+	});
+
+	it('accepts a token without an expiry and still checks revocation for lookups and reports', async () => {
+		await app.lifecycle.start();
+		const id = (await app.pair()).display.id;
+		const { send } = await connect(id);
+		const [token] = await app.live(id);
+		const tokens = app.db.getRepository(LongLiveTokenEntity);
+		const lookup = () => app.capabilities.lookup(id, 'proximity', PropertyCategory.DETECTED, 'read');
+		await tokens.update(token.id, { expiresAt: null });
+		await expect(send(1, [proximity])).resolves.toMatchObject({ success: true });
+		expect(await lookup()).toMatchObject({ allowed: true });
+
+		await tokens.update(token.id, { revoked: true });
+		expect(await lookup()).toBeNull();
+		await expect(send(2, [proximity])).resolves.toMatchObject({ success: false });
+	});
+
+	it('rejects expired and missing tokens before provisioning peripherals', async () => {
+		await app.lifecycle.start();
+		const id = (await app.pair()).display.id;
+		const { send, peer } = await connect(id);
+		const [token] = await app.live(id);
+		await app.db.getRepository(LongLiveTokenEntity).update(token.id, { expiresAt: new Date(0) });
+		await expect(send(1, [proximity])).resolves.toMatchObject({ success: false });
+		peer.user.tokenId = randomUUID();
+		await expect(send(2, [proximity])).resolves.toMatchObject({ success: false });
+		expect((await app.read(id)).channels).toHaveLength(1);
+	});
+
+	it('keeps IDs through denied, missing, unavailable and unsupported evidence and cleans up only explicit removal', async () => {
+		await app.lifecycle.start();
+		const id = (await app.pair()).display.id;
+		const { send } = await connect(id);
+		const lookup = () => app.capabilities.lookup(id, 'microphone', PropertyCategory.ACTIVE, 'write');
+		await expect(send(1, [mic('permission_denied')])).resolves.toMatchObject({ success: true });
+		expect((await app.read(id)).channels).toHaveLength(1);
+		expect(await lookup()).toMatchObject({ allowed: false, evidence: 'permission_denied' });
+		await expect(send(2, [mic('supported'), proximity])).resolves.toMatchObject({ success: true });
+		const graph = await app.read(id);
+		const original = ids(graph).sort();
+		const input = graph.channels.find((c) => c.identifier === 'microphone');
+		expect(input.properties[0].permissions).toEqual(['wo']);
+		expect(await lookup()).toMatchObject({ allowed: true });
+		await expect(send(3, [], { complete: false })).resolves.toMatchObject({ success: true });
+		expect(await lookup()).toMatchObject({ allowed: false, evidence: 'unknown', complete: false });
+		for (const [i, evidence] of ['permission_denied', 'unavailable', 'unsupported'].entries()) {
+			await expect(send(4 + i, [mic(evidence)])).resolves.toMatchObject({ success: true });
+			expect(await lookup()).toMatchObject({ allowed: false, evidence });
+			expect(ids(await app.read(id)).sort()).toEqual(original);
+		}
+		await expect(send(7, [mic('supported', 'supported')])).resolves.toMatchObject({ success: true });
+		await expect(send(6, [mic('unsupported')])).resolves.toMatchObject({ success: false });
+		await expect(send(7, [])).resolves.toMatchObject({ success: false });
+		await expect(send(8, [mic('unknown')], { extra: true })).resolves.toMatchObject({ success: false });
+		expect(await lookup()).toMatchObject({ allowed: true, sequence: 7 });
+		expect(ids(await app.read(id)).sort()).toEqual(original);
+		expect((await app.read(id)).channels.find((c) => c.id === input.id).properties[0].permissions).toEqual(['rw']);
+		const deleted = jest.fn();
+		app.events.on(EventType.CHANNEL_PROPERTY_DELETED, deleted);
+		await expect(send(8, [{ category: 'microphone', removed: true }])).resolves.toMatchObject({ success: true });
+		expect(await lookup()).toMatchObject({ allowed: false, removed: true });
+		expect(deleted).toHaveBeenCalledWith(expect.objectContaining({ id: input.properties[0].id }));
+		expect((await app.read(id)).channels).toHaveLength(2);
+	});
+
+	it('bounds the retained inventory across partial enumerations and invalidates grants during a burst', async () => {
+		await app.lifecycle.start();
+		const id = (await app.pair()).display.id;
+		const { send } = await connect(id);
+		const button = (identifier: string) => ({
+			category: 'button',
+			identifier,
+			properties: [{ category: 'event', event: 'supported', values: ['press'] }],
+		});
+		const keys = Array.from({ length: 32 }, (_, i) => button('key' + i));
+		await expect(send(1, keys, { complete: false })).resolves.toMatchObject({ success: true });
+		await expect(send(2, [button('overflow')], { complete: false })).resolves.toMatchObject({ success: false });
+		expect((await app.read(id)).channels).toHaveLength(33);
+		await expect(
+			send(3, [{ category: 'button', identifier: 'key0', removed: true }, proximity]),
+		).resolves.toMatchObject({ success: true });
+		const check = () => app.capabilities.lookup(id, 'proximity', PropertyCategory.DETECTED, 'read');
+		expect(await check()).toMatchObject({ allowed: true });
+		const burst = await Promise.all([send(4, [proximity]), send(5, [proximity]), send(6, [])]);
+		expect(burst.map((result) => result.success)).toEqual([false, false, false]);
+		expect(await check()).toMatchObject({ allowed: false });
+		await expect(send(7, [proximity])).resolves.toMatchObject({ success: true });
+		expect(await check()).toMatchObject({ allowed: true });
+	});
+
+	it.each(['current', 'replaced', 'stopped'])('drains a capability backlog once for a %s session', async (state) => {
+		await app.lifecycle.start();
+		const id = (await app.pair()).display.id;
+		const { send } = await connect(id);
+		app.sendToRoom.mockClear();
+
+		// Hold the structure lock across the initial probe and all three retries.
+		let release: () => void;
+		const paused = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const holder = app.lock.runExclusive(() => paused);
+		let stopping: Promise<void> | undefined;
+		const first = send(1, [proximity]);
+		const second = send(2, [proximity]);
+		try {
+			for (const sequence of [3, 4]) {
+				await expect(send(sequence, [])).resolves.toMatchObject({
+					success: false,
+					reason: 'Display capability refresh busy',
+				});
+			}
+			expect(app.sendToRoom).not.toHaveBeenCalled();
+			if (state === 'replaced') app.connections.transition(id, 'socket-b', DisplayState.CONNECTED);
+			if (state === 'stopped') stopping = app.lifecycle.stop();
+		} finally {
+			release();
+			await Promise.all([holder, stopping]);
+		}
+		await expect(first).resolves.toMatchObject({ success: false });
+		await expect(second).resolves.toMatchObject({ success: false });
+		expect(await app.capabilities.lookup(id, 'proximity', PropertyCategory.DETECTED, 'read')).toBeNull();
+		if (state !== 'current') {
+			expect(app.sendToRoom).not.toHaveBeenCalled();
+			return;
+		}
+		expect(app.sendToRoom).toHaveBeenCalledTimes(1);
+		expect(app.sendToRoom).toHaveBeenCalledWith('socket-a', 'DisplaysModule.DisplayCapabilities.Refresh', {
+			version: 1,
+		});
+		await expect(send(5, [proximity])).resolves.toMatchObject({ success: true });
+		expect(app.sendToRoom).toHaveBeenCalledTimes(1);
+	});
+
+	it('rejects superseded transactions before commit and clears grants across reconnect and plugin restart', async () => {
+		await app.lifecycle.start();
+		const id = (await app.pair()).display.id;
+		const { send } = await connect(id);
+		const lookup = () => app.capabilities.lookup(id, 'proximity', PropertyCategory.DETECTED, 'read');
+		const create = app.properties.create.bind(app.properties) as typeof app.properties.create;
+		// A second socket callback must not inherit the first transaction's AsyncLocalStorage lease.
+		const incoming = AsyncLocalStorage.snapshot();
+		let newer: ReturnType<typeof send>;
+		jest.spyOn(app.properties, 'create').mockImplementationOnce(async (...args) => {
+			const result = await create(...args);
+			newer = incoming(() => send(2, [proximity]));
+			return result;
+		});
+		await expect(send(1, [mic('supported')])).resolves.toMatchObject({ success: false });
+		await expect(newer).resolves.toMatchObject({ success: true });
+		expect((await app.read(id)).channels).toHaveLength(2);
+		expect(await lookup()).toMatchObject({ allowed: true, sequence: 2 });
+		jest.spyOn(app.properties, 'create').mockImplementationOnce(async (...args) => {
+			const result = await create(...args);
+			app.connections.transition(id, 'socket-b', DisplayState.CONNECTED);
+			return result;
+		});
+		await expect(send(3, [mic('supported')])).resolves.toMatchObject({ success: false });
+		expect(await lookup()).toBeNull();
+		await expect(send(4, [mic('supported')])).resolves.toMatchObject({ success: false });
+		expect((await app.read(id)).channels).toHaveLength(2);
+		const next = await connect(id, 'socket-b');
+		await expect(next.send(1, [proximity])).resolves.toMatchObject({ success: true });
+		expect(await lookup()).toMatchObject({ allowed: true, sequence: 1, socketId: 'socket-b' });
+		await app.lifecycle.stop();
+		await app.lifecycle.start();
+		expect(app.sendToRoom).toHaveBeenCalledWith('socket-b', 'DisplaysModule.DisplayCapabilities.Refresh', {
+			version: 1,
+		});
+		expect(await lookup()).toBeNull();
+		await expect(next.send(2, [proximity])).resolves.toMatchObject({ success: true });
+		await app.ws.handleClientDisconnected(next.peer);
+		expect(await lookup()).toBeNull();
 	});
 
 	it('provisions only read-only information, with a unique link and stable IDs on replay and rotation', async () => {
@@ -662,6 +975,7 @@ describe('Registered display devices on migrated SQLite', () => {
 	it('continues startup and retries only the registration that failed to reconcile', async () => {
 		const paired = [await app.pair(), await app.pair('aa:bb:cc:dd:ee:02')];
 		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
+		const refresh = jest.spyOn(app.lifecycle, 'requestCapabilityRefresh');
 		const reconcile = jest.spyOn(app.lifecycle, 'reconcile').mockRejectedValueOnce(new Error('database busy'));
 		await app.lifecycle.start();
 		expect(app.lifecycle.getState()).toBe('started');
@@ -673,8 +987,42 @@ describe('Registered display devices on migrated SQLite', () => {
 		expect(reconcile).toHaveBeenLastCalledWith(failed);
 		await reconcile.mock.results[2].value;
 		expect((await app.read(failed)).identifier).toBe(failed);
+		expect(refresh.mock.calls).toEqual([[other], [failed]]);
 		await jest.advanceTimersByTimeAsync(60000);
 		expect(reconcile).toHaveBeenCalledTimes(3);
+	});
+
+	it('preserves a startup capability refresh across a pending assignment retry and further failures', async () => {
+		await app.lifecycle.start();
+		const { display } = await app.pair();
+		await app.ws.handleClientConnected(socket(display.id, 'connected'));
+		await app.lifecycle.stop();
+		const room = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });
+		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
+		app.sendToRoom.mockClear();
+		const reconcile = jest
+			.spyOn(app.lifecycle, 'reconcile')
+			.mockImplementationOnce(async () => {
+				jest.spyOn(app.connectivity, 'trySetConnectionState').mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+				await app.spaces.bulkAssign(room.id, { displayIds: [display.id] });
+				await jest.advanceTimersByTimeAsync(500);
+				throw new Error('startup failed');
+			})
+			.mockRejectedValueOnce(new Error('still busy'));
+		await app.lifecycle.start();
+		await jest.advanceTimersByTimeAsync(500);
+		// The existing timer still fires one second after the assignment failure.
+		expect(reconcile).toHaveBeenCalledTimes(2);
+		expect(app.sendToRoom).not.toHaveBeenCalled();
+		await jest.advanceTimersByTimeAsync(2000);
+		expect(reconcile).toHaveBeenCalledTimes(3);
+		await reconcile.mock.results[2].value;
+		expect(app.sendToRoom).toHaveBeenCalledWith('connected', 'DisplaysModule.DisplayCapabilities.Refresh', {
+			version: 1,
+		});
+		await jest.advanceTimersByTimeAsync(60000);
+		expect(reconcile).toHaveBeenCalledTimes(3);
+		expect(app.sendToRoom).toHaveBeenCalledTimes(1);
 	});
 
 	it('finishes every placement and later connectivity refresh despite a failed post-commit refresh', async () => {

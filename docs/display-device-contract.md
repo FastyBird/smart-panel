@@ -3,8 +3,8 @@
 [DHI-1](../tasks/technical/TECH-DISPLAY-DEVICE-CONTRACT.md) defines the inventory and the rules for using it.
 [devices.yaml](../spec/devices/devices.yaml) selects channels and permission modes.
 [channels.yaml](../spec/devices/channels.yaml) supplies required properties, data types, units, ranges and enums.
-The [next tasks](../tasks/epics/EPIC-DISPLAY-HARDWARE-INTEGRATION.md) implement provisioning, negotiation,
-reporting, execution and picker enforcement. This specification alone enables no hardware.
+DHI-2 provisions registrations and DHI-3 negotiates capabilities. The
+[next tasks](../tasks/epics/EPIC-DISPLAY-HARDWARE-INTEGRATION.md) implement reporting, execution and picker enforcement.
 
 ## Identity and ownership
 
@@ -75,6 +75,82 @@ Reject invalid types, non-finite numbers, out-of-range values and unknown fields
 Only buttons, indicators and diagnostic components repeat. Each optional screen function can stand alone.
 At least one must exist to expose `screen`. For example, a window-only panel can report `dimmed` and accept
 brightness without supporting `on`.
+
+## Capability negotiation v1
+
+The [backend parser](../apps/backend/src/plugins/devices-display/display-capability-report.ts) and
+[panel model](../apps/panel/lib/modules/displays/models/hardware_capabilities.dart) use the generated device
+and channel specifications. Both suites exercise the [same wire example](../spec/devices/fixtures/display-capability-report-v1.json).
+This exchange uses the existing Socket.IO transport. It adds no REST route or database column.
+
+After pairing or loading its stored registration, the panel publishes when the authenticated socket connects.
+It also handles a socket that is already connected. On reconnect it probes again and discards late results.
+A local permission or peripheral integration can call `DisplaysModuleService.refreshCapabilities()`.
+On the backend `DisplayDeviceLifecycleService.requestCapabilityRefresh(displayId)` sends
+`DisplaysModule.DisplayCapabilities.Refresh` with `{"version":1}` to the current socket's private room.
+Restarting the plugin also requests a fresh report from each still-connected display.
+
+Send the Socket.IO `command` envelope with `event` set to `DisplaysModule.DisplayCapabilities.Report` and
+the report as `payload`. Only a successful `devices-display` handler result in the acknowledgement confirms
+acceptance. The outer `ok` alone only confirms dispatch. The panel waits up to five seconds each for discovery
+and acknowledgement, independently of dashboard initialization. A failed or timed-out probe of the
+whole panel sends an empty partial report. If only the Linux mixer times out, the panel keeps verified
+backlight evidence and reports unknown speaker controls. In both cases the panel retries discovery after
+1, 2 and 4 seconds even if the server accepts the report. A successful probe that explicitly reports
+unknown hardware stops retries.
+Rejections, send failures and missing acknowledgements share the same retry budget. An explicitly
+unsupported event stops retries immediately. Each attempt probes again
+and uses a higher sequence. Replacing the publisher on the same socket continues that sequence.
+A new refresh supersedes the pending retry. A change of display or socket, disconnection or disposal
+prevents the old attempt from publishing.
+
+| Field | Rule |
+| --- | --- |
+| `version` | Integer 1. The compact UTF-8 JSON payload is at most 16 KiB. Extra fields are rejected at every level. |
+| `display_id`, `session_id` | Must match the display token owner and Socket.IO socket ID. The server derives both from the current authenticated connection. The engine transport ID and a previous socket ID are invalid. |
+| `sequence` | Increasing integer from 1 to 2147483647 on that socket. Gaps are allowed. A new connection starts an independent sequence. |
+| `complete` | Boolean. Only complete enumeration can explicitly confirm a permanent removal. Omission always means missing evidence. |
+| `channels` | Array of up to 32 unique descriptors. The retained graph also has a ceiling of 32 peripherals plus the information channel. |
+| Channel | `category` and 1–8 unique `properties`. Only repeatable channels take an `identifier` matching `^[a-z][a-z0-9_-]{0,23}$`. Use a stable local key without personal data, addresses or serial numbers. |
+| Removal | In a complete report, replace `properties` with `"removed":true` for the specified optional channel. This runs the managed Devices cleanup, including property deletion events. Reappearance after removal creates new IDs. |
+| Property | `category` and at least one of `read`, `write`, `event` with an evidence state from the table above. Use the property category even when its YAML key differs. The registration owns the mandatory information slots and connection status. |
+| Enum | Supported enum functions require `values` containing 1–8 unique choices from the channel spec. Only those choices are available. Omit `values` for all other functions. |
+| Brightness | Supported screen brightness requires `brightness` equal to `window` or `backlight`. No other property takes this field. |
+
+The server checks credential ownership, revocation and expiry inside the SQLite writer. A matching live
+token with a null expiry remains valid until revoked. A missing token cannot grant access. A newer sequence,
+socket change or plugin stop invalidates an older write before commit. At most two reports can be in flight
+per connection. A newer report that exceeds that bound suspends earlier grants. If the latest report was
+refused for this reason when the queue drains, the server requests one fresh probe on the same active
+session. This also covers a panel that exhausted its retries while waiting for the structure lock.
+Unknown or disallowed fields, invalid choices and stale sequences leave the current report intact.
+
+The graph records the last demonstrated descriptors and stable IDs. A report grants access only for the
+operations it positively demonstrates, including all required slots for a peripheral. A partial report can
+establish a working speaker while leaving screen access unknown. A missing, unsupported, denied or unavailable
+operation keeps its previous graph references and cannot authorize use. A disconnected, replaced or disabled
+session has no grant. No device values are seeded by negotiation.
+
+### Integration points for reporting and execution
+
+- Implement [DisplayHardwareProvider](../apps/panel/lib/modules/displays/services/hardware_provider.dart)
+  and inject it into `DisplaysModuleService` for additional hardware. Supply only independent display-owned
+  functions. The built-in provider reports partial evidence. On Linux it checks direct backlight writability
+  and ALSA Master switch and volume capabilities. Probes and brightness commands share the selected sysfs
+  backlight. Each lookup rechecks its positive maximum and direct write access to `brightness`. If either
+  check fails, the same lookup searches the remaining entries for a writable replacement. Local controls
+  can still try sudo if necessary. A sudo-only backlight or X11 environment variable alone leaves
+  brightness unknown. Android checks its window and adjustable music stream. These are write routes
+  only. A microphone permission check can explain denial but cannot establish local consent or input gain.
+- DHI-4 and DHI-6 use the exported
+  [DisplayCapabilitiesService](../apps/backend/src/plugins/devices-display/services/display-capabilities.service.ts).
+  Await `lookup(displayId, channelIdentifier, propertyCategory, operation, enumValue?)` with `read`, `write`
+  or `event`. The singleton identifier is the channel category. A repeatable channel uses
+  `category:identifier`, for example `button:left`. Pass the exact enum value when checking an occurrence
+  or action. Reject a null result or `allowed !== true`. Inspect `evidence`, `complete`, `removed`, `format`
+  and `brightness` for context. Recheck `socketId` and `sequence` after asynchronous work and before delivery.
+  Validate measurement units, ranges, freshness and local policy separately. Catalog permissions alone
+  cannot establish live access.
 
 ## Commands, reports and privacy
 

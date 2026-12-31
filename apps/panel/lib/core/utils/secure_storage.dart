@@ -98,6 +98,29 @@ class SecureStorageFallback {
     });
   }
 
+  /// Serialize installation identity creation with token and preference writes.
+  /// Only publish a new identity in memory once it is durable.
+  Future<String> readOrCreate(
+    String key,
+    Future<String> Function() create,
+  ) async {
+    late String value;
+    await _enqueue(() async {
+      final stored = _cache[key];
+      if (stored != null) {
+        value = stored;
+        return;
+      }
+
+      value = await create();
+      final updated = {..._cache, key: value};
+      await _writeFile(updated);
+      _cache = updated;
+    });
+
+    return value;
+  }
+
   Future<String?> read({required String key}) async {
     try {
       return _cache[key];

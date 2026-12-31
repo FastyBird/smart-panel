@@ -1082,7 +1082,9 @@ class StartupManagerService {
   /// Read local hardware only after the gateway permits registration.
   @protected
   Future<DisplaysModuleRegisterDisplay> buildRegistrationData() async {
-    final macAddress = await AppInfo.getMacAddress();
+    final macAddress = await AppInfo.getMacAddress(
+      linuxStorage: Platform.isAndroid || Platform.isIOS ? null : _securedStorageFallback,
+    );
     final appVersion = await AppInfo.getAppVersionInfo();
     final screenService = locator.get<ScreenService>();
     return DisplaysModuleRegisterDisplay(
