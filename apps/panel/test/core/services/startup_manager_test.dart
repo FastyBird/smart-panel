@@ -162,18 +162,24 @@ class _Socket extends SocketService {
   bool closed = false;
 
   @override
+  String? token;
+
+  @override
   void initialize(
     String apiSecret,
     String backendUrl, {
     void Function()? onTokenInvalid,
   }) {
     starts.add((apiSecret, backendUrl));
-    refuse = onTokenInvalid;
+    token = apiSecret;
+    refuse = onTokenInvalid ?? refuse;
   }
 
   @override
   void dispose() {
     closed = true;
+    token = null;
+    refuse = null;
     super.dispose();
   }
 }
@@ -415,33 +421,71 @@ void main() {
     },
   );
 
+  Future<List<PairingResetEvent>> startPairedSession(
+    WidgetTester tester,
+  ) async {
+    await locator.reset();
+    startup = _Startup(store, gateway, sockets)..configuredUrl = _gateway;
+    gateway.room = null;
+    await tester.pumpWidget(MyApp(startupManager: startup));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoomSelectionScreen), findsOneWidget);
+    final events = <PairingResetEvent>[];
+    final listener = locator<EventBus>().on<PairingResetEvent>().listen(
+      events.add,
+    );
+    addTearDown(listener.cancel);
+    return events;
+  }
+
+  void expectFailedReset(List<PairingResetEvent> events) {
+    expect(events.single, isA<PairingResetFailedEvent>());
+    expect(sockets.single.closed, isTrue);
+    expect(store.values['api_secret'], isNull);
+    expect(store.values['backend_url'], _gateway);
+    expect(
+      find.text('Could not clear the pairing. Try setup again.'),
+      findsOneWidget,
+    );
+  }
+
+  testWidgets(
+    'socket refusal alone stops retries if refresh is denied and reset fails',
+    (tester) async {
+      final events = await startPairedSession(tester);
+      final requests = gateway.requests.length;
+      gateway.refreshStatus = 403;
+      store.failDelete = 'backend_url';
+
+      sockets.single.refuse!();
+      await tester.pumpAndSettle();
+
+      expect(gateway.requests, hasLength(requests + 1));
+      final refresh = gateway.requests.last;
+      expect(refresh.path, endsWith('/refresh-token'));
+      expect(refresh.headers['Authorization'], 'Bearer paired');
+      expectFailedReset(events);
+      await tester.pump(const Duration(seconds: 30));
+      expect(gateway.requests, hasLength(requests + 1));
+      expectFailedReset(events);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets(
     'a failed runtime reset stops the session and waits for local recovery',
     (tester) async {
-      await locator.reset();
-      startup = _Startup(store, gateway, sockets)..configuredUrl = _gateway;
-      gateway.room = null;
-      await tester.pumpWidget(MyApp(startupManager: startup));
-      await tester.pumpAndSettle();
-      expect(find.byType(RoomSelectionScreen), findsOneWidget);
-      final events = <PairingResetEvent>[];
-      locator<EventBus>().on<PairingResetEvent>().take(2).listen(events.add);
+      final events = await startPairedSession(tester);
       final requests = gateway.requests.length;
       store.failDelete = 'backend_url';
-      // The socket has no replacement token. Its callback and the local
+      // The socket has no token left to refresh. Its callback and the local
       // factory-reset fallback must share one failure and emit no success.
+      sockets.single.token = null;
       sockets.single.refuse!();
       final fallback = startup.resetToDiscovery();
       await tester.pumpAndSettle();
       expect(await fallback, isFalse);
-      expect(events.single, isA<PairingResetFailedEvent>());
-      expect(sockets.single.closed, isTrue);
-      expect(store.values['api_secret'], isNull);
-      expect(store.values['backend_url'], _gateway);
-      expect(
-        find.text('Could not clear the pairing. Try setup again.'),
-        findsOneWidget,
-      );
+      expectFailedReset(events);
       await tester.pump(const Duration(seconds: 30));
       expect(gateway.requests, hasLength(requests));
 
