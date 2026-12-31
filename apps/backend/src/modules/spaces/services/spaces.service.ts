@@ -52,6 +52,7 @@ import { SpaceTypeMapping, SpacesTypeMapperService } from './spaces-type-mapper.
 /** The display owner can provision the managed graph inside the same transaction as placement. */
 export interface DisplayAssignmentWriter {
 	assignDisplays<T>(ids: string[], write: (manager: EntityManager) => Promise<T>): Promise<T>;
+	syncSpaceRooms(space: SpaceEntity, manager: EntityManager): Promise<string[]>;
 }
 
 export interface SpaceSnapshotScope {
@@ -792,26 +793,37 @@ export class SpacesService {
 			// Wrap the raw discriminator UPDATE and the subsequent reload in a single
 			// transaction so a concurrent update or delete cannot wedge us into a state
 			// where the UPDATE committed but the reload observes stale / missing data.
-			const reloaded = await this.mutateLifecycle(id, 'type-change', async (transactionalManager, instrumented) => {
-				if (instrumented) await this.assertLifecycleIdentity(transactionalManager, id, originalIdentity);
-				await transactionalManager
-					.createQueryBuilder()
-					.update(SpaceEntity)
-					.set(rawUpdate)
-					.where('id = :id', { id })
-					.execute();
-				const fresh = await transactionalManager.findOne(SpaceEntity, { where: { id } });
-				if (!fresh) {
-					this.logger.error(`Space with id=${id} disappeared during type-change UPDATE`);
-					throw new SpacesNotFoundException('Requested space does not exist');
-				}
-				await this.lifecycle?.reconcile(fresh, transactionalManager);
-				return fresh;
-			});
+			const { reloaded, moved } = await this.mutateLifecycle(
+				id,
+				'type-change',
+				async (transactionalManager, instrumented) => {
+					if (instrumented) await this.assertLifecycleIdentity(transactionalManager, id, originalIdentity);
+					await transactionalManager
+						.createQueryBuilder()
+						.update(SpaceEntity)
+						.set(rawUpdate)
+						.where('id = :id', { id })
+						.execute();
+					const fresh = await transactionalManager.findOne(SpaceEntity, { where: { id } });
+					if (!fresh) {
+						this.logger.error(`Space with id=${id} disappeared during type-change UPDATE`);
+						throw new SpacesNotFoundException('Requested space does not exist');
+					}
+					await this.lifecycle?.reconcile(fresh, transactionalManager);
+					// Changing a room to a zone (or back) changes device placement even though
+					// the display's space ID stays the same. Roll both changes back on failure.
+					const moved = (await this.displayAssignment?.syncSpaceRooms(fresh, transactionalManager)) ?? [];
+					return { reloaded: fresh, moved };
+				},
+			);
 			// A type change is always a semantically-meaningful update even when no other
 			// field changed: the entity's concrete subtype (and therefore any subscriber
 			// branching on it) has flipped, so downstream listeners must be notified.
 			this.eventEmitter.emit(EventType.SPACE_UPDATED, reloaded);
+			if (moved.length) {
+				const devices = await this.deviceRepository.find({ where: { id: In(moved) } });
+				for (const device of devices) this.eventEmitter.emit(DevicesEventType.DEVICE_UPDATED, device);
+			}
 			return reloaded;
 		}
 

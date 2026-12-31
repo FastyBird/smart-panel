@@ -79,7 +79,14 @@ import { RegistrationService } from '../../../modules/displays/services/registra
 import { SpaceSelectionValidatorRegistryService } from '../../../modules/displays/services/space-selection-validator-registry.service';
 import { DisplayEntitySubscriber } from '../../../modules/displays/subscribers/display-entity.subscriber';
 import { SpaceEntity } from '../../../modules/spaces/entities/space.entity';
+import { SpacesTypeMapperService } from '../../../modules/spaces/services/spaces-type-mapper.service';
 import { SpacesService } from '../../../modules/spaces/services/spaces.service';
+import {
+	SpaceRoomCategory,
+	SpaceType,
+	SpaceZoneCategory,
+	EventType as SpacesEvent,
+} from '../../../modules/spaces/spaces.constants';
 import { StorageService } from '../../../modules/storage/services/storage.service';
 import { UserRole } from '../../../modules/users/users.constants';
 import { WsClientDto, WsClientEventType } from '../../../modules/websocket/dto/ws-client.dto';
@@ -90,6 +97,8 @@ import {
 	ReTerminalChannelPropertyEntity,
 	ReTerminalDeviceEntity,
 } from '../../devices-reterminal/entities/devices-reterminal.entity';
+import { CreateHomeControlSpaceDto } from '../../spaces-home-control/dto/create-home-control-space.dto';
+import { UpdateHomeControlSpaceDto } from '../../spaces-home-control/dto/update-home-control-space.dto';
 import { RoomSpaceEntity } from '../../spaces-home-control/entities/room-space.entity';
 import { ZoneSpaceEntity } from '../../spaces-home-control/entities/zone-space.entity';
 import { DEVICES_DISPLAY_PLUGIN_NAME, DEVICES_DISPLAY_TYPE, DISPLAY_DEVICE_OWNER } from '../devices-display.constants';
@@ -184,6 +193,19 @@ async function setup(file: string) {
 	const metadata = new TokenMetadataService(db);
 	const tokens = new TokensService(db.getRepository(TokenEntity), tokenMapper, db, new TokenUsageService(db), metadata);
 	const repo = db.getRepository(DisplayEntity);
+	const spaceMapper = new SpacesTypeMapperService();
+	for (const [type, entity] of [
+		[SpaceType.ROOM, RoomSpaceEntity],
+		[SpaceType.ZONE, ZoneSpaceEntity],
+	] as const) {
+		spaceMapper.registerMapping<SpaceEntity, CreateHomeControlSpaceDto, UpdateHomeControlSpaceDto>({
+			type,
+			class: entity,
+			createDto: CreateHomeControlSpaceDto,
+			updateDto: UpdateHomeControlSpaceDto,
+			subtypeColumns: { category: null, suggestionsEnabled: true, statusWidgets: null },
+		});
+	}
 	const spaces = new SpacesService(
 		db.getRepository(SpaceEntity),
 		db.getRepository(DeviceEntity),
@@ -194,7 +216,7 @@ async function setup(file: string) {
 		deviceStates,
 		db,
 		events,
-		{} as never,
+		spaceMapper,
 	);
 	const displays = new DisplaysService(
 		repo,
@@ -255,6 +277,8 @@ async function setup(file: string) {
 			.getRepository(LongLiveTokenEntity)
 			.findBy({ tokenOwnerId: id, ownerType: TokenOwnerType.DISPLAY, revoked: false });
 	const close = async () => {
+		ws.onModuleDestroy();
+		lifecycle.onModuleDestroy();
 		metadata.onModuleDestroy();
 		await db.destroy();
 	};
@@ -320,6 +344,7 @@ describe('Registered display devices on migrated SQLite', () => {
 		app = await setup(file);
 	});
 	afterEach(async () => {
+		jest.useRealTimers();
 		jest.restoreAllMocks();
 		if (app?.db.isInitialized) await app.close();
 	});
@@ -551,11 +576,42 @@ describe('Registered display devices on migrated SQLite', () => {
 		expect(changed).toHaveBeenCalledTimes(5);
 	});
 
+	it('commits space type and managed rooms together, even with the plugin stopped', async () => {
+		await app.lifecycle.start();
+		const { display } = await app.pair();
+		const room = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });
+		await app.spaces.bulkAssign(room.id, { displayIds: [display.id] });
+		const device = await app.read(display.id);
+		const spaces = jest.fn();
+		const devices = jest.fn();
+		app.events.on(SpacesEvent.SPACE_UPDATED, spaces);
+		app.events.on(EventType.DEVICE_UPDATED, devices);
+		const zone = { type: SpaceType.ZONE, category: SpaceZoneCategory.FLOOR_FIRST };
+		await app.db.query(`CREATE TRIGGER reject_move BEFORE UPDATE OF roomId ON devices_module_devices
+			WHEN OLD.id = '${device.id}' BEGIN SELECT RAISE(ABORT,'room failure'); END`);
+		await expect(app.spaces.update(room.id, zone)).rejects.toThrow(/room failure/);
+		expect((await app.spaces.getOneOrThrow(room.id)).type).toBe(SpaceType.ROOM);
+		expect((await app.read(display.id)).roomId).toBe(room.id);
+		expect(spaces).not.toHaveBeenCalled();
+		expect(devices).not.toHaveBeenCalled();
+		await app.db.query('DROP TRIGGER reject_move');
+		await app.spaces.update(room.id, zone);
+		expect((await app.read(display.id)).roomId).toBeNull();
+		await app.lifecycle.stop();
+		const restored = { type: SpaceType.ROOM, category: SpaceRoomCategory.OFFICE };
+		await app.spaces.update(room.id, restored);
+		expect(await app.read(display.id)).toMatchObject({ id: device.id, roomId: room.id, status: { online: false } });
+		expect(spaces).toHaveBeenCalledTimes(2);
+		expect(devices).toHaveBeenCalledTimes(2);
+	});
+
 	it('finishes every placement and later connectivity refresh despite a failed post-commit refresh', async () => {
 		await app.lifecycle.start();
 		const first = (await app.pair()).display.id;
 		const last = (await app.pair('aa:bb:cc:dd:ee:02')).display.id;
 		const room = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });
+		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
+		const retry = jest.spyOn(app.lifecycle, 'reconcile');
 		const refresh = jest
 			.spyOn(app.connectivity, 'trySetConnectionState')
 			.mockResolvedValueOnce(false)
@@ -567,7 +623,57 @@ describe('Registered display devices on migrated SQLite', () => {
 		const b = await app.read(last);
 		expect(refresh.mock.calls.map(([id]) => id)).toEqual([a.id, a.id, b.id]);
 		expect([a.roomId, b.roomId]).toEqual([room.id, room.id]);
+		await jest.advanceTimersByTimeAsync(1000);
+		expect(retry).toHaveBeenCalledWith(first);
+		await retry.mock.results[0].value;
+		expect(refresh.mock.calls.map(([id]) => id)).toEqual([a.id, a.id, b.id, a.id]);
+		await jest.advanceTimersByTimeAsync(30000);
+		expect(retry).toHaveBeenCalledTimes(1);
 	});
+
+	it('backs off after failed assignment recovery and cancels pending work when disabled', async () => {
+		await app.lifecycle.start();
+		const { display } = await app.pair();
+		const room = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });
+		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
+		const retry = jest.spyOn(app.lifecycle, 'reconcile').mockRejectedValue(new Error('database busy'));
+		jest.spyOn(app.connectivity, 'trySetConnectionState').mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+		await app.spaces.bulkAssign(room.id, { displayIds: [display.id] });
+		await jest.advanceTimersByTimeAsync(2999);
+		expect(retry).toHaveBeenCalledTimes(1);
+		await jest.advanceTimersByTimeAsync(1);
+		expect(retry).toHaveBeenCalledTimes(2);
+		await app.lifecycle.stop();
+		await jest.advanceTimersByTimeAsync(60000);
+		expect(retry).toHaveBeenCalledTimes(2);
+	});
+
+	it.each([false, true])(
+		'a late startup failure cannot overwrite stop or a new start (restart %s)',
+		async (restart) => {
+			await app.pair();
+			let entered: () => void;
+			let reject: (error: Error) => void;
+			const started = new Promise<void>((resolve) => {
+				entered = resolve;
+			});
+			const held = new Promise<void>((_, fail) => {
+				reject = fail;
+			});
+			jest.spyOn(app.lifecycle, 'reconcile').mockImplementationOnce(() => {
+				entered();
+				return held;
+			});
+			const obsolete = app.lifecycle.start();
+			await started;
+			await app.lifecycle.stop();
+			const current = restart ? app.lifecycle.start() : undefined;
+			reject(new Error('old startup failed'));
+			await expect(obsolete).rejects.toThrow('old startup failed');
+			await current;
+			expect(app.lifecycle.getState()).toBe(restart ? 'started' : 'stopped');
+		},
+	);
 
 	it('rejects two zero-address clients before lookup, preserves legacy credentials and recovers by separate pairing', async () => {
 		const room = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });

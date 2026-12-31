@@ -90,9 +90,12 @@ Downgrade is refused while the new categories are in use. Take a database backup
 - Disconnect, token refresh, pairing again with the same valid address and restarting the integration
   keep the device, channel and property IDs. Disabling the plugin marks the device offline. Re-enabling
   it provisions new registrations and repairs missing information slots.
-- The newest session controls the IP address. If device reconciliation fails, retry it after one second,
-  doubling the delay up to 30 seconds. A new transition supersedes the pending retry. Retrying does not
-  republish the display event or repeat the IP write.
+- The newest session controls the IP address. Retry a failed display lookup, status or IP update and
+  device reconciliation independently after one second, doubling the delay up to 30 seconds. Keep the
+  original session claim. Skip successful IP writes and notifications. A new transition cancels old work.
+- Commit a space type change and the room assignment of its linked devices together. After a bulk move,
+  retry failed connectivity updates using the current registration and socket. Stop and restart cancel
+  pending retries. A late startup error cannot overwrite a newer lifecycle state.
 - Restore the SQLite backup containing both registrations and Devices, then restart the backend. A backup
   from before this integration gets new devices on first start. A pairing retry also repairs interrupted
   provisioning. Losing a client's app identity does not authorize relinking by model, IP or name.

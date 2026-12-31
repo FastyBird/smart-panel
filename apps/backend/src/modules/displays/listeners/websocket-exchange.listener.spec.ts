@@ -3,6 +3,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TokenOwnerType } from '../../auth/auth.constants';
 import { StorageService } from '../../storage/services/storage.service';
 import { WsClientDto } from '../../websocket/dto/ws-client.dto';
+import { ConnectionState, EventType } from '../displays.constants';
+import { DisplayEntity } from '../entities/displays.entity';
 import { DisplayConnectionStateService } from '../services/display-connection-state.service';
 import { DisplaysService } from '../services/displays.service';
 
@@ -79,6 +81,56 @@ describe('Display socket reconciliation', () => {
 		await jest.advanceTimersByTimeAsync(1);
 		expect(reconcileDevice).toHaveBeenCalledTimes(3);
 		expect(displays.updateCurrentIpAddress).toHaveBeenCalledTimes(1);
+		expect(emit).toHaveBeenCalledTimes(1);
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	it('repairs the cached state and event after a failed disconnect lookup without replaying device work', async () => {
+		const { listener, connections, displays, reconcileDevice, emit } = create();
+		await listener.handleClientConnected(socket);
+		displays.findOne.mockRejectedValueOnce(new Error('lookup unavailable'));
+		await listener.handleClientDisconnected(socket);
+		const display = Object.assign(new DisplayEntity(), { id });
+		expect((await connections.readLatest(display)).online).toBe(true);
+		expect(reconcileDevice).toHaveBeenCalledTimes(2);
+		await jest.advanceTimersByTimeAsync(1000);
+		expect(await connections.readLatest(display)).toEqual({
+			online: false,
+			status: ConnectionState.DISCONNECTED,
+		});
+		expect(emit).toHaveBeenCalledTimes(2);
+		expect(emit).toHaveBeenLastCalledWith(EventType.DISPLAY_UPDATED, { id });
+		expect(reconcileDevice).toHaveBeenCalledTimes(2);
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	it('retries failed IP and reload steps without repeating a successful address write', async () => {
+		const { listener, displays, reconcileDevice, emit } = create();
+		displays.updateCurrentIpAddress.mockRejectedValueOnce(new Error('address write failed'));
+		reconcileDevice.mockRejectedValueOnce(new Error('device unavailable'));
+		await listener.handleClientConnected(socket);
+		displays.findOne.mockResolvedValueOnce({ id }).mockRejectedValueOnce(new Error('reload failed'));
+		await jest.advanceTimersByTimeAsync(1000);
+		expect(displays.updateCurrentIpAddress).toHaveBeenCalledTimes(2);
+		expect(emit).not.toHaveBeenCalled();
+		await jest.advanceTimersByTimeAsync(2000);
+		expect(displays.updateCurrentIpAddress).toHaveBeenCalledTimes(2);
+		expect(reconcileDevice).toHaveBeenCalledTimes(2);
+		expect(emit).toHaveBeenCalledTimes(1);
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	it('never restores an old address when a fresh socket supersedes a pending display retry', async () => {
+		const { listener, displays, emit } = create();
+		displays.updateCurrentIpAddress.mockRejectedValueOnce(new Error('address write failed'));
+		await listener.handleClientConnected(socket);
+		expect(jest.getTimerCount()).toBe(1);
+		await listener.handleClientConnected({ ...socket, socketId: 'new', ipAddress: '192.0.2.2' });
+		await jest.advanceTimersByTimeAsync(30000);
+		expect(displays.updateCurrentIpAddress.mock.calls).toEqual([
+			[id, socket.ipAddress],
+			[id, '192.0.2.2'],
+		]);
 		expect(emit).toHaveBeenCalledTimes(1);
 		expect(jest.getTimerCount()).toBe(0);
 	});
