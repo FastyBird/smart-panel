@@ -52,6 +52,11 @@ def check(path, inventory):
     assert homes == ([] if inventory else [PANEL + ".HomeActivity"]), homes
     if inventory:
         assert HOME not in names(manifest, ".//category")
+    else:
+        queries = names(manifest, "queries/intent/action")
+        assert "android.settings.HOME_SETTINGS" in queries
+        assert "android.intent.action.MANAGE_DEFAULT_APP" in queries
+    assert "android.permission.MANAGE_ROLE_HOLDERS" not in names(manifest, "uses-permission")
     assert "android.permission.RECEIVE_BOOT_COMPLETED" not in names(manifest, "uses-permission")
     print(f"{package} ordinary launchers={len(launchers)} disabled Home filters={len(homes)}")
 

@@ -2,11 +2,37 @@ package com.fastybird.smartpanel
 
 /** Run on the JVM with HomeSettingsHandoff.kt. */
 fun main() {
-	fun request() = HomeSettingsHandoff(5, "system.settings", "HomePicker", "HomeTarget")
+	val home = HomeSettingsTarget("system.settings", "HomePicker", "HomeTarget")
+	fun request() = HomeSettingsHandoff(5, listOf(home))
 
 	fun forwarding() = HomeSettingsHandoff(
-		5, "system.settings", "HomePicker", "HomeTarget", setOf("DefaultApp", "DefaultTarget")
+		5, listOf(home, HomeSettingsTarget("system.settings", "DefaultApp", "DefaultTarget"))
 	)
+
+	val controller = HomeSettingsTarget("system.roles", "DefaultApp", "RolesTarget")
+	val local = HomeSettingsTarget(home.packageName, "DefaultApp", "DefaultTarget")
+	check(selectRolePicker(home.packageName, emptyList()) == null)
+	check(selectRolePicker(home.packageName, listOf(controller)) == controller)
+	check(selectRolePicker(home.packageName, listOf(controller, local)) == local)
+	check(selectRolePicker(home.packageName, listOf(local, local.copy(name = "Other"))) == null)
+	check(selectRolePicker(home.packageName, listOf(controller, controller.copy(packageName = "other.roles"))) == null)
+
+	val alternative = HomeSettingsTarget("vendor.settings", "HomeOptions", "HomeDestination")
+	for (target in listOf(controller, alternative)) {
+		for (name in listOfNotNull(target.name, target.aliasTarget)) {
+			with(HomeSettingsHandoff(5, listOf(home, controller, alternative))) {
+				// The entry finished before any observation. A matching class in
+				// another package or a matching component in another task is insufficient.
+				onTransition()
+				observeTop(5, home.packageName, name)
+				observeTop(7, target.packageName, name)
+				observeTop(5, target.packageName, "Bluetooth")
+				check(!confirmed)
+				observeTop(5, target.packageName, name)
+				check(confirmed)
+			}
+		}
+	}
 
 	with(forwarding()) {
 		// Neither observation sees the intermediate Home activity.
@@ -60,7 +86,7 @@ fun main() {
 		observeTop(5, "system.settings", "HomeTarget")
 		check(confirmed)
 	}
-	with(HomeSettingsHandoff(5, "system.settings", "HomePicker", null)) {
+	with(HomeSettingsHandoff(5, listOf(HomeSettingsTarget("system.settings", "HomePicker")))) {
 		onTransition()
 		check(!confirmed)
 		observeTop(5, "system.settings", "HomePicker")

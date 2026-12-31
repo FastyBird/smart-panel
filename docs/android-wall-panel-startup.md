@@ -29,14 +29,21 @@ picker leaves it eligible. Only Android controls the default. The panel checks f
 launcher and a Home picker before offering itself. On API 29 and later it also checks role availability.
 Screen pinning and lock task mode block the shortcut. The panel opens the system handler for
 [Home settings](https://developer.android.com/reference/android/provider/Settings#ACTION_HOME_SETTINGS)
-in its own task. It checks for the handler or its declared alias target at the top of that task.
+in its own task. Before launch it records the package, class and declared
+[alias target](https://developer.android.com/reference/android/content/pm/ActivityInfo#targetActivity)
+of each exported [system handler](https://developer.android.com/reference/android/content/pm/PackageManager#MATCH_SYSTEM_ONLY)
+for that action. If the selected handler forwards to another Home handler before the first observation,
+the panel can verify the destination at the top of its task.
 
 On Android 10 and later the [system Home entry](https://android.googlesource.com/platform/packages/modules/Permission/+/26231a7eac744c7d2a8fea4740926620f56b20c6/PermissionController/src/com/android/permissioncontroller/role/ui/HomeSettingsActivity.java)
-can forward directly to the default app picker and finish before the panel pauses. For an entry marked
-`noHistory`, the panel also recognizes the destination or its alias target in the same task and system
-package. The package must declare a single exported handler for `android.intent.action.MANAGE_DEFAULT_APP`
-protected by `android.permission.MANAGE_ROLE_HOLDERS`. The panel only reads this metadata. It does not
-request that permission or launch the protected activity directly.
+can forward directly to the default app picker and finish before the panel pauses, even without
+[`noHistory`](https://developer.android.com/reference/android/content/pm/ActivityInfo#FLAG_NO_HISTORY).
+The panel [queries](https://developer.android.com/training/package-visibility/declaring#intent-filter-signature)
+exported system handlers for `android.intent.action.MANAGE_DEFAULT_APP` protected by
+`android.permission.MANAGE_ROLE_HOLDERS`. It accepts a single match in the Home entry's package.
+If that package has no match, it requires a single match across system packages. The same task,
+package and class checks apply to this picker and its alias target. The panel only reads this metadata.
+It does not request that permission or launch the protected activity directly.
 
 Android must also pause the panel or, in [multi-window mode](https://developer.android.com/develop/ui/views/layout/support-multi-window-mode#multi-resume)
 on Android 10 and later, give another activity the top resumed position. An incoming call or a focus change

@@ -64,6 +64,9 @@
             <action android:name="android.settings.HOME_SETTINGS" />
         </intent>
         <intent>
+            <action android:name="android.intent.action.MANAGE_DEFAULT_APP" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
         </intent>
