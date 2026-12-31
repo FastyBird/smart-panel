@@ -214,6 +214,8 @@ class DisplayCapabilityPublisher {
         }
         return accepted;
       }
+      // Re-probe a timed-out peripheral while keeping verified routes usable.
+      if (result.retryDiscovery) retry();
       if (grants != null) {
         commands!.start(
           displayId: id,

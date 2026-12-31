@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
@@ -66,6 +67,7 @@ class PlatformHardwareProvider implements DisplayHardwareProvider {
 
     var speaker = Evidence.unknown;
     var volume = Evidence.unknown;
+    var retryDiscovery = false;
     try {
       // Keep only ALSA control metadata. Never pass the command output to the publisher.
       final master = await _run('timeout', [
@@ -76,7 +78,10 @@ class PlatformHardwareProvider implements DisplayHardwareProvider {
         'sget',
         'Master',
       ]);
-      if (master.exitCode == 0) {
+      // timeout can report expiry (124), a killed child (137), or itself die by SIGKILL (-9).
+      if (const {124, 137, -9}.contains(master.exitCode)) {
+        retryDiscovery = true;
+      } else if (master.exitCode == 0) {
         final flags = RegExp(
           r'^\s*Capabilities:\s*(.+)$',
           multiLine: true,
@@ -90,10 +95,17 @@ class PlatformHardwareProvider implements DisplayHardwareProvider {
               : Evidence.unsupported;
         }
       }
+    } on TimeoutException {
+      retryDiscovery = true;
     } catch (_) {
       // The mixer can disappear independently of the screen.
     }
-    return _snapshot(brightness: brightness, speaker: speaker, volume: volume);
+    return _snapshot(
+      brightness: brightness,
+      speaker: speaker,
+      volume: volume,
+      retryDiscovery: retryDiscovery,
+    );
   }
 
   HardwareCapabilities _snapshot({
@@ -102,28 +114,33 @@ class PlatformHardwareProvider implements DisplayHardwareProvider {
     required Evidence volume,
     Evidence microphone = Evidence.unknown,
     Evidence gain = Evidence.unknown,
-  }) => HardwareCapabilities([
-    DisplayPeripheral(DisplayChannel.screen, [
-      DisplayFunction(
-        DisplayProperty.brightness,
-        write: brightness == null ? Evidence.unknown : Evidence.supported,
-        brightness: brightness,
-      ),
-      // The panel owns its dismissible inactivity overlay. This is not
-      // evidence for physical power or readback.
-      const DisplayFunction(
-        DisplayProperty.command,
-        write: Evidence.supported,
-        values: ['wake', 'sleep'],
-      ),
-    ]),
-    DisplayPeripheral(DisplayChannel.speaker, [
-      DisplayFunction(DisplayProperty.active, write: speaker),
-      DisplayFunction(DisplayProperty.volume, write: volume),
-    ]),
-    DisplayPeripheral(DisplayChannel.microphone, [
-      DisplayFunction(DisplayProperty.active, write: microphone),
-      DisplayFunction(DisplayProperty.volume, write: gain),
-    ]),
-  ], complete: false);
+    bool retryDiscovery = false,
+  }) => HardwareCapabilities(
+    [
+      DisplayPeripheral(DisplayChannel.screen, [
+        DisplayFunction(
+          DisplayProperty.brightness,
+          write: brightness == null ? Evidence.unknown : Evidence.supported,
+          brightness: brightness,
+        ),
+        // The panel owns its dismissible inactivity overlay. This is not
+        // evidence for physical power or readback.
+        const DisplayFunction(
+          DisplayProperty.command,
+          write: Evidence.supported,
+          values: ['wake', 'sleep'],
+        ),
+      ]),
+      DisplayPeripheral(DisplayChannel.speaker, [
+        DisplayFunction(DisplayProperty.active, write: speaker),
+        DisplayFunction(DisplayProperty.volume, write: volume),
+      ]),
+      DisplayPeripheral(DisplayChannel.microphone, [
+        DisplayFunction(DisplayProperty.active, write: microphone),
+        DisplayFunction(DisplayProperty.volume, write: gain),
+      ]),
+    ],
+    complete: false,
+    retryDiscovery: retryDiscovery,
+  );
 }

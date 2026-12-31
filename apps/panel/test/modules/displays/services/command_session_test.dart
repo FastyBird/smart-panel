@@ -290,6 +290,34 @@ void main() {
     });
   }
 
+  test(
+    'a mixer timeout keeps verified screen controls usable until recovery',
+    () {
+      fakeAsync((clock) {
+        hardware.report = HardwareCapabilities(
+          [_capabilities.channels.first],
+          complete: false,
+          retryDiscovery: true,
+        );
+        publisher.start();
+        clock.flushMicrotasks();
+        expect(socket.header['capability_sequence'], 1);
+        socket.send(1, 'screen', 'brightness', 65);
+        clock.flushMicrotasks();
+        expect(hardware.values, [65]);
+        hardware.report = _capabilities;
+        clock.elapse(const Duration(seconds: 1));
+        expect(socket.header['capability_sequence'], 2);
+        socket.send(2, 'speaker', 'volume', 30);
+        clock.flushMicrotasks();
+        expect(hardware.values, [65, 30]);
+        clock.elapse(const Duration(minutes: 2));
+        expect(socket.messages(_report), hasLength(2));
+        publisher.dispose();
+      });
+    },
+  );
+
   test('two refused Ready attempts trigger a delayed fresh negotiation', () {
     fakeAsync((clock) {
       socket.readyAnswer = SocketCommandResponseModel(

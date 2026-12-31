@@ -992,6 +992,39 @@ describe('Registered display devices on migrated SQLite', () => {
 		expect(reconcile).toHaveBeenCalledTimes(3);
 	});
 
+	it('preserves a startup capability refresh across a pending assignment retry and further failures', async () => {
+		await app.lifecycle.start();
+		const { display } = await app.pair();
+		await app.ws.handleClientConnected(socket(display.id, 'connected'));
+		await app.lifecycle.stop();
+		const room = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });
+		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
+		app.sendToRoom.mockClear();
+		const reconcile = jest
+			.spyOn(app.lifecycle, 'reconcile')
+			.mockImplementationOnce(async () => {
+				jest.spyOn(app.connectivity, 'trySetConnectionState').mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+				await app.spaces.bulkAssign(room.id, { displayIds: [display.id] });
+				await jest.advanceTimersByTimeAsync(500);
+				throw new Error('startup failed');
+			})
+			.mockRejectedValueOnce(new Error('still busy'));
+		await app.lifecycle.start();
+		await jest.advanceTimersByTimeAsync(500);
+		// The existing timer still fires one second after the assignment failure.
+		expect(reconcile).toHaveBeenCalledTimes(2);
+		expect(app.sendToRoom).not.toHaveBeenCalled();
+		await jest.advanceTimersByTimeAsync(2000);
+		expect(reconcile).toHaveBeenCalledTimes(3);
+		await reconcile.mock.results[2].value;
+		expect(app.sendToRoom).toHaveBeenCalledWith('connected', 'DisplaysModule.DisplayCapabilities.Refresh', {
+			version: 1,
+		});
+		await jest.advanceTimersByTimeAsync(60000);
+		expect(reconcile).toHaveBeenCalledTimes(3);
+		expect(app.sendToRoom).toHaveBeenCalledTimes(1);
+	});
+
 	it('finishes every placement and later connectivity refresh despite a failed post-commit refresh', async () => {
 		await app.lifecycle.start();
 		const first = (await app.pair()).display.id;
