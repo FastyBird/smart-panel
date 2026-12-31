@@ -25,7 +25,7 @@ class DisplayCapabilityPublisher {
     DateTime Function()? now,
     Duration Function()? elapsed,
   }) : now = now ?? DateTime.now,
-       _budget = DisplayTelemetryBudget(elapsed: elapsed);
+       _budget = _budgets[socket] ??= DisplayTelemetryBudget(elapsed: elapsed);
 
   void _stopReporting() {
     _generation++;
@@ -45,6 +45,8 @@ class DisplayCapabilityPublisher {
   // The socket can outlive a module reload. Keep only its current session's
   // counter and let the entry disappear with the socket.
   static final _sequences = Expando<({String session, int sequence})>();
+  // The backend rate limit survives module reloads. The budget resets on a new socket session.
+  static final _budgets = Expando<DisplayTelemetryBudget>();
   int _generation = 0;
   bool _active = false;
 

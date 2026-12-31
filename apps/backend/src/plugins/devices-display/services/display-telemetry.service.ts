@@ -161,9 +161,7 @@ export class DisplayTelemetryService implements OnModuleInit {
 		if (
 			previous &&
 			(observedAt < previous.observedAt ||
-				(!occurrenceId &&
-					observedAt === previous.observedAt &&
-					(typeof value !== 'boolean' || value === previous.value)))
+				(!occurrenceId && observedAt === previous.observedAt && value === previous.value))
 		)
 			return false;
 		const key = channel + '/' + occurrenceId;
