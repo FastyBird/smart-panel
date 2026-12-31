@@ -55,8 +55,10 @@ Creating a second preference store, remote recording or treating an unsupported 
 The [session suite](../../apps/panel/test/modules/displays/services/command_session_test.dart) exercises
 execution before the Ready ACK, retry timing, both expiry limits in the platform queue, stale sessions,
 a 100-value slider burst, mute barriers, revoked access, unsupported indicators, offline local mute,
-reconnect read retries, grid changes and independent telemetry. The
-[power tests](../../apps/panel/test/core/services/screen_power_test.dart) cover late wake and sleep writes.
+reconnect read retries, grid changes and independent telemetry. It also exercises delayed recovery after
+lost Ready acknowledgements, reserved mute capacity, input ordering and a lost brightness Result.
+The [power tests](../../apps/panel/test/core/services/screen_power_test.dart) cover late wake and sleep
+writes, including brightness completion during or after a failed wake.
 The [speaker tests](../../apps/panel/test/android/SpeakerVolumeTest.kt) cover an external mute at zero.
 The [repository tests](../../apps/panel/test/modules/displays/repositories/display_test.dart)
 cover a refused mute save, read-only storage, a factory reset during a save and the distinction between

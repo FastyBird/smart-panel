@@ -84,6 +84,8 @@ class _Socket extends SocketService {
   final handlers = <String, _Handler>{};
   final sent = <(String, _Payload)>[];
   bool accepted = true;
+  bool skipReadyAck = false;
+  bool skipResultAck = false;
   SocketCommandResponseModel? readyAnswer;
   Future<void> Function()? ready;
   List<_Payload> messages(String event) => [
@@ -129,9 +131,11 @@ class _Socket extends SocketService {
     expect(handler, 'devices-display');
     expect(data['session_id'], sessionId);
     sent.add((event, data as _Payload));
+    if (event == _result && skipResultAck) return;
     if (event == _ready) {
       expect(handlers, contains(_execute));
       await ready?.call();
+      if (skipReadyAck) return;
       if (readyAnswer != null) {
         onAck?.call(readyAnswer);
         return;
@@ -258,6 +262,34 @@ void main() {
     expect(display.hasMicrophoneEnabled, isTrue);
   }
 
+  for (final failure in ['throw', 'timeout', 'missing ACK']) {
+    test('two ambiguous Ready sends recover on the live socket ($failure)', () {
+      fakeAsync((clock) {
+        final delayed = Completer<void>();
+        socket.skipReadyAck = failure == 'missing ACK';
+        socket.ready = () async {
+          if (failure == 'throw') throw StateError('offline');
+          if (failure == 'timeout') await delayed.future;
+        };
+        publisher.start();
+        clock.flushMicrotasks();
+        if (failure == 'timeout') clock.elapse(const Duration(seconds: 10));
+        expect(socket.messages(_ready), hasLength(2));
+        socket.ready = null;
+        socket.skipReadyAck = false;
+        clock.elapse(const Duration(seconds: 1));
+        expect(socket.header['capability_sequence'], 2);
+        delayed.complete();
+        socket.send(1, 'screen', 'brightness', 64);
+        clock.flushMicrotasks();
+        expect(hardware.values, [64]);
+        expect(legacy, 0);
+        publisher.dispose();
+        expect(clock.pendingTimers, isEmpty);
+      });
+    });
+  }
+
   test('two refused Ready attempts trigger a delayed fresh negotiation', () {
     fakeAsync((clock) {
       socket.readyAnswer = SocketCommandResponseModel(
@@ -299,6 +331,10 @@ void main() {
           expect(socket.messages(_ready), hasLength(disconnect ? 2 : 8));
           expect(legacy, 0);
           expect(socket.handlers, isNot(contains(_execute)));
+          socket.readyAnswer = null;
+          clock.elapse(const Duration(seconds: 7));
+          expect(socket.messages(_ready), hasLength(disconnect ? 2 : 9));
+          if (!disconnect) expect(socket.header['capability_sequence'], 5);
           publisher.dispose();
           expect(clock.pendingTimers, isEmpty);
         });
@@ -533,6 +569,66 @@ void main() {
     expect(socket.statuses, ['applied']);
   });
 
+  test(
+    'a saturated command queue reserves a slot for microphone mute',
+    () async {
+      final blocked = Completer<bool>();
+      hardware.onWrite = (write) async =>
+          write.channel == DisplayChannel.microphone || await blocked.future;
+      await start();
+      for (var n = 1; n <= 64; n++) {
+        socket.send(n, 'indicator:left', 'on', true);
+      }
+      socket.send(65, 'microphone', 'active', false);
+      await pumpEventQueue();
+      expect(hardware.values, [true, false]);
+      expect(
+        socket.messages(_result),
+        contains(
+          allOf(
+            containsPair('command_id', _id(65)),
+            containsPair('status', 'applied'),
+          ),
+        ),
+      );
+      blocked.complete(true);
+      await pumpEventQueue();
+      expect(socket.messages(_result), hasLength(65));
+    },
+  );
+
+  test(
+    'local mute follows a slow adapter enable even with an input ID',
+    () async {
+      await enableLocally();
+      hardware.permission = () async => true;
+      final enabled = Completer<bool>();
+      hardware.onWrite = (write) async =>
+          write.value == false || await enabled.future;
+      final executor = DisplayCommandExecutor(
+        display: display,
+        device: device,
+        inactivity: () => null,
+        provider: hardware,
+      );
+      final enabling = executor.apply(
+        channel: DisplayChannel.microphone,
+        identifier: 'input',
+        grant: const DisplayFunction(DisplayProperty.active, write: _supported),
+        value: true,
+        current: () => true,
+      );
+      await pumpEventQueue();
+      final muting = executor.muteLocally(() => true, explicit: true);
+      await pumpEventQueue();
+      expect(hardware.values, [true]);
+      enabled.complete(true);
+      expect(await enabling, isTrue);
+      expect(await muting, isTrue);
+      expect(hardware.values, [true, false]);
+    },
+  );
+
   test('revoked input permission cannot prevent a negotiated mute', () async {
     await enableLocally();
     await start();
@@ -748,7 +844,71 @@ void main() {
     return overlays;
   }
 
+  test(
+    'wake renews the grant when the rejected brightness Result was lost',
+    () {
+      fakeAsync((clock) {
+        final overlays = powerControls([]);
+        publisher.start();
+        clock.flushMicrotasks();
+        socket.send(1, 'screen', 'command', 'sleep');
+        clock.flushMicrotasks();
+        socket.skipResultAck = true;
+        socket.send(2, 'screen', 'brightness', 65);
+        clock.flushMicrotasks();
+        socket.skipResultAck = false;
+        overlays.hide(InactivityOverlayIds.inactivity);
+        clock.flushMicrotasks();
+        expect(socket.messages(_ready), hasLength(1));
+        socket.ready = () async {
+          // The gateway still has a cached sync for the original revision.
+          if (socket.header['capability_sequence'] == 2) {
+            socket.send(3, 'screen', 'brightness', 81, {'source': 'reconcile'});
+          }
+        };
+        clock.elapse(const Duration(seconds: 1));
+        expect(socket.header['capability_sequence'], 2);
+        expect(hardware.values, [81]);
+        expect(socket.statuses, ['applied', 'rejected', 'applied']);
+        inactivity!.dispose();
+        publisher.dispose();
+        expect(clock.pendingTimers, isEmpty);
+      });
+    },
+  );
+
   for (final touch in [true, false]) {
+    test(
+      'a failed touch wake can retry and restore brightness (touch $touch)',
+      () async {
+        final calls = <String>[];
+        var succeeds = false;
+        final overlays = powerControls(calls, wake: () => succeeds);
+        await start();
+        socket.send(1, 'screen', 'command', 'sleep');
+        await pumpEventQueue();
+        socket.send(2, 'screen', 'brightness', 65);
+        await pumpEventQueue();
+        overlays.hide(InactivityOverlayIds.inactivity);
+        await pumpEventQueue();
+        expect(inactivity!.blocksBrightness, isTrue);
+        expect(socket.messages(_ready), hasLength(1));
+        socket.send(3, 'screen', 'command', 'wake');
+        await pumpEventQueue();
+        expect(socket.statuses.last, 'rejected');
+        succeeds = true;
+        if (touch) {
+          inactivity!.resetTimer();
+        } else {
+          socket.send(4, 'screen', 'command', 'wake');
+        }
+        await pumpEventQueue();
+        expect(calls, ['off', 'on', 'on', 'on']);
+        expect(inactivity!.blocksBrightness, isFalse);
+        expect(socket.messages(_ready), hasLength(2));
+      },
+    );
+
     test('wake requests the latest brightness once (touch $touch)', () async {
       final calls = <String>[];
       final overlays = powerControls(calls);

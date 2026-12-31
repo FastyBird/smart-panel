@@ -95,8 +95,9 @@ the report as `payload`. Only a successful `devices-display` handler result in t
 acceptance. The outer `ok` alone only confirms dispatch. The panel waits up to five seconds each for discovery
 and acknowledgement, independently of dashboard initialization. Failed or timed-out discovery sends an
 empty partial report. Even if the server accepts this fallback, the panel retries discovery after
-1, 2 and 4 seconds. A successful probe that explicitly reports unknown hardware stops retries.
-Rejections, send failures and missing acknowledgements share the same retry budget. An explicitly
+1, 2 and 4 seconds, then once per minute while the same connection remains active.
+A successful probe that explicitly reports unknown hardware stops retries.
+Rejections, send failures and missing acknowledgements share the same retry schedule. An explicitly
 unsupported event stops retries immediately. Each attempt probes again
 and uses a higher sequence. Replacing the publisher on the same socket continues that sequence.
 A new refresh supersedes the pending retry. A change of display or socket, disconnection or disposal
@@ -120,7 +121,7 @@ token with a null expiry remains valid until revoked. A missing token cannot gra
 socket change or plugin stop invalidates an older write before commit. At most two reports can be in flight
 per connection. A newer report that exceeds that bound suspends earlier grants. If the latest report was
 refused for this reason when the queue drains, the server requests one fresh probe on the same active
-session. This also covers a panel that exhausted its retries while waiting for the structure lock.
+session. This also covers a panel that exhausted its short retries while waiting for the structure lock.
 Unknown or disallowed fields, invalid choices and stale sequences leave the current report intact.
 
 The graph records the last demonstrated descriptors and stable IDs. A report grants access only for the

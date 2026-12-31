@@ -131,7 +131,9 @@ class DisplayCommandExecutor {
     }
 
     if (adapter != null) {
-      final part = identifier == null
+      // Local privacy controls cover the entire input device. A provider
+      // identifier must never let an in-flight enable outlast a local mute.
+      final part = identifier == null || channel == DisplayChannel.microphone
           ? channel.json!
           : '${channel.json}:$identifier';
       final enabling = channel == DisplayChannel.microphone && value == true

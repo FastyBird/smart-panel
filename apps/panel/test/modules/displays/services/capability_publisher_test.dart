@@ -274,6 +274,11 @@ void main() {
       );
       for (final invalid in [
         const HardwareCapabilities([
+          DisplayPeripheral(DisplayChannel.microphone, [
+            DisplayFunction(DisplayProperty.active, write: _yes),
+          ], identifier: 'input'),
+        ], complete: false),
+        const HardwareCapabilities([
           DisplayPeripheral.removed(DisplayChannel.speaker),
         ], complete: false),
         const HardwareCapabilities([
@@ -455,7 +460,7 @@ void main() {
   });
 
   test(
-    'backs off and stops retrying ambiguous failures without legacy writes',
+    'recovers ambiguous failures on the same socket after the fast retries',
     () {
       fakeAsync((clock) {
         socket.reply = () async => null;
@@ -472,17 +477,24 @@ void main() {
         expect(socket.messages, hasLength(3));
         clock.elapse(const Duration(seconds: 3));
         expect(socket.messages, hasLength(3));
-        clock.elapse(const Duration(minutes: 1));
+        clock.elapse(const Duration(seconds: 60));
         expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
+        expect(clock.nonPeriodicTimerCount, 1);
+        clock.elapse(const Duration(seconds: 1));
+        expect(socket.messages, hasLength(5));
+        socket.accepted = true;
+        clock.elapse(const Duration(minutes: 1));
+        expect(socket.messages.last['sequence'], 6);
         expect(clock.nonPeriodicTimerCount, 0);
         expect(legacy, 0);
 
         // An explicit refresh has its own retry budget.
+        socket.accepted = false;
         unawaited(publisher.refresh());
         clock.flushMicrotasks();
         socket.accepted = true;
-        clock.elapse(const Duration(minutes: 1));
-        expect(socket.messages, hasLength(6));
+        clock.elapse(const Duration(seconds: 1));
+        expect(socket.messages, hasLength(8));
         expect(legacy, 0);
       });
     },
@@ -600,7 +612,7 @@ void main() {
     });
   });
 
-  test('acknowledged fallback reports have a bounded retry budget', () {
+  test('disposal cancels slow recovery after a failed discovery', () {
     fakeAsync((clock) {
       hardware.next = () async => throw StateError('failed discovery');
       publisher.start();
@@ -608,6 +620,8 @@ void main() {
       clock.elapse(const Duration(minutes: 1));
       expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
       expect(socket.messages.every((m) => m['complete'] == false), isTrue);
+      expect(clock.nonPeriodicTimerCount, 1);
+      publisher.dispose();
       expect(clock.nonPeriodicTimerCount, 0);
     });
   });
