@@ -76,7 +76,9 @@ DisplaysModuleService.refreshCapabilities() on permission, hardware or lifecycle
   through DeviceControlService. Use the native API directly inside the adapter. Check `write.mayApply()`
   immediately before each call and again after any asynchronous preparation. Stop on false. Do not enqueue
   again on the same lane. Without a command adapter the built-in routes handle Android window brightness,
-  Linux direct backlight and supported speaker controls.
+  Linux direct backlight and supported speaker controls. A negotiated Linux brightness command checks
+  write access again immediately before invoking `tee`. If access was lost, it fails without a sudo
+  or xrandr retry and without signaling physical completion.
 - Keep active and volume independent. Invert active only for a native mute setter. If Android reports
   a muted stream, a negotiated volume change must wait for an explicit enable. This includes a mute
   at zero because another app can mute the stream without changing either observation.

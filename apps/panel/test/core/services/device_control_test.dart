@@ -280,6 +280,10 @@ void main() {
       isLinux: true,
       backlights: directory.path,
       startProcess: (executable, arguments, {environment}) async {
+        if (executable == 'test') {
+          expect(arguments, ['-w', '$path/brightness']);
+          return _Process(arguments.last)..end();
+        }
         final process = _Process(arguments.last);
         launched.complete(process);
         return process;
@@ -294,12 +298,44 @@ void main() {
       onWritten: () => completions++,
     );
     final process = await launched.future;
-    expect(process.command, "echo 120 | timeout -s KILL 5 tee '$path/brightness'");
+    expect(
+      process.command,
+      "test -w '$path/brightness' && echo 120 | timeout -s KILL 5 tee '$path/brightness'",
+    );
     expect(completions, 0);
     current = false;
     process.end();
     await write;
     expect(completions, 1);
+  });
+
+  test('a refused direct write never retries with sudo or reports completion', () async {
+    final directory = await Directory.systemTemp.createTemp('backlights');
+    addTearDown(() => directory.delete(recursive: true));
+    final path = '${directory.path}/panel';
+    await Directory(path).create();
+    await File('$path/max_brightness').writeAsString('200');
+    final writes = <String>[];
+    device = DeviceControlService(
+      isLinux: true,
+      backlights: directory.path,
+      startProcess: (executable, arguments, {environment}) async {
+        if (executable == 'test') return _Process(arguments.last)..end();
+        writes.add(arguments.last);
+        return _Process(arguments.last)..end(1);
+      },
+    );
+    var completions = 0;
+    final written = await device.writeBrightness(
+      60,
+      window: false,
+      mayApply: () => true,
+      onWritten: () => completions++,
+    );
+    expect(written, isFalse);
+    expect(completions, 0);
+    expect(writes.single, startsWith("test -w '$path/brightness' && "));
+    expect(writes.single, isNot(contains('sudo')));
   });
 
   test('sets the backlight in order, as root or directly', () async {

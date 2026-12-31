@@ -370,11 +370,14 @@ class DeviceControlService {
 			// not what it runs as root, so each has its own limit. Without -n sudo could
 			// wait for a password.
 			final limit = _patience.inSeconds;
+			// Access may change after discovery. Check in the same shell as the
+			// negotiated write so a missing brightness file is not recreated by tee.
+			final guard = mayApply == null ? '' : "test -w '$quotedPath/brightness' && ";
 			for (final sudo in [if (mayApply == null) 'timeout -s KILL ${limit + 1} sudo -n ', '']) {
 				if (mayApply != null && !mayApply()) return false;
 				final result = await _run('bash', [
 					'-c',
-					"echo $value | ${sudo}timeout -s KILL $limit tee '$quotedPath/brightness'",
+					"${guard}echo $value | ${sudo}timeout -s KILL $limit tee '$quotedPath/brightness'",
 				]);
 
 				if (result.exitCode == 0) {
