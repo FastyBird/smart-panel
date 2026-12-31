@@ -175,6 +175,7 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 	}
 
 	private async receive(user: ClientUserDto, payload: unknown, client?: CommandClient) {
+		const receivedAt = Date.now();
 		const denied = { success: false, reason: 'Invalid display session' };
 		if (user?.type !== 'token' || user.ownerType !== TokenOwnerType.DISPLAY || !user.id || !user.tokenId || !client?.id)
 			return denied;
@@ -221,7 +222,8 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 							select: { id: true, expiresAt: true },
 							where: { id: tokenId, ownerType: TokenOwnerType.DISPLAY, tokenOwnerId: displayId, revoked: false },
 						});
-						expires = token?.expiresAt?.getTime() ?? 0;
+						// Only a matching live token can have an unlimited lifetime.
+						expires = token?.expiresAt === null ? Infinity : (token?.expiresAt?.getTime() ?? 0);
 						if (!current()) throw new Error('Display session expired');
 						await this.reconcile(displayId, report, context);
 						if (!current()) throw new Error('Display session superseded');
@@ -232,7 +234,10 @@ export class DisplayCapabilitiesService implements OnModuleInit {
 				);
 			});
 			return current() && state.accepted?.report === report
-				? { success: true, data: { accepted_at: state.accepted.acceptedAt } }
+				? {
+						success: true,
+						data: { accepted_at: state.accepted.acceptedAt, received_at: receivedAt, sent_at: Date.now() },
+					}
 				: denied;
 		} catch (error) {
 			if (!current()) return denied;

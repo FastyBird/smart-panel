@@ -58,14 +58,16 @@ choices, brightness routes, scoped identifiers and explicit removal.
 - [Parser tests](../../apps/backend/src/plugins/devices-display/display-capability-report.spec.ts) reject invalid
   versions, modes, extra fields, identifiers, oversized reports and unsupported enum choices.
 - [SQLite integration tests](../../apps/backend/src/plugins/devices-display/services/display-device-lifecycle.integration.spec.ts)
-  exercise a display JWT, the command gateway, cross-display attempts, token rotation, superseded transactions,
-  reconnect and plugin restart. They check stable IDs, bounded inventory, grant loss, recovery and deletion events.
+  exercise a display JWT, the command gateway, cross-display attempts, token rotation, null expiry, revocation,
+  expired and missing tokens, superseded transactions, reconnect and plugin restart. They check stable IDs,
+  bounded inventory, grant loss, recovery and deletion events.
 - [Panel tests](../../apps/panel/test/modules/displays/services/capability_publisher_test.dart) exercise a fake
-  provider, mocked Linux and Android routes, refresh, reordered and timed-out probes and reconnect. A
+  provider, mocked Linux and Android routes, reordered and timed-out probes, a busy backend, late acknowledgements,
+  bounded retries and cancellation when the display or connection changes. A
   [loopback test](../../apps/panel/test/core/services/socket_test.dart) checks the Socket.IO session ID.
   [Pairing tests](../../apps/panel/test/core/utils/installation_address_test.dart) cover missing Ethernet,
   placeholder addresses, retries and failed persistence.
-- Local verification passed 223 Jest tests across Devices Display, Displays and the gateway, plus 110 Flutter
+- Local verification passed 225 Jest tests across Devices Display, Displays and the gateway, plus 116 Flutter
   tests across Displays, registration identity, token storage, device control and sockets. The Android activity
   compiled against SDK 36. Physical peripherals and permission dialogs were not exercised.
 
