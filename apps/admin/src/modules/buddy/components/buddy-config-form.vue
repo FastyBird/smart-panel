@@ -410,8 +410,12 @@ const rules = reactive<FormRules<IBuddyConfigEditForm>>({});
 
 const personalityOverLimit = computed<boolean>(() => personalityText.value.length > 2000);
 
+// The personality is saved by a request of its own after the settings. While there is one, the save ends as it does: said to
+// be done earlier, the host would take the unsaved text for saved
+const personalityResult = ref<FormResultType | null>(null);
+
 watch(
-	(): FormResultType => formResult.value,
+	(): FormResultType => personalityResult.value ?? formResult.value,
 	async (val: FormResultType): Promise<void> => {
 		emit('update:remote-form-result', val);
 	}
@@ -423,24 +427,31 @@ watch(
 		if (val) {
 			emit('update:remote-form-submit', false);
 
+			const withPersonality = personalityDirty.value && !personalityOverLimit.value;
+
+			personalityResult.value = withPersonality ? FormResult.WORKING : null;
+
 			try {
 				await submit();
 			} catch {
 				// The form is not valid — do not save personality
+				personalityResult.value = null;
+
 				return;
 			}
 
 			// Save personality only after config was saved successfully
-			if (personalityDirty.value && !personalityOverLimit.value) {
+			if (withPersonality) {
 				const success = await savePersonality(personalityText.value);
 
 				if (success) {
 					// savePersonality updates personalityContent synchronously before returning
 					personalityOriginal.value = personalityContent.value;
 					personalityText.value = personalityContent.value;
+					personalityResult.value = FormResult.OK;
 				} else {
 					flashMessage.error(t('buddyModule.messages.errors.savePersonality'));
-					emit('update:remote-form-result', FormResult.ERROR);
+					personalityResult.value = FormResult.ERROR;
 				}
 			}
 		}
