@@ -54,6 +54,7 @@ function displayProperty(property: ChannelPropertyEntity, channel: string) {
 
 /** Neither plugin entities nor their relations are a display contract. Project only view and command inputs. */
 export function displayDevice(device: DeviceEntity) {
+	const channelIds = new Set(device.channels.map(({ id }) => id));
 	return {
 		...description(device),
 		category: device.category,
@@ -68,7 +69,7 @@ export function displayDevice(device: DeviceEntity) {
 			...description(channel),
 			category: channel.category,
 			device: device.id,
-			parent: channel.parentId,
+			parent: channel.parentId !== channel.id && channelIds.has(channel.parentId) ? channel.parentId : null,
 			controls: channel.controls.map((control) => ({ ...identity(control), name: control.name, channel: channel.id })),
 			properties: channel.properties.map((property) => displayProperty(property, channel.id)),
 		})),

@@ -345,7 +345,7 @@ describe('Display devices with SQLite and the DDS-3 selection', () => {
 		});
 	});
 
-	it('removes deleted children and invalid parent links before generating validation messages', async () => {
+	it('reports a foreign parent without exposing its ID or promoting its child to a required root channel', async () => {
 		const foreign = source.channels[0].id;
 		await db.getRepository(ChannelEntity).update(hall.channels[0].id, { parentId: foreign });
 		await db.getRepository(ChannelEntity).delete(hall.channels[1].id);
@@ -356,7 +356,60 @@ describe('Display devices with SQLite and the DDS-3 selection', () => {
 		expect(last.properties).toEqual([]);
 		for (const id of [foreign, hall.channels[1].id, hall.channels[2].properties[0].id])
 			expect(JSON.stringify(result)).not.toContain(id);
-		expect(result.validation.devices[0].issues.length).toBeGreaterThan(0);
+		const validation = result.validation.devices[0];
+		expect(validation.isValid).toBe(false);
+		expect(validation.issues.find(({ type }) => type === ValidationIssueType.INVALID_PARENT)).toMatchObject({
+			severity: ValidationIssueSeverity.ERROR,
+			channelId: first.id,
+		});
+		expect(validation.issues).toContainEqual(
+			expect.objectContaining({ type: ValidationIssueType.MISSING_CHANNEL, channelCategory: ChannelCategory.LIGHT }),
+		);
+	});
+
+	it('retains the self-reference error but omits the circular link from the display', async () => {
+		const id = hall.channels[0].id;
+		await db.getRepository(ChannelEntity).update(id, { parentId: id });
+		const result = await service.read([hall.id]);
+		expect(result.devices[0].channels[0].parent).toBeNull();
+		expect(result.validation.devices[0].issues).toContainEqual(
+			expect.objectContaining({
+				type: ValidationIssueType.INVALID_PARENT,
+				channelId: id,
+				severity: ValidationIssueSeverity.ERROR,
+			}),
+		);
+		expect(result.validation.summary.invalidDevices).toBe(1);
+	});
+
+	it('counts duplicate children by their original parent without leaking foreign IDs in warnings', async () => {
+		const channels = db.getRepository(ChannelEntity);
+		const [first, second] = source.channels;
+		const [, battery, illuminance] = hall.channels;
+		await channels.update(battery.id, { parentId: first.id, category: ChannelCategory.ILLUMINANCE });
+		await channels.update(illuminance.id, { parentId: second.id });
+		const separate = await service.read([hall.id]);
+		expect(
+			separate.validation.devices[0].issues.some(({ type }) => type === ValidationIssueType.DUPLICATE_CHANNEL),
+		).toBe(false);
+		expect(JSON.stringify(separate)).not.toContain(first.id);
+		expect(JSON.stringify(separate)).not.toContain(second.id);
+
+		await channels.update(illuminance.id, { parentId: first.id });
+		const shared = await service.read([hall.id]);
+		const issues = shared.validation.devices[0].issues;
+		expect(issues.filter(({ type }) => type === ValidationIssueType.INVALID_PARENT)).toHaveLength(2);
+		expect(issues.find(({ type }) => type === ValidationIssueType.DUPLICATE_CHANNEL)).toMatchObject({
+			channelCategory: ChannelCategory.ILLUMINANCE,
+			expected: '1',
+			actual: '2',
+		});
+		expect(JSON.stringify(shared)).not.toContain(first.id);
+
+		const device = await module.get(DevicesService).findOne(hall.id);
+		const full = module.get(DeviceValidationService).validateDevice(device);
+		expect(full.issues.find(({ type }) => type === ValidationIssueType.INVALID_PARENT)?.actual).toBe(first.id);
+		expect(shared.validation.summary).toEqual(module.get(DeviceValidationService).calculateSummary([full]));
 	});
 
 	it('rejects invalid device, channel and property ownership in validation', async () => {

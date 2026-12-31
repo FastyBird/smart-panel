@@ -70,7 +70,10 @@ const { devices, validation, unavailableCount } = await displayDevices.read(scop
 - [DisplayDevices](../../apps/backend/src/modules/devices/services/display-devices.ts) is an internal camelCase
   projection. Each device embeds channels and each channel embeds properties. Both levels have complete
   `controls` arrays. The fields `device`, `channel` and `parent` hold IDs. Validation covers the returned graph
-  only, using the existing `ValidationResponse` shape and summary.
+  only, using the existing `ValidationResponse` shape and summary. Validate original parent links before
+  projecting the device. A self-reference or a parent outside the device yields an `invalid_parent` error
+  and a null `parent` in the display data. Children still count under their original parent. Foreign IDs
+  stay out of issue messages and actual values, including duplicate-channel warnings.
 - A successful empty read has empty arrays and zero totals. Removed, hidden and disabled devices and disabled
   integrations contribute only to `unavailableCount` (unique requested IDs omitted). Check that count and the
   surviving channel/property paths against DDS-3 dependencies before serving a complete snapshot.

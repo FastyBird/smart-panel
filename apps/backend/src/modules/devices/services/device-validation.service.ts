@@ -191,11 +191,11 @@ export class DeviceValidationService {
 	/**
 	 * Validate a single device entity against its specification
 	 */
-	validateDevice(device: DeviceEntity): DeviceValidationResult {
+	validateDevice(device: DeviceEntity, { redactForeignParents = false } = {}): DeviceValidationResult {
 		const issues: ValidationIssue[] = [];
 
 		// Validate channels
-		this.validateChannels(device, issues);
+		this.validateChannels(device, issues, redactForeignParents);
 
 		// Validate properties for each channel
 		for (const channel of device.channels || []) {
@@ -284,7 +284,7 @@ export class DeviceValidationService {
 	/**
 	 * Validate that all required channels exist and no unknown channels are present
 	 */
-	private validateChannels(device: DeviceEntity, issues: ValidationIssue[]): void {
+	private validateChannels(device: DeviceEntity, issues: ValidationIssue[], redactForeignParents: boolean): void {
 		const deviceCategory = device.category;
 		const channels = device.channels || [];
 
@@ -344,9 +344,11 @@ export class DeviceValidationService {
 						severity: ValidationIssueSeverity.ERROR,
 						channelCategory: channel.category,
 						channelId: channel.id,
-						message: `Channel '${channel.category}' references parent '${channel.parentId}' which does not exist in this device`,
+						message: redactForeignParents
+							? `Channel '${channel.category}' references a parent outside this device`
+							: `Channel '${channel.category}' references parent '${channel.parentId}' which does not exist in this device`,
 						expected: 'valid channel ID from the same device',
-						actual: channel.parentId,
+						...(redactForeignParents ? {} : { actual: channel.parentId }),
 					});
 				}
 
@@ -449,7 +451,10 @@ export class DeviceValidationService {
 							type: ValidationIssueType.DUPLICATE_CHANNEL,
 							severity: ValidationIssueSeverity.WARNING,
 							channelCategory,
-							message: `Too many instances of channel '${channelCategory}' under parent channel '${parentId}'`,
+							message:
+								redactForeignParents && !allChannelIds.has(parentId)
+									? `Too many instances of channel '${channelCategory}' under the same external parent`
+									: `Too many instances of channel '${channelCategory}' under parent channel '${parentId}'`,
 							expected: maxAllowed.toString(),
 							actual: channelInstances.length.toString(),
 						});

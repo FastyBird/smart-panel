@@ -230,8 +230,6 @@ export class DisplayDevicesService {
 			for (const channel of device.channels) {
 				if (!byChannel.has(channel.id)) throw new Error('Display channel changed during read');
 				channel.controls = byChannel.get(channel.id);
-				// The validator includes invalid parent IDs in messages and actual values.
-				if (channel.parentId === channel.id || !byChannel.has(channel.parentId)) channel.parentId = null;
 			}
 		}
 	}
@@ -257,7 +255,8 @@ export class DisplayDevicesService {
 	}
 
 	private validate(device: DeviceEntity) {
-		const result = this.validation.validateDevice(device);
+		// Keep the original links for parent-scoped counts. Only the output may drop invalid references.
+		const result = this.validation.validateDevice(device, { redactForeignParents: true });
 		const owned = new Map(
 			device.channels.map((channel) => [channel.id, new Set(channel.properties.map(({ id }) => id))]),
 		);
