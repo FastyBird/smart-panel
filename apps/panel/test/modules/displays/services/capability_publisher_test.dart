@@ -535,7 +535,7 @@ void main() {
   );
 
   test(
-    'Linux probes keep the control service backlight after device changes',
+    'Linux probes rediscover a backlight and keep the replacement while valid',
     () async {
       final directory = await Directory.systemTemp.createTemp();
       addTearDown(() => directory.delete(recursive: true));
@@ -547,7 +547,8 @@ void main() {
         backlights: directory.path,
       );
       expect((await device.linuxBacklight())?.path, path);
-      await Directory(path).rename('${directory.path}/replacement');
+      await Directory(path).delete(recursive: true);
+      await Directory('${directory.path}/broken').create();
       final checks = <String>[];
       final provider = PlatformHardwareProvider(
         platform: 'linux',
@@ -562,14 +563,25 @@ void main() {
         isNull,
       );
       expect(checks, isEmpty);
-      await Directory(path).create();
-      await File('$path/max_brightness').writeAsString('100');
+      final replacement = '${directory.path}/replacement';
+      await Directory(replacement).create();
+      await File('$replacement/max_brightness').writeAsString('100');
       expect(
         (await provider.probe()).channels.first.properties.single.brightness,
         BrightnessRoute.backlight,
       );
-      expect(checks, ['$path/brightness']);
-      expect((await device.linuxBacklight())?.maximum, 100);
+      expect(checks, ['$replacement/brightness']);
+      await Directory(path).create();
+      await File('$path/max_brightness').writeAsString('255');
+      await provider.probe();
+      expect(await device.linuxBacklight(), (path: replacement, maximum: 100));
+      await Directory(replacement).delete(recursive: true);
+      await provider.probe();
+      expect(checks, [
+        '$replacement/brightness',
+        '$replacement/brightness',
+        '$path/brightness',
+      ]);
     },
   );
 

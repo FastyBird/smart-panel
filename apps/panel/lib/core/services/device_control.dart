@@ -52,6 +52,7 @@ class DeviceControlService {
 
 	// Probes and commands share one sysfs selection regardless of directory order.
 	String? _backlightPath;
+	Future<({String path, int maximum})?>? _backlightLookup;
 
 	/// Run the commands of one part of the hardware one after another.
 	///
@@ -247,22 +248,48 @@ class DeviceControlService {
 		return false;
 	}
 
-	Future<({String path, int maximum})?> linuxBacklight() async {
-		if (!_isLinux) return null;
-		if (_backlightPath == null) {
-			final directory = Directory(_backlights);
-			if (!await directory.exists()) return null;
-			final entries = await directory.list().toList();
-			if (entries.isEmpty) return null;
-			// A concurrent probe or command may have selected an entry during discovery.
-			_backlightPath ??= entries.first.path;
+	Future<({String path, int maximum})?> linuxBacklight() {
+		if (!_isLinux) return Future.value(null);
+		// A concurrent probe and write must agree even during rediscovery.
+		return _backlightLookup ??= _findBacklight().whenComplete(() {
+			_backlightLookup = null;
+		});
+	}
+
+	Future<({String path, int maximum})?> _findBacklight() async {
+		final cached = _backlightPath;
+		if (cached != null) {
+			final current = await _readBacklight(cached);
+			if (current != null) return current;
+			_backlightPath = null;
 		}
-		final path = _backlightPath!;
-		final file = File('$path/max_brightness');
-		if (!await file.exists()) return null;
-		final maximum = int.tryParse((await file.readAsString()).trim());
-		if (maximum == null || maximum <= 0) return null;
-		return (path: path, maximum: maximum);
+
+		try {
+			await for (final entry in Directory(_backlights).list(followLinks: false)) {
+				if (entry.path == cached) continue;
+				final candidate = await _readBacklight(entry.path);
+				if (candidate == null) continue;
+				_backlightPath = entry.path;
+				return candidate;
+			}
+		} on FileSystemException {
+			// The class directory itself may be absent. Retry on the next lookup.
+		}
+		return null;
+	}
+
+	Future<({String path, int maximum})?> _readBacklight(String path) async {
+		try {
+			final value = await File('$path/max_brightness').readAsString();
+			final maximum = int.tryParse(value.trim());
+			if (maximum == null || maximum <= 0) return null;
+			return (path: path, maximum: maximum);
+		} on FileSystemException {
+			// A device may disappear between listing it and reading its maximum.
+			return null;
+		} on FormatException {
+			return null;
+		}
 	}
 
 	Future<bool> _linuxSetBacklightBrightness(int percent) async {

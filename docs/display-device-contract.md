@@ -134,7 +134,9 @@ session has no grant. No device values are seeded by negotiation.
 - Implement [DisplayHardwareProvider](../apps/panel/lib/modules/displays/services/hardware_provider.dart)
   and inject it into `DisplaysModuleService` for additional hardware. Supply only independent display-owned
   functions. The built-in provider reports partial evidence. On Linux it checks direct backlight writability
-  and ALSA Master switch and volume capabilities. A sudo-only backlight or X11 environment variable alone
+  and ALSA Master switch and volume capabilities. Probes and brightness commands share the selected sysfs
+  backlight and reread its maximum. If the device disappears or its maximum is unreadable or nonpositive,
+  they look for another valid entry during the same lookup. A sudo-only backlight or X11 environment variable alone
   leaves brightness unknown. Android checks its window and adjustable music stream. These are write routes
   only. A microphone permission check can explain denial but cannot establish local consent or input gain.
 - DHI-4 and DHI-6 use the exported

@@ -174,4 +174,45 @@ void main() {
       "echo 200 | timeout -s KILL 6 sudo -n timeout -s KILL 5 tee '$path/brightness'",
     ]);
   });
+
+  for (final invalid in ['0', '-1', 'broken']) {
+    test(
+      'probes and writes switch together when the maximum becomes $invalid',
+      () async {
+        final root = await Directory.systemTemp.createTemp();
+        addTearDown(() => root.delete(recursive: true));
+        final original = await Directory('${root.path}/original').create();
+        final maximum = File('${original.path}/max_brightness');
+        await maximum.writeAsString('255');
+        final lines = <String>[];
+        device = DeviceControlService(
+          isLinux: true,
+          backlights: root.path,
+          startProcess: (executable, arguments, {environment}) async {
+            lines.add(arguments.last);
+            return _Process(arguments.last)..end();
+          },
+        );
+        expect((await device.linuxBacklight())?.path, original.path);
+
+        final replacement = await Directory(
+          '${root.path}/replacement',
+        ).create();
+        final newMaximum = File('${replacement.path}/max_brightness');
+        await newMaximum.writeAsString('200');
+        await maximum.writeAsString(invalid);
+        final (selection, written) = await (
+          device.linuxBacklight(),
+          device.setBrightness(50),
+        ).wait;
+        expect(selection, (path: replacement.path, maximum: 200));
+        expect(written, isTrue);
+        expect(lines.single, startsWith('echo 100 |'));
+        expect(lines.single, endsWith("tee '${replacement.path}/brightness'"));
+
+        await newMaximum.writeAsString('300');
+        expect((await device.linuxBacklight())?.maximum, 300);
+      },
+    );
+  }
 }
