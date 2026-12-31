@@ -95,13 +95,14 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 		this.transport.register((session) => this.reconcile(session));
 		this.displays.registerSettingsRouter({
 			guard: (id, changes) => this.microphoneGuard(id, changes),
-			saved: (id, dto, source, startedAt) => {
+			saved: (id, changes, source, startedAt) => {
 				const session = this.transport.session(id);
 				if (!session) return;
 				// The next Ready can inherit this set even when the previous report has expired.
-				const edits = preferences.filter(({ field }) => dto[field] != null);
+				const edits = preferences.filter(({ column }) => changes[column] != null);
 				for (const { field } of edits) session.applied.delete(field);
 				if (!edits.length || startedAt < session.startedAt || !this.transport.current(session)) return;
+				const dto = Object.fromEntries(edits.map(({ field, column }) => [field, changes[column]]));
 				this.schedule(new SettingsRequest(session, { startedAt, pending: true }, source), dto);
 			},
 		});

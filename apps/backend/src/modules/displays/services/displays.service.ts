@@ -30,9 +30,14 @@ export interface DisplayDeviceLifecycle extends DisplayAssignmentWriter {
 }
 
 export type DisplaySettingsSource = 'admin' | 'panel';
+interface DisplayUpdateResult {
+	display: DisplayEntity;
+	changes: Partial<DisplayEntity>;
+}
+
 export interface DisplaySettingsRouter {
 	guard(id: string, changes: Partial<DisplayEntity>): DisplayCommandGuard | undefined;
-	saved(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource, startedAt: number): void;
+	saved(id: string, changes: Partial<DisplayEntity>, source: DisplaySettingsSource, startedAt: number): void;
 }
 
 export interface DisplayCommandGuard {
@@ -139,14 +144,14 @@ export class DisplaysService {
 	async update(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource = 'admin'): Promise<DisplayEntity> {
 		const startedAt = performance.now();
 		const settings = toInstance(UpdateDisplayDto, dto, { excludeExtraneousValues: false });
-		const display = await this.queueUpdate(id, settings);
-		this.settingsRouter?.saved(id, settings, source, startedAt);
+		const { display, changes } = await this.queueUpdate(id, settings);
+		this.settingsRouter?.saved(id, changes, source, startedAt);
 		return display;
 	}
 
 	/** The property platform re-enters only the owner, never the command router. */
 	async updateFromCommand(id: string, dto: UpdateDisplayDto, guard: DisplayCommandGuard): Promise<DisplayEntity> {
-		return this.queueUpdate(id, dto, guard);
+		return (await this.queueUpdate(id, dto, guard)).display;
 	}
 
 	/** A save begun just before the new socket became ready must be part of initial sync. */
@@ -163,7 +168,7 @@ export class DisplaysService {
 		id: string,
 		updateDto: UpdateDisplayDto,
 		guard?: DisplayCommandGuard,
-	): Promise<DisplayEntity> {
+	): Promise<DisplayUpdateResult> {
 		const result = (this.updates.get(id) ?? Promise.resolve()).then(() => this.applyUpdate(id, updateDto, guard));
 		const settled = result.then(
 			(): void => undefined,
@@ -185,7 +190,7 @@ export class DisplaysService {
 		id: string,
 		updateDto: UpdateDisplayDto,
 		guard?: DisplayCommandGuard,
-	): Promise<DisplayEntity> {
+	): Promise<DisplayUpdateResult> {
 		this.logger.debug(`Updating display with id=${id}`);
 
 		const display = await this.getOneOrThrow(id);
@@ -209,7 +214,7 @@ export class DisplaysService {
 		if (Object.keys(changes).length === 0) {
 			// A previous attempt may have committed the display before device reconciliation failed.
 			if (syncDevice) await this.reconcileDevice(id);
-			return display;
+			return { display, changes };
 		}
 
 		// Full admin forms include unchanged audio fields. Only actual changes can require a grant.
@@ -240,7 +245,7 @@ export class DisplaysService {
 			await this.reconcileDevice(id);
 		}
 
-		return updatedDisplay;
+		return { display: updatedDisplay, changes };
 	}
 
 	/** Removes the display and revokes all its tokens, so a deleted display cannot authenticate any more. */
