@@ -11,6 +11,8 @@ typedef ProcessStarter = Future<Process> Function(
 	Map<String, String>? environment,
 });
 
+typedef _Backlight = ({String path, int maximum, bool writable});
+
 /// A change of the hardware waiting for its turn
 class _Command {
 	_Command(this.kind, this.run);
@@ -52,7 +54,7 @@ class DeviceControlService {
 
 	// Probes and commands share one sysfs selection regardless of directory order.
 	String? _backlightPath;
-	Future<({String path, int maximum})?>? _backlightLookup;
+	Future<_Backlight?>? _backlightLookup;
 
 	/// Run the commands of one part of the hardware one after another.
 	///
@@ -248,19 +250,25 @@ class DeviceControlService {
 		return false;
 	}
 
-	Future<({String path, int maximum})?> linuxBacklight() {
-		if (!_isLinux) return Future.value(null);
+	/// Discovery requires direct access. Local controls can also use a sudo-only fallback.
+	Future<({String path, int maximum})?> linuxBacklight({bool allowSudo = false}) async {
+		if (!_isLinux) return null;
 		// A concurrent probe and write must agree even during rediscovery.
-		return _backlightLookup ??= _findBacklight().whenComplete(() {
+		final lookup = _backlightLookup ??= _findBacklight().whenComplete(() {
 			_backlightLookup = null;
 		});
+		final selected = await lookup;
+		if (selected == null || (!selected.writable && !allowSudo)) return null;
+		return (path: selected.path, maximum: selected.maximum);
 	}
 
-	Future<({String path, int maximum})?> _findBacklight() async {
+	Future<_Backlight?> _findBacklight() async {
 		final cached = _backlightPath;
+		_Backlight? fallback;
 		if (cached != null) {
 			final current = await _readBacklight(cached);
-			if (current != null) return current;
+			if (current != null && current.writable) return current;
+			fallback = current;
 			_backlightPath = null;
 		}
 
@@ -269,21 +277,31 @@ class DeviceControlService {
 				if (entry.path == cached) continue;
 				final candidate = await _readBacklight(entry.path);
 				if (candidate == null) continue;
+				if (!candidate.writable) {
+					fallback ??= candidate;
+					continue;
+				}
 				_backlightPath = entry.path;
 				return candidate;
 			}
 		} on FileSystemException {
 			// The class directory itself may be absent. Retry on the next lookup.
 		}
-		return null;
+		return fallback;
 	}
 
-	Future<({String path, int maximum})?> _readBacklight(String path) async {
+	Future<_Backlight?> _readBacklight(String path) async {
 		try {
 			final value = await File('$path/max_brightness').readAsString();
 			final maximum = int.tryParse(value.trim());
 			if (maximum == null || maximum <= 0) return null;
-			return (path: path, maximum: maximum);
+			var writable = false;
+			try {
+				writable = (await _run('test', ['-w', '$path/brightness'])).exitCode == 0;
+			} on ProcessException {
+				// Without a successful access check only local controls may try this entry.
+			}
+			return (path: path, maximum: maximum, writable: writable);
 		} on FileSystemException {
 			// A device may disappear between listing it and reading its maximum.
 			return null;
@@ -294,7 +312,7 @@ class DeviceControlService {
 
 	Future<bool> _linuxSetBacklightBrightness(int percent) async {
 		try {
-			final backlight = await linuxBacklight();
+			final backlight = await linuxBacklight(allowSudo: true);
 			if (backlight == null) return false;
 
 			// Map 0-100% to 1-maxBrightness (minimum 1 to avoid turning off the backlight
@@ -315,7 +333,7 @@ class DeviceControlService {
 
 				if (result.exitCode == 0) {
 					if (kDebugMode) {
-						debugPrint('$_tag Backlight set to $value ($percent%) at $_backlightPath');
+						debugPrint('$_tag Backlight set to $value ($percent%) at ${backlight.path}');
 					}
 					return true;
 				}

@@ -11,6 +11,17 @@ import 'package:fastybird_smart_panel/modules/displays/services/hardware_provide
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _SuccessfulCheck extends Fake implements Process {
+  @override
+  int get pid => 1;
+  @override
+  Stream<List<int>> get stdout => const Stream.empty();
+  @override
+  Stream<List<int>> get stderr => const Stream.empty();
+  @override
+  Future<int> get exitCode async => 0;
+}
+
 class _Socket extends SocketService {
   @override
   String? sessionId;
@@ -542,21 +553,26 @@ void main() {
       final path = '${directory.path}/panel';
       await Directory(path).create();
       await File('$path/max_brightness').writeAsString('255');
+      final checks = <String>[];
       final device = DeviceControlService(
         isLinux: true,
         backlights: directory.path,
+        startProcess: (program, args, {environment}) async {
+          expect(program, 'test');
+          expect(args.first, '-w');
+          checks.add(args.last);
+          return _SuccessfulCheck();
+        },
       );
       expect((await device.linuxBacklight())?.path, path);
+      expect(checks, ['$path/brightness']);
+      checks.clear();
       await Directory(path).delete(recursive: true);
       await Directory('${directory.path}/broken').create();
-      final checks = <String>[];
       final provider = PlatformHardwareProvider(
         platform: 'linux',
         device: device,
-        run: (program, args) async {
-          if (program == 'test') checks.add(args.last);
-          return ProcessResult(0, 0, '', '');
-        },
+        run: (program, args) async => ProcessResult(0, 0, '', ''),
       );
       expect(
         (await provider.probe()).channels.first.properties.single.brightness,
@@ -580,6 +596,7 @@ void main() {
       expect(checks, [
         '$replacement/brightness',
         '$replacement/brightness',
+        '$replacement/brightness',
         '$path/brightness',
       ]);
     },
@@ -596,10 +613,16 @@ void main() {
       final calls = <String>[];
       final provider = PlatformHardwareProvider(
         platform: 'linux',
-        device: DeviceControlService(isLinux: true, backlights: directory.path),
+        device: DeviceControlService(
+          isLinux: true,
+          backlights: directory.path,
+          startProcess: (program, args, {environment}) async {
+            calls.add('$program ${args.join(' ')}');
+            return _SuccessfulCheck();
+          },
+        ),
         run: (program, args) async {
           calls.add('$program ${args.join(' ')}');
-          if (program == 'test') return ProcessResult(1, 0, '', '');
           if (!mixer) throw const ProcessException('timeout', []);
           return ProcessResult(
             1,
