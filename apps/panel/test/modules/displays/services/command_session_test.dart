@@ -22,6 +22,7 @@ import 'package:fastybird_smart_panel/modules/displays/services/command_provider
 import 'package:fastybird_smart_panel/modules/displays/services/command_session.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/telemetry_provider.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -686,6 +687,137 @@ void main() {
     },
   );
 
+  Dio settingsClient() => Dio()
+    ..interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          expect(options.method, 'GET');
+          expect(options.path, '/modules/displays/displays/me');
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: displaySettingsResponse(_display()),
+            ),
+          );
+        },
+      ),
+    );
+
+  test(
+    'Android keeps local touch wake after the command socket disconnects',
+    () async {
+      registerTestScreenService();
+      const controls = MethodChannel('com.fastybird.smartpanel/device_control');
+      const sensors = MethodChannel('com.fastybird.smartpanel/display_sensors');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(controls, (call) async {
+        if (call.method == 'describeControls') {
+          return {'window': true, 'music': true, 'microphoneDenied': false};
+        }
+        calls.add(call.method);
+        return true;
+      });
+      messenger.setMockMethodCallHandler(
+        sensors,
+        (_) async => <String, String>{},
+      );
+      locator.registerSingleton<DeviceControlService>(device);
+      final dio = settingsClient();
+      final module = DisplaysModuleService(
+        apiClient: ApiClient(dio),
+        dio: dio,
+        socketService: socket,
+        isAndroid: true,
+      );
+      addTearDown(() {
+        module.dispose();
+        locator.unregister<DeviceControlService>();
+        messenger.setMockMethodCallHandler(controls, null);
+        messenger.setMockMethodCallHandler(sensors, null);
+      });
+      final overlays = OverlayManager();
+      inactivity =
+          InactivityOverlayProvider(
+              overlayManager: overlays,
+              screenPowerService: ScreenPowerService(
+                platformOff: () async {
+                  calls.add('dim');
+                  return true;
+                },
+                platformOn: () async {
+                  calls.add('restore');
+                  return true;
+                },
+              ),
+            )
+            ..init()
+            ..updateConfig(
+              screenLockDuration: 30,
+              hasScreenSaver: false,
+              screenPowerOff: true,
+            );
+      module.inactivity = inactivity;
+      module.initializeFromRegistration(DisplayModel.fromJson(_display()));
+      await pumpEventQueue();
+      socket.send(1, 'screen', 'brightness', 40);
+      await pumpEventQueue();
+      socket.send(2, 'screen', 'on', false);
+      socket.send(3, 'microphone', 'active', true);
+      socket.send(4, 'microphone', 'volume', 100);
+      await pumpEventQueue();
+      expect(socket.statuses, ['applied', 'rejected', 'rejected', 'rejected']);
+      socket.send(5, 'screen', 'command', 'sleep');
+      await pumpEventQueue();
+      expect(calls, ['setBrightness', 'dim']);
+      socket.connect(null);
+      expect(overlays.isActive(InactivityOverlayIds.inactivity), isTrue);
+      overlays.hide(InactivityOverlayIds.inactivity);
+      await pumpEventQueue();
+      expect(calls, ['setBrightness', 'dim', 'restore']);
+      expect(socket.messages(_sample), isEmpty);
+    },
+  );
+
+  test(
+    'legacy Android settings can mute but never enable input or set gain',
+    () async {
+      registerTestScreenService();
+      final controls = _Controls();
+      locator.registerSingleton<DeviceControlService>(controls);
+      socket.readyAnswer = SocketCommandResponseModel(
+        status: false,
+        message: "Event '$_ready' is not supported.",
+      );
+      final dio = settingsClient();
+      final module = DisplaysModuleService(
+        apiClient: ApiClient(dio),
+        dio: dio,
+        socketService: socket,
+        isAndroid: true,
+        hardwareProvider: hardware,
+      );
+      addTearDown(() {
+        module.dispose();
+        locator.unregister<DeviceControlService>();
+      });
+      module.initializeFromRegistration(DisplayModel.fromJson(_display()));
+      await pumpEventQueue();
+      expect(controls.legacyCalls, 1);
+      expect(hardware.values, [false]);
+      expect(module.displayRepository.hasMicrophoneEnabled, isFalse);
+      expect(controls.input, isEmpty);
+      const event = DisplaysModuleConstants.displayUpdatedEvent;
+      socket.handlers[event]!(event, _display(microphone: false));
+      socket.handlers[event]!(event, _display(microphone: true));
+      await pumpEventQueue();
+      expect(controls.input, [true]);
+      expect(module.displayRepository.hasMicrophoneEnabled, isFalse);
+    },
+  );
+
   test(
     'an expired queued wake leaves a working touch wake and cannot change brightness',
     () async {
@@ -964,6 +1096,19 @@ void main() {
 
 class _Controls extends DeviceControlService {
   int legacyCalls = 0;
+  final input = <Object>[];
+  @override
+  Future<bool> setMicrophoneMute(bool mute) async {
+    input.add(mute);
+    return true;
+  }
+
+  @override
+  Future<bool> setMicrophoneVolume(int percent) async {
+    input.add(percent);
+    return true;
+  }
+
   @override
   Future<bool> setBrightness(int percent) async {
     legacyCalls++;

@@ -5,7 +5,7 @@ Type: feature
 Scope: panel
 Size: medium
 Parent: EPIC-ANDROID-WALL-PANEL-SUPPORT
-Status: planned
+Status: done
 Priority: P1
 Created: 2026-12-30
 GitHub: [#2074](https://github.com/FastyBird/smart-panel/issues/2074)
@@ -42,19 +42,24 @@ second automation engine.
 
 ## 4. Acceptance criteria
 
-- [ ] Probe light and proximity independently. Normalize lux and near/far values, including binary or limited-range
+- [x] Probe light and proximity independently. Normalize lux and near/far values, including binary or limited-range
       sensors. Report absent or unusable readings explicitly.
-- [ ] Expose battery, accessible temperature, Wi-Fi signal, buttons or indicators only when a reliable supported
+- [x] Expose battery, accessible temperature, Wi-Fi signal, buttons or indicators only when a reliable supported
       API exists. Keep thermal status distinct from a measured temperature.
-- [ ] Reconcile Android audio and window controls with the contract. Do not claim microphone gain, true screen
+- [x] Reconcile Android audio and window controls with the contract. Do not claim microphone gain, true screen
       power or system-wide brightness when only mute or window dimming is possible.
-- [ ] Handle permission revocation, app pause/resume, activity recreation and disconnect without duplicate
+- [x] Handle permission revocation, app pause/resume, activity recreation and disconnect without duplicate
       listeners or loss of local touch wake. Bound sensor delivery under noise.
 
 ## 5. Verification
 
-Run platform adapter and Flutter channel tests using replayed sensor traces, denied permission, absent hardware and
-repeated recreation. Verify one reading and one command end to end on a supported test unit in AWP-6.
+The [Android adapter guide](../../docs/android-display-peripherals.md) describes the signal limits and local
+checks. [JVM traces](../../apps/panel/test/android/DisplayReadingsTest.kt) cover binary, short-range, stale
+and noisy input. [Flutter channel tests](../../apps/panel/test/modules/displays/services/android_hardware_provider_test.dart)
+exercise partial discovery, permission loss, lifecycle changes and fresh subscriptions. The
+[command suite](../../apps/panel/test/modules/displays/services/command_session_test.dart) checks targeted
+execution and offline touch wake. These checks use fakes. A real reading and a real command on an authorized
+unit remain open in [AWP-6](../technical/TECH-ANDROID-SONOFF-GEN1-ACCEPTANCE.md).
 
 ## 6. Technical constraints
 

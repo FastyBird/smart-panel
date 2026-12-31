@@ -42,6 +42,8 @@ class DisplayCapabilityPublisher {
     _retry?.cancel();
     _retry = null;
     commands?.stop();
+    final source = provider;
+    if (source is CancellableDisplayProbe) source.cancelProbe();
     _telemetry?.dispose();
     _telemetry = null;
   }

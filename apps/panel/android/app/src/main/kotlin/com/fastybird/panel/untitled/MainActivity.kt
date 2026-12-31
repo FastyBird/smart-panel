@@ -9,6 +9,9 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+	private var sensors: DisplaySensors? = null
+	private var powerChannel: MethodChannel? = null
+	private var controlChannel: MethodChannel? = null
 	private val SCREEN_POWER_CHANNEL = "com.fastybird.smartpanel/screen_power"
 	private val DEVICE_CONTROL_CHANNEL = "com.fastybird.smartpanel/device_control"
 	private var savedBrightness: Float = -1f
@@ -34,7 +37,12 @@ class MainActivity : FlutterActivity() {
 			}
 		}
 
-		MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SCREEN_POWER_CHANNEL).setMethodCallHandler { call, result ->
+		// The separate inventory application cannot start live reporting or write controls.
+		if (packageName != "com.fastybird.smartpanel") return
+		val messenger = flutterEngine.dartExecutor.binaryMessenger
+		sensors = DisplaySensors(this, messenger)
+		powerChannel = MethodChannel(messenger, SCREEN_POWER_CHANNEL)
+		powerChannel?.setMethodCallHandler { call, result ->
 			when (call.method) {
 				"screenOff" -> {
 					result.success(setScreenOff())
@@ -48,24 +56,30 @@ class MainActivity : FlutterActivity() {
 			}
 		}
 
-		MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_CONTROL_CHANNEL).setMethodCallHandler { call, result ->
+		controlChannel = MethodChannel(messenger, DEVICE_CONTROL_CHANNEL)
+		controlChannel?.setMethodCallHandler { call, result ->
+			if (call.argument<Boolean>("negotiated") == true && sensors?.resumed != true) {
+				result.success(false)
+				return@setMethodCallHandler
+			}
 			when (call.method) {
 				"describeControls" -> result.success(describeControls())
 				"setBrightness" -> {
-					val percent = call.argument<Int>("percent") ?: 100
-					result.success(setBrightness(percent))
+					val percent = call.argument<Int>("percent") ?: -1
+					result.success(percent in 0..100 && setBrightness(percent))
 				}
 				"setSpeakerVolume" -> {
-					val percent = call.argument<Int>("percent") ?: 50
-					result.success(setSpeakerVolume(percent, call.argument<Boolean>("requireActive") == true))
+					val percent = call.argument<Int>("percent") ?: -1
+					val requireActive = call.argument<Boolean>("requireActive") == true
+					result.success(percent in 0..100 && setSpeakerVolume(percent, requireActive))
 				}
 				"setSpeakerMute" -> {
-					val mute = call.argument<Boolean>("mute") ?: false
-					result.success(setSpeakerMute(mute))
+					val mute = call.argument<Boolean>("mute")
+					result.success(mute != null && setSpeakerMute(mute))
 				}
 				"setMicrophoneMute" -> {
-					val mute = call.argument<Boolean>("mute") ?: false
-					result.success(setMicrophoneMute(mute))
+					val mute = call.argument<Boolean>("mute")
+					result.success(mute != null && setMicrophoneMute(mute))
 				}
 				else -> {
 					result.notImplemented()
@@ -83,6 +97,12 @@ class MainActivity : FlutterActivity() {
 		probe?.finish()
 		inventoryChannel?.setMethodCallHandler(null)
 		inventoryChannel = null
+		sensors?.dispose()
+		sensors = null
+		powerChannel?.setMethodCallHandler(null)
+		powerChannel = null
+		controlChannel?.setMethodCallHandler(null)
+		controlChannel = null
 		super.cleanUpFlutterEngine(flutterEngine)
 	}
 
@@ -91,8 +111,8 @@ class MainActivity : FlutterActivity() {
 			val window = window ?: return false
 			val params = window.attributes
 
-			// Save current brightness for restore
-			savedBrightness = params.screenBrightness
+			// A repeated dim must never replace the touch-wake level with zero.
+			if (params.screenBrightness != 0f) savedBrightness = params.screenBrightness
 
 			// Set brightness to minimum (effectively black screen)
 			params.screenBrightness = 0f
@@ -140,13 +160,10 @@ class MainActivity : FlutterActivity() {
 			val params = window.attributes
 			val brightness = if (percent <= 0) 0.01f else percent / 100.0f
 
-			// Keep savedBrightness in sync so that setScreenOn restores the
-			// correct value instead of a stale one from before this call.
-			savedBrightness = brightness
-
 			params.screenBrightness = brightness
 			window.attributes = params
-
+			if (window.attributes.screenBrightness != brightness) return false
+			savedBrightness = brightness
 			true
 		} catch (e: Exception) {
 			false
@@ -175,18 +192,12 @@ class MainActivity : FlutterActivity() {
 			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 			if (audioManager.isVolumeFixed) return false
 
-			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-				audioManager.adjustStreamVolume(
-					AudioManager.STREAM_MUSIC,
-					if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
-					0
-				)
-			} else {
-				@Suppress("DEPRECATION")
-				audioManager.setStreamMute(AudioManager.STREAM_MUSIC, mute)
-			}
-
-			true
+			audioManager.adjustStreamVolume(
+				AudioManager.STREAM_MUSIC,
+				if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
+				0
+			)
+			audioManager.isStreamMute(AudioManager.STREAM_MUSIC) == mute
 		} catch (e: Exception) {
 			false
 		}
@@ -198,8 +209,7 @@ class MainActivity : FlutterActivity() {
 			if (!mute && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
 				android.content.pm.PackageManager.PERMISSION_GRANTED) return false
 			audioManager.isMicrophoneMute = mute
-
-			true
+			audioManager.isMicrophoneMute == mute
 		} catch (e: Exception) {
 			false
 		}

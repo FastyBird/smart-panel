@@ -59,6 +59,11 @@ fun main() {
 		check(writes == listOf(0))
 	}
 	with(MusicStream()) {
+		check(set(1, requireActive = false) && index == 1)
+		ignoreWrites = true
+		check(!set(25, requireActive = false))
+	}
+	with(MusicStream()) {
 		check(set(0, requireActive = false))
 		check(!set(50))
 		check(writes == listOf(0))
