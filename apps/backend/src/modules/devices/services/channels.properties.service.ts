@@ -50,7 +50,7 @@ import { ControllerPublicationContext } from './controller-publication-context';
 import { captureCreation, creationMapping } from './creation-capture';
 import { DeviceCreationContext } from './device-creation-context';
 import { DeviceStructureLockService } from './device-structure-lock.service';
-import { ManagedDeviceCleanup, assertDeviceOwner } from './managed-device-owner';
+import { ManagedDeviceCleanup, assertChannelParent, assertDeviceOwner } from './managed-device-owner';
 import {
 	PropertyCommandReceipt,
 	PropertyCommandWindowHandle,
@@ -901,6 +901,10 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		return this.structureLock.runExclusive(async (): Promise<TProperty> => {
 			const persist = async (manager?: EntityManager): Promise<TProperty> => {
 				const writeRepository = manager ? manager.getRepository(mapping.class) : repository;
+				await DeviceCreationContext.check(creation, () =>
+					assertChannelParent(manager ?? this.dataSource.manager, channelId, property),
+				);
+
 				// The type owner's last look at the row before it exists — the only point at which an
 				// invariant spanning the property and the channel it is being attached to is decidable, since
 				// `channelId` is a route parameter and never reaches the create DTO. Throwing here persists

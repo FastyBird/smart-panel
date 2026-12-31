@@ -12,11 +12,13 @@ export class DisplayConnectionStateService {
 	private statusMap: Map<DisplayEntity['id'], { online: boolean; status: ConnectionState }> = new Map();
 
 	private readonly sessions = new Map<string, { socketId: string; status: ConnectionState }>();
+	private readonly liveSockets = new Map<string, Set<string>>();
 
 	constructor(private readonly storageService: StorageService) {}
 
 	/** A historical CONNECTED sample is not a session in this process. */
 	currentState(id: string): ConnectionState {
+		if (this.liveSockets.has(id)) return ConnectionState.CONNECTED;
 		return this.sessions.get(id)?.status ?? ConnectionState.UNKNOWN;
 	}
 
@@ -28,14 +30,17 @@ export class DisplayConnectionStateService {
 
 	/** Claim synchronously, before any lookup can reorder connect and disconnect callbacks. */
 	transition(id: string, socketId: string, status: ConnectionState): (() => boolean) | null {
-		const last = this.sessions.get(id);
-		if (
-			status !== ConnectionState.CONNECTED &&
-			(last?.socketId !== socketId || last.status !== ConnectionState.CONNECTED)
-		) {
-			return null;
+		const sockets = this.liveSockets.get(id);
+		if (status === ConnectionState.CONNECTED) {
+			if (sockets) sockets.add(socketId);
+			else this.liveSockets.set(id, new Set([socketId]));
+		} else {
+			if (!sockets?.delete(socketId)) return null;
+			if (!sockets.size) this.liveSockets.delete(id);
+			else if (this.sessions.get(id)?.socketId !== socketId) return null;
 		}
 
+		// Older sockets still count for availability, but never regain the newest socket's authority.
 		const next = { socketId, status };
 		this.sessions.set(id, next);
 		return () => this.sessions.get(id) === next;
@@ -43,6 +48,7 @@ export class DisplayConnectionStateService {
 
 	forgetSession(id: string): void {
 		this.sessions.delete(id);
+		this.liveSockets.delete(id);
 	}
 
 	async write(display: DisplayEntity, status: ConnectionState): Promise<void> {
@@ -117,7 +123,9 @@ export class DisplayConnectionStateService {
 				displayId: DisplayEntity['id'];
 			}>(query);
 
-			if (!result.length) {
+			// A live transition could have arrived while storage was being queried, even on the first write.
+			const latest = this.statusMap.get(display.id) ?? result[0];
+			if (!latest) {
 				this.logger.debug(`No stored status found for id=${display.id}`);
 
 				return {
@@ -125,9 +133,6 @@ export class DisplayConnectionStateService {
 					status: ConnectionState.UNKNOWN,
 				};
 			}
-
-			// A live transition could have arrived while storage was being queried.
-			const latest = this.statusMap.get(display.id) ?? result[0];
 
 			this.logger.debug(`Read latest value id=${display.id} status=${latest.status}`);
 
@@ -139,10 +144,12 @@ export class DisplayConnectionStateService {
 
 			this.logger.error(`Failed to read latest status from storage id=${display.id} error=${err.message}`, err.stack);
 
-			return {
-				online: false,
-				status: ConnectionState.UNKNOWN,
-			};
+			return (
+				this.statusMap.get(display.id) ?? {
+					online: false,
+					status: ConnectionState.UNKNOWN,
+				}
+			);
 		}
 	}
 
