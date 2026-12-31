@@ -142,12 +142,10 @@ export class DisplayDeviceLifecycleService
 				DEVICES_DISPLAY_TYPE,
 				async (context) => {
 					const result = await write(context.manager);
-					if (this.active) {
-						for (const displayId of ids) {
-							const id = await this.provision(displayId, context);
-							// Connectivity is external to placement. Run each refresh independently after commit.
-							if (id) context.defer(() => this.syncConnection(displayId, id));
-						}
+					for (const displayId of ids) {
+						const id = await this.provision(displayId, context);
+						// Connectivity is external to placement. Run each refresh independently after commit.
+						if (id) context.defer(() => this.syncConnection(displayId, id));
 					}
 					return result;
 				},
@@ -158,7 +156,6 @@ export class DisplayDeviceLifecycleService
 
 	@OnEvent(SpacesEvent.SPACE_UPDATED)
 	async spaceUpdated(space: SpaceEntity): Promise<void> {
-		if (!this.active) return;
 		const displays = await this.database
 			.createQueryBuilder(DisplayEntity, 'display')
 			.select('display.id')
@@ -173,10 +170,7 @@ export class DisplayDeviceLifecycleService
 	}
 
 	async reconcile(displayId: string): Promise<void> {
-		if (!this.active) return;
-
 		await this.lock.runExclusive(async () => {
-			if (!this.active) return;
 			// Reserve the SQLite writer *before* checking for the link. Other bootstraps, including
 			// on another connection, then see the committed graph instead of racing a stale read.
 			const id = await DeviceCreationContext.run<string | null>(
@@ -223,13 +217,17 @@ export class DisplayDeviceLifecycleService
 		const roomId = display.space?.type === SpaceType.ROOM ? display.space.id : null;
 		const type = DEVICES_DISPLAY_TYPE;
 		const category = DeviceCategory.DISPLAY;
-		const existing = await manager
+		// A stopped plugin still mirrors the registration on existing devices.
+		// Leave creation, channel repair and connectivity to the next start.
+		const provision = this.active;
+		const query = manager
 			.createQueryBuilder(DisplayDeviceEntity, 'device')
-			.leftJoinAndSelect('device.channels', 'channel')
-			.leftJoinAndSelect('channel.properties', 'property')
 			.where('device.identifier = :displayId', { displayId })
-			.callListeners(false)
-			.getOne();
+			.callListeners(false);
+		if (provision)
+			query.leftJoinAndSelect('device.channels', 'channel').leftJoinAndSelect('channel.properties', 'property');
+		const existing = await query.getOne();
+		if (!existing && (!provision || !this.active)) return null;
 
 		const id = existing?.id ?? randomUUID();
 		if (!existing) {
@@ -240,6 +238,8 @@ export class DisplayDeviceLifecycleService
 				this.events.emit(EventType.DEVICE_UPDATED, await this.devices.getOneOrThrow(id));
 			});
 		}
+
+		if (!provision || !this.active) return null;
 
 		// An interrupted older provision may already have the parent and some children.
 		// Keep every existing identifier and leave any optional peripheral channels alone.

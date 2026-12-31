@@ -464,6 +464,33 @@ describe('Registered display devices on migrated SQLite', () => {
 		});
 	});
 
+	it('mirrors placement while stopped without creating devices or bringing them online', async () => {
+		const hall = await app.db.manager.save(RoomSpaceEntity, { name: 'Hall' });
+		const kitchen = await app.db.manager.save(RoomSpaceEntity, { name: 'Kitchen' });
+		await app.lifecycle.start();
+		const { display } = await app.pair();
+		await app.ws.handleClientConnected(socket(display.id, 'connected'));
+		const original = await app.read(display.id);
+		await app.lifecycle.stop();
+		const other = (await app.pair('aa:bb:cc:dd:ee:02')).display;
+		const connectivity = jest.spyOn(app.connectivity, 'trySetConnectionState');
+
+		await app.spaces.bulkAssign(hall.id, { displayIds: [display.id, other.id] });
+		expect(await app.read(display.id)).toMatchObject({ roomId: hall.id, status: { online: false } });
+		await app.spaces.unassignDisplays([display.id]);
+		expect((await app.read(display.id)).roomId).toBeNull();
+		await app.displays.update(display.id, { name: 'Moved', space_id: kitchen.id });
+		const moved = await app.read(display.id);
+		expect(moved).toMatchObject({ name: 'Moved', roomId: kitchen.id, status: { online: false } });
+		expect(ids(moved)).toEqual(ids(original));
+		expect(await app.db.manager.count(DisplayDeviceEntity)).toBe(1);
+		expect(connectivity).not.toHaveBeenCalled();
+
+		await app.lifecycle.start();
+		expect(await app.read(other.id)).toMatchObject({ roomId: hall.id, status: { online: false } });
+		expect(await app.read(display.id)).toMatchObject({ id: original.id, roomId: kitchen.id, status: { online: true } });
+	});
+
 	it('repairs a committed name and room on an identical retry without another display update', async () => {
 		await app.lifecycle.start();
 		const { display } = await app.pair();
