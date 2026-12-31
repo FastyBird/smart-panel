@@ -76,6 +76,12 @@ export class DisplayTelemetryService implements OnModuleInit {
 		const session = this.connections.currentSession(id);
 		if (session?.socketId !== client.id) return denied;
 		const receivedAt = Date.now();
+		// Exclude time spent waiting on the database from the panel's transport estimate.
+		// Even a rejected timestamp can then recover on the next new measurement.
+		const ack = (accepted: boolean) => ({
+			...(accepted ? { success: true } : denied),
+			data: { received_at: receivedAt, sent_at: Date.now() },
+		});
 		const feed = this.feeds.get(session) ?? new SessionFeed();
 		this.feeds.set(session, feed);
 		if (!feed.admit(receivedAt)) return denied;
@@ -83,7 +89,7 @@ export class DisplayTelemetryService implements OnModuleInit {
 		try {
 			report = parseTelemetryReport(payload, id, session.socketId, receivedAt);
 		} catch {
-			return denied;
+			return ack(false);
 		}
 
 		// Serialize only this socket. A slow ownership lookup must not reorder near/far or repeated presses.
@@ -98,10 +104,10 @@ export class DisplayTelemetryService implements OnModuleInit {
 			() => undefined,
 		);
 		try {
-			return (await work) ? { success: true } : denied;
+			return ack(await work);
 		} catch {
 			// A removed channel or unavailable credential store cannot authorize a delivery.
-			return denied;
+			return ack(false);
 		} finally {
 			feed.pending--;
 		}

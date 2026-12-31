@@ -455,6 +455,34 @@ describe('Registered display devices on migrated SQLite', () => {
 		expect((await app.read(a)).channels).toHaveLength(2);
 	});
 
+	it('accepts a token without an expiry and still checks revocation for lookups and reports', async () => {
+		await app.lifecycle.start();
+		const id = (await app.pair()).display.id;
+		const { send } = await connect(id);
+		const [token] = await app.live(id);
+		const tokens = app.db.getRepository(LongLiveTokenEntity);
+		const lookup = () => app.capabilities.lookup(id, 'proximity', PropertyCategory.DETECTED, 'read');
+		await tokens.update(token.id, { expiresAt: null });
+		await expect(send(1, [proximity])).resolves.toMatchObject({ success: true });
+		expect(await lookup()).toMatchObject({ allowed: true });
+
+		await tokens.update(token.id, { revoked: true });
+		expect(await lookup()).toBeNull();
+		await expect(send(2, [proximity])).resolves.toMatchObject({ success: false });
+	});
+
+	it('rejects expired and missing tokens before provisioning peripherals', async () => {
+		await app.lifecycle.start();
+		const id = (await app.pair()).display.id;
+		const { send, peer } = await connect(id);
+		const [token] = await app.live(id);
+		await app.db.getRepository(LongLiveTokenEntity).update(token.id, { expiresAt: new Date(0) });
+		await expect(send(1, [proximity])).resolves.toMatchObject({ success: false });
+		peer.user.tokenId = randomUUID();
+		await expect(send(2, [proximity])).resolves.toMatchObject({ success: false });
+		expect((await app.read(id)).channels).toHaveLength(1);
+	});
+
 	it('keeps IDs through denied, missing, unavailable and unsupported evidence and cleans up only explicit removal', async () => {
 		await app.lifecycle.start();
 		const id = (await app.pair()).display.id;
