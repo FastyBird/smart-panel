@@ -34,7 +34,8 @@
     "lockScreen": "Obrazovka uzamknutá",
     "profileGeneral": "Všeobecné nastavenia",
     "profileSecurity": "Bezpečnostné nastavenia",
-    "yourProfile": "Váš profil"
+    "yourProfile": "Váš profil",
+    "preferences": "Predvoľby"
   },
   "messages": {
     "sessionExpired": "Vaše prihlásenie už nie je platné. Prihláste sa prosím znova.",
@@ -62,7 +63,8 @@
       "title": "Používateľské meno",
       "validation": {
         "required": "Prosím vyplňte svoje používateľské meno"
-      }
+      },
+      "help": "Tu sa nedá zmeniť"
     },
     "password": {
       "title": "Heslo",
@@ -94,7 +96,17 @@
     },
     "language": {
       "title": "Jazyk",
-      "placeholder": "Použiť predvolený jazyk prehliadača"
+      "placeholder": "Použiť predvolený jazyk prehliadača",
+      "help": "Len pre administráciu; každý displej má svoj vlastný."
+    },
+    "theme": {
+      "title": "Vzhľad",
+      "help": "Uložené v tomto prehliadači.",
+      "options": {
+        "auto": "Podľa systému",
+        "light": "Svetlý",
+        "dark": "Tmavý"
+      }
     },
     "currentPassword": {
       "title": "Aktuálne heslo",
@@ -115,7 +127,7 @@
       "help": "Potvrďte svoje nové heslo",
       "validation": {
         "required": "Prosím zopakujte svoje nové heslo",
-        "different": "Zadané nové heslá sa nezhodujú"
+        "different": "Heslá sa nezhodujú."
       }
     }
   },
@@ -143,22 +155,43 @@
     },
     "goToSignIn": {
       "title": "Prejsť na prihlásenie"
+    },
+    "updatePassword": {
+      "title": "Zmeniť heslo"
+    },
+    "retry": {
+      "title": "Skúsiť znova"
+    }
+  },
+  "avatar": {
+    "alt": "Váš obrázok",
+    "title": "Avatar podľa e-mailu",
+    "help": "Používa Gravatar pre {email}. Keď žiadny nie je, zobrazia sa iniciály.",
+    "noEmail": "Gravatar sa použije, keď vyplníte e-mail. Dovtedy sa zobrazujú iniciály.",
+    "change": "Zmeniť na Gravatare"
+  },
+  "strength": {
+    "title": "Sila hesla",
+    "levels": {
+      "1": "Slabé. Použite aspoň 8 znakov.",
+      "2": "Priemerné. Dlhšie je silnejšie: skúste krátku vetu.",
+      "3": "Dobré.",
+      "4": "Silné."
     }
   },
   "tokens": {
     "title": "Osobné prístupové tokeny",
-    "create": "Vytvoriť token",
-    "revoke": "Zrušiť",
-    "never": "Nikdy",
-    "description": "Osobné prístupové tokeny umožňujú externým aplikáciám autentifikovať sa v API vo vašom mene.",
+    "create": "Nový token",
+    "revoke": "Odvolať",
+    "revokeOne": "Odvolať token {name}",
+    "created": "Vytvorený {date}",
+    "lastUsed": "naposledy použitý {when}",
+    "neverUsed": "zatiaľ nepoužitý",
+    "expires": "Vyprší: {when}",
+    "expired": "Vypršal: {when}",
+    "neverExpires": "Vyprší: nikdy",
+    "description": "Tokeny konajú vo vašom mene, pre skripty a integrácie. Tajný kľúč sa zobrazí len raz, pri vytvorení.",
     "noTokens": "Zatiaľ nie sú žiadne osobné prístupové tokeny.",
-    "columns": {
-      "name": "Názov",
-      "created": "Vytvorené",
-      "lastUsed": "Naposledy použité",
-      "expires": "Uplynie",
-      "actions": "Akcie"
-    },
     "createDialog": {
       "title": "Vytvoriť osobný prístupový token",
       "name": "Názov tokenu",
@@ -182,17 +215,18 @@
       "done": "Hotovo"
     },
     "revokeDialog": {
-      "title": "Zrušiť token",
-      "message": "Ste si istí, že chcete tento token zrušiť? Túto akciu nemožno vrátiť späť.",
-      "confirm": "Zrušiť",
+      "title": "Odvolať token",
+      "message": "Naozaj chcete tento token odvolať? Túto akciu nemožno vrátiť späť.",
+      "confirm": "Odvolať",
       "cancel": "Zrušiť"
     },
     "messages": {
       "created": "Osobný prístupový token bol úspešne vytvorený.",
       "createError": "Nepodarilo sa vytvoriť osobný prístupový token.",
-      "revoked": "Token bol úspešne zrušený.",
-      "revokeError": "Nepodarilo sa zrušiť token.",
-      "copyError": "Nepodarilo sa skopírovať token do schránky."
+      "revoked": "Token bol úspešne odvolaný.",
+      "revokeError": "Nepodarilo sa odvolať token.",
+      "copyError": "Nepodarilo sa skopírovať token do schránky.",
+      "loadError": "Tokeny sa nepodarilo načítať."
     }
   },
   "subHeadings": {

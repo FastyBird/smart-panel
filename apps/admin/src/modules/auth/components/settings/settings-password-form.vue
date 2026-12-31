@@ -1,11 +1,13 @@
 <template>
+	<!-- Saved by its own button: the page has nothing else to save -->
 	<el-form
 		ref="passwordFormEl"
 		:model="passwordForm"
 		:rules="rules"
-		:label-position="props.layout === Layout.PHONE ? 'top' : 'right'"
-		:label-width="180"
-		status-icon
+		label-position="top"
+		class="plugin-form-section__body flex flex-col gap-4 max-w-[420px]"
+		data-test-id="password-form"
+		@submit.prevent="onSubmit"
 	>
 		<el-form-item
 			:label="t('authModule.fields.currentPassword.title')"
@@ -15,6 +17,7 @@
 				v-model="passwordForm.currentPassword"
 				name="currentPassword"
 				type="password"
+				autocomplete="current-password"
 				show-password
 			/>
 		</el-form-item>
@@ -27,34 +30,76 @@
 				v-model="passwordForm.newPassword"
 				name="newPassword"
 				type="password"
+				autocomplete="new-password"
 				show-password
 			/>
 		</el-form-item>
 
+		<div
+			v-if="strength > 0"
+			class="flex flex-col gap-1.5"
+			data-test-id="password-strength"
+		>
+			<div
+				:aria-label="t('authModule.strength.title')"
+				:aria-valuenow="strength"
+				:aria-valuetext="t(`authModule.strength.levels.${strength}`)"
+				role="meter"
+				aria-valuemin="0"
+				aria-valuemax="4"
+				class="grid grid-cols-4 gap-1"
+			>
+				<span
+					v-for="step in 4"
+					:key="step"
+					:class="['h-1 rounded-sm', step <= strength ? STRENGTH_BARS[strength] : 'bg-fill']"
+				/>
+			</div>
+			<span
+				:class="['text-[12.5px]', STRENGTH_TEXTS[strength]]"
+				aria-hidden="true"
+			>
+				{{ t(`authModule.strength.levels.${strength}`) }}
+			</span>
+		</div>
+
 		<el-form-item
 			:label="t('authModule.fields.repeatPassword.title')"
 			prop="repeatPassword"
+			required
 		>
 			<el-input
 				v-model="passwordForm.repeatPassword"
 				name="repeatPassword"
 				type="password"
+				autocomplete="new-password"
 				show-password
 			/>
 		</el-form-item>
+
+		<div>
+			<el-button
+				:loading="submitting || sessionStore.semaphore.updating"
+				type="primary"
+				native-type="submit"
+				data-test-id="password-form-submit"
+			>
+				{{ t('authModule.buttons.updatePassword.title') }}
+			</el-button>
+		</div>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { InternalRuleItem } from 'async-validator';
-import { ElForm, ElFormItem, ElInput, type FormInstance, type FormRules } from 'element-plus';
+import { ElButton, ElForm, ElFormItem, ElInput, type FormInstance, type FormRules } from 'element-plus';
 
 import { injectStoresManager, useFlashMessage } from '../../../../common';
-import { FormResult, type FormResultType, Layout } from '../../auth.constants';
 import { sessionStoreKey } from '../../store/keys';
+import { type PasswordStrength, passwordStrength } from '../../utils/password-strength';
 
 import type { SettingsPasswordFormFields, SettingsPasswordFormProps } from './settings-password-form.types';
 
@@ -62,28 +107,25 @@ defineOptions({
 	name: 'SettingsPasswordForm',
 });
 
-const props = withDefaults(defineProps<SettingsPasswordFormProps>(), {
-	remoteFormSubmit: false,
-	remoteFormResult: FormResult.NONE,
-	remoteFormReset: false,
-	layout: Layout.DEFAULT,
-});
+const props = defineProps<SettingsPasswordFormProps>();
 
-const emit = defineEmits<{
-	(e: 'update:remoteFormSubmit', remoteFormSubmit: boolean): void;
-	(e: 'update:remoteFormResult', remoteFormResult: FormResultType): void;
-	(e: 'update:remoteFormReset', remoteFormReset: boolean): void;
-	(e: 'update:remoteFormChanged', remoteFormChanged: boolean): void;
-}>();
+const STRENGTH_BARS: Record<PasswordStrength, string> = { 0: '', 1: 'bg-danger', 2: 'bg-warning', 3: 'bg-success', 4: 'bg-success' };
+const STRENGTH_TEXTS: Record<PasswordStrength, string> = { 0: '', 1: 'text-danger', 2: 'text-warning', 3: 'text-success', 4: 'text-success' };
 
 const { t } = useI18n();
 const flashMessage = useFlashMessage();
 
-const storesManager = injectStoresManager();
-
-const sessionStore = storesManager.getStore(sessionStoreKey);
+const sessionStore = injectStoresManager().getStore(sessionStoreKey);
 
 const passwordFormEl = ref<FormInstance | undefined>(undefined);
+
+const passwordForm = reactive<SettingsPasswordFormFields>({
+	currentPassword: '',
+	newPassword: '',
+	repeatPassword: '',
+});
+
+const strength = computed<PasswordStrength>((): PasswordStrength => passwordStrength(passwordForm.newPassword));
 
 const rules = reactive<FormRules<SettingsPasswordFormFields>>({
 	currentPassword: [{ required: true, message: t('authModule.fields.currentPassword.validation.required'), trigger: 'change' }],
@@ -104,136 +146,55 @@ const rules = reactive<FormRules<SettingsPasswordFormFields>>({
 	],
 });
 
-const passwordForm = reactive<SettingsPasswordFormFields>({
-	currentPassword: '',
-	newPassword: '',
-	repeatPassword: '',
-});
+// From the validation on: it takes a moment, and a second submit must not start in it
+const submitting = ref<boolean>(false);
 
-// Something is typed in; the page's footer offers Discard and says whether everything is saved
-const formChanged = computed<boolean>(
-	(): boolean => passwordForm.currentPassword !== '' || passwordForm.newPassword !== '' || passwordForm.repeatPassword !== ''
-);
+const onSubmit = async (): Promise<void> => {
+	if (submitting.value || sessionStore.semaphore.updating) {
+		return;
+	}
 
-watch(
-	formChanged,
-	(val: boolean): void => {
-		emit('update:remoteFormChanged', val);
-	},
-	{ immediate: true }
-);
+	submitting.value = true;
 
-let timer: number | undefined;
-
-const clearResult = (): void => {
-	window.clearTimeout(timer);
-
-	emit('update:remoteFormResult', FormResult.NONE);
-};
-
-let unmounted = false;
-
-// A save can settle after the user has left the form; nothing is left to reset then
-const clearResultLater = (): void => {
-	window.clearTimeout(timer);
-
-	if (!unmounted) {
-		timer = window.setTimeout(clearResult, 2000);
+	try {
+		await changePassword();
+	} finally {
+		submitting.value = false;
 	}
 };
 
-onBeforeUnmount((): void => {
-	unmounted = true;
+const changePassword = async (): Promise<void> => {
+	if (!(await passwordFormEl.value?.validate().catch((): boolean => false))) {
+		return;
+	}
 
-	window.clearTimeout(timer);
-});
+	// What goes to the server; the fields stay editable while the request runs
+	const submitted: SettingsPasswordFormFields = { ...passwordForm };
 
-watch(
-	(): boolean => props.remoteFormSubmit,
-	async (val: boolean): Promise<void> => {
-		if (val) {
-			emit('update:remoteFormSubmit', false);
+	try {
+		await sessionStore.edit({
+			id: props.profile.id,
+			data: {
+				password: {
+					current: submitted.currentPassword,
+					new: submitted.newPassword,
+				},
+			},
+		});
+	} catch {
+		flashMessage.error(t('authModule.messages.passwordNotEdited'));
 
-			passwordFormEl.value!.clearValidate();
+		return;
+	}
 
-			passwordFormEl.value!.validate(async (valid: boolean): Promise<void> => {
-				if (!valid) {
-					return;
-				}
-
-				// The reset planned by an earlier save would end this one's progress
-				window.clearTimeout(timer);
-
-				emit('update:remoteFormResult', FormResult.WORKING);
-
-				const errorMessage = t('authModule.messages.passwordNotEdited');
-
-				// What goes to the server; the fields stay editable while the request runs
-				const submitted: SettingsPasswordFormFields = { ...passwordForm };
-
-				try {
-					await sessionStore.edit({
-						id: props.profile.id,
-						data: {
-							password: {
-								current: submitted.currentPassword,
-								new: submitted.newPassword,
-							},
-						},
-					});
-
-					emit('update:remoteFormResult', FormResult.OK);
-
-					// The new password is saved; the typed passwords do not stay on screen. A field typed into while the request
-					// ran holds newer, unsaved input and is kept; the others are cleared, including the current password, which
-					// the change has just made stale
-					if (passwordForm.currentPassword === submitted.currentPassword) {
-						passwordForm.currentPassword = '';
-					}
-
-					if (passwordForm.newPassword === submitted.newPassword) {
-						passwordForm.newPassword = '';
-					}
-
-					if (passwordForm.repeatPassword === submitted.repeatPassword) {
-						passwordForm.repeatPassword = '';
-					}
-
-					if (!formChanged.value) {
-						passwordFormEl.value?.resetFields();
-					}
-
-					flashMessage.success(t('authModule.messages.passwordEdited'));
-
-					clearResultLater();
-				} catch (error: unknown) {
-					if (error instanceof Error && 'exception' in error && error.exception instanceof Error) {
-						flashMessage.exception(errorMessage);
-					} else {
-						flashMessage.error(errorMessage);
-					}
-
-					emit('update:remoteFormResult', FormResult.ERROR);
-
-					clearResultLater();
-				}
-			});
+	// The typed passwords do not stay on screen. A field typed into while the request ran holds newer, unsaved input
+	// and is kept; the current password is among the cleared ones, as the change has just made it stale
+	for (const field of Object.keys(submitted) as (keyof SettingsPasswordFormFields)[]) {
+		if (passwordForm[field] === submitted[field]) {
+			passwordFormEl.value?.resetFields(field);
 		}
 	}
-);
 
-watch(
-	(): boolean => props.remoteFormReset,
-	(val: boolean): void => {
-		emit('update:remoteFormReset', false);
-
-		if (val) {
-			passwordFormEl.value?.resetFields();
-
-			passwordForm.currentPassword = '';
-			passwordForm.newPassword = '';
-			passwordForm.repeatPassword = '';
-		}
-	}
-);
+	flashMessage.success(t('authModule.messages.passwordEdited'));
+};
 </script>

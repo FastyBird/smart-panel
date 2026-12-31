@@ -53,6 +53,10 @@ export class TilesWeatherPlugin {
 
 		this.tilesMapper.registerMapping<DayWeatherTileEntity, CreateDayWeatherTileDto, UpdateDayWeatherTileDto>({
 			type: TILES_WEATHER_DAY_TYPE,
+			display: {
+				plugin: TILES_WEATHER_PLUGIN_NAME,
+				resolve: (tile) => ({ kind: 'weather', locationId: tile.locationId ?? null }),
+			},
 			class: DayWeatherTileEntity,
 			createDto: CreateDayWeatherTileDto,
 			updateDto: UpdateDayWeatherTileDto,
@@ -64,6 +68,10 @@ export class TilesWeatherPlugin {
 			UpdateForecastWeatherTileDto
 		>({
 			type: TILES_WEATHER_FORECAST_TYPE,
+			display: {
+				plugin: TILES_WEATHER_PLUGIN_NAME,
+				resolve: (tile) => ({ kind: 'weather', locationId: tile.locationId ?? null }),
+			},
 			class: ForecastWeatherTileEntity,
 			createDto: CreateForecastWeatherTileDto,
 			updateDto: UpdateForecastWeatherTileDto,

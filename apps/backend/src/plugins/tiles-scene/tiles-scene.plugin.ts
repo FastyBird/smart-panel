@@ -57,6 +57,10 @@ export class TilesScenePlugin {
 
 		this.tilesMapper.registerMapping<SceneTileEntity, CreateSceneTileDto, UpdateSceneTileDto>({
 			type: TILES_SCENE_TYPE,
+			display: {
+				plugin: TILES_SCENE_PLUGIN_NAME,
+				resolve: (tile) => ({ kind: 'scene', sceneId: tile.sceneId }),
+			},
 			class: SceneTileEntity,
 			createDto: CreateSceneTileDto,
 			updateDto: UpdateSceneTileDto,

@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { PluginsTypeMapperService } from '../../modules/config/services/plugins-type-mapper.service';
 import { DisplaysModule } from '../../modules/displays/displays.module';
+import { DisplaySpaceScopeRegistryService } from '../../modules/displays/services/display-space-scope-registry.service';
 import { SpaceHomePageResolverRegistryService } from '../../modules/displays/services/space-home-page-resolver-registry.service';
 import { ExtensionsService } from '../../modules/extensions/services/extensions.service';
 import { CreateSpaceDto } from '../../modules/spaces/dto/create-space.dto';
@@ -70,6 +71,7 @@ export class SpacesSignageInfoPanelPlugin implements OnModuleInit {
 		private readonly spaceHomePageResolverRegistry: SpaceHomePageResolverRegistryService,
 		private readonly signageHomePageResolver: SignageHomePageResolver,
 		private readonly extensionsService: ExtensionsService,
+		private readonly displayScopes: DisplaySpaceScopeRegistryService,
 	) {}
 
 	onModuleInit(): void {
@@ -127,6 +129,18 @@ export class SpacesSignageInfoPanelPlugin implements OnModuleInit {
 			// of being silently swept by the core clear-everything pass.
 			270,
 		);
+
+		this.displayScopes.register(SPACES_SIGNAGE_INFO_PANEL_TYPE, SPACES_SIGNAGE_INFO_PANEL_PLUGIN_NAME, {
+			resolve: (space: SignageInfoPanelSpaceEntity) => ({
+				views: ['signage'],
+				board: {
+					spaceId: space.id,
+					announcements: space.showAnnouncements,
+					feed: space.showFeed && !!space.feedUrl,
+					weather: space.showWeather ? { locationId: space.weatherLocationId } : null,
+				},
+			}),
+		});
 
 		this.extensionsService.registerPluginMetadata({
 			type: SPACES_SIGNAGE_INFO_PANEL_PLUGIN_NAME,

@@ -47,6 +47,24 @@ export class HomeResolutionService {
 		return this.resolveHomePageWithPages(display, visiblePages, space);
 	}
 
+	/** Resolve the same home against just the visible IDs, without hydrating other displays or page content. */
+	async resolveDisplayNavigation(display: DisplayEntity): Promise<{ pageIds: string[]; home: ResolvedHomePage }> {
+		const pages = await this.pagesRepository
+			.createQueryBuilder('page')
+			.select('page.id')
+			.leftJoin('page.displays', 'assigned')
+			.where('assigned.id IS NULL OR assigned.id = :displayId', { displayId: display.id })
+			.orderBy('page.order', 'ASC')
+			.addOrderBy('page.createdAt', 'ASC')
+			.callListeners(false)
+			.getMany();
+
+		return {
+			pageIds: pages.map((page) => page.id),
+			home: await this.resolveHomePageWithPages(display, pages, display.space),
+		};
+	}
+
 	/**
 	 * Resolves home pages for multiple displays in a single batch operation.
 	 * This avoids N+1 queries by fetching all pages once and reusing them.

@@ -32,7 +32,7 @@ estimates transport delay while excluding time spent processing the request on t
 ```text
 low  = sent_at − local ACK receipt time
 high = received_at − local request time
-observed_at = local measurement time + low + floor((high − low) / 2)
+estimated server time = local measurement time + low + floor((high − low) / 2)
 ```
 
 The original measurement time survives queuing and coalescing. A tighter interval, detected drift or
@@ -44,6 +44,18 @@ when processing observations. If the clock moves backwards or falls more than on
 the expected time since the grant, the panel requests a fresh grant on the same socket. It drops
 the triggering observation and all pending work, including delayed sends. A delayed sensor
 timestamp alone never triggers a refresh. Reporting resumes with new measurements after the ACK.
+
+An acknowledgement can lower the estimate while later measurements are queued. For each channel
+and property in the current capability revision, the panel remembers the local measurement time
+and the last `observed_at` the gateway accepted. It discards older local samples and checks the
+grant boundary before adjusting the estimate. A later change or distinct gesture can share the
+last accepted millisecond. A newer measurement repeating the same state needs at least the next
+millisecond. The panel waits for that tick if necessary and checks freshness again before sending.
+
+Only a positive acknowledgement advances this time. A missing reply leaves delivery uncertain.
+The panel allows a subsequent return to the last confirmed state and never retries a gesture.
+If the gateway accepted a later timestamp but its reply was lost, it can still reject an earlier
+estimate after another clock correction.
 
 ## Telemetry envelope
 
@@ -104,6 +116,13 @@ new value can satisfy a pending wait for a target state. It cannot establish an 
 Threshold watches retain their hysteresis state. Unfinished durations restart from the fresh reading
 and completed durations stay latched until the value leaves the target band. A button occurrence uses
 the normal input service and has no stored value. The backend remembers accepted channel and
-occurrence ID pairs for the entire socket session, including capability refreshes. To bound memory
-it refuses further gestures after 65,536 pairs until the panel reconnects. Sensor readings continue.
-Never retry a refused gesture on a new socket.
+occurrence ID pairs for the entire socket session, including capability refreshes.
+
+The backend accepts up to 65,536 distinct pairs per socket. The acknowledgement for the final
+accepted gesture includes `data.renew_session: true`. If that reply is lost, the backend repeats
+the flag on subsequent telemetry acknowledgements, including accepted sensor readings and rejected
+gestures. The flag is independent of the delivery result. Further gestures on that socket are refused.
+
+The panel renews only the live connection that received the flag. It discards queued observations,
+reconnects with the same credential and negotiates a fresh grant. No gesture is retried. Late replies
+from an old publisher cannot disconnect the new socket.
