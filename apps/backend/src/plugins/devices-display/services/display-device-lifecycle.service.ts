@@ -111,7 +111,13 @@ export class DisplayDeviceLifecycleService
 				.getMany();
 			for (const { id } of displays) {
 				if (attempt !== this.attempt) return;
-				await this.reconcile(id);
+				try {
+					await this.reconcile(id);
+				} catch (error) {
+					if (attempt !== this.attempt) throw error;
+					this.logger.warn(`Failed to provision display ${id} on startup, scheduling a retry`, (error as Error).stack);
+					this.retryConnection(id, attempt, 1000);
+				}
 			}
 			if (attempt === this.attempt) this.state = 'started';
 		} catch (error) {
