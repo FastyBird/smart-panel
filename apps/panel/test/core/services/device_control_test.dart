@@ -269,6 +269,39 @@ void main() {
     });
   });
 
+  test('a direct backlight write reports physical completion after expiry', () async {
+    final directory = await Directory.systemTemp.createTemp('backlights');
+    addTearDown(() => directory.delete(recursive: true));
+    final path = '${directory.path}/panel';
+    await Directory(path).create();
+    await File('$path/max_brightness').writeAsString('200');
+    final launched = Completer<_Process>();
+    device = DeviceControlService(
+      isLinux: true,
+      backlights: directory.path,
+      startProcess: (executable, arguments, {environment}) async {
+        final process = _Process(arguments.last);
+        launched.complete(process);
+        return process;
+      },
+    );
+    var current = true;
+    var completions = 0;
+    final write = device.writeBrightness(
+      60,
+      window: false,
+      mayApply: () => current,
+      onWritten: () => completions++,
+    );
+    final process = await launched.future;
+    expect(process.command, "echo 120 | timeout -s KILL 5 tee '$path/brightness'");
+    expect(completions, 0);
+    current = false;
+    process.end();
+    await write;
+    expect(completions, 1);
+  });
+
   test('sets the backlight in order, as root or directly', () async {
     final backlights = await Directory.systemTemp.createTemp('backlights');
     addTearDown(() => backlights.delete(recursive: true));

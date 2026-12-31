@@ -153,6 +153,9 @@ class ScreenPowerService {
 	Future<void> _ready = Future.value();
 
 	bool _isScreenOff = false;
+	// A wake in progress clears the fast path for duplicate sleeps. Only
+	// a successful power transition can replace the last confirmed state.
+	bool _confirmedOff = false;
 
 	/// What was asked for last, whether or not it was done yet.
 	bool _wantsOff = false;
@@ -209,15 +212,29 @@ class ScreenPowerService {
 		return success;
 	}
 
+	/// A brightness write can finish after its command timed out, or while
+	/// a sleep is still being applied. Check ownership again on the power
+	/// queue so a subsequent touch or remote wake always wins.
+	void brightnessWritten() {
+		if (_wantsOff) unawaited(_inOrder(off: true, guard: _lastGuard, repairBrightness: true));
+	}
+
 	/// One call after the other. Waking the screen while it is still being
 	/// turned off would restore nothing, and leave it dark.
-	Future<bool> _inOrder({required bool off, bool Function()? guard}) {
+	Future<bool> _inOrder({required bool off, bool Function()? guard, bool repairBrightness = false}) {
 		final result = Completer<bool>();
 
 		_ready = _ready.then((_) async {
 			if (guard != null && (!guard() || _lastGuard != guard)) {
 				result.complete(false);
 				return;
+			}
+			if (repairBrightness) {
+				if (!_wantsOff || _lastGuard != guard || !_isScreenOff) {
+					result.complete(false);
+					return;
+				}
+				_isScreenOff = false;
 			}
 			final running = _run(off: off, guard: guard);
 
@@ -230,7 +247,7 @@ class ScreenPowerService {
 
 	Future<bool> _run({required bool off, bool Function()? guard}) async {
 		_lastStartedOff = off;
-		final wasOff = _isScreenOff;
+		final wasOff = _confirmedOff || _isScreenOff;
 		final success = await (off ? _powerOff(guard) : _powerOn(guard));
 		final latest = _lastGuard;
 		final latestAllowed = latest == null || latest();
@@ -246,6 +263,7 @@ class ScreenPowerService {
 			// took ownership. A queued wake or a confirmed sleep has priority.
 			unawaited(screenOn());
 		} else if (_lastStartedOff == off) {
+			if (success && current) _confirmedOff = off;
 			// Overlapping offs can finish in either order. Remember either
 			// success so a failed replacement can still restore the display.
 			if (off && success) _isScreenOff = true;

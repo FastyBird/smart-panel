@@ -159,11 +159,28 @@ class DeviceControlService {
 	}
 
 	/// A negotiated backlight cannot silently switch to sudo or xrandr.
-	Future<bool> writeBrightness(int percent, {required bool window, required bool Function() mayApply}) =>
-			runGuarded('screen', mayApply, () {
-				if (!window && _isLinux) return _linuxSetBacklightBrightness(percent, mayApply: mayApply);
-				if (window && Platform.isAndroid) return _androidSetBrightness(percent);
-				return Future.value(false);
+	Future<bool> writeBrightness(
+		int percent, {
+		required bool window,
+		required bool Function() mayApply,
+		Future<bool> Function()? apply,
+		void Function()? onWritten,
+	}) =>
+			runGuarded('screen', mayApply, () async {
+				final bool written;
+				if (apply != null) {
+					written = await apply();
+				} else if (!window && _isLinux) {
+					written = await _linuxSetBacklightBrightness(percent, mayApply: mayApply);
+				} else if (window && Platform.isAndroid) {
+					written = await _androidSetBrightness(percent);
+				} else {
+					return false;
+				}
+				// Power recovery needs the actual completion even after the
+				// command's deadline. This is separate from acknowledging it.
+				if (written) onWritten?.call();
+				return written;
 			}, level: true);
 
 	Future<bool> writeSpeakerMute(bool mute, bool Function() mayApply, void Function() onApplied) =>

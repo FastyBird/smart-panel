@@ -99,6 +99,28 @@ void main() {
     );
   }
 
+  test('a failed wake retains the confirmed sleep for a late second wake', () {
+    onFakeClock((clock) {
+      off.complete(true);
+      unawaited(service.screenOff());
+      clock.flushMicrotasks();
+      final results = <bool>[];
+      on = Completer<bool>()..complete(false);
+      service.requestPower(off: false, mayApply: () => true).then(results.add);
+      clock.flushMicrotasks();
+      expect(results, [false]);
+      on = Completer<bool>();
+      service.requestPower(off: false, mayApply: () => true).then(results.add);
+      clock.elapse(const Duration(seconds: 5));
+      expect(results, [false, false]);
+      on.complete(true);
+      clock.flushMicrotasks();
+      expect(calls, ['off', 'on', 'on', 'off']);
+      expect(service.isScreenOff, isTrue);
+      expect(clock.pendingTimers, isEmpty);
+    });
+  });
+
   test('a newer sleep can take over a successful, expired off', () {
     onFakeClock((clock) {
       var live = true;

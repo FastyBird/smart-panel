@@ -91,8 +91,8 @@ class MainActivity : FlutterActivity() {
 			val window = window ?: return false
 			val params = window.attributes
 
-			// Save current brightness for restore
-			savedBrightness = params.screenBrightness
+			// A repeated dim must never replace the touch-wake level with zero.
+			if (params.screenBrightness != 0f) savedBrightness = params.screenBrightness
 
 			// Set brightness to minimum (effectively black screen)
 			params.screenBrightness = 0f

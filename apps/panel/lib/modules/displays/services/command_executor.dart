@@ -73,7 +73,7 @@ class DisplayCommandExecutor {
       case DisplayChannel.screen:
         // Changing a backlight or window while sleeping can wake it.
         return property != DisplayProperty.brightness ||
-            !(inactivity()?.powerOffRequested ?? false);
+            !(inactivity()?.blocksBrightness ?? false);
       default:
         return true;
     }
@@ -108,6 +108,18 @@ class DisplayCommandExecutor {
       brightness: grant.brightness,
       mayApply: mayApply,
     );
+    if (channel == DisplayChannel.screen &&
+        property == DisplayProperty.brightness) {
+      // Reject during sleep even if an earlier write still owns the queue.
+      if (!mayApply()) return false;
+      return device.writeBrightness(
+        value as int,
+        window: grant.brightness == BrightnessRoute.window,
+        mayApply: mayApply,
+        apply: adapter == null ? null : () => adapter.execute(write),
+        onWritten: () => inactivity()?.brightnessWritten(),
+      );
+    }
     final muting = property == DisplayProperty.active && value == false;
     // Block a later level even if a mute fails, until an explicit enable.
     if (muting && channel == DisplayChannel.speaker) _speakerMuted = true;
@@ -146,12 +158,6 @@ class DisplayCommandExecutor {
       );
     }
     return switch ((channel, property)) {
-      (DisplayChannel.screen, DisplayProperty.brightness) =>
-        device.writeBrightness(
-          value as int,
-          window: grant.brightness == BrightnessRoute.window,
-          mayApply: mayApply,
-        ),
       (DisplayChannel.speaker, DisplayProperty.active) =>
         device.writeSpeakerMute(!(value as bool), mayApply, onApplied),
       (DisplayChannel.speaker, DisplayProperty.volume) =>

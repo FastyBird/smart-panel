@@ -258,6 +258,54 @@ void main() {
     expect(display.hasMicrophoneEnabled, isTrue);
   }
 
+  test('two refused Ready attempts trigger a delayed fresh negotiation', () {
+    fakeAsync((clock) {
+      socket.readyAnswer = SocketCommandResponseModel(
+        status: false,
+        message: 'sync unavailable',
+      );
+      publisher.start();
+      clock.flushMicrotasks();
+      expect(socket.messages(_ready), hasLength(2));
+      expect(socket.handlers, isNot(contains(_execute)));
+      socket.readyAnswer = null;
+      clock.elapse(const Duration(milliseconds: 999));
+      expect(socket.messages(_report), hasLength(1));
+      clock.elapse(const Duration(milliseconds: 1));
+      expect(socket.messages(_report), hasLength(2));
+      expect(socket.header['capability_sequence'], 2);
+      socket.send(1, 'screen', 'brightness', 65);
+      clock.flushMicrotasks();
+      expect(hardware.values, [65]);
+      expect(legacy, 0);
+      publisher.dispose();
+    });
+  });
+
+  for (final disconnect in [true, false]) {
+    test(
+      'Ready recovery is bounded and session scoped (disconnect $disconnect)',
+      () {
+        fakeAsync((clock) {
+          socket.readyAnswer = SocketCommandResponseModel(
+            status: false,
+            message: 'sync unavailable',
+          );
+          publisher.start();
+          clock.flushMicrotasks();
+          if (disconnect) socket.connect(null);
+          clock.elapse(const Duration(minutes: 1));
+          expect(socket.messages(_report), hasLength(disconnect ? 1 : 4));
+          expect(socket.messages(_ready), hasLength(disconnect ? 2 : 8));
+          expect(legacy, 0);
+          expect(socket.handlers, isNot(contains(_execute)));
+          publisher.dispose();
+          expect(clock.pendingTimers, isEmpty);
+        });
+      },
+    );
+  }
+
   test(
     'only an explicitly unsupported Ready enables the legacy path',
     () async {
@@ -674,6 +722,125 @@ void main() {
       expect(socket.handlers, isEmpty);
     },
   );
+
+  OverlayManager powerControls(List<String> calls, {bool Function()? wake}) {
+    final overlays = OverlayManager();
+    inactivity =
+        InactivityOverlayProvider(
+            overlayManager: overlays,
+            screenPowerService: ScreenPowerService(
+              platformOff: () async {
+                calls.add('off');
+                return true;
+              },
+              platformOn: () async {
+                calls.add('on');
+                return wake?.call() ?? true;
+              },
+            ),
+          )
+          ..init()
+          ..updateConfig(
+            screenLockDuration: 30,
+            hasScreenSaver: false,
+            screenPowerOff: true,
+          );
+    return overlays;
+  }
+
+  for (final touch in [true, false]) {
+    test('wake requests the latest brightness once (touch $touch)', () async {
+      final calls = <String>[];
+      final overlays = powerControls(calls);
+      await start();
+      final initial = socket.header;
+      socket.send(1, 'screen', 'command', 'sleep');
+      await pumpEventQueue();
+      socket.send(2, 'screen', 'brightness', 65);
+      await pumpEventQueue();
+      socket.send(3, 'screen', 'brightness', 80);
+      await pumpEventQueue();
+      expect(hardware.writes, isEmpty);
+      expect(socket.messages(_ready), [initial]);
+      // The gateway owns the saved preference. Never replay a rejected value.
+      display.insertDisplay(_display(brightness: 85));
+      socket.ready = () async {
+        expect(calls, ['off', 'on']);
+        socket.send(5, 'screen', 'brightness', display.brightness, {
+          'source': 'reconcile',
+        });
+      };
+      if (touch) {
+        overlays.hide(InactivityOverlayIds.inactivity);
+      } else {
+        socket.send(4, 'screen', 'command', 'wake');
+      }
+      await pumpEventQueue();
+      expect(socket.messages(_ready), [initial, initial]);
+      expect(hardware.values, [85]);
+      expect(socket.statuses.where((s) => s == 'rejected'), hasLength(2));
+      expect(socket.messages(_report), hasLength(1));
+    });
+  }
+
+  test(
+    'a failed wake and a disconnected touch cannot replay a brightness edit',
+    () async {
+      final calls = <String>[];
+      var wakeSucceeds = false;
+      final overlays = powerControls(calls, wake: () => wakeSucceeds);
+      await start();
+      socket.send(1, 'screen', 'command', 'sleep');
+      await pumpEventQueue();
+      socket.send(2, 'screen', 'brightness', 80);
+      await pumpEventQueue();
+      socket.send(3, 'screen', 'command', 'wake');
+      await pumpEventQueue();
+      expect(socket.messages(_ready), hasLength(1));
+      expect(inactivity!.powerOffRequested, isTrue);
+      socket.connect(null);
+      wakeSucceeds = true;
+      overlays.hide(InactivityOverlayIds.inactivity);
+      await pumpEventQueue();
+      expect(calls, ['off', 'on', 'on']);
+      expect(socket.messages(_ready), hasLength(1));
+      expect(hardware.writes, isEmpty);
+    },
+  );
+
+  for (final touch in [true, false]) {
+    test(
+      'late brightness respects the latest physical power request (touch $touch)',
+      () {
+        fakeAsync((clock) {
+          final calls = <String>[];
+          final overlays = powerControls(calls);
+          final writing = Completer<bool>();
+          hardware.onWrite = (_) => writing.future;
+          publisher.start();
+          clock.flushMicrotasks();
+          socket.send(1, 'screen', 'brightness', 80);
+          clock.flushMicrotasks();
+          expect(hardware.values, [80]);
+          socket.send(2, 'screen', 'command', 'sleep');
+          clock.flushMicrotasks();
+          expect(socket.statuses, ['applied']);
+          expect(calls, ['off']);
+          if (touch) overlays.hide(InactivityOverlayIds.inactivity);
+          clock.elapse(const Duration(seconds: 6));
+          expect(socket.statuses, ['applied', 'timed_out']);
+          writing.complete(true);
+          clock.flushMicrotasks();
+          expect(calls, ['off', touch ? 'on' : 'off']);
+          expect(inactivity!.powerOffRequested, !touch);
+          expect(socket.statuses, ['applied', 'timed_out']);
+          publisher.dispose();
+          inactivity!.dispose();
+          clock.flushMicrotasks();
+        });
+      },
+    );
+  }
 
   test(
     'a refused report starts neither command handler nor telemetry',

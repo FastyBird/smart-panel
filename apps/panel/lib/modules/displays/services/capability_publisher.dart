@@ -107,6 +107,19 @@ class DisplayCapabilityPublisher {
         _sequences[socket]?.sequence == revision &&
         socket.sessionId == session &&
         displayId() == id;
+
+    // Report, settings and Ready failures share a bounded retry budget.
+    // A new revision always probes again before granting hardware access.
+    void retry() {
+      if (!current() || attempt >= _retryDelays.length || _retry != null) {
+        return;
+      }
+      _retry = Timer(_retryDelays[attempt], () {
+        _retry = null;
+        if (current()) unawaited(_refresh(attempt + 1));
+      });
+    }
+
     // The hook can start a newer refresh or end this session synchronously.
     onNegotiating?.call();
     if (!current()) return false;
@@ -196,13 +209,8 @@ class DisplayCapabilityPublisher {
       if (!accepted || fallback || retrySettings) {
         if (!accepted && unsupported && !retrySettings) {
           onLegacy?.call(settingsReady);
-        } else if (attempt < _retryDelays.length) {
-          // Re-probe with a higher sequence even if the previous report
-          // reached the server. Never replay grants from an earlier probe.
-          _retry = Timer(_retryDelays[attempt], () {
-            _retry = null;
-            if (current()) unawaited(_refresh(attempt + 1));
-          });
+        } else {
+          retry();
         }
         return accepted;
       }
@@ -214,6 +222,7 @@ class DisplayCapabilityPublisher {
           grants: grants,
           current: current,
           legacy: () => onLegacy?.call(settingsReady),
+          retry: retry,
         );
       }
       return true;

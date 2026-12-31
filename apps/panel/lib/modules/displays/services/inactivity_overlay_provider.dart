@@ -34,6 +34,8 @@ class InactivityOverlayProvider {
   bool _wasActive = false;
   bool _wasCovered = false;
   bool _screenPowerOffRequested = false;
+  bool _wakingLocally = false;
+  VoidCallback? _reconcileBrightness;
   int _powerRequest = 0;
 
   // Overlapping sleeps share the state from before the first attempt. The
@@ -85,6 +87,7 @@ class InactivityOverlayProvider {
     if (!_isInitialized) return;
     _isInitialized = false;
     _cancelPowerRequest();
+    _reconcileBrightness = null;
 
     _inactivityTimer?.cancel();
 
@@ -159,8 +162,36 @@ class InactivityOverlayProvider {
 
   bool get powerOffRequested => _screenPowerOffRequested;
 
+  bool get blocksBrightness => _screenPowerOffRequested || _wakingLocally;
+
+  /// Keep one request for fresh settings, never a delayed hardware command.
+  void reconcileBrightnessOnWake(VoidCallback reconcile) {
+    if (_isInitialized && blocksBrightness) _reconcileBrightness = reconcile;
+  }
+
+  void brightnessWritten() {
+    if (_screenPowerOffRequested) _screenPowerService.brightnessWritten();
+  }
+
+  void _reconcileAfterWake() {
+    if (!_isInitialized || blocksBrightness) return;
+    final reconcile = _reconcileBrightness;
+    _reconcileBrightness = null;
+    reconcile?.call();
+  }
+
+  Future<void> _wakeLocally() async {
+    final request = _powerRequest;
+    _wakingLocally = true;
+    final success = await _screenPowerService.screenOn();
+    if (!_isInitialized || request != _powerRequest) return;
+    _wakingLocally = false;
+    if (success) _reconcileAfterWake();
+  }
+
   void _cancelPowerRequest() {
     _powerRequest++;
+    _wakingLocally = false;
     _beforeSleep = null;
   }
 
@@ -195,11 +226,12 @@ class InactivityOverlayProvider {
       return false;
     }
     final request = ++_powerRequest;
+    final wasWaking = _wakingLocally;
+    _wakingLocally = false;
     bool current() => _isInitialized && request == _powerRequest && mayApply();
 
     if (wake) {
-      _beforeSleep = null;
-      final needsPower = _screenPowerOffRequested || physical;
+      final needsPower = _screenPowerOffRequested || physical || wasWaking;
       // Keep the touch-to-wake overlay installed until a guarded wake
       // succeeds. A timeout in the power queue must not strand a dark panel.
       if (needsPower) {
@@ -209,9 +241,11 @@ class InactivityOverlayProvider {
         );
         if (!success || !current()) return false;
       }
+      _beforeSleep = null;
       _screenPowerOffRequested = false;
       _overlayManager.hide(id);
       resetTimer();
+      _reconcileAfterWake();
       return true;
     }
     final before = _beforeSleep ??= (
@@ -248,10 +282,12 @@ class InactivityOverlayProvider {
     // Clear the tentative flag before hide() notifies the touch listener.
     // A failed off needs no power route to dismiss the overlay.
     _screenPowerOffRequested = before.power;
-    if (!before.power && _screenPowerService.isScreenOff) {
-      unawaited(_screenPowerService.screenOn());
-    }
     if (!before.overlay) _overlayManager.hide(id);
+    if (!before.power && _screenPowerService.isScreenOff) {
+      unawaited(_wakeLocally());
+    } else {
+      _reconcileAfterWake();
+    }
     return false;
   }
 
@@ -278,7 +314,7 @@ class InactivityOverlayProvider {
       // async platform call hasn't completed yet.
       if (_screenPowerOffRequested) {
         _screenPowerOffRequested = false;
-        _screenPowerService.screenOn();
+        unawaited(_wakeLocally());
       }
       resetTimer();
     }

@@ -13,8 +13,9 @@ debounce and rollback. A PATCH saves the preference. Display.Updated refreshes t
 applies negotiated writes. A local microphone mute also enters the input queue immediately, even offline.
 
 After a missing or rejected capability report, the panel makes up to three new probes on the same
-connection, waiting 1, 2 and 4 seconds. Each report uses a higher sequence number. Disconnect, refresh
-and removal cancel pending retries. A new pairing starts negotiation again.
+connection, waiting 1, 2 and 4 seconds. Two refused Ready attempts use the same delayed retry budget.
+Each new report uses a higher sequence number. A refusal keeps legacy writes disabled. Disconnect,
+refresh and removal cancel pending retries. A new pairing starts negotiation again.
 
 On the first socket connection and every reconnect the panel requests current preferences from Displays.
 Registration can precede the first connection by several edits. A missed read shares the same
@@ -38,6 +39,18 @@ The panel reports applied, rejected, superseded or timed_out. A lost session lea
 gateway. An applied write is evidence only of successful execution. Unavailable readback stays unknown.
 Only independent fresh observations supported by [DHI-4](display-telemetry.md) belong on its stream.
 Version 1 accepts sensor and input reports. It does not report brightness, mixer levels or LED state.
+
+## Sleep and brightness
+
+The overlay keeps its original rollback state until sleep or wake succeeds. A failed wake preserves
+the last confirmed sleep. If a later wake times out and eventually lights the screen, the power queue
+restores sleep unless a newer request has taken over. A brightness write that finishes after sleep
+also triggers a check on the power queue, even when its command has already timed out.
+
+During physical sleep the panel rejects brightness edits. After a successful touch or remote wake,
+the same connection repeats Ready once for the latest rejected edit, after sending its result.
+The gateway can then issue a new command for the latest saved preference. The panel retains the
+original Ready time origin and discards the request on session change.
 
 ## Platform integration for AWP-3
 

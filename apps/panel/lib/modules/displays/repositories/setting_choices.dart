@@ -14,11 +14,9 @@ class SettingChoice {
 class SettingChoices extends ChangeNotifier {
   /// Capture must respect a local mute even while its save is in flight.
   static final microphone = Object();
+  static final speaker = Object();
 
   final Map<Object, SettingChoice> _choices = {};
-
-  /// A pending speaker mute also blocks commands that change its volume.
-  static final speaker = Object();
 
   /// What a page shows for a setting: the last choice, or else what is [stored]
   T shown<T>(Object setting, T stored) {
