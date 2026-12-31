@@ -92,6 +92,7 @@ class DisplayCapabilityPublisher {
         _sequences[socket]?.sequence == revision &&
         socket.sessionId == session &&
         displayId() == id;
+    var fallback = false;
     Map<String, dynamic> payload;
     HardwareCapabilities result;
     try {
@@ -99,6 +100,7 @@ class DisplayCapabilityPublisher {
       payload = result.report(id, session, revision);
     } catch (_) {
       // Unknown evidence blocks use while retaining the last known graph. No probe errors on the wire.
+      fallback = true;
       result = const HardwareCapabilities.unknown();
       payload = result.report(id, session, revision);
     }
@@ -139,9 +141,11 @@ class DisplayCapabilityPublisher {
         ack = null;
       }
       if (!current()) return false;
-      if (ack?.status != true) {
+      final accepted = ack?.status == true;
+      // An acknowledged fallback still needs a fresh probe before reporting.
+      if (!accepted || fallback) {
         final unsupported =
-            ack?.message == "Event '$_report' is not supported.";
+            !accepted && ack?.message == "Event '$_report' is not supported.";
         if (!unsupported && attempt < _retryDelays.length) {
           // A busy report already supersedes older grants. Probe again with a
           // higher sequence, without replaying the previous hardware state.
@@ -150,7 +154,7 @@ class DisplayCapabilityPublisher {
             if (current()) unawaited(_refresh(attempt + 1));
           });
         }
-        return false;
+        return accepted;
       }
       final serverAck = ack?.data?['accepted_at'];
       // An older server may accept capabilities without providing a clock.

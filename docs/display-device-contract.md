@@ -94,8 +94,10 @@ Send the Socket.IO `command` envelope with `event` set to `DisplaysModule.Displa
 the report as `payload`. Only a successful `devices-display` handler result in the acknowledgement confirms
 acceptance. The outer `ok` alone only confirms dispatch. The panel waits up to five seconds each for discovery
 and acknowledgement, independently of dashboard initialization. Failed or timed-out discovery sends an
-empty partial report. After a rejection, send failure or missing acknowledgement the panel retries after
-1, 2 and 4 seconds unless the server explicitly reports an unsupported event. Each attempt probes again
+empty partial report. Even if the server accepts this fallback, the panel retries discovery after
+1, 2 and 4 seconds. A successful probe that explicitly reports unknown hardware stops retries.
+Rejections, send failures and missing acknowledgements share the same retry budget. An explicitly
+unsupported event stops retries immediately. Each attempt probes again
 and uses a higher sequence. Replacing the publisher on the same socket continues that sequence.
 A new refresh supersedes the pending retry. A change of display or socket, disconnection or disposal
 prevents the old attempt from publishing.

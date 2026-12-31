@@ -3,7 +3,7 @@ import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
@@ -14,6 +14,7 @@ import { TokenOwnerType } from '../../auth/auth.constants';
 import { TokensService } from '../../auth/services/tokens.service';
 import { PageEntity } from '../../dashboard/entities/dashboard.entity';
 import { SpaceEntity } from '../../spaces/entities/space.entity';
+import { DisplayAssignmentWriter, SpacesService } from '../../spaces/services/spaces.service';
 import { DISPLAYS_MODULE_NAME, EventType, HomeMode } from '../displays.constants';
 import { DisplaysNotFoundException, DisplaysValidationException } from '../displays.exceptions';
 import { UpdateDisplayDto } from '../dto/update-display.dto';
@@ -22,7 +23,7 @@ import { DisplayEntity } from '../entities/displays.entity';
 import { SpaceSelectionValidatorRegistryService } from './space-selection-validator-registry.service';
 
 /** Installed by the Devices integration. Removal remains active while the plugin is stopped. */
-export interface DisplayDeviceLifecycle {
+export interface DisplayDeviceLifecycle extends DisplayAssignmentWriter {
 	reconcile(displayId: string): Promise<void>;
 	remove(displayId: string, removeRegistration: (manager: EntityManager) => Promise<void>): Promise<void>;
 }
@@ -35,6 +36,7 @@ export class DisplaysService {
 
 	registerDeviceLifecycle(lifecycle: DisplayDeviceLifecycle): void {
 		this.deviceLifecycle = lifecycle;
+		this.spaces?.registerDisplayAssignment(lifecycle);
 	}
 
 	async reconcileDevice(id: string): Promise<void> {
@@ -55,6 +57,7 @@ export class DisplaysService {
 		private readonly eventEmitter: EventEmitter2,
 		private readonly spaceSelectionValidatorRegistry: SpaceSelectionValidatorRegistryService,
 		private readonly tokensService: TokensService,
+		@Optional() private readonly spaces?: SpacesService,
 	) {}
 
 	async findAll(): Promise<DisplayEntity[]> {
@@ -156,8 +159,11 @@ export class DisplaysService {
 		await this.validateHomeModePageCombination(effectiveHomeMode, effectiveHomePageId);
 
 		const changes = this.changedFields(display, dtoInstance);
+		const syncDevice = dtoInstance.name !== undefined || dtoInstance.space_id !== undefined;
 
 		if (Object.keys(changes).length === 0) {
+			// A previous attempt may have committed the display before device reconciliation failed.
+			if (syncDevice) await this.reconcileDevice(id);
 			return display;
 		}
 
@@ -169,7 +175,7 @@ export class DisplaysService {
 		this.logger.debug(`Successfully updated display with id=${id}`);
 
 		this.eventEmitter.emit(EventType.DISPLAY_UPDATED, updatedDisplay);
-		if ('name' in changes || 'spaceId' in changes) {
+		if (syncDevice) {
 			await this.reconcileDevice(id);
 		}
 
@@ -205,7 +211,11 @@ export class DisplaysService {
 
 		this.logger.debug(`Successfully removed display with id=${id}`);
 
-		this.eventEmitter.emit(EventType.DISPLAY_DELETED, { id });
+		try {
+			this.eventEmitter.emit(EventType.DISPLAY_DELETED, { id });
+		} catch (error) {
+			this.logger.error(`Display id=${id} was removed, but the deletion notification failed`, error as Error);
+		}
 	}
 
 	/**

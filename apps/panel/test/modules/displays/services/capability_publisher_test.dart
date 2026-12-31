@@ -450,17 +450,51 @@ void main() {
     });
   });
 
+  test('an acknowledged probe failure is retried on the same socket', () {
+    fakeAsync((clock) {
+      hardware.next = () async => throw StateError('failed discovery');
+      publisher.start();
+      socket.connect('a');
+      clock.flushMicrotasks();
+      expect(socket.messages.single['channels'], isEmpty);
+      hardware.next = () async => _fixture;
+      clock.elapse(const Duration(milliseconds: 999));
+      expect(socket.messages, hasLength(1));
+      clock.elapse(const Duration(milliseconds: 1));
+      expect(socket.messages.map((m) => m['sequence']), [1, 2]);
+      expect(socket.messages.last['session_id'], 'a');
+      expect(socket.messages.last['complete'], isTrue);
+      expect(clock.nonPeriodicTimerCount, 0);
+    });
+  });
+
+  test('acknowledged fallback reports have a bounded retry budget', () {
+    fakeAsync((clock) {
+      hardware.next = () async => throw StateError('failed discovery');
+      publisher.start();
+      socket.connect('a');
+      clock.elapse(const Duration(minutes: 1));
+      expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
+      expect(socket.messages.every((m) => m['complete'] == false), isTrue);
+      expect(clock.nonPeriodicTimerCount, 0);
+    });
+  });
+
   test('a hung probe cannot stall startup or send a late descriptor', () {
     fakeAsync((clock) {
       final slow = Completer<HardwareCapabilities>();
       hardware.next = () => slow.future;
       publisher.start();
       socket.connect('a');
-      clock.elapse(const Duration(seconds: 6));
+      clock.elapse(const Duration(seconds: 5));
       expect(socket.messages.single['channels'], isEmpty);
+      hardware.next = () async => _fixture;
+      clock.elapse(const Duration(seconds: 1));
+      expect(socket.messages.last['complete'], isTrue);
       slow.complete(_fixture);
       clock.flushMicrotasks();
-      expect(socket.messages, hasLength(1));
+      expect(socket.messages.map((m) => m['sequence']), [1, 2]);
+      expect(clock.nonPeriodicTimerCount, 0);
     });
   });
 

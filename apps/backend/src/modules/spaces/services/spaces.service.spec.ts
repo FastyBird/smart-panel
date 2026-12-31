@@ -102,8 +102,17 @@ describe('SpacesService', () => {
 			find: jest.fn().mockResolvedValue([]),
 			createQueryBuilder: jest.fn(() => mockQueryBuilder),
 			manager: {
-				transaction: jest.fn(async (run: (m: { createQueryBuilder: () => unknown }) => Promise<number>) =>
-					run({ createQueryBuilder: () => deviceRepositoryStub.createQueryBuilder() as unknown }),
+				transaction: jest.fn(
+					async (
+						run: (m: {
+							createQueryBuilder: () => unknown;
+							getRepository: () => Repository<DisplayEntity>;
+						}) => Promise<unknown>,
+					) =>
+						run({
+							createQueryBuilder: () => deviceRepositoryStub.createQueryBuilder() as unknown,
+							getRepository: () => displayRepository,
+						}),
 				),
 			},
 		};
@@ -209,7 +218,6 @@ describe('SpacesService', () => {
 					provide: EventEmitter2,
 					useValue: {
 						emit: jest.fn(),
-						emitAsync: jest.fn(),
 					},
 				},
 				{

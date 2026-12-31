@@ -64,7 +64,7 @@ choices, brightness routes, scoped identifiers and explicit removal.
   retries verifies a single refresh on drain and suppression after a socket change or plugin stop.
 - [Panel tests](../../apps/panel/test/modules/displays/services/capability_publisher_test.dart) exercise a fake
   provider, mocked Linux and Android routes, reordered and timed-out probes, a busy backend, late acknowledgements,
-  bounded retries, sequence continuity across publisher replacement and cancellation when the display or
+  bounded recovery after an acknowledged fallback, sequence continuity across publisher replacement and cancellation when the display or
   connection changes. A
   [loopback test](../../apps/panel/test/core/services/socket_test.dart) checks the Socket.IO session ID.
   [Pairing tests](../../apps/panel/test/core/utils/installation_address_test.dart) cover missing Ethernet,
