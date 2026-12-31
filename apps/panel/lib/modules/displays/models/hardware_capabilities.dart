@@ -154,8 +154,15 @@ class DisplayPeripheral {
 class HardwareCapabilities {
   final bool complete;
   final List<DisplayPeripheral> channels;
-  const HardwareCapabilities(this.channels, {required this.complete});
-  const HardwareCapabilities.unknown() : complete = false, channels = const [];
+
+  /// Local discovery state. A timed-out peripheral does not invalidate other evidence.
+  final bool retryDiscovery;
+  const HardwareCapabilities(
+    this.channels, {
+    required this.complete,
+    this.retryDiscovery = false,
+  });
+  const HardwareCapabilities.unknown() : this(const [], complete: false);
 
   Map<String, dynamic> report(
     String displayId,

@@ -144,8 +144,8 @@ class DisplayCapabilityPublisher {
       }
       if (!current()) return false;
       final accepted = ack?.status == true;
-      // An acknowledged fallback still needs a fresh probe before reporting.
-      if (!accepted || fallback) {
+      // Partial discovery can retry without suppressing telemetry for working devices.
+      if (!accepted || fallback || result.retryDiscovery) {
         final unsupported =
             !accepted && ack?.message == "Event '$_report' is not supported.";
         if (!unsupported && attempt < _retryDelays.length) {
@@ -156,7 +156,7 @@ class DisplayCapabilityPublisher {
             if (current()) unawaited(_refresh(attempt + 1));
           });
         }
-        return accepted;
+        if (!accepted || fallback) return accepted;
       }
       final serverAck = ack?.data?['accepted_at'];
       // An older server may accept capabilities without providing a clock.

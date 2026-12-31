@@ -59,7 +59,7 @@ export class DisplayDeviceLifecycleService
 	private state: ServiceState = 'stopped';
 	private attempt = 0;
 	private sweepRetry?: NodeJS.Timeout;
-	private readonly retries = new Map<string, NodeJS.Timeout>();
+	private readonly retries = new Map<string, { timer: NodeJS.Timeout; refresh: boolean }>();
 	private destroyed = false;
 
 	constructor(
@@ -85,7 +85,7 @@ export class DisplayDeviceLifecycleService
 	private beginAttempt(): number {
 		clearTimeout(this.sweepRetry);
 		this.sweepRetry = undefined;
-		for (const timer of this.retries.values()) clearTimeout(timer);
+		for (const { timer } of this.retries.values()) clearTimeout(timer);
 		this.retries.clear();
 		return ++this.attempt;
 	}
@@ -238,21 +238,28 @@ export class DisplayDeviceLifecycleService
 	}
 
 	private retryConnection(id: string, attempt: number, delayMs: number, refresh = false): void {
-		if (!this.active || attempt !== this.attempt || this.retries.has(id)) return;
+		if (!this.active || attempt !== this.attempt) return;
+		const pending = this.retries.get(id);
+		if (pending) {
+			// A placement retry can also own startup recovery. Keep the original deadline.
+			pending.refresh ||= refresh;
+			return;
+		}
 		const timer = setTimeout(() => {
-			this.retries.delete(id);
 			if (!this.active || attempt !== this.attempt) return;
+			this.retries.delete(id);
 			// Re-read the registration and the live socket, never replay a captured online state.
 			void this.reconcile(id)
 				.then(() => {
-					if (refresh && attempt === this.attempt) this.requestCapabilityRefresh(id);
+					if (retry.refresh && attempt === this.attempt) this.requestCapabilityRefresh(id);
 				})
 				.catch((error: unknown) => {
 					this.logger.warn(`Failed to refresh display device ${id}`, (error as Error).stack);
-					this.retryConnection(id, attempt, Math.min(30000, delayMs * 2), refresh);
+					this.retryConnection(id, attempt, Math.min(30000, delayMs * 2), retry.refresh);
 				});
 		}, delayMs);
-		this.retries.set(id, timer.unref());
+		const retry = { timer: timer.unref(), refresh };
+		this.retries.set(id, retry);
 	}
 
 	/** Use the space writer's transaction. Never provision a device or change availability here. */

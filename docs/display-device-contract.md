@@ -93,9 +93,11 @@ Restarting the plugin also requests a fresh report from each still-connected dis
 Send the Socket.IO `command` envelope with `event` set to `DisplaysModule.DisplayCapabilities.Report` and
 the report as `payload`. Only a successful `devices-display` handler result in the acknowledgement confirms
 acceptance. The outer `ok` alone only confirms dispatch. The panel waits up to five seconds each for discovery
-and acknowledgement, independently of dashboard initialization. Failed or timed-out discovery sends an
-empty partial report. Even if the server accepts this fallback, the panel retries discovery after
-1, 2 and 4 seconds. A successful probe that explicitly reports unknown hardware stops retries.
+and acknowledgement, independently of dashboard initialization. A failed or timed-out probe of the
+whole panel sends an empty partial report. If only the Linux mixer times out, the panel keeps verified
+backlight evidence and reports unknown speaker controls. In both cases the panel retries discovery after
+1, 2 and 4 seconds even if the server accepts the report. A successful probe that explicitly reports
+unknown hardware stops retries.
 Rejections, send failures and missing acknowledgements share the same retry budget. An explicitly
 unsupported event stops retries immediately. Each attempt probes again
 and uses a higher sequence. Replacing the publisher on the same socket continues that sequence.
