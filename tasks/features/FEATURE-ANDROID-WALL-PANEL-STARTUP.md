@@ -60,6 +60,10 @@ device-owner provisioning.
 - [x] Verify that an unbound token never reaches the configured host, failed pairing resets can be retried,
       and registration refusals explain the required action without polling the gateway.
 - [x] Exercise failed runtime resets, retry after restoring storage and the disabled Home action under a lock.
+- [x] Simulate the Home picker taking the top resumed position without pausing the panel on API 29 and 35.
+      Verify that focus loss alone still times out and that a later pause cannot complete the request twice.
+- [ ] Check the actual Home picker in full screen and supported multi-window modes, including cancellation
+      and a silent launch refusal. Confirm the previous launcher remains available.
 - [ ] Run the [physical checks](../../docs/android-wall-panel-startup.md#verification) separately on Gen1 A and B
       after identification. Portworld and MOES / Tuya still need identification. No installation, Android
       chooser interaction, firmware, real network or power-cycle result is claimed.

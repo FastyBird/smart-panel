@@ -27,8 +27,12 @@ overlays. The shortcut cannot dismiss a lock.
 The Home component is disabled on install. Confirmation makes it eligible for selection, including after leaving
 the picker without choosing it. Only Android controls the default. The panel checks for another accessible
 launcher and a Home picker before offering itself. On API 29 and later it also checks role availability.
-Screen pinning and lock task mode block the shortcut. If the launch throws or the panel stays in the
-foreground for three seconds, the panel reports the problem and restores the previous eligibility.
+Screen pinning and lock task mode block the shortcut. The panel waits for Android to pause it or, in
+[multi-window mode](https://developer.android.com/develop/ui/views/layout/support-multi-window-mode#multi-resume)
+on Android 10 and later, to make another activity the top resumed activity. This lets the picker open beside
+the panel. A window focus change alone does not confirm the launch. If the launch throws or neither
+signal arrives within three seconds, the panel reports the problem and restores the previous eligibility.
+These signals indicate an activity transition. Verify that the vendor actually opens the Home picker.
 Leaving a picker that opened without selecting anything keeps the offer. A vendor setting named
 “Home App” may only launch an app on boot. Record that result as **vendor startup only** unless the standard
 picker, Home key and restoration have been verified independently.
@@ -108,6 +112,10 @@ intent delivery, task reuse and boot separately. Record each step against the ex
 1. Verify the ordinary launcher, the untouched default, cancellation of both choices, the vendor recovery route
    and the absence of the diagnostic in the Home picker. Where a policy blocks Settings, verify the error
    and unchanged Home eligibility. Verify the disabled shortcut while an offline error covers the lock.
+   On Android 10 and later, repeat in split screen or freeform if supported. Leave the picker open
+   beside the panel for over three seconds. Confirm Smart Panel stays listed, then cancel and verify
+   the original launcher remains the default. Repeat in full screen. If a launch is silently blocked,
+   opening the notification shade must not turn it into a successful offer.
 2. Select Home if available. Alternate ordinary and Home launches, rotate and recreate the activity, and
    restart the process. Verify one display, room, navigation stack and socket. Check lock, alarm, permission
    and system dialogs on the actual usable screen.

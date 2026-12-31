@@ -75,8 +75,8 @@ class HomeActivity : Activity() {
 						rollback = previous
 					}
 				}
-				// A normal return alone doesn't establish that Settings took
-				// the foreground. Wait for onPause, bounded on restricted ROMs.
+				// MainActivity confirms a pause or a multi-window activity handoff.
+				// Keep the deadline for devices that silently block the launch.
 				handler.postDelayed(timeout, 3000L)
 				activity.startActivity(settings)
 			} catch (_: RuntimeException) {

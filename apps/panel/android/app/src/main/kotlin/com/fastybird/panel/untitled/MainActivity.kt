@@ -101,6 +101,16 @@ class MainActivity : FlutterActivity() {
 		}
 	}
 
+	override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+		super.onTopResumedActivityChanged(isTopResumedActivity)
+		// In split screen or freeform, Settings can take over without pausing us.
+		// Losing window focus alone (e.g. to the notification shade) is insufficient.
+		if (!isTopResumedActivity && isInMultiWindowMode) {
+			homeSettings?.finish(!isFinishing && !isChangingConfigurations)
+		}
+	}
+
 	override fun onPause() {
 		homeSettings?.finish(!isFinishing && !isChangingConfigurations)
 		probe?.finish()
