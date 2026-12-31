@@ -48,6 +48,7 @@
 	},
 	"messages": {
 		"loadError": "Nepodarilo sa načítať konfiguráciu",
+		"pluginStatusLoadError": "Nepodarilo sa načítať stav pluginov",
 		"configAudio": {
 			"edited": "Zmeny uložené! Konfigurácia zvuku bola aktualizovaná.",
 			"notEdited": "Niečo sa pokazilo. Aktualizácia konfigurácie zvuku nebola úspešná."

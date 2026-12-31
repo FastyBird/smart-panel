@@ -48,6 +48,7 @@
 	},
 	"messages": {
 		"loadError": "Error al cargar la configuración",
+		"pluginStatusLoadError": "Error al cargar el estado de los complementos",
 		"configAudio": {
 			"edited": "¡Cambios guardados! La configuración de audio ha sido actualizada.",
 			"notEdited": "Algo salió mal. La actualización de la configuración de audio no fue exitosa."

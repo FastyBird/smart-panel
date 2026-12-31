@@ -29,6 +29,25 @@
 			</el-button>
 		</el-alert>
 
+		<!-- How the plugins run is extra: without it the page still works, only the states are missing -->
+		<el-alert
+			v-else-if="servicesFailed && !servicesLoaded && activeTab === 'plugins' && !(isPhone && isEditRoute)"
+			type="warning"
+			:title="t('configModule.messages.pluginStatusLoadError')"
+			:closable="false"
+			show-icon
+			class="shrink-0"
+			data-test-id="config-services-error"
+		>
+			<el-button
+				size="small"
+				class="mt-2"
+				@click="loadServices"
+			>
+				{{ t('configModule.buttons.retry.title') }}
+			</el-button>
+		</el-alert>
+
 		<el-tabs
 			:model-value="activeTab"
 			:before-leave="onTabLeave"
@@ -199,6 +218,7 @@ const storesManager = injectStoresManager();
 const extensionsStore = storesManager.getStore(extensionsStoreKey);
 
 const loadFailed = ref<boolean>(false);
+const servicesFailed = ref<boolean>(false);
 
 const activeTab = computed<ConfigTab>(
 	(): ConfigTab => (route.name === RouteNames.CONFIG_PLUGINS || route.name === RouteNames.CONFIG_PLUGIN_EDIT ? 'plugins' : 'modules')
@@ -318,11 +338,20 @@ const onModuleToggle = (module: string, value: boolean): void => {
 	void toggleEnabled(module, value);
 };
 
+const loadServices = async (): Promise<void> => {
+	servicesFailed.value = false;
+
+	try {
+		await fetchServices();
+	} catch {
+		servicesFailed.value = true;
+	}
+};
+
 const load = async (): Promise<void> => {
 	loadFailed.value = false;
 
-	// How the plugins run is extra: without it the page still works
-	fetchServices().catch((): void => {});
+	void loadServices();
 
 	try {
 		await Promise.all([fetchConfigPlugins(), fetchExtensions()]);

@@ -48,6 +48,7 @@
 	},
 	"messages": {
 		"loadError": "Nie udało się wczytać konfiguracji",
+		"pluginStatusLoadError": "Nie udało się wczytać stanu wtyczek",
 		"configAudio": {
 			"edited": "Zmiany zapisane! Konfiguracja audio została zaktualizowana.",
 			"notEdited": "Coś poszło nie tak. Aktualizacja konfiguracji audio nie powiodła się."

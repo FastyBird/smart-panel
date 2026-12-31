@@ -334,6 +334,22 @@ describe('LayoutConfig.vue', (): void => {
 		expect((vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1) as HTMLElement).dataset.itemId).toBe('notifications-slack');
 	});
 
+	it('says when the states of the plugins could not be read, and reads only them again', async (): Promise<void> => {
+		mocks.servicesLoaded.value = false;
+		mocks.fetchServices.mockRejectedValueOnce(new Error('offline'));
+
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		expect(wrapper.find('[data-test-id="config-load-error"]').exists()).toBe(false);
+
+		await wrapper.find('[data-test-id="config-services-error"] button').trigger('click');
+		await flushPromises();
+
+		expect(mocks.fetchServices).toHaveBeenCalledTimes(2);
+		expect(mocks.fetchConfigPlugins).toHaveBeenCalledTimes(1);
+		expect(wrapper.find('[data-test-id="config-services-error"]').exists()).toBe(false);
+	});
+
 	it('says when the settings could not be read, and reads them again', async (): Promise<void> => {
 		mocks.fetchExtensions.mockRejectedValueOnce(new Error('offline'));
 

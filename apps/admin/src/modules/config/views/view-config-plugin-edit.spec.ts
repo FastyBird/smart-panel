@@ -23,6 +23,7 @@ const { push, phone, confirmDiscard, fetchConfigPlugin, fetchServices, leaveGuar
 
 const config = reactive<{ type: string; enabled: boolean; webhookUrl: string }>({ type: 'notifications-slack', enabled: false, webhookUrl: '' });
 const services = ref<{ extensionType: string; state: ExtensionsModuleServiceState; healthy?: boolean }[]>([]);
+const areServicesLoading = ref<boolean>(false);
 const hasForm = ref<boolean>(true);
 // Whether a save stays under way instead of being answered at once
 const slowSave = ref<boolean>(false);
@@ -97,7 +98,7 @@ vi.mock('../composables/usePlugin', () => ({
 }));
 
 vi.mock('../../extensions/composables/useServices', () => ({
-	useServices: () => ({ services, fetchServices }),
+	useServices: () => ({ services, areLoading: areServicesLoading, fetchServices }),
 }));
 
 vi.mock('../composables/useConfigDiscard', () => ({
@@ -118,6 +119,7 @@ describe('ViewConfigPluginEdit', () => {
 		config.enabled = false;
 		config.webhookUrl = '';
 		services.value = [];
+		areServicesLoading.value = false;
 		hasForm.value = true;
 		slowSave.value = false;
 		phone.value = false;
@@ -209,6 +211,38 @@ describe('ViewConfigPluginEdit', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it('waits for a read already under way, which may tell the state from before the save, and reads again', async () => {
+		const wrapper = await render();
+
+		await wrapper.find('[data-test-id="config-identity-enabled"] input').setValue(true);
+		await flushPromises();
+
+		let finishFirst: () => void = () => {};
+
+		areServicesLoading.value = true;
+		fetchServices.mockReturnValueOnce(new Promise<void>((resolve) => (finishFirst = resolve)));
+
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		try {
+			await wrapper.find('[data-test-id="form-footer-save"]').trigger('click');
+			await wrapper.vm.$nextTick();
+			await wrapper.vm.$nextTick();
+
+			wrapper.unmount();
+			vi.advanceTimersByTime(1500);
+		} finally {
+			vi.useRealTimers();
+		}
+
+		await flushPromises();
+		expect(fetchServices).toHaveBeenCalledTimes(1);
+
+		finishFirst();
+		await flushPromises();
+		expect(fetchServices).toHaveBeenCalledTimes(2);
 	});
 
 	it('discards in place: the form starts over from the saved settings', async () => {

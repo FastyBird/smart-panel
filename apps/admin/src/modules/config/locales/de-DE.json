@@ -48,6 +48,7 @@
 	},
 	"messages": {
 		"loadError": "Konfiguration konnte nicht geladen werden",
+		"pluginStatusLoadError": "Status der Plugins konnte nicht geladen werden",
 		"configAudio": {
 			"edited": "Änderungen gespeichert! Die Audio-Konfiguration wurde aktualisiert.",
 			"notEdited": "Etwas ist schiefgelaufen. Die Aktualisierung der Audio-Konfiguration war nicht erfolgreich."
