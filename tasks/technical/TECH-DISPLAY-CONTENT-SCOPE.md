@@ -5,7 +5,7 @@ Type: technical
 Scope: backend
 Size: medium
 Parent: EPIC-DISPLAY-DATA-SCOPING
-Status: planned
+Status: done
 Priority: P0
 Created: 2026-12-30
 GitHub: [#2054](https://github.com/FastyBird/smart-panel/issues/2054)
@@ -41,13 +41,13 @@ Running graphs on the display, changing the automation engine or revealing hidde
 
 ## 4. Acceptance criteria
 
-- [ ] Honor shared and explicitly targeted pages, order, home selection and signage rules. Include dependencies
+- [x] Honor shared and explicitly targeted pages, order, home selection and signage rules. Include dependencies
       from device-detail pages, preview tiles, channel data sources and scene tiles.
-- [ ] Include room scenes, explicitly referenced scenes and Entry house-mode choices under the current enabled and
+- [x] Include room scenes, explicitly referenced scenes and Entry house-mode choices under the current enabled and
       triggerable rules. Keep the information needed for confirmed, partial and unconfirmed composite results.
-- [ ] Return only the relevant automation summaries, including disabled ones that can be enabled. Keep graphs,
+- [x] Return only the relevant automation summaries, including disabled ones that can be enabled. Keep graphs,
       action targets and unrelated device state on the server.
-- [ ] Deduplicate repeated references, terminate cycles and bound unknown or broken references. Changes to
+- [x] Deduplicate repeated references, terminate cycles and bound unknown or broken references. Changes to
       assignment, content or visibility change the resolved set.
 
 ## 5. Verification
@@ -59,3 +59,34 @@ scene, move an automation and check both panels' resulting sets.
 
 Use existing page and plugin registrations. A reference can select only resources already allowed for that caller.
 Avoid traversing an automation graph to populate a panel.
+
+## 7. Backend handoff
+
+`DashboardModule` exports [DisplayContentScopeService](../../apps/backend/src/modules/dashboard/services/display-content-scope.service.ts).
+Call `resolve(displayId)` with the authenticated display ID. For Master detail pass `{ masterRoomId }` as the
+second argument. DDS-2 reloads the assignment and validates the room. Keep authorization at the command boundary.
+
+- DDS-4 takes the sorted, unique `deviceIds` from [DisplayContentScope](../../apps/backend/src/modules/dashboard/services/display-content-scope.ts).
+  They combine system devices with validated dashboard dependencies. Recheck visibility at hydration.
+  `content.channels` records the readable device, channel and property paths of channel data sources.
+  Keep the original `doorbellDeviceIds` rule for ring delivery.
+- DDS-5 should use `content.pageIds` in order, `home`, `cardIds`, `tileIds` and `dataSourceIds` when assembling the
+  snapshot. Loading every child of an admitted parent would restore excluded references. The dashboard type
+  mappings declare one dependency per row. Only the fixed page, card, tile and source ownership paths are
+  followed. Unknown, disabled or broken contributions drop their branch. Counts in `unavailable` omit target IDs.
+- `content.scenes` combines runnable system choices and visible scene tiles. For DDS-7, `requiresActionResults`
+  selects composite dispatch even when the target device is outside the display. An acknowledgement alone leaves
+  that result unconfirmed. Keep the existing action results and composite statuses for confirmed and partial
+  outcomes. Scene execution and command feedback remain separate from selection.
+- `content.automations` uses the existing graph-free summary query by owning space, including disabled entries.
+  The resolver adds no transport, snapshot revision or persistence.
+
+## 8. Local verification
+
+From `apps/backend` with generated channel and device specs, run
+`pnpm exec jest --runInBand --testTimeout=60000 --runTestsByPath src/modules/dashboard/services/display-content-scope.integration.spec.ts src/modules/displays/services/display-space-scope.integration.spec.ts`.
+The [SQLite suite](../../apps/backend/src/modules/dashboard/services/display-content-scope.integration.spec.ts)
+uses the DDS-1 home and real space and dashboard registrations. Replacing the outdoor detail page with a card
+and a tile referencing the outdoor channel took 18 SQL queries for the kitchen. Fifty tiles with the same
+dependency also took 18 queries. At 301 tiles the second batch of parent IDs brought the count to 19.
+These counts include DDS-2 selection and exclude fixture setup, device hydration and transport.
