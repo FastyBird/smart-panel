@@ -2,6 +2,7 @@ import {
 	ChannelCategory,
 	ConnectionState,
 	DataTypeType,
+	DeviceCategory,
 	PermissionType,
 	PropertyCategory,
 } from '../../devices/devices.constants';
@@ -117,6 +118,38 @@ describe('HomeTargetQueryService', () => {
 			device(readOnly),
 		]);
 	});
+
+	it.each(['revoked', 'disconnected', 'retained', 'revoked on empty page'] as const)(
+		'rechecks a display from an earlier page when the grant is %s',
+		async (change) => {
+			const display = property(1, PermissionType.READ_WRITE);
+			Object.assign(device(display), { category: DeviceCategory.DISPLAY });
+			(display.channel as { category: ChannelCategory }).category = ChannelCategory.SCREEN;
+			const hidden = properties(499, 2);
+			for (const item of hidden) device(item).hidden = true;
+			const tail = change === 'revoked on empty page' ? [] : properties(100, 501);
+			let granted = true;
+			platformRegistry.get.mockReturnValue({ canWriteProperty: () => Promise.resolve(granted) });
+			propertiesService.findWritableCandidates
+				.mockResolvedValueOnce({ properties: [display, ...hidden], total: 600 })
+				.mockImplementationOnce(() => {
+					granted = change === 'retained' || change === 'disconnected';
+					return Promise.resolve({ properties: tail, total: 500 + tail.length });
+				});
+			const online = status(true, ConnectionState.CONNECTED);
+			const latest = change === 'disconnected' ? status(false, ConnectionState.DISCONNECTED) : online;
+			connectionStates.readLatestMany
+				.mockResolvedValueOnce(new Map([[device(display).id, online]]))
+				.mockResolvedValueOnce(new Map([[device(display).id, latest]]));
+
+			const result = await service.getWritableProperties({ profile });
+
+			expect(connectionStates.readLatestMany).toHaveBeenNthCalledWith(2, expect.arrayContaining([device(display)]));
+			const expected = change === 'retained' ? [display, ...tail.slice(0, 99)] : tail;
+			expect(result.properties.map((item) => item.property_id)).toEqual(expected.map((item) => item.id));
+			expect(result.truncated).toBe(change === 'retained');
+		},
+	);
 
 	it('pages past 500 filtered candidates and retains the ordered first 100 of 101 actionable targets', async () => {
 		const offline = properties(500, 1);

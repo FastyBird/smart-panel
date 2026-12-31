@@ -44,8 +44,9 @@ export const useSceneActionTarget = (
 
 	// Retaining an existing write is an edit-only exception. Never offer it in the picker or use it to enable an action.
 	const canKeepSavedTarget = (saved: SceneTarget): boolean => {
+		const disabling = saved.enabled && !model.enabled && isManagedDisplay(device.value);
 		if (
-			!unavailable.value ||
+			(!unavailable.value && !disabling) ||
 			model.deviceId !== saved.deviceId ||
 			model.channelId !== saved.channelId ||
 			model.propertyId !== saved.propertyId ||

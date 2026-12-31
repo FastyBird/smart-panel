@@ -92,32 +92,35 @@ export class HomeTargetQueryService {
 		propertyLimit: number,
 		candidateLimit: number,
 	): Promise<ChannelPropertyEntity[]> {
-		const actionable: ChannelPropertyEntity[] = [];
+		const isDisplay = (property: ChannelPropertyEntity): boolean =>
+			this.getDevice(property).category === DeviceCategory.DISPLAY;
+		let actionable: ChannelPropertyEntity[] = [];
 		let offset = 0;
 
 		while (true) {
 			const candidates = await this.channelsPropertiesService.findWritableCandidates(candidateLimit, offset);
 
-			if (candidates.properties.length === 0) {
+			// A display can lose its session while the next page loads, even if that page comes back empty.
+			const batch = [...actionable.filter(isDisplay), ...candidates.properties];
+			if (batch.length === 0) {
 				return actionable;
 			}
 
 			offset += candidates.properties.length;
-			const devices = this.uniqueDevices(candidates.properties);
+			const devices = this.uniqueDevices(batch);
 			const availableDevices = devices.filter(
 				(device) => device.enabled && !device.hidden && this.platformRegistryService.get(device) !== null,
 			);
 			const availableDeviceIds = new Set(availableDevices.map((device) => device.id));
 			const statuses = await this.deviceConnectionStateService.readLatestMany(availableDevices);
 
-			const displays = candidates.properties.filter(
-				(property) => this.getDevice(property).category === DeviceCategory.DISPLAY,
-			);
+			const displays = batch.filter(isDisplay);
 			const offered = new Set(
 				await Promise.all(
 					displays.map(async (property) => {
 						const device = this.getDevice(property);
-						return statuses.get(device.id)?.online &&
+						return availableDeviceIds.has(device.id) &&
+							statuses.get(device.id)?.online &&
 							(await isDisplayControl(
 								this.platformRegistryService,
 								device,
@@ -130,6 +133,7 @@ export class HomeTargetQueryService {
 				),
 			);
 
+			actionable = actionable.filter((property) => !isDisplay(property) || offered.has(property.id));
 			for (const property of candidates.properties) {
 				const device = this.getDevice(property);
 				const status = statuses.get(device.id);
@@ -150,7 +154,7 @@ export class HomeTargetQueryService {
 				}
 			}
 
-			if (offset >= candidates.total) {
+			if (candidates.properties.length === 0 || offset >= candidates.total) {
 				return actionable;
 			}
 		}

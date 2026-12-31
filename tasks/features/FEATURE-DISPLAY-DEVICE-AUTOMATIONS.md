@@ -66,6 +66,8 @@ possible. Keep local privacy restrictions in force across all entry points.
 The [paired scenario](../../docs/display-hardware-simulator.md#automations-scenes-and-buddy) covers the real
 automation engine, local scenes, device command dispatch and Buddy tools. The admin uses the live hardware
 view introduced by DHI-8. Picker tests cover removing obsolete events and disabling an unchanged saved
-scene action offline. New writes require a current grant. Home state tests verify that private and stale
-rows do not consume page limits and that losing a grant during a history read withholds the result.
+scene action offline or after the panel narrows its choices. New writes and re-enabling a saved action
+require a current grant. Home state tests verify that private and stale rows do not consume page limits
+and that losing a grant during a history read withholds the result. Writable target tests cover revocation
+and disconnection between pages, including an empty final page, ordering and truncation.
 The existing panel execution protocol handles the commands unchanged.

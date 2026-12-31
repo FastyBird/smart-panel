@@ -125,6 +125,20 @@ describe('local scene action edit form', () => {
 			expect(backend.GET).not.toHaveBeenCalled();
 		});
 
+		it('can disable a saved command that is no longer among the connected display choices', async () => {
+			backend.GET.mockResolvedValue(hardware('connected', [{ ...command, choices: ['sleep'] }]));
+			const wrapper = await edit();
+			await wrapper.get('input[name="enabled"]').setValue(false);
+			expect(await submit(wrapper)).toMatchObject({ ...target, enabled: false });
+		});
+
+		it('cannot re-enable a saved command outside the connected display choices', async () => {
+			backend.GET.mockResolvedValue(hardware('connected', [{ ...command, choices: ['sleep'] }]));
+			const wrapper = await edit({ enabled: false });
+			await wrapper.get('input[name="enabled"]').setValue(true);
+			expect(await submit(wrapper)).toBeUndefined();
+		});
+
 		it('keeps an unchanged saved reference during grant loss without offering it as a new choice', async () => {
 			const wrapper = await edit();
 			const picker = wrapper.findAllComponents({ name: 'ElSelect' }).find((control) => control.props('name') === 'propertyId')!;
