@@ -144,11 +144,22 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 			const allowed = await this.transport.allowed(session, { channel, property, value });
 			if (!this.transport.current(session)) return;
 			if (!allowed) session.applied.delete(field);
-			if (!allowed || session.applied.has(field)) continue;
+			if (!allowed || session.applied.has(field) || session.syncing.has(field)) continue;
+			// A later edit owns this slot, even while its acknowledgement is outstanding.
+			const latest = session.latest.get(actionKey({ channel, property, value }));
+			if (latest && latest.startedAt > session.startedAt) continue;
 			const request = new SettingsRequest(session, session.startedAt, 'reconcile');
-			void this.submit(request, { [field]: value }, device).catch(() => {
-				this.logger.warn('Display preference synchronization failed');
-			});
+			// Acknowledge Ready without waiting for the panel's results. A failed submission
+			// reopens synchronization without duplicating other commands still in flight.
+			session.syncing.add(field);
+			void this.submit(request, { [field]: value }, device).then(
+				() => session.syncing.delete(field),
+				() => {
+					session.syncing.delete(field);
+					session.sync = undefined;
+					this.logger.warn('Display preference synchronization failed');
+				},
+			);
 		}
 	}
 
@@ -170,7 +181,7 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 			context: { origin: source === 'admin' ? 'admin' : source === 'panel' ? 'panel.device' : 'api', displayId },
 			platformRequest: request,
 		});
-		if (!result.success && source !== 'reconcile') {
+		if (!result.success) {
 			throw new DisplaysValidationException(result.results.find((item) => !item.success)?.reason ?? rejected.reason);
 		}
 	}

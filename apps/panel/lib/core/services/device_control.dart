@@ -62,8 +62,11 @@ class DeviceControlService {
 	///
 	/// A command followed by another of its [kind] before its turn is skipped, so
 	/// the hardware keeps up with a slider that is being moved.
-	Future<bool> _inOrder(String part, String? kind, Future<bool> Function() run) {
-		final command = _Command(kind, run);
+	Future<bool> _inOrder(String part, String? kind, Future<bool> Function() run) =>
+			_enqueue(part, _Command(kind, run));
+
+	Future<bool> _enqueue(String part, _Command command) {
+		final kind = command.kind;
 		final waiting = _waiting[part];
 
 		if (waiting == null) {
@@ -112,16 +115,24 @@ class DeviceControlService {
 		Future<bool> Function() run, {
 		void Function()? onApplied,
 		bool level = false,
-		bool process = false,
-	}) =>
-			_inOrder(part, level ? _guardedLevel : null, () async {
-				if (!mayApply()) return false;
-				// _run kills a hung process and waits for exit before releasing the lane.
-				final success = process ? await run() : await run().timeout(_patience, onTimeout: () => false);
-				// Commit mute state before the next level can enter this lane.
-				if (success && mayApply()) onApplied?.call();
-				return success;
-			});
+	}) {
+		var expired = false;
+		final command = _Command(level ? _guardedLevel : null, () async {
+			if (!mayApply()) return false;
+			final success = await run();
+			// Commit mute state before the next level can enter this lane.
+			if (success && !expired && mayApply()) onApplied?.call();
+			return success;
+		});
+
+		// Limit the caller's wait, including time in the queue. An adapter already
+		// writing still owns the lane until its actual future settles.
+		return _enqueue(part, command).timeout(_patience, onTimeout: () {
+			expired = true;
+			_waiting[part]?.remove(command);
+			return false;
+		});
+	}
 
 	/// Run a program, and stop it when it takes too long.
 	///
@@ -154,10 +165,10 @@ class DeviceControlService {
 				if (!window && _isLinux) return _linuxSetBacklightBrightness(percent, mayApply: mayApply);
 				if (window && Platform.isAndroid) return _androidSetBrightness(percent);
 				return Future.value(false);
-			}, level: true, process: _isLinux);
+			}, level: true);
 
 	Future<bool> writeSpeakerMute(bool mute, bool Function() mayApply, void Function() onApplied) =>
-			runGuarded('speaker', mayApply, () => _applySpeakerMute(mute), onApplied: onApplied, process: _isLinux);
+			runGuarded('speaker', mayApply, () => _applySpeakerMute(mute), onApplied: onApplied);
 
 	Future<bool> writeSpeakerVolume(int percent, bool Function() mayApply) =>
 			runGuarded('speaker', mayApply, () async {
@@ -170,7 +181,7 @@ class DeviceControlService {
 					if (!mayApply()) return false;
 				}
 				return _applySpeakerVolume(percent, requireActive: true);
-			}, level: true, process: _isLinux);
+			}, level: true);
 
 	// ---- Brightness ----
 

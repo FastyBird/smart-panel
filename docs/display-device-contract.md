@@ -94,7 +94,10 @@ Send the Socket.IO `command` envelope with `event` set to `DisplaysModule.Displa
 the report as `payload`. Only a successful `devices-display` handler result in the acknowledgement confirms
 acceptance. The outer `ok` alone only confirms dispatch. The panel waits up to five seconds each for discovery
 and acknowledgement, independently of dashboard initialization. Failed or timed-out discovery sends an
-empty partial report. Never queue a report across connections.
+empty partial report. After a rejection, send failure or missing acknowledgement the panel retries after
+1, 2 and 4 seconds unless the server explicitly reports an unsupported event. Each attempt probes again
+and uses a higher sequence. A new refresh supersedes the pending retry. A change of display or socket,
+disconnection or disposal prevents the old attempt from publishing.
 
 | Field | Rule |
 | --- | --- |
@@ -109,7 +112,8 @@ empty partial report. Never queue a report across connections.
 | Enum | Supported enum functions require `values` containing 1–8 unique choices from the channel spec. Only those choices are available. Omit `values` for all other functions. |
 | Brightness | Supported screen brightness requires `brightness` equal to `window` or `backlight`. No other property takes this field. |
 
-The server checks credential ownership, revocation and expiry inside the SQLite writer. A newer sequence,
+The server checks credential ownership, revocation and expiry inside the SQLite writer. A matching live
+token with a null expiry remains valid until revoked. A missing token cannot grant access. A newer sequence,
 socket change or plugin stop invalidates an older write before commit. At most two reports can be in flight
 per connection. A newer report that exceeds that bound suspends earlier grants. Retry with a higher sequence.
 Unknown or disallowed fields, invalid choices and stale sequences leave the current report intact.
