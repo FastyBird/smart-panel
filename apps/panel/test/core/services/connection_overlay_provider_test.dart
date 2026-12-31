@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.
 import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -121,6 +122,18 @@ void main() {
     )..init();
     connection.set(SocketConnectionState.offline, ConnectionUISeverity.fullScreen);
     expect(actionLabels(), ['Android Home', 'Gateway setup', 'Try again']);
+    manager.register(AppOverlayEntry(
+      id: InactivityOverlayIds.inactivity,
+      displayType: OverlayDisplayType.fullScreen,
+      priority: 100,
+    ));
+    manager.show(InactivityOverlayIds.inactivity);
+    expect(actionLabels().first, 'Android Home after unlock');
+    expect(entry().actions.first.onPressed, isNull);
+    expect(manager.isCovered(InactivityOverlayIds.inactivity), isTrue);
+    expect(opened, 0);
+    manager.hide(InactivityOverlayIds.inactivity);
+    expect(actionLabels().first, 'Android Home');
     entry().actions.first.onPressed!();
     await Future<void>.delayed(Duration.zero);
     expect(opened, 1);

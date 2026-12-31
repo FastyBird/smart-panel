@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -154,7 +155,7 @@ class StartupManagerService {
 
   String? _currentBackendUrl;
   Future<InitializationResult>? _activeStartup;
-  Future<void>? _pendingReset;
+  Future<bool>? _pendingReset;
 
   PeriodicRefreshService? _periodicRefreshService;
 
@@ -415,7 +416,7 @@ class StartupManagerService {
           if (kDebugMode) {
             debugPrint('[STARTUP MANAGER] Token refused via socket error');
           }
-          _onSocketTokenRefused(_socketClient.token);
+          unawaited(_onSocketTokenRefused(_socketClient.token));
         },
       );
     }
@@ -1363,15 +1364,15 @@ class StartupManagerService {
     }
   }
 
-  /// Reset the app to discovery state
-  /// This clears the token and backend URL, disconnects sockets, and triggers discovery
-  Future<void> resetToDiscovery() {
+  /// Notify the app once per reset, including resets from socket callbacks
+  /// that have no route or BuildContext of their own.
+  Future<bool> resetToDiscovery() {
     return _pendingReset ??= _resetToDiscovery().whenComplete(() {
       _pendingReset = null;
     });
   }
 
-  Future<void> _resetToDiscovery() async {
+  Future<bool> _resetToDiscovery() async {
     // Deletion and the factory-reset fallback can arrive together. Drain
     // pending registration writes before erasing the pairing exactly once.
     final active = _activeStartup;
@@ -1386,11 +1387,15 @@ class StartupManagerService {
       debugPrint('[STARTUP MANAGER] Resetting to discovery state');
     }
 
-    // Clear token
-    await _clearStoredApiSecret();
-
-    // Clear backend URL to force rediscovery
-    await _clearStoredBackendUrl();
+    // Either delete can fail on read-only storage. Keep the address until
+    // the token is gone and never announce discovery after a partial reset.
+    try {
+      await _clearStoredApiSecret();
+      await _clearStoredBackendUrl();
+    } catch (_) {
+      _eventBus.fire(PairingResetFailedEvent());
+      return false;
+    }
 
     // Clear cached UI preferences (theme, language, dark mode)
     try {
@@ -1424,8 +1429,12 @@ class StartupManagerService {
 
     // Emit event to trigger app state change to discovery
     _eventBus.fire(ResetToDiscoveryEvent());
+    return true;
   }
 }
 
-/// Event fired when app should reset to discovery state
-class ResetToDiscoveryEvent {}
+sealed class PairingResetEvent {}
+
+class ResetToDiscoveryEvent extends PairingResetEvent {}
+
+class PairingResetFailedEvent extends PairingResetEvent {}

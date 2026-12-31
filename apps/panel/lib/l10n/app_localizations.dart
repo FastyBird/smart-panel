@@ -1426,6 +1426,12 @@ abstract class AppLocalizations {
   /// **'Offer Smart Panel as a Home app? Choose it in Android to use it. To switch back, choose the original launcher here.'**
   String get android_home_offer;
 
+  /// Disabled Home action when a connection error covers the inactivity lock.
+  ///
+  /// In en, this message translates to:
+  /// **'Android Home after unlock'**
+  String get android_home_locked;
+
   /// Android cannot offer a safe Home picker.
   ///
   /// In en, this message translates to:
@@ -1465,7 +1471,7 @@ abstract class AppLocalizations {
   /// Confirm clearing the current pairing to discover a different gateway.
   ///
   /// In en, this message translates to:
-  /// **'Forget this gateway and pairing? You will need to pair the panel again.'**
+  /// **'Forget this gateway and pair again? This also resets language, theme, accent color and screen-off settings.'**
   String get startup_forget_gateway;
 
   /// Section heading for system maintenance actions.

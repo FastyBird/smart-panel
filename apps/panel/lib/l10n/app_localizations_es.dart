@@ -813,6 +813,9 @@ class AppLocalizationsEs extends AppLocalizations {
       '¿Ofrecer Smart Panel como aplicación de inicio? Elígela en Android. Para volver, elige aquí la aplicación original.';
 
   @override
+  String get android_home_locked => 'Inicio de Android al desbloquear';
+
+  @override
   String get android_home_unavailable => 'Ajustes de inicio no disponibles';
 
   @override
@@ -837,7 +840,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get startup_forget_gateway =>
-      '¿Olvidar la pasarela y el enlace? Tendrás que volver a enlazar el panel.';
+      '¿Olvidar la pasarela y volver a enlazar el panel? También se restablecerán el idioma, el tema, el color de acento y los ajustes de apagado de la pantalla.';
 
   @override
   String get settings_maintenance_system_heading => 'Sistema';

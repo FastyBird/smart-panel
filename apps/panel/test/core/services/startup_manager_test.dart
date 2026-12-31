@@ -158,6 +158,7 @@ class _Gateway implements HttpClientAdapter {
 
 class _Socket extends SocketService {
   final starts = <(String, String)>[];
+  void Function()? refuse;
   bool closed = false;
 
   @override
@@ -167,6 +168,7 @@ class _Socket extends SocketService {
     void Function()? onTokenInvalid,
   }) {
     starts.add((apiSecret, backendUrl));
+    refuse = onTokenInvalid;
   }
 
   @override
@@ -410,6 +412,60 @@ void main() {
       expect(await startup.hasStoredPairing(), isFalse);
       expect(gateway.requests, hasLength(1));
       expect(sockets, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a failed runtime reset stops the session and waits for local recovery',
+    (tester) async {
+      await locator.reset();
+      startup = _Startup(store, gateway, sockets)..configuredUrl = _gateway;
+      gateway.room = null;
+      await tester.pumpWidget(MyApp(startupManager: startup));
+      await tester.pumpAndSettle();
+      expect(find.byType(RoomSelectionScreen), findsOneWidget);
+      final events = <PairingResetEvent>[];
+      locator<EventBus>().on<PairingResetEvent>().take(2).listen(events.add);
+      final requests = gateway.requests.length;
+      store.failDelete = 'backend_url';
+      // The socket has no replacement token. Its callback and the local
+      // factory-reset fallback must share one failure and emit no success.
+      sockets.single.refuse!();
+      final fallback = startup.resetToDiscovery();
+      await tester.pumpAndSettle();
+      expect(await fallback, isFalse);
+      expect(events.single, isA<PairingResetFailedEvent>());
+      expect(sockets.single.closed, isTrue);
+      expect(store.values['api_secret'], isNull);
+      expect(store.values['backend_url'], _gateway);
+      expect(
+        find.text('Could not clear the pairing. Try setup again.'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 30));
+      expect(gateway.requests, hasLength(requests));
+
+      store.failDelete = null;
+      gateway.healthStatus = 503;
+      await tester.tap(find.text('Set up gateway'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('accent color and screen-off settings'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Set up gateway').last);
+      await tester.pumpAndSettle();
+      expect(events, [
+        isA<PairingResetFailedEvent>(),
+        isA<ResetToDiscoveryEvent>(),
+      ]);
+      expect(store.values['backend_url'], isNull);
+      expect(gateway.requests, hasLength(requests + 1));
+      expect(
+        gateway.requests.last.headers.containsKey('Authorization'),
+        isFalse,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

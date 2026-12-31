@@ -832,6 +832,9 @@ class AppLocalizationsPl extends AppLocalizations {
       'Dodać Smart Panel do listy aplikacji ekranu głównego? Wybierz go w Androidzie. Aby wrócić, wybierz tu poprzednią aplikację.';
 
   @override
+  String get android_home_locked => 'Ekran główny Androida po odblokowaniu';
+
+  @override
   String get android_home_unavailable =>
       'Ustawienia ekranu głównego niedostępne';
 
@@ -857,7 +860,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get startup_forget_gateway =>
-      'Zapomnieć bramę i parowanie? Panel trzeba będzie sparować ponownie.';
+      'Zapomnieć bramę i ponownie sparować panel? Spowoduje to też przywrócenie domyślnego języka, motywu, koloru akcentu i ustawień wyłączania ekranu.';
 
   @override
   String get settings_maintenance_system_heading => 'System';

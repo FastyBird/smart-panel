@@ -15,17 +15,19 @@ class MainActivity : FlutterActivity() {
 	private var savedBrightness: Float = -1f
 	private var inventoryChannel: MethodChannel? = null
 	private var homeChannel: MethodChannel? = null
+	private var homeSettings: HomeActivity.SettingsLauncher? = null
 	private var probe: WallPanelProbe? = null
 
 	override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 		super.configureFlutterEngine(flutterEngine)
 
 		if (packageName == HomeActivity.PANEL_PACKAGE) {
+			val launcher = HomeActivity.SettingsLauncher(this)
+			homeSettings = launcher
 			homeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.fastybird.smartpanel/home")
 			homeChannel?.setMethodCallHandler { call, result ->
 				when (call.method) {
-					"offer" -> result.success(HomeActivity.openSettings(this, offer = true))
-					"restore" -> result.success(HomeActivity.openSettings(this, offer = false))
+					"offer", "restore" -> launcher.open(call.method == "offer", result::success)
 					else -> result.notImplemented()
 				}
 			}
@@ -100,11 +102,14 @@ class MainActivity : FlutterActivity() {
 	}
 
 	override fun onPause() {
+		homeSettings?.finish(!isFinishing && !isChangingConfigurations)
 		probe?.finish()
 		super.onPause()
 	}
 
 	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+		homeSettings?.finish(false)
+		homeSettings = null
 		homeChannel?.setMethodCallHandler(null)
 		homeChannel = null
 		probe?.finish()

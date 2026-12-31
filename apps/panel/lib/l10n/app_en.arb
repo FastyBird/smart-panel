@@ -1004,6 +1004,10 @@
   "@android_home_offer": {
     "description": "Confirm before making Smart Panel an eligible Home app."
   },
+  "android_home_locked": "Android Home after unlock",
+  "@android_home_locked": {
+    "description": "Disabled Home action when a connection error covers the inactivity lock."
+  },
   "android_home_unavailable": "Home settings unavailable",
   "@android_home_unavailable": {
     "description": "Android cannot offer a safe Home picker."
@@ -1028,7 +1032,7 @@
   "@startup_registration_conflict": {
     "description": "The gateway rejected a duplicate registration."
   },
-  "startup_forget_gateway": "Forget this gateway and pairing? You will need to pair the panel again.",
+  "startup_forget_gateway": "Forget this gateway and pair again? This also resets language, theme, accent color and screen-off settings.",
   "@startup_forget_gateway": {
     "description": "Confirm clearing the current pairing to discover a different gateway."
   },

@@ -817,6 +817,9 @@ class AppLocalizationsCs extends AppLocalizations {
       'Nabídnout Smart Panel jako plochu? Vyberte ho v Androidu. Pro návrat zde vyberte původní aplikaci.';
 
   @override
+  String get android_home_locked => 'Plocha Androidu po odemčení';
+
+  @override
   String get android_home_unavailable => 'Nastavení plochy není dostupné';
 
   @override
@@ -841,7 +844,7 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get startup_forget_gateway =>
-      'Zapomenout bránu a párování? Panel bude nutné znovu spárovat.';
+      'Zapomenout bránu a znovu spárovat panel? Obnoví se i výchozí jazyk, motiv, barva zvýraznění a nastavení vypínání displeje.';
 
   @override
   String get settings_maintenance_system_heading => 'Systém';

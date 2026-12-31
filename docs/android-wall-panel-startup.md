@@ -13,16 +13,23 @@ and available. If settings, installation or recovery are blocked by policy, stop
 | Standard Android Home | From the paired panel, open **Settings › Maintenance › Android Home › Choose**. Confirm that Android may offer the panel, then select **FastyBird Smart Panel** in the system Home picker. | Open the same picker and select the original launcher. Press Home and verify it opens. |
 | Vendor startup | If explicitly allowed on this firmware, record the existing value of the vendor's app-on-start selector and select the ordinary panel application there. Keep the standard Home default unchanged for this test. | Restore the previous value in the vendor selector and verify it on the next boot. |
 
-On a small panel scroll Maintenance or the startup screen to reach the action. The Android Home shortcut on
-startup, discovery, room selection and full-screen connection errors only opens system settings. It cannot
-enable Home or forget pairing. If a lock or security overlay is active, use its normal dismissal or unlock
-procedure first. If the panel cannot start, use the device's own **Settings › Apps › Default apps › Home app**
+On a small panel scroll Maintenance or the recovery screen to reach the action. The Android Home shortcut
+on startup errors, gateway recovery, discovery, room selection and full-screen connection errors only
+opens system settings. It cannot enable Home or forget pairing. The loading screen has no controls.
+During loading or if the panel cannot start, use the device's own **Settings › Apps › Default apps › Home app**
 or its documented equivalent. Verify that route before opting in. Do not clear application data to exit.
+
+If a full-screen connection error covers the inactivity lock, **Android Home after unlock** stays disabled.
+Use **Try again**. When the error shrinks to a banner or the connection returns, dismiss the lock normally.
+If the error immediately returns, restore connectivity first. Follow the normal unlock procedure for security
+overlays. The shortcut cannot dismiss a lock.
 
 The Home component is disabled on install. Confirmation makes it eligible for selection, including after leaving
 the picker without choosing it. Only Android controls the default. The panel checks for another accessible
 launcher and a Home picker before offering itself. On API 29 and later it also checks role availability.
-If the picker cannot open, the panel reports the problem and rolls back a new offer. A vendor setting named
+Screen pinning and lock task mode block the shortcut. If the launch throws or the panel stays in the
+foreground for three seconds, the panel reports the problem and restores the previous eligibility.
+Leaving a picker that opened without selecting anything keeps the offer. A vendor setting named
 “Home App” may only launch an app on boot. Record that result as **vendor startup only** unless the standard
 picker, Home key and restoration have been verified independently.
 
@@ -37,7 +44,8 @@ intent category and no Home channel.
 For a configured or previously paired display, the first health check has an eight-second deadline. A failed
 connection leaves **Try again**, **Gateway setup** and Android Home available. A new attempt starts five seconds
 after a failed attempt finishes. Canceling gateway setup resumes retries. Confirming a pairing reset forgets
-the gateway and token and requires pairing again. A build with a fixed gateway continues to use that setting.
+the gateway and token and requires pairing again. It also resets the local language, theme, accent color
+and screen-off preferences. A build with a fixed gateway continues to use that setting.
 A new display can discover a gateway or enter an address manually. Android debug builds also respect the
 saved gateway. For an emulator, the host bridge address can still be selected in discovery or entered manually.
 
@@ -48,9 +56,12 @@ Canceling keeps the saved data. When the original address is on file, restoring 
 configuration lets the panel reuse its pairing. Otherwise, choose **Set up gateway** and confirm the reset. The panel
 then contacts the configured gateway without the old credentials. The installation ID stays the same.
 
-If the panel cannot read or clear the pairing, it displays a setup error and pauses network requests.
-Retry **Set up gateway** after fixing storage. The panel clears the token before the address so an
-interrupted reset cannot transfer the credential to a new gateway.
+If the first read of the saved address fails at startup, fix storage and choose **Restart** on the
+initialization error screen. If reading or clearing the pairing fails during setup, fix storage and retry
+**Set up gateway**. The same recovery screen appears if a runtime reset fails after a display deletion,
+token refusal, factory reset or gateway change. Automatic retries stop until setup succeeds.
+The panel clears the token before the address so an interrupted reset cannot transfer the credential
+to a new gateway.
 
 When registration is closed or the gateway refuses it with HTTP 403, enable **Permit join** in the admin
 app. For HTTP 409, check the existing display registration. Both cases wait for **Try again** or a new
@@ -85,7 +96,8 @@ flutter test --no-pub --concurrency=1 test/core/services/startup_manager_test.da
   test/tools/design_system_checker_test.dart test/features/overlay \
   test/modules/security/security_overlay_controller_test.dart test/modules/security/services \
   test/core/interceptors/retry_interceptor_test.dart test/core/services/size_system_test.dart \
-  test/modules/displays/module_test.dart test/core/widgets/accent_scope_test.dart
+  test/modules/displays/module_test.dart test/core/widgets/accent_scope_test.dart \
+  test/modules/system/system_module_action_events_test.dart
 dart run tools/check_design_system.dart
 flutter analyze --no-pub
 ```
@@ -94,7 +106,8 @@ The Flutter tests use simulated HTTP responses, storage, lifecycle and channel m
 intent delivery, task reuse and boot separately. Record each step against the exact model and stock firmware.
 
 1. Verify the ordinary launcher, the untouched default, cancellation of both choices, the vendor recovery route
-   and the absence of the diagnostic in the Home picker.
+   and the absence of the diagnostic in the Home picker. Where a policy blocks Settings, verify the error
+   and unchanged Home eligibility. Verify the disabled shortcut while an offline error covers the lock.
 2. Select Home if available. Alternate ordinary and Home launches, rotate and recreate the activity, and
    restart the process. Verify one display, room, navigation stack and socket. Check lock, alarm, permission
    and system dialogs on the actual usable screen.

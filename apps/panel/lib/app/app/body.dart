@@ -234,12 +234,10 @@ class _AppBodyState extends State<AppBody> {
     };
   }
 
-  void _handleChangeGateway() {
-    // Reset connection state manager
-    _connectionManager.reset();
-    // Reset to discovery state with proper cleanup
-    // This clears credentials, backend URL, and disposes socket
-    locator<StartupManagerService>().resetToDiscovery();
+  Future<void> _handleChangeGateway() async {
+    // Keep the connection error visible until the app receives the reset
+    // result. Both recovery and discovery dispose this connection manager.
+    await locator<StartupManagerService>().resetToDiscovery();
   }
 
   /// Initialize the deck with display settings

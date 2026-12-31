@@ -59,6 +59,7 @@ device-owner provisioning.
       messages, storage, authentication failures, compact UI and the separate diagnostic in Flutter tests.
 - [x] Verify that an unbound token never reaches the configured host, failed pairing resets can be retried,
       and registration refusals explain the required action without polling the gateway.
+- [x] Exercise failed runtime resets, retry after restoring storage and the disabled Home action under a lock.
 - [ ] Run the [physical checks](../../docs/android-wall-panel-startup.md#verification) separately on Gen1 A and B
       after identification. Portworld and MOES / Tuya still need identification. No installation, Android
       chooser interaction, firmware, real network or power-cycle result is claimed.

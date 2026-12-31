@@ -815,6 +815,9 @@ class AppLocalizationsDe extends AppLocalizations {
       'Smart Panel als Start-App anbieten? Wählen Sie es in Android aus. Wählen Sie hier die bisherige Start-App, um zurückzuwechseln.';
 
   @override
+  String get android_home_locked => 'Android-Startbildschirm nach Entsperren';
+
+  @override
   String get android_home_unavailable => 'Start-App nicht einstellbar';
 
   @override
@@ -839,7 +842,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get startup_forget_gateway =>
-      'Gateway und Kopplung vergessen? Das Panel muss erneut gekoppelt werden.';
+      'Gateway vergessen und Panel neu koppeln? Sprache, Design, Akzentfarbe und Bildschirmabschaltung werden ebenfalls zurückgesetzt.';
 
   @override
   String get settings_maintenance_system_heading => 'System';

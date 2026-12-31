@@ -138,7 +138,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Language _cachedLanguage = Language.english;
   bool _cachedDarkMode = false;
 
-  StreamSubscription<ResetToDiscoveryEvent>? _resetEventSubscription;
+  StreamSubscription<PairingResetEvent>? _resetEventSubscription;
+  bool _resetFailed = false;
 
   Timer? _backendRetryTimer;
   String? _retryBackendUrl;
@@ -185,28 +186,31 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
     locator.registerSingleton(_startupManager);
 
-    // Listen for reset to discovery events
     final eventBus = locator.get<EventBus>();
-    _resetEventSubscription = eventBus.on<ResetToDiscoveryEvent>().listen((_) {
-      _resetToDiscovery();
-    });
+    _resetEventSubscription = eventBus.on<PairingResetEvent>().listen(_onReset);
 
     _initializeApp();
   }
 
-  void _resetToDiscovery() {
+  void _onReset(PairingResetEvent event) {
     if (!mounted) return;
     _generation++;
+    _resetFailed = event is PairingResetFailedEvent;
     _backendRetryTimer?.cancel();
     _retryBackendUrl = null;
     _errorInfo = null;
     // The running attempt still owns the shared client, socket and modules.
-    // Its finally block will pick up all resets with one fresh attempt.
-    if (!_initializing) _restartAfterReset();
+    // Its finally block will handle the reset once it releases them.
+    if (!_initializing) _finishReset();
   }
 
-  void _restartAfterReset() {
+  void _finishReset() {
     _startupManager.dispose();
+    if (_resetFailed) {
+      // Stop sockets and refreshes even if only one pairing key was deleted.
+      _appState.value = AppState.gatewayResetFailed;
+      return;
+    }
     unawaited(_initializeApp());
   }
 
@@ -216,7 +220,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       return;
     }
     setState(() => _initializing = false);
-    if (generation != _generation) _restartAfterReset();
+    if (generation != _generation) _finishReset();
   }
 
   /// Check if space selection is needed and transition to the appropriate state.
