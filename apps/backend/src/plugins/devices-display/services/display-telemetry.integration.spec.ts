@@ -194,6 +194,12 @@ async function fixture() {
 
 	const tracker = module.get(AutomationStateTrackerService);
 	const gateway = new WebsocketGateway(registry, events, {} as never, {} as never, {} as never, {} as never);
+	const hardware = new DisplayHardwareService(
+		db,
+		module.get(DisplayCapabilitiesService),
+		{ session: () => undefined, feedback: () => undefined } as never,
+		module.get(DisplayTelemetryFreshnessService),
+	);
 	const close = async () => {
 		useContainer(undefined);
 		await module.close();
@@ -270,15 +276,9 @@ async function fixture() {
 			return graph.channels.find((c) => c.identifier === identifier).properties.find((p) => p.category === category);
 		};
 		const revoke = () => db.getRepository(LongLiveTokenEntity).update(tokenId, { revoked: true });
-		return { id, tokenId, read, connect, revoke, ...(await connect()) };
+		return { id, tokenId, read, connect, revoke, hardware, ...(await connect()) };
 	};
-	const hardware = new DisplayHardwareService(
-		db,
-		module.get(DisplayCapabilitiesService),
-		{ session: () => undefined, feedback: () => undefined } as never,
-		module.get(DisplayTelemetryFreshnessService),
-	);
-	return { panel, events, values, properties, tracker, storage, close, hardware };
+	return { panel, events, values, properties, tracker, storage, close };
 }
 
 const lux = { category: 'illuminance', properties: [{ category: 'illuminance', read: 'supported' }] };
@@ -320,7 +320,7 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 	it('narrows event and command choices to the live grant while preserving references after permission loss', async () => {
 		const panel = await app.panel();
 		const entry = async (category: PropertyCategory) =>
-			(await app.hardware.inspect(panel.id)).functions.find((item) => item.property === category);
+			(await panel.hardware.inspect(panel.id)).functions.find((item) => item.property === category);
 		await panel.declare([
 			button('left'),
 			{ category: 'screen', properties: [{ category: 'command', write: 'supported', values: ['wake'] }] },
@@ -370,12 +370,12 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 
 	it('exposes zero and false with their own leases, then stale, denied, revoked and offline diagnostics', async () => {
 		const panel = await app.panel();
-		const inspect = () => app.hardware.inspect(panel.id);
+		const inspect = () => panel.hardware.inspect(panel.id);
 		await panel.declare([lux, proximity]);
 		const observedAt = Date.now();
 		expect(await panel.send(light(0))).toMatchObject(ok);
 		expect(await panel.send(near(false))).toMatchObject(ok);
-		const endpoint = new DisplayHardwareController(app.hardware);
+		const endpoint = new DisplayHardwareController(panel.hardware);
 		const wire = instanceToPlain(await endpoint.inspect(panel.id)) as { data: { functions: object[] } };
 		expect(wire.data).toMatchObject({ last_report: observedAt, server_time: observedAt });
 		expect(wire.data.functions).toContainEqual(
