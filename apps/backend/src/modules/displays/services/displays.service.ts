@@ -29,11 +29,10 @@ export interface DisplayDeviceLifecycle {
 }
 
 export type DisplaySettingsSource = 'admin' | 'panel';
-export type DisplaySettingsRouter = (
-	id: string,
-	dto: UpdateDisplayDto,
-	source: DisplaySettingsSource,
-) => Promise<DisplayEntity> | undefined;
+export interface DisplaySettingsRouter {
+	guard(id: string, changes: Partial<DisplayEntity>): DisplayCommandGuard | undefined;
+	saved(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource, startedAt: number): void;
+}
 
 export interface DisplayCommandGuard {
 	allowed(): Promise<boolean>;
@@ -133,11 +132,13 @@ export class DisplaysService {
 		return savedDisplay;
 	}
 
-	/** Legacy panels still receive the ordinary settings update until they negotiate execution. */
+	/** Save the validated settings once. Hardware delivery has its own outcome. */
 	async update(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource = 'admin'): Promise<DisplayEntity> {
-		// Route and save the same normalized percentages, also for callers outside the HTTP pipe.
+		const startedAt = performance.now();
 		const settings = toInstance(UpdateDisplayDto, dto, { excludeExtraneousValues: false });
-		return this.settingsRouter?.(id, settings, source) ?? this.queueUpdate(id, settings);
+		const display = await this.queueUpdate(id, settings);
+		this.settingsRouter?.saved(id, settings, source, startedAt);
+		return display;
 	}
 
 	/** The property platform re-enters only the owner, never the command router. */
@@ -204,6 +205,9 @@ export class DisplaysService {
 		if (Object.keys(changes).length === 0) {
 			return display;
 		}
+
+		// Full admin forms include unchanged audio fields. Only actual changes can require a grant.
+		guard ??= this.settingsRouter?.guard(id, changes);
 
 		// Only the changed columns: saving the loaded display would put back what another request stored meanwhile
 		const save = async (repository: Repository<DisplayEntity>) => {
