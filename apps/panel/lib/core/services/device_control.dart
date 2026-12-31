@@ -51,9 +51,8 @@ class DeviceControlService {
 	/// The commands waiting for the running one, for each part of the hardware
 	final Map<String, List<_Command>> _waiting = {};
 
-	// Cached backlight info for Linux
+	// Probes and commands share one sysfs selection regardless of directory order.
 	String? _backlightPath;
-	int? _maxBrightness;
 
 	/// Run the commands of one part of the hardware one after another.
 	///
@@ -321,42 +320,34 @@ class DeviceControlService {
 		return false;
 	}
 
+	Future<({String path, int maximum})?> linuxBacklight() async {
+		if (!_isLinux) return null;
+		if (_backlightPath == null) {
+			final directory = Directory(_backlights);
+			if (!await directory.exists()) return null;
+			final entries = await directory.list().toList();
+			if (entries.isEmpty) return null;
+			// A concurrent probe or command may have selected an entry during discovery.
+			_backlightPath ??= entries.first.path;
+		}
+		final path = _backlightPath!;
+		final file = File('$path/max_brightness');
+		if (!await file.exists()) return null;
+		final maximum = int.tryParse((await file.readAsString()).trim());
+		if (maximum == null || maximum <= 0) return null;
+		return (path: path, maximum: maximum);
+	}
+
 	Future<bool> _linuxSetBacklightBrightness(int percent, {bool Function()? mayApply}) async {
 		try {
-			// Discover backlight path if not cached
-			if (_backlightPath == null) {
-				final backlightDir = Directory(_backlights);
-
-				if (!await backlightDir.exists()) return false;
-
-				final entries = await backlightDir.list().toList();
-
-				if (entries.isEmpty) return false;
-
-				_backlightPath = entries.first.path;
-			}
-
-			// Read max brightness if not cached
-			if (_maxBrightness == null) {
-				final maxFile = File('$_backlightPath/max_brightness');
-
-				if (!await maxFile.exists()) return false;
-
-				final content = await maxFile.readAsString();
-				_maxBrightness = int.tryParse(content.trim());
-
-				if (_maxBrightness == null || _maxBrightness! <= 0) {
-					_backlightPath = null;
-					_maxBrightness = null;
-					return false;
-				}
-			}
+			final backlight = await linuxBacklight();
+			if (backlight == null) return false;
 
 			// Map 0-100% to 1-maxBrightness (minimum 1 to avoid turning off the backlight
 			// completely, which would leave the user unable to interact with the UI)
-			final raw = (percent * _maxBrightness! / 100).round();
+			final raw = (percent * backlight.maximum / 100).round();
 			final value = raw < 1 ? 1 : raw;
-			final quotedPath = _backlightPath!.replaceAll("'", r"'\''");
+			final quotedPath = backlight.path.replaceAll("'", r"'\''");
 
 			// As root, or directly: some systems allow that. The panel can stop sudo, but
 			// not what it runs as root, so each has its own limit. Without -n sudo could

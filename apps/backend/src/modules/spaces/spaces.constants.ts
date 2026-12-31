@@ -15,7 +15,6 @@ export enum EventType {
 	SPACE_CREATED = 'SpacesModule.Space.Created',
 	SPACE_UPDATED = 'SpacesModule.Space.Updated',
 	SPACE_DELETED = 'SpacesModule.Space.Deleted',
-	DISPLAY_ASSIGNMENT_CHANGED = 'SpacesModule.Display.AssignmentChanged',
 }
 
 /**

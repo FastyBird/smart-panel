@@ -256,6 +256,7 @@ function setup(db: SqliteDataSource) {
 		next,
 		history,
 		commands,
+		windows,
 		capabilities,
 		lifecycle,
 		transport,
@@ -334,6 +335,7 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 
 	it('persists a mixed Displays edit once and reports independent terminal outcomes without inventing readback', async () => {
 		const panel = await app.ready();
+		await db.manager.update(DisplayEntity, panel.id, { speaker: true });
 		const save = jest.spyOn(app.displays, 'updateFromCommand');
 		const updates = await app.displays.update(panel.id, { speaker: false, speaker_volume: 25, dark_mode: true });
 		expect(updates).toMatchObject({ speaker: false, speakerVolume: 25, darkMode: true });
@@ -443,6 +445,8 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 			],
 		});
 		expect(app.history).toHaveBeenCalledWith(expect.objectContaining({ requestId }));
+		// The display provides authoritative readback. Its acknowledgements never seed generic windows.
+		for (const { propertyId } of targets) expect(app.windows.get(propertyId)).toBeNull();
 		expect(await app.commands.executePropertyCommands(targets, { order: { session, sequence: 1 } })).toMatchObject({
 			success: false,
 		});
@@ -501,6 +505,27 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		expect(app.deliveries()).toHaveLength(0);
 	});
 
+	it('routes a fresh local enable after a cold start even when the saved microphone preference is on', async () => {
+		const panel = await app.ready();
+		await db.manager.update(DisplayEntity, panel.id, { microphone: true });
+		await app.displays.update(panel.id, { microphone: true });
+		await app.displays.update(panel.id, { microphone: true, microphone_volume: 50 }, 'panel');
+		await app.displays.update(panel.id, { microphone: true }, 'panel');
+		const enable = await app.next();
+		expect(enable).toMatchObject({ channel: 'microphone', property: 'active', source: 'panel', value: true });
+		expect(await panel.answer(enable)).toEqual({ success: true });
+		await until(() => app.history.mock.calls.length === 1);
+		expect(app.deliveries()).toHaveLength(1);
+
+		const limited = await panel.connect('current', 2, [screen]);
+		expect(await limited.ready()).toEqual({ success: true });
+		await expect(app.displays.update(panel.id, { microphone: true }, 'panel')).rejects.toThrow(
+			DisplaysValidationException,
+		);
+		expect(await panel.read()).toMatchObject({ microphone: true });
+		expect(app.deliveries()).toHaveLength(1);
+	});
+
 	it('only permits microphone settings with a live grant and never accepts a forged source or a scene', async () => {
 		const panel = await app.ready();
 		const mic = panel.ids.get('microphone.active');
@@ -517,6 +542,7 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 			}),
 		).toMatchObject({ success: false });
 		expect(app.deliveries()).toHaveLength(0);
+		await db.manager.update(DisplayEntity, panel.id, { microphone: true });
 		await app.displays.update(panel.id, { microphone: false, microphone_volume: 38 }, 'panel');
 		const mute = await app.next();
 		const gain = await app.next(1);
@@ -545,6 +571,8 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 	it('saves settings between capability reports and Ready and reconciles only changed preferences', async () => {
 		const panel = await app.ready();
 		const refreshed = await panel.connect('current', 2);
+		await expect(app.displays.update(panel.id, { microphone: true })).rejects.toThrow(DisplaysValidationException);
+		await expect(app.displays.update(panel.id, { microphone_volume: 92 })).rejects.toThrow(DisplaysValidationException);
 		await app.displays.update(panel.id, { brightness: 62, dark_mode: true });
 		expect(await panel.read()).toMatchObject({ brightness: 62, darkMode: true });
 		expect(await panel.command('screen.brightness', 11)).toMatchObject({ success: false });
@@ -554,6 +582,20 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		expect(sync).toMatchObject({ capability_sequence: 2, source: 'reconcile', property: 'brightness', value: 62 });
 		expect(await refreshed.answer(sync)).toEqual({ success: true });
 		expect(app.deliveries()).toHaveLength(1);
+	});
+
+	it('keeps the pending command when an unrelated full form repeats the saved preferences', async () => {
+		const panel = await app.ready();
+		const pending = panel.command('screen.brightness', 73);
+		const execution = await app.next();
+		const form = { brightness: 73, speaker: false, speaker_volume: 39, microphone: false, microphone_volume: 50 };
+		await app.displays.update(panel.id, { ...form, dark_mode: true });
+		await app.displays.update(panel.id, form);
+		expect(await panel.answer(execution)).toEqual({ success: true });
+		expect(await pending).toMatchObject({ success: true });
+		expect(await panel.ready()).toEqual({ success: true });
+		expect(app.deliveries()).toHaveLength(1);
+		expect(await panel.read()).toMatchObject({ brightness: 73, darkMode: true });
 	});
 
 	it('saves a full admin form with missing audio grants and executes only supported preferences', async () => {

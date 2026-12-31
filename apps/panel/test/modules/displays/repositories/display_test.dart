@@ -108,6 +108,33 @@ void main() {
     },
   );
 
+  test('a delayed consent reset cannot mute a newly confirmed input', () async {
+    final guards = <bool Function()>[];
+    final panel = DisplayRepository(
+      apiClient: _ApiClient(),
+      dio: Dio()..httpClientAdapter = backend,
+      muteLocally: (current, {required explicit}) async {
+        expect(explicit, isFalse);
+        guards.add(current);
+        return true;
+      },
+    )..enforceMicrophoneBlock();
+    final data = displayJson({
+      'audio_input_supported': true,
+      'microphone': true,
+    });
+    panel.setDisplay(DisplayModel.fromJson(data));
+    expect(guards.single(), isTrue);
+    expect(await panel.setMicrophoneState(true), isTrue);
+    expect(guards.single(), isFalse);
+    panel.insertDisplay({...data, 'id': 'another-display'});
+    expect(guards, hasLength(2));
+    expect(guards.first(), isFalse);
+    expect(guards.last(), isTrue);
+    expect(await panel.setMicrophoneState(true), isTrue);
+    expect(guards.last(), isFalse);
+  });
+
   test(
     'factory reset invalidates a microphone enable still being saved',
     () async {

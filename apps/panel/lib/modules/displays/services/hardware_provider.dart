@@ -1,5 +1,8 @@
 import 'dart:io';
 
+import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/device_control.dart';
+
 import 'package:fastybird_smart_panel/modules/displays/models/hardware_capabilities.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -23,16 +26,16 @@ class PlatformHardwareProvider implements DisplayHardwareProvider {
   );
   final String _platform;
   final Future<ProcessResult> Function(String, List<String>) _run;
-  final String _backlights;
+  final DeviceControlService? _device;
 
   PlatformHardwareProvider({
     @visibleForTesting String? platform,
     @visibleForTesting
     Future<ProcessResult> Function(String, List<String>) run = Process.run,
-    @visibleForTesting String backlights = '/sys/class/backlight',
+    @visibleForTesting DeviceControlService? device,
   }) : _platform = platform ?? Platform.operatingSystem,
        _run = run,
-       _backlights = backlights;
+       _device = device;
 
   static Future<HardwareCapabilities> probeAndroid() async {
     final routes = await androidControls.invokeMapMethod<String, bool?>(
@@ -61,13 +64,14 @@ class PlatformHardwareProvider implements DisplayHardwareProvider {
 
     BrightnessRoute? brightness;
     try {
-      final path = (await Directory(_backlights).list().first).path;
-      final maximum = int.tryParse(
-        (await File('$path/max_brightness').readAsString()).trim(),
-      );
-      if (maximum != null &&
-          maximum > 0 &&
-          (await _run('test', ['-w', '$path/brightness'])).exitCode == 0) {
+      final backlight = await (_device ?? locator<DeviceControlService>())
+          .linuxBacklight();
+      if (backlight != null &&
+          (await _run('test', [
+                '-w',
+                '${backlight.path}/brightness',
+              ])).exitCode ==
+              0) {
         brightness = BrightnessRoute.backlight;
       }
     } catch (_) {

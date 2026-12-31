@@ -62,7 +62,9 @@ restore and permanent deletion with a referenced property.
 The [SQLite integration suite](../../apps/backend/src/plugins/devices-display/services/display-device-lifecycle.integration.spec.ts)
 uses two independent connections and a database migrated from scratch. It injects failures during property
 creation, credential replacement and deletion, then checks the surviving IDs, tokens, dashboard binding and
-automation state. It simulates identical model reports and authenticated socket events locally.
+automation state. It simulates identical model reports, overlapping IP writes and changes of room while
+the plugin is stopped. [Socket listener tests](../../apps/backend/src/modules/displays/listeners/websocket-exchange.listener.spec.ts)
+cover connection retries, superseded sessions, removal and shutdown.
 The [migration suite](../../apps/backend/src/migrations/__tests__/1000000000071-AddDisplayDeviceCategories.spec.ts)
 covers upgrade, downgrade and rollback with the deployed schema.
 
@@ -83,10 +85,18 @@ Downgrade is refused while the new categories are in use. Take a database backup
   cannot bring a device online. Capability reporting and commands belong to later tasks.
 - Set the name and space through Displays. An empty name appears as “Display”. Only a room assignment
   sets the device room. Moving to a zone or unassigning a display clears the room. Bulk assignments
-  through Spaces use the display IDs.
+  through Spaces use the display IDs. A device that already exists follows name and room changes even
+  while the plugin is stopped. It stays offline until the plugin starts again.
 - Disconnect, token refresh, pairing again with the same valid address and restarting the integration
   keep the device, channel and property IDs. Disabling the plugin marks the device offline. Re-enabling
-  it reconciles changes made while stopped, including new registrations and missing information slots.
+  it provisions new registrations and repairs missing information slots.
+- The newest session controls the IP address. Retry a failed display lookup, status or IP update and
+  device reconciliation independently after one second, doubling the delay up to 30 seconds. Keep the
+  original session claim. Skip successful IP writes and notifications. A new transition cancels old work.
+- Commit a space type change and the room assignment of its linked devices together. After a bulk move,
+  retry failed connectivity updates using the current registration and socket. Stop and restart cancel
+  pending retries. A failed registration during startup uses the same retry schedule while the remaining
+  registrations continue. A late startup error cannot overwrite a newer lifecycle state.
 - Restore the SQLite backup containing both registrations and Devices, then restart the backend. A backup
   from before this integration gets new devices on first start. A pairing retry also repairs interrupted
   provisioning. Losing a client's app identity does not authorize relinking by model, IP or name.

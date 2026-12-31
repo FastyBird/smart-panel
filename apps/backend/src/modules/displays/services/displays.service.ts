@@ -3,7 +3,7 @@ import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
@@ -15,6 +15,7 @@ import { TokenOwnerType } from '../../auth/auth.constants';
 import { TokensService } from '../../auth/services/tokens.service';
 import { PageEntity } from '../../dashboard/entities/dashboard.entity';
 import { SpaceEntity } from '../../spaces/entities/space.entity';
+import { DisplayAssignmentWriter, SpacesService } from '../../spaces/services/spaces.service';
 import { DISPLAYS_MODULE_NAME, EventType, HomeMode } from '../displays.constants';
 import { DisplaysNotFoundException, DisplaysValidationException } from '../displays.exceptions';
 import { UpdateDisplayDto } from '../dto/update-display.dto';
@@ -23,15 +24,20 @@ import { DisplayEntity } from '../entities/displays.entity';
 import { SpaceSelectionValidatorRegistryService } from './space-selection-validator-registry.service';
 
 /** Installed by the Devices integration. Removal remains active while the plugin is stopped. */
-export interface DisplayDeviceLifecycle {
+export interface DisplayDeviceLifecycle extends DisplayAssignmentWriter {
 	reconcile(displayId: string): Promise<void>;
 	remove(displayId: string, removeRegistration: (manager: EntityManager) => Promise<void>): Promise<void>;
 }
 
 export type DisplaySettingsSource = 'admin' | 'panel';
+interface DisplayUpdateResult {
+	display: DisplayEntity;
+	changes: Partial<DisplayEntity>;
+}
+
 export interface DisplaySettingsRouter {
 	guard(id: string, changes: Partial<DisplayEntity>): DisplayCommandGuard | undefined;
-	saved(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource, startedAt: number): void;
+	saved(id: string, changes: Partial<DisplayEntity>, source: DisplaySettingsSource, startedAt: number): void;
 }
 
 export interface DisplayCommandGuard {
@@ -52,6 +58,7 @@ export class DisplaysService {
 
 	registerDeviceLifecycle(lifecycle: DisplayDeviceLifecycle): void {
 		this.deviceLifecycle = lifecycle;
+		this.spaces?.registerDisplayAssignment(lifecycle);
 	}
 
 	async reconcileDevice(id: string): Promise<void> {
@@ -72,6 +79,7 @@ export class DisplaysService {
 		private readonly eventEmitter: EventEmitter2,
 		private readonly spaceSelectionValidatorRegistry: SpaceSelectionValidatorRegistryService,
 		private readonly tokensService: TokensService,
+		@Optional() private readonly spaces?: SpacesService,
 	) {}
 
 	async findAll(): Promise<DisplayEntity[]> {
@@ -136,14 +144,14 @@ export class DisplaysService {
 	async update(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource = 'admin'): Promise<DisplayEntity> {
 		const startedAt = performance.now();
 		const settings = toInstance(UpdateDisplayDto, dto, { excludeExtraneousValues: false });
-		const display = await this.queueUpdate(id, settings);
-		this.settingsRouter?.saved(id, settings, source, startedAt);
+		const { display, changes } = await this.queueUpdate(id, settings, { source });
+		this.settingsRouter?.saved(id, changes, source, startedAt);
 		return display;
 	}
 
 	/** The property platform re-enters only the owner, never the command router. */
 	async updateFromCommand(id: string, dto: UpdateDisplayDto, guard: DisplayCommandGuard): Promise<DisplayEntity> {
-		return this.queueUpdate(id, dto, guard);
+		return (await this.queueUpdate(id, dto, { guard })).display;
 	}
 
 	/** A save begun just before the new socket became ready must be part of initial sync. */
@@ -159,9 +167,11 @@ export class DisplaysService {
 	private async queueUpdate(
 		id: string,
 		updateDto: UpdateDisplayDto,
-		guard?: DisplayCommandGuard,
-	): Promise<DisplayEntity> {
-		const result = (this.updates.get(id) ?? Promise.resolve()).then(() => this.applyUpdate(id, updateDto, guard));
+		options: { source?: DisplaySettingsSource; guard?: DisplayCommandGuard },
+	): Promise<DisplayUpdateResult> {
+		const result = (this.updates.get(id) ?? Promise.resolve()).then(() =>
+			this.applyUpdate(id, updateDto, options.guard, options.source),
+		);
 		const settled = result.then(
 			(): void => undefined,
 			(): void => undefined,
@@ -182,7 +192,8 @@ export class DisplaysService {
 		id: string,
 		updateDto: UpdateDisplayDto,
 		guard?: DisplayCommandGuard,
-	): Promise<DisplayEntity> {
+		source?: DisplaySettingsSource,
+	): Promise<DisplayUpdateResult> {
 		this.logger.debug(`Updating display with id=${id}`);
 
 		const display = await this.getOneOrThrow(id);
@@ -201,9 +212,26 @@ export class DisplaysService {
 		await this.validateHomeModePageCombination(effectiveHomeMode, effectiveHomePageId);
 
 		const changes = this.changedFields(display, dtoInstance);
+		const syncDevice = dtoInstance.name !== undefined || dtoInstance.space_id !== undefined;
 
 		if (Object.keys(changes).length === 0) {
-			return display;
+			// A cold panel starts muted even when the saved preference is on.
+			// Only its dedicated local enable can request a new guarded write.
+			if (
+				source === 'panel' &&
+				dtoInstance.microphone === true &&
+				Object.values(dtoInstance).filter((value) => value !== undefined).length === 1
+			) {
+				const resume = { microphone: true };
+				const grant = this.settingsRouter?.guard(id, resume);
+				if (grant && (!(await grant.allowed()) || !grant.current())) {
+					throw new DisplaysValidationException('Display command is no longer available.');
+				}
+				return { display, changes: resume };
+			}
+			// A previous attempt may have committed the display before device reconciliation failed.
+			if (syncDevice) await this.reconcileDevice(id);
+			return { display, changes };
 		}
 
 		// Full admin forms include unchanged audio fields. Only actual changes can require a grant.
@@ -230,11 +258,11 @@ export class DisplaysService {
 		this.logger.debug(`Successfully updated display with id=${id}`);
 
 		this.eventEmitter.emit(EventType.DISPLAY_UPDATED, updatedDisplay);
-		if ('name' in changes || 'spaceId' in changes) {
+		if (syncDevice) {
 			await this.reconcileDevice(id);
 		}
 
-		return updatedDisplay;
+		return { display: updatedDisplay, changes };
 	}
 
 	/** Removes the display and revokes all its tokens, so a deleted display cannot authenticate any more. */
@@ -266,7 +294,11 @@ export class DisplaysService {
 
 		this.logger.debug(`Successfully removed display with id=${id}`);
 
-		this.eventEmitter.emit(EventType.DISPLAY_DELETED, { id });
+		try {
+			this.eventEmitter.emit(EventType.DISPLAY_DELETED, { id });
+		} catch (error) {
+			this.logger.error(`Display id=${id} was removed, but the deletion notification failed`, error as Error);
+		}
 	}
 
 	/**

@@ -99,13 +99,16 @@ export class DisplayTelemetryFreshnessService implements IPropertyValueSource, O
 		grantExpires: number,
 		guard: Required<Pick<PropertySampleEvidence, 'isCurrent' | 'sourceIsCurrent' | 'revalidate'>>,
 	): Promise<boolean> {
-		const previous = this.live.get(property.id);
 		const expires = Math.min(report.observedAt + FRESHNESS_MS, grantExpires);
 		const current = sourceLease(receivedAt, expires, guard.sourceIsCurrent);
 		const ingressSequence = nextSampleIngress();
 		let admitted = false;
+		let baseline = false;
 		this.pending.set(ingressSequence, (id) => {
 			if (property.id !== id || !current()) return;
+			// Capture continuity at acceptance, before a slow history write can outlive the old lease.
+			const previous = this.live.get(id);
+			baseline = !previous?.current();
 			if (previous) clearTimeout(previous.expire);
 			const expire = setTimeout(() => {
 				if (this.live.get(id)?.expire === expire) this.invalidate(id);
@@ -127,11 +130,15 @@ export class DisplayTelemetryFreshnessService implements IPropertyValueSource, O
 					observedAt: sampledAt,
 					receivedAt: new Date(receivedAt),
 					provenance: 'live',
+					// The transit limit applies until acceptance. Revocation and expiry still apply afterwards.
+					isCurrent: () => (admitted ? current() : guard.isCurrent()),
 					sourceIsCurrent: current,
-					baseline: () => !previous?.current(),
+					baseline: () => baseline,
 				},
 			);
-			return admitted && current();
+			// A later disconnect can withdraw live access during persistence. It cannot
+			// undo an already published sample or turn its history into a rejected point.
+			return admitted;
 		} finally {
 			this.pending.delete(ingressSequence);
 		}

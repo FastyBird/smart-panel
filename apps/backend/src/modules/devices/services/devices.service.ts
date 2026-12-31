@@ -1347,8 +1347,13 @@ export class DevicesService {
 							);
 						} else await remove();
 					});
-					if (cleanup) await cleanup.publish();
-					this.eventEmitter.emit(EventType.DEVICE_DELETED, fullDevice);
+					const publish = () => {
+						this.eventEmitter.emit(EventType.DEVICE_DELETED, fullDevice);
+					};
+					if (cleanup) {
+						cleanup.defer(publish);
+						await cleanup.publish();
+					} else publish();
 				}),
 			);
 		// Deletion retires observation eligibility. Original callbacks still execute and

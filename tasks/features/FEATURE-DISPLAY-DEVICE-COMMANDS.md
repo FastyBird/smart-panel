@@ -166,8 +166,10 @@ Duplicate, expired and foreign replies cannot update settings or Devices values.
 The Displays PATCH response describes saved preferences. A stale report or a missing output capability
 does not prevent saving valid settings. For a panel that has negotiated commands, enabling the microphone
 or changing its gain requires a current grant. Unchanged input fields in an admin form need no grant.
-Only writable targets with a live grant enter the Devices command path. Direct Devices writes still
-require admission before changing a preference.
+Only changed preferences with a live write grant enter the Devices command path. Resubmitting unchanged
+fields keeps their pending commands intact. Direct Devices writes still require admission before changing
+a preference. In a partially successful batch, applied properties retain any generic readback windows
+opened at admission. Displays provide authoritative readback and do not open those windows.
 
 The corresponding Devices intent records the execution outcome separately. A failure never rolls back
 a later preference. On repeated Ready, retry the latest failed preference even if it was edited after
