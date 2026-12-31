@@ -16,9 +16,11 @@ After a missing or rejected capability report, the panel makes up to three new p
 connection, waiting 1, 2 and 4 seconds. Each report uses a higher sequence number. Disconnect, refresh
 and removal cancel pending retries. A new pairing starts negotiation again.
 
-After a reconnect the panel requests current preferences from Displays. A missed read shares the same
+On the first socket connection and every reconnect the panel requests current preferences from Displays.
+Registration can precede the first connection by several edits. A missed read shares the same
 bounded retry schedule. After the retries, an accepted command session can still receive permitted
-writes. The next refresh retries the read on the same socket. A newer socket snapshot takes priority
+writes. An explicitly unsupported gateway resumes live legacy updates without applying a stale snapshot.
+The next refresh retries the read on the same socket. A newer socket snapshot takes priority
 over an in-flight read. Both paths update the grid dimensions and unit size. The panel drops responses
 from an earlier pairing or refresh and never buffers transient actions or resends a Result.
 
@@ -65,8 +67,12 @@ DisplaysModuleService.refreshCapabilities() on permission, hardware or lifecycle
   adapter or the platform mute control independently of PATCH success. It follows any pending enable
   on the same queue and expires on a pairing change or confirmed local enable. A failed hardware
   write leaves the local block in place.
-  Every cold start and pairing reset starts with input blocked. Only a local enable confirmed by a
-  successful PATCH can grant access, including on legacy gateways. Consent lasts across a reconnect
+  Every cold start and pairing reset blocks capture and queues a mute on the dedicated input adapter
+  without waiting for a connection. With no such adapter, the block stays local to the app. A reset
+  alone must never change a system-wide microphone switch. Only a local enable confirmed by a
+  successful PATCH can grant access, including on legacy gateways. If the stored preference is already
+  on, the panel's single-field enable still requests a write with a current grant. Resaving a full
+  form or an unchanged admin preference cannot do this. Consent lasts across a reconnect
   to the same display. The app never restores an old grant from storage because a later mute may have
   failed to reach disk.
   The settings pages expose the pending `SettingChoices.microphone` and `SettingChoices.speaker` keys.

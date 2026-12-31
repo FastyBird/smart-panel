@@ -27,11 +27,15 @@ class DisplayCommandExecutor {
 
   /// Always allow a local mute, even if the socket or recording permission
   /// has gone away. A later gain change still requires an explicit enable.
-  Future<bool> muteLocally(bool Function() current) {
+  Future<bool> muteLocally(bool Function() current, {required bool explicit}) {
     _microphoneMuted = true;
     final adapter = provider;
     if (adapter is! DisplayMicrophoneProvider) {
-      return device.muteLocalMicrophone(current);
+      // Only a deliberate user action can touch a system-wide mixer. A
+      // consent reset must never mute unrelated apps on a shared device.
+      return explicit
+          ? device.muteLocalMicrophone(current)
+          : Future.value(false);
     }
     return device.muteLocalMicrophone(
       current,

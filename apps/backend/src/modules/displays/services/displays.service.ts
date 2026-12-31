@@ -144,14 +144,14 @@ export class DisplaysService {
 	async update(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource = 'admin'): Promise<DisplayEntity> {
 		const startedAt = performance.now();
 		const settings = toInstance(UpdateDisplayDto, dto, { excludeExtraneousValues: false });
-		const { display, changes } = await this.queueUpdate(id, settings);
+		const { display, changes } = await this.queueUpdate(id, settings, { source });
 		this.settingsRouter?.saved(id, changes, source, startedAt);
 		return display;
 	}
 
 	/** The property platform re-enters only the owner, never the command router. */
 	async updateFromCommand(id: string, dto: UpdateDisplayDto, guard: DisplayCommandGuard): Promise<DisplayEntity> {
-		return (await this.queueUpdate(id, dto, guard)).display;
+		return (await this.queueUpdate(id, dto, { guard })).display;
 	}
 
 	/** A save begun just before the new socket became ready must be part of initial sync. */
@@ -167,9 +167,11 @@ export class DisplaysService {
 	private async queueUpdate(
 		id: string,
 		updateDto: UpdateDisplayDto,
-		guard?: DisplayCommandGuard,
+		options: { source?: DisplaySettingsSource; guard?: DisplayCommandGuard },
 	): Promise<DisplayUpdateResult> {
-		const result = (this.updates.get(id) ?? Promise.resolve()).then(() => this.applyUpdate(id, updateDto, guard));
+		const result = (this.updates.get(id) ?? Promise.resolve()).then(() =>
+			this.applyUpdate(id, updateDto, options.guard, options.source),
+		);
 		const settled = result.then(
 			(): void => undefined,
 			(): void => undefined,
@@ -190,6 +192,7 @@ export class DisplaysService {
 		id: string,
 		updateDto: UpdateDisplayDto,
 		guard?: DisplayCommandGuard,
+		source?: DisplaySettingsSource,
 	): Promise<DisplayUpdateResult> {
 		this.logger.debug(`Updating display with id=${id}`);
 
@@ -212,6 +215,20 @@ export class DisplaysService {
 		const syncDevice = dtoInstance.name !== undefined || dtoInstance.space_id !== undefined;
 
 		if (Object.keys(changes).length === 0) {
+			// A cold panel starts muted even when the saved preference is on.
+			// Only its dedicated local enable can request a new guarded write.
+			if (
+				source === 'panel' &&
+				dtoInstance.microphone === true &&
+				Object.values(dtoInstance).filter((value) => value !== undefined).length === 1
+			) {
+				const resume = { microphone: true };
+				const grant = this.settingsRouter?.guard(id, resume);
+				if (grant && (!(await grant.allowed()) || !grant.current())) {
+					throw new DisplaysValidationException('Display command is no longer available.');
+				}
+				return { display, changes: resume };
+			}
 			// A previous attempt may have committed the display before device reconciliation failed.
 			if (syncDevice) await this.reconcileDevice(id);
 			return { display, changes };

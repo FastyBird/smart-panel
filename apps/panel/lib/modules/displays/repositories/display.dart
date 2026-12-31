@@ -37,6 +37,11 @@ typedef TokenPersistCallback = Future<void> Function(String newToken);
 /// Callback type for getting the current token
 typedef GetCurrentTokenCallback = String? Function();
 
+typedef LocalMicrophoneMute = Future<bool> Function(
+  bool Function() current, {
+  required bool explicit,
+});
+
 /// A setting on its way to the backend
 class _Save {
   _Save(this.apply);
@@ -103,7 +108,7 @@ class DisplayRepository extends ChangeNotifier {
   final SettingChoices choices = SettingChoices();
 
   final LocalPreferencesService _privacy;
-  final Future<bool> Function(bool Function() current)? _muteLocally;
+  final LocalMicrophoneMute? _muteLocally;
   int _microphoneChoice = 0;
   Future<bool>? _enablingMicrophone;
 
@@ -114,7 +119,7 @@ class DisplayRepository extends ChangeNotifier {
     required ApiClient apiClient,
     required Dio dio,
     LocalPreferencesService? preferences,
-    Future<bool> Function(bool Function() current)? muteLocally,
+    LocalMicrophoneMute? muteLocally,
   })  : _privacy = preferences ?? LocalPreferencesService(),
         _muteLocally = muteLocally,
         _apiClient = apiClient,
@@ -191,6 +196,22 @@ class DisplayRepository extends ChangeNotifier {
   // Weather location override (null = use primary from weather config)
   String? get weatherLocationId => _display?.weatherLocationId;
 
+  /// Input may still be open from a previous app instance. The local queue
+  /// and consent outlive socket sessions, including an offline startup.
+  void enforceMicrophoneBlock() {
+    if (!_privacy.microphoneBlocked) return;
+    final revision = _privacy.microphoneRevision;
+    unawaited(_muteLocally?.call(
+      () => _privacy.microphoneBlocked && revision == _privacy.microphoneRevision,
+      explicit: false,
+    ));
+  }
+
+  void _resetMicrophoneConsent() {
+    _privacy.blockMicrophone(true);
+    enforceMicrophoneBlock();
+  }
+
   /// Set display data from registration response
   /// Pass null to clear the display model
   void setDisplay(DisplayModel? display) {
@@ -199,7 +220,7 @@ class DisplayRepository extends ChangeNotifier {
     _microphoneChoice++;
     _enablingMicrophone = null;
     if (display == null || (_display != null && _display!.id != display.id)) {
-      _privacy.blockMicrophone(true);
+      _resetMicrophoneConsent();
     }
     choices.clear();
     _saves.clear();
@@ -648,7 +669,7 @@ class DisplayRepository extends ChangeNotifier {
   /// Remember which saves on their way a received display already holds
   void _markReceived(DisplayModel display) {
     if (_display != null && display.id != _display!.id) {
-      _privacy.blockMicrophone(true);
+      _resetMicrophoneConsent();
     }
     for (final save in _saving) {
       if (save.apply(display) == display) {
@@ -802,6 +823,7 @@ class DisplayRepository extends ChangeNotifier {
         final pairing = _pairing;
         unawaited(_muteLocally?.call(
           () => pairing == _pairing && _privacy.microphoneBlocked,
+          explicit: true,
         ));
       }
       notifyListeners();

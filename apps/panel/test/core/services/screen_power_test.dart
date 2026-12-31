@@ -71,6 +71,34 @@ void main() {
     });
   });
 
+  for (final localWake in [false, true]) {
+    test(
+      'a late wake restores sleep unless superseded (local wake: $localWake)',
+      () {
+        onFakeClock((clock) {
+          unawaited(service.screenOff());
+          off.complete(true);
+          clock.flushMicrotasks();
+          expect(service.isScreenOff, isTrue);
+          on = Completer<bool>();
+          final results = <bool>[];
+          service
+              .requestPower(off: false, mayApply: () => true)
+              .then(results.add);
+          clock.elapse(const Duration(seconds: 5));
+          expect(results, [false]);
+          if (localWake) unawaited(service.screenOn());
+          on.complete(true);
+          clock.flushMicrotasks();
+          expect(results, [false]);
+          expect(calls, ['off', 'on', localWake ? 'on' : 'off']);
+          expect(service.isScreenOff, !localWake);
+          expect(clock.pendingTimers, isEmpty);
+        });
+      },
+    );
+  }
+
   test('a newer sleep can take over a successful, expired off', () {
     onFakeClock((clock) {
       var live = true;

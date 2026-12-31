@@ -136,7 +136,7 @@ void main() {
       socket,
       () => display,
       hardware,
-      onLegacy: () => legacy++,
+      onLegacy: (_) => legacy++,
     );
   });
   tearDown(() => publisher.dispose());
@@ -319,24 +319,25 @@ void main() {
           socket,
           () => display,
           hardware,
-          refreshSettings: (current) async => ++fetches == 3 && current(),
+          refreshSettings: (current) async =>
+              (++fetches == 1 || fetches == 4) && current(),
         );
         socket.connect('first');
         publisher.start();
         clock.flushMicrotasks();
-        expect(fetches, 0);
+        expect(fetches, 1);
         socket.accepted = false;
         socket.connect('second');
         clock.flushMicrotasks();
-        expect(fetches, 1);
+        expect(fetches, 2);
         socket.accepted = true;
         clock.elapse(const Duration(seconds: 1));
-        expect(fetches, 2);
-        clock.elapse(const Duration(seconds: 2));
         expect(fetches, 3);
+        clock.elapse(const Duration(seconds: 2));
+        expect(fetches, 4);
         unawaited(publisher.refresh());
         clock.elapse(const Duration(minutes: 1));
-        expect(fetches, 3);
+        expect(fetches, 4);
         expect(clock.nonPeriodicTimerCount, 0);
       });
     },
@@ -356,7 +357,6 @@ void main() {
         socket.connect('first');
         publisher.start();
         clock.flushMicrotasks();
-        socket.connect('second');
         clock.elapse(const Duration(minutes: 1));
         expect(fetches, 4);
         expect(clock.nonPeriodicTimerCount, 0);
@@ -487,6 +487,37 @@ void main() {
       });
     },
   );
+
+  test('an old gateway accepts live edits after settings retries run out', () {
+    fakeAsync((clock) {
+      var fetches = 0;
+      final snapshots = <bool>[];
+      publisher = DisplayCapabilityPublisher(
+        socket,
+        () => display,
+        hardware,
+        refreshSettings: (current) async => ++fetches == 5 && current(),
+        onLegacy: snapshots.add,
+      );
+      socket.reply = () async => SocketCommandResponseModel(
+        status: false,
+        message:
+            "Event 'DisplaysModule.DisplayCapabilities.Report' is not supported.",
+      );
+      socket.connect('old');
+      publisher.start();
+      clock.elapse(const Duration(seconds: 6));
+      expect(snapshots, isEmpty);
+      clock.elapse(const Duration(minutes: 1));
+      expect(fetches, 4);
+      expect(snapshots, [false]);
+      expect(clock.nonPeriodicTimerCount, 0);
+      unawaited(publisher.refresh());
+      clock.flushMicrotasks();
+      expect(fetches, 5);
+      expect(snapshots, [false, true]);
+    });
+  });
 
   test('only an explicitly unsupported report selects legacy without retry', () {
     fakeAsync((clock) {
@@ -662,14 +693,18 @@ void main() {
         },
       );
       expect(
-        (await provider.probe()).channels.first.properties.single.brightness,
+        (await provider.probe()).channels.first.properties
+            .singleWhere((slot) => slot.category == DisplayProperty.brightness)
+            .brightness,
         isNull,
       );
       expect(checks, isEmpty);
       await Directory(path).create();
       await File('$path/max_brightness').writeAsString('100');
       expect(
-        (await provider.probe()).channels.first.properties.single.brightness,
+        (await provider.probe()).channels.first.properties
+            .singleWhere((slot) => slot.category == DisplayProperty.brightness)
+            .brightness,
         BrightnessRoute.backlight,
       );
       expect(checks, ['$path/brightness']);

@@ -230,13 +230,18 @@ class ScreenPowerService {
 
 	Future<bool> _run({required bool off, bool Function()? guard}) async {
 		_lastStartedOff = off;
+		final wasOff = _isScreenOff;
 		final success = await (off ? _powerOff(guard) : _powerOn(guard));
 		final latest = _lastGuard;
 		final latestAllowed = latest == null || latest();
 		final current = guard == null || (latest == guard && latestAllowed);
 		final sleepExpired = guard != null && _wantsOff && !latestAllowed;
 
-		if (off && success && sleepExpired && !_isScreenOff) {
+		if (!off && success && wasOff && guard != null && latest == guard && !latestAllowed) {
+			// This wake expired during the platform call. Restore the prior
+			// sleep only while no newer local or remote request owns power.
+			unawaited(screenOff());
+		} else if (off && success && sleepExpired && !_isScreenOff) {
 			// The deadline passed inside the platform write and no valid sleep
 			// took ownership. A queued wake or a confirmed sleep has priority.
 			unawaited(screenOn());

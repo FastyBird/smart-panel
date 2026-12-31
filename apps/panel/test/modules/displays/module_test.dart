@@ -14,12 +14,9 @@ import 'package:fastybird_smart_panel/modules/displays/models/hardware_capabilit
 import 'package:fastybird_smart_panel/modules/displays/module.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/hardware_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
 
 import '../../helpers/screen_service.dart';
 import 'display_fixtures.dart';
-
-class _ApiClient extends Mock implements ApiClient {}
 
 class _Hardware implements DisplayHardwareProvider {
   @override
@@ -137,6 +134,7 @@ void main() {
   late DeviceControlService device;
   late _Socket socket;
   late DisplaysModuleService module;
+  late bool settingsAvailable;
 
   Map<String, dynamic> speakerAt(int volume) => displayJson({
     'audio_output_supported': true,
@@ -157,10 +155,33 @@ void main() {
     );
     locator.registerSingleton<DeviceControlService>(device);
     socket = _Socket();
+    settingsAvailable = true;
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (!settingsAvailable) {
+            handler.reject(DioException(requestOptions: options));
+            return;
+          }
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: displaySettingsResponse(
+                socket.sessionId == 'legacy'
+                    ? speakerAt(50)
+                    : displayJson({'id': module.displayId}),
+              ),
+            ),
+          );
+        },
+      ),
+    );
     module = DisplaysModuleService(
-      apiClient: _ApiClient(),
+      apiClient: ApiClient(dio),
       socketService: socket,
-      dio: Dio(),
+      dio: dio,
       hardwareProvider: _Hardware(),
     );
   });
@@ -171,6 +192,22 @@ void main() {
     expect(socket.handlers, isEmpty);
     expect(socket.listeners, isEmpty);
   });
+
+  test(
+    'a consent reset cannot substitute a system mixer for an input adapter',
+    () async {
+      socket.sessionId = null;
+      module.initializeFromRegistration(
+        DisplayModel.fromJson(
+          displayJson({'audio_input_supported': true, 'microphone': true}),
+        ),
+      );
+      module.displayRepository.setDisplay(null);
+      await pumpEventQueue();
+      expect(started, isEmpty);
+      expect(module.displayRepository.hasMicrophoneEnabled, isFalse);
+    },
+  );
 
   test(
     'an older volume from the backend does not follow a newer one',
@@ -199,6 +236,27 @@ void main() {
     },
   );
 
+  test(
+    'legacy fallback applies a live edit without replaying stale settings',
+    () {
+      fakeAsync((clock) {
+        settingsAvailable = false;
+        module.initializeFromRegistration(DisplayModel.fromJson(speakerAt(80)));
+        clock.elapse(const Duration(minutes: 1));
+        expect(module.displayRepository.choices.usesHardwareCommands, isFalse);
+        expect(started, isEmpty);
+        socket.receive(
+          DisplaysModuleConstants.displayUpdatedEvent,
+          speakerAt(40),
+        );
+        clock.flushMicrotasks();
+        expect(started.single.$1, '40%');
+        started.single.$2.end.complete(0);
+        clock.flushMicrotasks();
+      });
+    },
+  );
+
   for (final event in [
     DisplaysModuleConstants.displayDeletedEvent,
     DisplaysModuleConstants.displayTokenRevokedEvent,
@@ -213,7 +271,7 @@ void main() {
         socket.sessionId = 'old';
         socket.rejection = null;
         module.initializeFromRegistration(DisplayModel.fromJson(displayJson()));
-        clock.flushMicrotasks();
+        clock.elapse(Duration.zero);
         expect(socket.ready.single['session_id'], 'old');
         socket.receive(event, {'id': 'other'});
         expect(startup.resets, 0);

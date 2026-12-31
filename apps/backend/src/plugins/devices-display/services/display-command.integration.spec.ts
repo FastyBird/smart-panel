@@ -505,6 +505,27 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		expect(app.deliveries()).toHaveLength(0);
 	});
 
+	it('routes a fresh local enable after a cold start even when the saved microphone preference is on', async () => {
+		const panel = await app.ready();
+		await db.manager.update(DisplayEntity, panel.id, { microphone: true });
+		await app.displays.update(panel.id, { microphone: true });
+		await app.displays.update(panel.id, { microphone: true, microphone_volume: 50 }, 'panel');
+		await app.displays.update(panel.id, { microphone: true }, 'panel');
+		const enable = await app.next();
+		expect(enable).toMatchObject({ channel: 'microphone', property: 'active', source: 'panel', value: true });
+		expect(await panel.answer(enable)).toEqual({ success: true });
+		await until(() => app.history.mock.calls.length === 1);
+		expect(app.deliveries()).toHaveLength(1);
+
+		const limited = await panel.connect('current', 2, [screen]);
+		expect(await limited.ready()).toEqual({ success: true });
+		await expect(app.displays.update(panel.id, { microphone: true }, 'panel')).rejects.toThrow(
+			DisplaysValidationException,
+		);
+		expect(await panel.read()).toMatchObject({ microphone: true });
+		expect(app.deliveries()).toHaveLength(1);
+	});
+
 	it('only permits microphone settings with a live grant and never accepts a forged source or a scene', async () => {
 		const panel = await app.ready();
 		const mic = panel.ids.get('microphone.active');

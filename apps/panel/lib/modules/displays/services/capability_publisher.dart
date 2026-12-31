@@ -18,7 +18,7 @@ class DisplayCapabilityPublisher {
   final DisplayCommandSession? commands;
   final Future<bool> Function(bool Function() current)? refreshSettings;
   String? _settingsSession;
-  final void Function()? onLegacy;
+  final void Function(bool settingsReady)? onLegacy;
   final void Function()? onNegotiating;
   DisplayTelemetryPublisher? _telemetry;
   Timer? _retry;
@@ -84,6 +84,7 @@ class DisplayCapabilityPublisher {
 
   void _connectionChanged(bool connected) {
     _stopReporting();
+    if (!connected) _settingsSession = null;
     if (connected) unawaited(refresh());
   }
 
@@ -109,9 +110,7 @@ class DisplayCapabilityPublisher {
     // The hook can start a newer refresh or end this session synchronously.
     onNegotiating?.call();
     if (!current()) return false;
-    // Registration supplied settings for the first socket. A successful
-    // capability report alone says nothing about a reconnect fetch.
-    _settingsSession ??= session;
+    // Even the first socket can miss edits between registration and connect.
     final settings = _settingsSession != session
         ? refreshSettings?.call(current)
         : null;
@@ -195,8 +194,8 @@ class DisplayCapabilityPublisher {
       // permitted writes. A later refresh will attempt the GET again.
       final retrySettings = !settingsReady && attempt < _retryDelays.length;
       if (!accepted || fallback || retrySettings) {
-        if (!accepted && unsupported && settingsReady) {
-          onLegacy?.call();
+        if (!accepted && unsupported && !retrySettings) {
+          onLegacy?.call(settingsReady);
         } else if (attempt < _retryDelays.length) {
           // Re-probe with a higher sequence even if the previous report
           // reached the server. Never replay grants from an earlier probe.
@@ -214,7 +213,7 @@ class DisplayCapabilityPublisher {
           sequence: revision,
           grants: grants,
           current: current,
-          legacy: () => onLegacy?.call(),
+          legacy: () => onLegacy?.call(settingsReady),
         );
       }
       return true;

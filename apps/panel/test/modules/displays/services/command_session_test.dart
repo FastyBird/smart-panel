@@ -231,7 +231,7 @@ void main() {
       hardware,
       commands: DisplayCommandSession(socket, executor, elapsed: () => elapsed),
       now: () => DateTime.fromMillisecondsSinceEpoch(10000),
-      onLegacy: () => legacy++,
+      onLegacy: (_) => legacy++,
     );
   });
 
@@ -795,7 +795,7 @@ void main() {
   });
 
   test(
-    'offline local mute reaches the adapter before a failed PATCH',
+    'cold start, reset and offline mute reach hardware independently of PATCH',
     () async {
       registerTestScreenService();
       locator.registerSingleton<DeviceControlService>(device);
@@ -804,6 +804,16 @@ void main() {
       dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) async {
+            if (options.method == 'GET') {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: displaySettingsResponse(_display()),
+                ),
+              );
+              return;
+            }
             final enable = options.data['data']['microphone'] == true;
             if (!enable) await answer.future;
             handler.resolve(
@@ -822,26 +832,40 @@ void main() {
         module.dispose();
         locator.unregister<DeviceControlService>();
       });
+      await pumpEventQueue();
+      expect(hardware.values, [false]);
+      expect(hardware.writes.single.channel, DisplayChannel.microphone);
       module.initializeFromRegistration(DisplayModel.fromJson(_display()));
       await pumpEventQueue();
       final repository = module.displayRepository;
+      expect(repository.hasMicrophoneEnabled, isFalse);
       expect(await repository.setMicrophoneState(true), isTrue);
       hardware.permission = () async => true;
       socket.send(1, 'microphone', 'active', true);
       await pumpEventQueue();
-      expect(hardware.values, [true]);
+      expect(hardware.values, [false, true]);
+      socket.connect(null);
+      socket.connect('another');
+      await pumpEventQueue();
+      expect(repository.hasMicrophoneEnabled, isTrue);
+      expect(hardware.values, [false, true]);
       socket.connect(null);
       hardware.permission = () async => false;
       final saving = repository.setMicrophoneState(false);
       expect(repository.hasMicrophoneEnabled, isFalse);
       await pumpEventQueue();
-      expect(hardware.values, [true, false]);
+      expect(hardware.values, [false, true, false]);
       expect(hardware.writes.last.channel, DisplayChannel.microphone);
       expect(hardware.writes.last.property, DisplayProperty.active);
       answer.complete();
       expect(await saving, isFalse);
       expect(repository.hasMicrophoneEnabled, isFalse);
-      expect(hardware.values, [true, false]);
+      expect(hardware.values, [false, true, false]);
+      expect(await repository.setMicrophoneState(true), isTrue);
+      repository.setDisplay(null);
+      await pumpEventQueue();
+      expect(hardware.values, [false, true, false, false]);
+      expect(repository.hasMicrophoneEnabled, isFalse);
     },
   );
 
@@ -859,28 +883,19 @@ void main() {
           onRequest: (options, handler) async {
             expect(options.method, 'GET');
             expect(options.path, '/modules/displays/displays/me');
-            if (++fetches == 1) {
+            if (++fetches == 2) {
               handler.reject(DioException(requestOptions: options));
               return;
             }
-            const time = '2026-12-30T12:00:00Z';
             handler.resolve(
               Response(
                 requestOptions: options,
                 statusCode: 200,
-                data: {
-                  'status': 'success',
-                  'method': 'GET',
-                  'path': options.path,
-                  'timestamp': time,
-                  'request_id': 'refresh',
-                  'data': {...await response.future, 'doorbell_overlay': true},
-                  'metadata': {
-                    'request_duration_ms': 1,
-                    'server_time': time,
-                    'cpu_usage': 1,
-                  },
-                },
+                data: displaySettingsResponse(
+                  fetches == 1
+                      ? _display(brightness: 60)
+                      : await response.future,
+                ),
               ),
             );
           },
@@ -901,6 +916,9 @@ void main() {
       expect(module.displayRepository.choices.usesHardwareCommands, isTrue);
       socket.connect('a');
       await pumpEventQueue();
+      expect(fetches, 1);
+      expect(module.displayRepository.brightness, 60);
+      expect(hardware.values, [false]);
       socket.send(1, 'screen', 'brightness', 55, {'source': 'reconcile'});
       const event = DisplaysModuleConstants.displayUpdatedEvent;
       socket.handlers[event]!(event, _display(brightness: 65));
@@ -910,10 +928,10 @@ void main() {
       socket.connect(null);
       socket.connect('b');
       await pumpEventQueue();
-      expect(fetches, 1);
+      expect(fetches, 2);
       final refreshed = module.refreshCapabilities();
       await pumpEventQueue();
-      expect(fetches, 2);
+      expect(fetches, 3);
       expect(socket.messages(_ready), hasLength(1));
       response.complete({
         ..._display(brightness: 85),
@@ -926,13 +944,13 @@ void main() {
       final screen = locator<ScreenService>();
       expect((screen.rows, screen.columns, screen.unitSize), (8, 16, 90.0));
       expect(module.displayRepository.brightness, 85);
-      expect(hardware.values, [55, 65]);
+      expect(hardware.values, [false, 55, 65]);
       socket.send(3, 'screen', 'brightness', 85, {
         'order': 1,
         'source': 'reconcile',
       });
       await pumpEventQueue();
-      expect(hardware.values, [55, 65, 85]);
+      expect(hardware.values, [false, 55, 65, 85]);
       expect(controls.legacyCalls, 0);
       expect(module.displayRepository.brightness, 85);
       socket.connect('c');

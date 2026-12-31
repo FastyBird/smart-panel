@@ -47,7 +47,8 @@ class DisplaysModuleService {
     _displayRepository = DisplayRepository(
       apiClient: _apiClient,
       dio: _dio,
-      muteLocally: (current) => executor.muteLocally(current),
+      muteLocally: (current, {required explicit}) =>
+          executor.muteLocally(current, explicit: explicit),
       preferences: locator.isRegistered<LocalPreferencesService>()
           ? locator<LocalPreferencesService>()
           : null,
@@ -59,6 +60,7 @@ class DisplaysModuleService {
       inactivity: () => inactivity,
       provider: provider is DisplayCommandProvider ? provider : null,
     );
+    _displayRepository.enforceMicrophoneBlock();
 
     _capabilities = DisplayCapabilityPublisher(
       _socketService,
@@ -377,9 +379,11 @@ class DisplaysModuleService {
   // them in the order given, also with those made on the settings pages. One
   // held back here could put an older value over a newer one.
 
-  void _enableLegacy() {
+  void _enableLegacy(bool settingsReady) {
     if (!_displayRepository.choices.usesHardwareCommands) return;
     _displayRepository.choices.usesHardwareCommands = false;
+    // Allow subsequent live edits without applying an outdated snapshot.
+    if (!settingsReady) return;
     final display = _displayRepository.display;
 
     if (display == null) return;
