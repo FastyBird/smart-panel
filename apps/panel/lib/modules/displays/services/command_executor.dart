@@ -5,8 +5,8 @@ import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choi
 import 'package:fastybird_smart_panel/modules/displays/services/command_provider.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 
-/// The only physical write path after capability negotiation. No measurements
-/// or display settings are derived from execution.
+/// The physical write path for commands and local privacy requests.
+/// No measurements or display settings are derived from execution.
 class DisplayCommandExecutor {
   DisplayCommandExecutor({
     required this.display,
@@ -24,6 +24,29 @@ class DisplayCommandExecutor {
   // Never treat this execution fence as physical readback.
   bool _speakerMuted = false;
   bool _microphoneMuted = false;
+
+  /// Always allow a local mute, even if the socket or recording permission
+  /// has gone away. A later gain change still requires an explicit enable.
+  Future<bool> muteLocally(bool Function() current) {
+    _microphoneMuted = true;
+    final adapter = provider;
+    if (adapter is! DisplayMicrophoneProvider) {
+      return device.muteLocalMicrophone(current);
+    }
+    return device.muteLocalMicrophone(
+      current,
+      apply: () => adapter.execute(
+        DisplayHardwareWrite(
+          channel: DisplayChannel.microphone,
+          property: DisplayProperty.active,
+          identifier: null,
+          brightness: null,
+          value: false,
+          mayApply: current,
+        ),
+      ),
+    );
+  }
 
   bool _allowed(
     DisplayChannel channel,

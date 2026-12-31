@@ -39,6 +39,8 @@ mixin SettingSaver<T extends StatefulWidget> on State<T> {
 	/// For legacy gateways [apply] brings the hardware to the effective value
 	/// after saving. Set [applyImmediately] to false for changes that first
 	/// require confirmation, such as releasing a local microphone mute.
+	/// In command mode the repository dispatches local microphone mutes on
+	/// the input queue before saving, even without a socket.
 	///
 	/// With [settle] the choice is saved once no other one follows, for a slider
 	/// that is still being moved. Leaving the page does not drop a choice.

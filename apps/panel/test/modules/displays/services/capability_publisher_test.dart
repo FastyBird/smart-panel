@@ -290,6 +290,65 @@ void main() {
     },
   );
 
+  test(
+    'a failed reconnect read retries on the same socket until settings are fresh',
+    () {
+      fakeAsync((clock) {
+        var fetches = 0;
+        publisher = DisplayCapabilityPublisher(
+          socket,
+          () => display,
+          hardware,
+          refreshSettings: (current) async => ++fetches == 3 && current(),
+        );
+        socket.connect('first');
+        publisher.start();
+        clock.flushMicrotasks();
+        expect(fetches, 0);
+        socket.accepted = false;
+        socket.connect('second');
+        clock.flushMicrotasks();
+        expect(fetches, 1);
+        socket.accepted = true;
+        clock.elapse(const Duration(seconds: 1));
+        expect(fetches, 2);
+        clock.elapse(const Duration(seconds: 2));
+        expect(fetches, 3);
+        unawaited(publisher.refresh());
+        clock.elapse(const Duration(minutes: 1));
+        expect(fetches, 3);
+        expect(clock.nonPeriodicTimerCount, 0);
+      });
+    },
+  );
+
+  test(
+    'failed settings reads stay bounded and explicit refresh can recover',
+    () {
+      fakeAsync((clock) {
+        var fetches = 0;
+        publisher = DisplayCapabilityPublisher(
+          socket,
+          () => display,
+          hardware,
+          refreshSettings: (current) async => ++fetches == 5,
+        );
+        socket.connect('first');
+        publisher.start();
+        clock.flushMicrotasks();
+        socket.connect('second');
+        clock.elapse(const Duration(minutes: 1));
+        expect(fetches, 4);
+        expect(clock.nonPeriodicTimerCount, 0);
+        unawaited(publisher.refresh());
+        clock.flushMicrotasks();
+        unawaited(publisher.refresh());
+        clock.flushMicrotasks();
+        expect(fetches, 5);
+      });
+    },
+  );
+
   test('a refresh during negotiation supersedes the first probe', () async {
     var negotiations = 0;
     var probes = 0;

@@ -5,6 +5,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/device_control.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/screen_power.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
@@ -794,6 +795,57 @@ void main() {
   });
 
   test(
+    'offline local mute reaches the adapter before a failed PATCH',
+    () async {
+      registerTestScreenService();
+      locator.registerSingleton<DeviceControlService>(device);
+      final dio = Dio();
+      final answer = Completer<void>();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) async {
+            final enable = options.data['data']['microphone'] == true;
+            if (!enable) await answer.future;
+            handler.resolve(
+              Response(requestOptions: options, statusCode: enable ? 200 : 403),
+            );
+          },
+        ),
+      );
+      final module = DisplaysModuleService(
+        apiClient: ApiClient(dio),
+        dio: dio,
+        socketService: socket,
+        hardwareProvider: hardware,
+      );
+      addTearDown(() {
+        module.dispose();
+        locator.unregister<DeviceControlService>();
+      });
+      module.initializeFromRegistration(DisplayModel.fromJson(_display()));
+      await pumpEventQueue();
+      final repository = module.displayRepository;
+      expect(await repository.setMicrophoneState(true), isTrue);
+      hardware.permission = () async => true;
+      socket.send(1, 'microphone', 'active', true);
+      await pumpEventQueue();
+      expect(hardware.values, [true]);
+      socket.connect(null);
+      hardware.permission = () async => false;
+      final saving = repository.setMicrophoneState(false);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      await pumpEventQueue();
+      expect(hardware.values, [true, false]);
+      expect(hardware.writes.last.channel, DisplayChannel.microphone);
+      expect(hardware.writes.last.property, DisplayProperty.active);
+      answer.complete();
+      expect(await saving, isFalse);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      expect(hardware.values, [true, false]);
+    },
+  );
+
+  test(
     'registration and Display.Updated are settings only, including after reconnect',
     () async {
       registerTestScreenService();
@@ -801,11 +853,16 @@ void main() {
       locator.registerSingleton<DeviceControlService>(controls);
       final dio = Dio();
       final response = Completer<_Payload>();
+      var fetches = 0;
       dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) async {
             expect(options.method, 'GET');
             expect(options.path, '/modules/displays/displays/me');
+            if (++fetches == 1) {
+              handler.reject(DioException(requestOptions: options));
+              return;
+            }
             const time = '2026-12-30T12:00:00Z';
             handler.resolve(
               Response(
@@ -853,9 +910,21 @@ void main() {
       socket.connect(null);
       socket.connect('b');
       await pumpEventQueue();
-      expect(socket.messages(_ready), hasLength(1));
-      response.complete(_display(brightness: 85));
+      expect(fetches, 1);
+      final refreshed = module.refreshCapabilities();
       await pumpEventQueue();
+      expect(fetches, 2);
+      expect(socket.messages(_ready), hasLength(1));
+      response.complete({
+        ..._display(brightness: 85),
+        'rows': 8,
+        'cols': 16,
+        'unit_size': 90,
+      });
+      expect(await refreshed, isTrue);
+      await pumpEventQueue();
+      final screen = locator<ScreenService>();
+      expect((screen.rows, screen.columns, screen.unitSize), (8, 16, 90.0));
       expect(module.displayRepository.brightness, 85);
       expect(hardware.values, [55, 65]);
       socket.send(3, 'screen', 'brightness', 85, {
@@ -870,6 +939,7 @@ void main() {
       socket.handlers[event]!(event, _display(brightness: 75));
       await pumpEventQueue();
       expect(module.displayRepository.brightness, 75);
+      expect((screen.rows, screen.columns, screen.unitSize), (12, 24, 120.0));
     },
   );
 }

@@ -194,13 +194,18 @@ class ScreenPowerService {
 	/// preparation. Local wake and any repair it needs are never time limited.
 	Future<bool> requestPower({required bool off, required bool Function() mayApply}) async {
 		if (!mayApply()) return false;
-		var active = true;
-		bool guard() => active && mayApply();
+		// Once applied, this is local desired state. The command can leave the
+		// pending set before an older hardware call finishes. Keep the guard
+		// identity for queued repairs, but release the command and its deadline.
+		bool Function()? pending = mayApply;
+		var applied = false;
+		bool guard() => pending?.call() ?? applied;
 		_lastGuard = guard;
 		_wantsOff = off;
 		final success = await _inOrder(off: off, guard: guard).timeout(_patience, onTimeout: () => false);
 		// A failed or timed-out request cannot justify a later hardware write.
-		active = success;
+		applied = success;
+		pending = null;
 		return success;
 	}
 

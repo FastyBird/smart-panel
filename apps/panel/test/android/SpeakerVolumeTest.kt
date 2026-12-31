@@ -2,14 +2,13 @@ package com.fastybird.smartpanel
 
 /** Run on the JVM with SpeakerVolume.kt. No Android runtime or audio device is needed. */
 private class MusicStream {
-	val control = SpeakerVolume()
 	val writes = mutableListOf<Int>()
 	var index = 7
 	var muted = false
 	var muteAtZero = true
 	var ignoreWrites = false
 
-	fun set(percent: Int, requireActive: Boolean = true, maximum: Int = 15) = control.set(
+	fun set(percent: Int, requireActive: Boolean = true, maximum: Int = 15) = SpeakerVolume.set(
 		percent,
 		requireActive,
 		maximum,
@@ -28,24 +27,23 @@ private class MusicStream {
 fun main() {
 	with(MusicStream()) {
 		check(set(0) && muted)
-		check(set(0) && muted)
-		check(set(1) && !muted)
-		check(set(80))
-		check(writes == listOf(0, 0, 1, 12))
-
-		// An unrelated mute can also read back as zero. The earlier zero was consumed.
+		// A second mute by another app leaves exactly the same observations.
 		muted = true
 		index = 0
-		check(!set(0) && !set(50))
-		check(writes.size == 4)
+		check(!set(1) && !set(50) && muted)
+		check(writes == listOf(0))
 	}
 	with(MusicStream()) {
-		check(set(0))
-		control.forgetZero() // explicit mute, pause or engine detach
+		check(set(0) && muted)
 		check(!set(50))
 		check(writes == listOf(0))
 		muted = false // explicit enable
 		check(set(50) && index == 7)
+	}
+	with(MusicStream()) {
+		muteAtZero = false
+		check(set(0) && set(1) && set(80))
+		check(writes == listOf(0, 1, 12))
 	}
 	with(MusicStream()) {
 		muteAtZero = false

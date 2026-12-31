@@ -16,8 +16,8 @@ class DisplayCapabilityPublisher {
 
   final DateTime Function() now;
   final DisplayCommandSession? commands;
-  final Future<void> Function(bool Function() current)? refreshSettings;
-  String? _lastSession;
+  final Future<bool> Function(bool Function() current)? refreshSettings;
+  String? _settingsSession;
   final void Function()? onLegacy;
   final void Function()? onNegotiating;
   DisplayTelemetryPublisher? _telemetry;
@@ -67,7 +67,7 @@ class DisplayCapabilityPublisher {
   void dispose() {
     if (!_active) return;
     _active = false;
-    _lastSession = null;
+    _settingsSession = null;
     _stopReporting();
     socket.unregisterEventHandler(_refreshEvent, _requested);
     socket.removeConnectionListener(_connectionChanged);
@@ -98,7 +98,10 @@ class DisplayCapabilityPublisher {
     // The hook can start a newer refresh or end this session synchronously.
     onNegotiating?.call();
     if (!current()) return false;
-    final settings = _lastSession != null && _lastSession != session
+    // Registration supplied settings for the first socket. A successful
+    // capability report alone says nothing about a reconnect fetch.
+    _settingsSession ??= session;
+    final settings = _settingsSession != session
         ? refreshSettings?.call(current)
         : null;
     Map<String, dynamic> payload;
@@ -169,11 +172,15 @@ class DisplayCapabilityPublisher {
           _telemetry = null;
         }
       }
-      if (settings != null) await settings;
+      final settingsReady = settings == null || await settings;
       if (!current()) return false;
-      _lastSession = session;
-      if (!accepted) {
-        if (unsupported) {
+      if (settingsReady) _settingsSession = session;
+      // Give reconciliation a chance to see fresh preferences first. After
+      // the bounded retries, a working command socket can still deliver
+      // permitted writes. A later refresh will attempt the GET again.
+      final retrySettings = !settingsReady && attempt < _retryDelays.length;
+      if (!accepted || retrySettings) {
+        if (unsupported && settingsReady) {
           onLegacy?.call();
         } else if (attempt < _retryDelays.length) {
           // Re-probe with a higher sequence even if the previous report

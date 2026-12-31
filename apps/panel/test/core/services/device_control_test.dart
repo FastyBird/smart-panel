@@ -60,6 +60,33 @@ void main() {
     return pumpEventQueue();
   }
 
+  test(
+    'a local mute survives a stalled write but expires with its pairing',
+    () {
+      fakeAsync((clock) {
+        final write = Completer<bool>();
+        unawaited(
+          device.runGuarded('microphone', () => true, () => write.future),
+        );
+        var current = true;
+        final results = <bool>[];
+        device.muteLocalMicrophone(() => current).then(results.add);
+        clock.elapse(const Duration(seconds: 10));
+        expect(started, isEmpty);
+        current = false;
+        device.muteLocalMicrophone(() => true).then(results.add);
+        clock.elapse(const Duration(seconds: 10));
+        write.complete(true);
+        clock.flushMicrotasks();
+        expect(commands(), ['Capture nocap']);
+        started.single.end();
+        clock.flushMicrotasks();
+        expect(results, [false, true]);
+        expect(clock.pendingTimers, isEmpty);
+      });
+    },
+  );
+
   test('a timed-out write still precedes the next mute on its lane', () {
     fakeAsync((clock) {
       final write = Completer<bool>();

@@ -9,16 +9,18 @@ operations, value ranges and ownership rules.
 The panel waits for negotiation before applying a registration snapshot. A gateway that explicitly reports
 the capability or Ready event as unsupported keeps the legacy Displays path. Timeout, malformed ACK and
 denial cannot establish legacy support. In command mode the settings pages retain their optimistic choices,
-debounce and rollback. A PATCH saves the preference. Display.Updated refreshes the model. Only Execute
-writes hardware, including on initial synchronization and after a local edit.
+debounce and rollback. A PATCH saves the preference. Display.Updated refreshes the model. Execute
+applies negotiated writes. A local microphone mute also enters the input queue immediately, even offline.
 
 After a missing or rejected capability report, the panel makes up to three new probes on the same
 connection, waiting 1, 2 and 4 seconds. Each report uses a higher sequence number. Disconnect, refresh
 and removal cancel pending retries. A new pairing starts negotiation again.
 
-After a reconnect the panel requests current preferences from Displays. It drops a late response if another
-update, pairing or refresh has overtaken it. The server independently reconciles the latest permitted
-preferences. The panel never buffers transient actions or resends a Result.
+After a reconnect the panel requests current preferences from Displays. A missed read shares the same
+bounded retry schedule. After the retries, an accepted command session can still receive permitted
+writes. The next refresh retries the read on the same socket. A newer socket snapshot takes priority
+over an in-flight read. Both paths update the grid dimensions and unit size. The panel drops responses
+from an earlier pairing or refresh and never buffers transient actions or resends a Result.
 
 [DisplayCommandSession](../apps/panel/lib/modules/displays/services/command_session.dart) snapshots the
 write grants sent by the capability publisher. It installs the handler before Ready, since initial Execute
@@ -52,15 +54,17 @@ DisplaysModuleService.refreshCapabilities() on permission, hardware or lifecycle
   again on the same lane. Without a command adapter the built-in routes handle Android window brightness,
   Linux direct backlight and supported speaker controls.
 - Keep active and volume independent. Invert active only for a native mute setter. If Android reports
-  mute after the panel sets and verifies a zero music index, the panel can raise that level again.
-  An explicit mute, local volume key, focus loss, pause or engine detach cancels that exception.
-  Android cannot distinguish an external mute that leaves the same zero index and mute flag unchanged.
+  a muted stream, a negotiated volume change must wait for an explicit enable. This includes a mute
+  at zero because another app can mute the stream without changing either observation.
   Android has no generic microphone gain control.
 - A microphone route additionally implements `DisplayMicrophoneProvider.allowsMicrophone(write)` to check
   current OS permission, local consent, physical switches and gain policy without prompting or recording.
   Recheck access at the native boundary. The built-in provider grants no microphone writes. On a
   negotiated input route a mute remains possible after recording permission is revoked. Enabling or
-  adjusting gain requires permission. A local mute takes effect immediately even if the PATCH fails.
+  adjusting gain requires permission. A local mute blocks capture synchronously, then uses the input
+  adapter or the platform mute control independently of PATCH success. It follows any pending enable
+  on the same queue and expires on a pairing change or confirmed local enable. A failed hardware
+  write leaves the local block in place.
   Every cold start and pairing reset starts with input blocked. Only a local enable confirmed by a
   successful PATCH can grant access, including on legacy gateways. Consent lasts across a reconnect
   to the same display. The app never restores an old grant from storage because a later mute may have
@@ -72,7 +76,8 @@ DisplaysModuleService.refreshCapabilities() on permission, hardware or lifecycle
   and lock configuration. Touch, doorbell and signage wake take priority. Advertise screen.on only for
   genuine power hardware handled by ScreenPowerService. Android window dimming cannot establish that grant.
   A failed sleep restores the previous overlay and power request. If the screen goes dark after the
-  request expires, wake it locally unless a newer valid request owns the screen.
+  request expires, wake it locally unless a newer valid request owns the screen. If a late wake
+  undoes an acknowledged sleep, restore that sleep unless a newer request has taken priority.
 - Control write success never creates a sensor subscription or sample. See the [telemetry envelope](display-telemetry.md#telemetry-envelope)
   for the independent observation allowlist.
 
