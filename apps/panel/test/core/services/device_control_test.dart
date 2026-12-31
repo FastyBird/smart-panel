@@ -178,6 +178,11 @@ void main() {
     ]);
   });
 
+  DisplayFunction brightnessOf(HardwareCapabilities report) => report.channels
+      .singleWhere((channel) => channel.category == DisplayChannel.screen)
+      .properties
+      .singleWhere((slot) => slot.category == DisplayProperty.brightness);
+
   test('a read-only backlight cannot hide a writable alternative', () async {
     final root = await Directory.systemTemp.createTemp();
     addTearDown(() => root.delete(recursive: true));
@@ -214,10 +219,7 @@ void main() {
       run: (program, args) async => ProcessResult(1, 1, '', ''),
     );
     final report = await provider.probe();
-    expect(
-      report.channels.first.properties.single.brightness,
-      BrightnessRoute.backlight,
-    );
+    expect(brightnessOf(report).brightness, BrightnessRoute.backlight);
     expect(checked, hasLength(2));
     final first = checked.first;
     final second = checked.last;
@@ -232,10 +234,7 @@ void main() {
       provider.probe(),
       device.setBrightness(50),
     ).wait;
-    expect(
-      refresh.channels.first.properties.single.brightness,
-      BrightnessRoute.backlight,
-    );
+    expect(brightnessOf(refresh).brightness, BrightnessRoute.backlight);
     expect(written, isTrue);
     expect(checked, [second, first]);
     expect(writes.last, endsWith("tee '$first'"));
@@ -267,7 +266,7 @@ void main() {
         run: (program, args) async => ProcessResult(1, 1, '', ''),
       );
       Future<DisplayFunction> brightness() async =>
-          (await provider.probe()).channels.first.properties.single;
+          brightnessOf(await provider.probe());
       expect((await brightness()).write, Evidence.unknown);
       expect(await device.linuxBacklight(), isNull);
       expect(writes, isEmpty);
