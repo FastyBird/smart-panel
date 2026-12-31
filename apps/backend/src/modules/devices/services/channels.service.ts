@@ -24,7 +24,7 @@ import { ChannelsPropertiesService } from './channels.properties.service';
 import { captureCreation, creationMapping } from './creation-capture';
 import { DeviceCreationContext } from './device-creation-context';
 import { DeviceStructureLockService } from './device-structure-lock.service';
-import { ManagedDeviceCleanup, assertDeviceOwner } from './managed-device-owner';
+import { ManagedDeviceCleanup, assertDeviceOwner, assertDeviceParent } from './managed-device-owner';
 
 export interface ChannelSummaryPage {
 	channels: ChannelEntity[];
@@ -468,6 +468,10 @@ export class ChannelsService {
 		// DeviceStructureLockService).
 		await DeviceCreationContext.check(creation, () =>
 			this.structureLock.runExclusive(async (): Promise<void> => {
+				await DeviceCreationContext.check(creation, () =>
+					assertDeviceParent(creation?.manager ?? this.dataSource.manager, dtoInstance.device, channel),
+				);
+
 				// Inserted, not saved: the check above closes the collision only for a caller who is alone,
 				// and two requests carrying the same client-generated uuid can both pass it before either
 				// writes. `insert()` always issues an INSERT, so the primary key constraint decides. The check
@@ -769,14 +773,15 @@ export class ChannelsService {
 
 				this.logger.log(`Successfully removed channel with id=${id}`);
 
-				const publish = () => {
-					for (const child of children) {
+				const publish = (effect: () => void) => (cleanup ? cleanup.defer(effect) : effect());
+				for (const child of children) {
+					publish(() => {
 						this.eventEmitter.emit(EventType.CHANNEL_UPDATED, { ...child, parentId: null, parent: null });
-					}
+					});
+				}
+				publish(() => {
 					this.eventEmitter.emit(EventType.CHANNEL_DELETED, channelForEvent);
-				};
-				if (cleanup) cleanup.defer(publish);
-				else publish();
+				});
 			} else {
 				// Get the full channel entity before removal to preserve ID for event emission
 				const fullChannel = await this.getOneOrThrow(id);

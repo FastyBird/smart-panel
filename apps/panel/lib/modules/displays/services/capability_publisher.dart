@@ -38,7 +38,7 @@ class DisplayCapabilityPublisher {
        _budget = DisplayTelemetryBudget(elapsed: elapsed);
 
   void _stopReporting() {
-    _revision++;
+    _generation++;
     _retry?.cancel();
     _retry = null;
     commands?.stop();
@@ -53,7 +53,10 @@ class DisplayCapabilityPublisher {
     Duration(seconds: 2),
     Duration(seconds: 4),
   ];
-  int _revision = 0;
+  // The socket can outlive a module reload. Keep only its current session's
+  // counter and let the entry disappear with the socket.
+  static final _sequences = Expando<({String session, int sequence})>();
+  int _generation = 0;
   bool _active = false;
 
   void start() {
@@ -89,10 +92,16 @@ class DisplayCapabilityPublisher {
     final session = socket.sessionId;
     final id = displayId();
     if (!_active || session == null || id == null) return false;
-    final revision = _revision;
+    final generation = _generation;
+    final previous = _sequences[socket];
+    final revision = previous != null && previous.session == session
+        ? previous.sequence + 1
+        : 1;
+    _sequences[socket] = (session: session, sequence: revision);
     bool current() =>
         _active &&
-        revision == _revision &&
+        generation == _generation &&
+        _sequences[socket]?.sequence == revision &&
         socket.sessionId == session &&
         displayId() == id;
     // The hook can start a newer refresh or end this session synchronously.
@@ -104,6 +113,7 @@ class DisplayCapabilityPublisher {
     final settings = _settingsSession != session
         ? refreshSettings?.call(current)
         : null;
+    var fallback = false;
     Map<String, dynamic> payload;
     HardwareCapabilities result;
     try {
@@ -111,6 +121,7 @@ class DisplayCapabilityPublisher {
       payload = result.report(id, session, revision);
     } catch (_) {
       // Unknown evidence blocks use while retaining the last known graph. No probe errors on the wire.
+      fallback = true;
       result = const HardwareCapabilities.unknown();
       payload = result.report(id, session, revision);
     }
@@ -125,6 +136,7 @@ class DisplayCapabilityPublisher {
               sessionId: session,
               capabilitySequence: revision,
               current: current,
+              onClockRollback: () => unawaited(refresh()),
               now: now,
               budget: _budget,
               capabilities: result,
@@ -159,6 +171,7 @@ class DisplayCapabilityPublisher {
       // An older server may accept capabilities without providing a clock.
       // Keep that negotiation valid and do not start an unanchored stream.
       if (accepted &&
+          !fallback &&
           telemetry != null &&
           localAck != null &&
           serverAck is int &&
@@ -179,8 +192,8 @@ class DisplayCapabilityPublisher {
       // the bounded retries, a working command socket can still deliver
       // permitted writes. A later refresh will attempt the GET again.
       final retrySettings = !settingsReady && attempt < _retryDelays.length;
-      if (!accepted || retrySettings) {
-        if (unsupported && settingsReady) {
+      if (!accepted || fallback || retrySettings) {
+        if (!accepted && unsupported && settingsReady) {
           onLegacy?.call();
         } else if (attempt < _retryDelays.length) {
           // Re-probe with a higher sequence even if the previous report
@@ -190,7 +203,7 @@ class DisplayCapabilityPublisher {
             if (current()) unawaited(_refresh(attempt + 1));
           });
         }
-        return false;
+        return accepted;
       }
       if (grants != null) {
         commands!.start(

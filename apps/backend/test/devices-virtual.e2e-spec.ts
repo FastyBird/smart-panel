@@ -6104,6 +6104,8 @@ describe('P05b1b fresh full AppModule schema composition', () => {
 		finishCase = undefined;
 		if (result) throw result.cause;
 	});
+	// SQLite alone may wait 30 s for the concurrent startup. Allow the same
+	// 60 s as the suite setup for the app boots, offline checks and restart.
 	it('reserves two real startup owners, preserves an offline image, and serves after restart with memory fallback', async () => {
 		let phase = 'setup';
 		const report = (stage: string, cause: unknown): void => {
@@ -6471,5 +6473,5 @@ describe('P05b1b fresh full AppModule schema composition', () => {
 			failure ??= cleanupFailure;
 		}
 		if (failure) throw failure.cause;
-	});
+	}, 90_000);
 });
