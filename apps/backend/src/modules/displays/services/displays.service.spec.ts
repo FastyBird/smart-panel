@@ -427,6 +427,17 @@ describe('DisplaysService', () => {
 			expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.DISPLAY_DELETED, { id: mockDisplay.id });
 		});
 
+		it('does not report a committed removal as failed when the final notification throws', async () => {
+			jest.spyOn(repository, 'findOne').mockResolvedValue(toInstance(DisplayEntity, mockDisplay));
+			(module.get(DataSource).transaction as jest.Mock).mockResolvedValue(undefined);
+			jest.spyOn(eventEmitter, 'emit').mockImplementationOnce(() => {
+				throw new Error('listener failure');
+			});
+
+			await expect(service.remove(mockDisplay.id)).resolves.toBeUndefined();
+			expect(eventEmitter.emit).toHaveBeenCalledWith(EventType.DISPLAY_DELETED, { id: mockDisplay.id });
+		});
+
 		it('reports nothing as deleted when the transaction fails', async () => {
 			jest.spyOn(repository, 'findOne').mockResolvedValue(toInstance(DisplayEntity, mockDisplay));
 			(module.get(DataSource).transaction as jest.Mock).mockRejectedValue(new Error('database is locked'));

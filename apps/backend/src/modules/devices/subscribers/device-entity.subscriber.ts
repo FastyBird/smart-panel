@@ -6,6 +6,7 @@ import { createExtensionLogger } from '../../../common/logger/extension-logger.s
 import { DEVICES_MODULE_NAME } from '../devices.constants';
 import { DeviceConnectionStatus, DeviceEntity } from '../entities/devices.entity';
 import { DeviceConnectionStateService } from '../services/device-connection-state.service';
+import { ManagedDeviceCleanup } from '../services/managed-device-owner';
 
 @Injectable()
 export class DeviceEntitySubscriber implements EntitySubscriberInterface<DeviceEntity> {
@@ -59,10 +60,14 @@ export class DeviceEntitySubscriber implements EntitySubscriberInterface<DeviceE
 			return;
 		}
 
-		const deviceId = event.entity.id;
+		await ManagedDeviceCleanup.afterRemoval(event, (entity) => this.clearHistory(entity));
+	}
+
+	private async clearHistory(entity: DeviceEntity): Promise<void> {
+		const deviceId = entity.id;
 
 		try {
-			await this.deviceStatusService.delete(event.entity);
+			await this.deviceStatusService.delete(entity);
 
 			this.logger.log(`Successfully removed all stored statuses for id=${deviceId}`, { resource: deviceId });
 		} catch (error) {

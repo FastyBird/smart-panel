@@ -1,36 +1,25 @@
-import { Repository } from 'typeorm';
-
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
-import { TokenOwnerType } from '../../auth/auth.constants';
-import { TokensService } from '../../auth/services/tokens.service';
 import { StorageService } from '../../storage/services/storage.service';
 import { DISPLAYS_MODULE_NAME } from '../displays.constants';
-import { DisplayEntity } from '../entities/displays.entity';
+
+import { DisplaysService } from './displays.service';
 
 @Injectable()
 export class DisplaysModuleResetService {
 	private readonly logger = createExtensionLogger(DISPLAYS_MODULE_NAME, 'DisplaysModuleResetService');
 
 	constructor(
-		@InjectRepository(DisplayEntity)
-		private readonly displayRepository: Repository<DisplayEntity>,
-		private readonly tokensService: TokensService,
+		private readonly displays: DisplaysService,
 		private readonly storageService: StorageService,
 	) {}
 
 	async reset(): Promise<void> {
-		// First revoke all display tokens
-		const displays = await this.displayRepository.find();
-
-		for (const display of displays) {
-			await this.tokensService.revokeByOwnerId(display.id, TokenOwnerType.DISPLAY);
+		// Use the ownership path even when only Displays is being reset.
+		for (const { id } of await this.displays.findAll()) {
+			await this.displays.remove(id);
 		}
-
-		// Clear the displays table
-		await this.displayRepository.clear();
 
 		// Clear display status data from storage
 		try {
