@@ -808,6 +808,46 @@ class AppLocalizationsSk extends AppLocalizations {
       'Vymaže všetky údaje na tomto paneli aj na jeho bráne. Nedá sa to vrátiť.';
 
   @override
+  String get android_home_title => 'Plocha Androidu';
+
+  @override
+  String get android_home_choose => 'Vybrať';
+
+  @override
+  String get android_home_offer =>
+      'Ponúknuť Smart Panel ako plochu? Vyberte ho v Androide. Pre návrat tu vyberte pôvodnú aplikáciu.';
+
+  @override
+  String get android_home_locked => 'Plocha Androidu po odomknutí';
+
+  @override
+  String get android_home_unavailable => 'Nastavenia plochy sú nedostupné';
+
+  @override
+  String get startup_retry_message =>
+      'Panel sa ďalej pokúša pripojiť. Skontrolujte sieť a bránu.';
+
+  @override
+  String get startup_gateway_changed =>
+      'Adresa pôvodnej brány chýba alebo sa zmenila. Spárujte panel znova.';
+
+  @override
+  String get startup_forget_failed =>
+      'Párovanie sa nepodarilo odstrániť. Skúste nastavenie znova.';
+
+  @override
+  String get startup_registration_closed =>
+      'V administrácii zapnite „Povoliť pripojenie“ a skúste to znova.';
+
+  @override
+  String get startup_registration_conflict =>
+      'Panel už je zaregistrovaný. Požiadajte správcu o kontrolu registrácie.';
+
+  @override
+  String get startup_forget_gateway =>
+      'Zabudnúť bránu a znova spárovať panel? Obnoví sa aj predvolený jazyk, motív, farba zvýraznenia a nastavenie vypínania displeja.';
+
+  @override
   String get settings_maintenance_system_heading => 'Systém';
 
   @override

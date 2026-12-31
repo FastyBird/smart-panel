@@ -19,6 +19,7 @@ import 'package:fastybird_smart_panel/core/services/connection_overlay_provider.
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
 import 'package:fastybird_smart_panel/modules/security/services/doorbell_overlay_provider.dart';
 import 'package:fastybird_smart_panel/modules/security/services/security_overlay_provider.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/android_home.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
@@ -84,6 +85,7 @@ class _AppBodyState extends State<AppBody> {
       navigationService: _navigator,
       onReconnect: _handleReconnect,
       onChangeGateway: _handleChangeGateway,
+      onOpenHomeSettings: AndroidHome.isAndroid ? _openHomeSettings : null,
       useTwelveHourClock: () =>
           _systemConfigRepository.data?.timeFormat == TimeFormat.twelveHour,
     );
@@ -149,7 +151,20 @@ class _AppBodyState extends State<AppBody> {
     // Initialize connection state based on current socket status
     if (_socketService.isConnected) {
       _connectionManager.onConnected();
+    } else {
+      // The first socket error may have arrived before AppBody mounted.
+      _connectionManager.watchFirstConnection();
     }
+  }
+
+  Future<bool> _openHomeSettings() async {
+    // A full-screen connection error can cover the inactivity lock.
+    // Leave the lock and any higher-priority overlays in control.
+    if (_overlayManager.isActive(InactivityOverlayIds.inactivity) ||
+        _overlayManager.isCovered(ConnectionOverlayIds.connection)) {
+      return false;
+    }
+    return AndroidHome.restore();
   }
 
   void _onSecurityStatusChanged() {
@@ -219,12 +234,10 @@ class _AppBodyState extends State<AppBody> {
     };
   }
 
-  void _handleChangeGateway() {
-    // Reset connection state manager
-    _connectionManager.reset();
-    // Reset to discovery state with proper cleanup
-    // This clears credentials, backend URL, and disposes socket
-    locator<StartupManagerService>().resetToDiscovery();
+  Future<void> _handleChangeGateway() async {
+    // Keep the connection error visible until the app receives the reset
+    // result. Both recovery and discovery dispose this connection manager.
+    await locator<StartupManagerService>().resetToDiscovery();
   }
 
   /// Initialize the deck with display settings

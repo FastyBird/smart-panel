@@ -804,6 +804,46 @@ class AppLocalizationsDe extends AppLocalizations {
       'Es löscht alle Daten auf diesem Panel und seinem Gateway. Das lässt sich nicht rückgängig machen.';
 
   @override
+  String get android_home_title => 'Start-App';
+
+  @override
+  String get android_home_choose => 'Wählen';
+
+  @override
+  String get android_home_offer =>
+      'Smart Panel als Start-App anbieten? Wählen Sie es in Android aus. Wählen Sie hier die bisherige Start-App, um zurückzuwechseln.';
+
+  @override
+  String get android_home_locked => 'Android-Startbildschirm nach Entsperren';
+
+  @override
+  String get android_home_unavailable => 'Start-App nicht einstellbar';
+
+  @override
+  String get startup_retry_message =>
+      'Das Panel versucht es weiter. Prüfen Sie Netzwerk und Gateway.';
+
+  @override
+  String get startup_gateway_changed =>
+      'Die gespeicherte Gateway-Adresse fehlt oder hat sich geändert. Koppeln Sie das Panel erneut.';
+
+  @override
+  String get startup_forget_failed =>
+      'Kopplung konnte nicht gelöscht werden. Versuchen Sie die Einrichtung erneut.';
+
+  @override
+  String get startup_registration_closed =>
+      'Aktivieren Sie „Beitritt erlauben“ in der Admin-App und versuchen Sie es erneut.';
+
+  @override
+  String get startup_registration_conflict =>
+      'Dieses Panel ist bereits registriert. Bitten Sie den Administrator, die Registrierung zu prüfen.';
+
+  @override
+  String get startup_forget_gateway =>
+      'Gateway vergessen und Panel neu koppeln? Sprache, Design, Akzentfarbe und Bildschirmabschaltung werden ebenfalls zurückgesetzt.';
+
+  @override
   String get settings_maintenance_system_heading => 'System';
 
   @override

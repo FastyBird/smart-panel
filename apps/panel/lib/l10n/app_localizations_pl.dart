@@ -821,6 +821,47 @@ class AppLocalizationsPl extends AppLocalizations {
       'Usuwa wszystkie dane z tego panelu i jego bramki. Tego nie można cofnąć.';
 
   @override
+  String get android_home_title => 'Ekran główny';
+
+  @override
+  String get android_home_choose => 'Wybierz';
+
+  @override
+  String get android_home_offer =>
+      'Dodać Smart Panel do listy aplikacji ekranu głównego? Wybierz go w Androidzie. Aby wrócić, wybierz tu poprzednią aplikację.';
+
+  @override
+  String get android_home_locked => 'Ekran główny Androida po odblokowaniu';
+
+  @override
+  String get android_home_unavailable =>
+      'Ustawienia ekranu głównego niedostępne';
+
+  @override
+  String get startup_retry_message =>
+      'Panel nadal próbuje się połączyć. Sprawdź sieć i bramę.';
+
+  @override
+  String get startup_gateway_changed =>
+      'Brakuje zapisanego adresu bramy lub adres się zmienił. Sparuj panel ponownie.';
+
+  @override
+  String get startup_forget_failed =>
+      'Nie udało się usunąć parowania. Ponów konfigurację.';
+
+  @override
+  String get startup_registration_closed =>
+      'Włącz „Zezwól na dołączanie” w aplikacji administracyjnej i spróbuj ponownie.';
+
+  @override
+  String get startup_registration_conflict =>
+      'Ten panel jest już zarejestrowany. Poproś administratora o sprawdzenie rejestracji.';
+
+  @override
+  String get startup_forget_gateway =>
+      'Zapomnieć bramę i ponownie sparować panel? Spowoduje to też przywrócenie domyślnego języka, motywu, koloru akcentu i ustawień wyłączania ekranu.';
+
+  @override
   String get settings_maintenance_system_heading => 'System';
 
   @override

@@ -29,6 +29,7 @@ import 'package:fastybird_smart_panel/modules/weather/models/location.dart';
 import 'package:fastybird_smart_panel/modules/weather/service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -216,6 +217,52 @@ void main() {
       when(() => system.factoryResetDevice()).thenAnswer((_) async => true);
       locator.registerSingleton<SystemModuleService>(system);
     });
+
+    testWidgets('Android Home requires consent even on the square', (
+      tester,
+    ) async {
+      const channel = MethodChannel('com.fastybird.smartpanel/home');
+      final calls = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return false;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await mount(tester, MaintenancePage(), size: const Size(240, 240));
+      expect(calls, isEmpty);
+      await tester.tap(find.text('Choose'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('original launcher'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      await tester.tap(find.text('Choose'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppDialog),
+          matching: find.text('Choose'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(calls, ['offer']);
+      expect(find.text('Home settings unavailable'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets(
+      'other platforms have no Android Home action',
+      (tester) async {
+        await mount(tester, MaintenancePage());
+        expect(find.text('Android Home'), findsNothing);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.linux,
+        TargetPlatform.iOS,
+      }),
+    );
 
     testWidgets('a factory reset asks first, in the danger colour', (
       tester,

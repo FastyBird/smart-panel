@@ -986,6 +986,50 @@
   "@settings_maintenance_factory_reset_confirm_description": {
     "description": "Message displayed in the confirmation dialog for performing a factory reset."
   },
+  "android_home_title": "Android Home",
+  "@android_home_title": {
+    "description": "Opens the Android Home app picker."
+  },
+  "android_home_choose": "Choose",
+  "@android_home_choose": {
+    "description": "Button to offer the panel in Android Home settings."
+  },
+  "android_home_offer": "Offer Smart Panel as a Home app? Choose it in Android to use it. To switch back, choose the original launcher here.",
+  "@android_home_offer": {
+    "description": "Confirm before making Smart Panel an eligible Home app."
+  },
+  "android_home_locked": "Android Home after unlock",
+  "@android_home_locked": {
+    "description": "Disabled Home action when a connection error covers the inactivity lock."
+  },
+  "android_home_unavailable": "Home settings unavailable",
+  "@android_home_unavailable": {
+    "description": "Android cannot offer a safe Home picker."
+  },
+  "startup_retry_message": "The panel will keep trying. Check the network and gateway.",
+  "@startup_retry_message": {
+    "description": "Unavailable gateway during startup. Retries continue automatically."
+  },
+  "startup_gateway_changed": "The saved gateway address is missing or has changed. Pair this panel again.",
+  "@startup_gateway_changed": {
+    "description": "A new configured gateway cannot use the saved pairing."
+  },
+  "startup_forget_failed": "Could not clear the pairing. Try setup again.",
+  "@startup_forget_failed": {
+    "description": "The panel could not read or remove its pairing. Setup can be retried locally."
+  },
+  "startup_registration_closed": "Turn on “Permit join” in the admin app, then try again.",
+  "@startup_registration_closed": {
+    "description": "Registration is closed. Automatic retries are paused."
+  },
+  "startup_registration_conflict": "This panel is already registered. Ask the administrator to check its registration.",
+  "@startup_registration_conflict": {
+    "description": "The gateway rejected a duplicate registration."
+  },
+  "startup_forget_gateway": "Forget this gateway and pair again? This also resets language, theme, accent color and screen-off settings.",
+  "@startup_forget_gateway": {
+    "description": "Confirm clearing the current pairing to discover a different gateway."
+  },
   "settings_maintenance_system_heading": "System",
   "@settings_maintenance_system_heading": {
     "description": "Section heading for system maintenance actions."

@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/android_home.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 
@@ -73,6 +74,7 @@ class AppError extends StatelessWidget {
                   primary: true,
                   onPressed: _onRestart,
                 ),
+                if (AndroidHome.isAndroid) AndroidHome.recovery(innerContext),
               ],
             ),
           );

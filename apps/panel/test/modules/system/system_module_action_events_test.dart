@@ -87,7 +87,7 @@ void main() {
     displays = _Displays();
     locator.registerSingleton<DisplaysModuleService>(displays);
     startup = _Startup();
-    when(() => startup.resetToDiscovery()).thenAnswer((_) async {});
+    when(() => startup.resetToDiscovery()).thenAnswer((_) async => true);
     locator.registerSingleton<StartupManagerService>(startup);
 
     bus = EventBus(sync: true);
@@ -114,6 +114,21 @@ void main() {
 
   tearDown(() async {
     await locator.reset();
+  });
+
+  test('a display reset waits for local deletion before reporting success', () async {
+    when(() => displays.isGatewayMode).thenReturn(true);
+    final deletion = Completer<bool>();
+    when(() => startup.resetToDiscovery()).thenAnswer((_) => deletion.future);
+    final result = module.factoryResetDevice();
+    socket.acks.single(SocketCommandResponseModel(status: true, message: 'ok'));
+    await pumpEventQueue();
+    verify(() => startup.resetToDiscovery()).called(1);
+    expect(resets, isEmpty);
+    deletion.complete(false);
+    expect(await result, isFalse);
+    expect(resets, isEmpty);
+    expect(socket.acks, hasLength(1));
   });
 
   void fail(String event) {
