@@ -253,8 +253,12 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			// changing authentication or admission behavior.
 			this.observeAcknowledgementTrace(() => this.commandAcknowledgementTrace.attachSocket(client));
 			this.logger.log(`Client connected: ${client.id}`);
-			// Exclude scoped sockets from direct broadcasts before any asynchronous admission checks.
-			if ((client.data as ClientData).scoped) await client.join(SCOPED_DISPLAY_ROOM);
+			// Socket.IO has already sent CONNECT. Capture an immediate start before the first await,
+			// but do not activate the session or replace an existing display until access is confirmed.
+			if ((client.data as ClientData).scoped) {
+				this.delivery.prepare(client);
+				await client.join(SCOPED_DISPLAY_ROOM);
+			}
 
 			// A revocation or a role change during the handshake did not find this client among the connected ones.
 			// Another one during the check may be missing from what the check has read, so check until there is none.

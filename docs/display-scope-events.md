@@ -18,6 +18,8 @@ still goes through its own authorization and validation.
    Clients omitting the opt-in retain their existing rooms and envelopes. Admin and owner behavior is unchanged.
 3. On connection and before **every** refresh send `display-scope-start` with an empty object and request
    an acknowledgement. Expect `{"protocol":"1","stream_id":"<uuid-v4>"}`. Extra selectors return false.
+   If the gateway is still checking access, it holds one valid start until admission succeeds. A second
+   start or status query during that wait returns false. Denied sockets disconnect without a ticket.
    A start immediately retires the previous generation, including a GET still in progress. One stream belongs
    to one live socket, display and token. It has 30 seconds from start to finish the initial handover.
 4. Send one GET to `/api/v1/modules/displays/displays/me/snapshot?protocol=1` with the **request-local**
@@ -51,6 +53,8 @@ the final selection before sending any. A structural change during that window i
 After activation the server pauses affected paths synchronously on configuration changes. A selected row
 or assignment change retires the stream immediately. Possible additions are checked against the resolver
 after 50 ms, with a single pending check for intervening writes. An unchanged selection releases its queue.
+Master discards counts and temperatures read across a check, even when the selection is unchanged.
+It schedules one fresh summary after the check and the previous read have both finished.
 Each queue holds at most 128 events and 256 KiB of serialized data. The check has a 30-second deadline.
 A full queue, failed check or changed membership sends one terminal invalidation and drops the queue. The
 client should use the same bounds while staging HTTP, preserve measurement timestamps and apply its existing

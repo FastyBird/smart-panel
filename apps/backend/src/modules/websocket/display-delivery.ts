@@ -12,6 +12,8 @@ export interface DisplayMessage {
 
 /** The gateway owns admission and the legacy rooms. The snapshot module owns scoped delivery. */
 export interface DisplayDelivery {
+	/** Install handlers synchronously. Only connect may activate a session after admission. */
+	prepare(socket: Socket): void;
 	connect(socket: Socket, displayId: string, tokenId: string, expiresAt: number): void;
 	disconnect(socket: Socket): void;
 	assignmentChanged(payload: Record<string, unknown>): void;

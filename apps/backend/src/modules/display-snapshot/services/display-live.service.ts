@@ -54,6 +54,7 @@ interface Stream {
 	bytes: number;
 	timeout?: NodeJS.Timeout;
 	check?: NodeJS.Timeout;
+	checkGeneration: number;
 	checking?: boolean;
 	dirty?: boolean;
 	master?: NodeJS.Timeout;
@@ -72,6 +73,7 @@ function empty(request: unknown) {
 export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModuleDestroy {
 	private readonly sessions = new Map<string, Session>();
 	private readonly sockets = new Map<Socket, Session>();
+	private readonly pendingStarts = new WeakMap<Socket, Ack>();
 
 	constructor(
 		private readonly gateway: WebsocketGateway,
@@ -88,6 +90,30 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 		for (const socket of this.sockets.keys()) this.disconnect(socket);
 	}
 
+	prepare(socket: Socket) {
+		socket.on('display-scope-start', (body: unknown, ack: Ack) => {
+			if (typeof ack !== 'function') return;
+			if (socket.disconnected || !empty(body) || this.pendingStarts.has(socket)) return ack(false);
+			const session = this.sockets.get(socket);
+			// Keep only one acknowledgement, never a queue of client payloads.
+			if (!session) {
+				this.pendingStarts.set(socket, ack);
+				return;
+			}
+			this.start(session, ack);
+		});
+		socket.on('display-scope-status', (body: unknown, ack: Ack) => {
+			if (typeof ack !== 'function') return;
+			const session = this.sockets.get(socket);
+			const stream = session?.stream;
+			ack(
+				stream?.selection && this.current(session) && empty(body)
+					? { stream_id: stream.id, sequence: stream.sequence }
+					: false,
+			);
+		});
+	}
+
 	connect(socket: Socket, displayId: string, tokenId: string, expiresAt: number) {
 		const previous = this.sessions.get(displayId);
 		if (previous) previous.socket.disconnect(true);
@@ -95,28 +121,23 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 		this.sessions.set(displayId, session);
 		this.sockets.set(socket, session);
 		this.expire(session);
-		socket.on('display-scope-start', (body: unknown, ack: Ack) => {
-			if (typeof ack !== 'function') return;
-			if (!this.current(session) || !empty(body)) return ack(false);
-			this.clear(session);
-			const stream: Stream = { id: randomUUID(), sequence: 0, reading: false, pending: [], bytes: 0 };
-			session.stream = stream;
-			stream.timeout = setTimeout(() => this.invalidate(session, stream), START_TIMEOUT);
-			stream.timeout.unref();
-			ack({ protocol: DISPLAY_SNAPSHOT_PROTOCOL, stream_id: stream.id });
-		});
-		socket.on('display-scope-status', (body: unknown, ack: Ack) => {
-			if (typeof ack !== 'function') return;
-			const stream = session.stream;
-			ack(
-				this.current(session) && empty(body) && stream?.selection
-					? { stream_id: stream.id, sequence: stream.sequence }
-					: false,
-			);
-		});
+		const ack = this.pendingStarts.get(socket);
+		this.pendingStarts.delete(socket);
+		if (ack) this.start(session, ack);
+	}
+
+	private start(session: Session, ack: Ack) {
+		if (!this.current(session)) return ack(false);
+		this.clear(session);
+		const stream: Stream = { id: randomUUID(), sequence: 0, reading: false, pending: [], bytes: 0, checkGeneration: 0 };
+		session.stream = stream;
+		stream.timeout = setTimeout(() => this.invalidate(session, stream), START_TIMEOUT);
+		stream.timeout.unref();
+		ack({ protocol: DISPLAY_SNAPSHOT_PROTOCOL, stream_id: stream.id });
 	}
 
 	disconnect(socket: Socket) {
+		this.pendingStarts.delete(socket);
 		const session = this.sockets.get(socket);
 		if (!session) return;
 		this.sockets.delete(socket);
@@ -284,6 +305,7 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 	private recheck(session: Session, stream: Stream) {
 		if (stream.checking) stream.dirty = true;
 		if (stream.check) return;
+		stream.checkGeneration++;
 		stream.timeout ??= setTimeout(() => this.invalidate(session, stream), START_TIMEOUT);
 		stream.timeout.unref();
 		stream.check = setTimeout(() => {
@@ -313,28 +335,37 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 		stream.masterDirty = true;
 		if (stream.master) return;
 		stream.master = setTimeout(() => {
-			stream.masterDirty = false;
-			this.devices
-				.readMaster(stream.selection.rooms)
-				.then(({ totalDevices, onlineDevices, rooms }) => {
-					if (!this.current(session, stream)) return;
-					stream.master = undefined;
-					if (stream.check) return;
-					this.send(session, stream, 'DisplayScope.Master', {
-						total_devices: totalDevices,
-						online_devices: onlineDevices,
-						rooms: rooms.map((row) => ({
-							space_id: row.spaceId,
-							total_devices: row.totalDevices,
-							online_devices: row.onlineDevices,
-							temperature: row.temperature,
-						})),
-					});
-					if (stream.masterDirty) this.refreshMaster(session, stream);
-				})
-				.catch(() => this.invalidate(session, stream));
+			if (stream.check) {
+				stream.master = undefined;
+				return;
+			}
+			void this.readMaster(session, stream).catch(() => this.invalidate(session, stream));
 		}, 500);
 		stream.master.unref();
+	}
+
+	private async readMaster(session: Session, stream: Stream) {
+		stream.masterDirty = false;
+		const generation = stream.checkGeneration;
+		const summary = await this.devices.readMaster(stream.selection.rooms).catch<null>(() => null);
+		if (!this.current(session, stream)) return;
+		stream.master = undefined;
+		// An active recheck schedules a fresh read on completion. A completed one may have
+		// already requested that read while this one was still in flight.
+		if (stream.check) return;
+		if (generation !== stream.checkGeneration) return this.refreshMaster(session, stream);
+		if (!summary) return this.invalidate(session, stream);
+		this.send(session, stream, 'DisplayScope.Master', {
+			total_devices: summary.totalDevices,
+			online_devices: summary.onlineDevices,
+			rooms: summary.rooms.map((row) => ({
+				space_id: row.spaceId,
+				total_devices: row.totalDevices,
+				online_devices: row.onlineDevices,
+				temperature: row.temperature,
+			})),
+		});
+		if (stream.masterDirty) this.refreshMaster(session, stream);
 	}
 
 	// A ring cannot be recovered from a snapshot. During a handover use the same resolver for

@@ -3,6 +3,7 @@ import type { Socket } from 'socket.io';
 
 import type { DisplayContentScopeService } from '../../dashboard/services/display-content-scope.service';
 import { EventType as Devices } from '../../devices/devices.constants';
+import type { DisplayDevicesService } from '../../devices/services/display-devices.service';
 import { IntentType } from '../../intents/intents.constants';
 import type { DisplayMessage } from '../../websocket/display-delivery';
 
@@ -25,6 +26,7 @@ describe('Display stream lifetime and private projections', () => {
 		const service = new DisplayLiveService(null, null, null, null);
 		const frames: object[] = [];
 		transport.on('display-scope', (frame: object) => frames.push(frame));
+		service.prepare(socket);
 		service.connect(socket, 'display', 'token', Date.now() + 60_000);
 		let ticket: string;
 		transport.emit('display-scope-start', {}, (ack: { stream_id: string }) => {
@@ -56,6 +58,7 @@ describe('Display stream lifetime and private projections', () => {
 				}),
 		);
 		const service = new DisplayLiveService(null, { read } as unknown as DisplaySnapshotService, null, null);
+		service.prepare(socket);
 		service.connect(socket, 'display', 'token', Date.now() + 60_000);
 		const start = () => {
 			let ticket: string;
@@ -79,6 +82,69 @@ describe('Display stream lifetime and private projections', () => {
 		expect(jest.getTimerCount()).toBe(0);
 	});
 
+	it('drops a Master read that finishes after the selection has been checked again', async () => {
+		const transport = Object.assign(new EventEmitter(), { disconnect: jest.fn() });
+		const socket = transport as unknown as Socket;
+		const frames: object[] = [];
+		transport.on('display-scope', (frame: object) => frames.push(frame));
+		const scope = {
+			views: ['master'],
+			summaries: { master: { roomIds: ['kitchen'] } },
+			content: { automations: [], scenes: [], pageIds: [], cardIds: [], tileIds: [], dataSourceIds: [] },
+		};
+		const read = (_principal: object, _options: object, admit: (...args: object[]) => void) =>
+			admit(
+				scope,
+				{ dependencies: [] },
+				{ revision: 'v1', spaces: [], devices: [], scenes: [], automations: [], weather: [] },
+				{},
+			);
+		const resolve = jest.fn().mockResolvedValue(scope);
+		let finish: () => void;
+		const readMaster = jest
+			.fn()
+			.mockImplementationOnce(
+				() =>
+					new Promise((done) => {
+						finish = () => done({ totalDevices: 3, onlineDevices: 2, rooms: [] });
+					}),
+			)
+			.mockResolvedValue({ totalDevices: 4, onlineDevices: 3, rooms: [] });
+		const service = new DisplayLiveService(
+			null,
+			{ read } as unknown as DisplaySnapshotService,
+			{ resolve } as unknown as DisplayContentScopeService,
+			{ readMaster } as unknown as DisplayDevicesService,
+		);
+		service.prepare(socket);
+		service.connect(socket, 'display', 'token', Date.now() + 60_000);
+		let ticket: string;
+		transport.emit('display-scope-start', {}, (ack: { stream_id: string }) => {
+			ticket = ack.stream_id;
+		});
+		await service.read(ticket, { displayId: 'display', tokenId: 'token', hashedToken: 'hash' }, {});
+		const message = { payload: { id: 'outside' }, metadata: { timestamp: 'now' } };
+		service.publish({ ...message, event: Devices.DEVICE_CONNECTION_CHANGED });
+		await jest.advanceTimersByTimeAsync(500);
+		expect(readMaster).toHaveBeenCalledTimes(1);
+		service.publish({ ...message, event: Devices.DEVICE_CREATED });
+		await jest.advanceTimersByTimeAsync(50);
+		expect(resolve).toHaveBeenCalledTimes(1);
+		finish();
+		await jest.advanceTimersByTimeAsync(0);
+		expect(frames).toHaveLength(1);
+		await jest.advanceTimersByTimeAsync(1000);
+		expect(readMaster).toHaveBeenCalledTimes(2);
+		expect(frames).toHaveLength(2);
+		expect(frames[1]).toMatchObject({
+			sequence: 1,
+			event: 'DisplayScope.Master',
+			payload: { total_devices: 4, online_devices: 3 },
+		});
+		service.onModuleDestroy();
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
 	it('rechecks a ring when the overlay changes during eligibility lookup and never replays to a replacement', async () => {
 		const transport = Object.assign(new EventEmitter(), { disconnect: jest.fn() });
 		const socket = transport as unknown as Socket;
@@ -90,6 +156,7 @@ describe('Display stream lifetime and private projections', () => {
 			.mockResolvedValueOnce({ doorbellDeviceIds: null })
 			.mockResolvedValue({ doorbellDeviceIds: ['bell'] });
 		const service = new DisplayLiveService(null, null, { resolve } as unknown as DisplayContentScopeService, null);
+		service.prepare(socket);
 		service.connect(socket, 'display', 'token', Date.now() + 60_000);
 		const message = {
 			event: Devices.CHANNEL_INPUT_OCCURRENCE,

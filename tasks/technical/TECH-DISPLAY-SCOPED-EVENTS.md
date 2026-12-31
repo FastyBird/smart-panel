@@ -69,6 +69,8 @@ principals and an administrator in the DDS-1 home. It verifies the optional Open
 and button inputs, updates during hydration, dropped frames, overflow, direct sends, ring eligibility,
 assignment and page moves, HTTP and pending socket commands, stale reads, rotation, revocation and deletion.
 [Unit tests](../../apps/backend/src/modules/display-snapshot/services/display-live.service.spec.ts)
-cover ticket and credential expiry, concurrent ring changes, partial composite outcomes and alert redaction.
+cover ticket and credential expiry, concurrent ring changes, partial composite outcomes, alert redaction
+and Master reads that overlap a selection check. The [gateway tests](../../apps/backend/src/modules/websocket/gateway/websocket.gateway.spec.ts)
+exercise immediate start requests during successful and denied credential rechecks.
 Hardware transport uses synthetic messages here. Physical devices and end-to-end Flutter recovery remain
 outside this backend task.
