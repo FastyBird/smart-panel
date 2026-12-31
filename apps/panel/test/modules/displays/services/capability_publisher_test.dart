@@ -290,6 +290,30 @@ void main() {
     },
   );
 
+  test('a refresh during negotiation supersedes the first probe', () async {
+    var negotiations = 0;
+    var probes = 0;
+    hardware.next = () async {
+      probes++;
+      return _fixture;
+    };
+    publisher = DisplayCapabilityPublisher(
+      socket,
+      () => display,
+      hardware,
+      onNegotiating: () {
+        if (++negotiations == 1) unawaited(publisher.refresh());
+      },
+    );
+    socket.connect('a');
+    publisher.start();
+    await pumpEventQueue();
+
+    expect(negotiations, 2);
+    expect(probes, 1);
+    expect(socket.messages.single['sequence'], 2);
+  });
+
   test('a busy refresh supersedes both pending reports and probes again', () {
     fakeAsync((clock) {
       final pending = Completer<SocketCommandResponseModel?>();
