@@ -58,6 +58,9 @@ The [panel handover checks](../../docs/display-snapshot-startup.md#checks) use l
 delayed Dio responses. They cover both orders of ready and HTTP, lost final events, invalidation, count and
 byte limits, Master rejection and stale credentials. Fake time exercises token renewal and the safety cycle.
 Repository tests cover queued writes, private results after removal and late acknowledgements.
+The regression suite also holds a stream replacement open, rejects writes to offline producers,
+checks overlapping observations and follows pending activity and media reads through a room change.
+Widget tests cover the Settings gesture, delayed rings and lazy loading of the Security events list.
 
 ## 6. Technical constraints
 

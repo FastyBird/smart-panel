@@ -61,7 +61,7 @@ void main() {
 
   setUp(() {
     overlays = OverlayManager();
-    occurrences = ChannelInputOccurrencesService();
+    occurrences = ChannelInputOccurrencesService(elapsed: () => elapsed());
     devices = FakeDevices()
       ..set(doorbell('door'))
       ..set(doorbell('gate'));
@@ -86,6 +86,17 @@ void main() {
   });
 
   bool shown() => overlays.isActive(DoorbellOverlayProvider.overlayId);
+
+  void bufferRing({Duration? sourceDelay}) => occurrences.addPrivateRing({
+    'id': 'startup',
+    'deviceId': 'door',
+    'channelId': 'button',
+    'channelCategory': 'doorbell',
+    'event': 'single_press',
+    'timestamp': _start.toIso8601String(),
+    if (sourceDelay != null)
+      'sourceTimestamp': _start.subtract(sourceDelay).toIso8601String(),
+  });
 
   /// The view the overlay shows now.
   DoorbellRingView view() {
@@ -211,6 +222,23 @@ void main() {
       expect(shown(), isFalse);
     });
   });
+
+  test(
+    'startup waiting consumes the overlay lifetime despite source clock skew',
+    () {
+      fakeAsync((async) {
+        elapsed = () => async.elapsed;
+        bufferRing(sourceDelay: const Duration(hours: 2));
+        async.elapse(const Duration(seconds: 59));
+        provider.init();
+        expect(shown(), isTrue);
+        expect(view().rangAt, _start);
+        async.elapse(const Duration(seconds: 1));
+        expect(shown(), isFalse);
+        expect(async.pendingTimers, isEmpty);
+      });
+    },
+  );
 
   test('a new ring of the same doorbell updates the time', () {
     withTime((async) {
@@ -500,6 +528,34 @@ void main() {
         expect(power.calls, ['off', 'on', 'off']);
       });
     });
+
+    for (final (sourceDelay, wait) in [
+      (null, const Duration(seconds: 61)),
+      (const Duration(seconds: 20), const Duration(seconds: 45)),
+    ]) {
+      test(
+        'stays off after a $wait startup wait and $sourceDelay delivery delay',
+        () {
+          fakeAsync((async) {
+            elapsed = () => async.elapsed;
+            inactivity
+              ..init()
+              ..updateConfig(
+                screenLockDuration: 45,
+                hasScreenSaver: false,
+                screenPowerOff: true,
+              );
+            bufferRing(sourceDelay: sourceDelay);
+            async.elapse(wait);
+            provider.init();
+            async.flushMicrotasks();
+            expect(shown(), isFalse);
+            expect(power.calls, ['off']);
+            inactivity.dispose();
+          });
+        },
+      );
+    }
 
     test('has the whole lock time left after Dismiss', () {
       withScreen((async) {

@@ -1,11 +1,32 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('InitializationResult', () {
+    test('only transient snapshot interruptions enter backend retry', () {
+      for (final result in DisplaySnapshotResult.values) {
+        expect(
+          InitializationResult.fromSnapshot(result),
+          {
+            DisplaySnapshotResult.ready: InitializationResult.success,
+            DisplaySnapshotResult.unavailable:
+                InitializationResult.connectionFailed,
+            DisplaySnapshotResult.discarded:
+                InitializationResult.connectionFailed,
+            DisplaySnapshotResult.unauthorized: InitializationResult.error,
+            DisplaySnapshotResult.unsupported: InitializationResult.error,
+          }[result],
+        );
+      }
+    });
+
     test('should have all expected values', () {
       expect(InitializationResult.values, hasLength(4));
-      expect(InitializationResult.values, contains(InitializationResult.success));
+      expect(
+        InitializationResult.values,
+        contains(InitializationResult.success),
+      );
       expect(
         InitializationResult.values,
         contains(InitializationResult.needsDiscovery),

@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_register_display.dart';
+import 'package:fastybird_smart_panel/app/app/body.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
 import 'package:fastybird_smart_panel/core/interceptors/token_refresh_interceptor.dart';
@@ -28,6 +29,7 @@ import 'package:fastybird_smart_panel/modules/displays/module.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/security/models/security_status.dart';
 import 'package:fastybird_smart_panel/modules/security/repositories/security_status.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -37,6 +39,7 @@ class _Socket extends SocketService {
   final listeners = <void Function(bool)>[];
   final operations = <String>[];
   int starts = 0;
+  void Function()? beforeTicket;
   Object? Function()? status;
   String id = '';
   @override
@@ -48,6 +51,7 @@ class _Socket extends SocketService {
   void requestDisplayScope(String event, void Function(Object?) receive) {
     operations.add(event);
     if (event == 'display-scope-start') {
+      beforeTicket?.call();
       id = '00002059-0000-4000-8000-${(++starts).toString().padLeft(12, '0')}';
       receive({'protocol': '1', 'stream_id': id});
     } else {
@@ -1068,7 +1072,57 @@ void liveTests() {
   );
 
   test(
-    'a terminal frame pauses writes while the HTTP response is pending',
+    'replacement pauses commands before the ticket and until commit, even without a terminal frame',
+    () async {
+      final peer = _Peer()..live = true;
+      await peer.pair();
+      await peer.service.refresh();
+      final states = <bool>[];
+      peer.socket.beforeTicket = () => states.add(peer.service.isCurrent);
+      peer.delayed = () async => states.add(peer.service.isCurrent);
+      peer.service.addListener(() => states.add(peer.service.isCurrent));
+      expect(await peer.service.refresh(), DisplaySnapshotResult.ready);
+      expect(states, [false, false, false, true]);
+      expect(peer.requests.last.queryParameters['revision'], 'a' * 64);
+    },
+  );
+
+  testWidgets(
+    'a stale snapshot blocks the outer settings gesture until recovery',
+    (tester) async {
+      final peer = _Peer()..live = true;
+      await tester.runAsync(() async {
+        await peer.pair();
+        await peer.service.refresh();
+      });
+      var swipes = 0;
+      await tester.pumpWidget(
+        SnapshotInteractionGuard(
+          snapshots: peer.service,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onPanStart: (_) => swipes++,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      );
+      Future<void> swipe() =>
+          tester.drag(find.byType(GestureDetector), const Offset(0, 100));
+      await swipe();
+      expect(swipes, 1);
+      peer.service.invalidate();
+      await tester.pump();
+      await swipe();
+      expect(swipes, 1);
+      await tester.runAsync(peer.service.refresh);
+      await tester.pump();
+      await swipe();
+      expect(swipes, 2);
+    },
+  );
+
+  test(
+    'terminal frames during replacement do not pause writes twice',
     () async {
       final peer = _Peer()..live = true;
       await peer.pair();
@@ -1077,7 +1131,7 @@ void liveTests() {
       peer.onInvalidate = () => pauses++;
       peer.delayed = () async {
         if (peer.socket.starts != 2) return;
-        expect(peer.service.isCurrent, isTrue);
+        expect(peer.service.isCurrent, isFalse);
         peer.socket.invalidate();
         peer.socket.invalidate();
         expect(peer.service.isCurrent, isFalse);
@@ -1138,6 +1192,57 @@ void liveTests() {
       expect(peer.requests.last.headers['Authorization'], 'Bearer next');
       expect(peer.socket.starts, 2);
       expect(peer.commits, 1);
+    },
+  );
+
+  test(
+    'offline devices allow detail reads but reject producer and direct writes',
+    () async {
+      final peer = _Peer()..live = true;
+      await peer.pair();
+      await _installDevice(peer);
+      await peer.service.refresh();
+      var online = false;
+      final dio = Dio();
+      addTearDown(dio.close);
+      dio.interceptors.addAll([
+        DisplayAccess(
+          () => peer.service.current,
+          (id) => online && id == _device,
+        ),
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            handler.resolve(Response(requestOptions: options), true);
+          },
+        ),
+      ]);
+      final rejected = throwsA(
+        isA<DioException>().having(
+          (e) => e.type,
+          'cancelled',
+          DioExceptionType.cancel,
+        ),
+      );
+      const routes = [
+        '/plugins/devices-virtual/producers/thermostats/$_device/comfort',
+        '/plugins/devices-virtual/producers/thermostats/native/$_device/comfort',
+        '/plugins/devices-virtual/producers/light-groups/$_channel',
+        '/modules/devices/devices/$_device',
+        '/modules/devices/devices/$_device/channels/$_channel/properties/$_property',
+        '/modules/devices/channels/$_channel/properties/$_property',
+      ];
+      for (final route in routes) {
+        await dio.get(route);
+        await expectLater(dio.post(route), rejected);
+      }
+      online = true;
+      for (final route in routes) {
+        await dio.post(route);
+      }
+      await expectLater(dio.get('/modules/security/events'), rejected);
+      peer.data['views'] = ['security'];
+      await peer.service.refresh();
+      await dio.get('/modules/security/events');
     },
   );
 

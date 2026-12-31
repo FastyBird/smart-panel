@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/intents/constants.dart';
+import 'package:fastybird_smart_panel/modules/intents/models/intents/intent.dart';
 import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
 import 'package:fastybird_smart_panel/modules/intents/service.dart';
 
@@ -15,9 +16,8 @@ class IntentsModuleService {
   bool _isLoading = true;
   List<String> _events = const [];
 
-  IntentsModuleService({
-    required SocketService socketService,
-  }) : _socketService = socketService {
+  IntentsModuleService({required SocketService socketService})
+    : _socketService = socketService {
     _intentsRepository = IntentsRepository();
 
     _intentOverlayService = IntentOverlayService(
@@ -53,9 +53,7 @@ class IntentsModuleService {
     }
 
     if (kDebugMode) {
-      debugPrint(
-        '[INTENTS MODULE] Module was successfully initialized',
-      );
+      debugPrint('[INTENTS MODULE] Module was successfully initialized');
     }
   }
 
@@ -112,25 +110,21 @@ class IntentsModuleService {
   /// Handle intent.created event
   void _handleIntentCreated(Map<String, dynamic> payload) {
     try {
-      _intentsRepository.insertFromJson(payload);
+      final intent = IntentModel.fromJson(payload);
+      final remaining = intent.expiresAt.difference(DateTime.now());
+      // Insertion replaces local overlays and the target index. A delayed
+      // creation must not displace a newer command, even momentarily.
+      if (!intent.isPending || remaining <= Duration.zero) return;
 
-      final intentId = payload['intent_id'] as String;
-      final expiresAt = DateTime.parse(payload['expires_at'] as String);
-
-      // Schedule local expiration as a fallback in case the completion event is lost
-      // Add a small buffer (500ms) to allow for network latency
-      final now = DateTime.now();
-      final expirationDuration =
-          expiresAt.difference(now) + const Duration(milliseconds: 500);
-
-      if (expirationDuration.inMilliseconds <= 0) {
-        _intentsRepository.remove(intentId);
-        return;
-      }
-      _intentsRepository.scheduleExpiration(intentId, expirationDuration);
+      _intentsRepository.insert(intent);
+      // Give a live intent's completion time to arrive before local cleanup.
+      _intentsRepository.scheduleExpiration(
+        intent.id,
+        remaining + const Duration(milliseconds: 500),
+      );
 
       if (kDebugMode) {
-        debugPrint('[INTENTS MODULE] Intent created: $intentId');
+        debugPrint('[INTENTS MODULE] Intent created: ${intent.id}');
       }
     } catch (e) {
       if (kDebugMode) {

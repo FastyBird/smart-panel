@@ -23,6 +23,7 @@ class SecurityEventsRepository extends ChangeNotifier {
 
 	List<SecurityEventModel> _events = [];
 	SecurityEventsState _state = SecurityEventsState.initial;
+	bool _disposed = false;
 	String? _errorMessage;
 	SecurityEventsErrorType? _errorType;
 
@@ -34,6 +35,7 @@ class SecurityEventsRepository extends ChangeNotifier {
 	SecurityEventsErrorType? get errorType => _errorType;
 
 	Future<void> fetchEvents({int limit = 50}) async {
+		if (_disposed || _state == SecurityEventsState.loading) return;
 		_state = SecurityEventsState.loading;
 		_errorMessage = null;
 		_errorType = null;
@@ -44,6 +46,7 @@ class SecurityEventsRepository extends ChangeNotifier {
 				'/modules/security/events',
 				queryParameters: {'limit': limit},
 			);
+			if (_disposed) return;
 
 			if (response.statusCode == 200 && response.data != null) {
 				final data = response.data is Map<String, dynamic>
@@ -68,6 +71,7 @@ class SecurityEventsRepository extends ChangeNotifier {
 				_errorMessage = 'Unexpected response';
 			}
 		} catch (e) {
+			if (_disposed) return;
 			_state = SecurityEventsState.error;
 			_errorType = SecurityEventsErrorType.loadFailed;
 			_errorMessage = 'Failed to load events';
@@ -78,5 +82,11 @@ class SecurityEventsRepository extends ChangeNotifier {
 		}
 
 		notifyListeners();
+	}
+
+	@override
+	void dispose() {
+		_disposed = true;
+		super.dispose();
 	}
 }

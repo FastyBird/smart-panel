@@ -89,7 +89,13 @@ enum InitializationResult {
   connectionFailed,
 
   /// Initialization failed with error
-  error,
+  error;
+
+  static InitializationResult fromSnapshot(DisplaySnapshotResult result) => switch (result) {
+    DisplaySnapshotResult.ready => success,
+    DisplaySnapshotResult.unavailable || DisplaySnapshotResult.discarded => connectionFailed,
+    DisplaySnapshotResult.unauthorized || DisplaySnapshotResult.unsupported => error,
+  };
 }
 
 /// Exception with additional context for initialization failures
@@ -433,9 +439,10 @@ class StartupManagerService {
       final result = await snapshots.initialRead();
       if (generation != _startupGeneration) return InitializationResult.error;
       snapshotResult = result;
-      if (result != DisplaySnapshotResult.ready) {
+      final admission = InitializationResult.fromSnapshot(result);
+      if (admission != InitializationResult.success) {
         _unregisterModulesIfNeeded();
-        return InitializationResult.error;
+        return admission;
       }
     } catch (e, stackTrace) {
       if (generation != _startupGeneration) return InitializationResult.error;

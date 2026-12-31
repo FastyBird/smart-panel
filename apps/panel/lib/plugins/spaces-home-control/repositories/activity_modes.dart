@@ -13,7 +13,10 @@ enum ActivityModeIssue { unavailable, conflict, unconfirmed }
 /// Generations fence old GETs, actions and space rebindings without replaying writes.
 class ActivityModesRepository extends ChangeNotifier {
   final Dio _dio;
-  ActivityModesRepository({required Dio dio}) : _dio = dio;
+  final bool Function(String)? _admits;
+  ActivityModesRepository({required Dio dio, bool Function(String)? admits})
+    : _dio = dio,
+      _admits = admits;
 
   String? _spaceId;
   int _generation = 0;
@@ -29,6 +32,7 @@ class ActivityModesRepository extends ChangeNotifier {
   String? get spaceId => _spaceId;
   bool get canSubmit =>
       !_disposed &&
+      (_admits == null || (_spaceId != null && _admits(_spaceId!))) &&
       fresh &&
       !loading &&
       !busy &&
@@ -69,6 +73,10 @@ class ActivityModesRepository extends ChangeNotifier {
   Future<void> refresh() async {
     final id = _spaceId;
     if (id == null || id.isEmpty || _disposed) return;
+    if (_admits?.call(id) == false) {
+      markStale();
+      return;
+    }
     if (busy) {
       _refreshAfterAction = true;
       fresh = false;
@@ -81,6 +89,7 @@ class ActivityModesRepository extends ChangeNotifier {
     _notify();
     try {
       final available = await _dio.get<Map<String, dynamic>>(_path(id));
+      if (!_current(id, generation) || _admits?.call(id) == false) return;
       final active = await _dio.get<Map<String, dynamic>>(
         '${_path(id)}/active',
       );
@@ -120,7 +129,7 @@ class ActivityModesRepository extends ChangeNotifier {
           (nextState != null && nextState.spaceId != id)) {
         throw StateError('Activity response belongs to another space');
       }
-      if (!_current(id, generation)) return;
+      if (!_current(id, generation) || _admits?.call(id) == false) return;
       modes = list;
       state = nextState;
       fresh = true;
@@ -237,11 +246,14 @@ class ActivityModesRegistry {
   final Set<ActivityModesRepository> _sessions = {};
   bool _disposed = false;
 
-  ActivityModesRegistry({required Dio dio}) : _dio = dio;
+  final bool Function(String)? _admits;
+  ActivityModesRegistry({required Dio dio, bool Function(String)? admits})
+    : _dio = dio,
+      _admits = admits;
 
   ActivityModesRepository create() {
     if (_disposed) throw StateError('Activity modes registry is disposed');
-    final session = ActivityModesRepository(dio: _dio);
+    final session = ActivityModesRepository(dio: _dio, admits: _admits);
     _sessions.add(session);
     return session;
   }
@@ -259,7 +271,9 @@ class ActivityModesRegistry {
     if (_disposed) return;
     await Future.wait([
       for (final session in _sessions.toList())
-        if (session.spaceId != null && couldAffect(session.spaceId!))
+        if (session.spaceId != null &&
+            couldAffect(session.spaceId!) &&
+            (_admits?.call(session.spaceId!) ?? true))
           session.refresh(),
     ]);
   }

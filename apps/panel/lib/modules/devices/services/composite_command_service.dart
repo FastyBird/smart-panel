@@ -73,12 +73,17 @@ class CompositeCommandService extends ChangeNotifier {
     }
     final outcome = CompositeCommandOutcome.fromJson(row, requestId: request);
     if (ticket != null) {
+      ticket.parentId ??= outcome.id;
       ticket.outcome = outcome;
       _publish(ticket, outcome);
       return;
     }
     for (final entry in _latestRequest.entries) {
-      if (entry.value != request || _latest[entry.key]?.status != 'unknown') {
+      final latest = _latest[entry.key];
+      if (entry.value != request ||
+          latest == null ||
+          latest.status != 'unknown' ||
+          (latest.id.isNotEmpty && latest.id != outcome.id)) {
         continue;
       }
       _latest[entry.key] = outcome;
@@ -142,20 +147,21 @@ class CompositeCommandService extends ChangeNotifier {
             _commandOrder?.supported == true ? payload : withoutOrder(payload),
           ),
         );
-    final result =
-        await _commandOrder?.send(payload, dispatch) ?? await dispatch(payload);
-    final ownsPending = _pending[requestId] == ticket;
-    if (ownsPending) {
+    final CommandDispatchResult result;
+    try {
+      result =
+          await _commandOrder?.send(payload, dispatch) ??
+          await dispatch(payload);
+    } finally {
+      // Private completion can still reach this caller until dispatch answers
+      // or times out, even after the socket that sent the command is gone.
       _pending.remove(requestId);
     }
-    if (!_disposed && ticket.outcome?.terminal == true && !ownsPending) {
-      return ticket.outcome!;
-    }
-    if (_disposed ||
-        !ownsPending ||
-        (!ticket.restDispatched &&
-            ticket.generation != _connectionGeneration)) {
-      return _uncertain(ticket);
+    if (_disposed) return _uncertain(ticket);
+    if (!ticket.restDispatched && ticket.generation != _connectionGeneration) {
+      return ticket.outcome?.terminal == true
+          ? ticket.outcome!
+          : _uncertain(ticket);
     }
     final composite = result.data?['composites'];
     if (composite is List &&
@@ -253,15 +259,15 @@ class CompositeCommandService extends ChangeNotifier {
   }
 
   void _connectionChanged(bool connected) {
-    _connectionGeneration++;
+    final previous = _connectionGeneration++;
     for (final ticket in _pending.values.toList()) {
-      // Reconnection retires socket event authority; a correlated HTTP response remains authoritative.
-      if (ticket.restDispatched) continue;
+      // The generation check retires socket events and ACKs. Keep the ticket
+      // available for private results and leave HTTP requests alone.
+      if (ticket.restDispatched || ticket.generation != previous) continue;
       _publish(
         ticket,
         ticket.outcome?.terminal == true ? ticket.outcome! : _uncertain(ticket),
       );
-      _pending.remove(ticket.requestId);
     }
     notifyListeners();
   }

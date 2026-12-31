@@ -20,7 +20,9 @@ snapshot GET. No shared header or generic HTTP retry can reuse the ticket.
 The first coherent publication opens the deck or the unassigned room picker. Start periodic refresh
 after that publication. Configuration, system health, display settings and Buddy keep their own lifecycle.
 The scoped modules skip catalogue, child and control reads. Room observations, camera capabilities and
-media details load on demand.
+media details load on demand. A display with the Security view requests the ten most recent events
+when the Events list first opens. A ring queued during startup expires after 60 seconds. Time spent
+in the queue counts against its on-screen lifetime.
 
 ## Publication and recovery
 
@@ -40,6 +42,8 @@ Concurrent refreshes join one read. A gap or conflict can retry once immediately
 revision. Further retries share delays of one, two and four seconds. Repeated invalidations preserve
 the budget. A rejected Master room closes the detail and requests the current assignment. Authentication
 errors trigger credential recovery. A replacement socket repeats discovery and starts a fresh handover.
+If the initial connection times out or the snapshot exhausts its retries, the app retains the pairing
+and resumes its normal backend retry cycle. An unsupported protocol still requires a gateway update.
 
 A disconnect, reassignment or invalidation cancels obsolete detail reads and unsent property writes.
 Already submitted commands retain their correlated outcomes. A late outcome cannot repopulate an evicted
@@ -47,7 +51,13 @@ control. The connection manager keeps controls unavailable until a coherent read
 selection closes obsolete detail routes. The five-minute cycle renews the token when needed, checks the
 active stream ID and sequence in the status ACK callback and requests a new scoped snapshot even if
 the revision is unchanged. Reconnection starts that read immediately and skips the duplicate delayed
-catalogue refresh.
+catalogue refresh. Retiring a stream pauses controls and the Settings swipe until its replacement
+commits. A submitted write keeps its result even when a queued slider value is cancelled. A newer
+device report takes precedence over an earlier acknowledgement when a later write fails.
+
+On recovery the panel refreshes requested observations for the admitted room, including a first read
+interrupted before it populated the cache. Timers for a previous room cannot resume its activity,
+schedule or occupancy requests. Responses superseded by later requests are discarded.
 
 ## Checks
 

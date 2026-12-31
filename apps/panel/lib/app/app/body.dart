@@ -187,6 +187,11 @@ class _AppBodyState extends State<AppBody> {
     final snapshots = _snapshots;
     final current = snapshots?.current;
     final ready = _socketService.isConnected && (snapshots?.isCurrent ?? true);
+    if (!ready) {
+      // IgnorePointer stops new touches but cannot cancel a drag already in progress.
+      _swipeStartPosition = null;
+      _isSwipingVertically = false;
+    }
     if (snapshots?.assignmentChanged == true && !_reassigned) {
       _reassigned = true;
       _deckGeneration++;
@@ -415,55 +420,52 @@ class _AppBodyState extends State<AppBody> {
       builder: (context, child) {
         return Stack(
           children: [
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => _inactivityOverlayProvider.resetTimer(),
-              onPanDown: (DragDownDetails details) => _inactivityOverlayProvider.resetTimer(),
-              onPanStart: (details) {
-                // Reset flag at the start of each new gesture
-                _swipeActionTriggered = false;
-                _swipeStartPosition = details.globalPosition;
-              },
-              onPanUpdate: (details) {
-                if (_swipeStartPosition == null || _swipeActionTriggered) return;
+            SnapshotInteractionGuard(
+              snapshots: _snapshots,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => _inactivityOverlayProvider.resetTimer(),
+                onPanDown: (DragDownDetails details) => _inactivityOverlayProvider.resetTimer(),
+                onPanStart: (details) {
+                  if (_snapshots?.isCurrent == false) return;
+                  // Reset flag at the start of each new gesture
+                  _swipeActionTriggered = false;
+                  _swipeStartPosition = details.globalPosition;
+                },
+                onPanUpdate: (details) {
+                  if (_snapshots?.isCurrent == false || _swipeStartPosition == null || _swipeActionTriggered) return;
 
-                final delta = details.globalPosition - _swipeStartPosition!;
-                // Check if the swipe is vertical enough
-                if (!_isSwipingVertically && delta.dy.abs() > delta.dx.abs()) {
-                  _isSwipingVertically = true;
-                }
-
-                // Once confirmed vertical, decide swipe direction
-                if (_isSwipingVertically) {
-                  if (delta.dy > 20) {
-                    // Swipe down detected - only trigger once per gesture
-                    // Set flag immediately to prevent multiple triggers
-                    _swipeActionTriggered = true;
-                    // Check if settings is already open to prevent multiple navigations
-                    if (!_isSettingsOpen) {
-                      _navigator.navigateTo(AppRouteNames.settings);
-                    }
-                  } else if (delta.dy < -20) {
-                    // Swipe up detected
+                  final delta = details.globalPosition - _swipeStartPosition!;
+                  // Check if the swipe is vertical enough
+                  if (!_isSwipingVertically && delta.dy.abs() > delta.dx.abs()) {
+                    _isSwipingVertically = true;
                   }
-                }
-              },
-              onPanEnd: (_) {
-                _swipeStartPosition = null;
-                _isSwipingVertically = false;
-                _swipeActionTriggered = false;
-              },
-              onPanCancel: () {
-                _swipeStartPosition = null;
-                _isSwipingVertically = false;
-                _swipeActionTriggered = false;
-              },
-              child: _snapshots == null ? child : ListenableBuilder(
-                listenable: _snapshots,
-                builder: (_, child) => IgnorePointer(
-                  ignoring: !_snapshots.isCurrent,
-                  child: child,
-                ),
+
+                  // Once confirmed vertical, decide swipe direction
+                  if (_isSwipingVertically) {
+                    if (delta.dy > 20) {
+                      // Swipe down detected - only trigger once per gesture
+                      // Set flag immediately to prevent multiple triggers
+                      _swipeActionTriggered = true;
+                      // Check if settings is already open to prevent multiple navigations
+                      if (!_isSettingsOpen) {
+                        _navigator.navigateTo(AppRouteNames.settings);
+                      }
+                    } else if (delta.dy < -20) {
+                      // Swipe up detected
+                    }
+                  }
+                },
+                onPanEnd: (_) {
+                  _swipeStartPosition = null;
+                  _isSwipingVertically = false;
+                  _swipeActionTriggered = false;
+                },
+                onPanCancel: () {
+                  _swipeStartPosition = null;
+                  _isSwipingVertically = false;
+                  _swipeActionTriggered = false;
+                },
                 child: child,
               ),
             ),
@@ -536,6 +538,26 @@ class _AppBodyState extends State<AppBody> {
 
         return locale;
       },
+    );
+  }
+}
+
+/// Gate the navigator and its Settings gesture together. Alarm and connection
+/// overlays remain interactive while the underlying selection is stale.
+class SnapshotInteractionGuard extends StatelessWidget {
+  final DisplaySnapshotService? snapshots;
+  final Widget child;
+
+  const SnapshotInteractionGuard({super.key, required this.snapshots, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final service = snapshots;
+    if (service == null) return child;
+    return ListenableBuilder(
+      listenable: service,
+      builder: (_, child) => IgnorePointer(ignoring: !service.isCurrent, child: child),
+      child: child,
     );
   }
 }

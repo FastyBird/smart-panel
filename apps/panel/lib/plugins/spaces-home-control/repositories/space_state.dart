@@ -63,19 +63,39 @@ class SpaceStateRepository extends ChangeNotifier {
 
   int _selection = 0;
   String? _selectedSpace;
+  bool _scoped = false;
+  bool _paused = false;
+
+  // One entry per requested room and domain. A null token keeps the demand
+  // across a disconnect while rejecting every outstanding reply.
+  final _observations = <(String, String), Object?>{};
+
+  Set<String> requestedObservations(String spaceId) => {
+    for (final (id, hint) in _observations.keys)
+      if (id == spaceId) hint,
+  };
+
+  Object? _beginObservation((String, String) key) {
+    if (_disposed || (_scoped && key.$1 != _selectedSpace)) return null;
+    return _observations[key] = _paused ? null : Object();
+  }
 
   void invalidateReads() {
     _selection++;
-    _coversFetchGenerations.clear();
+    _paused = true;
+    _observations.updateAll((_, _) => null);
   }
 
   /// On-demand observations belong to the currently opened room. Drop
   /// outstanding replies even if the same room is opened again later.
   void stageSelection(SnapshotBatch batch, String? spaceId) {
     batch.replace(() {
-      if (_selectedSpace == spaceId) return;
+      _paused = false;
+      if (_scoped && _selectedSpace == spaceId) return;
+      _scoped = true;
       _selectedSpace = spaceId;
-      invalidateReads();
+      _selection++;
+      _observations.clear();
       _lightingStates.clear();
       _climateStates.clear();
       _coversStates.clear();
@@ -93,8 +113,6 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Cached covers states by space ID
   final Map<String, CoversStateModel> _coversStates = {};
-  final Map<String, int> _coversFetchGenerations = {};
-  int _coversGeneration = 0;
   bool _disposed = false;
 
   /// Cached sensor states by space ID
@@ -133,6 +151,7 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update lighting state from WebSocket event
   void updateLightingState(String spaceId, Map<String, dynamic> json) {
+    if (_beginObservation((spaceId, 'LightingStateChanged')) == null) return;
     try {
       final state = LightingStateModel.fromJson(json, spaceId: spaceId);
       _lightingStates[spaceId] = state;
@@ -152,13 +171,15 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch lighting state from API
   Future<LightingStateModel?> fetchLightingState(String spaceId) async {
-    final selection = _selection;
+    final key = (spaceId, 'LightingStateChanged');
+    final request = _beginObservation(key);
+    if (request == null) return null;
     try {
       final response = await _apiClient.getSpacesModuleSpaceLightingState(
         id: spaceId,
       );
 
-      if (_disposed || selection != _selection) return null;
+      if (_observations[key] != request) return null;
       if (response.response.statusCode == 200) {
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = LightingStateModel.fromJson(data, spaceId: spaceId);
@@ -193,6 +214,7 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update climate state from WebSocket event
   void updateClimateState(String spaceId, Map<String, dynamic> json) {
+    if (_beginObservation((spaceId, 'ClimateStateChanged')) == null) return;
     try {
       final state = ClimateStateModel.fromJson(json, spaceId: spaceId);
       _climateStates[spaceId] = state;
@@ -212,13 +234,15 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch climate state from API
   Future<ClimateStateModel?> fetchClimateState(String spaceId) async {
-    final selection = _selection;
+    final key = (spaceId, 'ClimateStateChanged');
+    final request = _beginObservation(key);
+    if (request == null) return null;
     try {
       final response = await _apiClient.getSpacesModuleSpaceClimate(
         id: spaceId,
       );
 
-      if (_disposed || selection != _selection) return null;
+      if (_observations[key] != request) return null;
       if (response.response.statusCode == 200) {
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = ClimateStateModel.fromJson(data, spaceId: spaceId);
@@ -253,8 +277,7 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update covers state from WebSocket event
   void updateCoversState(String spaceId, Map<String, dynamic> json) {
-    if (_disposed) return;
-    _coversFetchGenerations[spaceId] = ++_coversGeneration;
+    if (_beginObservation((spaceId, 'CoversStateChanged')) == null) return;
     try {
       final state = CoversStateModel.fromJson(json, spaceId: spaceId);
       _coversStates[spaceId] = state;
@@ -274,16 +297,14 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch covers state from API
   Future<CoversStateModel?> fetchCoversState(String spaceId) async {
-    if (_disposed) return null;
-    final generation = ++_coversGeneration;
-    _coversFetchGenerations[spaceId] = generation;
+    final key = (spaceId, 'CoversStateChanged');
+    final request = _beginObservation(key);
+    if (request == null) return null;
     try {
       final response = await _apiClient.getSpacesModuleSpaceCovers(id: spaceId);
 
+      if (_observations[key] != request) return null;
       if (response.response.statusCode == 200) {
-        if (_disposed || _coversFetchGenerations[spaceId] != generation) {
-          return null;
-        }
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = CoversStateModel.fromJson(data, spaceId: spaceId);
         _coversStates[spaceId] = state;
@@ -317,6 +338,7 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update sensor state from WebSocket event
   void updateSensorState(String spaceId, Map<String, dynamic> json) {
+    if (_beginObservation((spaceId, 'SensorStateChanged')) == null) return;
     try {
       final state = SensorStateModel.fromJson(json, spaceId: spaceId);
       _sensorStates[spaceId] = state;
@@ -336,13 +358,15 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch sensor state from API
   Future<SensorStateModel?> fetchSensorState(String spaceId) async {
-    final selection = _selection;
+    final key = (spaceId, 'SensorStateChanged');
+    final request = _beginObservation(key);
+    if (request == null) return null;
     try {
       final response = await _apiClient.getSpacesModuleSpaceSensors(
         id: spaceId,
       );
 
-      if (_disposed || selection != _selection) return null;
+      if (_observations[key] != request) return null;
       if (response.response.statusCode == 200) {
         // Prefer typed response data and convert to JSON for existing model
         final apiData = response.data.data;
@@ -1299,7 +1323,7 @@ class SpaceStateRepository extends ChangeNotifier {
     _lightingStates.clear();
     _climateStates.clear();
     _coversStates.clear();
-    _coversFetchGenerations.clear();
+    _observations.clear();
     _sensorStates.clear();
     _suggestions.clear();
     _undoStates.clear();
@@ -1312,7 +1336,7 @@ class SpaceStateRepository extends ChangeNotifier {
     _lightingStates.remove(spaceId);
     _climateStates.remove(spaceId);
     _coversStates.remove(spaceId);
-    _coversFetchGenerations.remove(spaceId);
+    _observations.removeWhere((key, _) => key.$1 == spaceId);
     _sensorStates.remove(spaceId);
     _suggestions.remove(spaceId);
     _undoStates.remove(spaceId);
@@ -1388,7 +1412,7 @@ class SpaceStateRepository extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _coversFetchGenerations.clear();
+    _observations.clear();
     super.dispose();
   }
 }

@@ -34,7 +34,18 @@ class ScenesRepository extends Repository<SceneModel> {
   SceneModel? getScene(String id) => getItem(id);
 
   void stageTrigger(SnapshotBatch batch, SceneModel scene) {
-    batch.replace(() => data[scene.id] = scene, notifyListeners);
+    final triggeredAt = scene.lastTriggeredAt;
+    if (triggeredAt == null) return;
+    batch.replace(() {
+      // An earlier execution can finish after a later one starts. Compare
+      // at commit so the snapshot and preceding buffered events count too.
+      final current = data[scene.id];
+      if (current == null) return;
+      final previous = current.lastTriggeredAt;
+      if (previous == null || triggeredAt.isAfter(previous)) {
+        data[scene.id] = scene;
+      }
+    }, notifyListeners);
   }
 
   /// Insert scenes from raw JSON data

@@ -67,7 +67,11 @@ class DisplayAccess extends Interceptor {
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     final parts = Uri.parse(options.path).pathSegments;
     final selection = current();
+    bool reachable(String id) => options.method == 'GET' || online(id);
     final allowed = switch (parts) {
+      ['modules', 'security', 'events'] =>
+        options.method == 'GET' &&
+            selection?.views.contains('security') == true,
       ['modules', 'spaces', 'spaces', final id, ...] =>
         selection?.domains?.spaceId == id,
       ['modules', 'automations', 'automations', final id, 'enabled'] =>
@@ -88,6 +92,7 @@ class DisplayAccess extends Interceptor {
         selection?.devices.any(
               (d) =>
                   d.id == device &&
+                  reachable(d.id) &&
                   d.channels.any(
                     (c) =>
                         c.id == channel && c.properties.any((p) => p.id == id),
@@ -104,9 +109,12 @@ class DisplayAccess extends Interceptor {
         ...,
       ] =>
         selection?.devices.any(
-              (d) => d.channels.any(
-                (c) => c.id == channel && c.properties.any((p) => p.id == id),
-              ),
+              (d) =>
+                  reachable(d.id) &&
+                  d.channels.any(
+                    (c) =>
+                        c.id == channel && c.properties.any((p) => p.id == id),
+                  ),
             ) ??
             false,
       [
@@ -118,7 +126,9 @@ class DisplayAccess extends Interceptor {
         ...,
       ] ||
       ['modules', 'devices', 'channels', final id, ...] =>
-        selection?.devices.any((d) => d.channels.any((c) => c.id == id)) ??
+        selection?.devices.any(
+              (d) => reachable(d.id) && d.channels.any((c) => c.id == id),
+            ) ??
             false,
       [
         'plugins',
@@ -137,14 +147,10 @@ class DisplayAccess extends Interceptor {
         final id,
         ...,
       ] ||
-      ['modules', 'devices', 'devices', final id, ...] ||
-      [
-        'modules',
-        'cameras',
-        'cameras',
-        final id,
-        ...,
-      ] => selection?.devices.any((d) => d.id == id) ?? false,
+      ['modules', 'devices', 'devices', final id, ...] =>
+        selection?.devices.any((d) => d.id == id && reachable(d.id)) ?? false,
+      ['modules', 'cameras', 'cameras', final id, ...] =>
+        selection?.devices.any((d) => d.id == id) ?? false,
       ['modules', 'cameras', 'cameras'] ||
       [
         'modules',

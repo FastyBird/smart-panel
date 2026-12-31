@@ -8,11 +8,15 @@ typedef ModeScheduleState = SpacesHomeControlPluginDataScheduleState;
 
 /// Read-only planned activity. A plan is never evidence of device convergence.
 class ModeScheduleRepository extends ChangeNotifier {
-  ModeScheduleRepository({required Dio dio, bool Function()? isConnected})
-    : _dio = dio,
-      _isConnected = isConnected ?? (() => true);
+  ModeScheduleRepository({
+    required Dio dio,
+    bool Function()? isConnected,
+    bool Function(String)? admits,
+  }) : _dio = dio,
+       _canRead = ((id) =>
+           (isConnected?.call() ?? true) && (admits?.call(id) ?? true));
   final Dio _dio;
-  final bool Function() _isConnected;
+  final bool Function(String) _canRead;
   CancelToken? _request;
   String? spaceId;
   ModeScheduleState? state;
@@ -50,7 +54,7 @@ class ModeScheduleRepository extends ChangeNotifier {
   Future<void> refresh() async {
     final id = spaceId;
     if (_disposed || id == null || id.isEmpty) return;
-    if (!_isConnected()) {
+    if (!_canRead(id)) {
       markStale();
       return;
     }
@@ -92,7 +96,7 @@ class ModeScheduleRepository extends ChangeNotifier {
         throw StateError('Unsupported schedule state');
       }
       if (!_current(id, generation)) return;
-      if (!_isConnected()) {
+      if (!_canRead(id)) {
         markStale();
         return;
       }
@@ -124,7 +128,10 @@ class ModeScheduleRepository extends ChangeNotifier {
 
 /// Each retained page owns a separate space binding. The last release stops polling.
 class ModeScheduleRegistry {
-  ModeScheduleRegistry({required Dio dio}) : _dio = dio;
+  ModeScheduleRegistry({required Dio dio, bool Function(String)? admits})
+    : _dio = dio,
+      _admits = admits;
+  final bool Function(String)? _admits;
   final Dio _dio;
   final Set<ModeScheduleRepository> _sessions = {};
   Timer? _timer;
@@ -136,6 +143,7 @@ class ModeScheduleRegistry {
     final session = ModeScheduleRepository(
       dio: _dio,
       isConnected: () => _connected,
+      admits: _admits,
     );
     _sessions.add(session);
     _timer ??= Timer.periodic(const Duration(minutes: 1), (_) {
@@ -156,7 +164,10 @@ class ModeScheduleRegistry {
     if (_disposed || !_connected) return;
     await Future.wait([
       for (final session in _sessions.toList())
-        if (spaceId == null || session.spaceId == spaceId) session.refresh(),
+        if ((spaceId == null || session.spaceId == spaceId) &&
+            session.spaceId != null &&
+            (_admits?.call(session.spaceId!) ?? true))
+          session.refresh(),
     ]);
   }
 

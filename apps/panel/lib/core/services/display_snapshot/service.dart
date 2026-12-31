@@ -387,6 +387,9 @@ class DisplaySnapshotService extends ChangeNotifier {
           token != _display.getCurrentToken();
       (DisplaysModuleDataSnapshot, SnapshotBatch)? prepared;
       _retire();
+      // The old ticket no longer receives changes. Keep its revision as
+      // a read precondition, but suspend commands until the new batch commits.
+      if (live) _pause();
       final stream = _stream = live ? DisplayStream(_socket, _lost) : null;
       bool conflict = false;
       try {

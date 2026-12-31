@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 /// the new media activity endpoints.
 class MediaActivityRepository extends ChangeNotifier {
 	final Dio _dio;
+	final bool Function(String)? _admits;
 
 	/// Cached endpoints by space ID
 	final Map<String, List<MediaEndpointModel>> _endpoints = {};
@@ -43,7 +44,8 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	MediaActivityRepository({
 		required Dio dio,
-	}) : _dio = dio;
+		bool Function(String)? admits,
+	}) : _dio = dio, _admits = admits;
 
 	bool get isLoading => _isLoading;
 
@@ -64,7 +66,8 @@ class MediaActivityRepository extends ChangeNotifier {
 			}
 		}
 		batch.replace(() {
-			_fetches.clear();
+			invalidateReads();
+			_fetches.removeWhere((key, _) => space == null || key != 'state:$space');
 			_endpoints.clear();
 			_bindings.clear();
 			if (space != null) _bindings[space] = bindings.values.toList();
@@ -73,6 +76,13 @@ class MediaActivityRepository extends ChangeNotifier {
 			_requests.removeWhere((id, _) => id != space);
 		}, notifyListeners);
 	}
+
+	/// Keep the request for active state even if the first GET never completed.
+	/// Endpoints and bindings still load only on demand.
+	void invalidateReads() => _fetches.updateAll((_, _) => 0);
+
+	bool hasRequestedActiveState(String spaceId) =>
+			_activeStates.containsKey(spaceId) || _fetches.containsKey('state:$spaceId');
 
 	int _beginFetch(String kind, String spaceId) => _fetches['$kind:$spaceId'] = ++_lastFetch;
 
@@ -181,6 +191,7 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<MediaActiveStateModel?> fetchActiveState(String spaceId) async {
+		if (_admits?.call(spaceId) == false) return null;
 		final fetch = _beginFetch('state', spaceId);
 		final before = _activeStates[spaceId];
 		final wasOpen = _requests[spaceId]?.isOpen ?? false;

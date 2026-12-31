@@ -11,6 +11,7 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
   final Future<bool> Function(String name, Map<String, dynamic> data)? _updateHandler;
 
   T? _data;
+  int _revision = 0;
 
   ModuleConfigRepository({
     required String moduleName,
@@ -29,10 +30,13 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
   T? getItem() => _data;
 
   Future<void> fetchConfiguration() async {
+    final revision = ++_revision;
     return _handleApiCall(() async {
       final response = await _apiClient.configurationModule.getConfigModuleConfigModule(
         module: _moduleName,
       );
+      // A newer refresh, local change or socket report supersedes this read.
+      if (revision != _revision) return;
 
       // Extract the actual config data from the response
       final rawResponse = response.response.data;
@@ -48,12 +52,14 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
     final current = _data;
     if (current == null) return;
     _data = update(current);
+    _revision++;
     notifyListeners();
   }
 
   void insertConfiguration(Map<String, dynamic> json) {
     try {
       final newData = _fromJson(json);
+      _revision++;
 
       if (_data != newData) {
         if (kDebugMode) {

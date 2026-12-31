@@ -1,3 +1,4 @@
+import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occurrences.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,52 @@ Map<String, dynamic> _payload([Map<String, dynamic> changes = const {}]) => {
 };
 
 void main() {
+  test(
+    'a buffered private ring expires locally even without a source clock',
+    () {
+      fakeAsync((async) {
+        final service = ChannelInputOccurrencesService();
+        service.addPrivateRing(_payload()..remove('sourceTimestamp'));
+        async.elapse(const Duration(seconds: 60));
+        expect(service.takeStartupRing(), isNull);
+        expect(async.pendingTimers, isEmpty);
+        service.dispose();
+      });
+    },
+  );
+
+  test(
+    'only the latest ring sets the deadline and taking or disposing cancels it',
+    () {
+      fakeAsync((async) {
+        final service = ChannelInputOccurrencesService(
+          elapsed: () => async.elapsed,
+        );
+        service.addPrivateRing(_payload());
+        async.elapse(const Duration(seconds: 55));
+        service.addPrivateRing(_payload({'id': 'new'}));
+        async.elapse(const Duration(seconds: 10));
+        final latest = service.takeStartupRing()!;
+        expect(latest.id, 'new');
+        expect(service.bufferedFor(latest), const Duration(seconds: 10));
+        expect(async.pendingTimers, isEmpty);
+        service.addPrivateRing(_payload());
+        service.dispose();
+        expect(async.pendingTimers, isEmpty);
+        expect(service.takeStartupRing(), isNull);
+      });
+    },
+  );
+
+  test('a delayed expiry timer cannot replay an old ring', () {
+    var elapsed = Duration.zero;
+    final service = ChannelInputOccurrencesService(elapsed: () => elapsed);
+    addTearDown(service.dispose);
+    service.addPrivateRing(_payload());
+    elapsed = const Duration(minutes: 11);
+    expect(service.takeStartupRing(), isNull);
+  });
+
   test('only the latest private ring waits once for initial overlay setup', () {
     final occurrences = ChannelInputOccurrencesService();
     addTearDown(occurrences.dispose);

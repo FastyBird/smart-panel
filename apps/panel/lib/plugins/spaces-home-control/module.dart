@@ -84,11 +84,14 @@ class SpacesHomeControlPluginService {
       commandDispatch: CommandDispatchService(socketService: socketService),
     );
 
-    _activityModesRegistry = ActivityModesRegistry(dio: dio);
-    _modeScheduleRegistry = ModeScheduleRegistry(dio: dio);
-    _occupancyRegistry = OccupancyRegistry(dio: dio);
+    _activityModesRegistry = ActivityModesRegistry(dio: dio, admits: _admits);
+    _modeScheduleRegistry = ModeScheduleRegistry(dio: dio, admits: _admits);
+    _occupancyRegistry = OccupancyRegistry(dio: dio, admits: _admits);
 
-    _mediaActivityRepository = MediaActivityRepository(dio: dio);
+    _mediaActivityRepository = MediaActivityRepository(
+      dio: dio,
+      admits: _admits,
+    );
 
     _mediaActivityService = MediaActivityService(
       repository: _mediaActivityRepository,
@@ -179,33 +182,36 @@ class SpacesHomeControlPluginService {
 
   bool get isLoading => _isLoading;
 
-  // Reconnect alone cannot authorize an open session. Refresh only cached
-  // observations in the admitted room, once per successful handover.
+  // Consult the snapshot on every session read, including timer ticks, binds
+  // and deferred refreshes after a pending action. Retained pages may belong
+  // to a previous selection even while the connection itself is healthy.
+  bool _admits(String space) {
+    final snapshots = _snapshots;
+    return snapshots == null ||
+        (snapshots.isCurrent && snapshots.current?.domains?.spaceId == space);
+  }
+
+  // Refresh only requested observations in the admitted room, once per
+  // successful handover. The very first read may have been interrupted.
   void _onSnapshot() {
     final snapshots = _snapshots!;
     if (!snapshots.isCurrent) {
       _published = null;
       _spaceStateRepository.invalidateReads();
+      _mediaActivityRepository.invalidateReads();
       _onActivityConnectionChanged(false);
       return;
     }
     if (_published == snapshots.generation) return;
     final reconnecting = _published == null;
     _published = snapshots.generation;
-    if (reconnecting) _onActivityConnectionChanged(true);
     final space = snapshots.current?.domains?.spaceId;
+    if (reconnecting) _onActivityConnectionChanged(space != null);
     if (space == null) return;
     refreshObservations(space, {
       if (!reconnecting) 'ActivityMode',
-      if (_spaceStateRepository.getLightingState(space) != null)
-        'LightingStateChanged',
-      if (_spaceStateRepository.getClimateState(space) != null)
-        'ClimateStateChanged',
-      if (_spaceStateRepository.getCoversState(space) != null)
-        'CoversStateChanged',
-      if (_spaceStateRepository.getSensorState(space) != null)
-        'SensorStateChanged',
-      if (_mediaActivityRepository.getActiveState(space) != null)
+      ..._spaceStateRepository.requestedObservations(space),
+      if (_mediaActivityRepository.hasRequestedActiveState(space))
         'MediaActivity',
     });
   }
@@ -213,6 +219,7 @@ class SpacesHomeControlPluginService {
   /// Protocol 1 sends hints only for the open domain. Registry refreshes
   /// below are restricted to sessions with a current subscriber.
   void refreshObservations(String space, Set<String> hints) {
+    if (!_admits(space)) return;
     if (hints.contains('LightingStateChanged')) {
       unawaited(_spaceStateRepository.fetchLightingState(space));
     }

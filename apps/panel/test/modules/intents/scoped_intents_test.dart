@@ -36,6 +36,73 @@ class _Socket extends SocketService {
 
 void main() {
   test(
+    'expired creation cannot replace a local overlay or a newer lock',
+    () async {
+      await locator.reset();
+      addTearDown(locator.reset);
+      final socket = _Socket();
+      addTearDown(socket.dispose);
+      final module = IntentsModuleService(socketService: socket);
+      addTearDown(module.dispose);
+      await module.initialize(scoped: true);
+      final repository = locator<IntentsRepository>();
+      const device = '00002059-0000-4000-8000-000000000001';
+      const channel = '00002059-0000-4000-8000-000000000002';
+      const property = '00002059-0000-4000-8000-000000000003';
+      const older = '00002059-0000-4000-8000-000000000004';
+      const newer = '00002059-0000-4000-8000-000000000005';
+      const event = IntentsModuleConstants.intentCreatedEvent;
+      void created(String id, Duration remaining) {
+        final expires = DateTime.now().toUtc().add(remaining);
+        socket.handlers[event]!(event, {
+          'intent_id': id,
+          'type': 'device.setProperty',
+          'status': 'pending',
+          'targets': [
+            {
+              'device_id': device,
+              'channel_id': channel,
+              'property_id': property,
+            },
+          ],
+          'created_at': expires
+              .subtract(const Duration(seconds: 10))
+              .toIso8601String(),
+          'expires_at': expires.toIso8601String(),
+          'ttl_ms': 10000,
+        });
+      }
+
+      final local = repository.createLocalIntent(
+        deviceId: device,
+        channelId: channel,
+        propertyId: property,
+        value: 42,
+      );
+      var changes = 0;
+      repository.addListener(() => changes++);
+      created(older, const Duration(milliseconds: -1));
+      expect(changes, 0);
+      expect(repository.getIntent(local.id), same(local));
+      expect(
+        repository.getIntentIdForProperty(device, channel, property),
+        local.id,
+      );
+
+      created(newer, const Duration(seconds: 10));
+      expect(repository.getIntent(local.id), isNull);
+      changes = 0;
+      created(older, const Duration(seconds: -5));
+      expect(changes, 0);
+      expect(
+        repository.getIntentIdForProperty(device, channel, property),
+        newer,
+      );
+      expect(repository.activeCount, 1);
+    },
+  );
+
+  test(
     'private outcomes follow the display across a disconnect until completion or expiry',
     () async {
       await locator.reset();
