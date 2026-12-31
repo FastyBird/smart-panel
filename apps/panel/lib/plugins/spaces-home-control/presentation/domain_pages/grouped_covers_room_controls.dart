@@ -98,9 +98,14 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls>
     _timer?.cancel();
     _coalesce?.cancel();
     _coalesce = null;
-    if (!visible) return;
-    if (!_loading) unawaited(_refresh());
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    if (!visible) {
+      _available = false;
+      return;
+    }
+    unawaited(_refresh());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!_loading) unawaited(_refresh());
+    });
   }
 
   @override
@@ -140,39 +145,33 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls>
     });
   }
 
-  /// Coalesces a follow-up read so a pre-command fetch cannot satisfy command refresh.
+  /// Coalesce follow-up reads after a command or a return to the room.
   Future<void> _refresh() async {
-    if (_socket?.isConnected == false || !mounted) return;
+    if (!mounted || !panelVisible || _socket?.isConnected == false) return;
     if (_loading) {
       _refreshQueued = true;
       return;
     }
     final generation = ++_generation;
     _loading = true;
+    _refreshQueued = false;
+    CoversStateModel? state;
     try {
-      final state = await widget.reload();
-      if (mounted && generation == _generation && !_refreshQueued) {
-        setState(() {
-          _fresh = state;
-          _available = state != null;
-        });
-      }
+      state = await widget.reload();
     } catch (_) {
-      if (mounted && generation == _generation) {
-        setState(() {
-          _available = false;
-          _fresh = null;
-        });
-      }
-    } finally {
-      if (generation == _generation) {
-        _loading = false;
-        if (_refreshQueued && mounted) {
-          _refreshQueued = false;
-          unawaited(_refresh());
-        }
-      }
+      state = null;
     }
+    if (!mounted || generation != _generation) return;
+    _loading = false;
+    if (!panelVisible) return;
+    if (_refreshQueued) {
+      unawaited(_refresh());
+      return;
+    }
+    setState(() {
+      _fresh = state;
+      _available = state != null;
+    });
   }
 
   CoversIntentResult? _result;

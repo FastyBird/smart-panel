@@ -390,6 +390,55 @@ void main() {
       expect(inRow('sensor-avg', '25.0°'), findsOneWidget);
     });
 
+    testWidgets(
+      'resume reloads the selected period once after a pending read',
+      (tester) async {
+        final visible = ValueNotifier(true);
+        addTearDown(visible.dispose);
+        current = _device([_temperature()]);
+        await mountWidget(
+          tester,
+          ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (_, enabled, child) =>
+                TickerMode(enabled: enabled, child: child!),
+            child: SensorDeviceDetail(device: current),
+          ),
+          const Size(1280, 800),
+        );
+        final old = Completer<PropertyTimeseries?>();
+        final fresh = Completer<PropertyTimeseries?>();
+        answer = (_, _) => old.future;
+        await tester.tap(find.text('30D'));
+        await tester.pump();
+        answer = (_, _) => fresh.future;
+        for (var cycle = 0; cycle < 2; cycle++) {
+          visible.value = false;
+          await tester.pump();
+          visible.value = true;
+          await tester.pump();
+        }
+        expect(asked, hasLength(2));
+        old.complete(
+          PropertyTimeseries(points: [_at(const Duration(days: 20), 12)]),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(asked, hasLength(3));
+        expect(asked.last.$2, TimeRange.thirtyDays);
+        expect(chart(tester).muted, isTrue);
+        expect(inRow('sensor-min', '12.0°'), findsNothing);
+        fresh.complete(
+          PropertyTimeseries(points: [_at(const Duration(days: 20), 18)]),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(chart(tester).muted, isFalse);
+        expect(inRow('sensor-min', '18.0°'), findsOneWidget);
+        expect(asked, hasLength(3));
+      },
+    );
+
     testWidgets('loads another period, in grey meanwhile', (tester) async {
       await mount(tester, [_temperature()]);
       final month = Completer<PropertyTimeseries?>();

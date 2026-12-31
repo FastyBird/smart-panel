@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
@@ -398,6 +400,54 @@ void main() {
     expect(find.text('Outside mathematical domain'), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox.shrink());
   });
+  testWidgets(
+    'resume replaces a pending diagnostics read without waiting for a poll',
+    (tester) async {
+      final reads = <Completer<MeasurementDiagnostics>>[];
+      final view = app(property(), (_) {
+        reads.add(Completer());
+        return reads.last.future;
+      });
+      Future<void> show(bool enabled) =>
+          tester.pumpWidget(TickerMode(enabled: enabled, child: view));
+
+      await show(true);
+      await show(false);
+      await show(true);
+      expect(reads, hasLength(1));
+      reads.single.completeError(StateError('stale failure'));
+      await tester.pump();
+      await tester.pump();
+      expect(reads, hasLength(2));
+      expect(find.byKey(const ValueKey('measurement-error')), findsNothing);
+      reads.last.complete(
+        const MeasurementDiagnostics(
+          transform: false,
+          inputs: [MeasurementInputDiagnostic(identity: 'fresh')],
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(row(tester, 'fresh'), isNotEmpty);
+      await tester.pump(const Duration(seconds: 5));
+      expect(reads, hasLength(3));
+      await show(false);
+      await show(true);
+      await show(false);
+      reads.last.complete(
+        const MeasurementDiagnostics(transform: false, inputs: []),
+      );
+      await tester.pump(const Duration(seconds: 10));
+      expect(reads, hasLength(3));
+      await show(true);
+      expect(reads, hasLength(4));
+      await tester.pumpWidget(const SizedBox.shrink());
+      reads.last.completeError(StateError('disposed'));
+      await tester.pump();
+      expect(reads, hasLength(4));
+    },
+  );
+
   testWidgets(
     'failed diagnostics clears prior data and offers a read-only retry',
     (tester) async {
