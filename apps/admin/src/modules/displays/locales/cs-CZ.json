@@ -458,6 +458,7 @@
 		"bulkRemoveFailed": "Nepodařilo se odebrat {count} displej(ů)",
 		"edited": "Displej {display} byl aktualizován",
 		"notEdited": "Displej {display} nebyl aktualizován",
+		"partiallyEdited": "Některá nastavení displeje {display} se nepodařilo uložit.",
 		"deletedWhileEditing": "Tento displej byl smazán a již není k dispozici.",
 		"permitJoinActivated": "Povolení připojení bylo úspěšně aktivováno",
 		"permitJoinDeactivated": "Povolení připojení bylo úspěšně deaktivováno",

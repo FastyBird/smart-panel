@@ -105,6 +105,12 @@ describe('useDeviceEditForm', () => {
 		mockError.mockClear();
 	});
 
+	it('keeps the display category selectable for a device owned by another integration', () => {
+		const form = useDeviceEditForm({ device: { ...mockDevice, category: DevicesModuleDeviceCategory.display } });
+
+		expect(form.categoriesOptions).toContainEqual(expect.objectContaining({ value: DevicesModuleDeviceCategory.display }));
+	});
+
 	it('initializes model with device data', () => {
 		const form = useDeviceEditForm({ device: mockDevice });
 

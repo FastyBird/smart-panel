@@ -458,6 +458,7 @@
 		"bulkRemoveFailed": "Entfernung von {count} Display(s) fehlgeschlagen",
 		"edited": "Display {display} wurde aktualisiert",
 		"notEdited": "Display {display} wurde nicht aktualisiert",
+		"partiallyEdited": "Einige Einstellungen für das Display {display} konnten nicht gespeichert werden.",
 		"deletedWhileEditing": "Dieses Display wurde gelöscht und ist nicht mehr verfügbar.",
 		"permitJoinActivated": "Beitrittserlaubnis erfolgreich aktiviert",
 		"permitJoinDeactivated": "Beitrittserlaubnis erfolgreich deaktiviert",

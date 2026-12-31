@@ -7,6 +7,45 @@ import 'package:fastybird_smart_panel/modules/displays/services/telemetry_provid
 
 typedef _Slot = (DisplayChannel, String?, DisplayProperty);
 
+/// Like SessionFeed on the gateway, count attempts across grant refreshes on
+/// the same socket. Use monotonic time so clock corrections cannot open a burst.
+class DisplayTelemetryBudget {
+  DisplayTelemetryBudget({Duration Function()? elapsed}) {
+    final clock = Stopwatch()..start();
+    _elapsed = elapsed ?? () => clock.elapsed;
+  }
+
+  late final Duration Function() _elapsed;
+  final _attempts = Queue<_Attempt>();
+  String? _session;
+
+  Duration _delay(String session) {
+    if (_session != session) {
+      _session = session;
+      _attempts.clear();
+    }
+    final time = _elapsed();
+    while (_attempts.isNotEmpty && _attempts.first.until <= time) {
+      _attempts.removeFirst();
+    }
+    return _attempts.length < 64 ? Duration.zero : _attempts.first.until - time;
+  }
+
+  void Function() _reserve() {
+    Duration expiry() => _elapsed() + const Duration(seconds: 1);
+    final attempt = _Attempt(expiry());
+    _attempts.addLast(attempt);
+    // At ACK receipt the attempt has definitely reached the gateway. Keep
+    // its place during the next second even if the request was slow.
+    return () => attempt.until = expiry();
+  }
+}
+
+class _Attempt {
+  _Attempt(this.until);
+  Duration until;
+}
+
 /// One publisher per acknowledged capability revision. No retry or offline
 /// buffer. State heartbeats always carry the time of a new measurement.
 class DisplayTelemetryPublisher {
@@ -17,6 +56,7 @@ class DisplayTelemetryPublisher {
   final int capabilitySequence;
   final bool Function() current;
   final DateTime Function() now;
+  final DisplayTelemetryBudget budget;
 
   DisplayTelemetryPublisher({
     required this.socket,
@@ -26,6 +66,7 @@ class DisplayTelemetryPublisher {
     required this.capabilitySequence,
     required this.current,
     required this.now,
+    required this.budget,
     required HardwareCapabilities capabilities,
   }) {
     // Capture only the validated choices sent to the server. Provider lists may
@@ -55,20 +96,31 @@ class DisplayTelemetryPublisher {
   static const _capacity = 64;
   final _grants = <_Slot, DisplayFunction>{};
   final _latest = <_Slot, DisplayObservation>{};
-  final _lastSent = <_Slot, DisplayObservation>{};
+  final _acknowledged = <_Slot, DisplayObservation>{};
   final _queuedAt = <_Slot, DateTime>{};
   final _timers = <_Slot, Timer>{};
   final _queue = Queue<DisplayObservation>();
   StreamSubscription<DisplayObservation>? _subscription;
+  Timer? _resume;
   late final DateTime _started;
   late final int _acceptedAt;
+  late int _offsetMs;
+  int? _bestTransitMs;
+  DateTime? _lastSync;
   bool _closed = false;
   bool _sending = false;
   int _sequence = 0;
 
-  void start(DateTime localAck, int serverAck) {
+  void start(
+    DateTime localAck,
+    int serverAck, {
+    required DateTime sent,
+    required Map<String, dynamic>? timing,
+  }) {
     _started = localAck;
     _acceptedAt = serverAck;
+    _offsetMs = serverAck - localAck.millisecondsSinceEpoch;
+    _synchronize(sent, localAck, timing);
     if (_grants.isEmpty) return;
     _subscription = provider.observe().listen(
       _receive,
@@ -77,8 +129,44 @@ class DisplayTelemetryPublisher {
     );
   }
 
+  // The true clock offset lies between server send minus local receipt
+  // and server receipt minus local send. Processing time cancels out.
+  void _synchronize(
+    DateTime sent,
+    DateTime received,
+    Map<String, dynamic>? data,
+  ) {
+    final ingress = data?['received_at'];
+    final egress = data?['sent_at'];
+    if (ingress is! int ||
+        egress is! int ||
+        ingress <= 0 ||
+        egress < ingress ||
+        egress < _acceptedAt ||
+        received.isBefore(sent)) {
+      return;
+    }
+    final low = egress - received.millisecondsSinceEpoch;
+    final high = ingress - sent.millisecondsSinceEpoch;
+    final transit = high - low;
+    if (transit < 0 || transit >= _maxAge.inMilliseconds) return;
+    // Prefer a tight estimate. Replace it on drift or after one freshness
+    // window, even if a slower route has become the new normal.
+    if (_lastSync != null &&
+        received.difference(_lastSync!) < const Duration(seconds: 30) &&
+        _offsetMs >= low &&
+        _offsetMs <= high &&
+        transit >= _bestTransitMs!) {
+      return;
+    }
+    _offsetMs = low + transit ~/ 2;
+    _lastSync = received;
+    _bestTransitMs = transit;
+  }
+
   void dispose() {
     _closed = true;
+    _resume?.cancel();
     for (final timer in _timers.values) {
       timer.cancel();
     }
@@ -138,22 +226,27 @@ class DisplayTelemetryPublisher {
   }
 
   void _publishState(_Slot slot, DisplayObservation sample) {
-    final sent = _lastSent[slot];
-    if (sent != null &&
-        sent.value == sample.value &&
-        sample.observedAt.difference(sent.observedAt) < _heartbeat) {
-      return;
-    }
     if (_enqueue(sample)) {
-      _lastSent[slot] = sample;
       _queuedAt[slot] = now();
     }
   }
 
   bool _enqueue(DisplayObservation sample) {
-    if (!_fresh(sample) || _queue.length >= _capacity) return false;
+    if (!_fresh(sample)) return false;
+    if (_queue.isNotEmpty && sample.occurrenceId == null) {
+      final tail = _queue.last;
+      if (tail.channel == sample.channel &&
+          tail.identifier == sample.identifier &&
+          tail.property == sample.property &&
+          tail.value == sample.value &&
+          tail.occurrenceId == null) {
+        // Keep the newest real measurement while preserving transitions and gestures.
+        _queue.removeLast();
+      }
+    }
+    if (_queue.length >= _capacity) return false;
     _queue.addLast(sample);
-    if (!_sending) unawaited(_drain());
+    if (!_sending && _resume == null) unawaited(_drain());
     return true;
   }
 
@@ -161,8 +254,34 @@ class DisplayTelemetryPublisher {
     _sending = true;
     try {
       while (_queue.isNotEmpty && !_closed && current()) {
-        final sample = _queue.removeFirst();
-        if (!_fresh(sample)) continue;
+        final sample = _queue.first;
+        final slot = (sample.channel, sample.identifier, sample.property);
+        // Check at the head of the queue. An intervening change may still
+        // succeed or fail while the next observation is waiting.
+        final previous = _acknowledged[slot];
+        if (!_fresh(sample) ||
+            (sample.occurrenceId == null &&
+                previous != null &&
+                sample.value == previous.value &&
+                sample.observedAt.difference(previous.observedAt) <
+                    _heartbeat)) {
+          _queue.removeFirst();
+          continue;
+        }
+        final delay = budget._delay(sessionId);
+        if (delay > Duration.zero) {
+          _resume = Timer(delay, () {
+            _resume = null;
+            unawaited(_drain());
+          });
+          return;
+        }
+        _queue.removeFirst();
+        final observed = sample.observedAt.millisecondsSinceEpoch + _offsetMs;
+        if (observed < _acceptedAt) continue;
+        // An unconfirmed change may still have reached the server. An older
+        // ACK must not suppress a subsequent return to that earlier state.
+        if (sample.occurrenceId == null) _acknowledged.remove(slot);
         final payload = {
           'version': 1,
           'display_id': displayId,
@@ -171,26 +290,37 @@ class DisplayTelemetryPublisher {
           'sequence': ++_sequence,
           'channel': sample.channelKey,
           'property': sample.property.json,
-          // Translate the measurement time once against this grant's ACK.
-          // The ACK's transit time ages a sample conservatively.
-          'observed_at':
-              _acceptedAt +
-              sample.observedAt.difference(_started).inMilliseconds,
+          'observed_at': observed,
           'quality': 'good',
           'value': sample.value,
           'unit': sample.unit,
           if (sample.occurrenceId != null) 'occurrence_id': sample.occurrenceId,
         };
+        final finish = budget._reserve();
+        final sent = now();
+        SocketCommandResponseModel? ack;
+        DateTime? received;
         try {
           await socket
               .sendCommand(
                 'DisplaysModule.DisplayTelemetry.Report',
                 payload,
                 'devices-display',
+                onAck: (reply) {
+                  ack = reply;
+                  received = now();
+                },
               )
               .timeout(_maxAge);
+          if (_closed || !current()) return;
+          if (received != null) _synchronize(sent, received!, ack?.data);
+          if (ack?.status == true && sample.occurrenceId == null) {
+            _acknowledged[slot] = sample;
+          }
         } catch (_) {
           // A lost ACK is ambiguous. Never replay an occurrence.
+        } finally {
+          finish();
         }
       }
     } finally {

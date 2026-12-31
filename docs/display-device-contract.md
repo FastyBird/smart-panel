@@ -94,7 +94,10 @@ Send the Socket.IO `command` envelope with `event` set to `DisplaysModule.Displa
 the report as `payload`. Only a successful `devices-display` handler result in the acknowledgement confirms
 acceptance. The outer `ok` alone only confirms dispatch. The panel waits up to five seconds each for discovery
 and acknowledgement, independently of dashboard initialization. Failed or timed-out discovery sends an
-empty partial report. Never queue a report across connections.
+empty partial report. After a rejection, send failure or missing acknowledgement the panel retries after
+1, 2 and 4 seconds unless the server explicitly reports an unsupported event. Each attempt probes again
+and uses a higher sequence. A new refresh supersedes the pending retry. A change of display or socket,
+disconnection or disposal prevents the old attempt from publishing.
 
 | Field | Rule |
 | --- | --- |
@@ -109,7 +112,8 @@ empty partial report. Never queue a report across connections.
 | Enum | Supported enum functions require `values` containing 1–8 unique choices from the channel spec. Only those choices are available. Omit `values` for all other functions. |
 | Brightness | Supported screen brightness requires `brightness` equal to `window` or `backlight`. No other property takes this field. |
 
-The server checks credential ownership, revocation and expiry inside the SQLite writer. A newer sequence,
+The server checks credential ownership, revocation and expiry inside the SQLite writer. A matching live
+token with a null expiry remains valid until revoked. A missing token cannot grant access. A newer sequence,
 socket change or plugin stop invalidates an older write before commit. At most two reports can be in flight
 per connection. A newer report that exceeds that bound suspends earlier grants. Retry with a higher sequence.
 Unknown or disallowed fields, invalid choices and stale sequences leave the current report intact.
@@ -164,18 +168,22 @@ Owners and administrators can open the linked device from Displays and return th
 in Devices. Change the name, room, persistent preferences and registration in Displays. Devices shows managed
 descriptors without generic add, edit or remove actions. Its hardware section offers only transient commands
 allowed by the current panel. The property table shows the retained descriptor, which can outlive a session.
+Ownership follows the `devices-display` integration type. Other integrations can select the `display`
+category when adding or editing a device without transferring ownership to a registration.
 
 Both details read `GET /plugins/devices-display/hardware/{id}` using the display registration ID. The response
 contains the linked device ID, internal action targets, per-operation evidence, granted modes and command
 readiness. Use the single negotiated mode only when the device allowlist and the reconciled property agree.
 The UI refreshes while visible, clears access on a failed refresh and checks permissions again before sending
-queued changes. The server validates the session, token and operation at execution time.
+queued changes. If a hardware permission expires, the UI saves the other allowed changes for that registration
+and marks the refused settings individually. The server validates the session, token and operation at execution time.
 
 Measurement times use Unix milliseconds. The UI compares `fresh_until` with the server clock and elapsed time.
 A previous value may remain visible with its observation time after expiry. This diagnostic history is limited
 to the latest accepted scalar per property in memory. An execution result describes a particular request.
-A panel that accepts brightness without reporting it has no brightness measurement. An interrupted request
-can remain unconfirmed while offline. A new command session clears earlier results.
+A panel that accepts brightness without reporting it has no brightness measurement. The last completed outcome
+and requested value remain visible through disconnect and capability refresh. An interrupted request can remain
+unconfirmed while offline. The next command session clears earlier results when the panel sends `Ready`.
 
 ## Automation, scenes and Buddy
 

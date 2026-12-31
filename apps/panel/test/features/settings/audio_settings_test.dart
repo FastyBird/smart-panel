@@ -258,12 +258,36 @@ void main() {
     verifyInOrder([
       () => device.setSpeakerVolume(50),
       () => device.setSpeakerMute(false),
-      () => device.setMicrophoneVolume(50),
-      () => device.setMicrophoneMute(false),
     ]);
+    verifyNever(() => device.setMicrophoneMute(false));
+    verifyNever(() => device.setMicrophoneVolume(any()));
     for (final (_, _, answer) in display.saved.skip(2)) {
       answer.complete(true);
     }
+    await tester.pump();
+    verifyInOrder([
+      () => device.setMicrophoneVolume(50),
+      () => device.setMicrophoneMute(false),
+    ]);
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('a failed legacy enable never unmutes or changes input gain', (
+    tester,
+  ) async {
+    display.set((d) => d.copyWith(microphone: false));
+    await pump(tester);
+    tester.widget<SettingsToggle>(find.byType(SettingsToggle).last).onChanged!(
+      true,
+    );
+    await tester.pump();
+    verifyZeroInteractions(device);
+    display.saved.single.$3.complete(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    verifyNever(() => device.setMicrophoneMute(false));
+    verifyNever(() => device.setMicrophoneVolume(any()));
+    verify(() => device.setMicrophoneMute(true)).called(1);
     await tester.pump(const Duration(seconds: 10));
   });
 

@@ -194,6 +194,9 @@ class DisplayRepository extends ChangeNotifier {
     _pairing++;
     _microphoneChoice++;
     _enablingMicrophone = null;
+    if (display == null || (_display != null && _display!.id != display.id)) {
+      _privacy.blockMicrophone(true);
+    }
     choices.clear();
     _saves.clear();
     for (final save in _saving.toList()) {
@@ -631,6 +634,9 @@ class DisplayRepository extends ChangeNotifier {
 
   /// Remember which saves on their way a received display already holds
   void _markReceived(DisplayModel display) {
+    if (_display != null && display.id != _display!.id) {
+      _privacy.blockMicrophone(true);
+    }
     for (final save in _saving) {
       if (save.apply(display) == display) {
         save.isReceived = true;
@@ -776,20 +782,25 @@ class DisplayRepository extends ChangeNotifier {
   Future<bool> _saveMicrophone(bool enabled, int choice) async {
     // Stop access synchronously, including while offline or saving. A failed
     // PATCH or a later server snapshot cannot undo local privacy.
-    final veto = enabled ? null : _privacy.blockMicrophone(true);
-    if (!enabled) notifyListeners();
+    final revision = _privacy.microphoneRevision;
+    if (!enabled) {
+      _privacy.blockMicrophone(true);
+      notifyListeners();
+    }
     final saved = await _save(
       'microphone',
       enabled,
       (display) => display.copyWith(microphone: enabled),
     );
-    if (veto != null) return await veto && saved;
-    if (!saved || choice != _microphoneChoice) return saved;
-    if (_privacy.microphoneBlocked) {
-      if (!await _privacy.blockMicrophone(false)) return false;
-      if (choice == _microphoneChoice) notifyListeners();
+    if (enabled &&
+        saved &&
+        choice == _microphoneChoice &&
+        revision == _privacy.microphoneRevision &&
+        _privacy.microphoneBlocked) {
+      _privacy.blockMicrophone(false);
+      notifyListeners();
     }
-    return true;
+    return saved;
   }
 
   /// Update microphone volume

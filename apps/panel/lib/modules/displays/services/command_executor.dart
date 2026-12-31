@@ -106,7 +106,7 @@ class DisplayCommandExecutor {
           if (!mayApply()) return false;
           if (channel == DisplayChannel.microphone &&
               (adapter is! DisplayMicrophoneProvider ||
-                  !await adapter.allowsMicrophone(write))) {
+                  (!muting && !await adapter.allowsMicrophone(write)))) {
             return false;
           }
           if (!mayApply()) return false;

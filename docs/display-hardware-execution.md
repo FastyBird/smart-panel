@@ -12,6 +12,10 @@ denial cannot establish legacy support. In command mode the settings pages retai
 debounce and rollback. A PATCH saves the preference. Display.Updated refreshes the model. Only Execute
 writes hardware, including on initial synchronization and after a local edit.
 
+After a missing or rejected capability report, the panel makes up to three new probes on the same
+connection, waiting 1, 2 and 4 seconds. Each report uses a higher sequence number. Disconnect, refresh
+and removal cancel pending retries. A new pairing starts negotiation again.
+
 After a reconnect the panel requests current preferences from Displays. It drops a late response if another
 update, pairing or refresh has overtaken it. The server independently reconciles the latest permitted
 preferences. The panel never buffers transient actions or resends a Result.
@@ -22,7 +26,9 @@ can arrive before its ACK. The first send starts a monotonic epoch. A retry shar
 has two strict limits, the deadline from the epoch and the timeout from receipt. Both must still hold when
 the hardware queue drains, after permission checks and immediately before the write. A timeout ends
 reporting for that request even if the native call is still completing. Disconnect or refresh invalidates
-the handler and all pending guards. Ordering survives a refresh on the same socket.
+the handler and all pending guards. Ordering survives a refresh on the same socket. Each device queue
+waits for the actual adapter call to finish, even after its caller times out. A hung adapter can delay
+further writes to that control. Other controls keep their own queues.
 
 The panel reports applied, rejected, superseded or timed_out. A lost session leaves confirmation to the
 gateway. An applied write is evidence only of successful execution. Unavailable readback stays unknown.
@@ -45,21 +51,35 @@ DisplaysModuleService.refreshCapabilities() on permission, hardware or lifecycle
   immediately before each call and again after any asynchronous preparation. Stop on false. Do not enqueue
   again on the same lane. Without a command adapter the built-in routes handle Android window brightness,
   Linux direct backlight and supported speaker controls.
-- Keep active and volume independent. A level must never unmute. Refuse a level that would enable a muted
-  stream. Invert active only for a native mute setter. Android has no generic microphone gain control.
+- Keep active and volume independent. Invert active only for a native mute setter. If Android reports
+  mute after the panel sets and verifies a zero music index, the panel can raise that level again.
+  An explicit mute, local volume key, focus loss, pause or engine detach cancels that exception.
+  Android cannot distinguish an external mute that leaves the same zero index and mute flag unchanged.
+  Android has no generic microphone gain control.
 - A microphone route additionally implements `DisplayMicrophoneProvider.allowsMicrophone(write)` to check
   current OS permission, local consent, physical switches and gain policy without prompting or recording.
-  Recheck access at the native boundary. The built-in provider grants no microphone writes. A local mute
-  immediately blocks control requests that would enable input or change gain. It survives a rejected PATCH,
-  socket replacement and gateway reset. Only an explicit local enable with a successful save can clear it.
+  Recheck access at the native boundary. The built-in provider grants no microphone writes. On a
+  negotiated input route a mute remains possible after recording permission is revoked. Enabling or
+  adjusting gain requires permission. A local mute takes effect immediately even if the PATCH fails.
+  Every cold start and pairing reset starts with input blocked. Only a local enable confirmed by a
+  successful PATCH can grant access, including on legacy gateways. Consent lasts across a reconnect
+  to the same display. The app never restores an old grant from storage because a later mute may have
+  failed to reach disk.
   The settings pages expose the pending `SettingChoices.microphone` and `SettingChoices.speaker` keys.
   [DRO-8](../tasks/technical/TECH-BUDDY-PLAYBACK-ISOLATION.md) consumes those choices and the effective
   `hasMicrophoneEnabled` getter to interrupt active Buddy recordings. Include that work when testing capture.
 - Screen commands always use InactivityOverlayProvider and ScreenPowerService. Sleep uses the local saver
   and lock configuration. Touch, doorbell and signage wake take priority. Advertise screen.on only for
   genuine power hardware handled by ScreenPowerService. Android window dimming cannot establish that grant.
+  A failed sleep restores the previous overlay and power request. If the screen goes dark after the
+  request expires, wake it locally unless a newer valid request owns the screen.
 - Control write success never creates a sensor subscription or sample. See the [telemetry envelope](display-telemetry.md#telemetry-envelope)
   for the independent observation allowlist.
 
 The [Flutter session tests](../apps/panel/test/modules/displays/services/command_session_test.dart) exercise
 these boundaries using delayed adapters and a fake clock. Physical verification belongs to AWP-6 and DHI-10.
+
+To check input consent on a panel, start with the backend microphone preference enabled and verify
+that capture stays blocked. Enable it locally and reconnect the socket without restarting the app.
+Verify that the grant survives. Restart the app and confirm that capture remains blocked until another
+local enable. Repeat with a rejected mute PATCH, a stale settings update and a pairing reset.

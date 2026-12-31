@@ -78,7 +78,8 @@ export class DisplayHardwareService {
 				const fresh =
 					granted && reading?.current && (mode === PermissionType.READ_ONLY || mode === PermissionType.READ_WRITE);
 				const feedback = this.transport.feedback(displayId, identifier, property);
-				const command = ready || feedback?.status === 'unconfirmed' ? feedback : undefined;
+				// Completed outcomes outlive a grant. Only an active session can still have work pending.
+				const command = !ready && feedback?.status === 'pending' ? undefined : feedback;
 				if (reading) lastReport = Math.max(lastReport ?? 0, reading.observedAt);
 
 				functions.push({
