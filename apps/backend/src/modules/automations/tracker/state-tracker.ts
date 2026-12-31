@@ -409,15 +409,6 @@ export class StateTracker {
 		entry.hasGood = true;
 		entry.lastGood = value;
 
-		if (snapshot.baseline) {
-			for (const watch of entry.watches) {
-				this.cancelTimer(watch);
-				if (!holdsTargetState(watch.spec, value, false)) watch.fired = false;
-				this.prime(entry, watch);
-			}
-			return;
-		}
-
 		// Copy: a fire callback may add or remove watches
 		for (const watch of [...entry.watches]) {
 			if (!entry.watches.has(watch)) continue;
@@ -429,12 +420,14 @@ export class StateTracker {
 			watch.holding = holding;
 
 			if (spec.forSeconds !== undefined) {
+				// A gap breaks continuous time, but does not rearm a fired watch inside its hysteresis band.
+				if (snapshot.baseline) this.cancelTimer(watch);
 				if (!holding) {
 					// Really left the target state: the next stay is a new one
 					this.cancelTimer(watch);
 					watch.fired = false;
 				} else if (watch.timer === undefined && !watch.fired) {
-					this.startTimer(entry, watch, !hadGood);
+					this.startTimer(entry, watch, !hadGood || snapshot.baseline === true);
 				}
 			} else if (spec.mode === 'level') {
 				const wasConfirmed = watch.confirmed;
@@ -444,8 +437,8 @@ export class StateTracker {
 				if (holding && !wasConfirmed) {
 					this.emit(watch, { propertyId, ...(hadGood && previous !== undefined ? { from: previous } : {}), to: value });
 				}
-			} else if (!hadGood || previous === undefined) {
-				// The first valid value ever seen is a baseline, not a transition
+			} else if (snapshot.baseline || !hadGood || previous === undefined) {
+				// A fresh baseline can satisfy a level wait but cannot establish an edge across a gap.
 			} else if (isThreshold(spec)) {
 				if (holding && !wasHolding) this.emit(watch, { propertyId, from: previous, to: value });
 			} else if (transitionFires(spec, previous, value)) {

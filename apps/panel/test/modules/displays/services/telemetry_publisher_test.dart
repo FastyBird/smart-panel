@@ -60,6 +60,11 @@ class _Socket extends SocketService {
   final messages = <Map<String, dynamic>>[];
   bool accepted = true;
   late int? Function() serverClock;
+  Duration capabilityHop = Duration.zero;
+  Duration processing = Duration.zero;
+  Duration returnHop = Duration.zero;
+  bool? delivered = true;
+  bool reportTiming = true;
   Completer<void>? busy;
   late void Function(bool) connection;
 
@@ -83,18 +88,41 @@ class _Socket extends SocketService {
   }) async {
     expect(handler, 'devices-display');
     if (event == 'DisplaysModule.DisplayCapabilities.Report') {
+      if (capabilityHop > Duration.zero) {
+        await Future<void>.delayed(capabilityHop);
+      }
+      final receivedAt = serverClock();
+      if (processing > Duration.zero) await Future<void>.delayed(processing);
+      final acceptedAt = serverClock();
+      if (returnHop > Duration.zero) await Future<void>.delayed(returnHop);
       onAck?.call(
         SocketCommandResponseModel(
           status: accepted,
-          message: '',
-          data: {'accepted_at': serverClock()},
+          message: accepted ? '' : 'Display capability refresh busy',
+          data: {
+            'accepted_at': acceptedAt,
+            if (reportTiming) 'received_at': receivedAt,
+            if (reportTiming) 'sent_at': acceptedAt,
+          },
         ),
       );
       return;
     }
     expect(event, 'DisplaysModule.DisplayTelemetry.Report');
     messages.add(data as Map<String, dynamic>);
+    final receivedAt = serverClock();
     await busy?.future;
+    if (delivered != null) {
+      onAck?.call(
+        SocketCommandResponseModel(
+          status: delivered!,
+          message: '',
+          data: reportTiming
+              ? {'received_at': receivedAt, 'sent_at': serverClock()}
+              : null,
+        ),
+      );
+    }
   }
 }
 
@@ -104,15 +132,24 @@ class _Panel {
     bool accepted = true,
     this.offset = Duration.zero,
     bool anchor = true,
+    Duration hop = Duration.zero,
+    Duration processing = Duration.zero,
+    Duration? returnHop,
+    bool timing = true,
   }) {
     socket.serverClock = () =>
         anchor ? 1800000000000 + clock.elapsed.inMilliseconds : null;
     socket.accepted = accepted;
+    socket.capabilityHop = hop;
+    socket.returnHop = returnHop ?? hop;
+    socket.processing = processing;
+    socket.reportTiming = timing;
     publisher = DisplayCapabilityPublisher(
       socket,
       () => 'ff7ee487-85f1-46c5-9682-610a93dcaa52',
       source,
       now: () => now,
+      elapsed: () => clock.elapsed,
     )..start();
     clock.flushMicrotasks();
   }
@@ -207,6 +244,100 @@ void main() {
   });
 
   test(
+    'subtracts capability processing time and keeps the real observation time',
+    () {
+      fakeAsync((clock) {
+        final panel = _Panel(
+          clock,
+          hop: const Duration(milliseconds: 1100),
+          processing: const Duration(seconds: 2),
+          offset: const Duration(seconds: -28),
+        );
+        clock.elapse(const Duration(milliseconds: 4200));
+        panel.press(
+          'old',
+          time: panel.now.subtract(const Duration(milliseconds: 1)),
+        );
+        final sampleTime = panel.now;
+        clock.elapse(const Duration(milliseconds: 250));
+        panel.lux(34, time: sampleTime);
+        expect(panel.socket.messages.single['observed_at'], 1800000004200);
+        panel.publisher.dispose();
+      });
+    },
+  );
+
+  test(
+    'a fresh clock sample corrects a slow asymmetric ACK without replay',
+    () {
+      fakeAsync((clock) {
+        final panel = _Panel(clock, returnHop: const Duration(seconds: 4));
+        clock.elapse(const Duration(seconds: 4));
+        panel.socket.delivered = false;
+        panel.press('1');
+        expect(panel.socket.messages.single['observed_at'], 1800000002000);
+        panel.socket.delivered = true;
+        clock.elapse(const Duration(milliseconds: 100));
+        panel.press('2');
+        expect(panel.socket.messages.last['observed_at'], 1800000004100);
+        expect(panel.socket.messages, hasLength(2));
+        panel.publisher.dispose();
+      });
+    },
+  );
+
+  test('a legacy ACK without transport stamps is used conservatively', () {
+    fakeAsync((clock) {
+      final panel = _Panel(
+        clock,
+        timing: false,
+        returnHop: const Duration(milliseconds: 75),
+      );
+      clock.elapse(const Duration(milliseconds: 75));
+      panel.lux(4);
+      expect(panel.socket.messages.single['observed_at'], 1800000000000);
+      panel.publisher.dispose();
+    });
+  });
+
+  for (final delivered in [false, null]) {
+    test('a new reading after a $delivered ACK is eligible immediately', () {
+      fakeAsync((clock) {
+        final panel = _Panel(clock);
+        panel.socket.delivered = delivered;
+        panel.lux(10);
+        clock.elapse(const Duration(milliseconds: 500));
+        panel.socket.delivered = true;
+        panel.lux(10);
+        clock.elapse(const Duration(milliseconds: 500));
+        panel.lux(10);
+        expect(panel.socket.messages.map((m) => m['observed_at']), [
+          1800000000000,
+          1800000000500,
+        ]);
+        panel.publisher.dispose();
+      });
+    });
+  }
+
+  test('queue expiry and late ACKs cannot suppress a new measurement', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      final blocked = panel.socket.busy = Completer<void>();
+      panel.press('1');
+      panel.lux(20);
+      clock.elapse(const Duration(seconds: 5));
+      blocked.complete();
+      clock.flushMicrotasks();
+      expect(panel.socket.messages, hasLength(1));
+      panel.lux(20);
+      expect(panel.socket.messages.last['observed_at'], 1800000005000);
+      expect(panel.socket.messages, hasLength(2));
+      panel.publisher.dispose();
+    });
+  });
+
+  test(
     'latest measured lux wins a burst and only new observations refresh it',
     () {
       final fixture = jsonDecode(
@@ -241,6 +372,80 @@ void main() {
     },
   );
 
+  test(
+    'losing an intervening ACK does not hide a return to the last value',
+    () {
+      fakeAsync((clock) {
+        final panel = _Panel(clock);
+        void near(bool value) => panel.add(
+          DisplayChannel.proximity,
+          DisplayProperty.detected,
+          value,
+        );
+        near(true);
+        panel.socket.delivered = null;
+        near(false);
+        panel.socket.delivered = true;
+        near(true);
+        expect(panel.socket.messages.map((m) => m['value']), [
+          true,
+          false,
+          true,
+        ]);
+        panel.publisher.dispose();
+      });
+    },
+  );
+
+  test('repeated pending states leave room for a gesture and both edges', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      final blocked = panel.socket.busy = Completer<void>();
+      panel.press('101');
+      for (var i = 0; i < 80; i++) {
+        clock.elapse(const Duration(milliseconds: 1));
+        panel.add(DisplayChannel.proximity, DisplayProperty.detected, true);
+      }
+      panel.add(DisplayChannel.proximity, DisplayProperty.detected, false);
+      panel.press('102');
+      blocked.complete();
+      clock.flushMicrotasks();
+      expect(panel.socket.messages.map((m) => m['value']), [
+        'press',
+        true,
+        false,
+        'press',
+      ]);
+      expect(panel.socket.messages[1]['observed_at'], 1800000000080);
+      panel.publisher.dispose();
+    });
+  });
+
+  test(
+    'a refresh keeps the socket budget and disconnect cancels its deferred drain',
+    () {
+      fakeAsync((clock) {
+        final panel = _Panel(clock);
+        for (var i = 0; i < 64; i++) {
+          panel.press('$i');
+        }
+        unawaited(panel.publisher.refresh());
+        clock.flushMicrotasks();
+        panel.press('64');
+        expect(panel.socket.messages, hasLength(64));
+        panel.socket.connect(null);
+        panel.socket.connect('replacement');
+        clock.flushMicrotasks();
+        panel.press('65');
+        expect(panel.socket.messages.last['occurrence_id'], '65');
+        clock.elapse(const Duration(seconds: 2));
+        expect(panel.socket.messages, hasLength(65));
+        panel.publisher.dispose();
+        expect(clock.pendingTimers, isEmpty);
+      });
+    },
+  );
+
   test('diagnostics do not debounce rapid near/far and identical gestures', () {
     fakeAsync((clock) {
       final panel = _Panel(clock);
@@ -267,6 +472,28 @@ void main() {
       expect(panel.socket.messages.last['value'], 44);
       expect(panel.socket.messages, hasLength(12));
       panel.publisher.dispose();
+    });
+  });
+
+  test('a busy refresh pauses readings until the new sequence is accepted', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      panel.lux(1);
+      expect(panel.socket.messages.single['capability_sequence'], 1);
+      panel.socket.accepted = false;
+      unawaited(panel.publisher.refresh());
+      clock.flushMicrotasks();
+      expect(panel.source.stream.hasListener, isFalse);
+      panel.lux(2);
+      panel.socket.accepted = true;
+      clock.elapse(const Duration(seconds: 1));
+      expect(panel.source.stream.hasListener, isTrue);
+      panel.lux(3);
+      expect(panel.socket.messages, hasLength(2));
+      expect(panel.socket.messages.last['capability_sequence'], 3);
+      expect(panel.socket.messages.last['observed_at'], 1800000001000);
+      panel.publisher.dispose();
+      expect(clock.pendingTimers, isEmpty);
     });
   });
 
@@ -376,7 +603,15 @@ void main() {
         expect(panel.socket.messages, hasLength(1));
         blocked.complete();
         clock.flushMicrotasks();
+        expect(panel.socket.messages, hasLength(64));
+        clock.elapse(const Duration(milliseconds: 999));
+        expect(panel.socket.messages, hasLength(64));
+        clock.elapse(const Duration(milliseconds: 1));
         expect(panel.socket.messages, hasLength(65));
+        expect(
+          panel.socket.messages.map((m) => m['occurrence_id']),
+          List.generate(65, (i) => '$i'),
+        );
         panel.socket.busy = Completer<void>();
         panel.press('1234');
         panel.press('1235');

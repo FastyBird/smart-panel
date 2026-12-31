@@ -290,6 +290,35 @@ void main() {
     },
   );
 
+  test('a busy refresh supersedes both pending reports and probes again', () {
+    fakeAsync((clock) {
+      final pending = Completer<SocketCommandResponseModel?>();
+      socket.reply = () => pending.future;
+      socket.connect('a');
+      publisher.start();
+      clock.flushMicrotasks();
+      socket.requested!('', {'version': 1});
+      clock.flushMicrotasks();
+      socket.reply = () async => SocketCommandResponseModel(
+        status: false,
+        message: 'Display capability refresh busy',
+      );
+      socket.requested!('', {'version': 1});
+      clock.flushMicrotasks();
+      pending.complete(null);
+      clock.flushMicrotasks();
+      expect(socket.messages, hasLength(3));
+      expect(clock.nonPeriodicTimerCount, 1);
+
+      socket.reply = null;
+      hardware.next = () async => const HardwareCapabilities.unknown();
+      clock.elapse(const Duration(seconds: 1));
+      expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
+      expect(socket.messages.last['complete'], isFalse);
+      expect(clock.nonPeriodicTimerCount, 0);
+    });
+  });
+
   test('re-probes on the same socket after timeout and ignores a late ACK', () {
     fakeAsync((clock) {
       final lateAck = Completer<SocketCommandResponseModel?>();

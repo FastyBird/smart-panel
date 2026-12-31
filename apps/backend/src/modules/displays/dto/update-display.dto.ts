@@ -25,6 +25,13 @@ import {
 } from '../../system/system.constants';
 import { HomeMode } from '../displays.constants';
 
+// Older Displays clients sent fractional percentages. Check the original value first
+// so implicit conversion or rounding cannot admit strings or out-of-range levels.
+function displayLevel({ obj, key }: { obj: Record<string, unknown>; key: string }): unknown {
+	const value = obj[key];
+	return typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : (value ?? undefined);
+}
+
 @ApiSchema({ name: 'DisplaysModuleUpdateDisplay' })
 export class UpdateDisplayDto {
 	@ApiPropertyOptional({
@@ -143,7 +150,7 @@ export class UpdateDisplayDto {
 		example: 100,
 	})
 	@Expose()
-	@Transform(({ obj }: { obj: { brightness?: unknown } }) => obj.brightness ?? undefined, { toClassOnly: true })
+	@Transform(displayLevel, { toClassOnly: true })
 	@IsOptional()
 	@IsInt({ message: '[{"field":"brightness","reason":"Brightness must be an integer."}]' })
 	@Min(0, { message: '[{"field":"brightness","reason":"Brightness must be at least 0."}]' })
@@ -304,7 +311,7 @@ export class UpdateDisplayDto {
 		example: 50,
 	})
 	@Expose()
-	@Transform(({ obj }: { obj: { speaker_volume?: unknown } }) => obj.speaker_volume ?? undefined, { toClassOnly: true })
+	@Transform(displayLevel, { toClassOnly: true })
 	@IsOptional()
 	@IsInt({ message: '[{"field":"speaker_volume","reason":"Speaker volume must be an integer."}]' })
 	@Min(0, { message: '[{"field":"speaker_volume","reason":"Speaker volume must be at least 0."}]' })
@@ -334,9 +341,7 @@ export class UpdateDisplayDto {
 		example: 50,
 	})
 	@Expose()
-	@Transform(({ obj }: { obj: { microphone_volume?: unknown } }) => obj.microphone_volume ?? undefined, {
-		toClassOnly: true,
-	})
+	@Transform(displayLevel, { toClassOnly: true })
 	@IsOptional()
 	@IsInt({ message: '[{"field":"microphone_volume","reason":"Microphone volume must be an integer."}]' })
 	@Min(0, { message: '[{"field":"microphone_volume","reason":"Microphone volume must be at least 0."}]' })

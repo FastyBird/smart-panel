@@ -135,7 +135,9 @@ export class DisplaysService {
 
 	/** Legacy panels still receive the ordinary settings update until they negotiate execution. */
 	async update(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource = 'admin'): Promise<DisplayEntity> {
-		return this.settingsRouter?.(id, dto, source) ?? this.queueUpdate(id, dto);
+		// Route and save the same normalized percentages, also for callers outside the HTTP pipe.
+		const settings = toInstance(UpdateDisplayDto, dto, { excludeExtraneousValues: false });
+		return this.settingsRouter?.(id, settings, source) ?? this.queueUpdate(id, settings);
 	}
 
 	/** The property platform re-enters only the owner, never the command router. */
@@ -361,10 +363,8 @@ export class DisplaysService {
 		return display;
 	}
 
-	private async validateDto<T extends object>(DtoClass: new () => T, dto: any): Promise<T> {
-		const dtoInstance = toInstance(DtoClass, dto, {
-			excludeExtraneousValues: false,
-		});
+	private async validateDto<T extends object>(DtoClass: new () => T, dto: unknown): Promise<T> {
+		const dtoInstance = dto instanceof DtoClass ? dto : toInstance(DtoClass, dto, { excludeExtraneousValues: false });
 
 		const errors = await validate(dtoInstance, {
 			whitelist: true,

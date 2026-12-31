@@ -22,17 +22,20 @@ class DisplayCapabilityPublisher {
   final void Function()? onNegotiating;
   DisplayTelemetryPublisher? _telemetry;
   Timer? _retry;
+  final DisplayTelemetryBudget _budget;
 
   DisplayCapabilityPublisher(
     this.socket,
     this.displayId,
     this.provider, {
     DateTime Function()? now,
+    Duration Function()? elapsed,
     this.commands,
     this.refreshSettings,
     this.onLegacy,
     this.onNegotiating,
-  }) : now = now ?? DateTime.now;
+  }) : now = now ?? DateTime.now,
+       _budget = DisplayTelemetryBudget(elapsed: elapsed);
 
   void _stopReporting() {
     _revision++;
@@ -118,12 +121,14 @@ class DisplayCapabilityPublisher {
               capabilitySequence: revision,
               current: current,
               now: now,
+              budget: _budget,
               capabilities: result,
             )
           : null;
       final grants = commands == null ? null : DisplayWriteGrants(result);
       SocketCommandResponseModel? ack;
       DateTime? localAck;
+      final sent = now();
       try {
         await socket
             .sendCommand(
@@ -155,7 +160,7 @@ class DisplayCapabilityPublisher {
           serverAck > 0) {
         _telemetry = telemetry;
         try {
-          telemetry.start(localAck!, serverAck);
+          telemetry.start(localAck!, serverAck, sent: sent, timing: ack?.data);
         } catch (_) {
           // A failed sensor subscription must not disable writes.
           telemetry.dispose();
