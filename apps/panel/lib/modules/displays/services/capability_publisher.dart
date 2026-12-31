@@ -15,7 +15,7 @@ class DisplayCapabilityPublisher {
   DisplayCapabilityPublisher(this.socket, this.displayId, this.provider);
 
   void _stopReporting() {
-    _revision++;
+    _generation++;
     _retry?.cancel();
     _retry = null;
   }
@@ -27,7 +27,10 @@ class DisplayCapabilityPublisher {
     Duration(seconds: 2),
     Duration(seconds: 4),
   ];
-  int _revision = 0;
+  // The socket can outlive a module reload. Keep only its current session's
+  // counter and let the entry disappear with the socket.
+  static final _sequences = Expando<({String session, int sequence})>();
+  int _generation = 0;
   bool _active = false;
 
   void start() {
@@ -62,10 +65,16 @@ class DisplayCapabilityPublisher {
     final session = socket.sessionId;
     final id = displayId();
     if (!_active || session == null || id == null) return false;
-    final revision = _revision;
+    final generation = _generation;
+    final previous = _sequences[socket];
+    final revision = previous != null && previous.session == session
+        ? previous.sequence + 1
+        : 1;
+    _sequences[socket] = (session: session, sequence: revision);
     bool current() =>
         _active &&
-        revision == _revision &&
+        generation == _generation &&
+        _sequences[socket]?.sequence == revision &&
         socket.sessionId == session &&
         displayId() == id;
     Map<String, dynamic> payload;

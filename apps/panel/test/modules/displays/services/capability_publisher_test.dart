@@ -163,6 +163,25 @@ void main() {
     },
   );
 
+  test('replacement publisher continues the live socket sequence', () async {
+    socket.connect('a');
+    publisher.start();
+    await pumpEventQueue();
+    for (var i = 0; i < 3; i++) {
+      expect(await publisher.refresh(), isTrue);
+    }
+    publisher.dispose();
+    publisher = DisplayCapabilityPublisher(socket, () => display, hardware);
+    publisher.start();
+    await pumpEventQueue();
+    expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4, 5]);
+
+    socket.connect('b');
+    await pumpEventQueue();
+    expect(socket.messages.last['session_id'], 'b');
+    expect(socket.messages.last['sequence'], 1);
+  });
+
   test(
     'reports grant, denial, partial evidence and permanent removal separately',
     () async {

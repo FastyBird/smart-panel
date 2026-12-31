@@ -287,6 +287,7 @@ async function setup(file: string) {
 		close,
 		ws,
 		events,
+		lock,
 		lifecycle,
 		capabilities,
 		auth,
@@ -542,6 +543,50 @@ describe('Registered display devices on migrated SQLite', () => {
 		expect(await check()).toMatchObject({ allowed: false });
 		await expect(send(7, [proximity])).resolves.toMatchObject({ success: true });
 		expect(await check()).toMatchObject({ allowed: true });
+	});
+
+	it.each(['current', 'replaced', 'stopped'])('drains a capability backlog once for a %s session', async (state) => {
+		await app.lifecycle.start();
+		const id = (await app.pair()).display.id;
+		const { send } = await connect(id);
+		app.sendToRoom.mockClear();
+
+		// Hold the structure lock across the initial probe and all three retries.
+		let release: () => void;
+		const paused = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const holder = app.lock.runExclusive(() => paused);
+		let stopping: Promise<void> | undefined;
+		const first = send(1, [proximity]);
+		const second = send(2, [proximity]);
+		try {
+			for (const sequence of [3, 4]) {
+				await expect(send(sequence, [])).resolves.toMatchObject({
+					success: false,
+					reason: 'Display capability refresh busy',
+				});
+			}
+			expect(app.sendToRoom).not.toHaveBeenCalled();
+			if (state === 'replaced') app.connections.transition(id, 'socket-b', DisplayState.CONNECTED);
+			if (state === 'stopped') stopping = app.lifecycle.stop();
+		} finally {
+			release();
+			await Promise.all([holder, stopping]);
+		}
+		await expect(first).resolves.toMatchObject({ success: false });
+		await expect(second).resolves.toMatchObject({ success: false });
+		expect(await app.capabilities.lookup(id, 'proximity', PropertyCategory.DETECTED, 'read')).toBeNull();
+		if (state !== 'current') {
+			expect(app.sendToRoom).not.toHaveBeenCalled();
+			return;
+		}
+		expect(app.sendToRoom).toHaveBeenCalledTimes(1);
+		expect(app.sendToRoom).toHaveBeenCalledWith('socket-a', 'DisplaysModule.DisplayCapabilities.Refresh', {
+			version: 1,
+		});
+		await expect(send(5, [proximity])).resolves.toMatchObject({ success: true });
+		expect(app.sendToRoom).toHaveBeenCalledTimes(1);
 	});
 
 	it('rejects superseded transactions before commit and clears grants across reconnect and plugin restart', async () => {

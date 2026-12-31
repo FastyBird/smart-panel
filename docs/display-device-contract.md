@@ -96,8 +96,9 @@ acceptance. The outer `ok` alone only confirms dispatch. The panel waits up to f
 and acknowledgement, independently of dashboard initialization. Failed or timed-out discovery sends an
 empty partial report. After a rejection, send failure or missing acknowledgement the panel retries after
 1, 2 and 4 seconds unless the server explicitly reports an unsupported event. Each attempt probes again
-and uses a higher sequence. A new refresh supersedes the pending retry. A change of display or socket,
-disconnection or disposal prevents the old attempt from publishing.
+and uses a higher sequence. Replacing the publisher on the same socket continues that sequence.
+A new refresh supersedes the pending retry. A change of display or socket, disconnection or disposal
+prevents the old attempt from publishing.
 
 | Field | Rule |
 | --- | --- |
@@ -115,7 +116,9 @@ disconnection or disposal prevents the old attempt from publishing.
 The server checks credential ownership, revocation and expiry inside the SQLite writer. A matching live
 token with a null expiry remains valid until revoked. A missing token cannot grant access. A newer sequence,
 socket change or plugin stop invalidates an older write before commit. At most two reports can be in flight
-per connection. A newer report that exceeds that bound suspends earlier grants. Retry with a higher sequence.
+per connection. A newer report that exceeds that bound suspends earlier grants. If the latest report was
+refused for this reason when the queue drains, the server requests one fresh probe on the same active
+session. This also covers a panel that exhausted its retries while waiting for the structure lock.
 Unknown or disallowed fields, invalid choices and stale sequences leave the current report intact.
 
 The graph records the last demonstrated descriptors and stable IDs. A report grants access only for the
