@@ -29,9 +29,9 @@
 			</el-button>
 		</el-alert>
 
-		<!-- How the plugins run is extra: without it the page still works, only the states are missing -->
+		<!-- How the plugins run is extra: without it the page still works, only the states are missing or old -->
 		<el-alert
-			v-else-if="servicesFailed && !servicesLoaded && activeTab === 'plugins' && !(isPhone && isEditRoute)"
+			v-else-if="servicesFailed && activeTab === 'plugins' && !(isPhone && isEditRoute)"
 			type="warning"
 			:title="t('configModule.messages.pluginStatusLoadError')"
 			:closable="false"
@@ -170,7 +170,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeMount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, useRoute, useRouter } from 'vue-router';
@@ -364,7 +364,8 @@ const refreshServices = async (): Promise<void> => {
 
 let servicesTimer: number | undefined;
 
-// The end of a save is told by the store, not by the open form: the form may be left before its save ends
+// The end of a save is told by the store, not by the open form: the form may be left before its save ends. The read runs
+// also when this page is left meanwhile, as the store keeps the states for the next visit
 watch(
 	(): number => configPluginsStore.semaphore.updating.length,
 	(saves, before): void => {
@@ -391,10 +392,6 @@ const load = async (): Promise<void> => {
 
 onBeforeMount((): void => {
 	void load();
-});
-
-onBeforeUnmount((): void => {
-	window.clearTimeout(servicesTimer);
 });
 
 useMeta({

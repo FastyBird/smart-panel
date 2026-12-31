@@ -48,7 +48,7 @@
   },
   "messages": {
     "loadError": "Failed to load configuration",
-    "pluginStatusLoadError": "Failed to load how the plugins run",
+    "pluginStatusLoadError": "Failed to load the plugin states",
     "configAudio": {
       "edited": "Changes saved! The audio config has been updated.",
       "notEdited": "Something went wrong. Audio config update was not successful."

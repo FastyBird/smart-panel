@@ -107,13 +107,8 @@ export const useConfigFormHost = <T extends object>({ config, fetchConfig, param
 			return true;
 		}
 
-		if (!(await confirmDiscard())) {
-			return false;
-		}
-
-		remoteFormChanged.value = false;
-
-		return true;
+		// The changes stay marked: another guard may still stop the way out, and then they are here to be saved
+		return confirmDiscard();
 	};
 
 	onBeforeRouteLeave(confirmLeave);

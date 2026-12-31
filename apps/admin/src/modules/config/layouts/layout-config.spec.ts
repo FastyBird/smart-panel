@@ -373,6 +373,36 @@ describe('LayoutConfig.vue', (): void => {
 		}
 	});
 
+	it('still reads the states when the page is left while the plugin starts again, for the next visit', async (): Promise<void> => {
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		mocks.fetchServices.mockClear();
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		try {
+			savingPlugins.push('devices-shelly-ng');
+			await nextTick();
+			savingPlugins.length = 0;
+			await nextTick();
+
+			wrapper.unmount();
+			vi.advanceTimersByTime(1500);
+
+			expect(mocks.fetchServices).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('says when the states could not be read again, as the ones shown are old', async (): Promise<void> => {
+		mocks.fetchServices.mockRejectedValueOnce(new Error('offline'));
+
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		expect(state(wrapper, 'devices-shelly-ng').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="config-services-error"]').exists()).toBe(true);
+	});
+
 	it('waits for a read already under way, which may tell the state from before the save, and reads again', async (): Promise<void> => {
 		await render({ name: RouteNames.CONFIG_PLUGINS });
 

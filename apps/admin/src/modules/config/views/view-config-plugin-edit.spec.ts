@@ -227,6 +227,12 @@ describe('ViewConfigPluginEdit', () => {
 		await expect(leaveGuards[0]()).resolves.toBe(true);
 
 		expect(confirmDiscard).toHaveBeenCalledTimes(3);
+
+		// Another guard may still stop the way out: the changes can be saved then, and leaving asks again
+		await flushPromises();
+		expect(wrapper.find('[data-test-id="form-footer-save"]').attributes('disabled')).toBeUndefined();
+		await leaveGuards[0]();
+		expect(confirmDiscard).toHaveBeenCalledTimes(4);
 		expect(config.enabled).toBe(false);
 	});
 
