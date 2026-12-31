@@ -118,6 +118,14 @@ class InactivityOverlayProvider {
   /// Reset the inactivity timer. Call on user interaction (tap/pan).
   void resetTimer() {
     _inactivityTimer?.cancel();
+    // A touch can dismiss the lock before the physical wake fails. Keep
+    // the next interaction usable even with the inactivity timer disabled.
+    if (_isInitialized &&
+        _screenPowerOffRequested &&
+        !_wakingLocally &&
+        !_overlayManager.isActive(InactivityOverlayIds.inactivity)) {
+      unawaited(_wakeLocally());
+    }
 
     if (_screenLockDuration > 0) {
       _inactivityTimer = Timer(
@@ -183,9 +191,13 @@ class InactivityOverlayProvider {
   Future<void> _wakeLocally() async {
     final request = _powerRequest;
     _wakingLocally = true;
-    final success = await _screenPowerService.screenOn();
+    final success = await _screenPowerService.screenOn().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => false,
+    );
     if (!_isInitialized || request != _powerRequest) return;
     _wakingLocally = false;
+    _screenPowerOffRequested = !success;
     if (success) _reconcileAfterWake();
   }
 
@@ -308,14 +320,8 @@ class InactivityOverlayProvider {
 
     if (_wasActive && !isActive) {
       _cancelPowerRequest();
-      // Overlay was just dismissed — power on screen and restart timer.
-      // Check _screenPowerOffRequested (synchronous flag) instead of
-      // _screenPowerService.isScreenOff which may still be false if the
-      // async platform call hasn't completed yet.
-      if (_screenPowerOffRequested) {
-        _screenPowerOffRequested = false;
-        unawaited(_wakeLocally());
-      }
+      // resetTimer also retries a pending physical wake. Only a successful
+      // platform call clears the request and releases deferred brightness.
       resetTimer();
     }
 

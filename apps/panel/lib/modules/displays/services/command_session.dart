@@ -112,6 +112,7 @@ class DisplayCommandSession {
   static const _execute = '${_prefix}Execute';
   static const _result = '${_prefix}Result';
   static const _wait = Duration(seconds: 5);
+  static const _maxPending = 64;
   static final _id = RegExp(r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$');
   final _seen = <String>{};
   final _latest = <String, int>{};
@@ -173,7 +174,8 @@ class DisplayCommandSession {
     void Function()? legacy,
   }) async {
     // An ambiguous timeout can mean the server is already synchronizing.
-    // Retry only on this revision and never fall back on ambiguous delivery.
+    // Keep the first retry on this revision to preserve the time origin.
+    var refused = false;
     for (var attempt = 0; attempt < 2; attempt++) {
       if (!current() || _current != current) return;
       SocketCommandResponseModel? ack;
@@ -188,6 +190,7 @@ class DisplayCommandSession {
             )
             .timeout(_wait);
       } catch (_) {
+        refused = false;
         continue;
       }
       if (!current() || _current != current || ack?.status == true) return;
@@ -196,13 +199,13 @@ class DisplayCommandSession {
         legacy?.call();
         return;
       }
-      if (ack?.status == false && attempt == 1) {
-        // A live Execute proves the session can still receive commands.
-        // Keep its handler until the delayed renegotiation takes over.
-        if (!_received) stop();
-        _retry();
-      }
+      refused = ack?.status == false;
     }
+    if (!current() || _current != current) return;
+    // Keep listening for late Execute after an ambiguous send. Only a
+    // definitive refusal without any Execute can retire the handler now.
+    if (refused && !_received) stop();
+    _retry();
   }
 
   void _receive(String event, Map<String, dynamic> payload) {
@@ -269,7 +272,13 @@ class DisplayCommandSession {
       _pending.remove(previous)?.cancel();
       unawaited(_send(previous, 'superseded'));
     }
-    if (_pending.length >= 64) {
+    // Keep the last slot for disabling input, including when a slow
+    // unrelated adapter has a backlog of superseded switch commands.
+    final muteInput =
+        grant.channel == DisplayChannel.microphone &&
+        grant.function.category == DisplayProperty.active &&
+        value == false;
+    if (_pending.length >= (muteInput ? _maxPending : _maxPending - 1)) {
       unawaited(_send(id, 'rejected'));
       return;
     }
@@ -295,11 +304,16 @@ class DisplayCommandSession {
       final result = _send(id, status);
       if (key == 'screen.brightness' && status == 'rejected') {
         executor.inactivity()?.reconcileBrightnessOnWake(() async {
-          // Let the server retire this failed command before asking it for
-          // the latest saved preference. Never replay a value or a grant.
-          await result;
+          // DisplayCommandPlatform invalidates session.sync for a rejected
+          // preference. Without a confirmed Result, that cache may still
+          // be valid, so request a fresh revision instead.
+          final confirmed = await result;
           if (_current == current && current() && _latest[key] == order) {
-            await _announce(current);
+            if (confirmed) {
+              await _announce(current);
+            } else {
+              _retry();
+            }
           }
         });
       }
@@ -328,8 +342,9 @@ class DisplayCommandSession {
     );
   }
 
-  Future<void> _send(String id, String status) async {
-    if (!_live) return;
+  Future<bool> _send(String id, String status) async {
+    if (!_live) return false;
+    var confirmed = false;
     try {
       // An absent or negative handler ACK is not evidence of application.
       // Result delivery is never retried, even when the channel stays up.
@@ -339,6 +354,7 @@ class DisplayCommandSession {
             {..._header, 'command_id': id, 'status': status},
             'devices-display',
             onAck: (reply) {
+              confirmed = reply?.status == true;
               if (kDebugMode && reply?.status != true) {
                 debugPrint(
                   '[DISPLAYS MODULE] Command result was not confirmed',
@@ -347,8 +363,10 @@ class DisplayCommandSession {
             },
           )
           .timeout(_wait);
+      return confirmed;
     } catch (_) {
       // The server expires missing results independently.
+      return false;
     }
   }
 }

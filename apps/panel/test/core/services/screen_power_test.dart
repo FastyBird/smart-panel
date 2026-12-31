@@ -99,6 +99,59 @@ void main() {
     );
   }
 
+  for (final timeout in [true, false]) {
+    test('a failed wake still repairs late brightness (timeout $timeout)', () {
+      onFakeClock((clock) {
+        off.complete(true);
+        unawaited(service.requestPower(off: true, mayApply: () => true));
+        clock.flushMicrotasks();
+        on = Completer<bool>();
+        final results = <bool>[];
+        service
+            .requestPower(off: false, mayApply: () => true)
+            .then(results.add);
+        if (!timeout) on.complete(false);
+        clock.elapse(const Duration(seconds: 5));
+        expect(results, [false]);
+        service.brightnessWritten();
+        clock.flushMicrotasks();
+        expect(calls, ['off', 'on', 'off']);
+        expect(service.isScreenOff, isTrue);
+        if (timeout) {
+          on.complete(true);
+          clock.flushMicrotasks();
+          expect(calls, ['off', 'on', 'off', 'off']);
+          expect(service.isScreenOff, isTrue);
+        }
+      });
+    });
+  }
+
+  for (final newerTouch in [false, true]) {
+    test(
+      'brightness during a failed wake respects a newer touch ($newerTouch)',
+      () {
+        onFakeClock((clock) {
+          off.complete(true);
+          unawaited(service.screenOff());
+          clock.flushMicrotasks();
+          final wake = on = Completer<bool>();
+          unawaited(service.requestPower(off: false, mayApply: () => true));
+          clock.flushMicrotasks();
+          service.brightnessWritten();
+          if (newerTouch) {
+            on = Completer<bool>()..complete(true);
+            unawaited(service.screenOn());
+          }
+          wake.complete(false);
+          clock.flushMicrotasks();
+          expect(calls, ['off', 'on', newerTouch ? 'on' : 'off']);
+          expect(service.isScreenOff, !newerTouch);
+        });
+      },
+    );
+  }
+
   test('a failed wake retains the confirmed sleep for a late second wake', () {
     onFakeClock((clock) {
       off.complete(true);

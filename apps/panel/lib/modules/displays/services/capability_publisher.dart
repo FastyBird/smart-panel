@@ -53,6 +53,7 @@ class DisplayCapabilityPublisher {
     Duration(seconds: 2),
     Duration(seconds: 4),
   ];
+  static const _recoveryDelay = Duration(minutes: 1);
   // The socket can outlive a module reload. Keep only its current session's
   // counter and let the entry disappear with the socket.
   static final _sequences = Expando<({String session, int sequence})>();
@@ -108,15 +109,14 @@ class DisplayCapabilityPublisher {
         socket.sessionId == session &&
         displayId() == id;
 
-    // Report, settings and Ready failures share a bounded retry budget.
-    // A new revision always probes again before granting hardware access.
+    // Keep a single slow recovery timer after the short retries. A live
+    // socket can outlast an outage of the command handler.
     void retry() {
-      if (!current() || attempt >= _retryDelays.length || _retry != null) {
-        return;
-      }
-      _retry = Timer(_retryDelays[attempt], () {
+      if (!current() || _retry != null) return;
+      final fast = attempt < _retryDelays.length;
+      _retry = Timer(fast ? _retryDelays[attempt] : _recoveryDelay, () {
         _retry = null;
-        if (current()) unawaited(_refresh(attempt + 1));
+        if (current()) unawaited(_refresh(fast ? attempt + 1 : attempt));
       });
     }
 
@@ -227,6 +227,7 @@ class DisplayCapabilityPublisher {
       }
       return true;
     } catch (_) {
+      retry();
       return false;
     }
   }

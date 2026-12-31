@@ -12,14 +12,16 @@ denial cannot establish legacy support. In command mode the settings pages retai
 debounce and rollback. A PATCH saves the preference. Display.Updated refreshes the model. Execute
 applies negotiated writes. A local microphone mute also enters the input queue immediately, even offline.
 
-After a missing or rejected capability report, the panel makes up to three new probes on the same
-connection, waiting 1, 2 and 4 seconds. Two refused Ready attempts use the same delayed retry budget.
-Each new report uses a higher sequence number. A refusal keeps legacy writes disabled. Disconnect,
-refresh and removal cancel pending retries. A new pairing starts negotiation again.
+After a missing or rejected capability report, the panel probes again on the same connection after
+1, 2 and 4 seconds. If discovery or negotiation still fails, one timer schedules another attempt
+after a minute. Two unsuccessful Ready attempts use the same schedule, including timeouts and
+missing acknowledgements. Each new report uses a higher sequence number. A refusal keeps legacy
+writes disabled. Disconnect, refresh and removal cancel pending retries. A new pairing starts
+negotiation again.
 
 On the first socket connection and every reconnect the panel requests current preferences from Displays.
 Registration can precede the first connection by several edits. A missed read shares the same
-bounded retry schedule. After the retries, an accepted command session can still receive permitted
+three short retries. After those retries, an accepted command session can still receive permitted
 writes. An explicitly unsupported gateway resumes live legacy updates without applying a stale snapshot.
 The next refresh retries the read on the same socket. A newer socket snapshot takes priority
 over an in-flight read. Both paths update the grid dimensions and unit size. The panel drops responses
@@ -35,6 +37,10 @@ the handler and all pending guards. Ordering survives a refresh on the same sock
 waits for the actual adapter call to finish, even after its caller times out. A hung adapter can delay
 further writes to that control. Other controls keep their own queues.
 
+The panel reserves the last of 64 pending command slots for microphone mute. The display contract
+allows one microphone per panel. All writes to it share the local mute queue, even when an adapter
+supplies an input identifier. A local mute can therefore follow a slow enable that has already started.
+
 The panel reports applied, rejected, superseded or timed_out. A lost session leaves confirmation to the
 gateway. An applied write is evidence only of successful execution. Unavailable readback stays unknown.
 Only independent fresh observations supported by [DHI-4](display-telemetry.md) belong on its stream.
@@ -47,10 +53,13 @@ the last confirmed sleep. If a later wake times out and eventually lights the sc
 restores sleep unless a newer request has taken over. A brightness write that finishes after sleep
 also triggers a check on the power queue, even when its command has already timed out.
 
-During physical sleep the panel rejects brightness edits. After a successful touch or remote wake,
-the same connection repeats Ready once for the latest rejected edit, after sending its result.
-The gateway can then issue a new command for the latest saved preference. The panel retains the
-original Ready time origin and discards the request on session change.
+During physical sleep the panel rejects brightness edits. If a touch dismisses the lock but fails to
+wake the hardware, the next touch or remote wake tries again. Brightness stays blocked until success.
+After wake, a confirmed rejection allows the same connection to repeat Ready for the latest edit.
+The [gateway](../apps/backend/src/plugins/devices-display/services/display-command.platform.ts)
+clears the cached synchronization when that preference fails and can send its latest saved value.
+If the Result acknowledgement was lost, the panel requests a fresh capability revision instead.
+Neither path replays the rejected value. A session change discards the request.
 
 ## Platform integration for AWP-3
 

@@ -156,6 +156,7 @@ class ScreenPowerService {
 	// A wake in progress clears the fast path for duplicate sleeps. Only
 	// a successful power transition can replace the last confirmed state.
 	bool _confirmedOff = false;
+	int _brightnessWrites = 0;
 
 	/// What was asked for last, whether or not it was done yet.
 	bool _wantsOff = false;
@@ -203,12 +204,20 @@ class ScreenPowerService {
 		bool Function()? pending = mayApply;
 		var applied = false;
 		bool guard() => pending?.call() ?? applied;
+		final brightnessBefore = _brightnessWrites;
 		_lastGuard = guard;
 		_wantsOff = off;
 		final success = await _inOrder(off: off, guard: guard).timeout(_patience, onTimeout: () => false);
 		// A failed or timed-out request cannot justify a later hardware write.
 		applied = success;
 		pending = null;
+		if (!success && !off && _lastGuard == guard && _confirmedOff) {
+			// Retire the expired wake without reviving its command guard.
+			// The confirmed sleep still owns late brightness writes.
+			_lastGuard = null;
+			_wantsOff = true;
+			if (brightnessBefore != _brightnessWrites) _repairBrightness();
+		}
 		return success;
 	}
 
@@ -216,6 +225,11 @@ class ScreenPowerService {
 	/// a sleep is still being applied. Check ownership again on the power
 	/// queue so a subsequent touch or remote wake always wins.
 	void brightnessWritten() {
+		_brightnessWrites++;
+		_repairBrightness();
+	}
+
+	void _repairBrightness() {
 		if (_wantsOff) unawaited(_inOrder(off: true, guard: _lastGuard, repairBrightness: true));
 	}
 
@@ -230,7 +244,7 @@ class ScreenPowerService {
 				return;
 			}
 			if (repairBrightness) {
-				if (!_wantsOff || _lastGuard != guard || !_isScreenOff) {
+				if (!_wantsOff || _lastGuard != guard || !(_isScreenOff || _confirmedOff)) {
 					result.complete(false);
 					return;
 				}
@@ -254,9 +268,11 @@ class ScreenPowerService {
 		final current = guard == null || (latest == guard && latestAllowed);
 		final sleepExpired = guard != null && _wantsOff && !latestAllowed;
 
-		if (!off && success && wasOff && guard != null && latest == guard && !latestAllowed) {
+		if (!off && success && wasOff && guard != null &&
+				((latest == guard && !latestAllowed) || (latest == null && _wantsOff))) {
 			// This wake expired during the platform call. Restore the prior
 			// sleep only while no newer local or remote request owns power.
+			_isScreenOff = false;
 			unawaited(screenOff());
 		} else if (off && success && sleepExpired && !_isScreenOff) {
 			// The deadline passed inside the platform write and no valid sleep
