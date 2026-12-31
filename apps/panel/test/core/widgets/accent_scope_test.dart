@@ -81,7 +81,7 @@ class _FakeStorage implements SecureStorageFallback {
   final Set<String> failDeletes = {};
 
   @override
-  Future<void> delete({required String key}) async {
+  Future<void> delete({required String key, bool throwOnFailure = false}) async {
     final own = deleteGates[key];
     if (own != null) await own.future;
     if (failDeletes.contains(key)) throw const FileSystemException('read-only');
@@ -485,6 +485,21 @@ void main() {
 
     setUp(() => dir = Directory.systemTemp.createTempSync('fb-storage'));
     tearDown(() => dir.deleteSync(recursive: true));
+
+    test('a failed pairing delete is visible and retryable', () async {
+      final storage = SecureStorageFallback(directory: dir.path);
+      await storage.write(key: 'api_secret', value: 'paired', throwOnFailure: true);
+      final blocker = Directory('${dir.path}/storage.json.tmp')..createSync();
+      await expectLater(
+        storage.delete(key: 'api_secret', throwOnFailure: true),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await storage.read(key: 'api_secret'), 'paired');
+      blocker.deleteSync();
+      await storage.delete(key: 'api_secret', throwOnFailure: true);
+      final reopened = SecureStorageFallback(directory: dir.path);
+      expect(await reopened.read(key: 'api_secret'), isNull);
+    });
 
     test('reports a failed write when asked, and keeps the stored value', () async {
       final storage = SecureStorageFallback(directory: dir.path);

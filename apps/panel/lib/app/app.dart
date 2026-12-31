@@ -9,17 +9,18 @@ import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/discovery.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/room_selection.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/android_home.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/export.dart'
     as dashboard_module;
-import 'package:fastybird_smart_panel/modules/deck/export.dart'
-    as deck_module;
+import 'package:fastybird_smart_panel/modules/deck/export.dart' as deck_module;
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
 import 'package:fastybird_smart_panel/features/suggestions/services/suggestion_notification_service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/export.dart'
@@ -41,6 +42,7 @@ import 'package:fastybird_smart_panel/plugins/spaces-home-control/export.dart'
 import 'package:fastybird_smart_panel/modules/weather/export.dart'
     as weather_module;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -55,14 +57,12 @@ sealed class AppErrorInfo {
   /// Resolves this error to a localized message for display.
   String toLocalizedMessage(AppLocalizations l) {
     return switch (this) {
-      AppErrorConnectionFailedStored() =>
-        l.app_error_connection_failed_stored,
+      AppErrorConnectionFailedStored() => l.app_error_connection_failed_stored,
       AppErrorConnectionFailedBackend(:final name, :final address) =>
         l.app_error_connection_failed_backend(name, address),
       AppErrorConnectionFailedUrl(:final url) =>
         l.app_error_connection_failed_url(url),
-      AppErrorInitializationFailed() =>
-        l.app_error_initialization_failed,
+      AppErrorInitializationFailed() => l.app_error_initialization_failed,
       AppErrorException(:final message) => message,
     };
   }
@@ -100,8 +100,16 @@ enum AppState {
   /// Backend discovery needed
   discovery,
 
-  /// Connection to stored backend failed, retrying discovery
+  /// The gateway is unavailable. Retry the same URL until setup is requested.
   connectionFailed,
+
+  /// Setup needs local confirmation or another attempt at clearing the pairing.
+  gatewayChanged,
+  gatewayResetFailed,
+
+  /// The gateway is reachable but registration needs administrator action.
+  registrationClosed,
+  registrationConflict,
 
   /// Room selection needed (display has no room assigned)
   roomSelection,
@@ -114,13 +122,15 @@ enum AppState {
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.startupManager});
+
+  final StartupManagerService? startupManager;
 
   @override
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   late StartupManagerService _startupManager;
   late ValueNotifier<AppState> _appState;
   AppErrorInfo? _errorInfo;
@@ -128,18 +138,22 @@ class _MyAppState extends State<MyApp> {
   Language _cachedLanguage = Language.english;
   bool _cachedDarkMode = false;
 
-  StreamSubscription<ResetToDiscoveryEvent>? _resetEventSubscription;
+  StreamSubscription<PairingResetEvent>? _resetEventSubscription;
+  bool _resetFailed = false;
 
-  /// Background timer for auto-retrying backend connection.
-  /// Active when the app is in [connectionFailed] or [discovery] state
-  /// and a backend URL is known (e.g. from environment variables in AIO mode).
   Timer? _backendRetryTimer;
-
-  /// The backend URL being retried in the background.
   String? _retryBackendUrl;
+  bool _initializing = false;
+  int _generation = 0;
 
-  /// Guard flag to prevent overlapping [_onRetryTick] executions.
-  bool _retryInProgress = false;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Returning from Android's picker, a permission dialog or another app
+    // must not restart pairing, navigate, dismiss a lock or reconnect.
+    if (state == AppLifecycleState.resumed && AndroidHome.isAndroid) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersive);
+    }
+  }
 
   @override
   void initState() {
@@ -150,45 +164,63 @@ class _MyAppState extends State<MyApp> {
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
     final physicalSize = view.physicalSize;
 
-    _startupManager = StartupManagerService(
-      screenHeight: physicalSize.height,
-      screenWidth: physicalSize.width,
-      pixelRatio: view.devicePixelRatio,
-    );
+    WidgetsBinding.instance.addObserver(this);
+    AndroidHome.setLaunchHandler(() {
+      // A warm launch can bring a scheduled retry forward, but cannot
+      // interrupt a configuration dialog or duplicate a running attempt.
+      if (_backendRetryTimer?.isActive == true) {
+        _initializeApp(
+          url: _retryBackendUrl,
+          failure: _errorInfo,
+          background: true,
+        );
+      }
+    });
+    _startupManager =
+        widget.startupManager ??
+        StartupManagerService(
+          screenHeight: physicalSize.height,
+          screenWidth: physicalSize.width,
+          pixelRatio: view.devicePixelRatio,
+        );
 
     locator.registerSingleton(_startupManager);
 
-    // Listen for reset to discovery events
     final eventBus = locator.get<EventBus>();
-    _resetEventSubscription = eventBus.on<ResetToDiscoveryEvent>().listen((_) {
-      _resetToDiscovery();
-    });
+    _resetEventSubscription = eventBus.on<PairingResetEvent>().listen(_onReset);
 
     _initializeApp();
   }
 
+  void _onReset(PairingResetEvent event) {
+    if (!mounted) return;
+    _generation++;
+    _resetFailed = event is PairingResetFailedEvent;
+    _backendRetryTimer?.cancel();
+    _retryBackendUrl = null;
+    _errorInfo = null;
+    // The running attempt still owns the shared client, socket and modules.
+    // Its finally block will handle the reset once it releases them.
+    if (!_initializing) _finishReset();
+  }
 
-  Future<void> _resetToDiscovery() async {
-    if (kDebugMode) {
-      debugPrint('[APP] Resetting to discovery state');
-    }
-
-    // Stop any running retry timer immediately — before yielding to the
-    // event loop — so stale ticks cannot race with the reset.
-    _stopBackendRetry();
-
-    // If a compile-time backend URL is configured (AIO mode), try it
-    // directly instead of showing the discovery screen.
-    final url = await _startupManager.getEffectiveBackendUrl();
-
-    if (url != null) {
-      _appState.value = AppState.loading;
-      _initializeApp();
-
+  void _finishReset() {
+    _startupManager.dispose();
+    if (_resetFailed) {
+      // Stop sockets and refreshes even if only one pairing key was deleted.
+      _appState.value = AppState.gatewayResetFailed;
       return;
     }
+    unawaited(_initializeApp());
+  }
 
-    _appState.value = AppState.discovery;
+  void _finishAttempt(int generation) {
+    if (!mounted) {
+      _startupManager.dispose();
+      return;
+    }
+    setState(() => _initializing = false);
+    if (generation != _generation) _finishReset();
   }
 
   /// Check if space selection is needed and transition to the appropriate state.
@@ -229,244 +261,142 @@ class _MyAppState extends State<MyApp> {
     _appState.value = AppState.ready;
   }
 
-  /// Start a background timer that periodically pings the backend URL.
-  /// When the backend responds, automatically re-trigger initialization.
-  void _startBackendRetry(String backendUrl) {
-    _stopBackendRetry();
-    _retryBackendUrl = backendUrl;
-
-    if (kDebugMode) {
-      debugPrint(
-        '[APP] Starting background backend retry for: $backendUrl',
-      );
-    }
-
-    _backendRetryTimer = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) => _onRetryTick(),
-    );
-  }
-
-  /// Stop the background retry timer.
-  void _stopBackendRetry() {
+  // A one-shot timer starts only after the previous attempt finishes.
+  // Leave the recovery screen in place while the gateway is unavailable.
+  void _scheduleRetry() {
+    if (_appState.value != AppState.connectionFailed) return;
     _backendRetryTimer?.cancel();
-    _backendRetryTimer = null;
-    _retryBackendUrl = null;
-    _retryInProgress = false;
-  }
-
-  /// Called on each retry tick - pings the backend and re-initializes if reachable.
-  Future<void> _onRetryTick() async {
-    // Prevent overlapping ticks — the ping timeout (up to 6s) can exceed
-    // the timer interval (5s), so a new tick may fire while the previous
-    // one is still in-flight.
-    if (_retryInProgress) return;
-
-    final url = _retryBackendUrl;
-
-    if (url == null) return;
-
-    // Only retry while in connectionFailed or discovery state
-    final currentState = _appState.value;
-
-    if (currentState != AppState.connectionFailed &&
-        currentState != AppState.discovery) {
-      _stopBackendRetry();
-
-      return;
-    }
-
-    _retryInProgress = true;
-
-    try {
-      if (kDebugMode) {
-        debugPrint('[APP] Background retry: pinging $url');
-      }
-
-      final reachable = await StartupManagerService.pingUrl(url);
-
-      // After the async ping, verify the retry was not cancelled or restarted
-      // with a different URL while we were waiting. A null timer means outright
-      // cancellation; a changed URL means a new retry was started for a
-      // different backend and this tick is stale.
-      if (_backendRetryTimer == null || _retryBackendUrl != url) return;
-
-      if (!reachable) return;
-
-      if (kDebugMode) {
-        debugPrint(
-          '[APP] Background retry: backend is online, re-initializing',
-        );
-      }
-
-      _stopBackendRetry();
-
-      // Initialize with the specific URL that was pinged, not whatever
-      // getEffectiveBackendUrl() might return (which could be different).
-      await _initializeAppWithUrl(url);
-    } finally {
-      _retryInProgress = false;
-    }
-  }
-
-  /// If a backend URL is available, start background retry polling.
-  void _maybeStartBackendRetry(String? url) {
-    if (url != null) {
-      _startBackendRetry(url);
-    }
-  }
-
-  /// Shared initialization wrapper: stops the retry timer, shows the loader,
-  /// loads cached UI preferences, runs [initialize], and handles errors.
-  ///
-  /// [initialize] receives the resolved result and the retry URL to use on
-  /// failure. It must call the appropriate startup-manager method and map
-  /// the [InitializationResult] to the right app state.
-  Future<void> _runInitialization(
-    Future<void> Function() initialize,
-  ) async {
-    _stopBackendRetry();
-    _appState.value = AppState.loading;
-    _errorInfo = null;
-
-    // Load cached UI preferences (language, dark mode) before anything else
-    // so the first frame uses the correct locale and theme
-    final prefs = locator<LocalPreferencesService>();
-    await prefs.load();
-    setState(() {
-      _cachedLanguage = prefs.language;
-      _cachedDarkMode = prefs.darkMode;
+    _backendRetryTimer = Timer(const Duration(seconds: 5), () {
+      _initializeApp(
+        url: _retryBackendUrl,
+        failure: _errorInfo,
+        background: true,
+      );
     });
-
-    try {
-      await initialize();
-    } catch (error) {
-      debugPrint(error.toString());
-
-      /// Ensure loader is shown even in case of an error
-      await Future.delayed(const Duration(milliseconds: 500));
-
-      _errorInfo = AppErrorException(error.toString());
-      _appState.value = AppState.error;
-    }
   }
 
-  /// Initialize the app with a specific backend URL, storing it on success.
-  Future<void> _initializeAppWithUrl(String backendUrl) async {
-    await _runInitialization(() async {
-      final result = await _startupManager.initializeWithUrl(backendUrl);
+  Future<void> _initializeApp({
+    String? url,
+    AppErrorInfo? failure,
+    bool background = false,
+  }) async {
+    if (_initializing || !mounted) return;
+    _backendRetryTimer?.cancel();
+    final generation = ++_generation;
+    _initializing = true;
 
-      /// Ensure loader is shown for at least 500ms
-      await Future.delayed(const Duration(milliseconds: 500));
+    if (!background) _appState.value = AppState.loading;
+    try {
+      final prefs = locator<LocalPreferencesService>();
+      if (!prefs.isLoaded) await prefs.load();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _cachedLanguage = prefs.language;
+        _cachedDarkMode = prefs.darkMode;
+      });
 
+      final target = url ?? await _startupManager.getEffectiveBackendUrl();
+      if (!mounted || generation != _generation) return;
+      if (target == null) {
+        _appState.value = AppState.discovery;
+        return;
+      }
+
+      final result = await _startupManager.initializeWithUrl(target);
+      if (!mounted || generation != _generation) return;
       switch (result) {
         case InitializationResult.success:
-          await _startupManager.storeBackendUrl(backendUrl);
+          _retryBackendUrl = null;
+          _errorInfo = null;
           _transitionToReadyOrRoomSelection();
-          break;
-
         case InitializationResult.needsDiscovery:
           _appState.value = AppState.discovery;
-          _maybeStartBackendRetry(backendUrl);
-          break;
-
+        case InitializationResult.gatewayChanged:
+          _retryBackendUrl = null;
+          _errorInfo = null;
+          _appState.value = AppState.gatewayChanged;
+        case InitializationResult.registrationClosed:
+        case InitializationResult.registrationConflict:
+          _retryBackendUrl = target;
+          _errorInfo = null;
+          _appState.value = result == InitializationResult.registrationClosed
+              ? AppState.registrationClosed
+              : AppState.registrationConflict;
         case InitializationResult.connectionFailed:
-          _errorInfo = const AppErrorConnectionFailedStored();
+          _retryBackendUrl = target;
+          _errorInfo = failure ?? const AppErrorConnectionFailedStored();
           _appState.value = AppState.connectionFailed;
-          _maybeStartBackendRetry(backendUrl);
-          break;
-
-        case InitializationResult.error:
-          _appState.value = AppState.error;
-          break;
-      }
-    });
-  }
-
-  Future<void> _initializeApp() async {
-    // Resolve the effective URL before tryInitialize so we can pass it to
-    // _maybeStartBackendRetry synchronously on failure.
-    String? effectiveUrl;
-
-    await _runInitialization(() async {
-      effectiveUrl = await _startupManager.getEffectiveBackendUrl();
-
-      final result = await _startupManager.tryInitialize();
-
-      /// Ensure loader is shown for at least 500ms
-      await Future.delayed(const Duration(milliseconds: 500));
-
-      switch (result) {
-        case InitializationResult.success:
-          _transitionToReadyOrRoomSelection();
-          break;
-
-        case InitializationResult.needsDiscovery:
-          _appState.value = AppState.discovery;
-          _maybeStartBackendRetry(effectiveUrl);
-          break;
-
-        case InitializationResult.connectionFailed:
-          _errorInfo = const AppErrorConnectionFailedStored();
-          _appState.value = AppState.connectionFailed;
-          _maybeStartBackendRetry(effectiveUrl);
-          break;
-
-        case InitializationResult.error:
-          _appState.value = AppState.error;
-          break;
-      }
-    });
-  }
-
-  Future<void> _onBackendSelected(DiscoveredBackend backend) async {
-    _stopBackendRetry();
-    _appState.value = AppState.loading;
-
-    try {
-      final result = await _startupManager.initializeWithBackend(backend);
-
-      await Future.delayed(const Duration(milliseconds: 300));
-
-      switch (result) {
-        case InitializationResult.success:
-          _transitionToReadyOrRoomSelection();
-          break;
-
-        case InitializationResult.connectionFailed:
-          _errorInfo = AppErrorConnectionFailedBackend(
-            backend.name, backend.displayAddress,
-          );
-          _appState.value = AppState.connectionFailed;
-          _startBackendRetry(backend.baseUrl);
-          break;
-
-        case InitializationResult.needsDiscovery:
+          _scheduleRetry();
         case InitializationResult.error:
           _errorInfo = const AppErrorInitializationFailed();
           _appState.value = AppState.error;
-          break;
       }
-    } catch (error) {
-      debugPrint(error.toString());
-      _errorInfo = AppErrorException(error.toString());
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      _errorInfo = const AppErrorInitializationFailed();
       _appState.value = AppState.error;
+    } finally {
+      _finishAttempt(generation);
     }
   }
 
-  Future<void> _onManualUrlEntered(String url) async {
-    _stopBackendRetry();
-    _appState.value = AppState.loading;
+  Future<void> _setupGateway(BuildContext context) async {
+    if (_initializing) return;
+    _backendRetryTimer?.cancel();
+    final generation = _generation;
+    final l = AppLocalizations.of(context)!;
+    setState(() => _initializing = true);
+    try {
+      final paired = await _startupManager.hasStoredPairing();
+      if (!context.mounted || generation != _generation) return;
+      if (paired) {
+        final confirmed = await showAppConfirmDialog(
+          context: context,
+          title: l.connection_gateway_setup,
+          message: l.startup_forget_gateway,
+          confirmLabel: l.connection_auth_setup,
+          danger: true,
+        );
+        if (!context.mounted || generation != _generation) return;
+        if (!confirmed) {
+          _scheduleRetry();
+          return;
+        }
+        await _startupManager.resetToDiscovery();
+      } else {
+        _retryBackendUrl = null;
+        _errorInfo = null;
+        _appState.value = AppState.discovery;
+      }
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      // One of the pairing keys may already be gone. Never retry a network
+      // request until the user can finish setup.
+      _retryBackendUrl = null;
+      _errorInfo = null;
+      _appState.value = AppState.gatewayResetFailed;
+    } finally {
+      _finishAttempt(generation);
+    }
+  }
 
+  Future<void> _onBackendSelected(DiscoveredBackend backend) => _initializeApp(
+    url: backend.baseUrl,
+    failure: AppErrorConnectionFailedBackend(
+      backend.name,
+      backend.displayAddress,
+    ),
+  );
+
+  Future<void> _onManualUrlEntered(String url) async {
     // Normalize URL - ensure it has protocol and API path
     String normalizedUrl = url.trim();
-    
+
     // Normalize protocol to lowercase for case-insensitive check
     final lowerUrl = normalizedUrl.toLowerCase();
-    
+
     // Add protocol if missing (default to http://)
-    if (!lowerUrl.startsWith('http://') && 
-        !lowerUrl.startsWith('https://')) {
+    if (!lowerUrl.startsWith('http://') && !lowerUrl.startsWith('https://')) {
       normalizedUrl = 'http://$normalizedUrl';
     } else {
       // Normalize the protocol to lowercase if present
@@ -476,7 +406,7 @@ class _MyAppState extends State<MyApp> {
         normalizedUrl = 'http://${normalizedUrl.substring(7)}';
       }
     }
-    
+
     // Ensure it has the API path (case-insensitive check)
     if (!lowerUrl.contains('/api/')) {
       // Remove trailing slash if present
@@ -486,45 +416,19 @@ class _MyAppState extends State<MyApp> {
       normalizedUrl = '$normalizedUrl/api/v1';
     }
 
-    try {
-      final result = await _startupManager.initializeWithUrl(normalizedUrl);
-
-      await Future.delayed(const Duration(milliseconds: 300));
-
-      switch (result) {
-        case InitializationResult.success:
-          // Store the URL for future use
-          await _startupManager.storeBackendUrl(normalizedUrl);
-          _transitionToReadyOrRoomSelection();
-          break;
-
-        case InitializationResult.connectionFailed:
-          _errorInfo = AppErrorConnectionFailedUrl(url);
-          _appState.value = AppState.connectionFailed;
-          _startBackendRetry(normalizedUrl);
-          break;
-
-        case InitializationResult.needsDiscovery:
-        case InitializationResult.error:
-          _errorInfo = const AppErrorInitializationFailed();
-          _appState.value = AppState.error;
-          break;
-      }
-    } catch (error) {
-      debugPrint(error.toString());
-      _errorInfo = AppErrorException(error.toString());
-      _appState.value = AppState.error;
-    }
-  }
-
-  Future<void> _restartApp() async {
-    await _initializeApp();
+    await _initializeApp(
+      url: normalizedUrl,
+      failure: AppErrorConnectionFailedUrl(url),
+    );
   }
 
   @override
   void dispose() {
-    _stopBackendRetry();
+    AndroidHome.setLaunchHandler(null);
+    WidgetsBinding.instance.removeObserver(this);
+    _backendRetryTimer?.cancel();
     _resetEventSubscription?.cancel();
+    if (!_initializing) _startupManager.dispose();
     _appState.dispose();
     super.dispose();
   }
@@ -542,6 +446,10 @@ class _MyAppState extends State<MyApp> {
             return _buildDiscoveryApp(isRetry: false);
 
           case AppState.connectionFailed:
+          case AppState.gatewayChanged:
+          case AppState.gatewayResetFailed:
+          case AppState.registrationClosed:
+          case AppState.registrationConflict:
             return _buildDiscoveryApp(isRetry: true);
 
           case AppState.roomSelection:
@@ -549,7 +457,7 @@ class _MyAppState extends State<MyApp> {
 
           case AppState.error:
             return AppError(
-              onRestart: _restartApp,
+              onRestart: () => _initializeApp(url: _retryBackendUrl),
               errorInfo: _errorInfo,
             );
 
@@ -573,10 +481,7 @@ class _MyAppState extends State<MyApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: Language.values.map(
-        (item) => Locale(
-          item.value.split('_')[0],
-          item.value.split('_')[1],
-        ),
+        (item) => Locale(item.value.split('_')[0], item.value.split('_')[1]),
       ),
       locale: Locale(
         _cachedLanguage.value.split('_')[0],
@@ -610,20 +515,68 @@ class _MyAppState extends State<MyApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: Language.values.map(
-        (item) => Locale(
-          item.value.split('_')[0],
-          item.value.split('_')[1],
-        ),
+        (item) => Locale(item.value.split('_')[0], item.value.split('_')[1]),
       ),
       locale: Locale(
         _cachedLanguage.value.split('_')[0],
         _cachedLanguage.value.split('_')[1],
       ),
-      home: DiscoveryScreen(
-        onBackendSelected: _onBackendSelected,
-        onManualUrlEntered: _onManualUrlEntered,
-        errorInfo: _errorInfo,
-        isRetry: isRetry,
+      home: isRetry
+          ? Builder(builder: _buildRecovery)
+          : DiscoveryScreen(
+              onBackendSelected: _onBackendSelected,
+              onManualUrlEntered: _onManualUrlEntered,
+            ),
+    );
+  }
+
+  Widget _buildRecovery(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final state = _appState.value;
+    final setupOnly =
+        state == AppState.gatewayChanged ||
+        state == AppState.gatewayResetFailed;
+    final offline = state == AppState.connectionFailed;
+    return Scaffold(
+      backgroundColor: Theme.of(context).neutrals.surfacePage,
+      body: StartupLayout(
+        title: offline
+            ? l.connection_offline_title
+            : l.connection_gateway_setup,
+        text: switch (state) {
+          AppState.gatewayChanged => l.startup_gateway_changed,
+          AppState.gatewayResetFailed => l.startup_forget_failed,
+          AppState.registrationClosed => l.startup_registration_closed,
+          AppState.registrationConflict => l.startup_registration_conflict,
+          _ => l.startup_retry_message,
+        },
+        visual: StartupVisual(
+          icon: offline ? MdiIcons.wifiOff : MdiIcons.linkVariantOff,
+          tone: StartupTone.warning,
+        ),
+        banner:
+            _errorInfo is AppErrorConnectionFailedStored || _errorInfo == null
+            ? null
+            : StartupBanner(text: _errorInfo!.toLocalizedMessage(l)),
+        actions: [
+          if (!setupOnly)
+            StartupAction(
+              label: _initializing ? l.overlay_trying : l.overlay_try_again,
+              primary: true,
+              busy: _initializing,
+              onPressed: () =>
+                  _initializeApp(url: _retryBackendUrl, failure: _errorInfo),
+            ),
+          StartupAction(
+            label: offline
+                ? l.connection_gateway_setup
+                : l.connection_auth_setup,
+            primary: setupOnly,
+            busy: _initializing,
+            onPressed: () => _setupGateway(context),
+          ),
+          if (AndroidHome.isAndroid) AndroidHome.recovery(context),
+        ],
       ),
     );
   }
@@ -641,27 +594,20 @@ class _MyAppState extends State<MyApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: Language.values.map(
-        (item) => Locale(
-          item.value.split('_')[0],
-          item.value.split('_')[1],
-        ),
+        (item) => Locale(item.value.split('_')[0], item.value.split('_')[1]),
       ),
       locale: Locale(
         _cachedLanguage.value.split('_')[0],
         _cachedLanguage.value.split('_')[1],
       ),
-      home: RoomSelectionScreen(
-        onRoomSelected: _onRoomSelected,
-      ),
+      home: RoomSelectionScreen(onRoomSelected: _onRoomSelected),
     );
   }
 
   Widget _buildMainApp() {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider.value(
-          value: locator<ScreenService>(),
-        ),
+        ChangeNotifierProvider.value(value: locator<ScreenService>()),
         ChangeNotifierProvider.value(
           value: locator<displays_module.DisplayRepository>(),
         ),
@@ -719,9 +665,7 @@ class _MyAppState extends State<MyApp> {
         ChangeNotifierProvider.value(
           value: locator<dashboard_module.DashboardService>(),
         ),
-        ChangeNotifierProvider.value(
-          value: locator<deck_module.DeckService>(),
-        ),
+        ChangeNotifierProvider.value(value: locator<deck_module.DeckService>()),
         ChangeNotifierProvider.value(
           value: locator<deck_module.IntentsService>(),
         ),
@@ -746,9 +690,7 @@ class _MyAppState extends State<MyApp> {
         ChangeNotifierProvider.value(
           value: locator<energy_module.EnergyRepository>(),
         ),
-        ChangeNotifierProvider.value(
-          value: locator<OverlayManager>(),
-        ),
+        ChangeNotifierProvider.value(value: locator<OverlayManager>()),
         ChangeNotifierProvider.value(
           value: locator<buddy_module.BuddyRepository>(),
         ),
