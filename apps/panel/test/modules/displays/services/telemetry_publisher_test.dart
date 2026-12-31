@@ -465,6 +465,93 @@ void main() {
   });
 
   test(
+    'a missing ACK preserves press order across a correction on another slot',
+    () {
+      fakeAsync((clock) {
+        final panel = asymmetricGrant(clock);
+        final first = panel.now.subtract(const Duration(milliseconds: 140));
+        panel.socket.delivered = null;
+        panel.press('1', time: first);
+        panel.socket.delivered = true;
+        panel.lux(28, time: first);
+        panel.press('2', time: first.add(const Duration(milliseconds: 10)));
+        expect(panel.socket.messages.map((m) => m['observed_at']), [
+          1800000000310,
+          1800000000310,
+          1800000000310,
+        ]);
+        expect(panel.socket.messages.map((m) => m['occurrence_id']), [
+          '1',
+          null,
+          '2',
+        ]);
+        panel.publisher.dispose();
+      });
+    },
+  );
+
+  test(
+    'a missing ACK never promotes a later press into the estimated future',
+    () {
+      fakeAsync((clock) {
+        final panel = asymmetricGrant(clock);
+        panel.socket.delivered = null;
+        panel.press('1');
+        panel.socket.delivered = true;
+        panel.lux(
+          28,
+          time: panel.now.subtract(const Duration(milliseconds: 140)),
+        );
+        panel.press('2');
+        clock.elapse(const Duration(milliseconds: 99));
+        expect(panel.socket.messages, hasLength(2));
+        clock.elapse(const Duration(milliseconds: 1));
+        expect(panel.socket.messages.last['observed_at'], 1800000000450);
+        expect(panel.socket.messages.last['occurrence_id'], '2');
+        panel.publisher.dispose();
+      });
+    },
+  );
+
+  test(
+    'a transport error preserves state order without suppressing a later measurement',
+    () {
+      fakeAsync((clock) {
+        final panel = asymmetricGrant(clock);
+        final first = panel.now.subtract(const Duration(milliseconds: 140));
+        void near(bool value, int ms) => panel.add(
+          DisplayChannel.proximity,
+          DisplayProperty.detected,
+          value,
+          observedAt: first.add(Duration(milliseconds: ms)),
+        );
+        final blocked = panel.socket.busy = Completer<void>();
+        near(true, 0);
+        blocked.completeError(TimeoutException('lost reply'));
+        clock.flushMicrotasks();
+        panel.socket.busy = null;
+        panel.lux(28, time: first);
+        near(true, 10);
+        near(false, 20);
+        clock.elapse(const Duration(milliseconds: 1));
+        expect(panel.socket.messages.map((m) => m['observed_at']), [
+          1800000000310,
+          1800000000310,
+          1800000000311,
+          1800000000311,
+        ]);
+        expect(panel.socket.messages.map((m) => m['value']), [
+          true,
+          28,
+          true,
+          false,
+        ]);
+        panel.publisher.dispose();
+      });
+    },
+  );
+
+  test(
     'an unconfirmed edge preserves the timestamp but releases state suppression',
     () {
       fakeAsync((clock) {

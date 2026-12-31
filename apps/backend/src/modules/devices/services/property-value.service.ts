@@ -287,6 +287,7 @@ export class PropertyValueService {
 		property: ChannelPropertyEntity,
 		value: string | boolean | number | null,
 		evidence: PropertySampleEvidence,
+		onAccepted?: (result: PropertyValueWriteResult) => void,
 	): Promise<PropertyValueWriteResult> {
 		// Arrival order is fixed before any asynchronous step (lock, storage lookup).
 		const ingress = evidence.ingressSequence ?? nextSampleIngress();
@@ -469,8 +470,14 @@ export class PropertyValueService {
 						EventType.CHANNEL_PROPERTY_SAMPLE_ACCEPTED,
 						Object.freeze({ propertyId: key, property: snapshot, sample: this.cloneSample(sample, false) }),
 					);
-					// Keep the value lock through queue admission or the shared write for ordering.
-					if (pending?.point) await this.persistHistory(property, pending.point, buffered);
+					// Sample listeners establish continuity. Publish the corresponding transition
+					// in this same turn, before a slow history write can outlive the source lease.
+					try {
+						onAccepted?.(result);
+					} finally {
+						// Keep the value lock through queue admission or the shared write for ordering.
+						if (pending?.point) await this.persistHistory(property, pending.point, buffered);
+					}
 				}
 				return result;
 			},

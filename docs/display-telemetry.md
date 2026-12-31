@@ -45,17 +45,16 @@ the expected time since the grant, the panel requests a fresh grant on the same 
 the triggering observation and all pending work, including delayed sends. A delayed sensor
 timestamp alone never triggers a refresh. Reporting resumes with new measurements after the ACK.
 
-An acknowledgement can lower the estimate while later measurements are queued. For each channel
-and property in the current capability revision, the panel remembers the local measurement time
-and the last `observed_at` the gateway accepted. It discards older local samples and checks the
-grant boundary before adjusting the estimate. A later change or distinct gesture can share the
-last accepted millisecond. A newer measurement repeating the same state needs at least the next
-millisecond. The panel waits for that tick if necessary and checks freshness again before sending.
+An acknowledgement can lower the clock estimate while later measurements are queued. For each
+channel and property in the current capability revision, the panel remembers the local measurement
+time and the last `observed_at` the gateway could have accepted. A refusal leaves this boundary
+unchanged. A missing reply or transport error advances it because the gateway may already have
+received the measurement. Only a confirmed delivery can suppress a repeat. Gestures are never retried.
 
-Only a positive acknowledgement advances this time. A missing reply leaves delivery uncertain.
-The panel allows a subsequent return to the last confirmed state and never retries a gesture.
-If the gateway accepted a later timestamp but its reply was lost, it can still reject an earlier
-estimate after another clock correction.
+The panel discards older local samples and checks the grant boundary before applying this minimum.
+Distinct gestures and changes can share a millisecond. A later repeat needs a newer timestamp.
+After a missing reply, either state could be current, so a later reading also needs a newer timestamp.
+If the corrected clock places that time in the future, the panel waits and checks freshness again.
 
 ## Telemetry envelope
 
@@ -104,10 +103,10 @@ same state at that timestamp is a duplicate.
 The backend independently limits each socket to 64 attempts per second and 32 pending reports.
 
 Devices prepares the reading locally and rechecks the credential before publishing the sample.
-Acceptance fixes whether the previous reading was still live and ends the transit check. A slow history
-write cannot turn an uninterrupted transition into a new baseline. Only accepted samples can reach the
-history queue or shared storage. Revocation during a later write withdraws live access and leaves the
-previously accepted point in history.
+At acceptance, Devices determines whether the previous reading was still live and publishes the
+value change to automations before waiting for history storage. An expiry or revocation during
+the write withdraws live access. The accepted transition fires once and the point stays in history.
+Only accepted samples can reach the history queue or shared storage.
 
 Devices records live evidence separately from scalar changes. A reading expires 30 seconds from
 observation, earlier on loss of authority. Disconnect, an invalidated grant or expiry withdraws current

@@ -1282,6 +1282,26 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		this.eventEmitter.emit(EventType.CHANNEL_PROPERTY_VALUE_SET, property);
 	}
 
+	private publishProviderValue(
+		property: ChannelPropertyEntity,
+		result: PropertyValueWriteResult,
+		evidence?: PropertySampleEvidence,
+		forceValueEvent = false,
+	): void {
+		// Rejected reports have no replacement state. Keep the existing read-back.
+		if (result.state === null) return;
+		if (evidence?.revalidate && (evidence.isCurrent?.() === false || evidence.sourceIsCurrent?.() === false)) return;
+		property.value = this.snapshotValueState(result.state);
+		const baseline = evidence?.baseline?.() === true;
+		if (baseline) Object.defineProperty(property.value, PROPERTY_VALUE_BASELINE, { value: true });
+		if (result.changed || forceValueEvent) {
+			this.publishValueSet(property);
+		} else if (baseline) {
+			// Recovery to an unchanged value restores availability without another scalar change.
+			this.eventEmitter.emit(EventType.CHANNEL_PROPERTY_VALUE_STATE_CHANGED, property);
+		}
+	}
+
 	private async updateValueOnly<TProperty extends ChannelPropertyEntity, TUpdateDTO extends UpdateChannelPropertyDto>(
 		id: string,
 		updateDto: TUpdateDTO,
@@ -1327,6 +1347,11 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 				this.assertPrecondition(current, precondition);
 				const commit = async (): Promise<{ property: TProperty }> => {
 					const valueTimestamp = resolveValueTimestamp?.();
+					let publishedAtAcceptance = false;
+					const onAccepted = (result: PropertyValueWriteResult): void => {
+						publishedAtAcceptance = true;
+						this.publishProviderValue(current, result, evidence);
+					};
 					const write = (): Promise<PropertyValueWriteResult> => {
 						if (evidence) return this.propertyValueService.writeSampleWithState(current, value, evidence);
 						if (valueIsCurrent)
@@ -1338,7 +1363,14 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 					const result = await this.commitWindowedProviderValue(
 						current,
 						value,
-						{ unwindowed: write, windowed: write },
+						{
+							// Revocable, unwindowed samples publish at acceptance. Command confirmations
+							// still wait for the window decision, which can force a same-value event.
+							unwindowed: evidence?.revalidate
+								? () => this.propertyValueService.writeSampleWithState(current, value, evidence, onAccepted)
+								: write,
+							windowed: write,
+						},
 						evidence,
 						valueIsCurrent,
 					);
@@ -1355,22 +1387,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 						return { property: current };
 					}
 
-					// Rejected/null reports have no replacement state. Keep the entity's existing read-back
-					// instead of turning a harmless no-op into a visible null value.
-					if (result.state !== null) {
-						current.value = this.snapshotValueState(result.state);
-					}
-
-					if (evidence?.revalidate && (evidence.isCurrent?.() === false || evidence.sourceIsCurrent?.() === false))
-						return { property: current };
-					const baseline = result.state !== null && evidence?.baseline?.() === true;
-					if (baseline) Object.defineProperty(current.value, PROPERTY_VALUE_BASELINE, { value: true });
-					if (result.changed || result.forceValueEvent) {
-						this.publishValueSet(current);
-					} else if (baseline) {
-						// Recovery to an unchanged value restores availability without another scalar change.
-						this.eventEmitter.emit(EventType.CHANNEL_PROPERTY_VALUE_STATE_CHANGED, current);
-					}
+					if (!publishedAtAcceptance) this.publishProviderValue(current, result, evidence, result.forceValueEvent);
 
 					return { property: current };
 				};

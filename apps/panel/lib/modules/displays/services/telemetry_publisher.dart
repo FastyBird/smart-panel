@@ -46,16 +46,22 @@ class _Attempt {
   Duration until;
 }
 
-/// Keep the acknowledged wire time independent of later clock corrections.
-/// A lost or rejected change releases suppression but cannot erase this time.
-class _AcceptedObservation {
-  _AcceptedObservation(this.sample, this.stamp, this.acknowledgedAt);
+/// A lost reply can still mean the gateway advanced its ordering boundary.
+/// Only a confirmed delivery can suppress a repeat.
+class _Delivery {
+  _Delivery(
+    this.sample,
+    this.stamp,
+    this.completedAt, {
+    required this.confirmed,
+  });
 
   static const _heartbeat = Duration(seconds: 10);
   final DisplayObservation sample;
   final int stamp;
-  final Duration acknowledgedAt;
-  bool canSuppress = true;
+  final Duration completedAt;
+  final bool confirmed;
+  late bool canSuppress = confirmed;
 
   bool _sameState(DisplayObservation next) =>
       next.occurrenceId == null && next.value == sample.value;
@@ -73,7 +79,11 @@ class _AcceptedObservation {
     final later =
         next.observedAt.millisecondsSinceEpoch >
         sample.observedAt.millisecondsSinceEpoch;
-    return _sameState(next) && later ? stamp + 1 : stamp;
+    // After an ambiguous change the gateway may still hold the earlier
+    // state at this stamp. A later return to it must also clear that boundary.
+    final possibleRepeat =
+        _sameState(next) || (!confirmed && next.occurrenceId == null);
+    return possibleRepeat && later ? stamp + 1 : stamp;
   }
 }
 
@@ -128,7 +138,7 @@ class DisplayTelemetryPublisher {
   static const _capacity = 64;
   final _grants = <_Slot, DisplayFunction>{};
   final _latest = <_Slot, DisplayObservation>{};
-  final _acknowledged = <_Slot, _AcceptedObservation>{};
+  final _deliveries = <_Slot, _Delivery>{};
   final _queuedAt = <_Slot, DateTime>{};
   final _timers = <_Slot, Timer>{};
   final _queue = Queue<DisplayObservation>();
@@ -303,7 +313,7 @@ class DisplayTelemetryPublisher {
         final slot = (sample.channel, sample.identifier, sample.property);
         // Check at the head of the queue. An intervening change may still
         // succeed or fail while the next observation is waiting.
-        final previous = _acknowledged[slot];
+        final previous = _deliveries[slot];
         if (!_fresh(sample) || (previous?.shouldSkip(sample) ?? false)) {
           // A clock rollback starts a new negotiation and clears this queue.
           if (_closed) return;
@@ -317,15 +327,20 @@ class DisplayTelemetryPublisher {
         }
         final observed = previous?.orderedStamp(sample, converted) ?? converted;
         var delay = budget._delay(sessionId);
-        if (previous != null &&
-            observed > converted &&
-            observed > previous.stamp) {
-          // The ACK proves the gateway has reached stamp, not stamp + 1.
-          // Allow one tick before sending a later repeat on that boundary.
-          final nextTick =
-              previous.acknowledgedAt + const Duration(milliseconds: 1);
-          final wait = nextTick - budget._elapsed();
-          if (wait > delay) delay = wait;
+        if (previous != null && observed > converted) {
+          if (!previous.confirmed) {
+            // No ACK proves that the gateway has reached the old estimate.
+            // Wait if the corrected clock still places it in the future.
+            final gatewayNow = now().millisecondsSinceEpoch + _offsetMs;
+            final wait = Duration(milliseconds: observed - gatewayNow);
+            if (wait > delay) delay = wait;
+          }
+          if (observed > previous.stamp) {
+            final nextTick =
+                previous.completedAt + const Duration(milliseconds: 1);
+            final wait = nextTick - budget._elapsed();
+            if (wait > delay) delay = wait;
+          }
         }
         if (delay > Duration.zero) {
           _resume = Timer(delay, () {
@@ -335,9 +350,6 @@ class DisplayTelemetryPublisher {
           return;
         }
         _queue.removeFirst();
-        // An unconfirmed change may still have reached the server. An older
-        // ACK must not suppress a subsequent return to that earlier state.
-        previous?.canSuppress = false;
         final payload = {
           'version': 1,
           'display_id': displayId,
@@ -376,17 +388,23 @@ class DisplayTelemetryPublisher {
             return;
           }
           if (received != null) _synchronize(sent, received!, ack?.data);
-          if (ack?.status == true) {
-            _acknowledged[slot] = _AcceptedObservation(
-              sample,
-              observed,
-              budget._elapsed(),
-            );
-          }
         } catch (_) {
           // A lost ACK is ambiguous. Never replay an occurrence.
         } finally {
           finish();
+        }
+        if (_closed || !current()) return;
+        // A refusal is definitive. On timeout, transport failure or missing
+        // reply, retain the possible wire time but release state suppression.
+        if (ack?.status == false) {
+          previous?.canSuppress = false;
+        } else {
+          _deliveries[slot] = _Delivery(
+            sample,
+            observed,
+            budget._elapsed(),
+            confirmed: ack?.status == true,
+          );
         }
       }
     } finally {

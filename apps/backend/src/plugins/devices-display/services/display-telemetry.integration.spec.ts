@@ -666,6 +666,7 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 	it.each([
 		{ interval: 1000, writeTime: 6000 },
 		{ interval: 29000, writeTime: 2000 },
+		{ interval: 1000, writeTime: 30000 },
 	])(
 		'preserves a threshold crossing accepted after $interval ms during a $writeTime ms write',
 		async ({ interval, writeTime }) => {
@@ -686,7 +687,8 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 			await expect(panel.send(light(30))).resolves.toEqual(ok);
 			expect(app.storage.enqueueWritePoint).toHaveBeenCalledTimes(1);
 			expect(crossed).toHaveBeenCalledTimes(1);
-			expect(app.tracker.read(property.id)).toEqual({ status: 'ok', value: 30 });
+			if (writeTime >= 30000) expect(app.tracker.read(property.id).status).toBe('invalid');
+			else expect(app.tracker.read(property.id)).toEqual({ status: 'ok', value: 30 });
 			stop();
 		},
 	);
@@ -711,30 +713,38 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 		}
 	});
 
-	it('withdraws live access on revocation during persistence of an already accepted sample', async () => {
+	it('publishes the accepted edge before history and withdraws access on revocation during the write', async () => {
 		const panel = await app.panel();
 		await panel.declare([lux]);
 		const property = await panel.read('illuminance', PropertyCategory.ILLUMINANCE);
+		const crossed = jest.fn();
+		const stop = app.tracker.watch({ propertyId: property.id, above: 20 }, crossed);
+		await app.tracker.settled();
+		await expect(panel.send(light(5))).resolves.toEqual(ok);
+		jest.advanceTimersByTime(1000);
 		const samples = jest.fn();
 		const changes = jest.fn();
 		app.events.on(EventType.CHANNEL_PROPERTY_SAMPLE_ACCEPTED, samples);
 		app.events.on(EventType.CHANNEL_PROPERTY_VALUE_SET, changes);
 		jest.spyOn(app.storage, 'isConnected').mockReturnValue(true);
 		app.storage.queryStrict.mockResolvedValue([]);
-		let acceptedAtWrite: number;
+		let atWrite: number[];
 		app.storage.enqueueWritePoint.mockClear().mockImplementationOnce(async () => {
-			acceptedAtWrite = samples.mock.calls.length;
+			atWrite = [samples.mock.calls.length, changes.mock.calls.length, crossed.mock.calls.length];
 			await panel.revoke();
 			app.events.emit(AuthEvent.TOKEN_REVOKED, { id: panel.tokenId, displayId: panel.id });
 		});
-		await expect(panel.send(light(5))).resolves.toEqual(ok);
-		expect(acceptedAtWrite).toBe(1);
+		await expect(panel.send(light(30))).resolves.toEqual(ok);
+		expect(atWrite).toEqual([1, 1, 1]);
 		expect(app.storage.enqueueWritePoint).toHaveBeenCalledTimes(1);
 		expect(app.values.readQualifiedSample(property, 60000)).toBeNull();
 		expect((await app.values.readLatest(property)).value).toBeNull();
-		expect(changes).not.toHaveBeenCalled();
+		expect(app.tracker.read(property.id).status).toBe('invalid');
+		expect(changes).toHaveBeenCalledTimes(1);
+		expect(crossed).toHaveBeenCalledTimes(1);
 		await expect(panel.send(light(6))).resolves.toMatchObject(denied);
 		expect(samples).toHaveBeenCalledTimes(1);
+		stop();
 		app.events.off(EventType.CHANNEL_PROPERTY_SAMPLE_ACCEPTED, samples);
 		app.events.off(EventType.CHANNEL_PROPERTY_VALUE_SET, changes);
 	});
