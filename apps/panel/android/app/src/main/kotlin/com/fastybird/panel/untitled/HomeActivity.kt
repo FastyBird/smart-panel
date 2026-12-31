@@ -39,9 +39,11 @@ class HomeActivity : Activity() {
 	/** One foreground request per Flutter activity, including recovery launches. */
 	class SettingsLauncher(private val activity: Activity) {
 		private val handler = Handler(Looper.getMainLooper())
-		private val timeout = Runnable { finish(false) }
+		private val timeout = Runnable { checkHandoff(deadline = true) }
 		private var pending: ((Boolean) -> Unit)? = null
+		private var handoff: HomeSettingsHandoff? = null
 
+		@Suppress("DEPRECATION")
 		fun open(offer: Boolean, reply: (Boolean) -> Unit) {
 			if (pending != null || activity.packageName != PANEL_PACKAGE ||
 				!activity.hasWindowFocus() || activity.isFinishing || activity.isDestroyed
@@ -63,8 +65,16 @@ class HomeActivity : Activity() {
 				val tasks = activity.getSystemService(ActivityManager::class.java)
 				if (tasks?.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) return finish(false)
 
-				val settings = Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-				if (settings.resolveActivity(manager) == null) return finish(false)
+				// Keep the picker in our task so we can identify it without inspecting other apps' tasks.
+				val settings = Intent(Settings.ACTION_HOME_SETTINGS)
+				val flags = PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY
+				val picker = manager.resolveActivity(settings, flags)?.activityInfo ?: return finish(false)
+				// An ambiguous intent can resolve to Android's generic disambiguation UI.
+				val handlesHome = manager.queryIntentActivities(settings, flags).any {
+					it.activityInfo.packageName == picker.packageName && it.activityInfo.name == picker.name
+				}
+				if (!picker.exported || !handlesHome) return finish(false)
+				settings.component = ComponentName(picker.packageName, picker.name)
 				if (offer) {
 					val previous = manager.getComponentEnabledSetting(component)
 					if (previous != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
@@ -75,18 +85,43 @@ class HomeActivity : Activity() {
 						rollback = previous
 					}
 				}
-				// MainActivity confirms a pause or a multi-window activity handoff.
-				// Keep the deadline for devices that silently block the launch.
+				handoff = HomeSettingsHandoff(activity.taskId, picker.packageName, picker.name, picker.targetActivity)
 				handler.postDelayed(timeout, 3000L)
 				activity.startActivity(settings)
+				// Catch a short-lived Home settings entry before it forwards to the role picker.
+				checkHandoff()
 			} catch (_: RuntimeException) {
 				finish(false)
 			}
 		}
 
-		fun finish(opened: Boolean) {
+		fun onTransition() {
+			handoff?.onTransition()
+			checkHandoff()
+		}
+
+		fun cancel() = finish(false)
+
+		@Suppress("DEPRECATION")
+		private fun checkHandoff(deadline: Boolean = false) {
+			val request = handoff ?: return
+			if (activity.isFinishing || activity.isChangingConfigurations || activity.isDestroyed) return cancel()
+
+			val tasks = runCatching { activity.getSystemService(ActivityManager::class.java)?.appTasks }.getOrNull()
+			for (task in tasks.orEmpty()) {
+				// A task can disappear between enumeration and getTaskInfo().
+				val info = runCatching { task.taskInfo }.getOrNull() ?: continue
+				val top = info.topActivity ?: continue
+				val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) info.taskId else info.id
+				request.observeTop(id, top.packageName, top.className)
+			}
+			if (request.confirmed || deadline) finish(request.confirmed)
+		}
+
+		private fun finish(opened: Boolean) {
 			val reply = pending ?: return
 			pending = null
+			handoff = null
 			handler.removeCallbacks(timeout)
 			reply(opened)
 		}

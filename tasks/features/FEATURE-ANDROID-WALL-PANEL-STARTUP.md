@@ -62,6 +62,8 @@ device-owner provisioning.
 - [x] Exercise failed runtime resets, retry after restoring storage and the disabled Home action under a lock.
 - [x] Simulate the Home picker taking the top resumed position without pausing the panel on API 29 and 35.
       Verify that focus loss alone still times out and that a later pause cannot complete the request twice.
+- [x] [Check the Home settings destination](../../apps/panel/test/android/HomeSettingsHandoffTest.kt) in the
+      panel task. Reject unrelated interruptions and cover alias targets and immediate forwarding.
 - [ ] Check the actual Home picker in full screen and supported multi-window modes, including cancellation
       and a silent launch refusal. Confirm the previous launcher remains available.
 - [ ] Run the [physical checks](../../docs/android-wall-panel-startup.md#verification) separately on Gen1 A and B
