@@ -16,23 +16,26 @@ class DisplayCapabilityPublisher {
 
   final DateTime Function() now;
   final DisplayCommandSession? commands;
-  final Future<void> Function(bool Function() current)? refreshSettings;
-  String? _lastSession;
+  final Future<bool> Function(bool Function() current)? refreshSettings;
+  String? _settingsSession;
   final void Function()? onLegacy;
   final void Function()? onNegotiating;
   DisplayTelemetryPublisher? _telemetry;
   Timer? _retry;
+  final DisplayTelemetryBudget _budget;
 
   DisplayCapabilityPublisher(
     this.socket,
     this.displayId,
     this.provider, {
     DateTime Function()? now,
+    Duration Function()? elapsed,
     this.commands,
     this.refreshSettings,
     this.onLegacy,
     this.onNegotiating,
-  }) : now = now ?? DateTime.now;
+  }) : now = now ?? DateTime.now,
+       _budget = DisplayTelemetryBudget(elapsed: elapsed);
 
   void _stopReporting() {
     _revision++;
@@ -66,7 +69,7 @@ class DisplayCapabilityPublisher {
   void dispose() {
     if (!_active) return;
     _active = false;
-    _lastSession = null;
+    _settingsSession = null;
     _stopReporting();
     socket.unregisterEventHandler(_refreshEvent, _requested);
     socket.removeConnectionListener(_connectionChanged);
@@ -88,14 +91,19 @@ class DisplayCapabilityPublisher {
     final session = socket.sessionId;
     final id = displayId();
     if (!_active || session == null || id == null) return false;
-    onNegotiating?.call();
     final revision = _revision;
     bool current() =>
         _active &&
         revision == _revision &&
         socket.sessionId == session &&
         displayId() == id;
-    final settings = _lastSession != null && _lastSession != session
+    // The hook can start a newer refresh or end this session synchronously.
+    onNegotiating?.call();
+    if (!current()) return false;
+    // Registration supplied settings for the first socket. A successful
+    // capability report alone says nothing about a reconnect fetch.
+    _settingsSession ??= session;
+    final settings = _settingsSession != session
         ? refreshSettings?.call(current)
         : null;
     Map<String, dynamic> payload;
@@ -120,12 +128,14 @@ class DisplayCapabilityPublisher {
               capabilitySequence: revision,
               current: current,
               now: now,
+              budget: _budget,
               capabilities: result,
             )
           : null;
       final grants = commands == null ? null : DisplayWriteGrants(result);
       SocketCommandResponseModel? ack;
       DateTime? localAck;
+      final sent = now();
       try {
         await socket
             .sendCommand(
@@ -157,18 +167,22 @@ class DisplayCapabilityPublisher {
           serverAck > 0) {
         _telemetry = telemetry;
         try {
-          telemetry.start(localAck!, serverAck);
+          telemetry.start(localAck!, serverAck, sent: sent, timing: ack?.data);
         } catch (_) {
           // A failed sensor subscription must not disable writes.
           telemetry.dispose();
           _telemetry = null;
         }
       }
-      if (settings != null) await settings;
+      final settingsReady = settings == null || await settings;
       if (!current()) return false;
-      _lastSession = session;
-      if (!accepted) {
-        if (unsupported) {
+      if (settingsReady) _settingsSession = session;
+      // Give reconciliation a chance to see fresh preferences first. After
+      // the bounded retries, a working command socket can still deliver
+      // permitted writes. A later refresh will attempt the GET again.
+      final retrySettings = !settingsReady && attempt < _retryDelays.length;
+      if (!accepted || retrySettings) {
+        if (unsupported && settingsReady) {
           onLegacy?.call();
         } else if (attempt < _retryDelays.length) {
           // Re-probe with a higher sequence even if the previous report

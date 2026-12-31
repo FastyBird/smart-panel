@@ -56,7 +56,10 @@ button presses, an old-session packet and a disconnected source. Assert event co
 The [reporting guide](../../docs/display-telemetry.md) documents the wire example, clock reference and limits.
 The Flutter and Jest suites share the same measured lux fixture. The SQLite integration exercises two
 displays, live grant changes and revocation during asynchronous delivery with the Devices services and
-automation tracker. Flutter tests use fake providers and clocks with positive and negative offsets.
+automation tracker. Flutter tests cover positive and negative clock offsets, delayed acknowledgements,
+server processing time, a 65-gesture burst and resumption after rejected or expired measurements.
+The tracker tests distinguish recovered level waits from edges and exercise both hysteresis directions.
+Physical Android input is covered by [AWP-3](FEATURE-ANDROID-DISPLAY-PERIPHERALS.md).
 
 ## 6. Technical constraints
 

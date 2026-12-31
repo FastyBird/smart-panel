@@ -16,7 +16,11 @@ import { PropertyCommandService } from '../../../modules/devices/services/proper
 import { DisplaysValidationException } from '../../../modules/displays/displays.exceptions';
 import { UpdateDisplayDto } from '../../../modules/displays/dto/update-display.dto';
 import { DisplayEntity } from '../../../modules/displays/entities/displays.entity';
-import { DisplaySettingsSource, DisplaysService } from '../../../modules/displays/services/displays.service';
+import {
+	DisplayCommandGuard,
+	DisplaySettingsSource,
+	DisplaysService,
+} from '../../../modules/displays/services/displays.service';
 import { DEVICES_DISPLAY_PLUGIN_NAME, DEVICES_DISPLAY_TYPE } from '../devices-display.constants';
 import {
 	COMMAND_TIMEOUT_MS,
@@ -24,20 +28,23 @@ import {
 	DisplayCommandStatus,
 	actionFor,
 	actionKey,
+	isWritable,
 	preferences,
 } from '../display-command';
 import { DisplayDeviceEntity } from '../entities/devices-display.entity';
 
-import { DisplayCommandSession, DisplayCommandTransport } from './display-command-transport.service';
+import {
+	DisplayCommandSession,
+	DisplayCommandTicket,
+	DisplayCommandTransport,
+} from './display-command-transport.service';
 
 /** Only the Displays entry point can create this request. Intent origin and extra data are untrusted. */
 class SettingsRequest {
 	constructor(
 		readonly session: DisplayCommandSession,
-		readonly startedAt: number,
+		readonly ticket: DisplayCommandTicket,
 		readonly source: DisplaySettingsSource | 'reconcile',
-		readonly dto?: UpdateDisplayDto,
-		readonly saved?: (display: DisplayEntity) => void,
 	) {}
 }
 
@@ -86,16 +93,39 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 		this.registration = this.platforms.registerOwned(this);
 		if (!this.registration) throw new Error('Display command platform is already registered');
 		this.transport.register((session) => this.reconcile(session));
-		this.displays.registerSettingsRouter((id, dto, source) => {
-			const session = this.transport.session(id);
-			if (!session || !preferences.some(({ field }) => dto[field] != null)) return undefined;
-			// A settings PATCH answers when its preference is saved. The Devices intent remains
-			// pending independently until the panel responds, including for a subsequent slider edit.
-			return new Promise<DisplayEntity>((resolve, reject) => {
-				const request = new SettingsRequest(session, performance.now(), source, dto, resolve);
-				void this.submit(request, dto).catch(reject);
-			});
+		this.displays.registerSettingsRouter({
+			guard: (id, changes) => this.microphoneGuard(id, changes),
+			saved: (id, dto, source, startedAt) => {
+				const session = this.transport.session(id);
+				if (!session) return;
+				// The next Ready can inherit this set even when the previous report has expired.
+				const edits = preferences.filter(({ field }) => dto[field] != null);
+				for (const { field } of edits) session.applied.delete(field);
+				if (!edits.length || startedAt < session.startedAt || !this.transport.current(session)) return;
+				this.schedule(new SettingsRequest(session, { startedAt, pending: true }, source), dto);
+			},
 		});
+	}
+
+	/** Never turn a denied request to enable input or change gain into a deferred command. */
+	private microphoneGuard(id: string, changes: Partial<DisplayEntity>): DisplayCommandGuard | undefined {
+		const session = this.transport.session(id);
+		if (!session) return undefined;
+		const inputs = preferences.filter(
+			({ field }) =>
+				(field === 'microphone' && changes.microphone === true) ||
+				(field === 'microphone_volume' && changes.microphoneVolume !== undefined),
+		);
+		if (!inputs.length) return undefined;
+		return {
+			current: () => this.transport.current(session),
+			allowed: async () => {
+				for (const { channel, property, column } of inputs) {
+					if (!(await this.transport.allowed(session, { channel, property, value: changes[column] }))) return false;
+				}
+				return true;
+			},
+		};
 	}
 
 	onModuleDestroy(): void {
@@ -135,6 +165,7 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 
 	private async reconcile(session: DisplayCommandSession): Promise<void> {
 		const id = session.header.display_id;
+		const before = new Map(session.latest);
 		const display = await this.displays.settingsForSync(id);
 		const device = await this.device(id);
 		// Treat each preference independently: a denied input must not block a working screen.
@@ -144,33 +175,62 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 			const allowed = await this.transport.allowed(session, { channel, property, value });
 			if (!this.transport.current(session)) return;
 			if (!allowed) session.applied.delete(field);
-			if (!allowed || session.applied.has(field)) continue;
-			const request = new SettingsRequest(session, session.startedAt, 'reconcile');
-			void this.submit(request, { [field]: value }, device).catch(() => {
-				this.logger.warn('Display preference synchronization failed');
-			});
+			const key = actionKey({ channel, property, value });
+			const latest = session.latest.get(key);
+			// Never replay a snapshot taken before a newer edit, even if it has already failed.
+			if (!allowed || session.applied.has(field) || latest?.pending || latest !== before.get(key)) continue;
+			const ticket = {
+				startedAt: latest?.startedAt ?? session.startedAt,
+				clientOrder: latest?.clientOrder,
+				pending: true,
+			};
+			this.schedule(new SettingsRequest(session, ticket, 'reconcile'), { [field]: value }, device);
 		}
+	}
+
+	/** Reserve the target before asynchronous preparation. Ready and PATCH never wait for hardware. */
+	private schedule(request: SettingsRequest, dto: UpdateDisplayDto, graph?: DisplayDeviceEntity): void {
+		const { session, ticket } = request;
+		for (const { channel, property, field } of preferences) {
+			const value = dto[field];
+			if (value != null) session.latest.set(actionKey({ channel, property, value }), ticket);
+		}
+		void this.submit(request, dto, graph).then(
+			() => {
+				ticket.pending = false;
+			},
+			() => {
+				ticket.pending = false;
+				session.sync = undefined;
+				this.logger.warn('Display preference synchronization failed');
+			},
+		);
 	}
 
 	private async submit(request: SettingsRequest, dto: UpdateDisplayDto, graph?: DisplayDeviceEntity): Promise<void> {
 		const { session, source } = request;
 		const displayId = session.header.display_id;
 		const device = graph ?? (await this.device(displayId));
-		if (!this.transport.current(session) || !device.enabled) throw new DisplaysValidationException(rejected.reason);
-		const targets = preferences
-			.filter(({ field }) => dto[field] != null)
-			.map(({ field, channel, property }) => {
-				const target = device.channels.find((item) => item.identifier === String(channel));
-				const slot = target?.properties.find((item) => item.category === property);
-				if (!slot) throw new DisplaysValidationException(rejected.reason);
-				return { requestedDeviceId: device.id, requestedChannelId: target.id, propertyId: slot.id, value: dto[field] };
-			});
+		if (!this.transport.current(session) || !device.enabled) return;
+		const targets: Parameters<PropertyCommandService['executePropertyCommands']>[0] = [];
+		for (const { field, channel, property } of preferences) {
+			const value = dto[field];
+			if (value == null) continue;
+			const target = device.channels.find((item) => item.identifier === String(channel));
+			const slot = target?.properties.find((item) => item.category === property);
+			if (!slot || !isWritable(slot)) continue;
+			const action = { channel, property, value };
+			if (source !== 'reconcile' && !(await this.transport.allowed(session, action))) continue;
+			if (session.latest.get(actionKey(action)) !== request.ticket) continue;
+			targets.push({ requestedDeviceId: device.id, requestedChannelId: target.id, propertyId: slot.id, value });
+		}
+		if (!targets.length || !this.transport.current(session)) return;
 		const result = await this.commands.executePropertyCommands(targets, {
 			requestId: randomUUID(),
 			context: { origin: source === 'admin' ? 'admin' : source === 'panel' ? 'panel.device' : 'api', displayId },
 			platformRequest: request,
 		});
-		if (!result.success && source !== 'reconcile') {
+		if (!result.success) {
 			throw new DisplaysValidationException(result.results.find((item) => !item.success)?.reason ?? rejected.reason);
 		}
 	}
@@ -184,7 +244,7 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 			return rejected;
 		const session = this.transport.session(id);
 		const request = context.platformRequest instanceof SettingsRequest ? context.platformRequest : undefined;
-		const startedAt = request?.startedAt ?? context.startedAt;
+		const startedAt = request?.ticket.startedAt ?? context.startedAt;
 		if (
 			!session ||
 			(request && request.session !== session) ||
@@ -207,6 +267,7 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 		const current = (action: DisplayAction, index: number) => {
 			if (!context.isCurrent(updates[index])) return false;
 			const last = session.latest.get(actionKey(action));
+			if (request) return last === request.ticket;
 			if (clientOrder && last?.clientOrder?.session.toLowerCase() === clientOrder.session.toLowerCase()) {
 				return last.clientOrder.sequence <= clientOrder.sequence;
 			}
@@ -230,38 +291,46 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 		};
 		if (!(await allowed()) || !allCurrent()) return refused();
 
-		if (request?.source !== 'reconcile' && Object.keys(dto).length) {
+		if (!request && Object.keys(dto).length) {
 			try {
 				// A refresh while the owner is saving must not inherit proof of the previous preference.
 				for (const { field } of actions) if (field) session.applied.delete(field);
-				const display = await this.displays.updateFromCommand(id, request?.dto ?? dto, {
+				await this.displays.updateFromCommand(id, dto, {
 					allowed,
 					current: allCurrent,
 				});
-				request?.saved?.(display);
 			} catch (error) {
 				if (error instanceof DisplaysValidationException) return refused();
 				throw error;
 			}
 		}
 		if (!allCurrent()) return refused();
+		const ticket = request?.ticket ?? { startedAt, clientOrder, pending: true };
 		for (const action of actions) {
-			session.latest.set(actionKey(action), { startedAt, clientOrder });
+			session.latest.set(actionKey(action), ticket);
 			if (action.field) session.applied.delete(action.field);
 		}
-		const grants = await Promise.all(actions.map((action) => this.transport.allowed(session, action)));
-		if (!this.transport.current(session) || performance.now() >= deadline) return refused();
+		try {
+			const grants = await Promise.all(actions.map((action) => this.transport.allowed(session, action)));
+			if (!this.transport.current(session) || performance.now() >= deadline) return refused();
 
-		const source = request?.source ?? context.origin ?? 'devices';
-		return outcome(
-			updates,
-			await Promise.all(
-				actions.map((action, index) =>
-					grants[index]
-						? this.transport.send(session, action, source, () => current(action, index), deadline)
-						: Promise.resolve<DisplayCommandStatus>('rejected'),
-				),
-			),
-		);
+			const source = request?.source ?? context.origin ?? 'devices';
+			const execute = async (action: DisplayAction, index: number): Promise<DisplayCommandStatus> => {
+				const status = grants[index]
+					? await this.transport.send(session, action, source, () => current(action, index), deadline)
+					: 'rejected';
+				// One field may fail while another in the same form is still waiting for its reply.
+				const key = actionKey(action);
+				if (action.field && status !== 'applied' && session.latest.get(key) === ticket) {
+					session.latest.set(key, { ...ticket, pending: false });
+					session.sync = undefined;
+				}
+				return status;
+			};
+			return outcome(updates, await Promise.all(actions.map(execute)));
+		} finally {
+			ticket.pending = false;
+			if (actions.some(({ field }) => field && !session.applied.has(field))) session.sync = undefined;
+		}
 	}
 }

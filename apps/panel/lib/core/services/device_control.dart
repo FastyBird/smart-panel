@@ -276,6 +276,14 @@ class DeviceControlService {
 	/// Mute or unmute the microphone.
 	Future<bool> setMicrophoneMute(bool mute) => _inOrder('microphone', 'mute', () => _applyMicrophoneMute(mute));
 
+	/// A local privacy request must follow even a slow input enable. It has no
+	/// remote command deadline and cannot be coalesced with an unmute.
+	Future<bool> muteLocalMicrophone(bool Function() current, {Future<bool> Function()? apply}) =>
+			_inOrder('microphone', null, () async {
+				if (!current()) return false;
+				return apply == null ? _applyMicrophoneMute(true) : apply();
+			});
+
 	Future<bool> _applyMicrophoneMute(bool mute) async {
 		try {
 			if (_isLinux) {

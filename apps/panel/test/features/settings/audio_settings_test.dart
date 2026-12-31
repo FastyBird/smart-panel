@@ -142,7 +142,7 @@ void main() {
   ];
 
   testWidgets(
-    'command mode shares immediate mute choices with Buddy without local writes',
+    'command mode shares mute choices with Buddy without bypassing the repository',
     (tester) async {
       display.choices.usesHardwareCommands = true;
       await pump(tester);

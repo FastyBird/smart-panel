@@ -44,15 +44,15 @@ network identifiers, device names, input audio or private firmware data.
   and wake stay with the inactivity overlay and screen power service. Touch can restore brightness
   offline. There is no grant for physical power or system brightness.
 - An adjustable music stream permits speaker mute and volume. A negotiated zero can mute the stream.
-  The panel can raise it again after verifying its own zero. A mute command, local volume key, focus
-  loss, pause or engine detach cancels that exception. Android cannot distinguish an external mute
-  that leaves the same zero index and mute flag unchanged. Native calls check the resulting window
+  When Android reports mute, volume commands require an explicit enable first. This includes a
+  zero set by the panel because a later external mute can leave the same index and flag.
+  Native calls check the resulting window
   attribute, mute flag or volume index. Success creates no telemetry.
 - A record permission check can explain a denial. Even with permission, Android's global mute setter
   cannot establish consent or prove a safe remote enable, and it supplies no gain control. The provider
   grants neither microphone operation. Legacy server snapshots can request mute but cannot clear it.
   The app starts with capture blocked. That local default alone leaves Android's global microphone
-  state unchanged.
+  state unchanged. A user switching the microphone off locally also requests a hardware mute offline.
 
 ## Verification without a device
 

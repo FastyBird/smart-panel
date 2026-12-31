@@ -405,6 +405,58 @@ describe('StateTracker', () => {
 	});
 
 	describe('baseline', () => {
+		it('resumes a wait registered offline on a fresh baseline without emitting an edge', () => {
+			tracker.watch({ propertyId: 'occ', to: true }, fire);
+			report('occ', false);
+			tracker.setAvailability('occ', { online: false });
+			const level = jest.fn();
+			tracker.watch({ propertyId: 'occ', mode: 'level', to: true }, level);
+
+			tracker.report('occ', { value: true, online: true, baseline: true });
+			expect(level).toHaveBeenCalledWith({ propertyId: 'occ', from: false, to: true });
+			report('occ', true);
+			expect(level).toHaveBeenCalledTimes(1);
+			expect(fired).toEqual([]);
+			report('occ', false);
+			report('occ', true);
+			expect(fired).toHaveLength(1);
+		});
+
+		it.each([
+			{ threshold: { above: 10 }, target: 11, band: 9, outside: 8 },
+			{ threshold: { below: 10 }, target: 9, band: 11, outside: 12 },
+		])('retains the hysteresis latch through a baseline at $band', ({ threshold, target, band, outside }) => {
+			const spec = { propertyId: 'temp', ...threshold, hysteresis: 2 };
+			tracker.watch(spec, fire);
+			tracker.watch({ ...spec, forSeconds: 2 }, fire);
+			report('temp', outside);
+			report('temp', target);
+			clock.advanceSeconds(2);
+			expect(fired).toHaveLength(2);
+
+			tracker.setAvailability('temp', { valid: false });
+			tracker.report('temp', { value: band, baseline: true });
+			report('temp', target);
+			clock.advanceSeconds(3);
+			expect(fired).toHaveLength(2);
+
+			tracker.report('temp', { value: outside, baseline: true });
+			report('temp', target);
+			clock.advanceSeconds(2);
+			expect(fired).toHaveLength(4);
+		});
+
+		it('restarts an unfinished duration from the recovered sample inside the band', () => {
+			tracker.watch({ propertyId: 'temp', above: 10, hysteresis: 2, forSeconds: 3 }, fire);
+			report('temp', 11);
+			clock.advanceSeconds(2);
+			tracker.report('temp', { value: 9, baseline: true });
+			clock.advanceSeconds(2);
+			expect(fired).toEqual([]);
+			clock.advanceSeconds(1);
+			expect(fired).toEqual([{ propertyId: 'temp', to: 9, heldForMs: 3000, rearmed: true }]);
+		});
+
 		it('does not fire when seeded, and uses the seeded value as the baseline of the next transition', () => {
 			tracker.watch({ propertyId: 'occ', to: true }, fire);
 			tracker.watch({ propertyId: 'temp', above: 25 }, fire);

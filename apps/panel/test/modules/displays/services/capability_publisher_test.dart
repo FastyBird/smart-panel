@@ -290,6 +290,118 @@ void main() {
     },
   );
 
+  test(
+    'a failed reconnect read retries on the same socket until settings are fresh',
+    () {
+      fakeAsync((clock) {
+        var fetches = 0;
+        publisher = DisplayCapabilityPublisher(
+          socket,
+          () => display,
+          hardware,
+          refreshSettings: (current) async => ++fetches == 3 && current(),
+        );
+        socket.connect('first');
+        publisher.start();
+        clock.flushMicrotasks();
+        expect(fetches, 0);
+        socket.accepted = false;
+        socket.connect('second');
+        clock.flushMicrotasks();
+        expect(fetches, 1);
+        socket.accepted = true;
+        clock.elapse(const Duration(seconds: 1));
+        expect(fetches, 2);
+        clock.elapse(const Duration(seconds: 2));
+        expect(fetches, 3);
+        unawaited(publisher.refresh());
+        clock.elapse(const Duration(minutes: 1));
+        expect(fetches, 3);
+        expect(clock.nonPeriodicTimerCount, 0);
+      });
+    },
+  );
+
+  test(
+    'failed settings reads stay bounded and explicit refresh can recover',
+    () {
+      fakeAsync((clock) {
+        var fetches = 0;
+        publisher = DisplayCapabilityPublisher(
+          socket,
+          () => display,
+          hardware,
+          refreshSettings: (current) async => ++fetches == 5,
+        );
+        socket.connect('first');
+        publisher.start();
+        clock.flushMicrotasks();
+        socket.connect('second');
+        clock.elapse(const Duration(minutes: 1));
+        expect(fetches, 4);
+        expect(clock.nonPeriodicTimerCount, 0);
+        unawaited(publisher.refresh());
+        clock.flushMicrotasks();
+        unawaited(publisher.refresh());
+        clock.flushMicrotasks();
+        expect(fetches, 5);
+      });
+    },
+  );
+
+  test('a refresh during negotiation supersedes the first probe', () async {
+    var negotiations = 0;
+    var probes = 0;
+    hardware.next = () async {
+      probes++;
+      return _fixture;
+    };
+    publisher = DisplayCapabilityPublisher(
+      socket,
+      () => display,
+      hardware,
+      onNegotiating: () {
+        if (++negotiations == 1) unawaited(publisher.refresh());
+      },
+    );
+    socket.connect('a');
+    publisher.start();
+    await pumpEventQueue();
+
+    expect(negotiations, 2);
+    expect(probes, 1);
+    expect(socket.messages.single['sequence'], 2);
+  });
+
+  test('a busy refresh supersedes both pending reports and probes again', () {
+    fakeAsync((clock) {
+      final pending = Completer<SocketCommandResponseModel?>();
+      socket.reply = () => pending.future;
+      socket.connect('a');
+      publisher.start();
+      clock.flushMicrotasks();
+      socket.requested!('', {'version': 1});
+      clock.flushMicrotasks();
+      socket.reply = () async => SocketCommandResponseModel(
+        status: false,
+        message: 'Display capability refresh busy',
+      );
+      socket.requested!('', {'version': 1});
+      clock.flushMicrotasks();
+      pending.complete(null);
+      clock.flushMicrotasks();
+      expect(socket.messages, hasLength(3));
+      expect(clock.nonPeriodicTimerCount, 1);
+
+      socket.reply = null;
+      hardware.next = () async => const HardwareCapabilities.unknown();
+      clock.elapse(const Duration(seconds: 1));
+      expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
+      expect(socket.messages.last['complete'], isFalse);
+      expect(clock.nonPeriodicTimerCount, 0);
+    });
+  });
+
   test('re-probes on the same socket after timeout and ignores a late ACK', () {
     fakeAsync((clock) {
       final lateAck = Completer<SocketCommandResponseModel?>();

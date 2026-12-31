@@ -87,6 +87,37 @@ void main() {
     });
   });
 
+  test(
+    'a late wake cannot undo an acknowledged sleep after its guard retires',
+    () {
+      onFakeClock((clock) {
+        on = Completer<bool>();
+        final results = <bool>[];
+        service
+            .requestPower(off: false, mayApply: () => true)
+            .then(results.add);
+        clock.elapse(const Duration(seconds: 5));
+        var pending = true;
+        service.requestPower(off: true, mayApply: () => pending).then((ok) {
+          results.add(ok);
+          pending = false;
+        });
+        off.complete(true);
+        clock.flushMicrotasks();
+        expect(results, [false, true]);
+        expect(service.isScreenOff, isTrue);
+        on.complete(true);
+        clock.flushMicrotasks();
+        expect(calls, ['on', 'off', 'off']);
+        expect(service.isScreenOff, isTrue);
+        unawaited(service.screenOn());
+        clock.flushMicrotasks();
+        expect(calls.last, 'on');
+        expect(service.isScreenOff, isFalse);
+      });
+    },
+  );
+
   test('wakes the screen only once it is off', () async {
     final turnedOff = service.screenOff();
     final wokenUp = service.screenOn();
