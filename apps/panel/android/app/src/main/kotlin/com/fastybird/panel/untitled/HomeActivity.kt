@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -85,14 +86,34 @@ class HomeActivity : Activity() {
 						rollback = previous
 					}
 				}
-				handoff = HomeSettingsHandoff(activity.taskId, picker.packageName, picker.name, picker.targetActivity)
+				handoff = HomeSettingsHandoff(
+					activity.taskId, picker.packageName, picker.name, picker.targetActivity,
+					forwardedTargets(manager, picker, flags)
+				)
 				handler.postDelayed(timeout, 3000L)
 				activity.startActivity(settings)
-				// Catch a short-lived Home settings entry before it forwards to the role picker.
 				checkHandoff()
 			} catch (_: RuntimeException) {
 				finish(false)
 			}
+		}
+
+		// Android's no-history Home entry can finish before our first lifecycle callback.
+		// Identify the lasting role picker in the same system package. This is a
+		// metadata query only. Always launch the public ACTION_HOME_SETTINGS entry.
+		@Suppress("DEPRECATION")
+		private fun forwardedTargets(manager: PackageManager, picker: ActivityInfo, flags: Int): Set<String> {
+			if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || picker.flags and ActivityInfo.FLAG_NO_HISTORY == 0) {
+				return emptySet()
+			}
+			val role = Intent("android.intent.action.MANAGE_DEFAULT_APP").setPackage(picker.packageName)
+			val target = runCatching {
+				manager.queryIntentActivities(role, flags).singleOrNull()?.activityInfo
+			}.getOrNull() ?: return emptySet()
+			if (target.packageName != picker.packageName || !target.exported ||
+				target.permission != "android.permission.MANAGE_ROLE_HOLDERS"
+			) return emptySet()
+			return setOfNotNull(target.name, target.targetActivity)
 		}
 
 		fun onTransition() {

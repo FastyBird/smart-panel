@@ -29,12 +29,21 @@ picker leaves it eligible. Only Android controls the default. The panel checks f
 launcher and a Home picker before offering itself. On API 29 and later it also checks role availability.
 Screen pinning and lock task mode block the shortcut. The panel opens the system handler for
 [Home settings](https://developer.android.com/reference/android/provider/Settings#ACTION_HOME_SETTINGS)
-in its own task. It checks that the handler or its declared alias target reaches the top of that task.
+in its own task. It checks for the handler or its declared alias target at the top of that task.
+
+On Android 10 and later the [system Home entry](https://android.googlesource.com/platform/packages/modules/Permission/+/26231a7eac744c7d2a8fea4740926620f56b20c6/PermissionController/src/com/android/permissioncontroller/role/ui/HomeSettingsActivity.java)
+can forward directly to the default app picker and finish before the panel pauses. For an entry marked
+`noHistory`, the panel also recognizes the destination or its alias target in the same task and system
+package. The package must declare a single exported handler for `android.intent.action.MANAGE_DEFAULT_APP`
+protected by `android.permission.MANAGE_ROLE_HOLDERS`. The panel only reads this metadata. It does not
+request that permission or launch the protected activity directly.
+
 Android must also pause the panel or, in [multi-window mode](https://developer.android.com/develop/ui/views/layout/support-multi-window-mode#multi-resume)
 on Android 10 and later, give another activity the top resumed position. An incoming call or a focus change
 alone cannot confirm the launch. If the launch throws or either check is missing after three seconds,
 the panel reports the problem and restores the previous eligibility. This can happen when vendor firmware
-hides the destination or forces Settings into a separate task. Use the device's own settings for recovery.
+hides the destination, uses an unrecognized forwarding route or forces Settings into a separate task.
+Use the device's own settings for recovery.
 
 A vendor setting named “Home App” may only launch an app on boot. Record that result as **vendor startup only**
 unless the standard picker, Home key and restoration have been verified independently.
@@ -120,7 +129,8 @@ intent delivery, task reuse and boot separately. Record each step against the ex
    and unchanged Home eligibility. Verify the disabled shortcut while an offline error covers the lock.
    On Android 10 and later, repeat in split screen or freeform if supported. Leave the picker open
    beside the panel for over three seconds. Confirm Smart Panel stays listed, then cancel and verify
-   the original launcher remains the default. Repeat in full screen. If a launch is silently blocked,
+   the original launcher remains the default. Repeat in full screen. On firmware that forwards to the
+   default app picker, check both the Maintenance offer and the recovery shortcut. If a launch is silently blocked,
    interrupt the panel with the notification shade, an incoming call or another app in split screen.
    Confirm the previous eligibility is restored in each case. Record a separate-task or hidden picker
    as unverified, even if it appears on screen.

@@ -7,6 +7,7 @@ internal class HomeSettingsHandoff(
 	private val packageName: String,
 	private val activityName: String,
 	private val aliasTarget: String?,
+	private val forwardedTargets: Set<String> = emptySet(),
 ) {
 	private var sawPicker = false
 	private var leftPanel = false
@@ -18,7 +19,8 @@ internal class HomeSettingsHandoff(
 	}
 
 	fun observeTop(task: Int, pkg: String, name: String) {
-		if (task == taskId && pkg == packageName && (name == activityName || name == aliasTarget)) {
+		if (task != taskId || pkg != packageName) return
+		if (name == activityName || name == aliasTarget || name in forwardedTargets) {
 			sawPicker = true
 		}
 	}

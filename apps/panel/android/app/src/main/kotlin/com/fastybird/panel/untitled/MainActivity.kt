@@ -116,6 +116,12 @@ class MainActivity : FlutterActivity() {
 		super.onPause()
 	}
 
+	override fun onStop() {
+		// The role picker can replace its entry after pause but before it covers us.
+		homeSettings?.onTransition()
+		super.onStop()
+	}
+
 	override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
 		homeSettings?.cancel()
 		homeSettings = null

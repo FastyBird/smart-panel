@@ -4,6 +4,36 @@ package com.fastybird.smartpanel
 fun main() {
 	fun request() = HomeSettingsHandoff(5, "system.settings", "HomePicker", "HomeTarget")
 
+	fun forwarding() = HomeSettingsHandoff(
+		5, "system.settings", "HomePicker", "HomeTarget", setOf("DefaultApp", "DefaultTarget")
+	)
+
+	with(forwarding()) {
+		// Neither observation sees the intermediate Home activity.
+		observeTop(5, "panel", "MainActivity")
+		onTransition()
+		observeTop(5, "system.settings", "DefaultApp")
+		check(confirmed)
+	}
+	with(forwarding()) {
+		observeTop(5, "system.settings", "DefaultTarget")
+		check(!confirmed)
+		onTransition()
+		check(confirmed)
+	}
+	with(forwarding()) {
+		onTransition()
+		observeTop(5, "other.app", "DefaultApp")
+		observeTop(7, "system.settings", "DefaultApp")
+		observeTop(5, "system.settings", "Bluetooth")
+		check(!confirmed)
+	}
+	with(request()) {
+		onTransition()
+		observeTop(5, "system.settings", "DefaultApp")
+		check(!confirmed)
+	}
+
 	with(request()) {
 		// A call, a different Settings page or a picker in another task can all interrupt the panel.
 		onTransition()
