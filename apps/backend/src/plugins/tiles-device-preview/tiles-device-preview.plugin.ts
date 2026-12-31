@@ -56,6 +56,10 @@ export class TilesDevicePreviewPlugin {
 
 		this.tilesMapper.registerMapping<DevicePreviewTileEntity, CreateDevicePreviewTileDto, UpdateDevicePreviewTileDto>({
 			type: TILES_DEVICE_PREVIEW_TYPE,
+			display: {
+				plugin: TILES_DEVICE_PREVIEW_PLUGIN_NAME,
+				resolve: (tile) => ({ kind: 'device', deviceId: tile.deviceId }),
+			},
 			class: DevicePreviewTileEntity,
 			createDto: CreateDevicePreviewTileDto,
 			updateDto: UpdateDevicePreviewTileDto,

@@ -433,18 +433,18 @@ class _Head extends StatelessWidget {
         ],
         if (actions.isNotEmpty) ...[
           SizedBox(height: AppSpacings.scale(tight ? 4 : 12) + gap),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          // This pane scrolls. Keep recovery actions readable on the
+          // square instead of squeezing three labels into a single row.
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: AppSpacings.scale(6),
+            runSpacing: AppSpacings.scale(6),
             children: [
-              for (final (index, action) in actions.indexed) ...[
-                if (index > 0) SizedBox(width: AppSpacings.scale(6)),
-                Flexible(
-                  child: SizedBox(
-                    width: AppSpacings.scale(StartupMetrics.buttonMaxWidth),
-                    child: _Button(action: action, sizeClass: sizeClass),
-                  ),
+              for (final action in actions)
+                SizedBox(
+                  width: AppSpacings.scale(StartupMetrics.buttonMaxWidth),
+                  child: _Button(action: action, sizeClass: sizeClass),
                 ),
-              ],
             ],
           ),
         ],

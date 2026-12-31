@@ -7,11 +7,14 @@ import { CreateTileDto } from '../dto/create-tile.dto';
 import { UpdateTileDto } from '../dto/update-tile.dto';
 import { TileEntity } from '../entities/dashboard.entity';
 
+import type { DisplayContributor, DisplayTileDependency } from './display-content-scope';
+
 export interface TileTypeMapping<
 	TTile extends TileEntity,
 	TCreateDTO extends CreateTileDto,
 	TUpdateDTO extends UpdateTileDto,
 > {
+	display?: DisplayContributor<TTile, DisplayTileDependency>;
 	type: string; // e.g., 'device-preview', 'clock'
 	class: new (...args: any[]) => TTile; // Constructor for the tile class
 	createDto: new (...args: any[]) => TCreateDTO; // Constructor for the Create DTO
@@ -22,7 +25,7 @@ export interface TileTypeMapping<
 export class TilesTypeMapperService {
 	private readonly logger = createExtensionLogger(DASHBOARD_MODULE_NAME, 'TilesTypeMapperService');
 
-	private readonly mappings = new Map<string, TileTypeMapping<any, any, any>>();
+	private readonly mappings = new Map<string, TileTypeMapping<TileEntity, CreateTileDto, UpdateTileDto>>();
 
 	registerMapping<TTile extends TileEntity, TCreateDTO extends CreateTileDto, TUpdateDTO extends UpdateTileDto>(
 		mapping: TileTypeMapping<TTile, TCreateDTO, TUpdateDTO>,
@@ -30,6 +33,11 @@ export class TilesTypeMapperService {
 		this.mappings.set(mapping.type, mapping);
 
 		this.logger.log(`[REGISTERED] Tile type '${mapping.type}' added. Total mappings: ${this.mappings.size}`);
+	}
+
+	getDisplayContributor(entity: TileEntity): DisplayContributor<TileEntity, DisplayTileDependency> | undefined {
+		const mapping = this.mappings.get(entity.type);
+		return mapping?.class === entity.constructor ? mapping.display : undefined;
 	}
 
 	getMapping<TTile extends TileEntity, TCreateDTO extends CreateTileDto, TUpdateDTO extends UpdateTileDto>(

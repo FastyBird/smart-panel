@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/core/services/mdns_discovery.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/android_home.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 
 /// Discovery state enum
@@ -363,6 +364,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
               label: localizations.discovery_button_cancel,
               onPressed: _cancelDiscovery,
             ),
+            if (AndroidHome.isAndroid) AndroidHome.recovery(context),
           ],
         );
 
@@ -385,6 +387,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
             ],
           ),
           actions: [
+            if (AndroidHome.isAndroid) AndroidHome.recovery(context),
             searchAgain,
             enterAddress,
             StartupAction(
@@ -421,6 +424,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
               primary: true,
               onPressed: _startDiscovery,
             ),
+            if (AndroidHome.isAndroid) AndroidHome.recovery(context),
           ],
         );
 

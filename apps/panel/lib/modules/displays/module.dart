@@ -473,7 +473,7 @@ class DisplaysModuleService {
       // Trigger app reset to discovery state
       // This will be handled by the startup manager
       final startupManager = locator.get<StartupManagerService>();
-      startupManager.resetToDiscovery();
+      unawaited(startupManager.resetToDiscovery());
     }
   }
 
@@ -502,7 +502,7 @@ class DisplaysModuleService {
 
       // Trigger app reset to discovery state
       final startupManager = locator.get<StartupManagerService>();
-      startupManager.resetToDiscovery();
+      unawaited(startupManager.resetToDiscovery());
     }
   }
 }

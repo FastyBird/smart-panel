@@ -34,7 +34,8 @@
     "lockScreen": "Ekran zablokowany",
     "profileGeneral": "Ustawienia ogólne",
     "profileSecurity": "Ustawienia bezpieczeństwa",
-    "yourProfile": "Twój profil"
+    "yourProfile": "Twój profil",
+    "preferences": "Preferencje"
   },
   "messages": {
     "sessionExpired": "Sesja nie jest już ważna. Zaloguj się ponownie.",
@@ -62,7 +63,8 @@
       "title": "Nazwa użytkownika",
       "validation": {
         "required": "Proszę podać nazwę użytkownika"
-      }
+      },
+      "help": "Nie można tu zmienić"
     },
     "password": {
       "title": "Hasło",
@@ -94,7 +96,17 @@
     },
     "language": {
       "title": "Język",
-      "placeholder": "Użyj domyślnego języka przeglądarki"
+      "placeholder": "Użyj domyślnego języka przeglądarki",
+      "help": "Tylko dla panelu administracyjnego; każdy wyświetlacz ma własny."
+    },
+    "theme": {
+      "title": "Motyw",
+      "help": "Zapisany w tej przeglądarce.",
+      "options": {
+        "auto": "Systemowy",
+        "light": "Jasny",
+        "dark": "Ciemny"
+      }
     },
     "currentPassword": {
       "title": "Obecne hasło",
@@ -115,7 +127,7 @@
       "help": "Potwierdź nowe hasło",
       "validation": {
         "required": "Proszę powtórzyć nowe hasło",
-        "different": "Wprowadzone nowe hasła nie są identyczne"
+        "different": "Hasła nie są zgodne."
       }
     }
   },
@@ -143,22 +155,43 @@
     },
     "goToSignIn": {
       "title": "Przejdź do logowania"
+    },
+    "updatePassword": {
+      "title": "Zmień hasło"
+    },
+    "retry": {
+      "title": "Spróbuj ponownie"
+    }
+  },
+  "avatar": {
+    "alt": "Twój obraz",
+    "title": "Awatar z Twojego e-maila",
+    "help": "Używa Gravatara dla {email}. Gdy go nie ma, wyświetlane są inicjały.",
+    "noEmail": "Gravatar zostanie użyty, gdy podasz e-mail. Do tego czasu wyświetlane są inicjały.",
+    "change": "Zmień w Gravatarze"
+  },
+  "strength": {
+    "title": "Siła hasła",
+    "levels": {
+      "1": "Słabe. Użyj co najmniej 8 znaków.",
+      "2": "Średnie. Dłuższe jest silniejsze: spróbuj krótkiego zdania.",
+      "3": "Dobre.",
+      "4": "Silne."
     }
   },
   "tokens": {
     "title": "Tokeny dostępu osobistego",
-    "create": "Utwórz token",
+    "create": "Nowy token",
     "revoke": "Cofnij",
-    "never": "Nigdy",
-    "description": "Tokeny dostępu osobistego pozwalają zewnętrznym aplikacjom uwierzytelniać się w API w Twoim imieniu.",
+    "revokeOne": "Cofnij token {name}",
+    "created": "Utworzono {date}",
+    "lastUsed": "ostatnio użyty: {when}",
+    "neverUsed": "nigdy nieużyty",
+    "expires": "Wygasa: {when}",
+    "expired": "Wygasł: {when}",
+    "neverExpires": "Wygasa: nigdy",
+    "description": "Tokeny działają w Twoim imieniu, dla skryptów i integracji. Sekret jest pokazywany tylko raz, przy tworzeniu.",
     "noTokens": "Brak jeszcze tokenów dostępu osobistego.",
-    "columns": {
-      "name": "Nazwa",
-      "created": "Utworzony",
-      "lastUsed": "Ostatnio używany",
-      "expires": "Wygasa",
-      "actions": "Akcje"
-    },
     "createDialog": {
       "title": "Utwórz token dostępu osobistego",
       "name": "Nazwa tokena",
@@ -192,7 +225,8 @@
       "createError": "Nie udało się utworzyć tokena dostępu osobistego.",
       "revoked": "Token pomyślnie cofnięty.",
       "revokeError": "Nie udało się cofnąć tokena.",
-      "copyError": "Nie udało się skopiować tokena do schowka."
+      "copyError": "Nie udało się skopiować tokena do schowka.",
+      "loadError": "Nie udało się wczytać tokenów."
     }
   },
   "subHeadings": {

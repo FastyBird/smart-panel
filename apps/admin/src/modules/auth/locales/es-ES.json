@@ -34,7 +34,8 @@
     "lockScreen": "Pantalla bloqueada",
     "profileGeneral": "Configuración general",
     "profileSecurity": "Configuración de seguridad",
-    "yourProfile": "Tu perfil"
+    "yourProfile": "Tu perfil",
+    "preferences": "Preferencias"
   },
   "messages": {
     "sessionExpired": "Su sesión ya no es válida. Inicie sesión de nuevo.",
@@ -62,7 +63,8 @@
       "title": "Nombre de usuario",
       "validation": {
         "required": "Por favor ingresa tu nombre de usuario"
-      }
+      },
+      "help": "No se puede cambiar aquí"
     },
     "password": {
       "title": "Contraseña",
@@ -94,7 +96,17 @@
     },
     "language": {
       "title": "Idioma",
-      "placeholder": "Usar idioma predeterminado del navegador"
+      "placeholder": "Usar idioma predeterminado del navegador",
+      "help": "Solo para la administración; cada pantalla tiene el suyo."
+    },
+    "theme": {
+      "title": "Tema",
+      "help": "Se guarda en este navegador.",
+      "options": {
+        "auto": "Sistema",
+        "light": "Claro",
+        "dark": "Oscuro"
+      }
     },
     "currentPassword": {
       "title": "Contraseña actual",
@@ -115,7 +127,7 @@
       "help": "Confirma tu nueva contraseña",
       "validation": {
         "required": "Por favor repite tu nueva contraseña",
-        "different": "Las nuevas contraseñas ingresadas no coinciden"
+        "different": "Las contraseñas no coinciden."
       }
     }
   },
@@ -143,22 +155,43 @@
     },
     "goToSignIn": {
       "title": "Ir al inicio de sesión"
+    },
+    "updatePassword": {
+      "title": "Cambiar contraseña"
+    },
+    "retry": {
+      "title": "Reintentar"
+    }
+  },
+  "avatar": {
+    "alt": "Tu imagen",
+    "title": "Avatar de tu correo",
+    "help": "Usa Gravatar para {email}. Si no hay ninguno, se muestran las iniciales.",
+    "noEmail": "Usa Gravatar cuando añadas tu correo. Hasta entonces se muestran tus iniciales.",
+    "change": "Cambiar en Gravatar"
+  },
+  "strength": {
+    "title": "Seguridad de la contraseña",
+    "levels": {
+      "1": "Débil. Usa al menos 8 caracteres.",
+      "2": "Aceptable. Más larga es más segura: prueba con una frase corta.",
+      "3": "Buena.",
+      "4": "Fuerte."
     }
   },
   "tokens": {
     "title": "Tokens de acceso personal",
-    "create": "Crear token",
+    "create": "Nuevo token",
     "revoke": "Revocar",
-    "never": "Nunca",
-    "description": "Los tokens de acceso personal permiten que aplicaciones externas se autentiquen con la API en su nombre.",
+    "revokeOne": "Revocar el token {name}",
+    "created": "Creado el {date}",
+    "lastUsed": "último uso: {when}",
+    "neverUsed": "nunca usado",
+    "expires": "Caduca: {when}",
+    "expired": "Caducado: {when}",
+    "neverExpires": "Caduca: nunca",
+    "description": "Los tokens actúan en tu nombre, para scripts e integraciones. El secreto se muestra una sola vez, al crearlo.",
     "noTokens": "Aún no hay tokens de acceso personal.",
-    "columns": {
-      "name": "Nombre",
-      "created": "Creado",
-      "lastUsed": "Último uso",
-      "expires": "Caduca",
-      "actions": "Acciones"
-    },
     "createDialog": {
       "title": "Crear token de acceso personal",
       "name": "Nombre del token",
@@ -192,7 +225,8 @@
       "createError": "No se pudo crear el token de acceso personal.",
       "revoked": "Token revocado correctamente.",
       "revokeError": "No se pudo revocar el token.",
-      "copyError": "No se pudo copiar el token al portapapeles."
+      "copyError": "No se pudo copiar el token al portapapeles.",
+      "loadError": "No se pudieron cargar los tokens."
     }
   },
   "subHeadings": {

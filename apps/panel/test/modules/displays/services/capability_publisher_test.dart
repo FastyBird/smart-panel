@@ -11,6 +11,17 @@ import 'package:fastybird_smart_panel/modules/displays/services/hardware_provide
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _SuccessfulCheck extends Fake implements Process {
+  @override
+  int get pid => 1;
+  @override
+  Stream<List<int>> get stdout => const Stream.empty();
+  @override
+  Stream<List<int>> get stderr => const Stream.empty();
+  @override
+  Future<int> get exitCode async => 0;
+}
+
 class _Socket extends SocketService {
   @override
   String? sessionId;
@@ -535,41 +546,59 @@ void main() {
   );
 
   test(
-    'Linux probes keep the control service backlight after device changes',
+    'Linux probes rediscover a backlight and keep the replacement while valid',
     () async {
       final directory = await Directory.systemTemp.createTemp();
       addTearDown(() => directory.delete(recursive: true));
       final path = '${directory.path}/panel';
       await Directory(path).create();
       await File('$path/max_brightness').writeAsString('255');
+      final checks = <String>[];
       final device = DeviceControlService(
         isLinux: true,
         backlights: directory.path,
+        startProcess: (program, args, {environment}) async {
+          expect(program, 'test');
+          expect(args.first, '-w');
+          checks.add(args.last);
+          return _SuccessfulCheck();
+        },
       );
       expect((await device.linuxBacklight())?.path, path);
-      await Directory(path).rename('${directory.path}/replacement');
-      final checks = <String>[];
+      expect(checks, ['$path/brightness']);
+      checks.clear();
+      await Directory(path).delete(recursive: true);
+      await Directory('${directory.path}/broken').create();
       final provider = PlatformHardwareProvider(
         platform: 'linux',
         device: device,
-        run: (program, args) async {
-          if (program == 'test') checks.add(args.last);
-          return ProcessResult(0, 0, '', '');
-        },
+        run: (program, args) async => ProcessResult(0, 0, '', ''),
       );
       expect(
         (await provider.probe()).channels.first.properties.single.brightness,
         isNull,
       );
       expect(checks, isEmpty);
-      await Directory(path).create();
-      await File('$path/max_brightness').writeAsString('100');
+      final replacement = '${directory.path}/replacement';
+      await Directory(replacement).create();
+      await File('$replacement/max_brightness').writeAsString('100');
       expect(
         (await provider.probe()).channels.first.properties.single.brightness,
         BrightnessRoute.backlight,
       );
-      expect(checks, ['$path/brightness']);
-      expect((await device.linuxBacklight())?.maximum, 100);
+      expect(checks, ['$replacement/brightness']);
+      await Directory(path).create();
+      await File('$path/max_brightness').writeAsString('255');
+      await provider.probe();
+      expect(await device.linuxBacklight(), (path: replacement, maximum: 100));
+      await Directory(replacement).delete(recursive: true);
+      await provider.probe();
+      expect(checks, [
+        '$replacement/brightness',
+        '$replacement/brightness',
+        '$replacement/brightness',
+        '$path/brightness',
+      ]);
     },
   );
 
@@ -584,10 +613,16 @@ void main() {
       final calls = <String>[];
       final provider = PlatformHardwareProvider(
         platform: 'linux',
-        device: DeviceControlService(isLinux: true, backlights: directory.path),
+        device: DeviceControlService(
+          isLinux: true,
+          backlights: directory.path,
+          startProcess: (program, args, {environment}) async {
+            calls.add('$program ${args.join(' ')}');
+            return _SuccessfulCheck();
+          },
+        ),
         run: (program, args) async {
           calls.add('$program ${args.join(' ')}');
-          if (program == 'test') return ProcessResult(1, 0, '', '');
           if (!mixer) throw const ProcessException('timeout', []);
           return ProcessResult(
             1,

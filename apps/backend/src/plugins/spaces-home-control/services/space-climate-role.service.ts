@@ -44,7 +44,7 @@ const CLIMATE_AUXILIARY_CATEGORIES = [
 /**
  * All climate actuator categories (primary + auxiliary)
  */
-const CLIMATE_ACTUATOR_CATEGORIES = [...CLIMATE_PRIMARY_CATEGORIES, ...CLIMATE_AUXILIARY_CATEGORIES];
+export const CLIMATE_ACTUATOR_CATEGORIES = [...CLIMATE_PRIMARY_CATEGORIES, ...CLIMATE_AUXILIARY_CATEGORIES];
 
 /**
  * All climate device categories (actuators + sensors)

@@ -79,7 +79,7 @@ export class DerivedMediaEndpointService {
 	/**
 	 * Build endpoints for a single device based on its capability summary.
 	 */
-	private buildEndpointsForDevice(spaceId: string, summary: MediaCapabilitySummaryModel): DerivedMediaEndpointModel[] {
+	buildEndpointsForDevice(spaceId: string, summary: MediaCapabilitySummaryModel): DerivedMediaEndpointModel[] {
 		const endpoints: DerivedMediaEndpointModel[] = [];
 		const types = this.determineEndpointTypes(summary);
 

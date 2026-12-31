@@ -11,6 +11,7 @@ import {
 	PlatformCommandResult,
 } from '../../../modules/devices/platforms/device.platform';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
+import { platformAnswerLimitMs } from '../../../modules/devices/services/property-command-dispatch.service';
 import { SUPERSEDED_COMMAND_REASON } from '../../../modules/devices/services/property-command-order.registry';
 import { PropertyCommandService } from '../../../modules/devices/services/property-command.service';
 import { DisplaysValidationException } from '../../../modules/displays/displays.exceptions';
@@ -155,11 +156,12 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 	}
 
 	private async device(displayId: string): Promise<DisplayDeviceEntity> {
+		// A disabled device must fail synchronization so the same Ready can retry after it is enabled.
 		return this.database
 			.createQueryBuilder(DisplayDeviceEntity, 'device')
 			.leftJoinAndSelect('device.channels', 'channel')
 			.leftJoinAndSelect('channel.properties', 'property')
-			.where('device.identifier = :displayId', { displayId })
+			.where('device.identifier = :displayId AND device.enabled = :enabled', { displayId, enabled: true })
 			.callListeners(false)
 			.getOneOrFail();
 	}
@@ -212,7 +214,7 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 		const { session, source } = request;
 		const displayId = session.header.display_id;
 		const device = graph ?? (await this.device(displayId));
-		if (!this.transport.current(session) || !device.enabled) return;
+		if (!this.transport.current(session)) return;
 		const targets: Parameters<PropertyCommandService['executePropertyCommands']>[0] = [];
 		for (const { field, channel, property } of preferences) {
 			const value = dto[field];
@@ -240,6 +242,8 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 		updates: readonly IDevicePropertyData[],
 		context: PlatformCommandContext,
 	): Promise<PlatformCommandResult> {
+		// The dispatcher stops waiting at this limit even for preferences without an intent deadline.
+		const answerDeadline = performance.now() + platformAnswerLimitMs(this, updates.length);
 		const id = updates[0]?.device.identifier;
 		if (!id || updates.some(({ device }) => device.id !== updates[0].device.id || device.identifier !== id))
 			return rejected;
@@ -276,6 +280,7 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 		};
 		// Expire transient requests while they are waiting for admission, too.
 		const deadline = Math.min(
+			answerDeadline,
 			performance.now() + ((context.deadlineAt ?? Infinity) - Date.now()),
 			actions.some((action) => !action.field) ? startedAt + COMMAND_TIMEOUT_MS : Infinity,
 		);

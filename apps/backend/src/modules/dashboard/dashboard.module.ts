@@ -2,6 +2,7 @@ import { Module, OnModuleInit } from '@nestjs/common';
 import { ConfigModule as NestConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { AutomationsModule } from '../automations/automations.module';
 import { ModulesTypeMapperService } from '../config/services/modules-type-mapper.service';
 import { DisplaysModule } from '../displays/displays.module';
 import { ExtensionsService } from '../extensions/services/extensions.service';
@@ -32,6 +33,7 @@ import { DataSourceCreateBuilderRegistryService } from './services/data-source-c
 import { DataSourceRelationsLoaderRegistryService } from './services/data-source-relations-loader-registry.service';
 import { DataSourcesTypeMapperService } from './services/data-source-type-mapper.service';
 import { DataSourcesService } from './services/data-sources.service';
+import { DisplayContentScopeService } from './services/display-content-scope.service';
 import { ModuleResetService } from './services/module-reset.service';
 import { PageCreateBuilderRegistryService } from './services/page-create-builder-registry.service';
 import { PageRelationsLoaderRegistryService } from './services/page-relations-loader-registry.service';
@@ -56,8 +58,10 @@ import { TilesService } from './services/tiles.service';
 		StatsModule,
 		SwaggerModule,
 		DisplaysModule,
+		AutomationsModule,
 	],
 	providers: [
+		DisplayContentScopeService,
 		PagesService,
 		PagesBulkService,
 		TilesService,
@@ -77,6 +81,7 @@ import { TilesService } from './services/tiles.service';
 	],
 	controllers: [PagesController, TilesController, DataSourceController],
 	exports: [
+		DisplayContentScopeService,
 		PagesService,
 		TilesService,
 		DataSourcesService,

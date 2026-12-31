@@ -83,6 +83,23 @@ void main() {
     );
   });
 
+  test(
+    'a pairing reset preserves the installation identity across restart',
+    () async {
+      final storage = reopen();
+      await storage.write(key: 'api_secret', value: 'paired');
+      final identity = AppInfo.installationAddress(storage, () async => null);
+      await storage.delete(key: 'api_secret', throwOnFailure: true);
+      final original = await identity;
+      final restarted = reopen();
+      expect(await restarted.read(key: 'api_secret'), isNull);
+      expect(
+        await AppInfo.installationAddress(restarted, () async => ethernet),
+        original,
+      );
+    },
+  );
+
   test('refuses a corrupted stored identity', () async {
     final storage = reopen();
     await storage.write(

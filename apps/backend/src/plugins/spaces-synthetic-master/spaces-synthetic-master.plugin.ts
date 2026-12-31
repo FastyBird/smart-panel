@@ -2,6 +2,8 @@ import { Module, OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { PluginsTypeMapperService } from '../../modules/config/services/plugins-type-mapper.service';
+import { DisplaysModule } from '../../modules/displays/displays.module';
+import { DisplaySpaceScopeRegistryService } from '../../modules/displays/services/display-space-scope-registry.service';
 import { ExtensionsService } from '../../modules/extensions/services/extensions.service';
 import { CreateSpaceDto } from '../../modules/spaces/dto/create-space.dto';
 import { UpdateSpaceDto } from '../../modules/spaces/dto/update-space.dto';
@@ -40,7 +42,7 @@ import { SPACES_SYNTHETIC_MASTER_PLUGIN_SWAGGER_EXTRA_MODELS } from './spaces-sy
 	description: SPACES_SYNTHETIC_MASTER_PLUGIN_API_TAG_DESCRIPTION,
 })
 @Module({
-	imports: [TypeOrmModule.forFeature([MasterSpaceEntity]), SpacesModule, SwaggerModule],
+	imports: [TypeOrmModule.forFeature([MasterSpaceEntity]), SpacesModule, DisplaysModule, SwaggerModule],
 	providers: [],
 	controllers: [],
 	exports: [],
@@ -52,6 +54,7 @@ export class SpacesSyntheticMasterPlugin implements OnModuleInit {
 		private readonly swaggerRegistry: SwaggerModelsRegistryService,
 		private readonly discriminatorRegistry: ExtendedDiscriminatorService,
 		private readonly extensionsService: ExtensionsService,
+		private readonly displayScopes: DisplaySpaceScopeRegistryService,
 	) {}
 
 	onModuleInit(): void {
@@ -92,6 +95,10 @@ export class SpacesSyntheticMasterPlugin implements OnModuleInit {
 			discriminatorProperty: 'type',
 			discriminatorValue: SPACES_SYNTHETIC_MASTER_TYPE,
 			modelClass: UpdateMasterSpaceDto,
+		});
+
+		this.displayScopes.register(SPACES_SYNTHETIC_MASTER_TYPE, SPACES_SYNTHETIC_MASTER_PLUGIN_NAME, {
+			resolve: () => ({ views: ['master'], master: true, scenes: { kind: 'triggerable' } }),
 		});
 
 		this.extensionsService.registerPluginMetadata({

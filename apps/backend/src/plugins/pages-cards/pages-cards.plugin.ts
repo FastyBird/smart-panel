@@ -68,6 +68,10 @@ export class PagesCardsPlugin {
 
 		this.pagesMapper.registerMapping<CardsPageEntity, CreateCardsPageDto, UpdateCardsPageDto>({
 			type: PAGES_CARDS_TYPE,
+			display: {
+				plugin: PAGES_CARDS_PLUGIN_NAME,
+				resolve: () => ({ kind: 'cards' }),
+			},
 			class: CardsPageEntity,
 			createDto: CreateCardsPageDto,
 			updateDto: UpdateCardsPageDto,
