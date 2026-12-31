@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/core/services/device_control.dart';
+import 'package:fastybird_smart_panel/modules/displays/models/hardware_capabilities.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/hardware_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Process extends Fake implements Process {
@@ -349,6 +351,7 @@ void main() {
       isLinux: true,
       backlights: backlights.path,
       startProcess: (executable, arguments, {environment}) async {
+        if (executable == 'test') return _Process(arguments.last)..end();
         lines.add(arguments.last);
         started.add(_Process(arguments.last));
 
@@ -380,4 +383,164 @@ void main() {
       "echo 200 | timeout -s KILL 6 sudo -n timeout -s KILL 5 tee '$path/brightness'",
     ]);
   });
+
+  DisplayFunction brightnessOf(HardwareCapabilities report) => report.channels
+      .singleWhere((channel) => channel.category == DisplayChannel.screen)
+      .properties
+      .singleWhere((slot) => slot.category == DisplayProperty.brightness);
+
+  test('a read-only backlight cannot hide a writable alternative', () async {
+    final root = await Directory.systemTemp.createTemp();
+    addTearDown(() => root.delete(recursive: true));
+    for (final name in ['a', 'b']) {
+      final panel = await Directory('${root.path}/$name').create();
+      await File('${panel.path}/max_brightness').writeAsString('200');
+    }
+
+    final checked = <String>[];
+    final writes = <String>[];
+    String? denied;
+    int check(List<String> args) {
+      expect(args.first, '-w');
+      checked.add(args.last);
+      // Directory iteration order is platform dependent.
+      denied ??= args.last;
+      return args.last == denied ? 1 : 0;
+    }
+
+    device = DeviceControlService(
+      isLinux: true,
+      backlights: root.path,
+      startProcess: (program, args, {environment}) async {
+        if (program == 'test') {
+          return _Process(args.last)..end(check(args));
+        }
+        writes.add(args.last);
+        return _Process(args.last)..end();
+      },
+    );
+    final provider = PlatformHardwareProvider(
+      platform: 'linux',
+      device: device,
+      run: (program, args) async => ProcessResult(1, 1, '', ''),
+    );
+    final report = await provider.probe();
+    expect(brightnessOf(report).brightness, BrightnessRoute.backlight);
+    expect(checked, hasLength(2));
+    final first = checked.first;
+    final second = checked.last;
+    expect(second, isNot(first));
+    expect(await device.setBrightness(50), isTrue);
+    expect(writes.single, endsWith("tee '$second'"));
+
+    // Both maxima stay valid. Only the access permissions change.
+    denied = second;
+    checked.clear();
+    final (refresh, written) = await (
+      provider.probe(),
+      device.setBrightness(50),
+    ).wait;
+    expect(brightnessOf(refresh).brightness, BrightnessRoute.backlight);
+    expect(written, isTrue);
+    expect(checked, [second, first]);
+    expect(writes.last, endsWith("tee '$first'"));
+  });
+
+  test(
+    'a sudo-only backlight stays local until direct access returns',
+    () async {
+      final root = await Directory.systemTemp.createTemp();
+      addTearDown(() => root.delete(recursive: true));
+      final panel = await Directory('${root.path}/panel').create();
+      await File('${panel.path}/max_brightness').writeAsString('200');
+      var writable = false;
+      final writes = <String>[];
+      device = DeviceControlService(
+        isLinux: true,
+        backlights: root.path,
+        startProcess: (program, args, {environment}) async {
+          if (program == 'test') {
+            return _Process(args.last)..end(writable ? 0 : 1);
+          }
+          writes.add(args.last);
+          return _Process(args.last)..end();
+        },
+      );
+      final provider = PlatformHardwareProvider(
+        platform: 'linux',
+        device: device,
+        run: (program, args) async => ProcessResult(1, 1, '', ''),
+      );
+      Future<DisplayFunction> brightness() async =>
+          brightnessOf(await provider.probe());
+      expect((await brightness()).write, Evidence.unknown);
+      expect(await device.linuxBacklight(), isNull);
+      var completions = 0;
+      expect(
+        await device.writeBrightness(
+          60,
+          window: false,
+          mayApply: () => true,
+          onWritten: () => completions++,
+        ),
+        isFalse,
+      );
+      expect(completions, 0);
+      expect(writes, isEmpty);
+      final (written, concurrent) = await (
+        device.setBrightness(50),
+        brightness(),
+      ).wait;
+      expect(written, isTrue);
+      expect(concurrent.write, Evidence.unknown);
+      expect(writes.single, contains('sudo -n'));
+      writable = true;
+      expect((await brightness()).brightness, BrightnessRoute.backlight);
+      writable = false;
+      expect((await brightness()).write, Evidence.unknown);
+      expect(writes, hasLength(1));
+    },
+  );
+
+  for (final invalid in ['0', '-1', 'broken']) {
+    test(
+      'probes and writes switch together when the maximum becomes $invalid',
+      () async {
+        final root = await Directory.systemTemp.createTemp();
+        addTearDown(() => root.delete(recursive: true));
+        final original = await Directory('${root.path}/original').create();
+        final maximum = File('${original.path}/max_brightness');
+        await maximum.writeAsString('255');
+        final lines = <String>[];
+        device = DeviceControlService(
+          isLinux: true,
+          backlights: root.path,
+          startProcess: (executable, arguments, {environment}) async {
+            if (executable == 'test') return _Process(arguments.last)..end();
+            lines.add(arguments.last);
+            return _Process(arguments.last)..end();
+          },
+        );
+        expect((await device.linuxBacklight())?.path, original.path);
+
+        final replacement = await Directory(
+          '${root.path}/replacement',
+        ).create();
+        final newMaximum = File('${replacement.path}/max_brightness');
+        await newMaximum.writeAsString('200');
+        await maximum.writeAsString(invalid);
+        final (selection, written) = await (
+          device.linuxBacklight(),
+          device.setBrightness(50),
+        ).wait;
+        expect(selection, (path: replacement.path, maximum: 200));
+        expect(written, isTrue);
+        expect(lines.single, startsWith('echo 100 |'));
+        expect(lines.single, endsWith("tee '${replacement.path}/brightness'"));
+
+        await newMaximum.writeAsString('300');
+        expect((await device.linuxBacklight())?.maximum, 300);
+      },
+    );
+  }
 }

@@ -1,13 +1,18 @@
 import { computed } from 'vue';
 
-import { useDark, useToggle } from '@vueuse/core';
+import { createGlobalState, useDark, useStorage, useToggle } from '@vueuse/core';
 
-import type { IUseDarkMode } from './types';
+import type { AppTheme, IUseDarkMode } from './types';
 
-export const useDarkMode = (): IUseDarkMode => {
-	const darkMode = useDark({
-		storageKey: 'fb-theme-appearance',
-	});
+const THEME_STORAGE_KEY = 'fb-theme-appearance';
+
+// One state for the whole app, which outlives the component that changes it: a save that comes back after its form was
+// left still stores and applies the theme
+export const useDarkMode = createGlobalState((): IUseDarkMode => {
+	// `auto` follows the device
+	const theme = useStorage<AppTheme>(THEME_STORAGE_KEY, 'auto');
+
+	const darkMode = useDark({ storageRef: theme });
 
 	const isDark = computed<boolean>((): boolean => {
 		return darkMode.value;
@@ -16,7 +21,8 @@ export const useDarkMode = (): IUseDarkMode => {
 	const toggleDark = useToggle(darkMode);
 
 	return {
+		theme,
 		isDark,
 		toggleDark,
 	};
-};
+});

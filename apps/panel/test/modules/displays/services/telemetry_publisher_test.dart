@@ -64,6 +64,8 @@ class _Socket extends SocketService {
   Duration processing = Duration.zero;
   Duration returnHop = Duration.zero;
   bool? delivered = true;
+  bool renew = false;
+  final renewals = <String>[];
   bool reportTiming = true;
   Completer<void>? busy;
   late void Function(bool) connection;
@@ -77,6 +79,13 @@ class _Socket extends SocketService {
   void connect(String? id) {
     sessionId = id;
     connection(id != null);
+  }
+
+  @override
+  void renewSession(String expectedSession) {
+    renewals.add(expectedSession);
+    connect(null);
+    connect('renewed');
   }
 
   @override
@@ -118,7 +127,11 @@ class _Socket extends SocketService {
           status: delivered!,
           message: '',
           data: reportTiming
-              ? {'received_at': receivedAt, 'sent_at': serverClock()}
+              ? {
+                  'received_at': receivedAt,
+                  'sent_at': serverClock(),
+                  if (renew) 'renew_session': true,
+                }
               : null,
         ),
       );
@@ -204,6 +217,50 @@ class _Panel {
 }
 
 void main() {
+  for (final accepted in [true, false]) {
+    test(
+      'renew on a full gesture budget without replay (accepted=$accepted)',
+      () {
+        fakeAsync((clock) {
+          final panel = _Panel(clock);
+          final socket = panel.socket;
+          socket.renew = true;
+          socket.delivered = accepted;
+          socket.busy = Completer<void>();
+          panel.press('1');
+          panel.press('2');
+          socket.busy!.complete();
+          clock.flushMicrotasks();
+          expect(socket.renewals, ['fixture-socket']);
+          expect(socket.messages.single['occurrence_id'], '1');
+          socket.renew = false;
+          socket.delivered = true;
+          panel.press('3');
+          expect(socket.messages.last, containsPair('session_id', 'renewed'));
+          expect(socket.messages.last['sequence'], 1);
+          expect(socket.messages.map((m) => m['occurrence_id']), ['1', '3']);
+          panel.publisher.dispose();
+        });
+      },
+    );
+  }
+
+  test('an expired publisher cannot renew a newer session', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      final socket = panel.socket;
+      socket.renew = true;
+      socket.busy = Completer<void>();
+      panel.press('1');
+      socket.connect('other');
+      socket.busy!.complete();
+      clock.flushMicrotasks();
+      expect(socket.renewals, isEmpty);
+      expect(socket.sessionId, 'other');
+      panel.publisher.dispose();
+    });
+  });
+
   for (final skew in [-35000, -100, 100, 35000]) {
     test(
       'server ACK anchors a panel with ${skew}ms clock offset without redating delayed readings',
@@ -326,6 +383,141 @@ void main() {
       });
     },
   );
+
+  // The outbound grant request takes 200 ms, the reply is immediate. The
+  // initial estimate is 100 ms fast. A telemetry ACK corrects it to zero.
+  _Panel asymmetricGrant(FakeAsync clock) {
+    final panel = _Panel(
+      clock,
+      hop: const Duration(milliseconds: 200),
+      returnHop: Duration.zero,
+    );
+    clock.elapse(const Duration(milliseconds: 350));
+    return panel;
+  }
+
+  for (final gesture in [true, false]) {
+    test(
+      'a tighter clock estimate preserves queued ${gesture ? "presses" : "edges"}',
+      () {
+        fakeAsync((clock) {
+          final panel = asymmetricGrant(clock);
+          final blocked = panel.socket.busy = Completer<void>();
+          final first = panel.now.subtract(const Duration(milliseconds: 140));
+          final second = first.add(const Duration(milliseconds: 10));
+          if (gesture) {
+            panel.press('1', time: first);
+            panel.press('2', time: second);
+          } else {
+            panel.add(
+              DisplayChannel.proximity,
+              DisplayProperty.detected,
+              true,
+              observedAt: first,
+            );
+            panel.add(
+              DisplayChannel.proximity,
+              DisplayProperty.detected,
+              false,
+              observedAt: second,
+            );
+          }
+          panel.lux(28, time: second);
+          expect(panel.socket.messages, hasLength(1));
+          blocked.complete();
+          clock.flushMicrotasks();
+          final messages = panel.socket.messages;
+          expect(messages.map((m) => m['observed_at']), [
+            1800000000310,
+            1800000000310,
+            1800000000220,
+          ]);
+          expect(
+            messages.take(2).map((m) => m[gesture ? 'occurrence_id' : 'value']),
+            gesture ? ['1', '2'] : [true, false],
+          );
+          expect(messages.map((m) => m['sequence']), [1, 2, 3]);
+          panel.publisher.dispose();
+        });
+      },
+    );
+  }
+
+  test('a rejected stamp cannot advance the accepted time of a button', () {
+    fakeAsync((clock) {
+      final panel = asymmetricGrant(clock);
+      panel.socket.delivered = false;
+      panel.press(
+        '1',
+        time: panel.now.subtract(const Duration(milliseconds: 140)),
+      );
+      panel.socket.delivered = true;
+      panel.press(
+        '2',
+        time: panel.now.subtract(const Duration(milliseconds: 130)),
+      );
+      expect(panel.socket.messages.map((m) => m['observed_at']), [
+        1800000000310,
+        1800000000220,
+      ]);
+      panel.publisher.dispose();
+    });
+  });
+
+  test(
+    'an unconfirmed edge preserves the timestamp but releases state suppression',
+    () {
+      fakeAsync((clock) {
+        final panel = asymmetricGrant(clock);
+        void near(bool value, int age) => panel.add(
+          DisplayChannel.proximity,
+          DisplayProperty.detected,
+          value,
+          observedAt: panel.now.subtract(Duration(milliseconds: age)),
+        );
+        near(true, 100);
+        panel.socket.delivered = null;
+        near(false, 90);
+        panel.socket.delivered = true;
+        near(true, 80);
+        expect(panel.socket.messages, hasLength(2));
+        clock.elapse(const Duration(milliseconds: 1));
+        expect(panel.socket.messages.map((m) => m['value']), [
+          true,
+          false,
+          true,
+        ]);
+        expect(panel.socket.messages.map((m) => m['observed_at']), [
+          1800000000350,
+          1800000000350,
+          1800000000351,
+        ]);
+        panel.publisher.dispose();
+      });
+    },
+  );
+
+  test('a clock correction never promotes an older or pre-grant gesture', () {
+    fakeAsync((clock) {
+      final panel = asymmetricGrant(clock);
+      panel.press(
+        '1',
+        time: panel.now.subtract(const Duration(milliseconds: 140)),
+      );
+      panel.press(
+        '2',
+        time: panel.now.subtract(const Duration(milliseconds: 145)),
+      );
+      panel.press(
+        '3',
+        time: panel.now.subtract(const Duration(milliseconds: 155)),
+      );
+      panel.press('4');
+      expect(panel.socket.messages.map((m) => m['occurrence_id']), ['1', '4']);
+      expect(panel.socket.messages.last['observed_at'], 1800000000350);
+      panel.publisher.dispose();
+    });
+  });
 
   test('a legacy ACK without transport stamps is used conservatively', () {
     fakeAsync((clock) {

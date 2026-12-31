@@ -25,12 +25,12 @@ import { MediaCapabilityService } from './media-capability.service';
 /**
  * Slot-to-endpoint-type mapping for validation
  */
-const SLOT_TYPE_MAP: Record<string, MediaEndpointType> = {
+export const SLOT_TYPE_MAP = {
 	displayEndpointId: MediaEndpointType.DISPLAY,
 	audioEndpointId: MediaEndpointType.AUDIO_OUTPUT,
 	sourceEndpointId: MediaEndpointType.SOURCE,
 	remoteEndpointId: MediaEndpointType.REMOTE_TARGET,
-};
+} as const;
 
 /**
  * Normalize empty strings to null for endpoint ID fields

@@ -1,13 +1,17 @@
 import { validate } from 'class-validator';
 import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, QueryFailedError, Repository } from 'typeorm';
 
 import { Injectable, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { SqliteDataSource, registerSqliteCommitGuard } from '../../../common/database/sqlite-data-source';
+import {
+	SqliteCommitGuardRefusedError,
+	SqliteDataSource,
+	registerSqliteCommitGuard,
+} from '../../../common/database/sqlite-data-source';
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance, toSnakeCase } from '../../../common/utils/transform.utils';
 import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
@@ -30,10 +34,7 @@ export interface DisplayDeviceLifecycle extends DisplayAssignmentWriter {
 }
 
 export type DisplaySettingsSource = 'admin' | 'panel';
-interface DisplayUpdateResult {
-	display: DisplayEntity;
-	changes: Partial<DisplayEntity>;
-}
+type DisplayUpdateContext = { source: DisplaySettingsSource; startedAt: number } | { guard: DisplayCommandGuard };
 
 export interface DisplaySettingsRouter {
 	guard(id: string, changes: Partial<DisplayEntity>): DisplayCommandGuard | undefined;
@@ -144,14 +145,12 @@ export class DisplaysService {
 	async update(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource = 'admin'): Promise<DisplayEntity> {
 		const startedAt = performance.now();
 		const settings = toInstance(UpdateDisplayDto, dto, { excludeExtraneousValues: false });
-		const { display, changes } = await this.queueUpdate(id, settings, { source });
-		this.settingsRouter?.saved(id, changes, source, startedAt);
-		return display;
+		return this.queueUpdate(id, settings, { source, startedAt });
 	}
 
 	/** The property platform re-enters only the owner, never the command router. */
 	async updateFromCommand(id: string, dto: UpdateDisplayDto, guard: DisplayCommandGuard): Promise<DisplayEntity> {
-		return (await this.queueUpdate(id, dto, { guard })).display;
+		return this.queueUpdate(id, dto, { guard });
 	}
 
 	/** A save begun just before the new socket became ready must be part of initial sync. */
@@ -167,11 +166,9 @@ export class DisplaysService {
 	private async queueUpdate(
 		id: string,
 		updateDto: UpdateDisplayDto,
-		options: { source?: DisplaySettingsSource; guard?: DisplayCommandGuard },
-	): Promise<DisplayUpdateResult> {
-		const result = (this.updates.get(id) ?? Promise.resolve()).then(() =>
-			this.applyUpdate(id, updateDto, options.guard, options.source),
-		);
+		context: DisplayUpdateContext,
+	): Promise<DisplayEntity> {
+		const result = (this.updates.get(id) ?? Promise.resolve()).then(() => this.applyUpdate(id, updateDto, context));
 		const settled = result.then(
 			(): void => undefined,
 			(): void => undefined,
@@ -191,9 +188,8 @@ export class DisplaysService {
 	private async applyUpdate(
 		id: string,
 		updateDto: UpdateDisplayDto,
-		guard?: DisplayCommandGuard,
-		source?: DisplaySettingsSource,
-	): Promise<DisplayUpdateResult> {
+		context: DisplayUpdateContext,
+	): Promise<DisplayEntity> {
 		this.logger.debug(`Updating display with id=${id}`);
 
 		const display = await this.getOneOrThrow(id);
@@ -218,7 +214,8 @@ export class DisplaysService {
 			// A cold panel starts muted even when the saved preference is on.
 			// Only its dedicated local enable can request a new guarded write.
 			if (
-				source === 'panel' &&
+				'source' in context &&
+				context.source === 'panel' &&
 				dtoInstance.microphone === true &&
 				Object.values(dtoInstance).filter((value) => value !== undefined).length === 1
 			) {
@@ -227,15 +224,16 @@ export class DisplaysService {
 				if (grant && (!(await grant.allowed()) || !grant.current())) {
 					throw new DisplaysValidationException('Display command is no longer available.');
 				}
-				return { display, changes: resume };
+				this.settingsRouter?.saved(id, resume, context.source, context.startedAt);
+				return display;
 			}
 			// A previous attempt may have committed the display before device reconciliation failed.
 			if (syncDevice) await this.reconcileDevice(id);
-			return { display, changes };
+			return display;
 		}
 
 		// Full admin forms include unchanged audio fields. Only actual changes can require a grant.
-		guard ??= this.settingsRouter?.guard(id, changes);
+		const guard = 'guard' in context ? context.guard : this.settingsRouter?.guard(id, changes);
 
 		// Only the changed columns: saving the loaded display would put back what another request stored meanwhile
 		const save = async (repository: Repository<DisplayEntity>) => {
@@ -245,14 +243,24 @@ export class DisplaysService {
 			await repository.update(id, changes);
 		};
 		if (guard && this.dataSource instanceof SqliteDataSource) {
-			await this.dataSource.transactionWithWriteIntent(async (manager) => {
-				registerSqliteCommitGuard(manager, () => guard.current());
-				await save(manager.getRepository(DisplayEntity));
-			});
+			try {
+				await this.dataSource.transactionWithWriteIntent(async (manager) => {
+					registerSqliteCommitGuard(manager, () => guard.current());
+					await save(manager.getRepository(DisplayEntity));
+				});
+			} catch (error) {
+				const cause: unknown = error instanceof QueryFailedError ? error.driverError : error;
+				if (cause instanceof SqliteCommitGuardRefusedError && !guard.current()) {
+					throw new DisplaysValidationException('Display command is no longer available.');
+				}
+				throw error;
+			}
 		} else {
 			await save(this.repository);
 		}
 
+		// The preferences are committed even if reloading or reconciling the display device fails.
+		if ('source' in context) this.settingsRouter?.saved(id, changes, context.source, context.startedAt);
 		const updatedDisplay = await this.getOneOrThrow(id);
 
 		this.logger.debug(`Successfully updated display with id=${id}`);
@@ -262,7 +270,7 @@ export class DisplaysService {
 			await this.reconcileDevice(id);
 		}
 
-		return { display: updatedDisplay, changes };
+		return updatedDisplay;
 	}
 
 	/** Removes the display and revokes all its tokens, so a deleted display cannot authenticate any more. */

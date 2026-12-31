@@ -20,7 +20,7 @@ type LayoutProfileInstance = ComponentPublicInstance<{
 }>;
 
 const sessionStore = vi.hoisted(() => ({
-	profile: { email: 'test@example.com', username: 'testuser' },
+	profile: { email: 'test@example.com', username: 'testuser', firstName: 'John', lastName: null, role: 'owner' },
 	semaphore: { fetching: false, creating: false, updating: false, registering: false },
 }));
 
@@ -43,8 +43,10 @@ vi.mock('../../../common', async () => {
 	return {
 		...actual,
 		AppBreadcrumbs: { template: '<div data-test-id="app-breadcrumbs"></div>' },
-		ViewHeader: { template: '<div data-test-id="view-header"><slot name="actions" /></div>' },
-		UserAvatar: { template: '<div data-test-id="user-avatar"></div>' },
+		ViewHeader: {
+			props: ['title', 'subtitle'],
+			template: '<div data-test-id="view-header">{{ title }} | {{ subtitle }}<slot name="actions" /></div>',
+		},
 		injectAccountManager: vi.fn(() => accountManager),
 		injectStoresManager: vi.fn(() => ({
 			getStore: vi.fn(() => reactiveSessionStore),
@@ -87,15 +89,16 @@ describe('LayoutProfile.vue', (): void => {
 			],
 		});
 
-		router.push({ name: RouteNames.PROFILE_GENERAL });
-
 		wrapper = mount(LayoutProfile, {
 			global: {
 				plugins: [router],
 			},
 		}) as VueWrapper<LayoutProfileInstance>;
 
+		// Installing the router starts at the root
 		await router.isReady();
+		await router.push({ name: RouteNames.PROFILE_GENERAL });
+		await flushPromises();
 	});
 
 	it('renders correctly', async (): Promise<void> => {
@@ -117,6 +120,11 @@ describe('LayoutProfile.vue', (): void => {
 		const header = wrapper.find('[data-test-id="view-header"]');
 
 		expect(header.text()).not.toContain('authModule.buttons.save.title');
+
+		expect(wrapper.find('[data-test-id="form-footer-save"]').attributes('disabled')).toBeDefined();
+
+		wrapper.vm.remoteFormChanged = true;
+		await flushPromises();
 
 		await wrapper.find('[data-test-id="form-footer-save"]').trigger('click');
 
@@ -140,31 +148,31 @@ describe('LayoutProfile.vue', (): void => {
 		expect(wrapper.vm.remoteFormReset).toBe(true);
 	});
 
-	it('does not stay saving after switching tabs while a save is in flight', async (): Promise<void> => {
-		wrapper.vm.remoteFormResult = FormResult.WORKING;
-		wrapper.vm.remoteFormChanged = true;
-		await flushPromises();
+	it('names the account and its role in the header', (): void => {
+		expect(wrapper.find('[data-test-id="view-header"]').text()).toContain('John | testuser · usersModule.role.owner');
+	});
 
-		expect(wrapper.find('[data-test-id="form-footer-save"]').classes()).toContain('is-loading');
-
+	it('leaves saving to the cards of the security tab', async (): Promise<void> => {
 		await router.push({ name: RouteNames.PROFILE_SECURITY });
 		await flushPromises();
 
-		expect(wrapper.vm.remoteFormResult).toBe(FormResult.NONE);
-		expect(wrapper.vm.remoteFormChanged).toBe(false);
-		expect(wrapper.find('[data-test-id="form-footer-save"]').classes()).not.toContain('is-loading');
-		expect(wrapper.find('[data-test-id="form-footer-close"]').attributes('disabled')).toBeUndefined();
+		expect(wrapper.find('[data-test-id="form-footer"]').exists()).toBe(false);
+		expect(wrapper.findComponent(ElTabs).text()).toContain('Security');
 	});
 
-	it('keeps Save disabled after a tab switch until the previous save settles', async (): Promise<void> => {
+	it('starts clean after a tab switch, and keeps Save waiting until the previous save settles', async (): Promise<void> => {
 		wrapper.vm.remoteFormResult = FormResult.WORKING;
+		wrapper.vm.remoteFormChanged = true;
 		reactiveSessionStore.semaphore.updating = true;
 		await flushPromises();
 
 		await router.push({ name: RouteNames.PROFILE_SECURITY });
+		await router.push({ name: RouteNames.PROFILE_GENERAL });
 		await flushPromises();
 
-		// The store still refuses a second update, so the new tab cannot start one yet
+		expect(wrapper.vm.remoteFormResult).toBe(FormResult.NONE);
+		expect(wrapper.vm.remoteFormChanged).toBe(false);
+		// The store still refuses a second update
 		expect(wrapper.find('[data-test-id="form-footer-save"]').classes()).toContain('is-loading');
 
 		reactiveSessionStore.semaphore.updating = false;

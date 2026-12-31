@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
@@ -6,7 +5,7 @@ import 'package:flutter/material.dart';
 
 enum FlipDirection { up, down }
 
-typedef DigitBuilder = Widget Function(BuildContext context, int? digit);
+typedef DigitBuilder = Widget Function(int digit);
 
 /// The flip clock's proportions (design canvas "Ambient"), as shares of the
 /// digit card's width or height.
@@ -42,59 +41,28 @@ class FlipClockMetrics {
 /// The screen saver's flip clock: hours and minutes on dark flip cards, the
 /// digits in Barlow 500 in [digitColor], the colon as two dots.
 ///
-/// [digitWidth] is a card's width in logical px; everything else follows
-/// from it.
-class FlipClock extends StatefulWidget {
+/// The owner supplies [time] alongside its date and accessibility label.
+/// [digitWidth] is a card's width in logical px.
+class FlipClock extends StatelessWidget {
   const FlipClock({
     super.key,
-    required this.startTime,
+    required this.time,
     required this.digitWidth,
     required this.digitColor,
     this.flipDirection = FlipDirection.down,
     this.duration = const Duration(milliseconds: 500),
   });
 
-  final DateTime startTime;
+  final DateTime time;
   final double digitWidth;
   final Color digitColor;
   final FlipDirection flipDirection;
   final Duration duration;
 
-  @override
-  State<FlipClock> createState() => _FlipClockState();
-}
+  double get _height => digitWidth * FlipClockMetrics.heightShare;
 
-class _FlipClockState extends State<FlipClock> {
-  late final StreamController<DateTime> _timeController;
-  late final Timer _timer;
-
-  /// The time the cards show now.
-  late DateTime _time;
-
-  @override
-  void initState() {
-    super.initState();
-    _time = widget.startTime;
-    _timeController = StreamController<DateTime>.broadcast();
-    _timer = Timer.periodic(const Duration(milliseconds: 1000), (_) {
-      _time = _time.add(const Duration(seconds: 1));
-      if (!_timeController.isClosed) {
-        _timeController.add(_time);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    _timeController.close();
-    super.dispose();
-  }
-
-  double get _height => widget.digitWidth * FlipClockMetrics.heightShare;
-
-  Widget _card(BuildContext context, int? digit) {
-    final width = widget.digitWidth;
+  Widget _card(int digit) {
+    final width = digitWidth;
     final height = _height;
 
     return Container(
@@ -130,13 +98,13 @@ class _FlipClockState extends State<FlipClock> {
         ),
       ),
       child: Text(
-        digit == null ? '' : '$digit',
+        '$digit',
         style: TextStyle(
           fontFamily: AppNumeralFont.family,
           fontWeight: AppNumeralFont.value,
           fontSize: height * FlipClockMetrics.digitShare,
           height: 1,
-          color: widget.digitColor,
+          color: digitColor,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
@@ -146,16 +114,13 @@ class _FlipClockState extends State<FlipClock> {
   Widget _colon() {
     final dot = math.max(
       AppSpacings.scale(FlipClockMetrics.dotMin),
-      widget.digitWidth * FlipClockMetrics.dotShare,
+      digitWidth * FlipClockMetrics.dotShare,
     );
 
     Widget circle() => Container(
       width: dot,
       height: dot,
-      decoration: BoxDecoration(
-        color: widget.digitColor,
-        shape: BoxShape.circle,
-      ),
+      decoration: BoxDecoration(color: digitColor, shape: BoxShape.circle),
     );
 
     return Column(
@@ -167,13 +132,12 @@ class _FlipClockState extends State<FlipClock> {
 
   // A panel keeps the cards it built, so a new size or colour builds new
   // panels, starting at the digit shown now.
-  Widget _panel(int index, int Function(DateTime time) digitOf) => FlipPanel(
-    key: ValueKey((index, widget.digitWidth, widget.digitColor)),
-    stream: _timeController.stream.map<int>(digitOf),
+  Widget _panel(int index, int digit) => FlipPanel(
+    key: ValueKey((index, digitWidth, digitColor)),
     itemBuilder: _card,
-    initValue: digitOf(_time),
-    duration: widget.duration,
-    direction: widget.flipDirection,
+    value: digit,
+    duration: duration,
+    direction: flipDirection,
     spacing: 0,
   );
 
@@ -183,32 +147,30 @@ class _FlipClockState extends State<FlipClock> {
       mainAxisSize: MainAxisSize.min,
       spacing: math.max(
         AppSpacings.scale(FlipClockMetrics.gapMin),
-        widget.digitWidth * FlipClockMetrics.gapShare,
+        digitWidth * FlipClockMetrics.gapShare,
       ),
       children: [
-        _panel(0, (time) => time.hour ~/ 10),
-        _panel(1, (time) => time.hour % 10),
+        _panel(0, time.hour ~/ 10),
+        _panel(1, time.hour % 10),
         _colon(),
-        _panel(2, (time) => time.minute ~/ 10),
-        _panel(3, (time) => time.minute % 10),
+        _panel(2, time.minute ~/ 10),
+        _panel(3, time.minute % 10),
       ],
     );
   }
 }
 
 class FlipPanel extends StatefulWidget {
-  final Stream<int> stream;
   final DigitBuilder itemBuilder;
-  final int initValue;
+  final int value;
   final Duration duration;
   final FlipDirection direction;
   final double spacing;
 
   const FlipPanel({
     super.key,
-    required this.stream,
     required this.itemBuilder,
-    required this.initValue,
+    required this.value,
     required this.duration,
     required this.direction,
     required this.spacing,
@@ -220,79 +182,63 @@ class FlipPanel extends StatefulWidget {
 
 class _FlipPanelState extends State<FlipPanel>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation _animation;
-  late bool _isReversePhase;
-  late bool _running;
+  late final AnimationController _controller;
+  late final Animation<double> _animation;
+  bool _isReversePhase = false;
 
-  final _perspective = 0.003;
-  final _zeroAngle = 0.0001;
+  static const _perspective = 0.003;
+  static const _zeroAngle = 0.0001;
 
-  int? _currentValue, _nextValue;
-
-  Widget? _child1, _child2;
-  Widget? _upperChild1, _upperChild2;
-  Widget? _lowerChild1, _lowerChild2;
-
-  late StreamSubscription<int> _subscription;
+  late Widget _upper, _lower;
+  late Widget _previousUpper, _previousLower;
 
   @override
   void initState() {
     super.initState();
-
-    _isReversePhase = false;
-    _running = false;
-
+    _buildCard();
     _controller = AnimationController(duration: widget.duration, vsync: this)
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed) {
           _isReversePhase = true;
           _controller.reverse();
         }
-        if (status == AnimationStatus.dismissed) {
-          _currentValue = _nextValue;
-          _running = false;
-        }
-      })
-      ..addListener(() {
-        setState(() {
-          _running = true;
-        });
       });
-
     _animation = Tween(
       begin: _zeroAngle,
       end: math.pi / 2,
     ).animate(_controller);
+  }
 
-    _currentValue = widget.initValue;
+  @override
+  void didUpdateWidget(FlipPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _controller.duration = widget.duration;
+    if (widget.value == oldWidget.value) return;
 
-    _subscription = widget.stream.distinct().listen((value) {
-      if (_currentValue == null) {
-        _currentValue = value;
-      } else if (value != _currentValue) {
-        _nextValue = value;
-        _child1 = null;
-        _isReversePhase = false;
-        _controller.forward();
-      }
-    });
+    _previousUpper = _upper;
+    _previousLower = _lower;
+    _buildCard();
+    _isReversePhase = false;
+    _controller.forward(from: 0);
+  }
+
+  void _buildCard() {
+    final card = widget.itemBuilder(widget.value);
+    _upper = _buildUpperClip(card);
+    _lower = _buildLowerClip(card);
   }
 
   @override
   void dispose() {
     _controller.dispose();
-    _subscription.cancel();
-
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    _buildChildWidgetsIfNeed(context);
-
-    return _buildPanel();
-  }
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _animation,
+    builder: (context, child) => _buildPanel(),
+  );
 
   Widget _buildUpperClip(Widget widget) {
     return ClipRect(
@@ -314,76 +260,32 @@ class _FlipPanelState extends State<FlipPanel>
     );
   }
 
-  void _buildChildWidgetsIfNeed(BuildContext context) {
-    if (_running) {
-      if (_child1 == null) {
-        if (_child2 != null) {
-          _child1 = _child2;
-        } else {
-          _child1 = widget.itemBuilder(context, _currentValue);
-        }
-
-        _child2 = null;
-
-        _upperChild1 = _upperChild2 ?? _buildUpperClip(_child1!);
-        _lowerChild1 = _lowerChild2 ?? _buildLowerClip(_child1!);
-      }
-
-      if (_child2 == null) {
-        _child2 = widget.itemBuilder(context, _nextValue);
-
-        _upperChild2 = _buildUpperClip(_child2!);
-        _lowerChild2 = _buildLowerClip(_child2!);
-      }
-    } else {
-      if (_child2 != null) {
-        _child1 = _child2;
-      } else {
-        _child1 = widget.itemBuilder(context, _currentValue);
-      }
-
-      _upperChild1 = _upperChild2 ?? _buildUpperClip(_child1!);
-      _lowerChild1 = _lowerChild2 ?? _buildLowerClip(_child1!);
-    }
-  }
-
-  Widget _buildPanel() {
-    return _running
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _buildUpperFlipPanelPlus(),
-              SizedBox(height: widget.spacing),
-              _buildLowerFlipPanelPlus(),
-            ],
-          )
-        : _currentValue == null
-        ? Container()
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Transform(
-                alignment: Alignment.bottomCenter,
-                transform: Matrix4.identity()
-                  ..setEntry(3, 2, _perspective)
-                  ..rotateX(_zeroAngle),
-                child: _upperChild1,
-              ),
-              SizedBox(height: widget.spacing),
-              Transform(
-                alignment: Alignment.topCenter,
-                transform: Matrix4.identity()
-                  ..setEntry(3, 2, _perspective)
-                  ..rotateX(_zeroAngle),
-                child: _lowerChild1,
-              ),
-            ],
-          );
-  }
+  Widget _buildPanel() => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (_controller.isAnimating)
+        _buildUpperFlipPanelPlus()
+      else
+        Transform(
+          alignment: Alignment.bottomCenter,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, _perspective)
+            ..rotateX(_zeroAngle),
+          child: _upper,
+        ),
+      SizedBox(height: widget.spacing),
+      if (_controller.isAnimating)
+        _buildLowerFlipPanelPlus()
+      else
+        Transform(
+          alignment: Alignment.topCenter,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, _perspective)
+            ..rotateX(_zeroAngle),
+          child: _lower,
+        ),
+    ],
+  );
 
   Widget _buildUpperFlipPanelPlus() => widget.direction == FlipDirection.up
       ? Stack(
@@ -393,14 +295,14 @@ class _FlipPanelState extends State<FlipPanel>
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
                 ..rotateX(_zeroAngle),
-              child: _upperChild1,
+              child: _previousUpper,
             ),
             Transform(
               alignment: Alignment.bottomCenter,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
                 ..rotateX(_isReversePhase ? _animation.value : math.pi / 2),
-              child: _upperChild2,
+              child: _upper,
             ),
           ],
         )
@@ -411,14 +313,14 @@ class _FlipPanelState extends State<FlipPanel>
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
                 ..rotateX(_zeroAngle),
-              child: _upperChild2,
+              child: _upper,
             ),
             Transform(
               alignment: Alignment.bottomCenter,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
                 ..rotateX(_isReversePhase ? math.pi / 2 : _animation.value),
-              child: _upperChild1,
+              child: _previousUpper,
             ),
           ],
         );
@@ -431,14 +333,14 @@ class _FlipPanelState extends State<FlipPanel>
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
                 ..rotateX(_zeroAngle),
-              child: _lowerChild2,
+              child: _lower,
             ),
             Transform(
               alignment: Alignment.topCenter,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
                 ..rotateX(_isReversePhase ? math.pi / 2 : -_animation.value),
-              child: _lowerChild1,
+              child: _previousLower,
             ),
           ],
         )
@@ -449,14 +351,14 @@ class _FlipPanelState extends State<FlipPanel>
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
                 ..rotateX(_zeroAngle),
-              child: _lowerChild1,
+              child: _previousLower,
             ),
             Transform(
               alignment: Alignment.topCenter,
               transform: Matrix4.identity()
                 ..setEntry(3, 2, _perspective)
                 ..rotateX(_isReversePhase ? -_animation.value : math.pi / 2),
-              child: _lowerChild2,
+              child: _lower,
             ),
           ],
         );

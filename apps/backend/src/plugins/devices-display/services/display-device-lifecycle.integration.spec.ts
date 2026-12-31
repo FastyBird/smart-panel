@@ -921,6 +921,57 @@ describe('Registered display devices on migrated SQLite', () => {
 		expect(devices).toHaveBeenCalledTimes(2);
 	});
 
+	it('backs off after a failed registration scan and provisions from a fresh scan', async () => {
+		const { display } = await app.pair();
+		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
+		const query = app.db.createQueryBuilder(DisplayEntity, 'display');
+		const scan = jest
+			.spyOn(query, 'getMany')
+			.mockRejectedValueOnce(new Error('database busy'))
+			.mockRejectedValueOnce(new Error('database busy'))
+			.mockResolvedValueOnce([display]);
+		jest
+			.spyOn(app.db, 'createQueryBuilder')
+			.mockReturnValueOnce(query)
+			.mockReturnValueOnce(query)
+			.mockReturnValueOnce(query);
+		const reconcile = jest.spyOn(app.lifecycle, 'reconcile');
+
+		await app.lifecycle.start();
+		await jest.advanceTimersByTimeAsync(999);
+		expect(scan).toHaveBeenCalledTimes(1);
+		await jest.advanceTimersByTimeAsync(2000);
+		expect(scan).toHaveBeenCalledTimes(2);
+		expect(reconcile).not.toHaveBeenCalled();
+		await jest.advanceTimersByTimeAsync(1);
+		expect(reconcile).toHaveBeenCalledWith(display.id);
+		await reconcile.mock.results[0].value;
+		expect((await app.read(display.id)).identifier).toBe(display.id);
+		expect(app.lifecycle.getState()).toBe('started');
+		await jest.advanceTimersByTimeAsync(60000);
+		expect(reconcile).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(['stop', 'destroy'])('caps retries of a failed registration scan and cancels them on %s', async (action) => {
+		await app.pair();
+		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
+		const queries = jest.spyOn(app.db, 'createQueryBuilder').mockImplementation(() => {
+			throw new Error('registration query failed');
+		});
+		await app.lifecycle.start();
+		// 0, 1, 3, 7, 15, 31 and 61 seconds. The next interval cannot exceed 30 seconds.
+		await jest.advanceTimersByTimeAsync(60999);
+		expect(queries).toHaveBeenCalledTimes(6);
+		await jest.advanceTimersByTimeAsync(1);
+		expect(queries).toHaveBeenCalledTimes(7);
+		queries.mockRestore();
+		if (action === 'stop') await app.lifecycle.stop();
+		else app.lifecycle.onModuleDestroy();
+		const obsolete = jest.spyOn(app.db, 'createQueryBuilder');
+		await jest.advanceTimersByTimeAsync(60000);
+		expect(obsolete).not.toHaveBeenCalled();
+	});
+
 	it('continues startup and retries only the registration that failed to reconcile', async () => {
 		const paired = [await app.pair(), await app.pair('aa:bb:cc:dd:ee:02')];
 		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
@@ -1085,6 +1136,55 @@ describe('Registered display devices on migrated SQLite', () => {
 		await app.ws.handleClientLost(old);
 		expect((await app.displays.getOneOrThrow(display.id)).online).toBe(false);
 		expect((await app.read(display.id)).status).toMatchObject({ online: false, status: ConnectionState.LOST });
+	});
+
+	it.each([false, true])('recovers a failed offline sweep only while disabled (restart %s)', async (restart) => {
+		await app.lifecycle.start();
+		const { display } = await app.pair();
+		await app.ws.handleClientConnected(socket(display.id, 'up'));
+		const device = await app.read(display.id);
+		await app.close();
+		app = await setup(file);
+		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
+		const refresh = jest
+			.spyOn(app.connectivity, 'trySetConnectionState')
+			.mockResolvedValueOnce(false)
+			.mockResolvedValueOnce(false);
+		await app.lifecycle.onApplicationBootstrap();
+		expect(app.lifecycle.getState()).toBe('error');
+		expect(refresh).toHaveBeenCalledTimes(2);
+		if (restart) {
+			await app.lifecycle.start();
+			await app.ws.handleClientConnected(socket(display.id, 'new'));
+			refresh.mockClear();
+			await jest.advanceTimersByTimeAsync(60000);
+			expect(refresh).not.toHaveBeenCalled();
+			expect((await app.read(display.id)).status.online).toBe(true);
+			expect(app.lifecycle.getState()).toBe('started');
+		} else {
+			const query = app.db.createQueryBuilder(DisplayDeviceEntity, 'device');
+			jest.spyOn(query, 'getMany').mockResolvedValueOnce([device]);
+			jest.spyOn(app.db, 'createQueryBuilder').mockReturnValueOnce(query);
+			await jest.advanceTimersByTimeAsync(1000);
+			expect(refresh).toHaveBeenCalledTimes(3);
+			await refresh.mock.results[2].value;
+			await jest.advanceTimersByTimeAsync(60000);
+			expect(refresh).toHaveBeenCalledTimes(3);
+			expect(app.lifecycle.getState()).toBe('stopped');
+			expect((await app.read(display.id)).status.online).toBe(false);
+		}
+	});
+
+	it.each([true, false])('finishes the service manager stop during teardown (stop first %s)', async (stopFirst) => {
+		await app.lifecycle.start();
+		const { display } = await app.pair();
+		await app.ws.handleClientConnected(socket(display.id, 'up'));
+		expect((await app.read(display.id)).status.online).toBe(true);
+		const stopping = stopFirst ? app.lifecycle.stop() : undefined;
+		app.lifecycle.onModuleDestroy();
+		await (stopping ?? app.lifecycle.stop());
+		expect(app.lifecycle.getState()).toBe('stopped');
+		expect((await app.read(display.id)).status.online).toBe(false);
 	});
 
 	it('retries offline writes, attempts every device, and leaves a failed stop recoverable', async () => {

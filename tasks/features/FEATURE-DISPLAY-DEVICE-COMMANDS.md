@@ -55,7 +55,10 @@ The [integration suite](../../apps/backend/src/plugins/devices-display/services/
 uses in-memory SQLite, the Devices dispatcher, Displays, DHI-3 reports, the gateway and simulated sockets.
 It covers a competing admin and automation edit, reverse preparation order, per-property results, live permission
 loss, a socket replacement during commit, token revocation, expired and foreign replies, offline saves, reconnect
-and delayed delivery across a wall-clock change. DHI-7 owns the panel implementation and physical execution checks.
+and delayed delivery across a wall-clock change. A preference must still be within the dispatcher's answer
+limit at commit and delivery, even without an intent deadline. A failed device rename cannot suppress
+delivery of a committed edit. A disabled device refuses Ready so the panel can retry on the same connection
+after it is enabled. DHI-7 owns the panel implementation and physical execution checks.
 
 ## 6. Technical constraints
 

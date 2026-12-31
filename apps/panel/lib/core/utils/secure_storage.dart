@@ -130,8 +130,16 @@ class SecureStorageFallback {
     }
   }
 
-  Future<void> delete({required String key}) {
+  Future<void> delete({required String key, bool throwOnFailure = false}) {
     return _enqueue(() async {
+      if (throwOnFailure) {
+        // A pairing reset must not appear complete until the rename succeeds.
+        final updated = {..._cache}..remove(key);
+        await _writeFile(updated);
+        _cache = updated;
+        return;
+      }
+
       try {
         _cache.remove(key);
         await _writeFile();

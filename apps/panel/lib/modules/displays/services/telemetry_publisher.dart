@@ -46,6 +46,37 @@ class _Attempt {
   Duration until;
 }
 
+/// Keep the acknowledged wire time independent of later clock corrections.
+/// A lost or rejected change releases suppression but cannot erase this time.
+class _AcceptedObservation {
+  _AcceptedObservation(this.sample, this.stamp, this.acknowledgedAt);
+
+  static const _heartbeat = Duration(seconds: 10);
+  final DisplayObservation sample;
+  final int stamp;
+  final Duration acknowledgedAt;
+  bool canSuppress = true;
+
+  bool _sameState(DisplayObservation next) =>
+      next.occurrenceId == null && next.value == sample.value;
+
+  bool shouldSkip(DisplayObservation next) {
+    final age = next.observedAt.difference(sample.observedAt);
+    return age.isNegative ||
+        (canSuppress && _sameState(next) && age < _heartbeat);
+  }
+
+  int orderedStamp(DisplayObservation next, int converted) {
+    if (converted > stamp) return converted;
+    // Distinct gestures and changes can share a millisecond. Only a
+    // genuinely later repeat of a state needs a strictly newer stamp.
+    final later =
+        next.observedAt.millisecondsSinceEpoch >
+        sample.observedAt.millisecondsSinceEpoch;
+    return _sameState(next) && later ? stamp + 1 : stamp;
+  }
+}
+
 /// One publisher per acknowledged capability revision. No retry or offline
 /// buffer. State heartbeats always carry the time of a new measurement.
 class DisplayTelemetryPublisher {
@@ -94,11 +125,10 @@ class DisplayTelemetryPublisher {
   }
 
   static const _maxAge = Duration(seconds: 5);
-  static const _heartbeat = Duration(seconds: 10);
   static const _capacity = 64;
   final _grants = <_Slot, DisplayFunction>{};
   final _latest = <_Slot, DisplayObservation>{};
-  final _acknowledged = <_Slot, DisplayObservation>{};
+  final _acknowledged = <_Slot, _AcceptedObservation>{};
   final _queuedAt = <_Slot, DateTime>{};
   final _timers = <_Slot, Timer>{};
   final _queue = Queue<DisplayObservation>();
@@ -274,18 +304,29 @@ class DisplayTelemetryPublisher {
         // Check at the head of the queue. An intervening change may still
         // succeed or fail while the next observation is waiting.
         final previous = _acknowledged[slot];
-        if (!_fresh(sample) ||
-            (sample.occurrenceId == null &&
-                previous != null &&
-                sample.value == previous.value &&
-                sample.observedAt.difference(previous.observedAt) <
-                    _heartbeat)) {
+        if (!_fresh(sample) || (previous?.shouldSkip(sample) ?? false)) {
           // A clock rollback starts a new negotiation and clears this queue.
           if (_closed) return;
           _queue.removeFirst();
           continue;
         }
-        final delay = budget._delay(sessionId);
+        final converted = sample.observedAt.millisecondsSinceEpoch + _offsetMs;
+        if (converted < _acceptedAt) {
+          _queue.removeFirst();
+          continue;
+        }
+        final observed = previous?.orderedStamp(sample, converted) ?? converted;
+        var delay = budget._delay(sessionId);
+        if (previous != null &&
+            observed > converted &&
+            observed > previous.stamp) {
+          // The ACK proves the gateway has reached stamp, not stamp + 1.
+          // Allow one tick before sending a later repeat on that boundary.
+          final nextTick =
+              previous.acknowledgedAt + const Duration(milliseconds: 1);
+          final wait = nextTick - budget._elapsed();
+          if (wait > delay) delay = wait;
+        }
         if (delay > Duration.zero) {
           _resume = Timer(delay, () {
             _resume = null;
@@ -294,11 +335,9 @@ class DisplayTelemetryPublisher {
           return;
         }
         _queue.removeFirst();
-        final observed = sample.observedAt.millisecondsSinceEpoch + _offsetMs;
-        if (observed < _acceptedAt) continue;
         // An unconfirmed change may still have reached the server. An older
         // ACK must not suppress a subsequent return to that earlier state.
-        if (sample.occurrenceId == null) _acknowledged.remove(slot);
+        previous?.canSuppress = false;
         final payload = {
           'version': 1,
           'display_id': displayId,
@@ -330,9 +369,19 @@ class DisplayTelemetryPublisher {
               )
               .timeout(_maxAge);
           if (_closed || !current()) return;
+          if (ack?.data?['renew_session'] == true) {
+            // The final gesture may already have fired. Never retry this
+            // observation or carry queued input into the new grant.
+            socket.renewSession(sessionId);
+            return;
+          }
           if (received != null) _synchronize(sent, received!, ack?.data);
-          if (ack?.status == true && sample.occurrenceId == null) {
-            _acknowledged[slot] = sample;
+          if (ack?.status == true) {
+            _acknowledged[slot] = _AcceptedObservation(
+              sample,
+              observed,
+              budget._elapsed(),
+            );
           }
         } catch (_) {
           // A lost ACK is ambiguous. Never replay an occurrence.

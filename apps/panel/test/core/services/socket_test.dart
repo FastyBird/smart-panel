@@ -13,6 +13,7 @@ Future<HttpServer> _startBackend(
   String? event,
 }) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  var connections = 0;
 
   server.listen((request) async {
     final socket = await WebSocketTransformer.upgrade(request);
@@ -46,10 +47,11 @@ Future<HttpServer> _startBackend(
       }
 
       final token = (jsonDecode(packet.substring(2)) as Map)['token'];
+      final session = ++connections == 1 ? 'client' : 'client-$connections';
 
       socket.add(
         validTokens.contains(token)
-            ? '40${jsonEncode({'sid': 'client'})}'
+            ? '40${jsonEncode({'sid': session})}'
             : '44${jsonEncode({'message': 'Unauthorized'})}',
       );
       if (event != null && validTokens.contains(token)) {
@@ -207,6 +209,26 @@ void main() {
       service.dispose();
       await backend.close(force: true);
     });
+
+    test(
+      'renewal replaces only the requested live session and keeps its token',
+      () async {
+        await connected(
+          () =>
+              service.initialize('first', url, onTokenInvalid: onTokenInvalid),
+        );
+        final changes = <bool>[];
+        service.addConnectionListener(changes.add);
+        await connected(() => service.renewSession('client'));
+        expect(changes, [false, true]);
+        expect(service.sessionId, 'client-2');
+        expect(service.token, 'first');
+        service.renewSession('client');
+        expect(changes, [false, true]);
+        expect(service.sessionId, 'client-2');
+        expect(refused.isCompleted, isFalse);
+      },
+    );
 
     test('is reported for the first token', () async {
       service.initialize('deleted', url, onTokenInvalid: onTokenInvalid);

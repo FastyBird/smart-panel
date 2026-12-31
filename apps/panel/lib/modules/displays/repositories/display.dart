@@ -567,10 +567,13 @@ class DisplayRepository extends ChangeNotifier {
           return fetchCurrentDisplay(retryAfterRefresh: false);
         }
 
-        if (kDebugMode) {
-          debugPrint(
-            '[DISPLAYS MODULE] Token refresh failed - token may have been revoked or deleted',
-          );
+        // A 401 on /me followed by a timeout or 5xx during refresh says
+        // nothing about whether the server will still accept the pairing.
+        final token = getCurrentToken();
+        if (token != null && _irreplaceableToken != token) {
+          _isLoading = false;
+          notifyListeners();
+          return FetchDisplayResult.error;
         }
       }
 

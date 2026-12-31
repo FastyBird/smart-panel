@@ -29,6 +29,8 @@ import { RegistrationGuard } from './guards/registration.guard';
 import { WebsocketExchangeListener } from './listeners/websocket-exchange.listener';
 import { DisplaysConfigModel } from './models/config.model';
 import { DisplayConnectionStateService } from './services/display-connection-state.service';
+import { DisplaySpaceScopeRegistryService } from './services/display-space-scope-registry.service';
+import { DisplaySpaceScopeService } from './services/display-space-scope.service';
 import { DisplayTokenService } from './services/display-token.service';
 import { DisplaysBulkService } from './services/displays-bulk.service';
 import { DisplaysService } from './services/displays.service';
@@ -68,6 +70,8 @@ import { DisplayExistsConstraint } from './validators/display-exists-constraint.
 		DisplayEntitySubscriber,
 		WebsocketExchangeListener,
 		HomeResolutionService,
+		DisplaySpaceScopeService,
+		DisplaySpaceScopeRegistryService,
 		SpaceHomePageResolverRegistryService,
 		SpaceSelectionValidatorRegistryService,
 	],
@@ -79,6 +83,8 @@ import { DisplayExistsConstraint } from './validators/display-exists-constraint.
 		DisplayExistsConstraint,
 		PermitJoinService,
 		HomeResolutionService,
+		DisplaySpaceScopeService,
+		DisplaySpaceScopeRegistryService,
 		SpaceHomePageResolverRegistryService,
 		SpaceSelectionValidatorRegistryService,
 	],

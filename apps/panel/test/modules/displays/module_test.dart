@@ -28,8 +28,9 @@ class _StartupManager extends Fake implements StartupManagerService {
   int resets = 0;
 
   @override
-  Future<void> resetToDiscovery() async {
+  Future<bool> resetToDiscovery() async {
     resets++;
+    return true;
   }
 }
 

@@ -276,8 +276,18 @@ const onLock = (): void => {
 
 watch(
 	(): boolean => darkMode.value,
-	(): void => {
-		toggleDark();
+	(val: boolean): void => {
+		if (val !== isDark.value) {
+			toggleDark();
+		}
+	}
+);
+
+// The theme can be changed elsewhere too: on the profile page, or by the device
+watch(
+	(): boolean => isDark.value,
+	(val: boolean): void => {
+		darkMode.value = val;
 	}
 );
 </script>

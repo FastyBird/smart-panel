@@ -57,12 +57,7 @@ class PlatformHardwareProvider implements DisplayHardwareProvider {
     try {
       final backlight = await (_device ?? locator<DeviceControlService>())
           .linuxBacklight();
-      if (backlight != null &&
-          (await _run('test', [
-                '-w',
-                '${backlight.path}/brightness',
-              ])).exitCode ==
-              0) {
+      if (backlight != null) {
         brightness = BrightnessRoute.backlight;
       }
     } catch (_) {

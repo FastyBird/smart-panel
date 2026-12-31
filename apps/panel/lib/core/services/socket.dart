@@ -519,6 +519,17 @@ class SocketService {
   /// Public Socket.IO connection ID, valid only for this live connection.
   String? get sessionId => isConnected ? _socket?.id : null;
 
+  /// Rotate only the connection that received the renewal request.
+  void renewSession(String expectedSession) {
+    if (_disposed || !_shouldReconnect || sessionId != expectedSession) return;
+    final socket = _socket!;
+    // Let disconnect listeners retire the old grants and discard pending work.
+    socket.disconnect();
+    if (!_disposed && _shouldReconnect && identical(socket, _socket)) {
+      reconnect();
+    }
+  }
+
   /// Check if socket is currently connected
   bool get isConnected => _socket?.connected ?? false;
 
@@ -782,7 +793,9 @@ class SocketService {
         ? _maxRetryIntervalSeconds
         : exponentialDelay;
 
-    _retryAttempt++;
+    // Stop increasing the shift once capped. Long outages must never wrap
+    // the delay back to zero and spin on the first connection.
+    if (retryInterval < _maxRetryIntervalSeconds) _retryAttempt++;
 
     if (kDebugMode) {
       debugPrint(

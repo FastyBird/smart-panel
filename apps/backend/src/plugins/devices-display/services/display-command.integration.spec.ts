@@ -10,7 +10,10 @@ import { ConnectionState, DeviceCategory, PropertyCategory } from '../../../modu
 import { DeviceCommandGraphService } from '../../../modules/devices/services/device-command-graph.service';
 import { DeviceStructureLockService } from '../../../modules/devices/services/device-structure-lock.service';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
-import { PropertyCommandDispatchService } from '../../../modules/devices/services/property-command-dispatch.service';
+import {
+	PLATFORM_ANSWER_LIMIT_MS,
+	PropertyCommandDispatchService,
+} from '../../../modules/devices/services/property-command-dispatch.service';
 import { SUPERSEDED_COMMAND_REASON } from '../../../modules/devices/services/property-command-order.registry';
 import { PropertyCommandWindowService } from '../../../modules/devices/services/property-command-window.service';
 import { PropertyCommandService } from '../../../modules/devices/services/property-command.service';
@@ -584,6 +587,24 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		expect(app.deliveries()).toHaveLength(1);
 	});
 
+	it('routes a committed preference once even when reconciling a simultaneous rename fails', async () => {
+		const panel = await app.ready();
+		const older = panel.command('screen.brightness', 21);
+		const first = await app.next();
+		const edit = { name: 'Hall', brightness: 74 };
+		jest.spyOn(app.displays, 'reconcileDevice').mockRejectedValueOnce(new Error('rename failed'));
+		await expect(app.displays.update(panel.id, edit)).rejects.toThrow('rename failed');
+		expect(await panel.read()).toMatchObject(edit);
+		const second = await app.next(1);
+		expect(second).toMatchObject({ property: 'brightness', value: 74, source: 'admin' });
+		expect(await older).toMatchObject({ success: false, reason: SUPERSEDED_COMMAND_REASON });
+		expect(await panel.answer(first)).toMatchObject({ success: false });
+		expect(await panel.answer(second)).toEqual({ success: true });
+		await app.displays.update(panel.id, edit);
+		expect(await panel.ready()).toEqual({ success: true });
+		expect(app.deliveries()).toHaveLength(2);
+	});
+
 	it('keeps the pending command when an unrelated full form repeats the saved preferences', async () => {
 		const panel = await app.ready();
 		const pending = panel.command('screen.brightness', 73);
@@ -849,6 +870,20 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		expect(app.deliveries()).toHaveLength(2);
 	});
 
+	it('retries Ready on the same socket and report after a disabled display device is enabled', async () => {
+		const panel = await app.panel();
+		const socket = await panel.connect('current', 1, [screen]);
+		await db.manager.update(DisplayDeviceEntity, panel.device, { enabled: false });
+		expect(await socket.ready()).toMatchObject({ success: false });
+		expect(app.deliveries()).toHaveLength(0);
+		await db.manager.update(DisplayDeviceEntity, panel.device, { enabled: true });
+		expect(await socket.ready()).toEqual({ success: true });
+		const retry = await app.next();
+		expect(retry).toMatchObject({ property: 'brightness', value: 45, source: 'reconcile' });
+		expect(await socket.answer(retry)).toEqual({ success: true });
+		expect(app.deliveries()).toHaveLength(1);
+	});
+
 	it('retries a failed submission without requiring another capability report', async () => {
 		const panel = await app.panel();
 		const socket = await panel.connect('current', 1, [screen]);
@@ -888,6 +923,32 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		expect(await panel.command('screen.command', 'wake')).toMatchObject({ success: false });
 		check.mockResolvedValueOnce({ ...grant, socketId: 'stale' });
 		expect(await panel.command('screen.command', 'wake')).toMatchObject({ success: false });
+		expect(app.deliveries()).toHaveLength(0);
+	});
+
+	it('rolls back a preference when the platform answer limit expires before SQLite commits', async () => {
+		const panel = await app.ready();
+		const property = await app.metadata.findOne(panel.ids.get('screen.brightness'));
+		const channel = property.channel as DisplayChannelEntity;
+		const device = channel.device as DisplayDeviceEntity;
+		let now = performance.now();
+		jest.spyOn(performance, 'now').mockImplementation(() => now);
+		const observer = {
+			afterUpdate: () => {
+				now += PLATFORM_ANSWER_LIMIT_MS + 1;
+			},
+		};
+		db.subscribers.push(observer);
+		try {
+			// A direct Devices dispatch has no intent deadline of its own.
+			expect(await app.dispatch.dispatchBatch([{ device, channel, property, value: 31 }])).toMatchObject({
+				success: false,
+				reason: 'Display command timed out',
+			});
+		} finally {
+			db.subscribers.splice(db.subscribers.indexOf(observer), 1);
+		}
+		expect(await panel.read()).toMatchObject({ brightness: 45 });
 		expect(app.deliveries()).toHaveLength(0);
 	});
 

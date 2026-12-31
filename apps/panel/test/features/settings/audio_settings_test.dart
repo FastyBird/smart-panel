@@ -214,6 +214,17 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
+  testWidgets('Buddy sees a local microphone mute before the save returns', (tester) async {
+    await pump(tester);
+    tester.widget<SettingsToggle>(find.byType(SettingsToggle).last).onChanged!(false);
+    expect(display.hasMicrophoneEnabled, isTrue);
+    expect(display.choices.shown(SettingChoices.microphone, true), isFalse);
+
+    display.saved.single.$3.complete(true);
+    await tester.pump();
+    expect(display.hasMicrophoneEnabled, isFalse);
+  });
+
   testWidgets('stays muted when saving a volume fails', (tester) async {
     await pump(tester);
     slider(tester, 0).onChanged!(0.30);

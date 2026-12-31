@@ -56,7 +56,7 @@ export class MediaCapabilityService {
 		return summaries;
 	}
 
-	private buildCapabilitySummary(device: DeviceEntity): MediaCapabilitySummaryModel | null {
+	buildCapabilitySummary(device: DeviceEntity): MediaCapabilitySummaryModel | null {
 		const capabilities = this.detectCapabilities(device, null);
 
 		if (!capabilities) {

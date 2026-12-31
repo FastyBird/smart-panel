@@ -5,9 +5,12 @@
 		:alt="props.alt"
 		@error="onError"
 	>
-		<el-icon :size="size * 0.7">
-			<icon icon="mdi:account-tie-outline" />
-		</el-icon>
+		<!-- Shown when there is no picture; with `default-img="404"` also when Gravatar has none -->
+		<slot>
+			<el-icon :size="size * 0.7">
+				<icon icon="mdi:account-tie-outline" />
+			</el-icon>
+		</slot>
 	</el-avatar>
 </template>
 
