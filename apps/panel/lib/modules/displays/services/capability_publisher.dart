@@ -77,12 +77,14 @@ class DisplayCapabilityPublisher {
         _sequences[socket]?.sequence == revision &&
         socket.sessionId == session &&
         displayId() == id;
+    var fallback = false;
     Map<String, dynamic> payload;
     try {
       final result = await provider.probe().timeout(const Duration(seconds: 5));
       payload = result.report(id, session, revision);
     } catch (_) {
       // Unknown evidence blocks use while retaining the last known graph. No probe errors on the wire.
+      fallback = true;
       payload = const HardwareCapabilities.unknown().report(
         id,
         session,
@@ -105,8 +107,12 @@ class DisplayCapabilityPublisher {
       ack = null;
     }
     if (!current()) return false;
-    if (ack?.status == true) return true;
-    final unsupported = ack?.message == "Event '$_report' is not supported.";
+    final accepted = ack?.status == true;
+    // ACK confirms delivery of the fallback, not successful discovery. A
+    // provider that explicitly reports unknown hardware needs no retry.
+    if (accepted && !fallback) return true;
+    final unsupported =
+        !accepted && ack?.message == "Event '$_report' is not supported.";
     if (!unsupported && attempt < _retryDelays.length) {
       // A busy report already supersedes older grants. Probe again with a
       // higher sequence, without replaying the previous hardware state.
@@ -115,6 +121,6 @@ class DisplayCapabilityPublisher {
         if (current()) unawaited(_refresh(attempt + 1));
       });
     }
-    return false;
+    return accepted;
   }
 }
