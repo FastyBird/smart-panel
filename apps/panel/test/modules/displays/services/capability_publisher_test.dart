@@ -602,6 +602,53 @@ void main() {
     },
   );
 
+  for (final exitCode in [137, 124, -9, 1]) {
+    test(
+      'Linux mixer exit $exitCode keeps backlight evidence and retries only timeouts',
+      () async {
+        final directory = await Directory.systemTemp.createTemp();
+        addTearDown(() => directory.delete(recursive: true));
+        final backlight = await Directory('${directory.path}/panel').create();
+        await File('${backlight.path}/max_brightness').writeAsString('255');
+        final provider = PlatformHardwareProvider(
+          platform: 'linux',
+          device: DeviceControlService(
+            isLinux: true,
+            backlights: directory.path,
+            startProcess: (program, args, {environment}) async =>
+                _SuccessfulCheck(),
+          ),
+          run: (program, args) async => ProcessResult(1, exitCode, '', ''),
+        );
+        final partial = await provider.probe();
+        expect(
+          partial.channels.first.properties.first.brightness,
+          BrightnessRoute.backlight,
+        );
+        expect(partial.channels[1].properties.first.write, Evidence.unknown);
+        fakeAsync((clock) {
+          hardware.next = () async => partial;
+          publisher.start();
+          socket.connect('a');
+          clock.elapse(const Duration(milliseconds: 999));
+          expect(socket.messages.single, partial.report(id, 'a', 1));
+          expect(
+            socket.messages.single.keys,
+            isNot(contains('retryDiscovery')),
+          );
+          hardware.next = () async => _fixture;
+          clock.elapse(const Duration(seconds: 10));
+          expect(
+            socket.messages.map((m) => m['sequence']),
+            exitCode == 1 ? [1] : [1, 2],
+          );
+          if (exitCode != 1) expect(socket.messages.last['complete'], isTrue);
+          expect(clock.nonPeriodicTimerCount, 0);
+        });
+      },
+    );
+  }
+
   test(
     'Linux probes mixer controls independently and never publishes command output',
     () async {
