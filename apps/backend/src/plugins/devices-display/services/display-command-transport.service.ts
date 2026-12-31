@@ -35,12 +35,17 @@ export interface DisplayCommandSession {
 	readonly connection: Readonly<{ socketId: string }>;
 	readonly tokenId: string;
 	readonly startedAt: number;
-	readonly latest: Map<string, { startedAt: number; clientOrder?: PropertyCommandOrder }>;
+	readonly latest: Map<string, DisplayCommandTicket>;
 	/** Only keys, never a copy of the user's preferences or measured state. */
 	readonly applied: Set<string>;
-	readonly syncing: Set<string>;
 	sync?: Promise<boolean>;
 	order: number;
+}
+
+export interface DisplayCommandTicket {
+	readonly startedAt: number;
+	readonly clientOrder?: PropertyCommandOrder;
+	pending: boolean;
 }
 
 interface PendingCommand {
@@ -90,7 +95,6 @@ export class DisplayCommandTransport implements OnModuleDestroy {
 					startedAt,
 					order: previous?.order ?? 0,
 					latest: new Map(),
-					syncing: new Set(),
 					applied: previous?.applied ?? new Set(),
 				};
 				this.sessions.set(connection, session);

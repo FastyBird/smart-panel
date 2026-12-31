@@ -199,6 +199,14 @@ async function commands(
 	});
 	expect(audio.applied.get('speaker.volume')).toBe(50);
 
+	// A repeated Ready retries the saved volume on this socket. The following disconnect
+	// also sends Ready and must not receive another copy once the retry was applied.
+	await audio.ready();
+	const retry = await audio.execute();
+	expect(retry).toMatchObject({ channel: 'speaker', property: 'volume', value: 23, source: 'reconcile' });
+	expect(retry.command_id).not.toBe(request.command_id);
+	expect(audio.applied.get('speaker.volume')).toBe(23);
+
 	const pending = write(a.properties['indicator:left.on'], true);
 	const silent = await hall.execute('silent');
 	expect(silent).toMatchObject({ channel: 'indicator:left', property: 'on', value: true, timeout_ms: 5000 });

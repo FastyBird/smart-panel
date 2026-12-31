@@ -22,7 +22,7 @@ Each command must receive a successful `devices-display` handler result to count
 | Room | Advertised hardware | Expected behavior |
 | --- | --- | --- |
 | Hall | Window brightness, wake/sleep, lux, proximity, battery, CPU temperature, left and right buttons, left indicator | A new far-to-near transition below 50 lx turns the indicator on. Left presses turn it off. A right press with the same source ID is a separate occurrence and cannot fire the left trigger. |
-| Bedroom | Speaker enable and volume, denied microphone permission | Only the speaker is controllable. Rejecting a volume change leaves the desired setting saved. Reconnecting applies that setting to this speaker alone. |
+| Bedroom | Speaker enable and volume, denied microphone permission | Only the speaker is controllable. Rejecting a volume change leaves the desired setting saved. The next Ready retries it once with a new command ID. Further Ready messages skip the applied value until the speaker reconnects. |
 
 Edit the profiles in the fixture and the [generated readings and automation graph](../apps/backend/test/support/display-traces.ts)
 to exercise another trace. Use `report` for current measurements and `capture` to hold an observation at its original
