@@ -151,6 +151,9 @@ class _SensorDetailViewState extends State<SensorDetailView>
   /// Whether a request is under way, a quiet one too.
   bool _inFlight = false;
 
+  /// A read started before the layer was covered cannot refresh it on return.
+  bool _reloadQueued = false;
+
   /// Whether the first value came while a request was under way, which may
   /// have missed it.
   bool _again = false;
@@ -179,7 +182,11 @@ class _SensorDetailViewState extends State<SensorDetailView>
     _timer?.cancel();
     if (!visible) return;
     _ticks = 0;
-    if (!_inFlight) _load(quiet: _history != null);
+    if (_inFlight) {
+      _reloadQueued = true;
+    } else {
+      _load(quiet: _history != null && !_loading);
+    }
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
@@ -295,6 +302,7 @@ class _SensorDetailViewState extends State<SensorDetailView>
     final range = _range;
     final known = _changes.toSet();
     _inFlight = true;
+    _reloadQueued = false;
     _again = false;
     if (!quiet) {
       _loading = true;
@@ -313,13 +321,18 @@ class _SensorDetailViewState extends State<SensorDetailView>
       history = null;
     }
     if (!mounted || request != _request) return;
+    _inFlight = false;
+    if (!panelVisible) return;
+    if (_reloadQueued) {
+      unawaited(_load(quiet: quiet));
+      return;
+    }
     // While the gateway cannot read its history, it answers from memory, which
     // may have no points. What was there before still holds.
     final emptied =
         (history?.isEmpty ?? false) && !(_historyOf(sensor)?.isEmpty ?? true);
     if (quiet && emptied) history = null;
 
-    _inFlight = false;
     _changed(() {
       _loading = false;
       if (history != null) {

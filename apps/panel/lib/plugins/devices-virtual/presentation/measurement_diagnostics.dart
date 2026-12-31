@@ -227,6 +227,7 @@ class _VirtualMeasurementDiagnosticsState
   MeasurementDiagnostics? _data;
   bool _failed = false;
   bool _loading = false;
+  bool _refreshQueued = false;
   int _request = 0;
   Timer? _timer;
   int _ticks = 0;
@@ -236,7 +237,11 @@ class _VirtualMeasurementDiagnosticsState
     _timer?.cancel();
     if (!visible) return;
     _ticks = 0;
-    _refresh();
+    if (_loading) {
+      _refreshQueued = true;
+    } else {
+      _refresh();
+    }
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
       if (++_ticks % 5 == 0) _refresh();
@@ -257,27 +262,27 @@ class _VirtualMeasurementDiagnosticsState
   Future<void> _refresh() async {
     if (!panelVisible || _loading) return;
     _loading = true;
+    _refreshQueued = false;
     final request = ++_request;
+    MeasurementDiagnostics? data;
     try {
-      final data = await (widget.loader ?? loadMeasurementDiagnostics)(
+      data = await (widget.loader ?? loadMeasurementDiagnostics)(
         widget.property.id,
       );
-      if (mounted && request == _request) {
-        setState(() {
-          _data = data;
-          _failed = false;
-        });
-      }
     } catch (_) {
-      if (mounted && request == _request) {
-        setState(() {
-          _data = null;
-          _failed = true;
-        });
-      }
-    } finally {
-      if (request == _request) _loading = false;
+      data = null;
     }
+    if (!mounted || request != _request) return;
+    _loading = false;
+    if (!panelVisible) return;
+    if (_refreshQueued) {
+      unawaited(_refresh());
+      return;
+    }
+    setState(() {
+      _data = data;
+      _failed = data == null;
+    });
   }
 
   @override

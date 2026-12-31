@@ -68,6 +68,12 @@ the next minute boundary. A visible saver keeps time during focus loss while cam
 paused. A hidden app or dark lock still suspends the saver. The [thermostat test](../../apps/panel/test/modules/devices/presentation/native_thermostat_test.dart)
 checks that a pending write still completes and periodic reads resume once per wake.
 
+The [sensor history](../../apps/panel/test/modules/devices/presentation/device_details/sensor_device_detail_test.dart),
+[virtual diagnostics](../../apps/panel/test/plugins/devices_virtual/measurement_diagnostics_test.dart) and
+[grouped cover](../../apps/panel/test/modules/devices/presentation/actuator_group_flow_test.dart) tests keep a
+read pending across a visibility change. The panel discards the old response and requests fresh data once
+while visible. The room controls stay disabled until a fresh response confirms the available operations.
+
 The [token recovery tests](../../apps/panel/test/modules/displays/repositories/display_token_refresh_test.dart)
 and [loopback socket tests](../../apps/panel/test/core/services/socket_test.dart) passed. The visibility policy
 leaves the configured voice service outside the widget gates. Microphone and hardware wake tests remain
