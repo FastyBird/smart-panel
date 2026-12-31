@@ -71,6 +71,56 @@ void main() {
     });
   });
 
+  for (final localWake in [false, true]) {
+    test(
+      'a late wake restores sleep unless superseded (local wake: $localWake)',
+      () {
+        onFakeClock((clock) {
+          unawaited(service.screenOff());
+          off.complete(true);
+          clock.flushMicrotasks();
+          expect(service.isScreenOff, isTrue);
+          on = Completer<bool>();
+          final results = <bool>[];
+          service
+              .requestPower(off: false, mayApply: () => true)
+              .then(results.add);
+          clock.elapse(const Duration(seconds: 5));
+          expect(results, [false]);
+          if (localWake) unawaited(service.screenOn());
+          on.complete(true);
+          clock.flushMicrotasks();
+          expect(results, [false]);
+          expect(calls, ['off', 'on', localWake ? 'on' : 'off']);
+          expect(service.isScreenOff, !localWake);
+          expect(clock.pendingTimers, isEmpty);
+        });
+      },
+    );
+  }
+
+  test('a failed wake retains the confirmed sleep for a late second wake', () {
+    onFakeClock((clock) {
+      off.complete(true);
+      unawaited(service.screenOff());
+      clock.flushMicrotasks();
+      final results = <bool>[];
+      on = Completer<bool>()..complete(false);
+      service.requestPower(off: false, mayApply: () => true).then(results.add);
+      clock.flushMicrotasks();
+      expect(results, [false]);
+      on = Completer<bool>();
+      service.requestPower(off: false, mayApply: () => true).then(results.add);
+      clock.elapse(const Duration(seconds: 5));
+      expect(results, [false, false]);
+      on.complete(true);
+      clock.flushMicrotasks();
+      expect(calls, ['off', 'on', 'on', 'off']);
+      expect(service.isScreenOff, isTrue);
+      expect(clock.pendingTimers, isEmpty);
+    });
+  });
+
   test('a newer sleep can take over a successful, expired off', () {
     onFakeClock((clock) {
       var live = true;
@@ -86,6 +136,37 @@ void main() {
       expect(service.isScreenOff, isTrue);
     });
   });
+
+  test(
+    'a late wake cannot undo an acknowledged sleep after its guard retires',
+    () {
+      onFakeClock((clock) {
+        on = Completer<bool>();
+        final results = <bool>[];
+        service
+            .requestPower(off: false, mayApply: () => true)
+            .then(results.add);
+        clock.elapse(const Duration(seconds: 5));
+        var pending = true;
+        service.requestPower(off: true, mayApply: () => pending).then((ok) {
+          results.add(ok);
+          pending = false;
+        });
+        off.complete(true);
+        clock.flushMicrotasks();
+        expect(results, [false, true]);
+        expect(service.isScreenOff, isTrue);
+        on.complete(true);
+        clock.flushMicrotasks();
+        expect(calls, ['on', 'off', 'off']);
+        expect(service.isScreenOff, isTrue);
+        unawaited(service.screenOn());
+        clock.flushMicrotasks();
+        expect(calls.last, 'on');
+        expect(service.isScreenOff, isFalse);
+      });
+    },
+  );
 
   test('wakes the screen only once it is off', () async {
     final turnedOff = service.screenOff();

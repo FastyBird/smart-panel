@@ -705,6 +705,21 @@ describe('PropertyCommandDispatchService', () => {
 		expect(windows.get(sourceProperty.id)).toBeNull();
 	});
 
+	it('keeps only the applied window after partial delivery, even if an alias is remapped', async () => {
+		sources.set('alias', sourceProperty.id);
+		properties.findOne.mockImplementation((id) => Promise.resolve(update(id).property));
+		platform.processCommandBatch = jest.fn().mockImplementation(() => {
+			sources.set('alias', 'other');
+			return Promise.resolve({ success: false, confirmed: ['alias'] });
+		});
+		await expect(service.dispatchBatch([update('alias'), update('other')])).resolves.toEqual({
+			success: false,
+			confirmed: ['alias'],
+		});
+		expect(windows.get(sourceProperty.id)).toMatchObject({ state: 'pending' });
+		expect(windows.get('other')).toBeNull();
+	});
+
 	it('does not open a generic window for an authoritative source property', async () => {
 		sources.set('virtual-alias', sourceProperty.id);
 		platformRegistry.usesAuthoritativePropertyReadback.mockReturnValue(true);

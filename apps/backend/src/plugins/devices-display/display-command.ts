@@ -80,6 +80,10 @@ export interface DisplayAction {
 	field?: (typeof preferences)[number]['field'];
 }
 
+export function isWritable(property: IDevicePropertyData['property']): boolean {
+	return property.permissions.some((mode) => mode === PermissionType.READ_WRITE || mode === PermissionType.WRITE_ONLY);
+}
+
 export function actionFor(update: IDevicePropertyData, settings: boolean): DisplayAction | null {
 	const { device, channel, property, value } = update;
 	if (
@@ -87,7 +91,7 @@ export function actionFor(update: IDevicePropertyData, settings: boolean): Displ
 		[device, channel, property].some((item) => item.type !== DEVICES_DISPLAY_TYPE) ||
 		(typeof channel.device === 'string' ? channel.device : channel.device?.id) !== device.id ||
 		(typeof property.channel === 'string' ? property.channel : property.channel?.id) !== channel.id ||
-		!property.permissions.some((mode) => mode === PermissionType.READ_WRITE || mode === PermissionType.WRITE_ONLY) ||
+		!isWritable(property) ||
 		validatePropertyCommandValue(property, value).value !== value
 	)
 		return null;

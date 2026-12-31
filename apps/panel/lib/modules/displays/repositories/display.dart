@@ -37,6 +37,11 @@ typedef TokenPersistCallback = Future<void> Function(String newToken);
 /// Callback type for getting the current token
 typedef GetCurrentTokenCallback = String? Function();
 
+typedef LocalMicrophoneMute = Future<bool> Function(
+  bool Function() current, {
+  required bool explicit,
+});
+
 /// A setting on its way to the backend
 class _Save {
   _Save(this.apply);
@@ -97,11 +102,13 @@ class DisplayRepository extends ChangeNotifier {
   /// The saves on their way, and the count of pairings they belong to
   final Set<_Save> _saving = {};
   int _pairing = 0;
+  int _socketUpdates = 0;
 
   /// The choices on the settings pages that are not stored yet
   final SettingChoices choices = SettingChoices();
 
   final LocalPreferencesService _privacy;
+  final LocalMicrophoneMute? _muteLocally;
   int _microphoneChoice = 0;
   Future<bool>? _enablingMicrophone;
 
@@ -112,7 +119,9 @@ class DisplayRepository extends ChangeNotifier {
     required ApiClient apiClient,
     required Dio dio,
     LocalPreferencesService? preferences,
+    LocalMicrophoneMute? muteLocally,
   })  : _privacy = preferences ?? LocalPreferencesService(),
+        _muteLocally = muteLocally,
         _apiClient = apiClient,
         _dio = dio;
 
@@ -187,6 +196,22 @@ class DisplayRepository extends ChangeNotifier {
   // Weather location override (null = use primary from weather config)
   String? get weatherLocationId => _display?.weatherLocationId;
 
+  /// Input may still be open from a previous app instance. The local queue
+  /// and consent outlive socket sessions, including an offline startup.
+  void enforceMicrophoneBlock() {
+    if (!_privacy.microphoneBlocked) return;
+    final revision = _privacy.microphoneRevision;
+    unawaited(_muteLocally?.call(
+      () => _privacy.microphoneBlocked && revision == _privacy.microphoneRevision,
+      explicit: false,
+    ));
+  }
+
+  void _resetMicrophoneConsent() {
+    _privacy.blockMicrophone(true);
+    enforceMicrophoneBlock();
+  }
+
   /// Set display data from registration response
   /// Pass null to clear the display model
   void setDisplay(DisplayModel? display) {
@@ -195,7 +220,7 @@ class DisplayRepository extends ChangeNotifier {
     _microphoneChoice++;
     _enablingMicrophone = null;
     if (display == null || (_display != null && _display!.id != display.id)) {
-      _privacy.blockMicrophone(true);
+      _resetMicrophoneConsent();
     }
     choices.clear();
     _saves.clear();
@@ -212,6 +237,7 @@ class DisplayRepository extends ChangeNotifier {
     try {
       final newDisplay = DisplayModel.fromJson(json);
 
+      _socketUpdates++;
       _markReceived(newDisplay);
 
       if (_display != newDisplay) {
@@ -454,16 +480,23 @@ class DisplayRepository extends ChangeNotifier {
 
   /// Refresh preferences missed while disconnected without applying them.
   /// A later socket update, PATCH, pairing or capability refresh takes priority.
-  Future<void> refreshSettings(bool Function() current) async {
+  Future<bool> refreshSettings(bool Function() current) async {
     final snapshot = _display;
-    if (snapshot == null) return;
+    final pairing = _pairing;
+    final updates = _socketUpdates;
+    if (snapshot == null) return false;
     try {
       final result = await _apiClient.displaysModule
           .getDisplaysModuleDisplayMe()
           .timeout(const Duration(seconds: 5));
-      if (!current() || !identical(snapshot, _display) ||
-          result.response.statusCode != 200 || result.data.data.id != snapshot.id) {
-        return;
+      if (!current() || pairing != _pairing) return false;
+      // Even an identical socket snapshot supersedes this GET. Retrying
+      // it could replace a newer snapshot after a successful reconnect.
+      if (updates != _socketUpdates) return true;
+      if (!identical(snapshot, _display) ||
+          result.response.statusCode != 200 ||
+          result.data.data.id != snapshot.id) {
+        return false;
       }
       final updated = _displayModelFromApiData(result.data.data);
       _markReceived(updated);
@@ -471,8 +504,9 @@ class DisplayRepository extends ChangeNotifier {
         _display = updated;
         notifyListeners();
       }
+      return true;
     } catch (_) {
-      // The socket's own reconcile still carries the latest permitted writes.
+      return current() && pairing == _pairing && updates != _socketUpdates;
     }
   }
 
@@ -635,7 +669,7 @@ class DisplayRepository extends ChangeNotifier {
   /// Remember which saves on their way a received display already holds
   void _markReceived(DisplayModel display) {
     if (_display != null && display.id != _display!.id) {
-      _privacy.blockMicrophone(true);
+      _resetMicrophoneConsent();
     }
     for (final save in _saving) {
       if (save.apply(display) == display) {
@@ -785,6 +819,13 @@ class DisplayRepository extends ChangeNotifier {
     final revision = _privacy.microphoneRevision;
     if (!enabled) {
       _privacy.blockMicrophone(true);
+      if (choices.usesHardwareCommands && audioInputSupported) {
+        final pairing = _pairing;
+        unawaited(_muteLocally?.call(
+          () => pairing == _pairing && _privacy.microphoneBlocked,
+          explicit: true,
+        ));
+      }
       notifyListeners();
     }
     final saved = await _save(

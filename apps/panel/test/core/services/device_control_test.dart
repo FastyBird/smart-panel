@@ -60,6 +60,33 @@ void main() {
     return pumpEventQueue();
   }
 
+  test(
+    'a local mute survives a stalled write but expires with its pairing',
+    () {
+      fakeAsync((clock) {
+        final write = Completer<bool>();
+        unawaited(
+          device.runGuarded('microphone', () => true, () => write.future),
+        );
+        var current = true;
+        final results = <bool>[];
+        device.muteLocalMicrophone(() => current).then(results.add);
+        clock.elapse(const Duration(seconds: 10));
+        expect(started, isEmpty);
+        current = false;
+        device.muteLocalMicrophone(() => true).then(results.add);
+        clock.elapse(const Duration(seconds: 10));
+        write.complete(true);
+        clock.flushMicrotasks();
+        expect(commands(), ['Capture nocap']);
+        started.single.end();
+        clock.flushMicrotasks();
+        expect(results, [false, true]);
+        expect(clock.pendingTimers, isEmpty);
+      });
+    },
+  );
+
   test('a timed-out write still precedes the next mute on its lane', () {
     fakeAsync((clock) {
       final write = Completer<bool>();
@@ -240,6 +267,39 @@ void main() {
       async.elapse(const Duration(seconds: 10));
       expect(started.single.killedBy, isNull);
     });
+  });
+
+  test('a direct backlight write reports physical completion after expiry', () async {
+    final directory = await Directory.systemTemp.createTemp('backlights');
+    addTearDown(() => directory.delete(recursive: true));
+    final path = '${directory.path}/panel';
+    await Directory(path).create();
+    await File('$path/max_brightness').writeAsString('200');
+    final launched = Completer<_Process>();
+    device = DeviceControlService(
+      isLinux: true,
+      backlights: directory.path,
+      startProcess: (executable, arguments, {environment}) async {
+        final process = _Process(arguments.last);
+        launched.complete(process);
+        return process;
+      },
+    );
+    var current = true;
+    var completions = 0;
+    final write = device.writeBrightness(
+      60,
+      window: false,
+      mayApply: () => current,
+      onWritten: () => completions++,
+    );
+    final process = await launched.future;
+    expect(process.command, "echo 120 | timeout -s KILL 5 tee '$path/brightness'");
+    expect(completions, 0);
+    current = false;
+    process.end();
+    await write;
+    expect(completions, 1);
   });
 
   test('sets the backlight in order, as root or directly', () async {

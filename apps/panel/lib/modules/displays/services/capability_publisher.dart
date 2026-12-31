@@ -16,9 +16,9 @@ class DisplayCapabilityPublisher {
 
   final DateTime Function() now;
   final DisplayCommandSession? commands;
-  final Future<void> Function(bool Function() current)? refreshSettings;
-  String? _lastSession;
-  final void Function()? onLegacy;
+  final Future<bool> Function(bool Function() current)? refreshSettings;
+  String? _settingsSession;
+  final void Function(bool settingsReady)? onLegacy;
   final void Function()? onNegotiating;
   DisplayTelemetryPublisher? _telemetry;
   Timer? _retry;
@@ -35,10 +35,10 @@ class DisplayCapabilityPublisher {
     this.onLegacy,
     this.onNegotiating,
   }) : now = now ?? DateTime.now,
-       _budget = DisplayTelemetryBudget(elapsed: elapsed);
+       _budget = _budgets[socket] ??= DisplayTelemetryBudget(elapsed: elapsed);
 
   void _stopReporting() {
-    _revision++;
+    _generation++;
     _retry?.cancel();
     _retry = null;
     commands?.stop();
@@ -53,7 +53,12 @@ class DisplayCapabilityPublisher {
     Duration(seconds: 2),
     Duration(seconds: 4),
   ];
-  int _revision = 0;
+  // The socket can outlive a module reload. Keep only its current session's
+  // counter and let the entry disappear with the socket.
+  static final _sequences = Expando<({String session, int sequence})>();
+  // The backend rate limit survives module reloads. The budget resets on a new socket session.
+  static final _budgets = Expando<DisplayTelemetryBudget>();
+  int _generation = 0;
   bool _active = false;
 
   void start() {
@@ -67,7 +72,7 @@ class DisplayCapabilityPublisher {
   void dispose() {
     if (!_active) return;
     _active = false;
-    _lastSession = null;
+    _settingsSession = null;
     _stopReporting();
     socket.unregisterEventHandler(_refreshEvent, _requested);
     socket.removeConnectionListener(_connectionChanged);
@@ -79,6 +84,7 @@ class DisplayCapabilityPublisher {
 
   void _connectionChanged(bool connected) {
     _stopReporting();
+    if (!connected) _settingsSession = null;
     if (connected) unawaited(refresh());
   }
 
@@ -89,18 +95,39 @@ class DisplayCapabilityPublisher {
     final session = socket.sessionId;
     final id = displayId();
     if (!_active || session == null || id == null) return false;
-    final revision = _revision;
+    final generation = _generation;
+    final previous = _sequences[socket];
+    final revision = previous != null && previous.session == session
+        ? previous.sequence + 1
+        : 1;
+    _sequences[socket] = (session: session, sequence: revision);
     bool current() =>
         _active &&
-        revision == _revision &&
+        generation == _generation &&
+        _sequences[socket]?.sequence == revision &&
         socket.sessionId == session &&
         displayId() == id;
+
+    // Report, settings and Ready failures share a bounded retry budget.
+    // A new revision always probes again before granting hardware access.
+    void retry() {
+      if (!current() || attempt >= _retryDelays.length || _retry != null) {
+        return;
+      }
+      _retry = Timer(_retryDelays[attempt], () {
+        _retry = null;
+        if (current()) unawaited(_refresh(attempt + 1));
+      });
+    }
+
     // The hook can start a newer refresh or end this session synchronously.
     onNegotiating?.call();
     if (!current()) return false;
-    final settings = _lastSession != null && _lastSession != session
+    // Even the first socket can miss edits between registration and connect.
+    final settings = _settingsSession != session
         ? refreshSettings?.call(current)
         : null;
+    var fallback = false;
     Map<String, dynamic> payload;
     HardwareCapabilities result;
     try {
@@ -108,6 +135,7 @@ class DisplayCapabilityPublisher {
       payload = result.report(id, session, revision);
     } catch (_) {
       // Unknown evidence blocks use while retaining the last known graph. No probe errors on the wire.
+      fallback = true;
       result = const HardwareCapabilities.unknown();
       payload = result.report(id, session, revision);
     }
@@ -122,6 +150,7 @@ class DisplayCapabilityPublisher {
               sessionId: session,
               capabilitySequence: revision,
               current: current,
+              onClockRollback: () => unawaited(refresh()),
               now: now,
               budget: _budget,
               capabilities: result,
@@ -156,6 +185,7 @@ class DisplayCapabilityPublisher {
       // An older server may accept capabilities without providing a clock.
       // Keep that negotiation valid and do not start an unanchored stream.
       if (accepted &&
+          !fallback &&
           telemetry != null &&
           localAck != null &&
           serverAck is int &&
@@ -169,21 +199,20 @@ class DisplayCapabilityPublisher {
           _telemetry = null;
         }
       }
-      if (settings != null) await settings;
+      final settingsReady = settings == null || await settings;
       if (!current()) return false;
-      _lastSession = session;
-      if (!accepted) {
-        if (unsupported) {
-          onLegacy?.call();
-        } else if (attempt < _retryDelays.length) {
-          // Re-probe with a higher sequence even if the previous report
-          // reached the server. Never replay grants from an earlier probe.
-          _retry = Timer(_retryDelays[attempt], () {
-            _retry = null;
-            if (current()) unawaited(_refresh(attempt + 1));
-          });
+      if (settingsReady) _settingsSession = session;
+      // Give reconciliation a chance to see fresh preferences first. After
+      // the bounded retries, a working command socket can still deliver
+      // permitted writes. A later refresh will attempt the GET again.
+      final retrySettings = !settingsReady && attempt < _retryDelays.length;
+      if (!accepted || fallback || retrySettings) {
+        if (!accepted && unsupported && !retrySettings) {
+          onLegacy?.call(settingsReady);
+        } else {
+          retry();
         }
-        return false;
+        return accepted;
       }
       if (grants != null) {
         commands!.start(
@@ -192,7 +221,8 @@ class DisplayCapabilityPublisher {
           sequence: revision,
           grants: grants,
           current: current,
-          legacy: () => onLegacy?.call(),
+          legacy: () => onLegacy?.call(settingsReady),
+          retry: retry,
         );
       }
       return true;

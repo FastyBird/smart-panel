@@ -5,6 +5,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/device_control.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/screen_power.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
@@ -230,7 +231,7 @@ void main() {
       hardware,
       commands: DisplayCommandSession(socket, executor, elapsed: () => elapsed),
       now: () => DateTime.fromMillisecondsSinceEpoch(10000),
-      onLegacy: () => legacy++,
+      onLegacy: (_) => legacy++,
     );
   });
 
@@ -255,6 +256,54 @@ void main() {
     expect(await display.setMicrophoneState(true), isTrue);
     display.dio.interceptors.remove(success);
     expect(display.hasMicrophoneEnabled, isTrue);
+  }
+
+  test('two refused Ready attempts trigger a delayed fresh negotiation', () {
+    fakeAsync((clock) {
+      socket.readyAnswer = SocketCommandResponseModel(
+        status: false,
+        message: 'sync unavailable',
+      );
+      publisher.start();
+      clock.flushMicrotasks();
+      expect(socket.messages(_ready), hasLength(2));
+      expect(socket.handlers, isNot(contains(_execute)));
+      socket.readyAnswer = null;
+      clock.elapse(const Duration(milliseconds: 999));
+      expect(socket.messages(_report), hasLength(1));
+      clock.elapse(const Duration(milliseconds: 1));
+      expect(socket.messages(_report), hasLength(2));
+      expect(socket.header['capability_sequence'], 2);
+      socket.send(1, 'screen', 'brightness', 65);
+      clock.flushMicrotasks();
+      expect(hardware.values, [65]);
+      expect(legacy, 0);
+      publisher.dispose();
+    });
+  });
+
+  for (final disconnect in [true, false]) {
+    test(
+      'Ready recovery is bounded and session scoped (disconnect $disconnect)',
+      () {
+        fakeAsync((clock) {
+          socket.readyAnswer = SocketCommandResponseModel(
+            status: false,
+            message: 'sync unavailable',
+          );
+          publisher.start();
+          clock.flushMicrotasks();
+          if (disconnect) socket.connect(null);
+          clock.elapse(const Duration(minutes: 1));
+          expect(socket.messages(_report), hasLength(disconnect ? 1 : 4));
+          expect(socket.messages(_ready), hasLength(disconnect ? 2 : 8));
+          expect(legacy, 0);
+          expect(socket.handlers, isNot(contains(_execute)));
+          publisher.dispose();
+          expect(clock.pendingTimers, isEmpty);
+        });
+      },
+    );
   }
 
   test(
@@ -674,6 +723,125 @@ void main() {
     },
   );
 
+  OverlayManager powerControls(List<String> calls, {bool Function()? wake}) {
+    final overlays = OverlayManager();
+    inactivity =
+        InactivityOverlayProvider(
+            overlayManager: overlays,
+            screenPowerService: ScreenPowerService(
+              platformOff: () async {
+                calls.add('off');
+                return true;
+              },
+              platformOn: () async {
+                calls.add('on');
+                return wake?.call() ?? true;
+              },
+            ),
+          )
+          ..init()
+          ..updateConfig(
+            screenLockDuration: 30,
+            hasScreenSaver: false,
+            screenPowerOff: true,
+          );
+    return overlays;
+  }
+
+  for (final touch in [true, false]) {
+    test('wake requests the latest brightness once (touch $touch)', () async {
+      final calls = <String>[];
+      final overlays = powerControls(calls);
+      await start();
+      final initial = socket.header;
+      socket.send(1, 'screen', 'command', 'sleep');
+      await pumpEventQueue();
+      socket.send(2, 'screen', 'brightness', 65);
+      await pumpEventQueue();
+      socket.send(3, 'screen', 'brightness', 80);
+      await pumpEventQueue();
+      expect(hardware.writes, isEmpty);
+      expect(socket.messages(_ready), [initial]);
+      // The gateway owns the saved preference. Never replay a rejected value.
+      display.insertDisplay(_display(brightness: 85));
+      socket.ready = () async {
+        expect(calls, ['off', 'on']);
+        socket.send(5, 'screen', 'brightness', display.brightness, {
+          'source': 'reconcile',
+        });
+      };
+      if (touch) {
+        overlays.hide(InactivityOverlayIds.inactivity);
+      } else {
+        socket.send(4, 'screen', 'command', 'wake');
+      }
+      await pumpEventQueue();
+      expect(socket.messages(_ready), [initial, initial]);
+      expect(hardware.values, [85]);
+      expect(socket.statuses.where((s) => s == 'rejected'), hasLength(2));
+      expect(socket.messages(_report), hasLength(1));
+    });
+  }
+
+  test(
+    'a failed wake and a disconnected touch cannot replay a brightness edit',
+    () async {
+      final calls = <String>[];
+      var wakeSucceeds = false;
+      final overlays = powerControls(calls, wake: () => wakeSucceeds);
+      await start();
+      socket.send(1, 'screen', 'command', 'sleep');
+      await pumpEventQueue();
+      socket.send(2, 'screen', 'brightness', 80);
+      await pumpEventQueue();
+      socket.send(3, 'screen', 'command', 'wake');
+      await pumpEventQueue();
+      expect(socket.messages(_ready), hasLength(1));
+      expect(inactivity!.powerOffRequested, isTrue);
+      socket.connect(null);
+      wakeSucceeds = true;
+      overlays.hide(InactivityOverlayIds.inactivity);
+      await pumpEventQueue();
+      expect(calls, ['off', 'on', 'on']);
+      expect(socket.messages(_ready), hasLength(1));
+      expect(hardware.writes, isEmpty);
+    },
+  );
+
+  for (final touch in [true, false]) {
+    test(
+      'late brightness respects the latest physical power request (touch $touch)',
+      () {
+        fakeAsync((clock) {
+          final calls = <String>[];
+          final overlays = powerControls(calls);
+          final writing = Completer<bool>();
+          hardware.onWrite = (_) => writing.future;
+          publisher.start();
+          clock.flushMicrotasks();
+          socket.send(1, 'screen', 'brightness', 80);
+          clock.flushMicrotasks();
+          expect(hardware.values, [80]);
+          socket.send(2, 'screen', 'command', 'sleep');
+          clock.flushMicrotasks();
+          expect(socket.statuses, ['applied']);
+          expect(calls, ['off']);
+          if (touch) overlays.hide(InactivityOverlayIds.inactivity);
+          clock.elapse(const Duration(seconds: 6));
+          expect(socket.statuses, ['applied', 'timed_out']);
+          writing.complete(true);
+          clock.flushMicrotasks();
+          expect(calls, ['off', touch ? 'on' : 'off']);
+          expect(inactivity!.powerOffRequested, !touch);
+          expect(socket.statuses, ['applied', 'timed_out']);
+          publisher.dispose();
+          inactivity!.dispose();
+          clock.flushMicrotasks();
+        });
+      },
+    );
+  }
+
   test(
     'a refused report starts neither command handler nor telemetry',
     () async {
@@ -794,6 +962,81 @@ void main() {
   });
 
   test(
+    'cold start, reset and offline mute reach hardware independently of PATCH',
+    () async {
+      registerTestScreenService();
+      locator.registerSingleton<DeviceControlService>(device);
+      final dio = Dio();
+      final answer = Completer<void>();
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) async {
+            if (options.method == 'GET') {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: displaySettingsResponse(_display()),
+                ),
+              );
+              return;
+            }
+            final enable = options.data['data']['microphone'] == true;
+            if (!enable) await answer.future;
+            handler.resolve(
+              Response(requestOptions: options, statusCode: enable ? 200 : 403),
+            );
+          },
+        ),
+      );
+      final module = DisplaysModuleService(
+        apiClient: ApiClient(dio),
+        dio: dio,
+        socketService: socket,
+        hardwareProvider: hardware,
+      );
+      addTearDown(() {
+        module.dispose();
+        locator.unregister<DeviceControlService>();
+      });
+      await pumpEventQueue();
+      expect(hardware.values, [false]);
+      expect(hardware.writes.single.channel, DisplayChannel.microphone);
+      module.initializeFromRegistration(DisplayModel.fromJson(_display()));
+      await pumpEventQueue();
+      final repository = module.displayRepository;
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      expect(await repository.setMicrophoneState(true), isTrue);
+      hardware.permission = () async => true;
+      socket.send(1, 'microphone', 'active', true);
+      await pumpEventQueue();
+      expect(hardware.values, [false, true]);
+      socket.connect(null);
+      socket.connect('another');
+      await pumpEventQueue();
+      expect(repository.hasMicrophoneEnabled, isTrue);
+      expect(hardware.values, [false, true]);
+      socket.connect(null);
+      hardware.permission = () async => false;
+      final saving = repository.setMicrophoneState(false);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      await pumpEventQueue();
+      expect(hardware.values, [false, true, false]);
+      expect(hardware.writes.last.channel, DisplayChannel.microphone);
+      expect(hardware.writes.last.property, DisplayProperty.active);
+      answer.complete();
+      expect(await saving, isFalse);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      expect(hardware.values, [false, true, false]);
+      expect(await repository.setMicrophoneState(true), isTrue);
+      repository.setDisplay(null);
+      await pumpEventQueue();
+      expect(hardware.values, [false, true, false, false]);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+    },
+  );
+
+  test(
     'registration and Display.Updated are settings only, including after reconnect',
     () async {
       registerTestScreenService();
@@ -801,29 +1044,25 @@ void main() {
       locator.registerSingleton<DeviceControlService>(controls);
       final dio = Dio();
       final response = Completer<_Payload>();
+      var fetches = 0;
       dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (options, handler) async {
             expect(options.method, 'GET');
             expect(options.path, '/modules/displays/displays/me');
-            const time = '2026-12-30T12:00:00Z';
+            if (++fetches == 2) {
+              handler.reject(DioException(requestOptions: options));
+              return;
+            }
             handler.resolve(
               Response(
                 requestOptions: options,
                 statusCode: 200,
-                data: {
-                  'status': 'success',
-                  'method': 'GET',
-                  'path': options.path,
-                  'timestamp': time,
-                  'request_id': 'refresh',
-                  'data': {...await response.future, 'doorbell_overlay': true},
-                  'metadata': {
-                    'request_duration_ms': 1,
-                    'server_time': time,
-                    'cpu_usage': 1,
-                  },
-                },
+                data: displaySettingsResponse(
+                  fetches == 1
+                      ? _display(brightness: 60)
+                      : await response.future,
+                ),
               ),
             );
           },
@@ -844,6 +1083,9 @@ void main() {
       expect(module.displayRepository.choices.usesHardwareCommands, isTrue);
       socket.connect('a');
       await pumpEventQueue();
+      expect(fetches, 1);
+      expect(module.displayRepository.brightness, 60);
+      expect(hardware.values, [false]);
       socket.send(1, 'screen', 'brightness', 55, {'source': 'reconcile'});
       const event = DisplaysModuleConstants.displayUpdatedEvent;
       socket.handlers[event]!(event, _display(brightness: 65));
@@ -853,23 +1095,36 @@ void main() {
       socket.connect(null);
       socket.connect('b');
       await pumpEventQueue();
-      expect(socket.messages(_ready), hasLength(1));
-      response.complete(_display(brightness: 85));
+      expect(fetches, 2);
+      final refreshed = module.refreshCapabilities();
       await pumpEventQueue();
+      expect(fetches, 3);
+      expect(socket.messages(_ready), hasLength(1));
+      response.complete({
+        ..._display(brightness: 85),
+        'rows': 8,
+        'cols': 16,
+        'unit_size': 90,
+      });
+      expect(await refreshed, isTrue);
+      await pumpEventQueue();
+      final screen = locator<ScreenService>();
+      expect((screen.rows, screen.columns, screen.unitSize), (8, 16, 90.0));
       expect(module.displayRepository.brightness, 85);
-      expect(hardware.values, [55, 65]);
+      expect(hardware.values, [false, 55, 65]);
       socket.send(3, 'screen', 'brightness', 85, {
         'order': 1,
         'source': 'reconcile',
       });
       await pumpEventQueue();
-      expect(hardware.values, [55, 65, 85]);
+      expect(hardware.values, [false, 55, 65, 85]);
       expect(controls.legacyCalls, 0);
       expect(module.displayRepository.brightness, 85);
       socket.connect('c');
       socket.handlers[event]!(event, _display(brightness: 75));
       await pumpEventQueue();
       expect(module.displayRepository.brightness, 75);
+      expect((screen.rows, screen.columns, screen.unitSize), (12, 24, 120.0));
     },
   );
 }

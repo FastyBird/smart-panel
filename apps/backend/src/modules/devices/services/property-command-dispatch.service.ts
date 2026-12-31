@@ -528,7 +528,16 @@ export class PropertyCommandDispatchService implements OnModuleDestroy {
 							}),
 						endDispatch,
 					);
-					if (!result.success) this.failOwned(handles);
+					if (!result.success) {
+						// Resolve aliases from the admitted window. Mappings may change during delivery.
+						const confirmed = new Set(result.confirmed);
+						for (const handle of handles) {
+							const window = this.commandWindowService.get(handle.canonicalPropertyId);
+							if (window?.generation !== handle.generation) continue;
+							if (!window.requestedTargets.some(({ propertyId }) => confirmed.has(propertyId)))
+								this.commandWindowService.fail(handle);
+						}
+					}
 					return result;
 				}
 				success =

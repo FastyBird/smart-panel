@@ -5,8 +5,8 @@ import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choi
 import 'package:fastybird_smart_panel/modules/displays/services/command_provider.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 
-/// The only physical write path after capability negotiation. No measurements
-/// or display settings are derived from execution.
+/// The physical write path for commands and local privacy requests.
+/// No measurements or display settings are derived from execution.
 class DisplayCommandExecutor {
   DisplayCommandExecutor({
     required this.display,
@@ -24,6 +24,33 @@ class DisplayCommandExecutor {
   // Never treat this execution fence as physical readback.
   bool _speakerMuted = false;
   bool _microphoneMuted = false;
+
+  /// Always allow a local mute, even if the socket or recording permission
+  /// has gone away. A later gain change still requires an explicit enable.
+  Future<bool> muteLocally(bool Function() current, {required bool explicit}) {
+    _microphoneMuted = true;
+    final adapter = provider;
+    if (adapter is! DisplayMicrophoneProvider) {
+      // Only a deliberate user action can touch a system-wide mixer. A
+      // consent reset must never mute unrelated apps on a shared device.
+      return explicit
+          ? device.muteLocalMicrophone(current)
+          : Future.value(false);
+    }
+    return device.muteLocalMicrophone(
+      current,
+      apply: () => adapter.execute(
+        DisplayHardwareWrite(
+          channel: DisplayChannel.microphone,
+          property: DisplayProperty.active,
+          identifier: null,
+          brightness: null,
+          value: false,
+          mayApply: current,
+        ),
+      ),
+    );
+  }
 
   bool _allowed(
     DisplayChannel channel,
@@ -46,7 +73,7 @@ class DisplayCommandExecutor {
       case DisplayChannel.screen:
         // Changing a backlight or window while sleeping can wake it.
         return property != DisplayProperty.brightness ||
-            !(inactivity()?.powerOffRequested ?? false);
+            !(inactivity()?.blocksBrightness ?? false);
       default:
         return true;
     }
@@ -81,6 +108,18 @@ class DisplayCommandExecutor {
       brightness: grant.brightness,
       mayApply: mayApply,
     );
+    if (channel == DisplayChannel.screen &&
+        property == DisplayProperty.brightness) {
+      // Reject during sleep even if an earlier write still owns the queue.
+      if (!mayApply()) return false;
+      return device.writeBrightness(
+        value as int,
+        window: grant.brightness == BrightnessRoute.window,
+        mayApply: mayApply,
+        apply: adapter == null ? null : () => adapter.execute(write),
+        onWritten: () => inactivity()?.brightnessWritten(),
+      );
+    }
     final muting = property == DisplayProperty.active && value == false;
     // Block a later level even if a mute fails, until an explicit enable.
     if (muting && channel == DisplayChannel.speaker) _speakerMuted = true;
@@ -119,12 +158,6 @@ class DisplayCommandExecutor {
       );
     }
     return switch ((channel, property)) {
-      (DisplayChannel.screen, DisplayProperty.brightness) =>
-        device.writeBrightness(
-          value as int,
-          window: grant.brightness == BrightnessRoute.window,
-          mayApply: mayApply,
-        ),
       (DisplayChannel.speaker, DisplayProperty.active) =>
         device.writeSpeakerMute(!(value as bool), mayApply, onApplied),
       (DisplayChannel.speaker, DisplayProperty.volume) =>

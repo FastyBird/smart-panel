@@ -28,6 +28,9 @@ import { DisplayTelemetryFreshnessService } from './display-telemetry-freshness.
 const denied = { success: false, reason: 'Rejected display observation' };
 const maxPending = 32;
 const maxPerSecond = 64;
+// Source IDs can be opaque UUIDs. Bound memory by refusing more gestures until
+// reconnect instead of silently forgetting accepted IDs on a long-lived socket.
+const maxOccurrencesPerSession = 65_536;
 
 class SessionFeed {
 	tail = Promise.resolve();
@@ -158,13 +161,11 @@ export class DisplayTelemetryService implements OnModuleInit {
 		if (
 			previous &&
 			(observedAt < previous.observedAt ||
-				(!occurrenceId &&
-					observedAt === previous.observedAt &&
-					(typeof value !== 'boolean' || value === previous.value)))
+				(!occurrenceId && observedAt === previous.observedAt && value === previous.value))
 		)
 			return false;
 		const key = channel + '/' + occurrenceId;
-		if (occurrenceId && feed.occurrences.has(key)) return false;
+		if (occurrenceId && (feed.occurrences.has(key) || feed.occurrences.size >= maxOccurrencesPerSession)) return false;
 
 		const target = await this.database
 			.createQueryBuilder(DisplayChannelPropertyEntity, 'property')
@@ -213,12 +214,6 @@ export class DisplayTelemetryService implements OnModuleInit {
 			);
 			if (!occurrence) return false;
 			// Also reject a source ID resent as another gesture, even across a capability refresh.
-			if (feed.occurrences.size >= 512) {
-				for (const oldest of feed.occurrences) {
-					feed.occurrences.delete(oldest);
-					break;
-				}
-			}
 			feed.occurrences.add(key);
 		} else {
 			if (!target.permissions.includes(PermissionType.READ_ONLY)) return false;

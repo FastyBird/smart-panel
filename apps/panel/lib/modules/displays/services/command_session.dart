@@ -119,6 +119,7 @@ class DisplayCommandSession {
   final _levels = <String, String>{};
   (String, String)? _connection;
   bool Function()? _current;
+  late void Function() _retry;
   late DisplayWriteGrants _grants;
   late Map<String, dynamic> _header;
   Duration? _origin;
@@ -144,6 +145,7 @@ class DisplayCommandSession {
     required DisplayWriteGrants grants,
     required bool Function() current,
     required void Function() legacy,
+    required void Function() retry,
   }) {
     stop();
     final connection = (displayId, sessionId);
@@ -153,6 +155,7 @@ class DisplayCommandSession {
       _connection = connection;
     }
     _current = current;
+    _retry = retry;
     _grants = grants;
     _received = false;
     _header = {
@@ -162,13 +165,13 @@ class DisplayCommandSession {
       'capability_sequence': sequence,
     };
     socket.registerEventHandler(_execute, _receive);
-    unawaited(_announce(current, legacy));
+    unawaited(_announce(current, legacy: legacy));
   }
 
   Future<void> _announce(
-    bool Function() current,
-    void Function() legacy,
-  ) async {
+    bool Function() current, {
+    void Function()? legacy,
+  }) async {
     // An ambiguous timeout can mean the server is already synchronizing.
     // Retry only on this revision and never fall back on ambiguous delivery.
     for (var attempt = 0; attempt < 2; attempt++) {
@@ -190,10 +193,15 @@ class DisplayCommandSession {
       if (!current() || _current != current || ack?.status == true) return;
       if (!_received && ack?.message == "Event '$_ready' is not supported.") {
         stop();
-        legacy();
+        legacy?.call();
         return;
       }
-      if (ack?.status == false && attempt == 1 && !_received) stop();
+      if (ack?.status == false && attempt == 1) {
+        // A live Execute proves the session can still receive commands.
+        // Keep its handler until the delayed renegotiation takes over.
+        if (!_received) stop();
+        _retry();
+      }
     }
   }
 
@@ -284,7 +292,18 @@ class DisplayCommandSession {
       if (!live()) return;
       _pending.remove(id)!.cancel();
       if (_levels[key] == id) _levels.remove(key);
-      unawaited(_send(id, status));
+      final result = _send(id, status);
+      if (key == 'screen.brightness' && status == 'rejected') {
+        executor.inactivity()?.reconcileBrightnessOnWake(() async {
+          // Let the server retire this failed command before asking it for
+          // the latest saved preference. Never replay a value or a grant.
+          await result;
+          if (_current == current && current() && _latest[key] == order) {
+            await _announce(current);
+          }
+        });
+      }
+      unawaited(result);
     }
 
     _pending[id] = Timer(

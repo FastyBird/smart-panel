@@ -153,6 +153,9 @@ class ScreenPowerService {
 	Future<void> _ready = Future.value();
 
 	bool _isScreenOff = false;
+	// A wake in progress clears the fast path for duplicate sleeps. Only
+	// a successful power transition can replace the last confirmed state.
+	bool _confirmedOff = false;
 
 	/// What was asked for last, whether or not it was done yet.
 	bool _wantsOff = false;
@@ -194,25 +197,44 @@ class ScreenPowerService {
 	/// preparation. Local wake and any repair it needs are never time limited.
 	Future<bool> requestPower({required bool off, required bool Function() mayApply}) async {
 		if (!mayApply()) return false;
-		var active = true;
-		bool guard() => active && mayApply();
+		// Once applied, this is local desired state. The command can leave the
+		// pending set before an older hardware call finishes. Keep the guard
+		// identity for queued repairs, but release the command and its deadline.
+		bool Function()? pending = mayApply;
+		var applied = false;
+		bool guard() => pending?.call() ?? applied;
 		_lastGuard = guard;
 		_wantsOff = off;
 		final success = await _inOrder(off: off, guard: guard).timeout(_patience, onTimeout: () => false);
 		// A failed or timed-out request cannot justify a later hardware write.
-		active = success;
+		applied = success;
+		pending = null;
 		return success;
+	}
+
+	/// A brightness write can finish after its command timed out, or while
+	/// a sleep is still being applied. Check ownership again on the power
+	/// queue so a subsequent touch or remote wake always wins.
+	void brightnessWritten() {
+		if (_wantsOff) unawaited(_inOrder(off: true, guard: _lastGuard, repairBrightness: true));
 	}
 
 	/// One call after the other. Waking the screen while it is still being
 	/// turned off would restore nothing, and leave it dark.
-	Future<bool> _inOrder({required bool off, bool Function()? guard}) {
+	Future<bool> _inOrder({required bool off, bool Function()? guard, bool repairBrightness = false}) {
 		final result = Completer<bool>();
 
 		_ready = _ready.then((_) async {
 			if (guard != null && (!guard() || _lastGuard != guard)) {
 				result.complete(false);
 				return;
+			}
+			if (repairBrightness) {
+				if (!_wantsOff || _lastGuard != guard || !_isScreenOff) {
+					result.complete(false);
+					return;
+				}
+				_isScreenOff = false;
 			}
 			final running = _run(off: off, guard: guard);
 
@@ -225,17 +247,23 @@ class ScreenPowerService {
 
 	Future<bool> _run({required bool off, bool Function()? guard}) async {
 		_lastStartedOff = off;
+		final wasOff = _confirmedOff || _isScreenOff;
 		final success = await (off ? _powerOff(guard) : _powerOn(guard));
 		final latest = _lastGuard;
 		final latestAllowed = latest == null || latest();
 		final current = guard == null || (latest == guard && latestAllowed);
 		final sleepExpired = guard != null && _wantsOff && !latestAllowed;
 
-		if (off && success && sleepExpired && !_isScreenOff) {
+		if (!off && success && wasOff && guard != null && latest == guard && !latestAllowed) {
+			// This wake expired during the platform call. Restore the prior
+			// sleep only while no newer local or remote request owns power.
+			unawaited(screenOff());
+		} else if (off && success && sleepExpired && !_isScreenOff) {
 			// The deadline passed inside the platform write and no valid sleep
 			// took ownership. A queued wake or a confirmed sleep has priority.
 			unawaited(screenOn());
 		} else if (_lastStartedOff == off) {
+			if (success && current) _confirmedOff = off;
 			// Overlapping offs can finish in either order. Remember either
 			// success so a failed replacement can still restore the display.
 			if (off && success) _isScreenOff = true;

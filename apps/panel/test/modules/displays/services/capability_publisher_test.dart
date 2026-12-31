@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:fastybird_smart_panel/core/services/device_control.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/hardware_capabilities.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/capability_publisher.dart';
@@ -135,7 +136,7 @@ void main() {
       socket,
       () => display,
       hardware,
-      onLegacy: () => legacy++,
+      onLegacy: (_) => legacy++,
     );
   });
   tearDown(() => publisher.dispose());
@@ -169,6 +170,25 @@ void main() {
       expect(socket.requested, isNull);
     },
   );
+
+  test('replacement publisher continues the live socket sequence', () async {
+    socket.connect('a');
+    publisher.start();
+    await pumpEventQueue();
+    for (var i = 0; i < 3; i++) {
+      expect(await publisher.refresh(), isTrue);
+    }
+    publisher.dispose();
+    publisher = DisplayCapabilityPublisher(socket, () => display, hardware);
+    publisher.start();
+    await pumpEventQueue();
+    expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4, 5]);
+
+    socket.connect('b');
+    await pumpEventQueue();
+    expect(socket.messages.last['session_id'], 'b');
+    expect(socket.messages.last['sequence'], 1);
+  });
 
   test(
     'reports grant, denial, partial evidence and permanent removal separately',
@@ -287,6 +307,65 @@ void main() {
       socket.accepted = false;
       hardware.next = () async => _fixture;
       expect(await publisher.refresh(), isFalse);
+    },
+  );
+
+  test(
+    'a failed reconnect read retries on the same socket until settings are fresh',
+    () {
+      fakeAsync((clock) {
+        var fetches = 0;
+        publisher = DisplayCapabilityPublisher(
+          socket,
+          () => display,
+          hardware,
+          refreshSettings: (current) async =>
+              (++fetches == 1 || fetches == 4) && current(),
+        );
+        socket.connect('first');
+        publisher.start();
+        clock.flushMicrotasks();
+        expect(fetches, 1);
+        socket.accepted = false;
+        socket.connect('second');
+        clock.flushMicrotasks();
+        expect(fetches, 2);
+        socket.accepted = true;
+        clock.elapse(const Duration(seconds: 1));
+        expect(fetches, 3);
+        clock.elapse(const Duration(seconds: 2));
+        expect(fetches, 4);
+        unawaited(publisher.refresh());
+        clock.elapse(const Duration(minutes: 1));
+        expect(fetches, 4);
+        expect(clock.nonPeriodicTimerCount, 0);
+      });
+    },
+  );
+
+  test(
+    'failed settings reads stay bounded and explicit refresh can recover',
+    () {
+      fakeAsync((clock) {
+        var fetches = 0;
+        publisher = DisplayCapabilityPublisher(
+          socket,
+          () => display,
+          hardware,
+          refreshSettings: (current) async => ++fetches == 5,
+        );
+        socket.connect('first');
+        publisher.start();
+        clock.flushMicrotasks();
+        clock.elapse(const Duration(minutes: 1));
+        expect(fetches, 4);
+        expect(clock.nonPeriodicTimerCount, 0);
+        unawaited(publisher.refresh());
+        clock.flushMicrotasks();
+        unawaited(publisher.refresh());
+        clock.flushMicrotasks();
+        expect(fetches, 5);
+      });
     },
   );
 
@@ -409,6 +488,37 @@ void main() {
     },
   );
 
+  test('an old gateway accepts live edits after settings retries run out', () {
+    fakeAsync((clock) {
+      var fetches = 0;
+      final snapshots = <bool>[];
+      publisher = DisplayCapabilityPublisher(
+        socket,
+        () => display,
+        hardware,
+        refreshSettings: (current) async => ++fetches == 5 && current(),
+        onLegacy: snapshots.add,
+      );
+      socket.reply = () async => SocketCommandResponseModel(
+        status: false,
+        message:
+            "Event 'DisplaysModule.DisplayCapabilities.Report' is not supported.",
+      );
+      socket.connect('old');
+      publisher.start();
+      clock.elapse(const Duration(seconds: 6));
+      expect(snapshots, isEmpty);
+      clock.elapse(const Duration(minutes: 1));
+      expect(fetches, 4);
+      expect(snapshots, [false]);
+      expect(clock.nonPeriodicTimerCount, 0);
+      unawaited(publisher.refresh());
+      clock.flushMicrotasks();
+      expect(fetches, 5);
+      expect(snapshots, [false, true]);
+    });
+  });
+
   test('only an explicitly unsupported report selects legacy without retry', () {
     fakeAsync((clock) {
       socket.reply = () async => SocketCommandResponseModel(
@@ -472,17 +582,51 @@ void main() {
     });
   });
 
+  test('an acknowledged probe failure is retried on the same socket', () {
+    fakeAsync((clock) {
+      hardware.next = () async => throw StateError('failed discovery');
+      publisher.start();
+      socket.connect('a');
+      clock.flushMicrotasks();
+      expect(socket.messages.single['channels'], isEmpty);
+      hardware.next = () async => _fixture;
+      clock.elapse(const Duration(milliseconds: 999));
+      expect(socket.messages, hasLength(1));
+      clock.elapse(const Duration(milliseconds: 1));
+      expect(socket.messages.map((m) => m['sequence']), [1, 2]);
+      expect(socket.messages.last['session_id'], 'a');
+      expect(socket.messages.last['complete'], isTrue);
+      expect(clock.nonPeriodicTimerCount, 0);
+    });
+  });
+
+  test('acknowledged fallback reports have a bounded retry budget', () {
+    fakeAsync((clock) {
+      hardware.next = () async => throw StateError('failed discovery');
+      publisher.start();
+      socket.connect('a');
+      clock.elapse(const Duration(minutes: 1));
+      expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
+      expect(socket.messages.every((m) => m['complete'] == false), isTrue);
+      expect(clock.nonPeriodicTimerCount, 0);
+    });
+  });
+
   test('a hung probe cannot stall startup or send a late descriptor', () {
     fakeAsync((clock) {
       final slow = Completer<HardwareCapabilities>();
       hardware.next = () => slow.future;
       publisher.start();
       socket.connect('a');
-      clock.elapse(const Duration(seconds: 6));
+      clock.elapse(const Duration(seconds: 5));
       expect(socket.messages.single['channels'], isEmpty);
+      hardware.next = () async => _fixture;
+      clock.elapse(const Duration(seconds: 1));
+      expect(socket.messages.last['complete'], isTrue);
       slow.complete(_fixture);
       clock.flushMicrotasks();
-      expect(socket.messages, hasLength(1));
+      expect(socket.messages.map((m) => m['sequence']), [1, 2]);
+      expect(clock.nonPeriodicTimerCount, 0);
     });
   });
 
@@ -526,6 +670,49 @@ void main() {
   );
 
   test(
+    'Linux probes keep the control service backlight after device changes',
+    () async {
+      final directory = await Directory.systemTemp.createTemp();
+      addTearDown(() => directory.delete(recursive: true));
+      final path = '${directory.path}/panel';
+      await Directory(path).create();
+      await File('$path/max_brightness').writeAsString('255');
+      final device = DeviceControlService(
+        isLinux: true,
+        backlights: directory.path,
+      );
+      expect((await device.linuxBacklight())?.path, path);
+      await Directory(path).rename('${directory.path}/replacement');
+      final checks = <String>[];
+      final provider = PlatformHardwareProvider(
+        platform: 'linux',
+        device: device,
+        run: (program, args) async {
+          if (program == 'test') checks.add(args.last);
+          return ProcessResult(0, 0, '', '');
+        },
+      );
+      expect(
+        (await provider.probe()).channels.first.properties
+            .singleWhere((slot) => slot.category == DisplayProperty.brightness)
+            .brightness,
+        isNull,
+      );
+      expect(checks, isEmpty);
+      await Directory(path).create();
+      await File('$path/max_brightness').writeAsString('100');
+      expect(
+        (await provider.probe()).channels.first.properties
+            .singleWhere((slot) => slot.category == DisplayProperty.brightness)
+            .brightness,
+        BrightnessRoute.backlight,
+      );
+      expect(checks, ['$path/brightness']);
+      expect((await device.linuxBacklight())?.maximum, 100);
+    },
+  );
+
+  test(
     'Linux probes mixer controls independently and never publishes command output',
     () async {
       final directory = await Directory.systemTemp.createTemp();
@@ -536,7 +723,7 @@ void main() {
       final calls = <String>[];
       final provider = PlatformHardwareProvider(
         platform: 'linux',
-        backlights: directory.path,
+        device: DeviceControlService(isLinux: true, backlights: directory.path),
         run: (program, args) async {
           calls.add('$program ${args.join(' ')}');
           if (program == 'test') return ProcessResult(1, 0, '', '');

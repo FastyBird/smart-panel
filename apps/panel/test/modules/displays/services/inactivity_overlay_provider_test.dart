@@ -158,6 +158,24 @@ void main() {
       });
     }
 
+    test('a superseded wake preserves the original sleep rollback state', () {
+      withPower((clock) {
+        request();
+        clock.flushMicrotasks();
+        request(wake: true);
+        request();
+        offs.single.complete(false);
+        clock.flushMicrotasks();
+        expect(offs, hasLength(2));
+        offs.last.complete(false);
+        clock.flushMicrotasks();
+        expect(results, [false, false, false]);
+        expect(wakes, 0);
+        expect(locked(), isFalse);
+        expect(provider.powerOffRequested, isFalse);
+      });
+    });
+
     test('a newer logical lock survives a failed physical sleep', () {
       withPower((clock) {
         request();

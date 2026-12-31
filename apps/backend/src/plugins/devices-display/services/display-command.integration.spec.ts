@@ -262,6 +262,7 @@ function setup(db: SqliteDataSource) {
 		next,
 		history,
 		commands,
+		windows,
 		capabilities,
 		lifecycle,
 		transport,
@@ -401,12 +402,16 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 
 	it('persists a mixed Displays edit once and reports independent terminal outcomes without inventing readback', async () => {
 		const panel = await app.ready();
+		await db.manager.update(DisplayEntity, panel.id, { speaker: true });
 		const save = jest.spyOn(app.displays, 'updateFromCommand');
 		const updates = await app.displays.update(panel.id, { speaker: false, speaker_volume: 25, dark_mode: true });
 		expect(updates).toMatchObject({ speaker: false, speakerVolume: 25, darkMode: true });
-		expect(save).toHaveBeenCalledTimes(1);
 		const mute = await app.next();
 		const volume = await app.next(1);
+		expect(save).not.toHaveBeenCalled();
+		expect(
+			app.messages.filter(({ event, room }) => event === String(EventType.DISPLAY_UPDATED) && room === EXCHANGE_ROOM),
+		).toHaveLength(1);
 		expect(mute).toMatchObject({ channel: 'speaker', property: 'active', value: false, source: 'admin' });
 		expect(volume).toMatchObject({ channel: 'speaker', property: 'volume', value: 25, source: 'admin' });
 		expect(mute.order).toBeLessThan(volume.order);
@@ -507,6 +512,8 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 			],
 		});
 		expect(app.history).toHaveBeenCalledWith(expect.objectContaining({ requestId }));
+		// The display provides authoritative readback. Its acknowledgements never seed generic windows.
+		for (const { propertyId } of targets) expect(app.windows.get(propertyId)).toBeNull();
 		expect(await app.commands.executePropertyCommands(targets, { order: { session, sequence: 1 } })).toMatchObject({
 			success: false,
 		});
@@ -565,6 +572,27 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		expect(app.deliveries()).toHaveLength(0);
 	});
 
+	it('routes a fresh local enable after a cold start even when the saved microphone preference is on', async () => {
+		const panel = await app.ready();
+		await db.manager.update(DisplayEntity, panel.id, { microphone: true });
+		await app.displays.update(panel.id, { microphone: true });
+		await app.displays.update(panel.id, { microphone: true, microphone_volume: 50 }, 'panel');
+		await app.displays.update(panel.id, { microphone: true }, 'panel');
+		const enable = await app.next();
+		expect(enable).toMatchObject({ channel: 'microphone', property: 'active', source: 'panel', value: true });
+		expect(await panel.answer(enable)).toEqual({ success: true });
+		await until(() => app.history.mock.calls.length === 1);
+		expect(app.deliveries()).toHaveLength(1);
+
+		const limited = await panel.connect('current', 2, [screen]);
+		expect(await limited.ready()).toEqual({ success: true });
+		await expect(app.displays.update(panel.id, { microphone: true }, 'panel')).rejects.toThrow(
+			DisplaysValidationException,
+		);
+		expect(await panel.read()).toMatchObject({ microphone: true });
+		expect(app.deliveries()).toHaveLength(1);
+	});
+
 	it('only permits microphone settings with a live grant and never accepts a forged source or a scene', async () => {
 		const panel = await app.ready();
 		const mic = panel.ids.get('microphone.active');
@@ -581,6 +609,7 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 			}),
 		).toMatchObject({ success: false });
 		expect(app.deliveries()).toHaveLength(0);
+		await db.manager.update(DisplayEntity, panel.id, { microphone: true });
 		await app.displays.update(panel.id, { microphone: false, microphone_volume: 38 }, 'panel');
 		const mute = await app.next();
 		const gain = await app.next(1);
@@ -600,8 +629,135 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		expect(await denied.ready()).toEqual({ success: true });
 		await expect(app.displays.update(panel.id, { microphone: true })).rejects.toThrow(DisplaysValidationException);
 		await expect(app.displays.update(panel.id, { microphone_volume: 90 })).rejects.toThrow(DisplaysValidationException);
+		await app.displays.update(panel.id, { microphone: false, microphone_volume: 38, dark_mode: true });
+		expect(await denied.ready()).toEqual({ success: true });
 		expect(app.deliveries()).toHaveLength(2);
-		expect(await panel.read()).toMatchObject({ microphone: false, microphoneVolume: 38 });
+		expect(await panel.read()).toMatchObject({ microphone: false, microphoneVolume: 38, darkMode: true });
+	});
+
+	it('saves settings between capability reports and Ready and reconciles only changed preferences', async () => {
+		const panel = await app.ready();
+		const refreshed = await panel.connect('current', 2);
+		await expect(app.displays.update(panel.id, { microphone: true })).rejects.toThrow(DisplaysValidationException);
+		await expect(app.displays.update(panel.id, { microphone_volume: 92 })).rejects.toThrow(DisplaysValidationException);
+		await app.displays.update(panel.id, { brightness: 62, dark_mode: true });
+		expect(await panel.read()).toMatchObject({ brightness: 62, darkMode: true });
+		expect(await panel.command('screen.brightness', 11)).toMatchObject({ success: false });
+		expect(app.deliveries()).toHaveLength(0);
+		expect(await refreshed.ready()).toEqual({ success: true });
+		const sync = await app.next();
+		expect(sync).toMatchObject({ capability_sequence: 2, source: 'reconcile', property: 'brightness', value: 62 });
+		expect(await refreshed.answer(sync)).toEqual({ success: true });
+		expect(app.deliveries()).toHaveLength(1);
+	});
+
+	it('keeps the pending command when an unrelated full form repeats the saved preferences', async () => {
+		const panel = await app.ready();
+		const pending = panel.command('screen.brightness', 73);
+		const execution = await app.next();
+		const form = { brightness: 73, speaker: false, speaker_volume: 39, microphone: false, microphone_volume: 50 };
+		await app.displays.update(panel.id, { ...form, dark_mode: true });
+		await app.displays.update(panel.id, form);
+		expect(await panel.answer(execution)).toEqual({ success: true });
+		expect(await pending).toMatchObject({ success: true });
+		expect(await panel.ready()).toEqual({ success: true });
+		expect(app.deliveries()).toHaveLength(1);
+		expect(await panel.read()).toMatchObject({ brightness: 73, darkMode: true });
+	});
+
+	it('saves a full admin form with missing audio grants and executes only supported preferences', async () => {
+		const panel = await app.ready();
+		const limited = await panel.connect('current', 2, [screen]);
+		expect(await limited.ready()).toEqual({ success: true });
+		const saved = await app.displays.update(panel.id, {
+			brightness: 57,
+			speaker: true,
+			speaker_volume: 30,
+			microphone: false,
+			microphone_volume: 50,
+			dark_mode: true,
+		});
+		expect(saved).toMatchObject({
+			brightness: 57,
+			speaker: true,
+			speakerVolume: 30,
+			microphone: false,
+			microphoneVolume: 50,
+			darkMode: true,
+		});
+		const edit = await app.next();
+		expect(edit).toMatchObject({ channel: 'screen', property: 'brightness', value: 57, source: 'admin' });
+		expect(await limited.answer(edit)).toEqual({ success: true });
+		expect(await panel.command('speaker.volume', 24)).toMatchObject({ success: false });
+		expect(await limited.ready()).toEqual({ success: true });
+		expect(app.deliveries()).toHaveLength(1);
+		expect(await panel.read()).toMatchObject({ speakerVolume: 30 });
+	});
+
+	it.each(['rejected', 'timed_out', 'unconfirmed'] as const)(
+		'retries a %s newer edit on Ready without resending pending or applied fields',
+		async (status) => {
+			const panel = await app.ready();
+			await app.displays.update(panel.id, { brightness: 67 });
+			const edit = await app.next();
+			expect(await panel.ready()).toEqual({ success: true });
+			expect(app.deliveries()).toHaveLength(1);
+			expect(await panel.answer(edit, status)).toEqual({ success: true });
+			await until(() => app.history.mock.calls.length === 1);
+			await Promise.all([panel.ready(), panel.ready()]);
+			const retry = await app.next(1);
+			expect(retry).toMatchObject({ property: 'brightness', value: 67, source: 'reconcile' });
+			expect(retry.command_id).not.toEqual(edit.command_id);
+			expect(await panel.answer(retry)).toEqual({ success: true });
+			await until(() => app.history.mock.calls.length === 2);
+			expect(await panel.ready()).toEqual({ success: true });
+			expect(app.deliveries()).toHaveLength(2);
+		},
+	);
+
+	it('retries one refused field while another edit in the same form is still pending', async () => {
+		const panel = await app.ready();
+		await app.displays.update(panel.id, { brightness: 81, speaker_volume: 28 });
+		const brightness = await app.next();
+		const volume = await app.next(1);
+		expect(await panel.answer(brightness, 'rejected')).toEqual({ success: true });
+		expect(await panel.ready()).toEqual({ success: true });
+		const retry = await app.next(2);
+		expect(retry).toMatchObject({ property: 'brightness', value: 81, source: 'reconcile' });
+		expect(await panel.answer(volume)).toEqual({ success: true });
+		expect(await panel.answer(retry)).toEqual({ success: true });
+		await until(() => app.history.mock.calls.length === 2);
+		expect(await panel.ready()).toEqual({ success: true });
+		expect(app.deliveries()).toHaveLength(3);
+	});
+
+	it('keeps only the latest saved edit when a retry races another PATCH', async () => {
+		const panel = await app.ready();
+		await app.displays.update(panel.id, { brightness: 68 });
+		expect(await panel.answer(await app.next(), 'rejected')).toEqual({ success: true });
+		await until(() => app.history.mock.calls.length === 1);
+		const snapshot = await panel.read();
+		let release: () => void;
+		const paused = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const sync = jest.spyOn(app.displays, 'settingsForSync').mockImplementationOnce(async () => {
+			await paused;
+			return snapshot;
+		});
+		const ready = panel.ready();
+		await until(() => sync.mock.calls.length === 1);
+		await app.displays.update(panel.id, { brightness: 92 });
+		const newer = await app.next(1);
+		expect(await panel.answer(newer, 'rejected')).toEqual({ success: true });
+		await until(() => app.history.mock.calls.length === 2);
+		release();
+		expect(await ready).toEqual({ success: true });
+		expect(await panel.ready()).toEqual({ success: true });
+		const retry = await app.next(2);
+		expect(retry).toMatchObject({ property: 'brightness', value: 92, source: 'reconcile' });
+		expect(await panel.answer(retry)).toEqual({ success: true });
+		expect(app.deliveries()).toHaveLength(3);
 	});
 
 	it('preserves legacy settings until a current authenticated socket explicitly opts in', async () => {
@@ -868,6 +1024,10 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		expect(await pending).toMatchObject({ success: false, reason: 'Display command timed out' });
 		expect(await panel.answer(sent)).toMatchObject({ success: false });
 		expect(await panel.read()).toMatchObject({ speakerVolume: 16 });
-		expect(app.deliveries()).toHaveLength(1);
+		expect(await panel.ready()).toEqual({ success: true });
+		const retry = await app.next(1);
+		expect(retry).toMatchObject({ source: 'reconcile', channel: 'speaker', property: 'volume', value: 16 });
+		expect(await panel.answer(retry)).toEqual({ success: true });
+		expect(app.deliveries()).toHaveLength(2);
 	});
 });

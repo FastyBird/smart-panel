@@ -51,9 +51,8 @@ class DeviceControlService {
 	/// The commands waiting for the running one, for each part of the hardware
 	final Map<String, List<_Command>> _waiting = {};
 
-	// Cached backlight info for Linux
+	// Probes and commands share one sysfs selection regardless of directory order.
 	String? _backlightPath;
-	int? _maxBrightness;
 
 	/// Run the commands of one part of the hardware one after another.
 	///
@@ -160,11 +159,28 @@ class DeviceControlService {
 	}
 
 	/// A negotiated backlight cannot silently switch to sudo or xrandr.
-	Future<bool> writeBrightness(int percent, {required bool window, required bool Function() mayApply}) =>
-			runGuarded('screen', mayApply, () {
-				if (!window && _isLinux) return _linuxSetBacklightBrightness(percent, mayApply: mayApply);
-				if (window && Platform.isAndroid) return _androidSetBrightness(percent);
-				return Future.value(false);
+	Future<bool> writeBrightness(
+		int percent, {
+		required bool window,
+		required bool Function() mayApply,
+		Future<bool> Function()? apply,
+		void Function()? onWritten,
+	}) =>
+			runGuarded('screen', mayApply, () async {
+				final bool written;
+				if (apply != null) {
+					written = await apply();
+				} else if (!window && _isLinux) {
+					written = await _linuxSetBacklightBrightness(percent, mayApply: mayApply);
+				} else if (window && Platform.isAndroid) {
+					written = await _androidSetBrightness(percent);
+				} else {
+					return false;
+				}
+				// Power recovery needs the actual completion even after the
+				// command's deadline. This is separate from acknowledging it.
+				if (written) onWritten?.call();
+				return written;
 			}, level: true);
 
 	Future<bool> writeSpeakerMute(bool mute, bool Function() mayApply, void Function() onApplied) =>
@@ -276,6 +292,14 @@ class DeviceControlService {
 	/// Mute or unmute the microphone.
 	Future<bool> setMicrophoneMute(bool mute) => _inOrder('microphone', 'mute', () => _applyMicrophoneMute(mute));
 
+	/// A local privacy request must follow even a slow input enable. It has no
+	/// remote command deadline and cannot be coalesced with an unmute.
+	Future<bool> muteLocalMicrophone(bool Function() current, {Future<bool> Function()? apply}) =>
+			_inOrder('microphone', null, () async {
+				if (!current()) return false;
+				return apply == null ? _applyMicrophoneMute(true) : apply();
+			});
+
 	Future<bool> _applyMicrophoneMute(bool mute) async {
 		try {
 			if (_isLinux) {
@@ -313,42 +337,34 @@ class DeviceControlService {
 		return false;
 	}
 
+	Future<({String path, int maximum})?> linuxBacklight() async {
+		if (!_isLinux) return null;
+		if (_backlightPath == null) {
+			final directory = Directory(_backlights);
+			if (!await directory.exists()) return null;
+			final entries = await directory.list().toList();
+			if (entries.isEmpty) return null;
+			// A concurrent probe or command may have selected an entry during discovery.
+			_backlightPath ??= entries.first.path;
+		}
+		final path = _backlightPath!;
+		final file = File('$path/max_brightness');
+		if (!await file.exists()) return null;
+		final maximum = int.tryParse((await file.readAsString()).trim());
+		if (maximum == null || maximum <= 0) return null;
+		return (path: path, maximum: maximum);
+	}
+
 	Future<bool> _linuxSetBacklightBrightness(int percent, {bool Function()? mayApply}) async {
 		try {
-			// Discover backlight path if not cached
-			if (_backlightPath == null) {
-				final backlightDir = Directory(_backlights);
-
-				if (!await backlightDir.exists()) return false;
-
-				final entries = await backlightDir.list().toList();
-
-				if (entries.isEmpty) return false;
-
-				_backlightPath = entries.first.path;
-			}
-
-			// Read max brightness if not cached
-			if (_maxBrightness == null) {
-				final maxFile = File('$_backlightPath/max_brightness');
-
-				if (!await maxFile.exists()) return false;
-
-				final content = await maxFile.readAsString();
-				_maxBrightness = int.tryParse(content.trim());
-
-				if (_maxBrightness == null || _maxBrightness! <= 0) {
-					_backlightPath = null;
-					_maxBrightness = null;
-					return false;
-				}
-			}
+			final backlight = await linuxBacklight();
+			if (backlight == null) return false;
 
 			// Map 0-100% to 1-maxBrightness (minimum 1 to avoid turning off the backlight
 			// completely, which would leave the user unable to interact with the UI)
-			final raw = (percent * _maxBrightness! / 100).round();
+			final raw = (percent * backlight.maximum / 100).round();
 			final value = raw < 1 ? 1 : raw;
-			final quotedPath = _backlightPath!.replaceAll("'", r"'\''");
+			final quotedPath = backlight.path.replaceAll("'", r"'\''");
 
 			// As root, or directly: some systems allow that. The panel can stop sudo, but
 			// not what it runs as root, so each has its own limit. Without -n sudo could

@@ -55,6 +55,7 @@ class DisplayTelemetryPublisher {
   final String sessionId;
   final int capabilitySequence;
   final bool Function() current;
+  final void Function() onClockRollback;
   final DateTime Function() now;
   final DisplayTelemetryBudget budget;
 
@@ -65,6 +66,7 @@ class DisplayTelemetryPublisher {
     required this.sessionId,
     required this.capabilitySequence,
     required this.current,
+    required this.onClockRollback,
     required this.now,
     required this.budget,
     required HardwareCapabilities capabilities,
@@ -103,6 +105,8 @@ class DisplayTelemetryPublisher {
   StreamSubscription<DisplayObservation>? _subscription;
   Timer? _resume;
   late final DateTime _started;
+  late final Duration _elapsedAtStart;
+  late DateTime _lastWallTime;
   late final int _acceptedAt;
   late int _offsetMs;
   int? _bestTransitMs;
@@ -118,6 +122,8 @@ class DisplayTelemetryPublisher {
     required Map<String, dynamic>? timing,
   }) {
     _started = localAck;
+    _lastWallTime = localAck;
+    _elapsedAtStart = budget._elapsed();
     _acceptedAt = serverAck;
     _offsetMs = serverAck - localAck.millisecondsSinceEpoch;
     _synchronize(sent, localAck, timing);
@@ -176,10 +182,19 @@ class DisplayTelemetryPublisher {
   }
 
   bool _fresh(DisplayObservation sample) {
+    if (_closed || !current()) return false;
     final time = now();
-    return !_closed &&
-        current() &&
-        !sample.observedAt.isBefore(_started) &&
+    // A correction during a quiet interval can leave wall time ahead of
+    // the previous reading but behind the clock used to date this grant.
+    // Only the local clocks may invalidate a grant, never a delayed sample.
+    final elapsed = budget._elapsed() - _elapsedAtStart;
+    if (time.isBefore(_lastWallTime) ||
+        elapsed - time.difference(_started) > const Duration(seconds: 1)) {
+      onClockRollback();
+      return false;
+    }
+    _lastWallTime = time;
+    return !sample.observedAt.isBefore(_started) &&
         !sample.observedAt.isAfter(time) &&
         time.difference(sample.observedAt) < _maxAge;
   }
@@ -265,6 +280,8 @@ class DisplayTelemetryPublisher {
                 sample.value == previous.value &&
                 sample.observedAt.difference(previous.observedAt) <
                     _heartbeat)) {
+          // A clock rollback starts a new negotiation and clears this queue.
+          if (_closed) return;
           _queue.removeFirst();
           continue;
         }

@@ -43,20 +43,24 @@ class DisplaysModuleService {
   })  : _apiClient = apiClient,
         _socketService = socketService,
         _dio = dio {
+    late final DisplayCommandExecutor executor;
     _displayRepository = DisplayRepository(
       apiClient: _apiClient,
       dio: _dio,
+      muteLocally: (current, {required explicit}) =>
+          executor.muteLocally(current, explicit: explicit),
       preferences: locator.isRegistered<LocalPreferencesService>()
           ? locator<LocalPreferencesService>()
           : null,
     );
     final provider = hardwareProvider ?? PlatformHardwareProvider();
-    final executor = DisplayCommandExecutor(
+    executor = DisplayCommandExecutor(
       display: _displayRepository,
       device: locator<DeviceControlService>(),
       inactivity: () => inactivity,
       provider: provider is DisplayCommandProvider ? provider : null,
     );
+    _displayRepository.enforceMicrophoneBlock();
 
     _capabilities = DisplayCapabilityPublisher(
       _socketService,
@@ -65,7 +69,7 @@ class DisplaysModuleService {
       commands: DisplayCommandSession(_socketService, executor),
       onNegotiating: () => _displayRepository.choices.usesHardwareCommands = true,
       onLegacy: _enableLegacy,
-      refreshSettings: _displayRepository.refreshSettings,
+      refreshSettings: _refreshSettings,
     );
     locator.registerSingleton(_displayRepository);
   }
@@ -224,6 +228,28 @@ class DisplaysModuleService {
   /// Re-probe after a permission or peripheral change without pairing again.
   Future<bool> refreshCapabilities() => _capabilities.refresh();
 
+  Future<bool> _refreshSettings(bool Function() current) async {
+    if (!await _displayRepository.refreshSettings(current)) return false;
+    final updated = _displayRepository.display;
+    if (!current() || updated == null) return false;
+    _updateGrid(updated);
+    return true;
+  }
+
+  void _updateGrid(DisplayModel updated) {
+    final screen = locator<ScreenService>();
+    if (screen.rows == updated.rows &&
+        screen.columns == updated.cols &&
+        screen.unitSize == updated.unitSize) {
+      return;
+    }
+    screen.updateFromProfile(
+      profileCols: updated.cols,
+      profileRows: updated.rows,
+      profileUnitSize: updated.unitSize,
+    );
+  }
+
   void dispose() {
     _displayRepository.choices.usesHardwareCommands = true;
     _capabilities.dispose();
@@ -310,34 +336,14 @@ class DisplaysModuleService {
     final previousSpeakerVolume = currentDisplay.speakerVolume;
     final previousMicrophone = currentDisplay.microphone;
     final previousMicrophoneVolume = currentDisplay.microphoneVolume;
-    final previousRows = currentDisplay.rows;
-    final previousCols = currentDisplay.cols;
-    final previousUnitSize = currentDisplay.unitSize;
 
     // Update display repository (this will notify listeners)
     _displayRepository.insertDisplay(payload);
 
-    // Update screen service if grid settings changed
-    final screenService = locator.get<ScreenService>();
     final updatedDisplay = _displayRepository.display;
 
     if (updatedDisplay != null) {
-      // Check if grid settings changed
-      if (previousRows != updatedDisplay.rows ||
-          previousCols != updatedDisplay.cols ||
-          previousUnitSize != updatedDisplay.unitSize) {
-        screenService.updateFromProfile(
-          profileCols: updatedDisplay.cols,
-          profileRows: updatedDisplay.rows,
-          profileUnitSize: updatedDisplay.unitSize,
-        );
-
-        if (kDebugMode) {
-          debugPrint(
-            '[DISPLAYS MODULE] Grid settings updated: ${updatedDisplay.rows}x${updatedDisplay.cols}, unitSize: ${updatedDisplay.unitSize}',
-          );
-        }
-      }
+      _updateGrid(updatedDisplay);
 
       _applyHardwareChanges(
         previousBrightness: previousBrightness,
@@ -373,9 +379,11 @@ class DisplaysModuleService {
   // them in the order given, also with those made on the settings pages. One
   // held back here could put an older value over a newer one.
 
-  void _enableLegacy() {
+  void _enableLegacy(bool settingsReady) {
     if (!_displayRepository.choices.usesHardwareCommands) return;
     _displayRepository.choices.usesHardwareCommands = false;
+    // Allow subsequent live edits without applying an outdated snapshot.
+    if (!settingsReady) return;
     final display = _displayRepository.display;
 
     if (display == null) return;
