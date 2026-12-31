@@ -787,7 +787,10 @@ describe('Registered display devices on migrated SQLite', () => {
 		expect(ids(first).some((id) => ids(second).includes(id))).toBe(false);
 		await app.displays.update(a.id, { name: 'Renamed', space_id: zone.id });
 		expect(await app.read(a.id)).toMatchObject({ name: 'Renamed', roomId: null });
-		await app.spaces.bulkAssign(otherRoom.id, { displayIds: [a.id] });
+		await expect(app.spaces.bulkAssign(otherRoom.id, { displayIds: [a.id] })).resolves.toEqual({
+			devicesAssigned: 0,
+			displaysAssigned: 1,
+		});
 		expect((await app.read(a.id)).roomId).toBe(otherRoom.id);
 		await expect(app.spaces.bulkAssign(room.id, { deviceIds: [first.id] })).rejects.toThrow(DevicesNotAllowedException);
 		await expect(app.spaces.unassignDevices([first.id])).rejects.toThrow(DevicesNotAllowedException);
@@ -916,6 +919,26 @@ describe('Registered display devices on migrated SQLite', () => {
 		expect(await app.read(display.id)).toMatchObject({ id: device.id, roomId: room.id, status: { online: false } });
 		expect(spaces).toHaveBeenCalledTimes(2);
 		expect(devices).toHaveBeenCalledTimes(2);
+	});
+
+	it('continues startup and retries only the registration that failed to reconcile', async () => {
+		const paired = [await app.pair(), await app.pair('aa:bb:cc:dd:ee:02')];
+		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
+		const refresh = jest.spyOn(app.lifecycle, 'requestCapabilityRefresh');
+		const reconcile = jest.spyOn(app.lifecycle, 'reconcile').mockRejectedValueOnce(new Error('database busy'));
+		await app.lifecycle.start();
+		expect(app.lifecycle.getState()).toBe('started');
+		expect(reconcile).toHaveBeenCalledTimes(2);
+		const [[failed], [other]] = reconcile.mock.calls;
+		expect([failed, other].sort()).toEqual(paired.map(({ display }) => display.id).sort());
+		expect((await app.read(other)).identifier).toBe(other);
+		await jest.advanceTimersByTimeAsync(1000);
+		expect(reconcile).toHaveBeenLastCalledWith(failed);
+		await reconcile.mock.results[2].value;
+		expect((await app.read(failed)).identifier).toBe(failed);
+		expect(refresh.mock.calls).toEqual([[other], [failed]]);
+		await jest.advanceTimersByTimeAsync(60000);
+		expect(reconcile).toHaveBeenCalledTimes(3);
 	});
 
 	it('finishes every placement and later connectivity refresh despite a failed post-commit refresh', async () => {
