@@ -30,12 +30,6 @@ import {
 
 import { DisplayCapabilitiesService } from './display-capabilities.service';
 
-export interface DisplayCommandTicket {
-	readonly startedAt: number;
-	readonly clientOrder?: PropertyCommandOrder;
-	pending: boolean;
-}
-
 export interface DisplayCommandSession {
 	readonly header: DisplayCommandHeader;
 	readonly connection: Readonly<{ socketId: string }>;
@@ -46,6 +40,12 @@ export interface DisplayCommandSession {
 	readonly applied: Set<string>;
 	sync?: Promise<boolean>;
 	order: number;
+}
+
+export interface DisplayCommandTicket {
+	readonly startedAt: number;
+	readonly clientOrder?: PropertyCommandOrder;
+	pending: boolean;
 }
 
 interface PendingCommand {

@@ -4,7 +4,6 @@ import { DataSource } from 'typeorm';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 
 import { createExtensionLogger } from '../../../common/logger';
-import { ChannelCategory, PermissionType, PropertyCategory } from '../../../modules/devices/devices.constants';
 import {
 	IDevicePlatform,
 	IDevicePropertyData,
@@ -29,6 +28,7 @@ import {
 	DisplayCommandStatus,
 	actionFor,
 	actionKey,
+	isWritable,
 	preferences,
 } from '../display-command';
 import { DisplayDeviceEntity } from '../entities/devices-display.entity';
@@ -110,19 +110,21 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 	/** Never turn a denied request to enable input or change gain into a deferred command. */
 	private microphoneGuard(id: string, changes: Partial<DisplayEntity>): DisplayCommandGuard | undefined {
 		const session = this.transport.session(id);
-		if (!session || (!changes.microphone && changes.microphoneVolume === undefined)) return undefined;
-		const channel = ChannelCategory.MICROPHONE;
+		if (!session) return undefined;
+		const inputs = preferences.filter(
+			({ field }) =>
+				(field === 'microphone' && changes.microphone === true) ||
+				(field === 'microphone_volume' && changes.microphoneVolume !== undefined),
+		);
+		if (!inputs.length) return undefined;
 		return {
 			current: () => this.transport.current(session),
-			allowed: async () =>
-				(!changes.microphone ||
-					(await this.transport.allowed(session, { channel, property: PropertyCategory.ACTIVE, value: true }))) &&
-				(changes.microphoneVolume === undefined ||
-					(await this.transport.allowed(session, {
-						channel,
-						property: PropertyCategory.VOLUME,
-						value: changes.microphoneVolume,
-					}))),
+			allowed: async () => {
+				for (const { channel, property, column } of inputs) {
+					if (!(await this.transport.allowed(session, { channel, property, value: changes[column] }))) return false;
+				}
+				return true;
+			},
 		};
 	}
 
@@ -216,8 +218,7 @@ export class DisplayCommandPlatform implements IDevicePlatform, OnModuleInit, On
 			if (value == null) continue;
 			const target = device.channels.find((item) => item.identifier === String(channel));
 			const slot = target?.properties.find((item) => item.category === property);
-			if (!slot?.permissions.some((mode) => mode === PermissionType.READ_WRITE || mode === PermissionType.WRITE_ONLY))
-				continue;
+			if (!slot || !isWritable(slot)) continue;
 			const action = { channel, property, value };
 			if (source !== 'reconcile' && !(await this.transport.allowed(session, action))) continue;
 			if (session.latest.get(actionKey(action)) !== request.ticket) continue;
