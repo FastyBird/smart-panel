@@ -64,6 +64,8 @@ class _Socket extends SocketService {
   Duration processing = Duration.zero;
   Duration returnHop = Duration.zero;
   bool? delivered = true;
+  bool renew = false;
+  final renewals = <String>[];
   bool reportTiming = true;
   Completer<void>? busy;
   late void Function(bool) connection;
@@ -77,6 +79,13 @@ class _Socket extends SocketService {
   void connect(String? id) {
     sessionId = id;
     connection(id != null);
+  }
+
+  @override
+  void renewSession(String expectedSession) {
+    renewals.add(expectedSession);
+    connect(null);
+    connect('renewed');
   }
 
   @override
@@ -118,7 +127,11 @@ class _Socket extends SocketService {
           status: delivered!,
           message: '',
           data: reportTiming
-              ? {'received_at': receivedAt, 'sent_at': serverClock()}
+              ? {
+                  'received_at': receivedAt,
+                  'sent_at': serverClock(),
+                  if (renew) 'renew_session': true,
+                }
               : null,
         ),
       );
@@ -204,6 +217,50 @@ class _Panel {
 }
 
 void main() {
+  for (final accepted in [true, false]) {
+    test(
+      'renew on a full gesture budget without replay (accepted=$accepted)',
+      () {
+        fakeAsync((clock) {
+          final panel = _Panel(clock);
+          final socket = panel.socket;
+          socket.renew = true;
+          socket.delivered = accepted;
+          socket.busy = Completer<void>();
+          panel.press('1');
+          panel.press('2');
+          socket.busy!.complete();
+          clock.flushMicrotasks();
+          expect(socket.renewals, ['fixture-socket']);
+          expect(socket.messages.single['occurrence_id'], '1');
+          socket.renew = false;
+          socket.delivered = true;
+          panel.press('3');
+          expect(socket.messages.last, containsPair('session_id', 'renewed'));
+          expect(socket.messages.last['sequence'], 1);
+          expect(socket.messages.map((m) => m['occurrence_id']), ['1', '3']);
+          panel.publisher.dispose();
+        });
+      },
+    );
+  }
+
+  test('an expired publisher cannot renew a newer session', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      final socket = panel.socket;
+      socket.renew = true;
+      socket.busy = Completer<void>();
+      panel.press('1');
+      socket.connect('other');
+      socket.busy!.complete();
+      clock.flushMicrotasks();
+      expect(socket.renewals, isEmpty);
+      expect(socket.sessionId, 'other');
+      panel.publisher.dispose();
+    });
+  });
+
   for (final skew in [-35000, -100, 100, 35000]) {
     test(
       'server ACK anchors a panel with ${skew}ms clock offset without redating delayed readings',

@@ -269,7 +269,17 @@ async function fixture() {
 		const revoke = () => db.getRepository(LongLiveTokenEntity).update(tokenId, { revoked: true });
 		return { id, tokenId, read, connect, revoke, ...(await connect()) };
 	};
-	return { panel, events, values, properties, tracker, storage, close };
+	return {
+		panel,
+		events,
+		values,
+		properties,
+		tracker,
+		storage,
+		close,
+		connections,
+		telemetry: module.get(DisplayTelemetryService),
+	};
 }
 
 const lux = { category: 'illuminance', properties: [{ category: 'illuminance', read: 'supported' }] };
@@ -481,6 +491,38 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 			app.events.off(EventType.CHANNEL_INPUT_OCCURRENCE, occurrences);
 		}
 	}, 30000);
+
+	it('requests session renewal on the final gesture and repeats the hint after a lost acknowledgement', async () => {
+		const panel = await app.panel();
+		await panel.declare([button('left'), lux]);
+		await expect(panel.send(press('1'))).resolves.toEqual(ok);
+		// Seed the replay set to exercise the boundary in a few SQLite transactions.
+		const session = app.connections.currentSession(panel.id);
+		const seen = app.telemetry['feeds'].get(session).occurrences;
+		for (let i = 2; i < 65_536; i++) seen.add('button:left/' + i);
+		const occurrences = jest.fn();
+		app.events.on(EventType.CHANNEL_INPUT_OCCURRENCE, occurrences);
+		try {
+			const renewal = { data: { renew_session: true } };
+			await expect(panel.send(press('65536'))).resolves.toMatchObject({ success: true, ...renewal });
+			await panel.declare([button('left'), lux]);
+			await expect(panel.send(press('65537'))).resolves.toMatchObject({ success: false, ...renewal });
+			await expect(panel.send(light(35))).resolves.toMatchObject({ success: true, ...renewal });
+			expect(seen.size).toBe(65_536);
+			expect(occurrences).toHaveBeenCalledTimes(1);
+
+			await panel.disconnect();
+			jest.advanceTimersByTime(1000);
+			const next = await panel.connect();
+			await next.declare([button('left')]);
+			await expect(panel.send(press('65538'))).resolves.toMatchObject(denied);
+			await expect(next.send(press('65539'))).resolves.toEqual(ok);
+			await expect(next.send(press('65539'))).resolves.toMatchObject(denied);
+			expect(occurrences).toHaveBeenCalledTimes(2);
+		} finally {
+			app.events.off(EventType.CHANNEL_INPUT_OCCURRENCE, occurrences);
+		}
+	});
 
 	it('keeps battery and link status separate from connectivity and rejects out-of-grant enums', async () => {
 		const panel = await app.panel();

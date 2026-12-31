@@ -330,6 +330,12 @@ class DisplayTelemetryPublisher {
               )
               .timeout(_maxAge);
           if (_closed || !current()) return;
+          if (ack?.data?['renew_session'] == true) {
+            // The final gesture may already have fired. Never retry this
+            // observation or carry queued input into the new grant.
+            socket.renewSession(sessionId);
+            return;
+          }
           if (received != null) _synchronize(sent, received!, ack?.data);
           if (ack?.status == true && sample.occurrenceId == null) {
             _acknowledged[slot] = sample;

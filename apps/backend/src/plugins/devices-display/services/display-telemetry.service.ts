@@ -28,8 +28,8 @@ import { DisplayTelemetryFreshnessService } from './display-telemetry-freshness.
 const denied = { success: false, reason: 'Rejected display observation' };
 const maxPending = 32;
 const maxPerSecond = 64;
-// Source IDs can be opaque UUIDs. Bound memory by refusing more gestures until
-// reconnect instead of silently forgetting accepted IDs on a long-lived socket.
+// Keep opaque IDs until disconnect. Ask the panel for a new session before
+// another gesture would overflow this socket's replay protection.
 const maxOccurrencesPerSession = 65_536;
 
 class SessionFeed {
@@ -79,14 +79,19 @@ export class DisplayTelemetryService implements OnModuleInit {
 		const session = this.connections.currentSession(id);
 		if (session?.socketId !== client.id) return denied;
 		const receivedAt = Date.now();
+		const feed = this.feeds.get(session) ?? new SessionFeed();
+		this.feeds.set(session, feed);
 		// Exclude time spent waiting on the database from the panel's transport estimate.
 		// Even a rejected timestamp can then recover on the next new measurement.
 		const ack = (accepted: boolean) => ({
 			...(accepted ? { success: true } : denied),
-			data: { received_at: receivedAt, sent_at: Date.now() },
+			data: {
+				received_at: receivedAt,
+				sent_at: Date.now(),
+				// Repeat on later ACKs if the final accepted gesture's ACK was lost.
+				...(feed.occurrences.size >= maxOccurrencesPerSession ? { renew_session: true } : {}),
+			},
 		});
-		const feed = this.feeds.get(session) ?? new SessionFeed();
-		this.feeds.set(session, feed);
 		if (!feed.admit(receivedAt)) return denied;
 		let report: DisplayTelemetryReport;
 		try {

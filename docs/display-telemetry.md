@@ -104,6 +104,13 @@ new value can satisfy a pending wait for a target state. It cannot establish an 
 Threshold watches retain their hysteresis state. Unfinished durations restart from the fresh reading
 and completed durations stay latched until the value leaves the target band. A button occurrence uses
 the normal input service and has no stored value. The backend remembers accepted channel and
-occurrence ID pairs for the entire socket session, including capability refreshes. To bound memory
-it refuses further gestures after 65,536 pairs until the panel reconnects. Sensor readings continue.
-Never retry a refused gesture on a new socket.
+occurrence ID pairs for the entire socket session, including capability refreshes.
+
+The backend accepts up to 65,536 distinct pairs per socket. The acknowledgement for the final
+accepted gesture includes `data.renew_session: true`. If that reply is lost, the backend repeats
+the flag on subsequent telemetry acknowledgements, including accepted sensor readings and rejected
+gestures. The flag is independent of the delivery result. Further gestures on that socket are refused.
+
+The panel renews only the live connection that received the flag. It discards queued observations,
+reconnects with the same credential and negotiates a fresh grant. No gesture is retried. Late replies
+from an old publisher cannot disconnect the new socket.
