@@ -113,6 +113,7 @@ class DisplayCapabilityPublisher {
               sessionId: session,
               capabilitySequence: revision,
               current: current,
+              onClockRollback: () => unawaited(refresh()),
               now: now,
               budget: _budget,
               capabilities: result,

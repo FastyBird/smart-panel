@@ -154,7 +154,7 @@ class _Panel {
     clock.flushMicrotasks();
   }
   final FakeAsync clock;
-  final Duration offset;
+  Duration offset;
   final source = _Source();
   final socket = _Socket();
   late final DisplayCapabilityPublisher publisher;
@@ -234,6 +234,47 @@ void main() {
       },
     );
   }
+
+  test('clock rollback drops pending work and reanchors on this socket', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      panel.socket.busy = Completer<void>();
+      panel.lux(1);
+      panel.press('1');
+      clock.elapse(const Duration(milliseconds: 100));
+      panel.lux(2);
+      panel.offset = const Duration(hours: -1);
+      panel.socket.busy!.complete();
+      clock.flushMicrotasks();
+      panel.socket.busy = null;
+      clock.elapse(const Duration(milliseconds: 500));
+      panel.lux(3);
+      final messages = panel.socket.messages;
+      expect(messages.map((m) => m['value']), [1, 3]);
+      expect(messages.last['capability_sequence'], 2);
+      expect(messages.last['sequence'], 1);
+      expect(messages.last['observed_at'], 1800000000600);
+      panel.publisher.dispose();
+      expect(clock.pendingTimers, isEmpty);
+    });
+  });
+
+  test('a backward correction during silence is detected by elapsed time', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      panel.lux(1);
+      clock.elapse(const Duration(seconds: 20));
+      panel.offset = const Duration(seconds: -10);
+      panel.press('1');
+      panel.press('2');
+      expect(panel.socket.messages.map((m) => m['value']), [1, 'press']);
+      final sent = panel.socket.messages.last;
+      expect(sent['occurrence_id'], '2');
+      expect(sent['capability_sequence'], 2);
+      expect(sent['observed_at'], 1800000020000);
+      panel.publisher.dispose();
+    });
+  });
 
   test('an ACK with no clock never authorizes telemetry', () {
     fakeAsync((clock) {

@@ -39,8 +39,11 @@ The original measurement time survives queuing and coalescing. A tighter interva
 30 seconds since the last estimate allows a new reference. Even a rejected report can supply timing
 for the next measurement. A gateway providing only `accepted_at` uses the conservative offset from
 local ACK receipt. Asymmetric delays can still bias the estimate. Both sides reject future, expired
-and pre-grant observations. Refresh capabilities after a large clock change. Disconnect and refresh
-discard pending work including delayed sends.
+and pre-grant observations. The panel checks its own wall clock against monotonic elapsed time
+when processing observations. If the clock moves backwards or falls more than one second behind
+the expected time since the grant, the panel requests a fresh grant on the same socket. It drops
+the triggering observation and all pending work, including delayed sends. A delayed sensor
+timestamp alone never triggers a refresh. Reporting resumes with new measurements after the ACK.
 
 ## Telemetry envelope
 
@@ -86,11 +89,17 @@ A full queue drops the new item. There is no offline queue or gesture retry. The
 to 64 per second across capability refreshes on the same socket, rechecking age before each send.
 The backend independently limits each socket to 64 attempts per second and 32 pending reports.
 
+Devices prepares the reading locally and rechecks the credential before publishing the sample.
+Only accepted samples can reach the history queue or shared storage. Revocation during a later
+write withdraws live access and leaves the previously accepted point in history.
+
 Devices records live evidence separately from scalar changes. A reading expires 30 seconds from
 observation, earlier on loss of authority. Disconnect, an invalidated grant or expiry withdraws current
 state and cancels pending automation durations. Stored history cannot restore live evidence. The first
 new value can satisfy a pending wait for a target state. It cannot establish an edge across the gap.
 Threshold watches retain their hysteresis state. Unfinished durations restart from the fresh reading
 and completed durations stay latched until the value leaves the target band. A button occurrence uses
-the normal input service and has no stored value. The backend also
-retains the last 512 channel and occurrence ID pairs on this socket to reject redelivery.
+the normal input service and has no stored value. The backend remembers accepted channel and
+occurrence ID pairs for the entire socket session, including capability refreshes. To bound memory
+it refuses further gestures after 65,536 pairs until the panel reconnects. Sensor readings continue.
+Never retry a refused gesture on a new socket.
