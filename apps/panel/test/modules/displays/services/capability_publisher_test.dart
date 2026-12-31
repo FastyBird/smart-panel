@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:fastybird_smart_panel/core/services/device_control.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/hardware_capabilities.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/capability_publisher.dart';
@@ -638,6 +639,45 @@ void main() {
   );
 
   test(
+    'Linux probes keep the control service backlight after device changes',
+    () async {
+      final directory = await Directory.systemTemp.createTemp();
+      addTearDown(() => directory.delete(recursive: true));
+      final path = '${directory.path}/panel';
+      await Directory(path).create();
+      await File('$path/max_brightness').writeAsString('255');
+      final device = DeviceControlService(
+        isLinux: true,
+        backlights: directory.path,
+      );
+      expect((await device.linuxBacklight())?.path, path);
+      await Directory(path).rename('${directory.path}/replacement');
+      final checks = <String>[];
+      final provider = PlatformHardwareProvider(
+        platform: 'linux',
+        device: device,
+        run: (program, args) async {
+          if (program == 'test') checks.add(args.last);
+          return ProcessResult(0, 0, '', '');
+        },
+      );
+      expect(
+        (await provider.probe()).channels.first.properties.single.brightness,
+        isNull,
+      );
+      expect(checks, isEmpty);
+      await Directory(path).create();
+      await File('$path/max_brightness').writeAsString('100');
+      expect(
+        (await provider.probe()).channels.first.properties.single.brightness,
+        BrightnessRoute.backlight,
+      );
+      expect(checks, ['$path/brightness']);
+      expect((await device.linuxBacklight())?.maximum, 100);
+    },
+  );
+
+  test(
     'Linux probes mixer controls independently and never publishes command output',
     () async {
       final directory = await Directory.systemTemp.createTemp();
@@ -648,7 +688,7 @@ void main() {
       final calls = <String>[];
       final provider = PlatformHardwareProvider(
         platform: 'linux',
-        backlights: directory.path,
+        device: DeviceControlService(isLinux: true, backlights: directory.path),
         run: (program, args) async {
           calls.add('$program ${args.join(' ')}');
           if (program == 'test') return ProcessResult(1, 0, '', '');

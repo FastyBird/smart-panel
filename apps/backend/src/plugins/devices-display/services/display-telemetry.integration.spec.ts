@@ -621,6 +621,54 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 		},
 	);
 
+	it.each([
+		{ interval: 1000, writeTime: 6000 },
+		{ interval: 29000, writeTime: 2000 },
+	])(
+		'preserves a threshold crossing accepted after $interval ms during a $writeTime ms write',
+		async ({ interval, writeTime }) => {
+			const panel = await app.panel();
+			await panel.declare([lux]);
+			const property = await panel.read('illuminance', PropertyCategory.ILLUMINANCE);
+			const crossed = jest.fn();
+			const stop = app.tracker.watch({ propertyId: property.id, above: 20 }, crossed);
+			await app.tracker.settled();
+			await expect(panel.send(light(10))).resolves.toEqual(ok);
+			jest.advanceTimersByTime(interval);
+			jest.spyOn(app.storage, 'isConnected').mockReturnValue(true);
+			app.storage.queryStrict.mockResolvedValue([]);
+			app.storage.enqueueWritePoint.mockClear().mockImplementationOnce(() => {
+				jest.advanceTimersByTime(writeTime);
+				return Promise.resolve();
+			});
+			await expect(panel.send(light(30))).resolves.toEqual(ok);
+			expect(app.storage.enqueueWritePoint).toHaveBeenCalledTimes(1);
+			expect(crossed).toHaveBeenCalledTimes(1);
+			expect(app.tracker.read(property.id)).toEqual({ status: 'ok', value: 30 });
+			stop();
+		},
+	);
+
+	it('orders changed numeric and enum readings within one millisecond and rejects duplicates', async () => {
+		const panel = await app.panel();
+		await panel.declare([
+			lux,
+			{
+				category: 'device_information',
+				properties: [{ category: 'connection_type', read: 'supported', values: ['wifi', 'wired'] }],
+			},
+		]);
+		const link = (value: string) => ({ channel: 'device_information', property: 'connection_type', value });
+		for (const [first, next] of [
+			[light(10), light(12)],
+			[link('wifi'), link('wired')],
+		]) {
+			await expect(panel.send(first)).resolves.toEqual(ok);
+			await expect(panel.send(next)).resolves.toEqual(ok);
+			await expect(panel.send(next)).resolves.toMatchObject(denied);
+		}
+	});
+
 	it('withdraws live access on revocation during persistence of an already accepted sample', async () => {
 		const panel = await app.panel();
 		await panel.declare([lux]);
