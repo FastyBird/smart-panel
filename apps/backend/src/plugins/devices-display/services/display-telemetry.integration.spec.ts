@@ -7,7 +7,7 @@ import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 
 import { SqliteDataSource } from '../../../common/database/sqlite-data-source';
-import { TokenOwnerType } from '../../../modules/auth/auth.constants';
+import { EventType as AuthEvent, TokenOwnerType } from '../../../modules/auth/auth.constants';
 import { LongLiveTokenEntity } from '../../../modules/auth/entities/auth.entity';
 import { AutomationStateTrackerService } from '../../../modules/automations/services/state-tracker.service';
 import { PluginsTypeMapperService } from '../../../modules/config/services/plugins-type-mapper.service';
@@ -267,7 +267,7 @@ async function fixture() {
 			return graph.channels.find((c) => c.identifier === identifier).properties.find((p) => p.category === category);
 		};
 		const revoke = () => db.getRepository(LongLiveTokenEntity).update(tokenId, { revoked: true });
-		return { id, read, connect, revoke, ...(await connect()) };
+		return { id, tokenId, read, connect, revoke, ...(await connect()) };
 	};
 	return { panel, events, values, properties, tracker, storage, close };
 }
@@ -462,6 +462,26 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 		app.events.off(EventType.CHANNEL_INPUT_OCCURRENCE, occurrences);
 	});
 
+	it('rejects a redelivery after 513 other presses, expiry of downstream deduplication and refresh', async () => {
+		const panel = await app.panel();
+		await panel.declare([button('left')]);
+		const occurrences = jest.fn();
+		app.events.on(EventType.CHANNEL_INPUT_OCCURRENCE, occurrences);
+		try {
+			for (let i = 1; i <= 514; i++) {
+				if (i % 50 === 0) jest.advanceTimersByTime(1000);
+				await expect(panel.send(press(String(i)))).resolves.toEqual(ok);
+			}
+			await expect(panel.send(press('1'))).resolves.toMatchObject(denied);
+			await panel.declare([button('left')]);
+			await expect(panel.send({ ...press('1'), value: 'up' })).resolves.toMatchObject(denied);
+			await expect(panel.send(press('515'))).resolves.toEqual(ok);
+			expect(occurrences).toHaveBeenCalledTimes(515);
+		} finally {
+			app.events.off(EventType.CHANNEL_INPUT_OCCURRENCE, occurrences);
+		}
+	}, 30000);
+
 	it('keeps battery and link status separate from connectivity and rejects out-of-grant enums', async () => {
 		const panel = await app.panel();
 		await panel.declare([
@@ -550,13 +570,13 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 		app.events.off(EventType.CHANNEL_INPUT_OCCURRENCE, fired);
 	});
 
-	it.each(['cold read', 'history write'])(
+	it.each(['cold read', 'final credential check'])(
 		'revocation during a %s cannot create live evidence or an edge',
 		async (step) => {
 			const panel = await app.panel();
 			await panel.declare([lux]);
 			const property = await panel.read('illuminance', PropertyCategory.ILLUMINANCE);
-			if (step === 'history write') {
+			if (step === 'final credential check') {
 				await expect(panel.send(light(5))).resolves.toEqual(ok);
 				jest.advanceTimersByTime(1000);
 			}
@@ -566,16 +586,32 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 			app.events.on(EventType.CHANNEL_PROPERTY_VALUE_SET, changes);
 			jest.spyOn(app.storage, 'isConnected').mockReturnValue(true);
 			app.storage.queryStrict.mockResolvedValue([]);
-			const hook = step === 'cold read' ? app.storage.queryStrict : app.storage.enqueueWritePoint;
-			let visibleDuringWrite: unknown;
-			hook.mockClear().mockImplementationOnce(async () => {
-				if (step === 'history write') visibleDuringWrite = (await app.values.readLatest(property)).value;
-				await panel.revoke();
-				return [];
-			});
+			app.storage.enqueueWritePoint.mockClear();
+			let visibleDuringCheck: unknown;
+			if (step === 'cold read') {
+				app.storage.queryStrict.mockImplementationOnce(async () => {
+					await panel.revoke();
+					return [];
+				});
+			} else {
+				const report = app.properties.reportSample.bind(app.properties) as typeof app.properties.reportSample;
+				jest.spyOn(app.properties, 'reportSample').mockImplementationOnce((id, dto, evidence) => {
+					let checks = 0;
+					return report(id, dto, {
+						...evidence,
+						revalidate: async () => {
+							if (++checks === 2) {
+								visibleDuringCheck = (await app.values.readLatest(property)).value;
+								await panel.revoke();
+							}
+							return evidence.revalidate();
+						},
+					});
+				});
+			}
 			await expect(panel.send(light(900))).resolves.toMatchObject(denied);
-			expect(hook).toHaveBeenCalledTimes(1);
-			if (step === 'history write') expect(visibleDuringWrite).toBe(5);
+			expect(app.storage.enqueueWritePoint).not.toHaveBeenCalled();
+			if (step === 'final credential check') expect(visibleDuringCheck).toBe(5);
 			expect(app.values.readQualifiedSample(property, 60000)).toBeNull();
 			expect((await app.values.readLatest(property)).value).toBeNull();
 			expect(samples).not.toHaveBeenCalled();
@@ -584,6 +620,34 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 			app.events.off(EventType.CHANNEL_PROPERTY_VALUE_SET, changes);
 		},
 	);
+
+	it('withdraws live access on revocation during persistence of an already accepted sample', async () => {
+		const panel = await app.panel();
+		await panel.declare([lux]);
+		const property = await panel.read('illuminance', PropertyCategory.ILLUMINANCE);
+		const samples = jest.fn();
+		const changes = jest.fn();
+		app.events.on(EventType.CHANNEL_PROPERTY_SAMPLE_ACCEPTED, samples);
+		app.events.on(EventType.CHANNEL_PROPERTY_VALUE_SET, changes);
+		jest.spyOn(app.storage, 'isConnected').mockReturnValue(true);
+		app.storage.queryStrict.mockResolvedValue([]);
+		let acceptedAtWrite: number;
+		app.storage.enqueueWritePoint.mockClear().mockImplementationOnce(async () => {
+			acceptedAtWrite = samples.mock.calls.length;
+			await panel.revoke();
+			app.events.emit(AuthEvent.TOKEN_REVOKED, { id: panel.tokenId, displayId: panel.id });
+		});
+		await expect(panel.send(light(5))).resolves.toEqual(ok);
+		expect(acceptedAtWrite).toBe(1);
+		expect(app.storage.enqueueWritePoint).toHaveBeenCalledTimes(1);
+		expect(app.values.readQualifiedSample(property, 60000)).toBeNull();
+		expect((await app.values.readLatest(property)).value).toBeNull();
+		expect(changes).not.toHaveBeenCalled();
+		await expect(panel.send(light(6))).resolves.toMatchObject(denied);
+		expect(samples).toHaveBeenCalledTimes(1);
+		app.events.off(EventType.CHANNEL_PROPERTY_SAMPLE_ACCEPTED, samples);
+		app.events.off(EventType.CHANNEL_PROPERTY_VALUE_SET, changes);
+	});
 
 	it('rejects a pending delivery when a capability revision supersedes its grant', async () => {
 		const panel = await app.panel();

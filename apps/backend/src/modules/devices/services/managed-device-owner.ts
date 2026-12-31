@@ -1,6 +1,9 @@
 import { EntityManager, RemoveEvent } from 'typeorm';
 
-import { DevicesNotAllowedException } from '../devices.exceptions';
+import { createExtensionLogger } from '../../../common/logger/extension-logger.service';
+import { DEVICES_MODULE_NAME } from '../devices.constants';
+import { DevicesNotAllowedException, DevicesValidationException } from '../devices.exceptions';
+import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../entities/devices.entity';
 
 /** Integration-owned graph. Neither the marker nor its capability can be supplied by a request DTO. */
 export const MANAGED_DEVICE_OWNER = Symbol('managed-device-owner');
@@ -17,8 +20,46 @@ export function assertDeviceOwner(row: object, owner?: symbol): void {
 	}
 }
 
+/** Only an admitted creation of the same integration's child may extend a managed graph. */
+function assertParentOwner(parent: object, child: object): void {
+	const owner = MANAGED_DEVICE_OWNER in child.constructor ? child.constructor[MANAGED_DEVICE_OWNER] : undefined;
+	assertDeviceOwner(parent, typeof owner === 'symbol' ? owner : undefined);
+}
+
+/** Read only the STI identities under the insert's structure lock, without loading state or history. */
+export async function assertDeviceParent(manager: EntityManager, id: string, child: ChannelEntity): Promise<void> {
+	const device = await manager
+		.createQueryBuilder(DeviceEntity, 'device')
+		.select(['device.id', 'device.type'])
+		.where('device.id = :id', { id })
+		.callListeners(false)
+		.getOne();
+	if (!device) throw new DevicesValidationException('The specified device does not exist.');
+	assertParentOwner(device, child);
+}
+
+export async function assertChannelParent(
+	manager: EntityManager,
+	id: string,
+	child: ChannelPropertyEntity,
+): Promise<void> {
+	// Check both owners, including an ordinary channel already attached to a managed device.
+	const channel = await manager
+		.createQueryBuilder(ChannelEntity, 'channel')
+		.innerJoin('channel.device', 'device')
+		.select(['channel.id', 'channel.type', 'device.id', 'device.type'])
+		.where('channel.id = :id', { id })
+		.callListeners(false)
+		.getOne();
+	if (!channel || !channel.device || typeof channel.device === 'string')
+		throw new DevicesValidationException('The specified channel or device does not exist.');
+	assertParentOwner(channel, child);
+	assertParentOwner(channel.device, child);
+}
+
 type Cleanup = () => Promise<void> | void;
 const removals = new WeakMap<EntityManager, ManagedDeviceCleanup>();
+const logger = createExtensionLogger(DEVICES_MODULE_NAME, 'ManagedDeviceCleanup');
 
 /** Only the owner's actual deletion transaction may remove descendants. Invalidation and storage
  * cleanup must wait for that transaction to commit, including the climate ledger's final check. */
@@ -58,6 +99,16 @@ export class ManagedDeviceCleanup {
 	}
 
 	async publish(): Promise<void> {
-		for (const effect of this.effects) await effect();
+		for (const effect of this.effects) {
+			try {
+				await effect();
+			} catch (error) {
+				logger.error(
+					'Managed device removal committed, but a post-commit effect failed',
+					error instanceof Error ? error : new Error('Removal effect rejected', { cause: error }),
+				);
+			}
+		}
+		this.effects.length = 0;
 	}
 }

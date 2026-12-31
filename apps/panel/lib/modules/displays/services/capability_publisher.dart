@@ -28,7 +28,7 @@ class DisplayCapabilityPublisher {
        _budget = DisplayTelemetryBudget(elapsed: elapsed);
 
   void _stopReporting() {
-    _revision++;
+    _generation++;
     _retry?.cancel();
     _retry = null;
     _telemetry?.dispose();
@@ -42,7 +42,10 @@ class DisplayCapabilityPublisher {
     Duration(seconds: 2),
     Duration(seconds: 4),
   ];
-  int _revision = 0;
+  // The socket can outlive a module reload. Keep only its current session's
+  // counter and let the entry disappear with the socket.
+  static final _sequences = Expando<({String session, int sequence})>();
+  int _generation = 0;
   bool _active = false;
 
   void start() {
@@ -77,12 +80,19 @@ class DisplayCapabilityPublisher {
     final session = socket.sessionId;
     final id = displayId();
     if (!_active || session == null || id == null) return false;
-    final revision = _revision;
+    final generation = _generation;
+    final previous = _sequences[socket];
+    final revision = previous != null && previous.session == session
+        ? previous.sequence + 1
+        : 1;
+    _sequences[socket] = (session: session, sequence: revision);
     bool current() =>
         _active &&
-        revision == _revision &&
+        generation == _generation &&
+        _sequences[socket]?.sequence == revision &&
         socket.sessionId == session &&
         displayId() == id;
+    var fallback = false;
     Map<String, dynamic> payload;
     HardwareCapabilities result;
     try {
@@ -90,6 +100,7 @@ class DisplayCapabilityPublisher {
       payload = result.report(id, session, revision);
     } catch (_) {
       // Unknown evidence blocks use while retaining the last known graph. No probe errors on the wire.
+      fallback = true;
       result = const HardwareCapabilities.unknown();
       payload = result.report(id, session, revision);
     }
@@ -104,6 +115,7 @@ class DisplayCapabilityPublisher {
               sessionId: session,
               capabilitySequence: revision,
               current: current,
+              onClockRollback: () => unawaited(refresh()),
               now: now,
               budget: _budget,
               capabilities: result,
@@ -129,9 +141,11 @@ class DisplayCapabilityPublisher {
         ack = null;
       }
       if (!current()) return false;
-      if (ack?.status != true) {
+      final accepted = ack?.status == true;
+      // An acknowledged fallback still needs a fresh probe before reporting.
+      if (!accepted || fallback) {
         final unsupported =
-            ack?.message == "Event '$_report' is not supported.";
+            !accepted && ack?.message == "Event '$_report' is not supported.";
         if (!unsupported && attempt < _retryDelays.length) {
           // A busy report already supersedes older grants. Probe again with a
           // higher sequence, without replaying the previous hardware state.
@@ -140,7 +154,7 @@ class DisplayCapabilityPublisher {
             if (current()) unawaited(_refresh(attempt + 1));
           });
         }
-        return false;
+        return accepted;
       }
       final serverAck = ack?.data?['accepted_at'];
       // An older server may accept capabilities without providing a clock.

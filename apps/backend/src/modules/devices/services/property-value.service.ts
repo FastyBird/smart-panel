@@ -398,6 +398,10 @@ export class PropertyValueService {
 					(!(await evidence.revalidate()) || evidence.isCurrent?.() === false || evidence.sourceIsCurrent?.() === false)
 				)
 					return { changed: false, state: null };
+				// A revocable report has one commit point. Prepare the value and history locally so
+				// neither a buffered writer nor a shared backend can expose a rejected observation.
+				const pending: { point?: StoragePoint } | undefined = evidence.revalidate ? {} : undefined;
+				const buffered = !this.valueLock.isEnabled();
 				const result = ageUnknown
 					? this.writeDisplayOnly(property, key, value, this.valuesMap.get(key) ?? stored, baseline)
 					: await this.writeInternal(
@@ -407,14 +411,14 @@ export class PropertyValueService {
 							false,
 							undefined,
 							evidence.sampledAt,
-							!this.valueLock.isEnabled(),
+							buffered,
 							false,
 							undefined,
 							undefined,
 							live,
-							!!evidence.revalidate,
+							pending,
 						);
-				// A generation or a credential may change while history I/O is pending.
+				// No await between this final authority check and synchronous sample publication.
 				if (
 					(evidence.revalidate && !(await evidence.revalidate())) ||
 					evidence.isCurrent?.() === false ||
@@ -422,8 +426,7 @@ export class PropertyValueService {
 				)
 					return { changed: false, state: null };
 				if (result.state !== null) {
-					// Revocable sources must not expose a pending write to readers during history I/O.
-					if (evidence.revalidate && !ageUnknown) {
+					if (pending && !ageUnknown) {
 						if (result.changed) result.state.trend = this.recordTrend(property, key, value);
 						this.setCachedState(key, result.state);
 					}
@@ -466,6 +469,8 @@ export class PropertyValueService {
 						EventType.CHANNEL_PROPERTY_SAMPLE_ACCEPTED,
 						Object.freeze({ propertyId: key, property: snapshot, sample: this.cloneSample(sample, false) }),
 					);
+					// Keep the value lock through queue admission or the shared write for ordering.
+					if (pending?.point) await this.persistHistory(property, pending.point, buffered);
 				}
 				return result;
 			},
@@ -1023,7 +1028,7 @@ export class PropertyValueService {
 		ownedCurrent?: () => boolean,
 		ownedHistory?: OwnedPropertyHistory,
 		refreshUnchangedTimestamp = true,
-		deferCache = false,
+		pending?: { point?: StoragePoint },
 	): Promise<PropertyValueWriteResult> {
 		// A projected property owns no series — the value belongs to its source, and only the source's
 		// own reports may write it. This is the exact mirror of delete()'s guard below, and exists for
@@ -1075,11 +1080,11 @@ export class PropertyValueService {
 			// toISOString() also rejects an invalid timestamp (RangeError), as before.
 			const next = (valueTimestamp ?? new Date()).toISOString();
 			const previous = cached.lastUpdated === null ? NaN : Date.parse(cached.lastUpdated);
-			const state = deferCache ? clonePropertyValueState(cached) : cached;
+			const state = pending ? clonePropertyValueState(cached) : cached;
 			if (refreshUnchangedTimestamp && (!Number.isFinite(previous) || previous < Date.parse(next))) {
 				state.lastUpdated = next;
 			}
-			if (!deferCache) this.bumpCacheVersion(key);
+			if (!pending) this.bumpCacheVersion(key);
 			return { changed: false, state };
 		}
 
@@ -1117,11 +1122,11 @@ export class PropertyValueService {
 			}
 		}
 
-		const trend = deferCache ? null : this.recordTrend(property, key, value, ownedCurrent);
+		const trend = pending ? null : this.recordTrend(property, key, value, ownedCurrent);
 		const state = new PropertyValueState(value, now, trend);
 
 		// Update local cache regardless of storage availability
-		if (!deferCache && (!ownedCurrent || ownedCurrent())) this.setCachedState(key, state);
+		if (!pending && (!ownedCurrent || ownedCurrent())) this.setCachedState(key, state);
 
 		if (strict) {
 			return { changed: true, state };
@@ -1131,6 +1136,17 @@ export class PropertyValueService {
 			return { changed: true, state }; // Value changed in cache
 		}
 
+		if (pending) pending.point = point;
+		else await this.persistHistory(property, point, deferHistory, ownedHistory);
+		return { changed: true, state };
+	}
+
+	private async persistHistory(
+		property: ChannelPropertyEntity,
+		point: StoragePoint,
+		deferHistory: boolean,
+		ownedHistory?: OwnedPropertyHistory,
+	): Promise<void> {
 		try {
 			if (deferHistory) {
 				await this.storageService.enqueueWritePoint(point);
@@ -1149,7 +1165,7 @@ export class PropertyValueService {
 				} catch {
 					// Optional diagnostics cannot turn best-effort history into a new failure.
 				}
-				return { changed: true, state };
+				return;
 			}
 			const err = error as Error;
 
@@ -1158,8 +1174,6 @@ export class PropertyValueService {
 				err.stack,
 			);
 		}
-
-		return { changed: true, state }; // Value changed
 	}
 
 	private recordTrend(
