@@ -170,7 +170,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref, watch } from 'vue';
+import { computed, onBeforeMount, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 import { type RouteLocationRaw, useRoute, useRouter } from 'vue-router';
@@ -189,6 +189,7 @@ import { useConfigPlugins } from '../composables/useConfigPlugins';
 import { useModules } from '../composables/useModules';
 import { usePlugins } from '../composables/usePlugins';
 import { RouteNames } from '../config.constants';
+import { configPluginsStoreKey } from '../store/keys';
 import { CONFIG_PLUGIN_FAMILIES, configModuleIcon, configPluginFamily } from '../utils/config-families';
 import { CONFIG_PLUGIN_STATE_TAG, configPluginState } from '../utils/config-plugin-status';
 
@@ -212,10 +213,14 @@ const { plugins } = usePlugins();
 const { enabled, loaded, fetchConfigPlugins } = useConfigPlugins();
 const { modules: extensionModules, fetchExtensions } = useExtensions();
 const { toggleEnabled } = useExtensionActions();
-const { services, loaded: servicesLoaded, fetchServices } = useServices();
+const { services, areLoading: areServicesLoading, loaded: servicesLoaded, fetchServices } = useServices();
 
 const storesManager = injectStoresManager();
 const extensionsStore = storesManager.getStore(extensionsStoreKey);
+const configPluginsStore = storesManager.getStore(configPluginsStoreKey);
+
+// How long a plugin gets to start again with its new settings before its state is read
+const SERVICES_SETTLE_MS = 1500;
 
 const loadFailed = ref<boolean>(false);
 const servicesFailed = ref<boolean>(false);
@@ -348,6 +353,30 @@ const loadServices = async (): Promise<void> => {
 	}
 };
 
+// A read already under way may tell the state from before the save, so its answer is not enough
+const refreshServices = async (): Promise<void> => {
+	if (areServicesLoading.value) {
+		await loadServices();
+	}
+
+	await loadServices();
+};
+
+let servicesTimer: number | undefined;
+
+// The end of a save is told by the store, not by the open form: the form may be left before its save ends
+watch(
+	(): number => configPluginsStore.semaphore.updating.length,
+	(saves, before): void => {
+		if (saves < before) {
+			window.clearTimeout(servicesTimer);
+			servicesTimer = window.setTimeout((): void => {
+				void refreshServices();
+			}, SERVICES_SETTLE_MS);
+		}
+	}
+);
+
 const load = async (): Promise<void> => {
 	loadFailed.value = false;
 
@@ -362,6 +391,10 @@ const load = async (): Promise<void> => {
 
 onBeforeMount((): void => {
 	void load();
+});
+
+onBeforeUnmount((): void => {
+	window.clearTimeout(servicesTimer);
 });
 
 useMeta({

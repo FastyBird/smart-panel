@@ -272,8 +272,8 @@ applies at once), and a gear to its settings. A module's settings are a page of 
 of at most 760 px. Plugins has its list at the left, 260 px (300 px at wide), grouped by family with a search field and a
 dot per plugin: green runs, or is on without a service of its own; amber does not respond; red has an error; grey is off
 or stopped. The settings open beside it. On tablet portrait the list is a picker above the settings; on phone the settings
-replace the list and have an app bar with Close and Save. The settings stay open after Save and say "All changes saved";
-Discard puts the saved values back. Anything that would replace changed settings asks first.
+replace the list and have an app bar with Close and Save. After Save the settings stay open and say "All changes saved";
+on phone they close and the list comes back. Discard puts the saved values back. Anything that would replace changed settings asks first.
 
 **Space configuration (template 5).** The header says "Configure <space>", with the kind of the space and what the page
 decides under it. The cards follow one another: the parent zone (rooms only, saved as soon as it is chosen), the

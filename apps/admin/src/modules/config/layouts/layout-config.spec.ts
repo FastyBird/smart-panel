@@ -1,4 +1,4 @@
-import { computed, reactive, ref } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
 import { type Router, createMemoryHistory, createRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { VueWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-u
 
 import { ExtensionsModuleServiceState } from '../../../openapi.constants';
 import { RouteNames } from '../config.constants';
+import { configPluginsStoreKey } from '../store/keys';
 
 import LayoutConfig from './layout-config.vue';
 
@@ -27,6 +28,8 @@ const mocks = vi.hoisted(() => ({
 
 const services = ref<{ extensionType: string; state: ExtensionsModuleServiceState }[]>([]);
 const updating = reactive<string[]>([]);
+const savingPlugins = reactive<string[]>([]);
+const areServicesLoading = ref<boolean>(false);
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
@@ -46,7 +49,9 @@ vi.mock('../../../common', async () => {
 		AppBreadcrumbs: { name: 'AppBreadcrumbs', props: ['items'], template: '<div />' },
 		ViewHeader: { name: 'ViewHeader', props: ['title', 'back'], template: '<h1 data-test-id="view-header">{{ title }}</h1>' },
 		ViewError: { template: '<div><slot /></div>' },
-		injectStoresManager: () => ({ getStore: () => ({ semaphore: { updating } }) }),
+		injectStoresManager: () => ({
+			getStore: (key: unknown) => ({ semaphore: { updating: key === configPluginsStoreKey ? savingPlugins : updating } }),
+		}),
 		useSizeClass: () => ({
 			sizeClass: computed(() => mocks.size.value),
 			isPhone: computed(() => mocks.size.value === 'phone'),
@@ -74,7 +79,12 @@ vi.mock('../../extensions/composables/useExtensionActions', () => ({
 }));
 
 vi.mock('../../extensions/composables/useServices', () => ({
-	useServices: () => ({ services, loaded: computed(() => mocks.servicesLoaded.value), fetchServices: mocks.fetchServices }),
+	useServices: () => ({
+		services,
+		areLoading: areServicesLoading,
+		loaded: computed(() => mocks.servicesLoaded.value),
+		fetchServices: mocks.fetchServices,
+	}),
 }));
 
 vi.mock('../composables/useModules', () => ({
@@ -158,6 +168,8 @@ describe('LayoutConfig.vue', (): void => {
 		mocks.dirty.value = false;
 		services.value = [];
 		updating.length = 0;
+		savingPlugins.length = 0;
+		areServicesLoading.value = false;
 		Element.prototype.scrollIntoView = vi.fn();
 	});
 
@@ -332,6 +344,61 @@ describe('LayoutConfig.vue', (): void => {
 
 		expect(wrapper.find('[data-test-id="edit-form"]').exists()).toBe(false);
 		expect((vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1) as HTMLElement).dataset.itemId).toBe('notifications-slack');
+	});
+
+	it('reads how the plugins run again after a save, also one whose form was left before it ended', async (): Promise<void> => {
+		const { router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'devices-shelly-ng' } });
+
+		mocks.fetchServices.mockClear();
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		try {
+			savingPlugins.push('devices-shelly-ng');
+			await router.push({ name: RouteNames.CONFIG_PLUGINS });
+			await nextTick();
+
+			vi.advanceTimersByTime(1500);
+			expect(mocks.fetchServices).not.toHaveBeenCalled();
+
+			savingPlugins.length = 0;
+			await nextTick();
+
+			// The plugin gets time to start again with its new settings
+			expect(mocks.fetchServices).not.toHaveBeenCalled();
+
+			vi.advanceTimersByTime(1500);
+			expect(mocks.fetchServices).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('waits for a read already under way, which may tell the state from before the save, and reads again', async (): Promise<void> => {
+		await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		let finishFirst: () => void = () => {};
+
+		mocks.fetchServices.mockClear();
+		mocks.fetchServices.mockReturnValueOnce(new Promise<void>((resolve) => (finishFirst = resolve)));
+		areServicesLoading.value = true;
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		try {
+			savingPlugins.push('devices-shelly-ng');
+			await nextTick();
+			savingPlugins.length = 0;
+			await nextTick();
+			vi.advanceTimersByTime(1500);
+		} finally {
+			vi.useRealTimers();
+		}
+
+		await flushPromises();
+		expect(mocks.fetchServices).toHaveBeenCalledTimes(1);
+
+		finishFirst();
+		await flushPromises();
+		expect(mocks.fetchServices).toHaveBeenCalledTimes(2);
 	});
 
 	it('says when the states of the plugins could not be read, and reads only them again', async (): Promise<void> => {

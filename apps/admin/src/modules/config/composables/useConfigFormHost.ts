@@ -14,7 +14,6 @@ export interface IUseConfigFormHostProps<T extends object> {
 	param: 'module' | 'plugin';
 	/** The list these settings were opened from */
 	listRoute: string;
-	onSaved?: () => void;
 }
 
 export interface IUseConfigFormHost<T extends object> {
@@ -38,13 +37,7 @@ export interface IUseConfigFormHost<T extends object> {
  * What the host does around the settings form of a module or a plugin (spec section 7): it reads the settings, gives the
  * form a draft of them, saves, discards, and asks before changes are lost.
  */
-export const useConfigFormHost = <T extends object>({
-	config,
-	fetchConfig,
-	param,
-	listRoute,
-	onSaved,
-}: IUseConfigFormHostProps<T>): IUseConfigFormHost<T> => {
+export const useConfigFormHost = <T extends object>({ config, fetchConfig, param, listRoute }: IUseConfigFormHostProps<T>): IUseConfigFormHost<T> => {
 	const router = useRouter();
 
 	const { isPhone } = useSizeClass();
@@ -136,8 +129,6 @@ export const useConfigFormHost = <T extends object>({
 		}
 
 		remoteFormChanged.value = false;
-
-		onSaved?.();
 
 		if (isPhone.value) {
 			onClose();

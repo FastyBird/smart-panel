@@ -133,20 +133,7 @@ const pluginType = toRef(props, 'plugin');
 
 const { configPlugin, fetchConfigPlugin } = useConfigPlugin({ type: pluginType });
 const { plugin, element } = usePlugin({ name: pluginType });
-const { services, areLoading: areServicesLoading, fetchServices } = useServices();
-
-// How long a plugin gets to start again with its new settings before its state is read
-const SERVICES_SETTLE_MS = 1500;
-
-// The state is extra: without it the form still works
-const refreshServices = async (): Promise<void> => {
-	// A read already under way may tell the state from before the save, so its answer is not enough
-	if (areServicesLoading.value) {
-		await fetchServices().catch((): void => {});
-	}
-
-	await fetchServices().catch((): void => {});
-};
+const { services } = useServices();
 
 const {
 	formConfig,
@@ -167,12 +154,6 @@ const {
 	fetchConfig: fetchConfigPlugin,
 	param: 'plugin',
 	listRoute: RouteNames.CONFIG_PLUGINS,
-	onSaved: (): void => {
-		// It also runs once these settings are closed, for the list they were opened from: on phone a save closes them
-		window.setTimeout((): void => {
-			void refreshServices();
-		}, SERVICES_SETTLE_MS);
-	},
 });
 
 const formComponent = computed<Component | undefined>((): Component | undefined => element.value?.components?.pluginConfigEditForm);
