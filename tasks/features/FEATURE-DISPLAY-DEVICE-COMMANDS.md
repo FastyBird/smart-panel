@@ -163,8 +163,16 @@ Duplicate, expired and foreign replies cannot update settings or Devices values.
 
 ### Settings and reconnect
 
-The Displays PATCH response describes saved preferences. The corresponding Devices intent records the
-execution outcome separately. A failure never rolls back a later preference. In command mode the panel
+The Displays PATCH response describes saved preferences. A stale report or a missing output capability
+does not prevent saving valid settings. For a panel that has negotiated commands, enabling the microphone
+or changing its gain requires a current grant. Unchanged input fields in an admin form need no grant.
+Only writable targets with a live grant enter the Devices command path. Direct Devices writes still
+require admission before changing a preference.
+
+The corresponding Devices intent records the execution outcome separately. A failure never rolls back
+a later preference. On repeated Ready, retry the latest failed preference even if it was edited after
+initial sync. Skip pending or applied fields and discard a snapshot superseded by a concurrent edit.
+In command mode the panel
 uses `DisplaysModule.Display.Updated` to refresh its settings model only. Apply these hardware changes
 only through Execute, including initial sync and the echo of a local edit. A client without Ready retains
 the existing Displays path and cannot receive Devices commands.
