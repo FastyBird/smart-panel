@@ -118,9 +118,15 @@ export class DisplayDeviceLifecycleService
 				.getMany();
 			for (const { id } of displays) {
 				if (attempt !== this.attempt) return;
-				await this.reconcile(id);
-				// A display can stay connected while the plugin is disabled.
-				if (attempt === this.attempt) this.requestCapabilityRefresh(id);
+				try {
+					await this.reconcile(id);
+					// A display can stay connected while the plugin is disabled.
+					if (attempt === this.attempt) this.requestCapabilityRefresh(id);
+				} catch (error) {
+					if (attempt !== this.attempt) throw error;
+					this.logger.warn(`Failed to provision display ${id} on startup, scheduling a retry`, (error as Error).stack);
+					this.retryConnection(id, attempt, 1000, true);
+				}
 			}
 			if (attempt === this.attempt) this.state = 'started';
 		} catch (error) {
@@ -202,16 +208,20 @@ export class DisplayDeviceLifecycleService
 		return result;
 	}
 
-	private retryConnection(id: string, attempt: number, delayMs: number): void {
+	private retryConnection(id: string, attempt: number, delayMs: number, refresh = false): void {
 		if (!this.active || attempt !== this.attempt || this.retries.has(id)) return;
 		const timer = setTimeout(() => {
 			this.retries.delete(id);
 			if (!this.active || attempt !== this.attempt) return;
 			// Re-read the registration and the live socket, never replay a captured online state.
-			void this.reconcile(id).catch((error: unknown) => {
-				this.logger.warn(`Failed to refresh display device ${id}`, (error as Error).stack);
-				this.retryConnection(id, attempt, Math.min(30000, delayMs * 2));
-			});
+			void this.reconcile(id)
+				.then(() => {
+					if (refresh && attempt === this.attempt) this.requestCapabilityRefresh(id);
+				})
+				.catch((error: unknown) => {
+					this.logger.warn(`Failed to refresh display device ${id}`, (error as Error).stack);
+					this.retryConnection(id, attempt, Math.min(30000, delayMs * 2), refresh);
+				});
 		}, delayMs);
 		this.retries.set(id, timer.unref());
 	}

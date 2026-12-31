@@ -95,7 +95,8 @@ Downgrade is refused while the new categories are in use. Take a database backup
   original session claim. Skip successful IP writes and notifications. A new transition cancels old work.
 - Commit a space type change and the room assignment of its linked devices together. After a bulk move,
   retry failed connectivity updates using the current registration and socket. Stop and restart cancel
-  pending retries. A late startup error cannot overwrite a newer lifecycle state.
+  pending retries. A failed registration during startup uses the same retry schedule while the remaining
+  registrations continue. A late startup error cannot overwrite a newer lifecycle state.
 - Restore the SQLite backup containing both registrations and Devices, then restart the backend. A backup
   from before this integration gets new devices on first start. A pairing retry also repairs interrupted
   provisioning. Losing a client's app identity does not authorize relinking by model, IP or name.
