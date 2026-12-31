@@ -7,7 +7,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { backendKey } from '../../../common/services/backend';
 import { socketsKey } from '../../../common/services/sockets';
 import type { IChannel, IChannelProperty, IDevice } from '../../../modules/devices';
-import { SceneCategory } from '../../../modules/scenes/scenes.constants';
+import { FormResult, SceneCategory } from '../../../modules/scenes/scenes.constants';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
 
 import LocalSceneActionAddForm from './local-scene-action-add-form.vue';
@@ -68,7 +68,7 @@ describe('LocalSceneActionAddForm.vue', () => {
 		mockBackend.GET.mockResolvedValue({ data: undefined });
 	});
 
-	it('offers only the negotiated screen commands in the scene value editor', async () => {
+	it('offers only negotiated screen commands and refuses creation if the display goes offline', async () => {
 		const type = 'devices-display';
 		mockDevices.value = [{ id: 'device', name: 'Hall', type, identifier: 'registration', enabled: true, status: { online: true } } as IDevice];
 		mockChannels.value = [{ id: 'screen', name: 'Screen', device: 'device', category: 'screen', type } as IChannel];
@@ -122,6 +122,12 @@ describe('LocalSceneActionAddForm.vue', () => {
 					.map((item) => item.props('value'))
 			).toEqual(['sleep']);
 			expect(mockBackend.GET).toHaveBeenCalledTimes(1);
+			control('value').vm.$emit('update:modelValue', 'sleep');
+			mockDevices.value[0].status.online = false;
+			await wrapper.setProps({ remoteFormSubmit: true });
+			await flushPromises();
+			expect(wrapper.emitted('submit')).toBeUndefined();
+			expect(wrapper.emitted('update:remote-form-result')?.at(-1)).toEqual([FormResult.ERROR]);
 		} finally {
 			wrapper.unmount();
 		}

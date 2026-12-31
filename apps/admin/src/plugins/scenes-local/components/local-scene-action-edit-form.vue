@@ -42,6 +42,19 @@
 			</el-form-item>
 		</div>
 
+		<el-form-item
+			:label="t('scenes.fields.enabled')"
+			prop="enabled"
+			label-position="left"
+		>
+			<el-switch
+				v-model="model.enabled"
+				:disabled="unavailable && !saved.enabled"
+				name="enabled"
+				@change="formChanged = true"
+			/>
+		</el-form-item>
+
 		<el-alert
 			v-if="groupControls.isGroup.value"
 			:title="t('devicesVirtualPlugin.lightGroup.commonOnly')"
@@ -57,7 +70,7 @@
 import { computed, onBeforeMount, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, type FormInstance, type FormRules } from 'element-plus';
+import { ElAlert, ElForm, ElFormItem, ElSwitch, type FormInstance, type FormRules } from 'element-plus';
 
 import { StateView } from '../../../common';
 import {
@@ -112,6 +125,7 @@ const model = reactive<ILocalSceneActionEditForm>({
 	value: (props.action.value as string | number | boolean | undefined) ?? (props.action.configuration?.value as string | number | boolean) ?? '',
 	enabled: props.action.enabled,
 });
+const saved = { ...model };
 
 const selectedChannelId = computed<string | undefined>(() => model.channelId ?? undefined);
 
@@ -127,7 +141,7 @@ const { properties } = useChannelsProperties({
 // Hidden devices are never offered by the picker — the backend refuses a scene action targeting one
 const hasDevices = computed<boolean>(() => devices.value.some((device) => !device.hidden));
 
-const { groupControls, selectedProperty, unavailable, isPropertyWritable, isValueAllowed } = useSceneActionTarget(
+const { groupControls, selectedProperty, unavailable, isPropertyWritable, isValueAllowed, canKeepSavedTarget } = useSceneActionTarget(
 	model,
 	devices,
 	channels,
@@ -179,7 +193,7 @@ const submit = async (): Promise<void> => {
 
 	const valid = await formEl.value.validate().catch(() => false);
 
-	if (!valid || !isValueAllowed(model.value)) {
+	if (!valid || (!isValueAllowed(model.value) && !canKeepSavedTarget(saved))) {
 		formResult.value = FormResult.ERROR;
 		throw new Error('Form not valid');
 	}

@@ -7,12 +7,15 @@ import {
 	DeviceConnectionStatus,
 	DeviceEntity,
 } from '../../devices/entities/devices.entity';
+import { PropertyValueState } from '../../devices/models/property-value-state.model';
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
 import { ChannelsService } from '../../devices/services/channels.service';
 import { DeviceConnectionStateService } from '../../devices/services/device-connection-state.service';
 import { DevicesService } from '../../devices/services/devices.service';
 import { BucketDuration, PropertyTimeseriesService } from '../../devices/services/property-timeseries.service';
-import { isDisplayReading, isHomeChannel } from '../../devices/utils/home-property.utils';
+import { PropertyValueService } from '../../devices/services/property-value.service';
+import { DISPLAY_HOME_SAMPLE_MAX_AGE_MS, isDisplayReading } from '../../devices/utils/home-property.utils';
+import { resolvePropertyUnit } from '../../devices/utils/property-metadata.utils';
 import { EnergyDataService } from '../../energy/services/energy-data.service';
 import { SecurityService } from '../../security/services/security.service';
 import { SpacesService } from '../../spaces/services/spaces.service';
@@ -67,6 +70,7 @@ export class HomeStateQueryService {
 		private readonly channelsService: ChannelsService,
 		private readonly propertiesService: ChannelsPropertiesService,
 		private readonly timeseriesService: PropertyTimeseriesService,
+		private readonly propertyValueService: PropertyValueService,
 		private readonly weatherService: WeatherService,
 		private readonly energyService: EnergyDataService,
 		private readonly securityService: SecurityService,
@@ -81,17 +85,17 @@ export class HomeStateQueryService {
 			throw new HomeStateDeviceNotFoundError(query.deviceId);
 		}
 		await this.hydrateDeviceStatusesStrict([device]);
+		if (device.category === DeviceCategory.DISPLAY) {
+			device.channels = await this.findDisplayChannels(device, limits.channelsPerDevice, limits.propertiesPerChannel);
+
+			return this.mapDevice(device, limits.channelsPerDevice, limits.propertiesPerChannel);
+		}
+
 		const channelPage = await this.channelsService.findSummaryPage(device.id, limits.channelsPerDevice);
-		const display = device.category === DeviceCategory.DISPLAY;
-		const channels = display
-			? channelPage.channels.filter(
-					(channel) => device.enabled && device.status?.online && isHomeChannel(device, channel),
-				)
-			: channelPage.channels;
 		const properties = await this.propertiesService.findBoundedForChannels(
-			channels.map((channel) => channel.id),
+			channelPage.channels.map((channel) => channel.id),
 			limits.propertiesPerChannel,
-			display ? 'live' : true,
+			true,
 		);
 		const propertiesByChannel = new Map<string, ChannelPropertyEntity[]>();
 
@@ -103,28 +107,18 @@ export class HomeStateQueryService {
 			}
 		}
 
-		device.channels = channels.flatMap<ChannelEntity>((channel) => {
-			const slots = propertiesByChannel.get(channel.id) ?? [];
-			if (display) {
-				channel.properties = slots.filter((property) => property.value != null && isDisplayReading(channel, property));
-				if (!channel.properties.length) return [];
-			} else {
-				channel.properties = slots;
-			}
+		device.channels = channelPage.channels;
+		for (const channel of device.channels) {
+			channel.properties = propertiesByChannel.get(channel.id) ?? [];
+		}
 
-			return channel;
-		});
-		const result = this.mapDevice(
+		return this.mapDevice(
 			device,
 			limits.channelsPerDevice,
 			limits.propertiesPerChannel,
 			channelPage.total,
 			properties.totals,
 		);
-
-		homeDeviceStateResultSchema.parse(result);
-
-		return result;
 	}
 
 	async getPropertyTimeseries(query: HomePropertyTimeseriesQuery): Promise<HomePropertyTimeseriesResult> {
@@ -146,19 +140,22 @@ export class HomeStateQueryService {
 		const property = await this.propertiesService.findOne(query.propertyId);
 		const propertyDevice = property ? this.getPropertyDevice(property) : null;
 
-		if (
-			!property ||
-			!propertyDevice ||
-			propertyDevice.hidden ||
-			(propertyDevice.category === DeviceCategory.DISPLAY &&
-				(!propertyDevice.enabled ||
-					typeof property.channel === 'string' ||
-					!isDisplayReading(property.channel, property)))
-		) {
+		if (!property || !propertyDevice || propertyDevice.hidden) {
 			throw new HomeStatePropertyNotFoundError(query.propertyId);
 		}
 
+		const display = propertyDevice.category === DeviceCategory.DISPLAY;
+		if (display && !this.readDisplaySample(propertyDevice, property)) {
+			throw new HomeStatePropertyNotFoundError(query.propertyId);
+		}
+
+		// A replacement session cannot authorize a query started under a revoked grant.
+		const sourceIsCurrent = display ? this.propertyValueService.captureSampleSourceGuard(property) : null;
 		const series = await this.timeseriesService.queryTimeseries(property, range.from, range.to, query.bucket);
+		if (sourceIsCurrent && (!sourceIsCurrent() || !this.readDisplaySample(propertyDevice, property))) {
+			throw new HomeStatePropertyNotFoundError(query.propertyId);
+		}
+
 		const points = series.points.slice(0, limits.timeseriesPoints).map(({ time, value }) => ({ time, value }));
 		const result: HomePropertyTimeseriesResult = {
 			property_id: property.id,
@@ -271,6 +268,64 @@ export class HomeStateQueryService {
 		return result;
 	}
 
+	private readDisplaySample(device: DeviceEntity, property: ChannelPropertyEntity) {
+		if (
+			!device.enabled ||
+			device.hidden ||
+			typeof property.channel === 'string' ||
+			!isDisplayReading(property.channel, property) ||
+			!this.deviceConnectionStateService.isCurrentlyOnline(device.id)
+		) {
+			return null;
+		}
+
+		return this.propertyValueService.readQualifiedSample(property, DISPLAY_HOME_SAMPLE_MAX_AGE_MS);
+	}
+
+	private async findDisplayChannels(
+		device: DeviceEntity,
+		channelLimit: number,
+		propertyLimit: number,
+	): Promise<ChannelEntity[]> {
+		if (!device.enabled || !device.status?.online) return [];
+
+		let offset = 0;
+		let selected: ChannelPropertyEntity[] = [];
+		while (true) {
+			const page = await this.propertiesService.findVisibleReadableStateCandidates({
+				scope: { deviceId: device.id },
+				limit: propertyLimit,
+				offset,
+			});
+			const channels = new Map<string, ChannelEntity>();
+
+			// Recheck earlier grants after each await. Retain one extra eligible row at each level
+			// so truncation never reveals a private channel or an unavailable reading.
+			for (const property of [...selected, ...page.properties]) {
+				const channel = property.channel;
+				if (typeof channel === 'string') continue;
+				const sample = this.readDisplaySample(device, property);
+				if (!sample) continue;
+
+				if (!channels.has(channel.id)) {
+					channel.properties = [];
+					channels.set(channel.id, channel);
+					if (channels.size > channelLimit) return [...channels.values()];
+				}
+				const slots = channels.get(channel.id).properties;
+				if (slots.length > propertyLimit) continue;
+
+				property.unit = resolvePropertyUnit(property);
+				property.value = new PropertyValueState(sample.value, sample.sampledAt.toISOString());
+				slots.push(property);
+			}
+
+			offset += page.properties.length;
+			if (page.properties.length === 0 || offset >= page.total) return [...channels.values()];
+			selected = [...channels.values()].flatMap((channel) => channel.properties);
+		}
+	}
+
 	private mapDevice(
 		device: DeviceEntity,
 		channelLimit: number,
@@ -280,7 +335,7 @@ export class HomeStateQueryService {
 	): HomeDeviceStateResult {
 		const channels = (device.channels ?? []).slice(0, channelLimit);
 
-		return {
+		const result: HomeDeviceStateResult = {
 			id: device.id,
 			name: device.name,
 			category: device.category,
@@ -310,6 +365,10 @@ export class HomeStateQueryService {
 			})),
 			channels_truncated: channelTotal > channelLimit,
 		};
+
+		homeDeviceStateResultSchema.parse(result);
+
+		return result;
 	}
 
 	private validateRange(

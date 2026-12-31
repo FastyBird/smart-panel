@@ -67,6 +67,15 @@ values and the first report after reconnect establish or refresh state without r
 Temporary loss keeps the saved target IDs. Removing the proximity channel invalidates the automation,
 even if a new channel later appears under the same name.
 
+To check the editor, remove support for one of two selected button events. Its tag stays removable
+and the menu offers only supported events. Disconnect the hall display with the Night action saved.
+The existing action can keep its original target and value or be switched off. Re-enabling it, changing
+the value or adding a new write requires a current grant. A removed catalogue entry cannot be retained.
+
+For display state, Buddy fills each page with fresh, readable observations. Private channels and
+stale readings do not take a slot. Looking up history by a saved property ID requires a live reading
+grant both before and after the storage query, with no change of source in between.
+
 The test checks the actual command count, source and response on each socket. One additional scene uses a
 test planner to return an unavailable composite member alongside a real display write. The scene and intent
 retain each outcome. Buddy uses conversation-scoped targets and the normal tool registry. The test revokes

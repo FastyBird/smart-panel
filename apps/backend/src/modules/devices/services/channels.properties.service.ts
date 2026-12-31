@@ -33,7 +33,7 @@ import { UpdateChannelPropertyDto } from '../dto/update-channel-property.dto';
 import { ChannelPropertyEntity } from '../entities/devices.entity';
 import { PROPERTY_VALUE_BASELINE, PropertySampleEvidence } from '../models/property-sample.model';
 import { PropertyValueState, clonePropertyValueState } from '../models/property-value-state.model';
-import { DISPLAY_HOME_CHANNELS, DISPLAY_HOME_SAMPLE_MAX_AGE_MS } from '../utils/home-property.utils';
+import { DISPLAY_HOME_CHANNELS } from '../utils/home-property.utils';
 import {
 	type PropertyCommandValue,
 	SUPPORTED_PROPERTY_COMMAND_DATA_TYPES,
@@ -76,6 +76,7 @@ export interface WritablePropertyCandidates {
 }
 
 export interface VisibleReadableStateCandidateScope {
+	deviceId?: string;
 	roomIds?: string[];
 	zoneId?: string;
 }
@@ -278,7 +279,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 	async findBoundedForChannels(
 		channelIds: string[],
 		perChannelLimit: number,
-		strictValues: boolean | 'live' = false,
+		strictValues = false,
 		propertyCategories?: string[],
 	): Promise<BoundedChannelProperties> {
 		if (channelIds.length === 0 || propertyCategories?.length === 0) {
@@ -340,14 +341,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 						.callListeners(!strictValues)
 						.getMany();
 
-		if (strictValues === 'live') {
-			// A persisted value cannot prove a current grant or an observation in this session.
-			for (const property of properties) {
-				const sample = this.propertyValueService.readQualifiedSample(property, DISPLAY_HOME_SAMPLE_MAX_AGE_MS);
-				property.unit = resolvePropertyUnit(property);
-				property.value = sample ? new PropertyValueState(sample.value, sample.sampledAt.toISOString()) : null;
-			}
-		} else if (strictValues) {
+		if (strictValues) {
 			const values = await this.propertyValueService.readLatestManyStrict(properties);
 
 			for (const property of properties) {
@@ -452,6 +446,9 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 				},
 			);
 
+		if (input.scope?.deviceId !== undefined) {
+			query.andWhere('device.id = :deviceId', { deviceId: input.scope.deviceId });
+		}
 		if (input.scope?.roomIds) {
 			query.andWhere('device.roomId IN (:...roomIds)', { roomIds: input.scope.roomIds });
 		}

@@ -33,12 +33,12 @@
 				multiple
 				@update:model-value="onEvents"
 			>
+				<!-- Element Plus keeps unmatched values as removable tags. A disabled option would lock its tag. -->
 				<el-option
-					v-for="event in known.length > 0 ? [...known, ...events.filter((item) => !known.includes(item))] : events"
+					v-for="event in known.length > 0 ? known : events"
 					:key="event"
 					:label="event"
 					:value="event"
-					:disabled="known.length > 0 && !known.includes(event)"
 				/>
 			</el-select>
 			<el-text
@@ -121,7 +121,10 @@ const events = computed<string[]>((): string[] =>
 );
 
 const onEvents = (value: unknown[]): void => {
+	if (props.disabled || unavailable.value) return;
+
 	const picked = [...new Set(value.map((event) => String(event).trim()).filter((event) => event !== ''))];
+	if (known.value.length && picked.some((event) => !known.value.includes(event) && !events.value.includes(event))) return;
 
 	form.update({ events: picked.length > 0 ? picked : undefined }, 'events');
 };

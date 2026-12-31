@@ -236,6 +236,34 @@ describe('ChannelsPropertiesService.findVisibleReadableStateCandidates SQLite in
 		expect(valueStorageReadProbe).not.toHaveBeenCalled();
 	});
 
+	it('scopes display readings before ordering, paging and counting without loading stored values', async () => {
+		await dataSource.query(
+			`INSERT INTO devices_module_devices (id, name, category, enabled, hidden) VALUES
+			 ('display', 'Hall', 'display', 1, 0)`,
+		);
+		await dataSource.query(
+			`INSERT INTO devices_module_channels (id, name, category, "deviceId") VALUES
+			 ('mic', 'A microphone', 'microphone', 'display'),
+			 ('screen', 'B screen', 'screen', 'display'),
+			 ('lux', 'C light', 'illuminance', 'display')`,
+		);
+		await dataSource.query(
+			`INSERT INTO devices_module_channels_properties (id, category, "dataType", permissions, "channelId") VALUES
+			 ('private', 'active', 'bool', 'ro', 'mic'),
+			 ('write', 'command', 'enum', 'wo', 'screen'),
+			 ('brightness', 'brightness', 'uchar', 'rw', 'screen'),
+			 ('reading', 'illuminance', 'float', 'ro', 'lux')`,
+		);
+
+		const scope = { deviceId: 'display' };
+		const first = await service.findVisibleReadableStateCandidates({ scope, limit: 1 });
+		const second = await service.findVisibleReadableStateCandidates({ scope, limit: 1, offset: 1 });
+
+		expect(first).toMatchObject({ properties: [{ id: 'brightness' }], total: 2 });
+		expect(second).toMatchObject({ properties: [{ id: 'reading' }], total: 2 });
+		expect(valueStorageReadProbe).not.toHaveBeenCalled();
+	});
+
 	it('applies room, zone, and floor-parent scopes in SQLite before returning candidates', async () => {
 		const room = await service.findVisibleReadableStateCandidates({ limit: 500, scope: { roomIds: ['room-b'] } });
 		const zone = await service.findVisibleReadableStateCandidates({ limit: 500, scope: { zoneId: 'zone-a' } });

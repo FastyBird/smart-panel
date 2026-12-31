@@ -6,6 +6,7 @@ import { ChannelsService } from '../../devices/services/channels.service';
 import { DeviceConnectionStateService } from '../../devices/services/device-connection-state.service';
 import { DevicesService } from '../../devices/services/devices.service';
 import { PropertyTimeseriesService } from '../../devices/services/property-timeseries.service';
+import { PropertyValueService } from '../../devices/services/property-value.service';
 import { EnergyDataService } from '../../energy/services/energy-data.service';
 import { HomeContextInvalidCursorError } from '../../home-context/home-context-pagination.errors';
 import { HOME_CONTEXT_PROFILE_MCP_COMPATIBILITY } from '../../home-context/home-context.constants';
@@ -161,6 +162,7 @@ describe('McpContextService', () => {
 			channels as unknown as ChannelsService,
 			properties as unknown as ChannelsPropertiesService,
 			timeseries as unknown as PropertyTimeseriesService,
+			{ readQualifiedSample: jest.fn(), captureSampleSourceGuard: jest.fn() } as unknown as PropertyValueService,
 			weather as unknown as WeatherService,
 			energy as unknown as EnergyDataService,
 			security as unknown as SecurityService,
