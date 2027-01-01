@@ -6,6 +6,7 @@ import { createExtensionLogger } from '../../../common/logger/extension-logger.s
 import { DEVICES_MODULE_NAME } from '../devices.constants';
 import { ChannelEntity, ChannelPropertyEntity } from '../entities/devices.entity';
 import { DeviceConnectionStateService } from '../services/device-connection-state.service';
+import { ManagedDeviceCleanup } from '../services/managed-device-owner';
 import { PropertyValueService } from '../services/property-value.service';
 import { resolvePropertyUnit } from '../utils/property-metadata.utils';
 
@@ -101,12 +102,16 @@ export class ChannelPropertyEntitySubscriber implements EntitySubscriberInterfac
 			return;
 		}
 
-		const propertyId = event.entity.id;
-		const resourceId = this.getResourceId(event.entity.channel, propertyId);
+		await ManagedDeviceCleanup.afterRemoval(event, (entity) => this.clearHistory(entity));
+	}
+
+	private async clearHistory(entity: ChannelPropertyEntity): Promise<void> {
+		const propertyId = entity.id;
+		const resourceId = this.getResourceId(entity.channel, propertyId);
 
 		try {
-			await this.propertyValueService.delete(event.entity);
-			await this.deviceStatusService.deleteByProperty(event.entity);
+			await this.propertyValueService.delete(entity);
+			await this.deviceStatusService.deleteByProperty(entity);
 
 			this.logger.log(`Successfully removed all stored values for id=${propertyId}`, { resource: resourceId });
 		} catch (error) {

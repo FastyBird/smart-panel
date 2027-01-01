@@ -24,6 +24,7 @@ import { ChannelsPropertiesService } from './channels.properties.service';
 import { captureCreation, creationMapping } from './creation-capture';
 import { DeviceCreationContext } from './device-creation-context';
 import { DeviceStructureLockService } from './device-structure-lock.service';
+import { ManagedDeviceCleanup, assertDeviceOwner, assertDeviceParent } from './managed-device-owner';
 
 export interface ChannelSummaryPage {
 	channels: ChannelEntity[];
@@ -431,6 +432,7 @@ export class ChannelsService {
 			: this.dataSource.getRepository(mapping.class);
 
 		const channel = repository.create(toInstance(mapping.class, dtoInstance));
+		if (!creation) assertDeviceOwner(channel);
 
 		// `id` is client-suppliable here as it is on the device create, and the same two hazards follow.
 		// `save()` treats a row whose primary key exists as an *update*, so a create carrying an existing
@@ -466,6 +468,10 @@ export class ChannelsService {
 		// DeviceStructureLockService).
 		await DeviceCreationContext.check(creation, () =>
 			this.structureLock.runExclusive(async (): Promise<void> => {
+				await DeviceCreationContext.check(creation, () =>
+					assertDeviceParent(creation?.manager ?? this.dataSource.manager, dtoInstance.device, channel),
+				);
+
 				// Inserted, not saved: the check above closes the collision only for a caller who is alone,
 				// and two requests carrying the same client-generated uuid can both pass it before either
 				// writes. `insert()` always issues an INSERT, so the primary key constraint decides. The check
@@ -735,6 +741,8 @@ export class ChannelsService {
 
 			if (typeof manager !== 'undefined') {
 				const channel = await manager.findOneOrFail<ChannelEntity>(ChannelEntity, { where: { id } });
+				const cleanup = ManagedDeviceCleanup.current(manager);
+				assertDeviceOwner(channel, cleanup?.owner);
 
 				// Capture channel ID and data before removal to preserve for event emission
 				const channelForEvent = { ...channel };
@@ -765,17 +773,19 @@ export class ChannelsService {
 
 				this.logger.log(`Successfully removed channel with id=${id}`);
 
-				// Emit CHANNEL_UPDATED events for children whose parentId was cleared
+				const publish = (effect: () => void) => (cleanup ? cleanup.defer(effect) : effect());
 				for (const child of children) {
-					const updatedChild = { ...child, parentId: null, parent: null };
-					this.eventEmitter.emit(EventType.CHANNEL_UPDATED, updatedChild);
+					publish(() => {
+						this.eventEmitter.emit(EventType.CHANNEL_UPDATED, { ...child, parentId: null, parent: null });
+					});
 				}
-
-				// Emit event with the channel entity captured before removal to preserve ID
-				this.eventEmitter.emit(EventType.CHANNEL_DELETED, channelForEvent);
+				publish(() => {
+					this.eventEmitter.emit(EventType.CHANNEL_DELETED, channelForEvent);
+				});
 			} else {
 				// Get the full channel entity before removal to preserve ID for event emission
 				const fullChannel = await this.getOneOrThrow(id);
+				assertDeviceOwner(fullChannel);
 
 				// Store children for event emission after transaction
 				let childrenForEvents: ChannelEntity[] = [];

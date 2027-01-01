@@ -47,7 +47,7 @@ describe('Display stream lifetime and private projections', () => {
 		expect(jest.getTimerCount()).toBe(0);
 	});
 
-	it('releases superseded, timed out and disconnected waiters without starting another read', async () => {
+	it('releases superseded and disconnected waiters without starting another read', async () => {
 		const transport = Object.assign(new EventEmitter(), { disconnect: jest.fn() });
 		const socket = transport as unknown as Socket;
 		let finish: () => void;
@@ -69,16 +69,84 @@ describe('Display stream lifetime and private projections', () => {
 		};
 		const running = start();
 		const superseded = start();
-		const expired = start();
-		await expect(superseded).rejects.toBeInstanceOf(SnapshotInvalidated);
-		jest.advanceTimersByTime(30_000);
-		await expect(expired).rejects.toBeInstanceOf(SnapshotInvalidated);
 		const disconnected = start();
+		await expect(superseded).rejects.toBeInstanceOf(SnapshotInvalidated);
 		service.disconnect(socket);
 		await expect(disconnected).rejects.toBeInstanceOf(SnapshotInvalidated);
 		finish();
 		await expect(running).rejects.toBeInstanceOf(SnapshotInvalidated);
 		expect(read).toHaveBeenCalledTimes(1);
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	it('releases a stalled read at its original deadline and activates a later ticket on the same socket', async () => {
+		const transport = Object.assign(new EventEmitter(), { disconnect: jest.fn() });
+		const socket = transport as unknown as Socket;
+		const frames: object[] = [];
+		transport.on('display-scope', (frame: object) => frames.push(frame));
+		let late: () => void;
+		let firstSignal: AbortSignal;
+		const admitBoard = (admit: (...args: object[]) => void) => {
+			admit(
+				{
+					views: [],
+					summaries: {},
+					content: { automations: [], scenes: [], pageIds: [], cardIds: [], tileIds: [], dataSourceIds: [] },
+				},
+				{ dependencies: [] },
+				{
+					revision: 'v1',
+					spaces: [],
+					devices: [],
+					scenes: [],
+					automations: [],
+					weather: [],
+					board: { id: 'board', showAnnouncements: true, announcements: [] },
+				},
+				{},
+			);
+		};
+		const read = jest.fn(
+			async (_principal: object, _options: object, admit: (...args: object[]) => void, signal: AbortSignal) => {
+				if (!firstSignal) {
+					firstSignal = signal;
+					await new Promise<void>((resolve) => {
+						late = resolve;
+					});
+				}
+				admitBoard(admit);
+				return { revision: 'v1' };
+			},
+		);
+		const service = new DisplayLiveService(null, { read } as unknown as DisplaySnapshotService, null, null);
+		service.prepare(socket);
+		service.connect(socket, 'display', 'token', Date.now() + 60_000);
+		const start = () => {
+			let ticket: string;
+			transport.emit('display-scope-start', {}, (ack: { stream_id: string }) => {
+				ticket = ack.stream_id;
+			});
+			return service.read(ticket, { displayId: 'display', tokenId: 'token', hashedToken: 'hash' }, {});
+		};
+		const stalled = expect(start()).rejects.toBeInstanceOf(SnapshotInvalidated);
+		jest.advanceTimersByTime(10_000);
+		const next = start();
+		jest.advanceTimersByTime(19_999);
+		expect(read).toHaveBeenCalledTimes(1);
+		jest.advanceTimersByTime(1);
+		await stalled;
+		expect(firstSignal.aborted).toBe(true);
+		await expect(next).resolves.toEqual({ revision: 'v1' });
+		late();
+		await jest.advanceTimersByTimeAsync(1);
+		expect(frames).toEqual([expect.objectContaining({ kind: 'ready' })]);
+		service.publish({
+			event: 'SpacesSignageInfoPanelPlugin.Announcement.Created',
+			payload: { id: 'new', space_id: 'board' },
+			metadata: { timestamp: 'now' },
+		});
+		expect(frames.at(-1)).toMatchObject({ kind: 'invalidated' });
+		service.onModuleDestroy();
 		expect(jest.getTimerCount()).toBe(0);
 	});
 
@@ -155,12 +223,26 @@ describe('Display stream lifetime and private projections', () => {
 			.mockResolvedValueOnce({ doorbellDeviceIds: ['bell'] })
 			.mockResolvedValueOnce({ doorbellDeviceIds: null })
 			.mockResolvedValue({ doorbellDeviceIds: ['bell'] });
-		const service = new DisplayLiveService(null, null, { resolve } as unknown as DisplayContentScopeService, null);
+		const devices = {
+			doorbellInputs: jest.fn().mockResolvedValue(new Map([['event', { deviceId: 'bell', channelId: 'channel' }]])),
+		};
+		const service = new DisplayLiveService(
+			null,
+			null,
+			{ resolve } as unknown as DisplayContentScopeService,
+			devices as unknown as DisplayDevicesService,
+		);
 		service.prepare(socket);
 		service.connect(socket, 'display', 'token', Date.now() + 60_000);
 		const message = {
 			event: Devices.CHANNEL_INPUT_OCCURRENCE,
-			payload: { deviceId: 'bell', channelCategory: 'doorbell', sourceOccurrenceId: 'private' },
+			payload: {
+				deviceId: 'bell',
+				channelId: 'channel',
+				propertyId: 'event',
+				channelCategory: 'doorbell',
+				sourceOccurrenceId: 'private',
+			},
 			metadata: { timestamp: 'now' },
 		};
 		service.publish(message);
@@ -170,7 +252,15 @@ describe('Display stream lifetime and private projections', () => {
 		expect(messages).toHaveLength(0);
 		service.publish(message);
 		await jest.advanceTimersByTimeAsync(1);
-		expect(messages).toEqual([{ ...message, payload: { deviceId: 'bell', channelCategory: 'doorbell' } }]);
+		expect(messages).toEqual([
+			{
+				...message,
+				payload: { deviceId: 'bell', channelId: 'channel', propertyId: 'event', channelCategory: 'doorbell' },
+			},
+		]);
+		service.publish({ ...message, payload: { ...message.payload, propertyId: 'forbidden' } });
+		await jest.advanceTimersByTimeAsync(1);
+		expect(messages).toHaveLength(1);
 		service.publish(message);
 		service.disconnect(socket);
 		await jest.advanceTimersByTimeAsync(1);

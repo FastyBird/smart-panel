@@ -144,13 +144,17 @@ export class DisplaySnapshotService {
 			snapshot: SnapshotModel,
 			assignment: Checkpoint,
 		) => void,
+		signal?: AbortSignal,
 	): Promise<SnapshotModel> {
 		try {
 			const config = this.config.getConfig();
 			const before = await this.checkpoint(principal);
+			signal?.throwIfAborted();
 			let snapshot: SnapshotModel | undefined;
 			let scope: DisplayContentScope;
-			const watch = admit ? { readable: new Set<string>(), dependencies: new Set<string>() } : undefined;
+			const watch = admit
+				? { readable: new Set<string>(), inputs: new Set<string>(), dependencies: new Set<string>() }
+				: undefined;
 			let failure: unknown;
 			try {
 				scope = await this.resolver.resolve(principal.displayId, { masterRoomId: options.masterRoomId });
@@ -162,12 +166,15 @@ export class DisplaySnapshotService {
 						scope.domains?.spaceId !== options.masterRoomId)
 				)
 					throw new Error('Incomplete Master room selection');
-				snapshot = await this.assemble(scope, before, watch);
+				signal?.throwIfAborted();
+				snapshot = await this.assemble(scope, before, watch, signal);
 			} catch (error) {
 				failure = error;
 			}
 			// Check even after a failed batch. Revocation or reassignment takes precedence over a missing row.
+			signal?.throwIfAborted();
 			const after = await this.checkpoint(principal);
+			signal?.throwIfAborted();
 			if (config !== this.config.getConfig() || before.writes !== after.writes || before.version !== after.version)
 				throw new SnapshotInvalidated();
 			if (!snapshot) throw failure;
@@ -215,6 +222,7 @@ export class DisplaySnapshotService {
 		scope: DisplayContentScope,
 		before: Checkpoint,
 		watch?: DisplayDeviceWatch,
+		signal?: AbortSignal,
 	): Promise<SnapshotModel> {
 		const { content, displayId, setupRoomIds, views, domains, doorbellDeviceIds } = scope;
 		if (
@@ -225,7 +233,10 @@ export class DisplaySnapshotService {
 			throw new RangeError('Snapshot selection exceeds limits');
 		}
 		const batch = await this.devices.read(scope.deviceIds, watch);
+		signal?.throwIfAborted();
 		requireComplete(scope, batch);
+		const pages = await this.content.pages(content);
+		signal?.throwIfAborted();
 		const unavailable = new Map<string, number>();
 		for (const item of scope.unavailable)
 			unavailable.set(item.kind, (unavailable.get(item.kind) ?? 0) + ('count' in item ? item.count : 1));
@@ -240,7 +251,7 @@ export class DisplaySnapshotService {
 			domains,
 			doorbellDeviceIds,
 			home: content.home,
-			pages: await this.content.pages(content),
+			pages,
 			devices: batch.devices,
 			validation: batch.validation,
 			scenes: content.scenes,

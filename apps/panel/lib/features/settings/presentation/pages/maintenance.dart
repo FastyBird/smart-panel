@@ -3,6 +3,7 @@ import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_page.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/widgets/settings_rows.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/android_home.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/module.dart';
 import 'package:fastybird_smart_panel/modules/system/module.dart';
@@ -29,6 +30,7 @@ class MaintenancePage extends StatelessWidget {
       title: localizations.settings_maintenance_title,
       entries: [
         SettingsSection(localizations.settings_maintenance_system_heading),
+        if (AndroidHome.isAndroid) const SettingsItem(AndroidHomeRow()),
         SettingsItem(
           SettingsButtonRow(
             label: localizations.settings_maintenance_restart_title,

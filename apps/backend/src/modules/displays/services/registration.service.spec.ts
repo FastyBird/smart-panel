@@ -5,7 +5,7 @@ eslint-disable @typescript-eslint/unbound-method
 Reason: The mocking and test setup requires dynamic assignment and
 handling of Jest mocks, which ESLint rules flag unnecessarily.
 */
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { v4 as uuid } from 'uuid';
 
 import { Test, TestingModule } from '@nestjs/testing';
@@ -77,7 +77,12 @@ describe('RegistrationService', () => {
 
 	beforeEach(async () => {
 		const mockRepository = {
-			save: jest.fn().mockImplementation((entity) => Promise.resolve(entity)),
+			manager: {
+				update: jest.fn().mockResolvedValue({ affected: 1 }),
+				transaction: jest.fn(function (this: EntityManager, work: (manager: EntityManager) => Promise<unknown>) {
+					return work(this);
+				}),
+			},
 		} as unknown as Repository<DisplayEntity>;
 
 		module = await Test.createTestingModule({
@@ -86,6 +91,7 @@ describe('RegistrationService', () => {
 				{
 					provide: DisplaysService,
 					useValue: {
+						reconcileDevice: jest.fn(),
 						findByMacAddress: jest.fn(),
 						create: jest.fn(),
 						update: jest.fn(),
@@ -153,7 +159,7 @@ describe('RegistrationService', () => {
 
 			const result = await service.registerDisplay(registerDto, 'FlutterApp', '127.0.0.1');
 
-			expect(result.display).toEqual(toInstance(DisplayEntity, mockDisplay));
+			expect(result.display).toEqual(toInstance(DisplayEntity, { ...mockDisplay, registeredFromIp: '127.0.0.1' }));
 			expect(result.accessToken).toBe(mockToken);
 			expect(displaysService.findByMacAddress).toHaveBeenCalledWith(registerDto.mac_address);
 			expect(displaysService.create).toHaveBeenCalledWith({
@@ -170,7 +176,7 @@ describe('RegistrationService', () => {
 				audioInputSupported: false,
 				registeredFromIp: '127.0.0.1',
 			});
-			expect(displayTokenService.issue).toHaveBeenCalledWith(toInstance(DisplayEntity, mockDisplay));
+			expect(displayTokenService.issue).toHaveBeenCalledWith(result.display);
 		});
 
 		it('should update existing display and revoke old tokens', async () => {
@@ -194,16 +200,16 @@ describe('RegistrationService', () => {
 
 			const testModule = (service as { testModule?: TestingModule }).testModule;
 			const mockRepository = testModule.get<Repository<DisplayEntity>>(getRepositoryToken(DisplayEntity));
-			jest
-				.spyOn(mockRepository, 'save')
-				.mockResolvedValue(toInstance(DisplayEntity, { ...updatedDisplay, registeredFromIp: '127.0.0.1' }));
-
 			const result = await service.registerDisplay(registerDto, 'FlutterApp', '127.0.0.1');
 
 			expect(result.display.version).toBe('2.0.0');
 			expect(result.accessToken).toBe(mockToken);
 			expect(displaysService.findByMacAddress).toHaveBeenCalledWith(registerDto.mac_address);
-			expect(tokensService.revokeByOwnerId).toHaveBeenCalledWith(mockDisplay.id, TokenOwnerType.DISPLAY);
+			expect(tokensService.revokeByOwnerId).toHaveBeenCalledWith(
+				mockDisplay.id,
+				TokenOwnerType.DISPLAY,
+				mockRepository.manager,
+			);
 			expect(displaysService.update).toHaveBeenCalledWith(mockDisplay.id, {
 				version: registerDto.version,
 				build: registerDto.build,
@@ -214,7 +220,9 @@ describe('RegistrationService', () => {
 				rows: registerDto.rows,
 				cols: registerDto.cols,
 			});
-			expect(mockRepository.save).toHaveBeenCalledWith(expect.objectContaining({ registeredFromIp: '127.0.0.1' }));
+			expect(mockRepository.manager.update).toHaveBeenCalledWith(DisplayEntity, mockDisplay.id, {
+				registeredFromIp: '127.0.0.1',
+			});
 		});
 
 		it('should use default values when optional fields are not provided', async () => {

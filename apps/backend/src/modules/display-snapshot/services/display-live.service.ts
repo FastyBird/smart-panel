@@ -38,7 +38,7 @@ interface Session {
 	expiresAt: number;
 	expiry?: NodeJS.Timeout;
 	stream?: Stream;
-	hydrating?: boolean;
+	hydrating?: { stream: Stream; cancel: (revoked?: boolean) => void };
 	rings?: DisplayMessage[];
 	ringsDirty?: boolean;
 }
@@ -131,18 +131,22 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 		this.clear(session);
 		const stream: Stream = { id: randomUUID(), sequence: 0, reading: false, pending: [], bytes: 0, checkGeneration: 0 };
 		session.stream = stream;
-		stream.timeout = setTimeout(() => this.invalidate(session, stream), START_TIMEOUT);
+		stream.timeout = setTimeout(() => {
+			if (session.hydrating?.stream === stream) session.hydrating.cancel();
+			this.invalidate(session, stream);
+		}, START_TIMEOUT);
 		stream.timeout.unref();
 		ack({ protocol: DISPLAY_SNAPSHOT_PROTOCOL, stream_id: stream.id });
 	}
 
-	disconnect(socket: Socket) {
+	disconnect(socket: Socket, revoked = false) {
 		this.pendingStarts.delete(socket);
 		const session = this.sockets.get(socket);
 		if (!session) return;
 		this.sockets.delete(socket);
 		if (this.sessions.get(session.displayId) === session) this.sessions.delete(session.displayId);
 		clearTimeout(session.expiry);
+		session.hydrating?.cancel(revoked);
 		this.clear(session);
 	}
 
@@ -170,27 +174,49 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 			if (!this.current(session, stream)) throw new SnapshotInvalidated();
 		}
 
-		session.hydrating = true;
+		// Retiring a stream must neither restart the deadline nor let rapid starts create
+		// parallel reads. Release the slot on the original deadline even if a driver stalls.
+		const timer = stream.timeout;
+		const controller = new AbortController();
+		const cancelled = new Promise<never>((_, reject) => {
+			session.hydrating = {
+				stream,
+				cancel: (revoked) => {
+					const error = revoked
+						? new UnauthorizedException('Display token is no longer valid')
+						: new SnapshotInvalidated();
+					controller.abort(error);
+					reject(error);
+				},
+			};
+		});
 		try {
-			return await this.snapshots.read(principal, options, (scope, watch, snapshot, assignment) => {
-				if (!this.current(session, stream)) throw new SnapshotInvalidated();
-				clearTimeout(stream.timeout);
-				stream.timeout = undefined;
-				stream.selection = new LiveSelection(scope, snapshot, watch, assignment);
-				session.socket.emit('display-scope', {
-					stream_id: stream.id,
-					sequence: 0,
-					kind: 'ready',
-					revision: snapshot.revision,
-				});
-				this.drain(session, stream);
-			});
+			const read = this.snapshots.read(
+				principal,
+				options,
+				(scope, watch, snapshot, assignment) => {
+					if (!this.current(session, stream)) throw new SnapshotInvalidated();
+					clearTimeout(stream.timeout);
+					stream.timeout = undefined;
+					stream.selection = new LiveSelection(scope, snapshot, watch, assignment);
+					session.socket.emit('display-scope', {
+						stream_id: stream.id,
+						sequence: 0,
+						kind: 'ready',
+						revision: snapshot.revision,
+					});
+					this.drain(session, stream);
+				},
+				controller.signal,
+			);
+			return await Promise.race([read, cancelled]);
 		} catch (error) {
 			this.invalidate(session, stream);
 			if (error instanceof UnauthorizedException && this.current(session)) session.socket.disconnect(true);
 			throw error;
 		} finally {
-			session.hydrating = false;
+			clearTimeout(timer);
+			session.hydrating = undefined;
 			session.stream?.resume?.();
 		}
 	}
@@ -373,7 +399,12 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 	private ring(session: Session, message: DisplayMessage) {
 		const { stream } = session;
 		const payload = occurrence(message.payload);
-		if (typeof payload.deviceId !== 'string') return;
+		if (
+			typeof payload.deviceId !== 'string' ||
+			typeof payload.channelId !== 'string' ||
+			typeof payload.propertyId !== 'string'
+		)
+			return;
 		if (session.rings) {
 			if (session.rings.length < MAX_EVENTS) session.rings.push({ ...message, payload });
 			return;
@@ -381,7 +412,7 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 		if (stream?.selection && !stream.check) {
 			if (
 				stream.selection.bells.has(payload.deviceId) &&
-				typeof payload.channelId === 'string' &&
+				stream.selection.inputs.get(payload.propertyId) === payload.channelId &&
 				stream.selection.doorbellChannels.has(payload.channelId) &&
 				stream.selection.channels.get(payload.channelId) === payload.deviceId
 			)
@@ -400,10 +431,22 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 				const scope = await this.resolver.resolve(session.displayId);
 				if (!this.current(session)) return;
 				if (session.ringsDirty) continue;
-				for (const ring of session.rings) {
-					const id = ring.payload.deviceId;
-					if (typeof id === 'string' && scope.doorbellDeviceIds?.includes(id)) session.socket.emit('event', ring);
+				const eligible = new Set(scope.doorbellDeviceIds);
+				const ids = new Set<string>();
+				for (const { payload } of session.rings) {
+					if (typeof payload.deviceId === 'string' && eligible.has(payload.deviceId)) ids.add(payload.deviceId);
 				}
+				if (!ids.size) return;
+				const count = session.rings.length;
+				const inputs = await this.devices.doorbellInputs([...ids]);
+				if (!this.current(session)) return;
+				if (session.ringsDirty) continue;
+				for (const ring of session.rings.splice(0, count)) {
+					const { deviceId, channelId, propertyId } = ring.payload;
+					const owner = typeof propertyId === 'string' && inputs.get(propertyId);
+					if (owner && owner.deviceId === deviceId && owner.channelId === channelId) session.socket.emit('event', ring);
+				}
+				if (session.rings.length) continue;
 				return;
 			}
 		} catch {
@@ -432,7 +475,7 @@ export class DisplayLiveService implements DisplayDelivery, OnModuleInit, OnModu
 	private clear(session: Session) {
 		const stream = session.stream;
 		if (!stream) return;
-		clearTimeout(stream.timeout);
+		if (session.hydrating?.stream !== stream) clearTimeout(stream.timeout);
 		clearTimeout(stream.check);
 		clearTimeout(stream.master);
 		stream.pending = [];

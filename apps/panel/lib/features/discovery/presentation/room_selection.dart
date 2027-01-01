@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dar
 import 'package:fastybird_smart_panel/core/utils/icon.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
+import 'package:fastybird_smart_panel/features/settings/presentation/android_home.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/spaces/models/spaces/space.dart';
@@ -190,6 +191,7 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
                   busy: _checking,
                   onPressed: _checkAgain,
                 ),
+                if (AndroidHome.isAndroid) AndroidHome.recovery(context),
               ],
             )
           : StartupLayout(
@@ -227,6 +229,7 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
                             ? null
                             : _confirmSelection,
                       ),
+                if (AndroidHome.isAndroid) AndroidHome.recovery(context),
               ],
             ),
     );

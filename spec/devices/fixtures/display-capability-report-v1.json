@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "display_id": "ff7ee487-85f1-46c5-9682-610a93dcaa52",
+  "session_id": "fixture-socket",
+  "sequence": 1,
+  "complete": true,
+  "channels": [
+    { "category": "screen", "properties": [
+      { "category": "brightness", "write": "supported", "brightness": "window" },
+      { "category": "command", "write": "supported", "values": ["wake"] }
+    ] },
+    { "category": "speaker", "properties": [
+      { "category": "active", "read": "supported", "write": "supported" },
+      { "category": "volume", "write": "supported" }
+    ] },
+    { "category": "microphone", "properties": [
+      { "category": "active", "write": "permission_denied" },
+      { "category": "volume", "write": "unsupported" }
+    ] },
+    { "category": "proximity", "properties": [{ "category": "detected", "read": "supported" }] },
+    { "category": "illuminance", "properties": [{ "category": "illuminance", "read": "supported" }] },
+    { "category": "button", "identifier": "left", "properties": [
+      { "category": "event", "event": "supported", "values": ["press", "up"] }
+    ] },
+    { "category": "indicator", "identifier": "left", "properties": [
+      { "category": "on", "write": "supported" },
+      { "category": "color_red", "write": "supported", "values": ["red", "off"] }
+    ] }
+  ]
+}

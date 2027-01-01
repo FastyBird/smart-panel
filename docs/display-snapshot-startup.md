@@ -3,9 +3,10 @@
 ## Startup order
 
 Check that the configured gateway matches the stored pairing before attaching its bearer token. Only an
-unpaired display enters registration. Persist its gateway and token, then check the authenticated profile
-against the registered display ID. A failed profile read retains the pairing. Apply the hardware profile
-once at startup.
+unpaired display enters registration. Save its gateway URL before the token, then check the authenticated
+profile against the registered display ID. A failed read retains the pairing without falling back to the full
+catalogue. Apply the hardware profile once at startup. If the gateway rejects the stored profile and denies renewal, offer local retry or
+confirmed setup. Cancelling setup preserves the pairing and does not start registration.
 
 Require version `1` in both `X-Display-Snapshot-Protocols` and `X-Display-Stream-Protocols` on a successful
 profile response before connecting. A missing version asks the user to update the gateway. The

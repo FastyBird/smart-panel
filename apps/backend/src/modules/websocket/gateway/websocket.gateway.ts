@@ -707,6 +707,8 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			if (data.user && isRevoked(data.user, data)) {
 				this.logger.log(`Closing the connection of client ${client.id}, its access was revoked`);
 
+				// Let an in-flight scoped GET distinguish revocation from an ordinary reconnect.
+				if (data.scoped) this.delivery?.disconnect(client, true);
 				client.disconnect(true);
 			}
 		}
