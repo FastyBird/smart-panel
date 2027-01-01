@@ -17,6 +17,7 @@ import { DeviceZoneEntity } from '../entities/device-zone.entity';
 import { DeviceEntity } from '../entities/devices.entity';
 
 import { DeviceCreationContext } from './device-creation-context';
+import { assertDeviceOwner } from './managed-device-owner';
 
 @Injectable()
 export class DeviceZonesService {
@@ -265,6 +266,7 @@ export class DeviceZonesService {
 			throw new DevicesNotFoundException('Device not found');
 		}
 
+		if (!creation) assertDeviceOwner(device);
 		// Validate all zones
 		const validatedZones: SpaceEntity[] = [];
 		for (const zoneId of zoneIds) {
@@ -372,6 +374,7 @@ export class DeviceZonesService {
 	 * `DevicesService.create()` / `update()`, and `update()` is already guarded before it gets there.
 	 */
 	private assertPlacementChangeAllowed(device: DeviceEntity | null): void {
+		if (device) assertDeviceOwner(device);
 		if (!device?.hidden) {
 			return;
 		}

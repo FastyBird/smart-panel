@@ -17,7 +17,7 @@ import 'display_fixtures.dart';
 
 class _ApiClient extends Mock implements ApiClient {}
 
-class _Socket extends Fake implements SocketService {
+class _Socket extends SocketService {
   final Map<String, Function(String, Map<String, dynamic>)> handlers = {};
 
   @override

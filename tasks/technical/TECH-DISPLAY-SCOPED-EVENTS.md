@@ -66,10 +66,10 @@ DDS-7 can continue to read it without a stream. DDS-8 owns client opt-in and rec
 
 The [loopback Socket.IO suite](../../apps/backend/test/display-scope-events.e2e-spec.ts) uses two display
 principals and an administrator in the DDS-1 home. It verifies the optional OpenAPI header, scoped values
-and button inputs, updates during hydration, dropped frames, overflow, direct sends, ring eligibility,
+and button inputs, write-only projections, updates during hydration, dropped frames, overflow, direct sends, ring eligibility,
 assignment and page moves, HTTP and pending socket commands, stale reads, rotation, revocation and deletion.
 [Unit tests](../../apps/backend/src/modules/display-snapshot/services/display-live.service.spec.ts)
-cover ticket and credential expiry, concurrent ring changes, partial composite outcomes, alert redaction
+cover stalled and expired reads, board announcements, credential expiry, concurrent ring changes, partial composite outcomes, alert redaction
 and Master reads that overlap a selection check. The [gateway tests](../../apps/backend/src/modules/websocket/gateway/websocket.gateway.spec.ts)
 exercise immediate start requests during successful and denied credential rechecks.
 Hardware transport uses synthetic messages here. Physical devices and end-to-end Flutter recovery remain

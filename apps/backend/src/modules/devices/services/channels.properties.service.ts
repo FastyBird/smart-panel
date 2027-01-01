@@ -50,6 +50,7 @@ import { ControllerPublicationContext } from './controller-publication-context';
 import { captureCreation, creationMapping } from './creation-capture';
 import { DeviceCreationContext } from './device-creation-context';
 import { DeviceStructureLockService } from './device-structure-lock.service';
+import { ManagedDeviceCleanup, assertChannelParent, assertDeviceOwner } from './managed-device-owner';
 import {
 	PropertyCommandReceipt,
 	PropertyCommandWindowHandle,
@@ -837,6 +838,8 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			}),
 		);
 
+		if (!creation) assertDeviceOwner(property);
+
 		// A property whose value is stored under *another* property's key — a virtual device's linked
 		// property, say — has no series of its own to seed, and creation dispatches no command that the
 		// supplied value could have meant instead (unlike the update path below, whose callers forward
@@ -898,6 +901,10 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 		return this.structureLock.runExclusive(async (): Promise<TProperty> => {
 			const persist = async (manager?: EntityManager): Promise<TProperty> => {
 				const writeRepository = manager ? manager.getRepository(mapping.class) : repository;
+				await DeviceCreationContext.check(creation, () =>
+					assertChannelParent(manager ?? this.dataSource.manager, channelId, property),
+				);
+
 				// The type owner's last look at the row before it exists — the only point at which an
 				// invariant spanning the property and the channel it is being attached to is decidable, since
 				// `channelId` is a route parameter and never reaches the create DTO. Throwing here persists
@@ -1653,6 +1660,8 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 						this.logger.warn(`Property with id=${id} not found during removal (skipping)`);
 						return;
 					}
+					const cleanup = ManagedDeviceCleanup.current(manager);
+					assertDeviceOwner(property, cleanup?.owner);
 					const remove = async () => {
 						this.propertyCommandWindowService.cancel(id);
 						this.propertyCommandWindowService.cancel(this.valueSourceRegistry.resolve(property));
@@ -1670,7 +1679,11 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 						this.logger.log(`Successfully removed property with id=${id}`);
 
 						// Emit event with the property entity captured before removal to preserve ID
-						this.eventEmitter.emit(EventType.CHANNEL_PROPERTY_DELETED, propertyForEvent);
+						const publish = () => {
+							this.eventEmitter.emit(EventType.CHANNEL_PROPERTY_DELETED, propertyForEvent);
+						};
+						if (cleanup) cleanup.defer(publish);
+						else publish();
 					};
 					// Custody only: deletion grants no new read/publication authority. Nested removals
 					// keep their original outer manager and completion owner; never drain under that owner.

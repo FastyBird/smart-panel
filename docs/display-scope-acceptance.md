@@ -56,16 +56,17 @@ The table covers a single successful pass to the first usable page, one refresh 
 this is the entire snapshot body. `deviceGets` counts stand-alone Devices routes.
 
 Measured on macOS arm64 with Node 24.21.0, pnpm 10.33.0 and Flutter 3.41.5 in test mode.
-Each pair shows legacy → scoped.
+Each pair shows legacy → scoped. This run used the doorbell event property ID as well as the channel
+and device IDs. The host was under memory pressure, so the timing medians describe this run only.
 
 | Panel | Phase | GETs | HTTP bytes | Data bytes | Median ms | Events | Event bytes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Kitchen | Cold | 212 → 3 | 312907 → 21912 | 311309 → 20314 | 100.25 → 4.95 | 54 → 8 | 21158 → 2401 |
-| Kitchen | Refresh | 210 → 1 | 311311 → 20388 | 311311 → 20388 | 116.62 → 3.75 | 54 → 8 | 21161 → 2404 |
-| Kitchen | Reconnect | 211 → 2 | 312566 → 21568 | 311312 → 20314 | 102.19 → 4.64 | 54 → 8 | 21163 → 2406 |
-| Hall | Cold | 209 → 3 | 311933 → 17375 | 310335 → 15777 | 89.92 → 4.45 | 54 → 6 | 21158 → 1789 |
-| Hall | Refresh | 207 → 1 | 310333 → 15851 | 310333 → 15851 | 89.66 → 2.72 | 54 → 6 | 21161 → 1792 |
-| Hall | Reconnect | 208 → 2 | 311587 → 17031 | 310333 → 15777 | 94.67 → 3.76 | 54 → 6 | 21163 → 1794 |
+| Kitchen | Cold | 212 → 3 | 312934 → 21912 | 311336 → 20314 | 140.59 → 15.13 | 54 → 8 | 21210 → 2453 |
+| Kitchen | Refresh | 210 → 1 | 311314 → 20388 | 311314 → 20388 | 206.60 → 5.56 | 54 → 8 | 21213 → 2456 |
+| Kitchen | Reconnect | 211 → 2 | 312580 → 21568 | 311326 → 20314 | 167.48 → 5.22 | 54 → 8 | 21215 → 2458 |
+| Hall | Cold | 209 → 3 | 311937 → 17375 | 310339 → 15777 | 152.00 → 5.72 | 54 → 6 | 21210 → 1841 |
+| Hall | Refresh | 207 → 1 | 310334 → 15851 | 310334 → 15851 | 100.58 → 3.83 | 54 → 6 | 21213 → 1844 |
+| Hall | Reconnect | 208 → 2 | 311599 → 17031 | 310345 → 15777 | 125.28 → 3.66 | 54 → 6 | 21215 → 1846 |
 
 Both legacy panels issued 202 Devices GETs per pass, including 50 device and 150 channel control GETs.
 Both scoped panels issued zero separate Devices or control GETs. Each snapshot made one call to the
@@ -73,7 +74,9 @@ Devices reader and four SQL statements within that reader, including controls an
 the four kitchen or three hall devices. The [bulk suite](../apps/backend/src/modules/devices/services/display-devices.integration.spec.ts)
 also selects all 50 devices and 150 channels directly. It counts 28 statements in seven sequential
 batches of at most eight devices. The [batch limits](display-snapshot.md#limits) apply inside the
-service. These counts exclude authentication, content selection, other snapshot sections and storage I/O.
+service. The test attributes SQL to the asynchronous call to the Devices reader. A control query on
+the same SQLite connection verifies that unrelated work such as a token usage flush is excluded.
+These counts also exclude authentication, content selection, other snapshot sections and storage I/O.
 
 The [DDS-1 baseline](../apps/backend/test/fixtures/display-scope/baseline.txt) is checked unchanged.
 Its scaled data pass also had 210 kitchen and 207 hall calls, before profile and weather. It used

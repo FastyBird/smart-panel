@@ -1,4 +1,5 @@
 import { useContainer } from 'class-validator';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,6 +59,24 @@ type Selection = {
 	scenes: Item[];
 	validation: { devices: { device_id: string }[] };
 };
+
+// The application also writes token usage on a timer through this same SQLite connection.
+async function measureQueries<T>(db: DataSource, read: () => Promise<T>) {
+	const scope = new AsyncLocalStorage<boolean>();
+	const logQuery = db.logger.logQuery.bind(db.logger) as DataSource['logger']['logQuery'];
+	let count = 0;
+	const sql = jest.spyOn(db.logger, 'logQuery').mockImplementation((...args) => {
+		if (scope.getStore()) count++;
+		logQuery(...args);
+	});
+	try {
+		const result = await scope.run(true, read);
+		return { result, count };
+	} finally {
+		sql.mockRestore();
+		scope.disable();
+	}
+}
 
 function assertPartition(panel: Panel, data: Selection) {
 	const { present, absent } = expected[panel];
@@ -202,19 +221,18 @@ describe('DDS-9 scaled home with legacy, protocol 1 and admin connections', () =
 		const devices = app.get(DisplayDevicesService);
 		const read = devices.read.bind(devices) as DisplayDevicesService['read'];
 		const batches = jest.spyOn(devices, 'read').mockImplementation(async (...args) => {
-			const sql = jest.spyOn(db.logger, 'logQuery');
-			try {
-				const result = await read(...args);
-				expect(sql).toHaveBeenCalledTimes(4);
-				return result;
-			} finally {
-				sql.mockRestore();
-			}
+			const { result, count } = await measureQueries(db, () => read(...args));
+			expect(count).toBe(4);
+			return result;
 		});
-		const response = await request(client.token, path, ticket);
+		let response: Awaited<ReturnType<typeof request>>;
+		try {
+			response = await request(client.token, path, ticket);
+			expect(batches).toHaveBeenCalledTimes(1);
+		} finally {
+			batches.mockRestore();
+		}
 		expect(response.statusCode).toBe(200);
-		expect(batches).toHaveBeenCalledTimes(1);
-		batches.mockRestore();
 		const { data } = response.json<{ data: Selection }>();
 		assertPartition(panel, data);
 		if (!revision && panel === 'kitchen') {
@@ -236,6 +254,7 @@ describe('DDS-9 scaled home with legacy, protocol 1 and admin connections', () =
 			id: 'ring-' + phase,
 			deviceId: bell.id,
 			channelId: bell.channels[0].id,
+			propertyId: bell.channels[0].properties[0].id,
 			channelCategory: 'doorbell',
 			event: 'single_press',
 			timestamp,
@@ -261,6 +280,16 @@ describe('DDS-9 scaled home with legacy, protocol 1 and admin connections', () =
 			actionResults: scene.actions.map((action, index) => ({ actionId: action.id, success: index === 0 })),
 		});
 	}
+
+	it('excludes unrelated queries on the same connection during a scoped read', async () => {
+		// Schedule the outside query before entering the reader and run it while the spy is installed.
+		const background = Promise.resolve().then(() => db.query('SELECT 1'));
+		const { count } = await measureQueries(db, async () => {
+			await background;
+			await db.query('SELECT 2');
+		});
+		expect(count).toBe(1);
+	});
 
 	it('measures a cold read, safety refresh and fresh tickets after a backend restart', async () => {
 		const account = { username: 'acceptanceadmin', password: 'synthetic-Pass12!' };

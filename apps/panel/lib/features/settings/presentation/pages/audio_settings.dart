@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/features/settings/presentation/widgets/set
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
@@ -13,7 +14,6 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 enum _Setting {
 	speaker,
 	speakerVolume,
-	microphone,
 	microphoneVolume,
 }
 
@@ -35,7 +35,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 	bool get _hasSpeakerEnabled => shown(_Setting.speaker, _repository.hasSpeakerEnabled);
 	int get _speakerVolume => shown(_Setting.speakerVolume, _repository.speakerVolume);
 
-	bool get _hasMicrophoneEnabled => shown(_Setting.microphone, _repository.hasMicrophoneEnabled);
+	bool get _hasMicrophoneEnabled => shown(SettingChoices.microphone, _repository.hasMicrophoneEnabled);
 	int get _microphoneVolume => shown(_Setting.microphoneVolume, _repository.microphoneVolume);
 
 	@override
@@ -159,7 +159,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 		HapticFeedback.lightImpact();
 
 		await saveSetting(
-			_Setting.microphone,
+			SettingChoices.microphone,
 			state,
 			save: _repository.setMicrophoneState,
 			apply: _applyMicrophone,

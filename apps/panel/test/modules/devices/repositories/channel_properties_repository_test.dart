@@ -291,6 +291,30 @@ void main() {
       });
     }
 
+    for (final accepted in [true, false]) {
+      test(
+        'a pre-dispatch report preserves the slider preview until ACK $accepted',
+        () {
+          fakeAsync((async) {
+            insertSlider();
+            final result = <bool>[];
+            repo.setValue(id, 30).then(result.add);
+            final batch = SnapshotBatch();
+            repo.stageReport(batch, id, PropertyValueState.fromRaw(25));
+            batch.commit();
+            expect(socket.sent, isEmpty);
+            expect(repo.getItem(id)?.value?.value, 30);
+            async.elapse(wait);
+            expect(socket.sent.single.$1, 30);
+            socket.sent.single.$2(accepted);
+            async.flushMicrotasks();
+            expect(result, [accepted]);
+            expect(repo.getItem(id)?.value?.value, accepted ? 30 : 25);
+          });
+        },
+      );
+    }
+
     test(
       'pausing a debounce keeps a report newer than the submitted write',
       () {

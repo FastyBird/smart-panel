@@ -93,6 +93,14 @@ class OverlayManager extends ChangeNotifier {
 		);
 	}
 
+	@override
+	void dispose() {
+		// A gateway reset tears down the session before the widget tree unmounts.
+		// Providers can then unregister without notifying a disposed manager.
+		_entries.clear();
+		super.dispose();
+	}
+
 	/// Register a new overlay entry.
 	///
 	/// If an entry with the same [id] already exists, it is replaced.

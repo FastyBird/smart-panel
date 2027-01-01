@@ -12,6 +12,8 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
 
   T? _data;
   int _revision = 0;
+  int _accepted = 0;
+  T Function(T)? _pendingChange;
 
   ModuleConfigRepository({
     required String moduleName,
@@ -35,31 +37,42 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
       final response = await _apiClient.configurationModule.getConfigModuleConfigModule(
         module: _moduleName,
       );
-      // A newer refresh, local change or socket report supersedes this read.
-      if (revision != _revision) return;
+      // Only a successful newer read or mutation can supersede this response.
+      if (_data != null && revision <= _accepted) return;
 
       // Extract the actual config data from the response
       final rawResponse = response.response.data;
       if (rawResponse is Map<String, dynamic> &&
           rawResponse['data'] is Map<String, dynamic>) {
         final configData = rawResponse['data'] as Map<String, dynamic>;
-        insertConfiguration(configData);
+        _accept(configData, revision);
       }
     }, 'fetch configuration');
   }
 
   void applyChange(T Function(T) update) {
     final current = _data;
-    if (current == null) return;
+    if (current == null) {
+      // The live delta is an absolute house mode. Keep only the latest
+      // value while the typed repository waits for its first full model.
+      _pendingChange = update;
+      _accepted = ++_revision;
+      return;
+    }
     _data = update(current);
-    _revision++;
+    _accepted = ++_revision;
     notifyListeners();
   }
 
-  void insertConfiguration(Map<String, dynamic> json) {
+  void insertConfiguration(Map<String, dynamic> json) => _accept(json, ++_revision);
+
+  void _accept(Map<String, dynamic> json, int revision) {
     try {
-      final newData = _fromJson(json);
-      _revision++;
+      final model = _fromJson(json);
+      final pending = _pendingChange;
+      final newData = pending == null ? model : pending(model);
+      _pendingChange = null;
+      if (revision > _accepted) _accepted = revision;
 
       if (_data != newData) {
         if (kDebugMode) {

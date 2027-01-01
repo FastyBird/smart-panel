@@ -206,6 +206,32 @@ void main() {
     },
   );
 
+  test(
+    'exposes only the live Socket.IO session, separate from the engine id',
+    () async {
+      final backend = await _startBackend({'token'}, []);
+      final socket = SocketService();
+      final connected = Completer<String?>();
+      try {
+        expect(socket.sessionId, isNull);
+        socket.addConnectionListener((online) {
+          if (online && !connected.isCompleted) {
+            connected.complete(socket.sessionId);
+          }
+        });
+        socket.initialize('token', 'http://127.0.0.1:${backend.port}/api/v1');
+        expect(
+          await connected.future.timeout(const Duration(seconds: 10)),
+          'client',
+        );
+      } finally {
+        socket.dispose();
+        await backend.close(force: true);
+      }
+      expect(socket.sessionId, isNull);
+    },
+  );
+
   group('SocketService command answer', () {
     Future<SocketCommandResponseModel?> answerTo(
       List<Map<String, dynamic>> results,

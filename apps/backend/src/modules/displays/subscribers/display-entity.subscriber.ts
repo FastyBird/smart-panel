@@ -3,6 +3,7 @@ import { DataSource, EntitySubscriberInterface, RemoveEvent } from 'typeorm';
 import { Injectable } from '@nestjs/common';
 
 import { createExtensionLogger } from '../../../common/logger';
+import { ManagedDeviceCleanup } from '../../devices/services/managed-device-owner';
 import { DISPLAYS_MODULE_NAME } from '../displays.constants';
 import { DisplayEntity } from '../entities/displays.entity';
 import { DisplayConnectionStateService } from '../services/display-connection-state.service';
@@ -42,10 +43,14 @@ export class DisplayEntitySubscriber implements EntitySubscriberInterface<Displa
 			return;
 		}
 
-		const displayId = event.entity.id;
+		await ManagedDeviceCleanup.afterRemoval(event, (entity) => this.clearHistory(entity));
+	}
+
+	private async clearHistory(entity: DisplayEntity): Promise<void> {
+		const displayId = entity.id;
 
 		try {
-			await this.displayStatusService.delete(event.entity);
+			await this.displayStatusService.delete(entity);
 
 			this.logger.log(`Successfully removed all stored statuses for id=${displayId}`);
 		} catch (error) {

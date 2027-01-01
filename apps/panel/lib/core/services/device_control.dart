@@ -11,6 +11,8 @@ typedef ProcessStarter = Future<Process> Function(
 	Map<String, String>? environment,
 });
 
+typedef _Backlight = ({String path, int maximum, bool writable});
+
 /// A change of the hardware waiting for its turn
 class _Command {
 	_Command(this.kind, this.run);
@@ -50,9 +52,9 @@ class DeviceControlService {
 	/// The commands waiting for the running one, for each part of the hardware
 	final Map<String, List<_Command>> _waiting = {};
 
-	// Cached backlight info for Linux
+	// Probes and commands share one sysfs selection regardless of directory order.
 	String? _backlightPath;
-	int? _maxBrightness;
+	Future<_Backlight?>? _backlightLookup;
 
 	/// Run the commands of one part of the hardware one after another.
 	///
@@ -248,42 +250,76 @@ class DeviceControlService {
 		return false;
 	}
 
+	/// Discovery requires direct access. Local controls can also use a sudo-only fallback.
+	Future<({String path, int maximum})?> linuxBacklight({bool allowSudo = false}) async {
+		if (!_isLinux) return null;
+		// A concurrent probe and write must agree even during rediscovery.
+		final lookup = _backlightLookup ??= _findBacklight().whenComplete(() {
+			_backlightLookup = null;
+		});
+		final selected = await lookup;
+		if (selected == null || (!selected.writable && !allowSudo)) return null;
+		return (path: selected.path, maximum: selected.maximum);
+	}
+
+	Future<_Backlight?> _findBacklight() async {
+		final cached = _backlightPath;
+		_Backlight? fallback;
+		if (cached != null) {
+			final current = await _readBacklight(cached);
+			if (current != null && current.writable) return current;
+			fallback = current;
+			_backlightPath = null;
+		}
+
+		try {
+			await for (final entry in Directory(_backlights).list(followLinks: false)) {
+				if (entry.path == cached) continue;
+				final candidate = await _readBacklight(entry.path);
+				if (candidate == null) continue;
+				if (!candidate.writable) {
+					fallback ??= candidate;
+					continue;
+				}
+				_backlightPath = entry.path;
+				return candidate;
+			}
+		} on FileSystemException {
+			// The class directory itself may be absent. Retry on the next lookup.
+		}
+		return fallback;
+	}
+
+	Future<_Backlight?> _readBacklight(String path) async {
+		try {
+			final value = await File('$path/max_brightness').readAsString();
+			final maximum = int.tryParse(value.trim());
+			if (maximum == null || maximum <= 0) return null;
+			var writable = false;
+			try {
+				writable = (await _run('test', ['-w', '$path/brightness'])).exitCode == 0;
+			} on ProcessException {
+				// Without a successful access check only local controls may try this entry.
+			}
+			return (path: path, maximum: maximum, writable: writable);
+		} on FileSystemException {
+			// A device may disappear between listing it and reading its maximum.
+			return null;
+		} on FormatException {
+			return null;
+		}
+	}
+
 	Future<bool> _linuxSetBacklightBrightness(int percent) async {
 		try {
-			// Discover backlight path if not cached
-			if (_backlightPath == null) {
-				final backlightDir = Directory(_backlights);
-
-				if (!await backlightDir.exists()) return false;
-
-				final entries = await backlightDir.list().toList();
-
-				if (entries.isEmpty) return false;
-
-				_backlightPath = entries.first.path;
-			}
-
-			// Read max brightness if not cached
-			if (_maxBrightness == null) {
-				final maxFile = File('$_backlightPath/max_brightness');
-
-				if (!await maxFile.exists()) return false;
-
-				final content = await maxFile.readAsString();
-				_maxBrightness = int.tryParse(content.trim());
-
-				if (_maxBrightness == null || _maxBrightness! <= 0) {
-					_backlightPath = null;
-					_maxBrightness = null;
-					return false;
-				}
-			}
+			final backlight = await linuxBacklight(allowSudo: true);
+			if (backlight == null) return false;
 
 			// Map 0-100% to 1-maxBrightness (minimum 1 to avoid turning off the backlight
 			// completely, which would leave the user unable to interact with the UI)
-			final raw = (percent * _maxBrightness! / 100).round();
+			final raw = (percent * backlight.maximum / 100).round();
 			final value = raw < 1 ? 1 : raw;
-			final quotedPath = _backlightPath!.replaceAll("'", r"'\''");
+			final quotedPath = backlight.path.replaceAll("'", r"'\''");
 
 			// As root, or directly: some systems allow that. The panel can stop sudo, but
 			// not what it runs as root, so each has its own limit. Without -n sudo could
@@ -297,7 +333,7 @@ class DeviceControlService {
 
 				if (result.exitCode == 0) {
 					if (kDebugMode) {
-						debugPrint('$_tag Backlight set to $value ($percent%) at $_backlightPath');
+						debugPrint('$_tag Backlight set to $value ($percent%) at ${backlight.path}');
 					}
 					return true;
 				}

@@ -65,4 +65,5 @@ Run `bash apps/backend/test/fixtures/display-scope/acceptance.sh` from the repos
 The [acceptance report](../../docs/display-scope-acceptance.md) records the paired measurements,
 isolation checks, failure cases and rollout procedure. On the fixed home, each panel reached the
 shared page in three GETs with zero control requests. Timings cover Flutter replay through deck
-construction and exclude network latency and rendering.
+construction and exclude network latency and rendering. The SQL count excludes a concurrent query
+on the same connection. Doorbell deliveries include the event property ID verified by the gateway.

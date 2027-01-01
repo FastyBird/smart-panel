@@ -103,6 +103,11 @@ class _Reads extends Interceptor {
         'manual_override': false,
         'status': endpoint == 'schedules/state' ? 'running' : 'occupied',
       },
+      'media/endpoints' => {
+        'endpoints': [
+          {'endpoint_id': 'tv-$value', 'space_id': id, 'device_id': 'tv'},
+        ],
+      },
       'lighting/state' => {
         'has_lights': true,
         'mode_confidence': 'none',
@@ -385,6 +390,39 @@ void main() {
       clock.elapse(Duration.zero);
       expectLatest();
       updates.dispose();
+    });
+  });
+
+  test('only requested endpoints in the admitted room resume on handover', () {
+    fakeAsync((clock) {
+      snapshots.publish('a');
+      clock.elapse(Duration.zero);
+      expect(reads.paths, isEmpty);
+      final first = reads.hold = Completer<void>();
+      media.fetchEndpoints('a');
+      clock.elapse(Duration.zero);
+      expect(reads.paths, ['a/media/endpoints']);
+      snapshots.invalidate();
+      reads.hold = null;
+      reads.value = 2;
+      snapshots.publish('a');
+      clock.elapse(Duration.zero);
+      first.complete();
+      clock.elapse(Duration.zero);
+      expect(media.getEndpoints('a').single.endpointId, 'tv-2');
+      reads.value = 3;
+      snapshots.publish('a');
+      clock.elapse(Duration.zero);
+      expect(media.getEndpoints('a').single.endpointId, 'tv-3');
+      expect(reads.paths, List.filled(3, 'a/media/endpoints'));
+      reads.paths.clear();
+      snapshots.publish('b');
+      media.fetchEndpoints('a');
+      clock.elapse(Duration.zero);
+      expect(media.getEndpoints('a'), isEmpty);
+      snapshots.publish('a');
+      clock.elapse(Duration.zero);
+      expect(reads.paths, isEmpty);
     });
   });
 

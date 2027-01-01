@@ -227,6 +227,7 @@ class _Peer {
           }
           await delayed?.call();
           final me = options.path == _me;
+          final legacy = options.path == '/modules/displays/displays/panel';
           final register = options.path == '/modules/displays/register';
           final response = Response<Map<String, dynamic>>(
             requestOptions: options,
@@ -248,7 +249,7 @@ class _Peer {
                 'server_time': _now,
                 'cpu_usage': 0,
               },
-              'data': me || register
+              'data': me || register || legacy
                   ? {
                       'id': 'panel',
                       'space_id': profileSpace,
@@ -1371,6 +1372,72 @@ void liveTests() {
   );
 
   test(
+    'a settings event retries discovery without dropping negotiated versions',
+    () async {
+      final peer = _Peer()..live = true;
+      await peer.pair();
+      var reads = 0;
+      peer.delayed = () async {
+        expect(peer.display.supportsLive, isTrue);
+        if (++reads == 1) {
+          peer.display.insertDisplay({...peer.profile!, 'brightness': 42});
+        }
+      };
+      expect(await peer.service.discover(), isTrue);
+      expect(reads, 2);
+      expect(peer.display.supportsLive, isTrue);
+
+      // Repeated changes must not cause unbounded requests.
+      reads = 0;
+      peer.delayed = () async {
+        peer.display.insertDisplay({...peer.profile!, 'brightness': ++reads});
+      };
+      expect(await peer.service.discover(), isFalse);
+      expect(reads, 2);
+      expect(peer.display.brightness, 2);
+      expect(peer.display.supportsLive, isTrue);
+      peer.delayed = null;
+      peer.status = 400;
+      expect(await peer.service.discover(), isFalse);
+      expect(peer.display.supportsLive, isTrue);
+      peer.status = 200;
+      peer.streams = null;
+      expect(await peer.service.discover(), isFalse);
+      expect(peer.display.supportsLive, isFalse);
+    },
+  );
+
+  for (final status in [200, 404]) {
+    test(
+      'a legacy display response ($status) cannot revive a disposed module',
+      () async {
+        await locator.reset();
+        addTearDown(locator.reset);
+        final peer = _Peer()..status = status;
+        final module = DisplaysModuleService(
+          apiClient: peer.api,
+          socketService: peer.socket,
+          dio: peer.dio,
+        );
+        final started = Completer<void>();
+        final resume = Completer<void>();
+        peer.delayed = () async {
+          started.complete();
+          await resume.future;
+        };
+        final read = module.initialize('panel');
+        await started.future;
+        module.dispose();
+        resume.complete();
+        await read;
+        expect(module.displayRepository.hasDisplay, isFalse);
+        expect(locator.isRegistered<DisplayRepository>(), isFalse);
+        expect(peer.socket.listeners, isEmpty);
+      },
+    );
+  }
+
+  test(
     'a late profile cannot replace an assignment or outlive disposal',
     () async {
       final peer = _Peer()..live = true;
@@ -1387,6 +1454,7 @@ void liveTests() {
       resume.complete();
       expect(await discovery, isFalse);
       expect(peer.display.display?.spaceId, 'B');
+      expect(peer.display.supportsLive, isTrue);
       peer.delayed = () async {
         peer.service.dispose();
         peer.display.dispose();
@@ -1413,7 +1481,7 @@ void liveTests() {
     },
   );
 
-  test('an unsuccessful rediscovery cannot reuse older capabilities', () async {
+  test('a deleted display cannot reuse older capabilities', () async {
     final peer = _Peer()..live = true;
     await peer.pair();
     expect(peer.display.supportsLive, isTrue);
