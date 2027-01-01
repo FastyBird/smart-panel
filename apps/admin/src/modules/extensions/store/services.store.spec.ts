@@ -88,7 +88,12 @@ describe('Services Store', () => {
 
 		(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [pluginService] }, response: { status: 200 } });
 
-		await store.fetch();
+		const read = store.fetch();
+
+		// What is held stays old until the answer replaces it
+		expect(store.fetchFailed).toBe(true);
+
+		await read;
 		expect(store.fetchFailed).toBe(false);
 	});
 

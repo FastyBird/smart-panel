@@ -87,10 +87,9 @@ vi.mock('../../extensions/composables/useServices', () => ({
 		failed: servicesFailed,
 		// As the store does: it keeps whether the last read failed
 		fetchServices: async (): Promise<void> => {
-			servicesFailed.value = false;
-
 			try {
 				await mocks.fetchServices();
+				servicesFailed.value = false;
 			} catch (error: unknown) {
 				servicesFailed.value = true;
 

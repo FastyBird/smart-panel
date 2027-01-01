@@ -42,6 +42,7 @@
 			<el-button
 				size="small"
 				class="mt-2"
+				:loading="areServicesLoading"
 				@click="loadServices"
 			>
 				{{ t('configModule.buttons.retry.title') }}

@@ -197,7 +197,6 @@ export const useServices = defineStore<'extensions_module-services', ServicesSto
 			}
 
 			semaphore.value.fetching.items = true;
-			fetchFailed.value = false;
 
 			try {
 				const {
@@ -223,6 +222,8 @@ export const useServices = defineStore<'extensions_module-services', ServicesSto
 					}
 
 					firstLoad.value = true;
+					// Only now: until they are replaced, the states held are still the old ones
+					fetchFailed.value = false;
 
 					return services;
 				}
