@@ -3,6 +3,8 @@
 		"title": "Kumpel"
 	},
 	"headings": {
+		"assistant": "Assistent",
+		"voice": "Sprache",
 		"settings": "Kumpel",
 		"chat": "Buddy-Chat",
 		"chats": "Chats",

@@ -50,6 +50,7 @@
 			"description": "Use this URL with a trusted MCP client and the one-time bearer credential."
 		},
 		"oauth": {
+			"title": "OAuth",
 			"warningTitle": "Internet-facing authorization",
 			"warningDescription": "OAuth exposes authorization routes at the configured public identity. Use a trusted reverse proxy and valid HTTPS certificate before enabling it.",
 			"publicBaseUrlTitle": "OAuth public base URL",

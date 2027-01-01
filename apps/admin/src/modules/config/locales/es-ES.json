@@ -139,6 +139,7 @@
 		"plugins": "Complementos · {count}"
 	},
 	"texts": {
+		"sections": "En esta página",
 		"loadingAudioConfig": "Cargando configuración de audio...",
 		"loadingDisplayConfig": "Cargando configuración de pantalla...",
 		"loadingLanguageConfig": "Cargando configuración de idioma...",

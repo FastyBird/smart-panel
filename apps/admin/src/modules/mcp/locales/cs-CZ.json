@@ -50,6 +50,7 @@
       "description": "Použijte tuto adresu URL s důvěryhodným klientem MCP a jednorázově zobrazenými přihlašovacími údaji."
     },
     "oauth": {
+      "title": "OAuth",
       "warningTitle": "Autorizace dostupná z internetu",
       "warningDescription": "OAuth zpřístupňuje autorizační trasy pod nastavenou veřejnou identitou. Před povolením použijte důvěryhodný reverzní proxy server a platný certifikát HTTPS.",
       "publicBaseUrlTitle": "Veřejná základní URL OAuth",

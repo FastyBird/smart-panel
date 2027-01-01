@@ -178,9 +178,7 @@
 			"loaded": "Keine Einträge geladen | {count} Eintrag geladen | {count} Einträge geladen",
 			"stale": "Das Protokoll konnte nicht aktualisiert werden. Diese Zeilen sind möglicherweise veraltet."
 		},
-		"aboutLanguageSettings": "Konfigurieren Sie die Oberflächensprache, Zeitzone, das Zeitformat und die Maßeinheiten für das Smart Panel. Diese Einstellungen beeinflussen, wie Datum, Uhrzeit, Temperaturen und Messungen im gesamten System angezeigt werden.",
-		"aboutSystemSettings": "Verwalten Sie die systemweite Protokollierungskonfiguration. Wählen Sie, welche Protokollschweregrade überwacht und in den Anwendungsprotokollen angezeigt werden sollen.",
-		"aboutHouseModeSettings": "Legen Sie den aktuellen Hausmodus fest, um zu steuern, wie sich das Smart Panel und die verbundenen Geräte verhalten. Der Zuhause-Modus ist für normale Anwesenheit, der Abwesend-Modus für wenn niemand zu Hause ist und der Nacht-Modus für die Schlafenszeit.",
+		"aboutHouseModeSettings": "Wird von Automatisierungen, Displays und Buddy verwendet.",
 		"aboutHouseLocation": "Breiten- und Längengrad des Hauses. Daraus berechnet das Smart Panel selbst, ohne Wetterdienst, Sonnenaufgang und Sonnenuntergang für die Automatisierungskarten Sonnenaufgang, Sonnenuntergang und Tag oder Nacht. Lassen Sie beide Felder leer, um den Standort zu entfernen."
 	},
 	"fields": {
@@ -324,7 +322,7 @@
 				}
 			},
 			"houseMode": {
-				"title": "Hausmodus",
+				"title": "Aktueller Modus",
 				"description": "Aktuelle Hausmodus-Einstellung",
 				"placeholder": "Hausmodus auswählen",
 				"values": {

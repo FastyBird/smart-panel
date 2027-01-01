@@ -6,35 +6,34 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('mdnsModule.headings.aboutServiceAdvertisement')"
 			:description="t('mdnsModule.texts.aboutServiceAdvertisement')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('mdnsModule.fields.config.serviceName.title')"
-			prop="serviceName"
-			class="mt-3"
 		>
-			<el-input
-				v-model="model.serviceName"
-				:placeholder="t('mdnsModule.fields.config.serviceName.placeholder')"
-				name="serviceName"
-			/>
-		</el-form-item>
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-5 tp:gap-x-4">
+				<el-form-item
+					:label="t('mdnsModule.fields.config.serviceName.title')"
+					prop="serviceName"
+				>
+					<el-input
+						v-model="model.serviceName"
+						:placeholder="t('mdnsModule.fields.config.serviceName.placeholder')"
+						name="serviceName"
+					/>
+				</el-form-item>
 
-		<el-form-item
-			:label="t('mdnsModule.fields.config.serviceType.title')"
-			prop="serviceType"
-		>
-			<el-input
-				v-model="model.serviceType"
-				:placeholder="t('mdnsModule.fields.config.serviceType.placeholder')"
-				name="serviceType"
-			/>
-		</el-form-item>
+				<el-form-item
+					:label="t('mdnsModule.fields.config.serviceType.title')"
+					prop="serviceType"
+				>
+					<el-input
+						v-model="model.serviceType"
+						:placeholder="t('mdnsModule.fields.config.serviceType.placeholder')"
+						name="serviceType"
+					/>
+				</el-form-item>
+			</div>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -42,8 +41,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigModuleEditForm } from '../../config';
 import type { IMdnsConfigEditForm } from '../schemas/config.types';
 
