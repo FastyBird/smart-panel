@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
 import 'package:fastybird_smart_panel/features/suggestions/services/suggestion_notification_service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/constants.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/buddy_config.dart';
@@ -10,6 +11,7 @@ import 'package:fastybird_smart_panel/modules/buddy/repositories/buddy.dart';
 import 'package:fastybird_smart_panel/modules/buddy/service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/buddy_microphone.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/buddy_suggestion_provider.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/playback_isolation.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
@@ -40,7 +42,13 @@ class BuddyModuleService {
 
 		_suggestionProvider = BuddySuggestionProvider();
 
-		_voiceActivationService = VoiceActivationService(BuddyMicrophone(locator<DisplayRepository>()));
+		final display = locator<DisplayRepository>();
+		_voiceActivationService = VoiceActivationService(
+			BuddyMicrophone(
+				display,
+				playback: PlaybackIsolation.forPanel(_socketService, locator<OverlayManager>(), display),
+			),
+		);
 
 		// Wire up voice activation speech detection → screen wake
 		_voiceActivationService.onSpeechDetected = () {

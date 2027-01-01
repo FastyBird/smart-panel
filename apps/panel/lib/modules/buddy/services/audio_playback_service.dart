@@ -1,189 +1,213 @@
 import 'dart:async';
 
+import 'package:fastybird_smart_panel/modules/buddy/services/buddy_microphone.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
-/// Callback type for retrieving the current authentication token.
 typedef TokenGetter = String? Function();
 
-/// Service for playing TTS audio responses from the buddy backend.
-///
-/// Manages an [AudioPlayer] instance, handles playback lifecycle,
-/// and exposes state via [ChangeNotifier] for reactive UI updates.
+/// A player and its callbacks belong to one response. just_audio's state
+/// events have no request ID and a completed player can still be "playing".
+class _Response {
+  _Response(this.release);
+
+  final VoidCallback release;
+  final done = Completer<void>();
+  AudioPlayer? player;
+  StreamSubscription<PlayerState>? states;
+  StreamSubscription<PlaybackEvent>? events;
+  Timer? deadline;
+  bool started = false;
+  bool mayBeAudible = false;
+
+  void ended() {
+    mayBeAudible = false;
+    // A native player may confirm completion after both teardown calls
+    // timed out. Its own release cannot affect any replacement.
+    if (done.isCompleted) release();
+  }
+
+  Future<void> close() async {
+    deadline?.cancel();
+    unawaited(states?.cancel());
+    unawaited(events?.cancel());
+    final output = player;
+    if (output != null) {
+      // Keep input closed until the output has actually stopped. A broken
+      // stop still gets a disposal attempt and vice versa.
+      const timeout = Duration(seconds: 2);
+      try {
+        await output.stop().then((_) => release()).timeout(timeout);
+      } catch (_) {}
+      try {
+        await output.dispose().then((_) => release()).timeout(timeout);
+      } catch (_) {}
+    }
+    // If both operations failed, only a confirmed end (or a request
+    // cancelled before play) is safe. Never guess that the speaker is quiet.
+    if (!mayBeAudible) release();
+    done.complete();
+  }
+}
+
+/// One TTS response at a time. Priority output is owned outside Buddy.
 class AudioPlaybackService extends ChangeNotifier {
-	final AudioPlayer _player = AudioPlayer();
-	late final StreamSubscription<PlayerState> _playerStateSubscription;
+  // On a cache miss the gateway synthesizes the whole response before
+  // sending it. The display has no provider settings, so allow the backend's
+  // PROVIDER_TIMEOUT_MAX_MS plus time for transport and buffering.
+  static const _synthesisLimit = Duration(minutes: 2);
+  static const _transferAllowance = Duration(seconds: 15);
 
-	/// Optional callback to retrieve the current auth token for HTTP requests.
-	final TokenGetter? _getToken;
+  AudioPlaybackService({
+    required BuddyMicrophone microphone,
+    TokenGetter? getToken,
+    AudioPlayer Function()? createPlayer,
+  }) : _microphone = microphone,
+       _getToken = getToken,
+       _createPlayer = createPlayer ?? AudioPlayer.new {
+    _microphone.playback.addListener(_policyChanged);
+    _microphone.access.addListener(_policyChanged);
+  }
 
-	/// The message ID currently being played (or last played).
-	String? _currentMessageId;
+  final BuddyMicrophone _microphone;
+  final TokenGetter? _getToken;
+  final AudioPlayer Function() _createPlayer;
+  _Response? _current;
+  Future<void>? _closing;
+  bool _disposed = false;
+  String? _currentMessageId;
+  String? _error;
+  bool _loading = false;
 
-	/// Whether audio is currently playing.
-	bool _isPlaying = false;
+  String? get currentMessageId => _currentMessageId;
+  bool get isPlaying => _current != null && !_loading;
+  bool get isLoading => _loading;
+  String? get error => _error;
+  bool get canRecord => _microphone.allowed && _microphone.playback.canRecord;
 
-	/// Whether audio is currently loading/buffering.
-	bool _isLoading = false;
+  bool isPlayingMessage(String messageId) =>
+      _currentMessageId == messageId && isPlaying;
 
-	/// Error message if playback failed.
-	String? _error;
+  bool isLoadingMessage(String messageId) =>
+      _currentMessageId == messageId && isLoading;
 
-	/// Monotonic counter incremented on every stop() or new playMessageAudio()
-	/// call. Used to cancel in-flight async operations.
-	int _requestGeneration = 0;
+  void _policyChanged() {
+    if (!_microphone.playback.canPlayResponse && _current != null) {
+      unawaited(stop());
+    } else if (!_disposed) {
+      notifyListeners();
+    }
+  }
 
-	bool _disposed = false;
+  Future<void> playMessageAudio(String messageId, String audioUrl) {
+    final isolation = _microphone.playback;
+    if (_disposed || _microphone.manual || !isolation.canPlayResponse) {
+      return Future.value();
+    }
+    if (_currentMessageId == messageId && _current != null) return stop();
 
-	AudioPlaybackService({TokenGetter? getToken}) : _getToken = getToken {
-		_playerStateSubscription = _player.playerStateStream.listen(_onPlayerStateChanged);
-	}
+    // Reserve before any await, including a previous stop or URL load.
+    final request = _Response(isolation.beginPlayback(response: true));
+    if (_disposed || !isolation.canPlayResponse) return request.close();
+    _closeCurrent();
+    _current = request;
+    _currentMessageId = messageId;
+    _loading = true;
+    _error = null;
+    notifyListeners();
+    unawaited(_play(request, audioUrl));
+    return request.done.future;
+  }
 
-	// ============================================
-	// GETTERS
-	// ============================================
+  Future<void> _play(_Response request, String url) async {
+    try {
+      await _closing;
+      if (_current != request) return;
+      // Teardown has a deadline. Returning from it alone cannot establish
+      // silence. Reject this reply instead of playing it later without consent.
+      if (!_microphone.playback.canStartReservedResponse) {
+        _finish(request, failed: true);
+        return;
+      }
+      final player = request.player = _createPlayer();
+      void failed(Object _) => _finish(request, failed: true);
+      // just_audio 0.9 filters platform errors from playerStateStream.
+      request.events = player.playbackEventStream.listen(null, onError: failed);
+      request.states = player.playerStateStream.listen(
+        (state) => _stateChanged(request, state),
+        onError: failed,
+        onDone: () => _finish(request),
+      );
+      final token = _getToken?.call();
+      request.deadline = Timer(
+        _synthesisLimit + _transferAllowance,
+        () => _finish(request, failed: true),
+      );
+      final duration = await player.setUrl(
+        url,
+        headers: {if (token != null) 'Authorization': 'Bearer $token'},
+      );
+      if (_current != request) return;
+      request.deadline?.cancel();
+      request.deadline = Timer(
+        (duration ?? const Duration(minutes: 2)) + const Duration(seconds: 15),
+        () => _finish(request, failed: true),
+      );
+      request.mayBeAudible = true;
+      await player.play();
+      request.ended();
+      _finish(request);
+    } catch (_) {
+      _finish(request, failed: true);
+    }
+  }
 
-	String? get currentMessageId => _currentMessageId;
-	bool get isPlaying => _isPlaying;
-	bool get isLoading => _isLoading;
-	String? get error => _error;
+  void _stateChanged(_Response request, PlayerState state) {
+    if (_current != request) return;
+    if (state.processingState == ProcessingState.completed ||
+        (request.started &&
+            (!state.playing ||
+                state.processingState == ProcessingState.idle))) {
+      request.ended();
+      _finish(request);
+      return;
+    }
+    if (state.playing) request.started = true;
+    final loading =
+        !state.playing || state.processingState != ProcessingState.ready;
+    if (_loading == loading) return;
+    _loading = loading;
+    notifyListeners();
+  }
 
-	/// Whether a specific message is currently playing.
-	bool isPlayingMessage(String messageId) =>
-		_currentMessageId == messageId && _isPlaying;
+  void _finish(_Response request, {bool failed = false}) {
+    if (_current != request) return;
+    if (failed) _error = 'Failed to play audio';
+    unawaited(stop());
+  }
 
-	/// Whether a specific message is currently loading.
-	bool isLoadingMessage(String messageId) =>
-		_currentMessageId == messageId && _isLoading;
+  void _closeCurrent() {
+    final previous = _current;
+    _current = null;
+    _loading = false;
+    if (previous == null) return;
+    final closing = previous.close();
+    // A replacement may itself be replaced before its player was created.
+    if (previous.player != null) _closing = closing;
+  }
 
-	// ============================================
-	// PLAYBACK CONTROL
-	// ============================================
+  Future<void> stop() {
+    _closeCurrent();
+    if (!_disposed) notifyListeners();
+    return _closing ?? Future.value();
+  }
 
-	/// Play audio for a message from a URL.
-	///
-	/// If the same message is already playing, this stops it.
-	/// If a different message is playing, it stops the previous one first.
-	Future<void> playMessageAudio(String messageId, String audioUrl) async {
-		// Toggle off if same message
-		if (_currentMessageId == messageId && _isPlaying) {
-			await stop();
-
-			return;
-		}
-
-		// Bump generation so any in-flight playMessageAudio call will bail out.
-		final int generation = ++_requestGeneration;
-
-		// Stop the previous audio before setting loading state, so that
-		// stale player state events (e.g. idle) are processed while
-		// _isLoading is still false and cannot interfere.
-		try {
-			await _player.stop();
-		} catch (_) {
-			// Ignore errors from stopping — we are about to load new audio.
-		}
-
-		// Bail out if another request was started while we were stopping.
-		if (_requestGeneration != generation) return;
-
-		_currentMessageId = messageId;
-		_isLoading = true;
-		_isPlaying = false;
-		_error = null;
-
-		if (!_disposed) notifyListeners();
-
-		try {
-			final Map<String, String> headers = {};
-			final token = _getToken?.call();
-
-			if (token != null) {
-				headers['Authorization'] = 'Bearer $token';
-			}
-
-			await _player.setUrl(audioUrl, headers: headers);
-
-			// A stop() or another playMessageAudio() occurred while loading.
-			if (_requestGeneration != generation) return;
-
-			await _player.play();
-		} catch (e) {
-			// Ignore errors from cancelled operations.
-			if (_requestGeneration != generation) return;
-
-			_error = 'Failed to play audio';
-			_isLoading = false;
-			_isPlaying = false;
-
-			if (!_disposed) notifyListeners();
-
-			if (kDebugMode) {
-				debugPrint('[BUDDY MODULE] Audio playback error: $e');
-			}
-		}
-	}
-
-	/// Stop current playback.
-	Future<void> stop() async {
-		// Invalidate any in-flight playMessageAudio() operations.
-		_requestGeneration++;
-
-		try {
-			await _player.stop();
-		} catch (e) {
-			if (kDebugMode) {
-				debugPrint('[BUDDY MODULE] Error stopping audio: $e');
-			}
-		}
-
-		_isPlaying = false;
-		_isLoading = false;
-
-		if (!_disposed) notifyListeners();
-	}
-
-	// ============================================
-	// INTERNAL
-	// ============================================
-
-	void _onPlayerStateChanged(PlayerState state) {
-		if (_disposed) return;
-
-		final wasPlaying = _isPlaying;
-		final wasLoading = _isLoading;
-
-		switch (state.processingState) {
-			case ProcessingState.idle:
-			case ProcessingState.completed:
-				// While we are actively loading new audio, ignore idle/completed
-				// events — they originate from the previous audio being stopped
-				// and would incorrectly reset the loading indicator.
-				if (_isLoading) break;
-				_isPlaying = false;
-				_isLoading = false;
-				break;
-			case ProcessingState.loading:
-			case ProcessingState.buffering:
-				_isLoading = true;
-				_isPlaying = false;
-				break;
-			case ProcessingState.ready:
-				_isLoading = false;
-				_isPlaying = state.playing;
-				break;
-		}
-
-		if (wasPlaying != _isPlaying || wasLoading != _isLoading) {
-			notifyListeners();
-		}
-	}
-
-	@override
-	void dispose() {
-		_disposed = true;
-		_playerStateSubscription.cancel();
-		_player.dispose();
-		super.dispose();
-	}
+  @override
+  void dispose() {
+    _disposed = true;
+    _microphone.playback.removeListener(_policyChanged);
+    _microphone.access.removeListener(_policyChanged);
+    _closeCurrent();
+    super.dispose();
+  }
 }

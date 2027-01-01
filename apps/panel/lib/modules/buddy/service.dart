@@ -177,6 +177,7 @@ class BuddyService extends ChangeNotifier {
 		String mimeType, {
 		String placeholderText = 'Transcribing audio...',
 		CancelToken? cancelToken,
+		VoidCallback? onAnswered,
 	}) async {
 		final conversationId = _buddyRepository.activeConversationId;
 
@@ -188,6 +189,7 @@ class BuddyService extends ChangeNotifier {
 			mimeType,
 			placeholderText: placeholderText,
 			cancelToken: cancelToken,
+			onAnswered: onAnswered,
 		);
 	}
 

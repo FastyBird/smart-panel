@@ -58,7 +58,8 @@ class VoiceActivationSettingsPage extends StatelessWidget {
         (microphoneOn && (model == null || voice.failure != null));
     final (String status, Color? statusColor) = unavailable
         ? (localizations.settings_voice_activation_status_unavailable, null)
-        : !microphoneOn && engineState == VoiceActivationState.stopped
+        : (!microphoneOn || enabled) &&
+              engineState == VoiceActivationState.stopped
         ? (localizations.settings_voice_activation_status_paused, null)
         : switch (engineState) {
             VoiceActivationState.stopped => (
