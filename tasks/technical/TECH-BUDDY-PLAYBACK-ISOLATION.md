@@ -63,6 +63,8 @@ The same input at 2,000 ms produced one command from the exact detection boundar
 presents priority overlays without generating local alert audio. Their delivery and ordering are unchanged.
 Regression tests also cover failed and timed-out player shutdown, a replacement after reopening chat,
 late confirmation of silence and changes to microphone access while the chat stays open.
+Manual send tests cover a pending retry, a slow message refresh and reply playback after a successful
+upload. The voice overlay reports success even when playback starts before the refresh finishes.
 
 - [ ] Verify echo decay, wake recovery, audible priority output and CPU on an authorized physical
       speaker and microphone pair. No device has qualified echo cancellation or hands-free activation.

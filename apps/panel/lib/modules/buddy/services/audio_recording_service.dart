@@ -165,7 +165,7 @@ class AudioRecordingService extends ChangeNotifier {
             mimeType: 'audio/wav',
             duration: _duration,
           );
-    // Retain cancellation authority across the overlay's asynchronous send.
+    // Keep cancellation authority until the gateway answers the upload.
     _pending = result;
     _autoStopped = automatic && result != null;
     notifyListeners();
@@ -177,6 +177,14 @@ class AudioRecordingService extends ChangeNotifier {
     _deadline?.cancel();
     _duration = recordingDuration;
     _start = null;
+  }
+
+  /// Release only this recording before the reply can trigger playback.
+  void uploadAnswered(RecordedAudio recording) {
+    if (!identical(_pending, recording)) return;
+    _pending = null;
+    _autoStopped = false;
+    recording.clear();
   }
 
   void _clearPending() {

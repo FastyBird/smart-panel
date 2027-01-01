@@ -142,6 +142,7 @@ class _VoiceInputOverlayState extends State<VoiceInputOverlay> {
 				recorded.mimeType,
 				placeholderText: AppLocalizations.of(context)!.buddy_voice_transcribing,
 				cancelToken: recorded.cancelToken,
+				onAnswered: () => _recordingService.uploadAnswered(recorded),
 			);
 
 			if (result == null || recorded.cancelToken.isCancelled) {

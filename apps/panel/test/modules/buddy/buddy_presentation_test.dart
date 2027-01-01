@@ -134,6 +134,7 @@ class _FakeBuddyService extends ChangeNotifier implements BuddyService {
   // Create the pending reply in the widget test clock when the send starts.
   late final audioReply = Completer<BuddyMessageModel?>();
   final audioTokens = <CancelToken?>[];
+  VoidCallback? answerAudio;
 
   @override
   Future<BuddyMessageModel?> sendAudioMessage(
@@ -141,8 +142,10 @@ class _FakeBuddyService extends ChangeNotifier implements BuddyService {
     String mimeType, {
     String placeholderText = '',
     CancelToken? cancelToken,
+    VoidCallback? onAnswered,
   }) {
     audioTokens.add(cancelToken);
+    answerAudio = onAnswered;
     return audioReply.future;
   }
 
@@ -157,6 +160,13 @@ class _FakeBuddyService extends ChangeNotifier implements BuddyService {
 class _FakeRecording extends ChangeNotifier implements AudioRecordingService {
   final stopped = Completer<RecordedAudio?>();
   int cancels = 0;
+  RecordedAudio? answered;
+
+  @override
+  void uploadAnswered(RecordedAudio recording) {
+    answered = recording;
+    recording.clear();
+  }
 
   @override
   bool get isRecording => true;
@@ -705,7 +715,10 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
 
-    Future<_FakeRecording> openVoice(WidgetTester tester) async {
+    Future<_FakeRecording> openVoice(
+      WidgetTester tester, {
+      ValueChanged<bool?>? onClose,
+    }) async {
       final recording = _FakeRecording();
 
       await pump(
@@ -713,12 +726,14 @@ void main() {
         Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<bool>(
-                  builder: (_) =>
-                      VoiceInputOverlay(recordingService: recording),
-                ),
-              ),
+              onPressed: () => Navigator.of(context)
+                  .push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) =>
+                          VoiceInputOverlay(recordingService: recording),
+                    ),
+                  )
+                  .then((value) => onClose?.call(value)),
               child: const Text('open'),
             ),
           ),
@@ -747,6 +762,35 @@ void main() {
       expect(recording.cancels, 1);
       expect(find.byType(VoiceInputOverlay), findsNothing);
     });
+
+    testWidgets(
+      'reply playback during reconciliation preserves manual send success',
+      (tester) async {
+        bool? result;
+        final recording = await openVoice(
+          tester,
+          onClose: (value) => result = value,
+        );
+        final sample = RecordedAudio(
+          bytes: Uint8List.fromList(List.filled(100, 42)),
+          mimeType: 'audio/wav',
+          duration: const Duration(seconds: 1),
+        );
+        await tester.tap(find.bySemanticsLabel('Send now'));
+        recording.stopped.complete(sample);
+        await tester.pump();
+        buddy.answerAudio!();
+        expect(recording.answered, same(sample));
+        expect(sample.bytes, everyElement(0));
+        expect(result, isNull);
+        buddy.audioReply.complete(
+          _message('reply', BuddyMessageRole.assistant, 'ok'),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(result, isTrue);
+      },
+    );
 
     for (final beforeSend in [true, false]) {
       testWidgets(

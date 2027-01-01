@@ -1955,6 +1955,25 @@ void _playbackTests() {
     },
   );
 
+  test('reply playback cannot cancel an answered manual upload', () {
+    fakeAsync((time) {
+      final p = _Panel(time);
+      p.manual.startRecording();
+      time.flushMicrotasks();
+      p.f.recorder.audio.add(_pcm(32000, 0x61));
+      time.elapse(const Duration(seconds: 1));
+      RecordedAudio? audio;
+      p.manual.stopRecording().then((result) => audio = result);
+      time.flushMicrotasks();
+      p.manual.uploadAnswered(audio!);
+      expect(audio!.bytes, everyElement(0));
+      p.play();
+      expect(p.player.plays, 1);
+      expect(audio!.cancelToken.isCancelled, isFalse);
+      p.dispose();
+    });
+  });
+
   for (final event in ['alert', 'mute', 'disconnect']) {
     test('$event cancels pending manual capture and upload', () {
       for (final sending in [false, true]) {
