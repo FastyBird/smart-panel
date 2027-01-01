@@ -76,7 +76,8 @@ export const useConfigPluginEditForm = <TForm extends IConfigPluginEditForm = IC
 	 */
 	const reconcile = (saved: IConfigPlugin): void => {
 		const current = model as unknown as Record<string, unknown>;
-		const next = saved as unknown as Record<string, unknown>;
+		// A copy: the answer is what the store keeps, and the form goes on editing nested values
+		const next = deepClone(toRaw(saved)) as unknown as Record<string, unknown>;
 
 		for (const key of Object.keys(current)) {
 			if (!(key in next)) {
@@ -87,9 +88,8 @@ export const useConfigPluginEditForm = <TForm extends IConfigPluginEditForm = IC
 		Object.assign(current, next);
 	};
 
-	const submit = async (): Promise<'saved'> => {
-		const errorMessage = messages && messages.error ? messages.error : t('configModule.messages.configPlugin.notEdited');
-
+	/** Checks the fields and gives what is to be saved, or throws */
+	const validate = async (): Promise<IConfigPluginEditForm> => {
 		formEl.value!.clearValidate();
 
 		const valid = await formEl.value!.validate();
@@ -104,14 +104,35 @@ export const useConfigPluginEditForm = <TForm extends IConfigPluginEditForm = IC
 			throw new ConfigValidationException('Failed to validate create tile model.');
 		}
 
+		return parsedModel.data;
+	};
+
+	const submit = async (): Promise<'saved'> => {
+		const errorMessage = messages && messages.error ? messages.error : t('configModule.messages.configPlugin.notEdited');
+
+		// The page stays open after a save: the timer of the last one must not end this one early
+		window.clearTimeout(timer);
+
+		// Under way from here, not only once the request is sent: the fields may take a while to validate, and what is being
+		// saved must not be sent twice or discarded meanwhile
 		formResult.value = FormResult.WORKING;
+
+		let data: IConfigPluginEditForm;
+
+		try {
+			data = await validate();
+		} catch (error: unknown) {
+			clear();
+
+			throw error;
+		}
 
 		let saved: IConfigPlugin;
 
 		try {
 			saved = await configPluginsStore.edit({
 				data: {
-					...parsedModel.data,
+					...data,
 					type: config.type,
 				},
 			});

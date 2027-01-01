@@ -6,7 +6,7 @@
   },
   "meta": {
     "config": {
-      "title": "Config"
+      "title": "Configuration"
     },
     "configAudio": {
       "title": "Audio config"
@@ -37,7 +37,7 @@
     }
   },
   "breadcrumbs": {
-    "config": "Config",
+    "config": "Configuration",
     "configAudio": "Audio config",
     "configDisplay": "Display config",
     "configLanguage": "Language config",
@@ -48,6 +48,7 @@
   },
   "messages": {
     "loadError": "Failed to load configuration",
+    "pluginStatusLoadError": "Failed to load the plugin states",
     "configAudio": {
       "edited": "Changes saved! The audio config has been updated.",
       "notEdited": "Something went wrong. Audio config update was not successful."
@@ -122,9 +123,9 @@
     }
   },
   "subHeadings": {
-    "config": "Smart panel configuration",
-    "configModule": "Module configuration",
-    "configPlugin": "Plugin configuration"
+    "config": "Settings for core modules and installed plugins",
+    "configModule": "Module settings",
+    "configPlugin": "Plugin settings"
   },
   "tabs": {
     "configAudio": "Audio config",
@@ -133,7 +134,9 @@
     "configWeather": "Weather config",
     "configSystem": "System config",
     "configPlugins": "Plugins config",
-    "configModules": "Modules config"
+    "configModules": "Modules config",
+    "modules": "Modules · {count}",
+    "plugins": "Plugins · {count}"
   },
   "texts": {
     "loadingAudioConfig": "Loading audio config...",
@@ -145,7 +148,12 @@
     "loadingModuleConfig": "Loading module config...",
     "misc": {
       "confirmDiscard": "You have unsaved changes. Are you sure you want to discard them?"
-    }
+    },
+    "noModuleFound": "No module matches",
+    "noPluginFound": "No plugin matches",
+    "modulesWithSettings": "{count} of {total} modules have settings",
+    "moduleOff": "Turning a module off hides it from the menu; its data is kept.",
+    "selectPlugin": "Select a plugin to see its settings"
   },
   "fields": {
     "speaker": {
@@ -247,6 +255,16 @@
     "logLevels": {
       "title": "Log levels",
       "placeholder": "Select which log levels should be monitored"
+    },
+    "searchModules": {
+      "placeholder": "Search modules"
+    },
+    "searchPlugins": {
+      "placeholder": "Search plugins"
+    },
+    "plugin": {
+      "title": "Plugin",
+      "placeholder": "Choose a plugin"
     }
   },
   "buttons": {
@@ -273,6 +291,12 @@
     },
     "keepEditing": {
       "title": "Keep editing"
+    },
+    "settings": {
+      "title": "Settings"
+    },
+    "resetFilters": {
+      "title": "Reset filters"
     }
   },
   "languages": {
@@ -316,45 +340,40 @@
     "fail": "Fail",
     "fatal": "Fatal"
   },
-  "sections": {
-    "modules": {
-      "title": "Modules",
-      "description": "Settings of the core features"
-    }
-  },
   "families": {
     "devices": {
       "title": "Device integrations",
-      "description": "Connections to the platforms and protocols your devices use"
+      "plugin": "Devices plugin"
     },
     "buddy": {
       "title": "Buddy providers and channels",
-      "description": "AI models, speech and the chats Buddy answers in"
+      "plugin": "Buddy plugin"
     },
     "notifications": {
       "title": "Notification channels",
-      "description": "Where system notifications are delivered"
+      "plugin": "Notifications plugin"
     },
     "storage": {
       "title": "Storage and logging",
-      "description": "Where history and logs are kept"
+      "plugin": "Storage plugin"
     },
     "remoteAccess": {
       "title": "Remote access",
-      "description": "Ways to reach this installation from outside the local network"
+      "plugin": "Remote access plugin"
     },
     "weather": {
       "title": "Weather providers",
-      "description": "Sources of the weather and the forecast"
+      "plugin": "Weather plugin"
     },
     "other": {
       "title": "Other plugins",
-      "description": "Plugins of other kinds"
+      "plugin": "Plugin"
     }
   },
   "states": {
     "enabled": "Enabled",
-    "disabled": "Disabled"
+    "disabled": "Disabled",
+    "alwaysOn": "Always on"
   },
   "identity": {
     "enabled": "Enabled"
@@ -365,6 +384,24 @@
     "starting": "Starting",
     "stopping": "Stopping",
     "stopped": "Stopped",
-    "error": "Error"
+    "error": "Error",
+    "enabled": "Enabled",
+    "disabled": "Disabled"
+  },
+  "filters": {
+    "show": {
+      "title": "Show"
+    }
+  },
+  "table": {
+    "columns": {
+      "module": {
+        "title": "Module"
+      }
+    }
+  },
+  "aria": {
+    "enableModule": "Enable {module}",
+    "moduleSettings": "Settings of {module}"
   }
 }

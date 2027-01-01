@@ -48,6 +48,7 @@
 	},
 	"messages": {
 		"loadError": "Nepodarilo sa načítať konfiguráciu",
+		"pluginStatusLoadError": "Nepodarilo sa načítať stav pluginov",
 		"configAudio": {
 			"edited": "Zmeny uložené! Konfigurácia zvuku bola aktualizovaná.",
 			"notEdited": "Niečo sa pokazilo. Aktualizácia konfigurácie zvuku nebola úspešná."
@@ -122,9 +123,9 @@
 		}
 	},
 	"subHeadings": {
-		"config": "Konfigurácia smart panelu",
-		"configModule": "Konfigurácia modulu",
-		"configPlugin": "Konfigurácia pluginu"
+		"config": "Nastavenia hlavných modulov a nainštalovaných pluginov",
+		"configModule": "Nastavenia modulu",
+		"configPlugin": "Nastavenia pluginu"
 	},
 	"tabs": {
 		"configAudio": "Konfigurácia zvuku",
@@ -133,7 +134,9 @@
 		"configWeather": "Konfigurácia počasia",
 		"configSystem": "Konfigurácia systému",
 		"configPlugins": "Konfigurácia pluginov",
-		"configModules": "Konfigurácia modulov"
+		"configModules": "Konfigurácia modulov",
+		"modules": "Moduly · {count}",
+		"plugins": "Pluginy · {count}"
 	},
 	"texts": {
 		"loadingAudioConfig": "Načítavanie konfigurácie zvuku...",
@@ -145,7 +148,12 @@
 		"loadingModuleConfig": "Načítavanie konfigurácie modulu...",
 		"misc": {
 			"confirmDiscard": "Máte neuložené zmeny. Naozaj ich chcete zahodiť?"
-		}
+		},
+		"noModuleFound": "Nezodpovedá žiadny modul",
+		"noPluginFound": "Nezodpovedá žiadny plugin",
+		"modulesWithSettings": "Nastavenia má {count} z {total} modulov",
+		"moduleOff": "Vypnutý modul zmizne z menu, jeho dáta zostanú.",
+		"selectPlugin": "Vyberte plugin a zobrazia sa jeho nastavenia"
 	},
 	"fields": {
 		"speaker": {
@@ -247,6 +255,16 @@
 		"logLevels": {
 			"title": "Úrovne logovania",
 			"placeholder": "Vyberte, ktoré úrovne logovania majú byť monitorované"
+		},
+		"searchModules": {
+			"placeholder": "Hľadať moduly"
+		},
+		"searchPlugins": {
+			"placeholder": "Hľadať pluginy"
+		},
+		"plugin": {
+			"title": "Plugin",
+			"placeholder": "Vyberte plugin"
 		}
 	},
 	"buttons": {
@@ -273,6 +291,12 @@
 		},
 		"keepEditing": {
 			"title": "Pokračovať v úpravách"
+		},
+		"settings": {
+			"title": "Nastavenia"
+		},
+		"resetFilters": {
+			"title": "Zrušiť filtre"
 		}
 	},
 	"languages": {
@@ -316,45 +340,40 @@
 		"fail": "Zlyhanie",
 		"fatal": "Fatálne"
 	},
-	"sections": {
-		"modules": {
-			"title": "Moduly",
-			"description": "Nastavenia hlavných funkcií"
-		}
-	},
 	"families": {
 		"devices": {
 			"title": "Integrácie zariadení",
-			"description": "Pripojenia k platformám a protokolom vašich zariadení"
+			"plugin": "Plugin zariadení"
 		},
 		"buddy": {
 			"title": "Poskytovatelia a kanály Buddyho",
-			"description": "Modely AI, reč a chaty, v ktorých Buddy odpovedá"
+			"plugin": "Plugin Buddyho"
 		},
 		"notifications": {
 			"title": "Kanály oznámení",
-			"description": "Kam sa doručujú systémové oznámenia"
+			"plugin": "Plugin oznámení"
 		},
 		"storage": {
 			"title": "Úložisko a protokolovanie",
-			"description": "Kde sa uchováva história a logy"
+			"plugin": "Plugin úložiska"
 		},
 		"remoteAccess": {
 			"title": "Vzdialený prístup",
-			"description": "Spôsoby, ako sa k tejto inštalácii dostať mimo miestnej siete"
+			"plugin": "Plugin vzdialeného prístupu"
 		},
 		"weather": {
 			"title": "Poskytovatelia počasia",
-			"description": "Zdroje počasia a predpovede"
+			"plugin": "Plugin počasia"
 		},
 		"other": {
 			"title": "Ďalšie pluginy",
-			"description": "Pluginy iných druhov"
+			"plugin": "Plugin"
 		}
 	},
 	"states": {
 		"enabled": "Zapnuté",
-		"disabled": "Vypnuté"
+		"disabled": "Vypnuté",
+		"alwaysOn": "Vždy zapnuté"
 	},
 	"identity": {
 		"enabled": "Zapnuté"
@@ -365,6 +384,24 @@
 		"starting": "Spúšťa sa",
 		"stopping": "Zastavuje sa",
 		"stopped": "Zastavené",
-		"error": "Chyba"
+		"error": "Chyba",
+		"enabled": "Zapnuté",
+		"disabled": "Vypnuté"
+	},
+	"filters": {
+		"show": {
+			"title": "Zobraziť"
+		}
+	},
+	"table": {
+		"columns": {
+			"module": {
+				"title": "Modul"
+			}
+		}
+	},
+	"aria": {
+		"enableModule": "Zapnúť {module}",
+		"moduleSettings": "Nastavenia: {module}"
 	}
 }

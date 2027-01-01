@@ -48,6 +48,7 @@
 	},
 	"messages": {
 		"loadError": "Nie udało się wczytać konfiguracji",
+		"pluginStatusLoadError": "Nie udało się wczytać stanu wtyczek",
 		"configAudio": {
 			"edited": "Zmiany zapisane! Konfiguracja audio została zaktualizowana.",
 			"notEdited": "Coś poszło nie tak. Aktualizacja konfiguracji audio nie powiodła się."
@@ -122,9 +123,9 @@
 		}
 	},
 	"subHeadings": {
-		"config": "Konfiguracja smart panelu",
-		"configModule": "Konfiguracja modułu",
-		"configPlugin": "Konfiguracja wtyczki"
+		"config": "Ustawienia głównych modułów i zainstalowanych wtyczek",
+		"configModule": "Ustawienia modułu",
+		"configPlugin": "Ustawienia wtyczki"
 	},
 	"tabs": {
 		"configAudio": "Konfiguracja audio",
@@ -133,7 +134,9 @@
 		"configWeather": "Konfiguracja pogody",
 		"configSystem": "Konfiguracja systemu",
 		"configPlugins": "Konfiguracja wtyczek",
-		"configModules": "Konfiguracja modułów"
+		"configModules": "Konfiguracja modułów",
+		"modules": "Moduły · {count}",
+		"plugins": "Wtyczki · {count}"
 	},
 	"texts": {
 		"loadingAudioConfig": "Ładowanie konfiguracji audio...",
@@ -145,7 +148,12 @@
 		"loadingModuleConfig": "Ładowanie konfiguracji modułu...",
 		"misc": {
 			"confirmDiscard": "Masz niezapisane zmiany. Czy na pewno chcesz je odrzucić?"
-		}
+		},
+		"noModuleFound": "Żaden moduł nie pasuje",
+		"noPluginFound": "Żadna wtyczka nie pasuje",
+		"modulesWithSettings": "Ustawienia ma {count} z {total} modułów",
+		"moduleOff": "Wyłączony moduł znika z menu, a jego dane pozostają.",
+		"selectPlugin": "Wybierz wtyczkę, aby zobaczyć jej ustawienia"
 	},
 	"fields": {
 		"speaker": {
@@ -247,6 +255,16 @@
 		"logLevels": {
 			"title": "Poziomy logowania",
 			"placeholder": "Wybierz, które poziomy logowania mają być monitorowane"
+		},
+		"searchModules": {
+			"placeholder": "Szukaj modułów"
+		},
+		"searchPlugins": {
+			"placeholder": "Szukaj wtyczek"
+		},
+		"plugin": {
+			"title": "Wtyczka",
+			"placeholder": "Wybierz wtyczkę"
 		}
 	},
 	"buttons": {
@@ -273,6 +291,12 @@
 		},
 		"keepEditing": {
 			"title": "Kontynuuj edycję"
+		},
+		"settings": {
+			"title": "Ustawienia"
+		},
+		"resetFilters": {
+			"title": "Wyczyść filtry"
 		}
 	},
 	"languages": {
@@ -316,45 +340,40 @@
 		"fail": "Niepowodzenie",
 		"fatal": "Krytyczny"
 	},
-	"sections": {
-		"modules": {
-			"title": "Moduły",
-			"description": "Ustawienia głównych funkcji"
-		}
-	},
 	"families": {
 		"devices": {
 			"title": "Integracje urządzeń",
-			"description": "Połączenia z platformami i protokołami twoich urządzeń"
+			"plugin": "Wtyczka urządzeń"
 		},
 		"buddy": {
 			"title": "Dostawcy i kanały Buddy",
-			"description": "Modele AI, mowa i czaty, w których odpowiada Buddy"
+			"plugin": "Wtyczka Buddy"
 		},
 		"notifications": {
 			"title": "Kanały powiadomień",
-			"description": "Gdzie trafiają powiadomienia systemowe"
+			"plugin": "Wtyczka powiadomień"
 		},
 		"storage": {
 			"title": "Przechowywanie i logowanie",
-			"description": "Gdzie przechowywana jest historia i logi"
+			"plugin": "Wtyczka pamięci danych"
 		},
 		"remoteAccess": {
 			"title": "Dostęp zdalny",
-			"description": "Sposoby dostępu do tej instalacji spoza sieci lokalnej"
+			"plugin": "Wtyczka zdalnego dostępu"
 		},
 		"weather": {
 			"title": "Dostawcy pogody",
-			"description": "Źródła pogody i prognozy"
+			"plugin": "Wtyczka pogody"
 		},
 		"other": {
 			"title": "Inne wtyczki",
-			"description": "Wtyczki innych rodzajów"
+			"plugin": "Wtyczka"
 		}
 	},
 	"states": {
 		"enabled": "Włączona",
-		"disabled": "Wyłączona"
+		"disabled": "Wyłączona",
+		"alwaysOn": "Zawsze włączony"
 	},
 	"identity": {
 		"enabled": "Włączona"
@@ -365,6 +384,24 @@
 		"starting": "Uruchamianie",
 		"stopping": "Zatrzymywanie",
 		"stopped": "Zatrzymana",
-		"error": "Błąd"
+		"error": "Błąd",
+		"enabled": "Włączona",
+		"disabled": "Wyłączona"
+	},
+	"filters": {
+		"show": {
+			"title": "Pokaż"
+		}
+	},
+	"table": {
+		"columns": {
+			"module": {
+				"title": "Moduł"
+			}
+		}
+	},
+	"aria": {
+		"enableModule": "Włącz {module}",
+		"moduleSettings": "Ustawienia: {module}"
 	}
 }
