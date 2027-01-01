@@ -730,12 +730,11 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settings_voice_activation_settings_title => 'Hlasová aktivace';
 
   @override
-  String get settings_voice_activation_enable_label => 'Probouzecí slovo';
+  String get settings_voice_activation_enable_label => 'Práh hlasitosti';
 
   @override
-  String settings_voice_activation_enable_description(String wakeWord) {
-    return 'Čeká na „$wakeWord“';
-  }
+  String get settings_voice_activation_enable_description =>
+      'Hlasitý zvuk spustí nahrávání a odeslání';
 
   @override
   String get settings_voice_activation_sensitivity_label => 'Citlivost';
@@ -805,6 +804,46 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get settings_maintenance_factory_reset_confirm_description =>
       'Vymaže všechna data na tomto panelu i na jeho bráně. Nelze to vrátit.';
+
+  @override
+  String get android_home_title => 'Plocha Androidu';
+
+  @override
+  String get android_home_choose => 'Vybrat';
+
+  @override
+  String get android_home_offer =>
+      'Nabídnout Smart Panel jako plochu? Vyberte ho v Androidu. Pro návrat zde vyberte původní aplikaci.';
+
+  @override
+  String get android_home_locked => 'Plocha Androidu po odemčení';
+
+  @override
+  String get android_home_unavailable => 'Nastavení plochy není dostupné';
+
+  @override
+  String get startup_retry_message =>
+      'Panel se dál pokouší připojit. Zkontrolujte síť a bránu.';
+
+  @override
+  String get startup_gateway_changed =>
+      'Adresa původní brány chybí nebo se změnila. Spárujte panel znovu.';
+
+  @override
+  String get startup_forget_failed =>
+      'Párování se nepodařilo smazat. Zkuste nastavení znovu.';
+
+  @override
+  String get startup_registration_closed =>
+      'V administraci zapněte „Povolit připojení“ a zkuste to znovu.';
+
+  @override
+  String get startup_registration_conflict =>
+      'Panel už je zaregistrovaný. Požádejte správce o kontrolu registrace.';
+
+  @override
+  String get startup_forget_gateway =>
+      'Zapomenout bránu a znovu spárovat panel? Obnoví se i výchozí jazyk, motiv, barva zvýraznění a nastavení vypínání displeje.';
 
   @override
   String get settings_maintenance_system_heading => 'Systém';

@@ -28,6 +28,7 @@ import {
 	VisibleDeviceSummaryPage,
 	VisibleDeviceSummaryScope,
 } from '../../devices/services/devices.service';
+import { assertDeviceOwner } from '../../devices/services/managed-device-owner';
 import { PlatformRegistryService } from '../../devices/services/platform.registry.service';
 import { DisplayEntity } from '../../displays/entities/displays.entity';
 import { BulkAssignDto } from '../dto/bulk-assign.dto';
@@ -47,6 +48,12 @@ import { canonicalizeSpaceName } from '../spaces.utils';
 
 import { SpaceLifecycleRegistryService } from './space-lifecycle-registry.service';
 import { SpaceTypeMapping, SpacesTypeMapperService } from './spaces-type-mapper.service';
+
+/** The display owner can provision the managed graph inside the same transaction as placement. */
+export interface DisplayAssignmentWriter {
+	assignDisplays<T>(ids: string[], write: (manager: EntityManager) => Promise<T>): Promise<T>;
+	syncSpaceRooms(space: SpaceEntity, manager: EntityManager): Promise<string[]>;
+}
 
 export interface SpaceSnapshotScope {
 	deviceScope: VisibleDeviceSummaryScope;
@@ -140,6 +147,12 @@ export class SpacesService {
 		private readonly spacesTypeMapper: SpacesTypeMapperService,
 		@Optional() private readonly lifecycle?: SpaceLifecycleRegistryService,
 	) {}
+
+	private displayAssignment?: DisplayAssignmentWriter;
+
+	registerDisplayAssignment(writer: DisplayAssignmentWriter): void {
+		this.displayAssignment = writer;
+	}
 
 	async findAll(): Promise<SpaceEntity[]> {
 		this.logger.debug('Fetching all spaces');
@@ -780,26 +793,37 @@ export class SpacesService {
 			// Wrap the raw discriminator UPDATE and the subsequent reload in a single
 			// transaction so a concurrent update or delete cannot wedge us into a state
 			// where the UPDATE committed but the reload observes stale / missing data.
-			const reloaded = await this.mutateLifecycle(id, 'type-change', async (transactionalManager, instrumented) => {
-				if (instrumented) await this.assertLifecycleIdentity(transactionalManager, id, originalIdentity);
-				await transactionalManager
-					.createQueryBuilder()
-					.update(SpaceEntity)
-					.set(rawUpdate)
-					.where('id = :id', { id })
-					.execute();
-				const fresh = await transactionalManager.findOne(SpaceEntity, { where: { id } });
-				if (!fresh) {
-					this.logger.error(`Space with id=${id} disappeared during type-change UPDATE`);
-					throw new SpacesNotFoundException('Requested space does not exist');
-				}
-				await this.lifecycle?.reconcile(fresh, transactionalManager);
-				return fresh;
-			});
+			const { reloaded, moved } = await this.mutateLifecycle(
+				id,
+				'type-change',
+				async (transactionalManager, instrumented) => {
+					if (instrumented) await this.assertLifecycleIdentity(transactionalManager, id, originalIdentity);
+					await transactionalManager
+						.createQueryBuilder()
+						.update(SpaceEntity)
+						.set(rawUpdate)
+						.where('id = :id', { id })
+						.execute();
+					const fresh = await transactionalManager.findOne(SpaceEntity, { where: { id } });
+					if (!fresh) {
+						this.logger.error(`Space with id=${id} disappeared during type-change UPDATE`);
+						throw new SpacesNotFoundException('Requested space does not exist');
+					}
+					await this.lifecycle?.reconcile(fresh, transactionalManager);
+					// Changing a room to a zone (or back) changes device placement even though
+					// the display's space ID stays the same. Roll both changes back on failure.
+					const moved = (await this.displayAssignment?.syncSpaceRooms(fresh, transactionalManager)) ?? [];
+					return { reloaded: fresh, moved };
+				},
+			);
 			// A type change is always a semantically-meaningful update even when no other
 			// field changed: the entity's concrete subtype (and therefore any subscriber
 			// branching on it) has flipped, so downstream listeners must be notified.
 			this.eventEmitter.emit(EventType.SPACE_UPDATED, reloaded);
+			if (moved.length) {
+				const devices = await this.deviceRepository.find({ where: { id: In(moved) } });
+				for (const device of devices) this.eventEmitter.emit(DevicesEventType.DEVICE_UPDATED, device);
+			}
 			return reloaded;
 		}
 
@@ -1030,32 +1054,40 @@ export class SpacesService {
 
 		const dtoInstance = await this.validateDto(BulkAssignDto, bulkAssignDto);
 
-		let devicesAssigned = 0;
-		let displaysAssigned = 0;
-
-		// Assign devices - only to rooms
-		if (dtoInstance.deviceIds && dtoInstance.deviceIds.length > 0) {
+		const requested = [...new Set(dtoInstance.deviceIds ?? [])];
+		if (requested.length) {
 			if (space.type !== SpaceType.ROOM) {
 				throw new SpacesValidationException('Devices can only be assigned to rooms, not zones');
 			}
 
-			await this.assertNoHiddenDevices(dtoInstance.deviceIds);
+			await this.assertPlacementAllowed(requested);
+		}
 
-			// The visibility condition travels into the statement, not only into the preflight above — a
-			// device hidden between the two, which is what the virtual-device wizard does to its source the
-			// moment it takes over, would otherwise have its placement moved by a check that was true when
-			// it was made and false when it was applied.
-			//
-			// Inside a transaction, because the refusal below has to undo the statement above it. Without
-			// one, a single device hidden mid-call left every *other* device moved and the caller told the
-			// whole thing was refused — a partial placement change reported as a failure, with no
-			// DEVICE_UPDATED events for the rows that did move, so nothing downstream would ever learn.
-			// De-duplicated because the DTO permits duplicates and the returned count is a number of
-			// devices: `IN` touches a repeated id once, so a payload naming the same device twice would
-			// otherwise report one fewer device assigned than it named.
-			const requested = [...new Set(dtoInstance.deviceIds)];
+		const result = await this.assignToSpace(spaceId, dtoInstance.displayIds ?? [], requested);
+		if (result.devicesAssigned) {
+			const updatedDevices = await this.deviceRepository.find({ where: { id: In(requested) } });
+			for (const device of updatedDevices) {
+				this.eventEmitter.emit(DevicesEventType.DEVICE_UPDATED, device);
+			}
+		}
 
-			devicesAssigned = await this.deviceRepository.manager.transaction(async (manager): Promise<number> => {
+		this.logger.debug(`Successfully bulk assigned to space with id=${spaceId}`);
+
+		return result;
+	}
+
+	private async assignToSpace(spaceId: string | null, displayIds: string[], requested: string[] = []) {
+		const displays = [...new Set(displayIds)];
+		if (!requested.length && !displays.length) return { devicesAssigned: 0, displaysAssigned: 0 };
+
+		// A mixed selection is one transaction. Neither the ordinary devices nor the display registrations
+		// may move if the last managed device fails to follow them.
+		const write = async (manager: EntityManager) => {
+			let devicesAssigned = 0;
+			let displaysAssigned = 0;
+			if (requested.length) {
+				// Repeat the visibility check at the write, in case a virtual device took over a source
+				// after the preflight. Throw inside the transaction to undo the other rows in the batch.
 				const result = await manager
 					.createQueryBuilder()
 					.update(DeviceEntity)
@@ -1064,7 +1096,7 @@ export class SpacesService {
 					.andWhere('COALESCE(hidden, 0) = 0')
 					.execute();
 
-				const affected = result.affected || 0;
+				devicesAssigned = result.affected || 0;
 
 				// Asked about the hidden rows directly rather than inferred from the count. A row the
 				// statement skipped is not necessarily a hidden one: an id naming a device deleted since
@@ -1086,41 +1118,25 @@ export class SpacesService {
 
 					throw new DevicesNotAllowedException(DEVICE_PLACEMENT_LOCKED_MESSAGE);
 				}
-
-				return affected;
-			});
-			this.logger.debug(`Assigned ${devicesAssigned} devices to space`);
-
-			// Emit DEVICE_UPDATED events so connected clients (panel) learn
-			// about the room-assignment change and can refresh derived data
-			// (e.g. media endpoints).
-			if (devicesAssigned > 0) {
-				const updatedDevices = await this.deviceRepository.find({
-					where: { id: In(requested) },
-				});
-
-				for (const device of updatedDevices) {
-					this.eventEmitter.emit(DevicesEventType.DEVICE_UPDATED, device);
-				}
 			}
-		}
 
-		// Assign displays
-		if (dtoInstance.displayIds && dtoInstance.displayIds.length > 0) {
-			const result = await this.displayRepository
-				.createQueryBuilder()
-				.update()
-				.set({ spaceId })
-				.where('id IN (:...ids)', { ids: dtoInstance.displayIds })
-				.execute();
+			if (displays.length) {
+				const result = await manager
+					.getRepository(DisplayEntity)
+					.createQueryBuilder()
+					.update()
+					.set({ spaceId })
+					.where('id IN (:...ids)', { ids: displays })
+					.execute();
+				displaysAssigned = result.affected || 0;
+			}
 
-			displaysAssigned = result.affected || 0;
-			this.logger.debug(`Assigned ${displaysAssigned} displays to space`);
-		}
+			return { devicesAssigned, displaysAssigned };
+		};
 
-		this.logger.debug(`Successfully bulk assigned to space with id=${spaceId}`);
-
-		return { devicesAssigned, displaysAssigned };
+		return displays.length && this.displayAssignment
+			? this.displayAssignment.assignDisplays(displays, write)
+			: this.deviceRepository.manager.transaction(write);
 	}
 
 	async unassignDevices(deviceIds: string[]): Promise<number> {
@@ -1130,7 +1146,7 @@ export class SpacesService {
 			return 0;
 		}
 
-		await this.assertNoHiddenDevices(deviceIds);
+		await this.assertPlacementAllowed(deviceIds);
 
 		// Same condition and the same transaction on the way out as on the way in: unassigning is a
 		// placement change too, a device hidden between the preflight and the statement is as inert for one
@@ -1190,21 +1206,14 @@ export class SpacesService {
 			return 0;
 		}
 
-		const result = await this.displayRepository
-			.createQueryBuilder()
-			.update()
-			.set({ spaceId: null })
-			.where('id IN (:...ids)', { ids: displayIds })
-			.execute();
+		const { displaysAssigned } = await this.assignToSpace(null, displayIds);
+		this.logger.debug(`Unassigned ${displaysAssigned} displays`);
 
-		const unassigned = result.affected || 0;
-		this.logger.debug(`Unassigned ${unassigned} displays`);
-
-		return unassigned;
+		return displaysAssigned;
 	}
 
 	/**
-	 * Refuses a bulk placement write that targets a hidden device.
+	 * Refuses a bulk placement write that targets a hidden device or a registered display.
 	 *
 	 * `bulkAssign()` and `unassignDevices()` write `roomId` with a raw query builder UPDATE, so they
 	 * never reach `DevicesService.update()` and the placement guard living there cannot see them. That
@@ -1217,9 +1226,17 @@ export class SpacesService {
 	 * would be a silent partial write: the caller asked for one thing, got another, and the response
 	 * says `success: true`. A refusal naming the offending ids is something the caller can act on.
 	 */
-	private async assertNoHiddenDevices(deviceIds: string[]): Promise<void> {
-		const hidden = await this.deviceRepository.find({ where: { id: In(deviceIds), hidden: true } });
+	private async assertPlacementAllowed(deviceIds: string[]): Promise<void> {
+		const candidates = await this.deviceRepository.find({
+			where: [
+				{ id: In(deviceIds), hidden: true },
+				{ id: In(deviceIds), category: DeviceCategory.DISPLAY },
+			],
+		});
 
+		for (const device of candidates) assertDeviceOwner(device);
+
+		const hidden = candidates.filter((device) => device.hidden);
 		if (hidden.length === 0) {
 			return;
 		}

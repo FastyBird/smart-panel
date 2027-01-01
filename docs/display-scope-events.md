@@ -26,9 +26,11 @@ still goes through its own authorization and validation.
    header `X-Display-Stream: <stream_id>` and the same bearer token. The optional Master room and revision
    parameters retain their snapshot semantics. The header appears as an optional OpenAPI parameter.
    Omitting it leaves the socket untouched and returns the ordinary standalone snapshot.
-   Only one snapshot can run per scoped socket. If a retired read is still running, the new GET waits
-   within its original 30-second deadline. Only the newest ticket can wait. A further start, timeout
-   or disconnect releases that waiter without starting another read. A retired read cannot send ready.
+   One scoped GET owns the socket's snapshot slot. Only the newest ticket can wait for it.
+   Each keeps its own 30-second deadline. A further start or disconnect releases the waiter.
+   A stalled read releases the slot at its original deadline even after a replacement start.
+   A database call already in progress may finish later. The server stops at the next cancellation
+   check and a retired read cannot send ready or clear another ticket's timer.
 5. The socket may deliver the following frames before the HTTP response arrives. Match both the socket
    generation and stream ID. Stage the complete HTTP body and the ordered frames until ready and HTTP agree
    on revision, protocol and the locally authenticated display. Apply the snapshot and buffered changes
@@ -90,8 +92,8 @@ Unknown event families are excluded by default. No caller supplies a display ide
 | --- | --- |
 | Devices, Channels, Properties, device and channel Controls, virtual index and producer configuration | Create, update, delete and reset re-evaluate membership or invalidate. A selected device losing visibility cannot continue sending while a read runs. |
 | ChannelsPropertiesService, PropertyProducerRegistry, virtual projections | `ValueSet` and `ValueStateChanged` send only property ID, admitted channel and value state including producer quality. Hidden physical sources and sample evidence stay internal. |
-| DeviceConnectivityService, ChannelInputOccurrencesService and virtual projection listener | Selected device connection status and button occurrences without integration data. Master receives debounced `DisplayScope.Master` counts and temperatures from the bounded summary reader. |
-| Pages, Tiles, DataSources, PagesCards, Spaces, role and media binding services, signage announcements | Structural events recheck ownership including both ends of a move. No raw page, board configuration, target or assignment lists. Domain state events are hints with just the open domain's `space_id`. |
+| DeviceConnectivityService, ChannelInputOccurrencesService and virtual projection listener | Button events require an admitted device, channel and input property. Both the projection and its active source must allow input (`ro` or `ev`). An event grant alone never grants value access. Master receives debounced `DisplayScope.Master` counts and temperatures. |
+| Pages, Tiles, DataSources, PagesCards, Spaces, role and media binding services, signage announcements | Structural events recheck ownership including both ends of a move. A change to an announcement on the selected board invalidates its snapshot even when the announcement is new. No raw page, board configuration, target or assignment lists. Domain state events are hints with just the open domain's `space_id`. |
 | Scenes, SceneActions and SceneExecutor | Structure invalidates. Selected execution events carry scene ID, status, counts and times. The private command answer retains action outcomes. |
 | Automations DisplayExchangeListener | Direct `display-room` summaries update the admitted automation in the same space. Moves, additions, deletion and reset trigger selection checks. The admin bus retains its graph. Run and step traces stay out. |
 | WeatherService and locations | Current weather and forecasts only for selected location IDs. Location configuration changes recheck selection. |
@@ -114,7 +116,7 @@ immediately. They do not consume stream sequence numbers.
   including signage and setup. Alert type, severity, acknowledgement and timestamp omit source IDs, messages
   and alert IDs. Only the security overview adds armed and alarm state.
 - Doorbell occurrences require the resolver's enabled overlay and an eligible doorbell. During handover a
-  fresh lookup checks the current assignment. Selecting a doorbell as an ordinary device cannot enable rings.
+  fresh lookup checks the current assignment and input permissions. Selecting a doorbell as an ordinary device cannot enable rings.
   Up to 128 rings can wait for one lookup. A concurrent change triggers one retry. A failed or inconclusive
   lookup and queue overflow discard unverified occurrences.
 - Displays lifecycle and settings and targeted System maintenance go to the corresponding display. Exact

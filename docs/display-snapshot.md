@@ -64,8 +64,10 @@ revisions can carry newer observations. DDS-6 must order live events independent
 
 - `spaces` supplies the assignment, selected rooms and setup choices. `domains` carries member IDs, validated
   targets, roles, media bindings and energy widget range. `master` carries visible online counts and per-room
-  summaries. Room temperature uses the first available reading from an online temperature channel, in device,
-  channel and property ID order. Opening a room adds only that room's detail. Signage gets its board, active
+  summaries. Room temperature is the first available ambient reading from an online temperature channel, in
+  device, channel and property ID order. The server converts Fahrenheit to Celsius and skips other quantities
+  such as dew point, unknown units and unavailable readings. With no suitable reading it returns `null`.
+  Opening a room adds only that room's detail. Signage gets its board, active
   announcements, weather and enabled sections, without a feed URL or extra navigation.
 - `pages` follow server home order. Each parent embeds its selected `data_source`, `tiles` and/or `cards`.
   Derive parent references from nesting. `home.page_id` is the resolved selection. Private assignment lists
@@ -90,7 +92,8 @@ revisions can carry newer observations. DDS-6 must order live events independent
 
 One response admits at most 500 selected devices, 500 spaces and setup choices, and 2,000 total dashboard rows.
 Content hydration uses groups of 300 IDs. Each Devices batch has at most eight devices and 500 joined rows per
-query. Master summaries cover at most 500 visible enabled devices. Automation summaries use the existing
+query. Master summaries cover at most 500 visible, enabled devices from active integrations. The server scans
+device identities in batches and applies the limit before loading channels or state. Automation summaries use the existing
 200-row limit and must match the selected total. Security uses its bounded reader with limits
 of 500 devices, 100 channels and 100 properties. A board can have up to 100 active announcements. Weather can
 request up to eight distinct locations including a default. Exceeding a read limit never produces a truncated

@@ -127,6 +127,7 @@ export class LiveSelection {
 	readonly overview: boolean;
 	readonly bells: Set<string>;
 	private readonly ringsEnabled: boolean;
+	private readonly announcementBoard?: string;
 	readonly domainId?: string;
 	readonly entry: boolean;
 
@@ -142,6 +143,7 @@ export class LiveSelection {
 		},
 	) {
 		this.key = selectionKey(scope);
+		if (snapshot.board?.showAnnouncements) this.announcementBoard = snapshot.board.id;
 		for (const item of snapshot.board?.announcements ?? []) this.ids.add(item.id);
 		this.rooms = scope.summaries.master?.roomIds;
 		this.overview = scope.summaries.security === 'overview-and-alerts';
@@ -164,7 +166,7 @@ export class LiveSelection {
 				for (const control of channel.controls) this.ids.add(control.id);
 				for (const property of channel.properties) {
 					this.ids.add(property.id);
-					this.inputs.set(property.id, channel.id);
+					if (watch.inputs.has(property.id)) this.inputs.set(property.id, channel.id);
 					if (watch.readable.has(property.id)) this.properties.set(property.id, channel.id);
 				}
 			}
@@ -184,6 +186,13 @@ export class LiveSelection {
 	/** Immediately evict a changed row or owner, even if a rapid reversal would give the same final key. */
 	touches({ event, payload }: DisplayMessage) {
 		if (event.endsWith('.Reset') || event.startsWith('ConfigModule.')) return true;
+		// A new (or newly active) row is absent from both the old snapshot and the scope key.
+		if (event.startsWith('SpacesSignageInfoPanelPlugin.Announcement.'))
+			return (
+				!!this.announcementBoard &&
+				((payload?.space_id ?? payload?.spaceId) === this.announcementBoard ||
+					(typeof payload?.id === 'string' && this.ids.has(payload.id)))
+			);
 		// A Master or setup snapshot can list a room without consuming its automations.
 		// For an unknown row let the resolver decide whether it entered the selection.
 		if (event.startsWith('AutomationsModule.Automation.'))
@@ -248,8 +257,8 @@ export class LiveSelection {
 					typeof payload.deviceId === 'string' &&
 					this.channels.get(payload.channelId) === payload.deviceId &&
 					!this.doorbellChannels.has(payload.channelId) &&
-					(payload.propertyId === undefined ||
-						(typeof payload.propertyId === 'string' && this.inputs.get(payload.propertyId) === payload.channelId)) &&
+					typeof payload.propertyId === 'string' &&
+					this.inputs.get(payload.propertyId) === payload.channelId &&
 					payload.channelCategory !== ChannelCategory.DOORBELL
 				)
 					return occurrence(payload);

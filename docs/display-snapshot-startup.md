@@ -1,9 +1,10 @@
 # Display snapshot startup
 
 The panel negotiates [protocol 1](display-snapshot.md) on the authenticated display profile. A new
-registration saves the returned token, reads the profile with that token and checks its ID against the
+registration saves the gateway URL before the token, reads the profile with that token and checks its ID against the
 registration. The hardware profile is applied once. A successful profile without a common version asks the
-user to update the gateway. A failed profile read stays in the normal connection or authentication flow.
+user to update the gateway. The panel retains the pairing for retry and never downloads the full catalogue
+as a fallback. A stored token without a matching saved gateway URL cannot be used for this request.
 
 The startup manager connects the local repository listeners before it reads the snapshot. Configuration,
 system health, display settings and Buddy retain their own lifecycle. A successful catalogue load needs

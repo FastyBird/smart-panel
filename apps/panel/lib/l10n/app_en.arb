@@ -898,19 +898,13 @@
   "@settings_voice_activation_settings_title": {
     "description": "Subtitle for the Voice Activation settings tile."
   },
-  "settings_voice_activation_enable_label": "Wake word",
+  "settings_voice_activation_enable_label": "Sound threshold",
   "@settings_voice_activation_enable_label": {
     "description": "Label for the voice activation enable toggle."
   },
-  "settings_voice_activation_enable_description": "Listens for “{wakeWord}”",
+  "settings_voice_activation_enable_description": "Loud sounds trigger recording and sending",
   "@settings_voice_activation_enable_description": {
-    "description": "Description for the voice activation enable toggle.",
-    "placeholders": {
-      "wakeWord": {
-        "type": "String",
-        "example": "Hey Buddy"
-      }
-    }
+    "description": "Warn that any loud sound can start recording and sending a command."
   },
   "settings_voice_activation_sensitivity_label": "Sensitivity",
   "@settings_voice_activation_sensitivity_label": {
@@ -926,11 +920,11 @@
   },
   "settings_voice_activation_status_listening": "Listening",
   "@settings_voice_activation_status_listening": {
-    "description": "Status text when listening for voice activation wake word."
+    "description": "Status text when listening for sound."
   },
   "settings_voice_activation_status_recording": "Recording",
   "@settings_voice_activation_status_recording": {
-    "description": "Status text when recording speech after wake word detected."
+    "description": "Status text when recording after activation."
   },
   "settings_voice_activation_status_processing": "Processing",
   "@settings_voice_activation_status_processing": {
@@ -991,6 +985,50 @@
   "settings_maintenance_factory_reset_confirm_description": "It erases all data on this panel and on its gateway. This can’t be undone.",
   "@settings_maintenance_factory_reset_confirm_description": {
     "description": "Message displayed in the confirmation dialog for performing a factory reset."
+  },
+  "android_home_title": "Android Home",
+  "@android_home_title": {
+    "description": "Opens the Android Home app picker."
+  },
+  "android_home_choose": "Choose",
+  "@android_home_choose": {
+    "description": "Button to offer the panel in Android Home settings."
+  },
+  "android_home_offer": "Offer Smart Panel as a Home app? Choose it in Android to use it. To switch back, choose the original launcher here.",
+  "@android_home_offer": {
+    "description": "Confirm before making Smart Panel an eligible Home app."
+  },
+  "android_home_locked": "Android Home after unlock",
+  "@android_home_locked": {
+    "description": "Disabled Home action when a connection error covers the inactivity lock."
+  },
+  "android_home_unavailable": "Home settings unavailable",
+  "@android_home_unavailable": {
+    "description": "Android cannot offer a safe Home picker."
+  },
+  "startup_retry_message": "The panel will keep trying. Check the network and gateway.",
+  "@startup_retry_message": {
+    "description": "Unavailable gateway during startup. Retries continue automatically."
+  },
+  "startup_gateway_changed": "The saved gateway address is missing or has changed. Pair this panel again.",
+  "@startup_gateway_changed": {
+    "description": "A new configured gateway cannot use the saved pairing."
+  },
+  "startup_forget_failed": "Could not clear the pairing. Try setup again.",
+  "@startup_forget_failed": {
+    "description": "The panel could not read or remove its pairing. Setup can be retried locally."
+  },
+  "startup_registration_closed": "Turn on “Permit join” in the admin app, then try again.",
+  "@startup_registration_closed": {
+    "description": "Registration is closed. Automatic retries are paused."
+  },
+  "startup_registration_conflict": "This panel is already registered. Ask the administrator to check its registration.",
+  "@startup_registration_conflict": {
+    "description": "The gateway rejected a duplicate registration."
+  },
+  "startup_forget_gateway": "Forget this gateway and pair again? This also resets language, theme, accent color and screen-off settings.",
+  "@startup_forget_gateway": {
+    "description": "Confirm clearing the current pairing to discover a different gateway."
   },
   "settings_maintenance_system_heading": "System",
   "@settings_maintenance_system_heading": {
@@ -6957,11 +6995,11 @@
   },
   "settings_voice_activation_no_microphone": "This panel has no microphone",
   "@settings_voice_activation_no_microphone": {
-    "description": "Why the wake word switch is off on a panel without a microphone"
+    "description": "Why the sound threshold switch is off on a panel without a microphone"
   },
   "settings_voice_activation_microphone_off": "The microphone is off. Turn it on in Audio",
   "@settings_voice_activation_microphone_off": {
-    "description": "Why the wake word switch is off while the microphone is turned off"
+    "description": "Why the sound threshold switch is off while the microphone is turned off"
   },
   "settings_voice_activation_status_unavailable": "Unavailable",
   "@settings_voice_activation_status_unavailable": {

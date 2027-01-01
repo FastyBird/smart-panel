@@ -23,8 +23,8 @@ import { EventType as Buddy } from '../src/modules/buddy/buddy.constants';
 import { ConfigService } from '../src/modules/config/services/config.service';
 import { EventType as Dashboard } from '../src/modules/dashboard/dashboard.constants';
 import { DisplayContentScopeService } from '../src/modules/dashboard/services/display-content-scope.service';
-import { ConnectionState, EventType as Devices } from '../src/modules/devices/devices.constants';
-import { DeviceEntity } from '../src/modules/devices/entities/devices.entity';
+import { ConnectionState, EventType as Devices, PermissionType } from '../src/modules/devices/devices.constants';
+import { ChannelPropertyEntity, DeviceEntity } from '../src/modules/devices/entities/devices.entity';
 import { DeviceConnectionStateService } from '../src/modules/devices/services/device-connection-state.service';
 import { DisplayDevicesService } from '../src/modules/devices/services/display-devices.service';
 import { PropertyCommandDispatchService } from '../src/modules/devices/services/property-command-dispatch.service';
@@ -429,6 +429,22 @@ describe('DDS-6 authenticated scoped sockets', () => {
 		received.pop();
 		expect(watermark).toEqual({ stream_id: ticket, sequence: received.at(-1).sequence + 1 });
 		await activate(a);
+	});
+
+	it('withholds occurrences through a write-only projection while retaining the admin event', async () => {
+		const properties = db.getRepository(ChannelPropertyEntity);
+		const id = kitchen.channels[1].properties[0].id;
+		try {
+			await properties.update(id, { permissions: [PermissionType.WRITE_ONLY] });
+			await activate(a);
+			reset();
+			bus.emit(Devices.CHANNEL_INPUT_OCCURRENCE, occurrence(hidden));
+			await flush();
+			expect(admin.events(Devices.CHANNEL_INPUT_OCCURRENCE).some((m) => m.payload.propertyId === id)).toBe(true);
+			expect(a.events(Devices.CHANNEL_INPUT_OCCURRENCE)).toHaveLength(0);
+		} finally {
+			await properties.update(id, { permissions: [PermissionType.READ_ONLY] });
+		}
 	});
 
 	it('excludes suggestions and private conversation messages even for the selected space', async () => {

@@ -14,8 +14,10 @@ class SecureStorageFallback {
   SecureStorageFallback({String? directory}) {
     final storageDir = Directory(
       directory ??
-          const String.fromEnvironment('FB_SECURE_STORAGE_PATH',
-              defaultValue: '/var/smart-panel'),
+          const String.fromEnvironment(
+            'FB_SECURE_STORAGE_PATH',
+            defaultValue: '/var/smart-panel',
+          ),
     );
 
     try {
@@ -45,17 +47,18 @@ class SecureStorageFallback {
       return parsed.map((k, v) => MapEntry(k, v.toString()));
     } catch (e) {
       stderr.writeln(
-          '[SecureStorageFallback] The storage file is damaged (${e.runtimeType}), starting without it');
+        '[SecureStorageFallback] The storage file is damaged (${e.runtimeType}), starting without it',
+      );
 
       return {};
     }
   }
 
   /// Replaces the file in one step, so an interrupted write leaves the old one.
-  Future<void> _writeFile() async {
+  Future<void> _writeFile([Map<String, String>? values]) async {
     final next = File('${_storageFile.path}.tmp');
 
-    await next.writeAsString(jsonEncode(_cache), flush: true);
+    await next.writeAsString(jsonEncode(values ?? _cache), flush: true);
     await next.rename(_storageFile.path);
   }
 
@@ -78,8 +81,9 @@ class SecureStorageFallback {
       try {
         await _writeFile();
       } catch (e) {
-        stderr
-            .writeln('[SecureStorageFallback] Failed to write key "$key": $e');
+        stderr.writeln(
+          '[SecureStorageFallback] Failed to write key "$key": $e',
+        );
 
         if (throwOnFailure) {
           if (hadKey) {
@@ -94,6 +98,29 @@ class SecureStorageFallback {
     });
   }
 
+  /// Serialize installation identity creation with token and preference writes.
+  /// Only publish a new identity in memory once it is durable.
+  Future<String> readOrCreate(
+    String key,
+    Future<String> Function() create,
+  ) async {
+    late String value;
+    await _enqueue(() async {
+      final stored = _cache[key];
+      if (stored != null) {
+        value = stored;
+        return;
+      }
+
+      value = await create();
+      final updated = {..._cache, key: value};
+      await _writeFile(updated);
+      _cache = updated;
+    });
+
+    return value;
+  }
+
   Future<String?> read({required String key}) async {
     try {
       return _cache[key];
@@ -103,14 +130,23 @@ class SecureStorageFallback {
     }
   }
 
-  Future<void> delete({required String key}) {
+  Future<void> delete({required String key, bool throwOnFailure = false}) {
     return _enqueue(() async {
+      if (throwOnFailure) {
+        // A pairing reset must not appear complete until the rename succeeds.
+        final updated = {..._cache}..remove(key);
+        await _writeFile(updated);
+        _cache = updated;
+        return;
+      }
+
       try {
         _cache.remove(key);
         await _writeFile();
       } catch (e) {
-        stderr
-            .writeln('[SecureStorageFallback] Failed to delete key "$key": $e');
+        stderr.writeln(
+          '[SecureStorageFallback] Failed to delete key "$key": $e',
+        );
       }
     });
   }

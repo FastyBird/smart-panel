@@ -33,6 +33,14 @@ void main() {
         return Future.value({'lightLux': 'denied'});
       });
 
+      const home = MethodChannel('com.fastybird.smartpanel/home');
+      final homeCalls = <String>[];
+      messenger.setMockMethodCallHandler(home, (call) async {
+        homeCalls.add(call.method);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(home, null));
+
       diagnostic.main();
       await tester.pumpAndSettle();
       expect(requests, isEmpty);
@@ -60,6 +68,8 @@ void main() {
       expect(requests, hasLength(2));
       expect(find.textContaining('lightLux = denied'), findsOneWidget);
       expect(find.textContaining('42.0'), findsNothing);
+      expect(find.text('Android Home'), findsNothing);
+      expect(homeCalls, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );

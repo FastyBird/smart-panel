@@ -84,3 +84,7 @@ Regenerate the ignored OpenAPI and client outputs with `pnpm run generate:openap
 Run `bash apps/backend/test/fixtures/display-scope/snapshot.sh` to check the HTTP boundary and decode the
 resulting DDS-1 and integration fixtures with the generated Dart client. The 13 backend scenarios and five
 Flutter tests passed. Nine related backend suites passed all 265 tests.
+
+The display device integration suite also checks the Master limit with a full page of inactive devices,
+exactly 500 active devices and a 501st active device. Room summaries select ambient measurements in
+Celsius, convert Fahrenheit and skip other quantities and unsupported units.

@@ -5,7 +5,7 @@ Type: epic
 Scope: spec, backend, panel, admin, docs
 Size: large
 Parent: (none)
-Status: planned
+Status: in-progress
 Priority: P0
 Created: 2026-12-30
 GitHub: [#2049](https://github.com/FastyBird/smart-panel/issues/2049) · [Display Hardware Integration](https://github.com/FastyBird/smart-panel/milestone/24) milestone
@@ -68,9 +68,9 @@ screen mirroring, vendor firmware changes, raw audio transport over telemetry an
 
 | ID | Issue | Task | Scope | Size | Depends on | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| DHI-1 | [#2061](https://github.com/FastyBird/smart-panel/issues/2061) | [Define how registered displays expose device channels](../technical/TECH-DISPLAY-DEVICE-CONTRACT.md) | spec, backend, admin, panel, docs | medium | — | planned |
-| DHI-2 | [#2062](https://github.com/FastyBird/smart-panel/issues/2062) | [Link a managed device to each registered display](../features/FEATURE-DISPLAY-DEVICE-LIFECYCLE.md) | backend | medium | [DHI-1](../technical/TECH-DISPLAY-DEVICE-CONTRACT.md) | planned |
-| DHI-3 | [#2063](https://github.com/FastyBird/smart-panel/issues/2063) | [Negotiate hardware capabilities on registration and reconnect](../features/FEATURE-DISPLAY-CAPABILITY-REPORT.md) | backend, panel | medium | [DHI-2](../features/FEATURE-DISPLAY-DEVICE-LIFECYCLE.md) | planned |
+| DHI-1 | [#2061](https://github.com/FastyBird/smart-panel/issues/2061) | [Define how registered displays expose device channels](../technical/TECH-DISPLAY-DEVICE-CONTRACT.md) | spec, backend, admin, panel, docs | medium | — | done |
+| DHI-2 | [#2062](https://github.com/FastyBird/smart-panel/issues/2062) | [Link a managed device to each registered display](../features/FEATURE-DISPLAY-DEVICE-LIFECYCLE.md) | backend | medium | [DHI-1](../technical/TECH-DISPLAY-DEVICE-CONTRACT.md) | done |
+| DHI-3 | [#2063](https://github.com/FastyBird/smart-panel/issues/2063) | [Negotiate hardware capabilities on registration and reconnect](../features/FEATURE-DISPLAY-CAPABILITY-REPORT.md) | backend, panel | medium | [DHI-2](../features/FEATURE-DISPLAY-DEVICE-LIFECYCLE.md) | done |
 | DHI-4 | [#2064](https://github.com/FastyBird/smart-panel/issues/2064) | [Publish fresh display sensor values and input events through Devices](../features/FEATURE-DISPLAY-SENSOR-REPORTING.md) | backend, panel | medium | [DHI-3](../features/FEATURE-DISPLAY-CAPABILITY-REPORT.md) | planned |
 | DHI-5 | [#2065](https://github.com/FastyBird/smart-panel/issues/2065) | [Simulate two displays and their hardware without a physical panel](../technical/TECH-DISPLAY-HARDWARE-SIMULATOR.md) | backend, panel | medium | [DHI-4](../features/FEATURE-DISPLAY-SENSOR-REPORTING.md) | planned |
 | DHI-6 | [#2066](https://github.com/FastyBird/smart-panel/issues/2066) | [Route device commands through the existing display settings owner](../features/FEATURE-DISPLAY-DEVICE-COMMANDS.md) | backend | medium | [DHI-3](../features/FEATURE-DISPLAY-CAPABILITY-REPORT.md) | planned |

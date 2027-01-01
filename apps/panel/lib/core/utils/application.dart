@@ -62,63 +62,15 @@ class AppInfo {
     return false;
   }
 
-  /// Get or create a persistent unique device identifier
-  /// This is stored in secure storage and persists across app restarts
-  /// Each emulator/device has its own isolated storage, so IDs will be unique
+  /// Preserve the mobile identifier and its original address derivation.
   static Future<String> getPersistentDeviceId() async {
-    try {
-      String? storedId;
+    const storage = FlutterSecureStorage();
+    final stored = await storage.read(key: _deviceIdKey);
+    if (stored != null && stored.isNotEmpty) return stored;
 
-      // Read existing ID from storage
-      if (Platform.isAndroid || Platform.isIOS) {
-        final storage = const FlutterSecureStorage();
-
-        storedId = await storage.read(key: _deviceIdKey);
-
-        if (storedId == null || storedId.isEmpty) {
-          // Generate new UUID and store it
-          storedId = const Uuid().v4();
-
-          await storage.write(key: _deviceIdKey, value: storedId);
-
-          if (kDebugMode) {
-            debugPrint('[APP INFO] Generated new device ID: $storedId');
-          }
-        } else {
-          if (kDebugMode) {
-            debugPrint('[APP INFO] Using stored device ID: $storedId');
-          }
-        }
-      } else {
-        // Linux/other platforms
-        final storage = SecureStorageFallback();
-
-        storedId = await storage.read(key: _deviceIdKey);
-
-        if (storedId == null || storedId.isEmpty) {
-          storedId = const Uuid().v4();
-
-          await storage.write(key: _deviceIdKey, value: storedId);
-
-          if (kDebugMode) {
-            debugPrint('[APP INFO] Generated new device ID: $storedId');
-          }
-        } else {
-          if (kDebugMode) {
-            debugPrint('[APP INFO] Using stored device ID: $storedId');
-          }
-        }
-      }
-
-      return storedId;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[APP INFO] Error getting persistent device ID: $e');
-      }
-
-      // Fallback to a random ID (won't persist but at least works)
-      return const Uuid().v4();
-    }
+    final id = const Uuid().v4();
+    await storage.write(key: _deviceIdKey, value: id);
+    return id;
   }
 
   /// Convert a string to MAC address format using hash
@@ -273,48 +225,56 @@ class AppInfo {
     version = version.isNotEmpty ? version : '0.0.0';
     build = build.isNotEmpty ? build : '0';
 
-    return AppVersion(
-      version: version,
-      build: build,
-    );
+    return AppVersion(version: version, build: build);
   }
 
-  static Future<String> getMacAddress([String interface = 'eth0']) async {
-    // For Android/iOS, use persistent device ID to generate a unique MAC
-    // Each emulator/device has isolated storage, so IDs will be unique
+  static Future<String> getMacAddress({
+    required SecureStorageFallback? linuxStorage,
+  }) async {
     if (Platform.isAndroid || Platform.isIOS) {
       final deviceId = await getPersistentDeviceId();
+      return stringToMacFormat('device:$deviceId');
+    }
 
-      final generatedMac = stringToMacFormat('device:$deviceId');
+    return installationAddress(linuxStorage!, () async {
+      if (!Platform.isLinux) return null;
+      return File('/sys/class/net/eth0/address').readAsString();
+    });
+  }
 
-      if (kDebugMode) {
-        debugPrint(
-          '[APP INFO] Generated MAC from persistent device ID "$deviceId": $generatedMac',
-        );
+  static bool _usable(String address) =>
+      RegExp(r'^[0-9a-f]{2}(:[0-9a-f]{2}){5}$').hasMatch(address) &&
+      !const {
+        '00:00:00:00:00:00',
+        '02:00:00:00:00:00',
+        'ff:ff:ff:ff:ff:ff',
+      }.contains(address);
+
+  /// Called only when pairing. Keep the installation address once selected,
+  /// including after a reboot with a newly available Ethernet interface.
+  static Future<String> installationAddress(
+    SecureStorageFallback storage,
+    Future<String?> Function() readEthernet,
+  ) async {
+    const key = 'display_installation_address';
+    final address = await storage.readOrCreate(key, () async {
+      try {
+        final ethernet = (await readEthernet())?.trim().toLowerCase();
+        if (ethernet != null && _usable(ethernet)) return ethernet;
+      } on FileSystemException {
+        // No usable eth0 on this installation.
       }
 
-      return generatedMac;
+      String candidate;
+      do {
+        candidate = stringToMacFormat('device:${const Uuid().v4()}');
+      } while (!_usable(candidate));
+      return candidate;
+    });
+    if (!_usable(address)) {
+      throw StateError('Invalid stored display installation address');
     }
-
-    // For Linux (Raspberry Pi), try to read real MAC address
-    if (Platform.isLinux) {
-      try {
-        final result =
-            await Process.run('cat', ['/sys/class/net/$interface/address']);
-
-        if (result.exitCode == 0) {
-          final mac = (result.stdout as String).trim();
-
-          // Check if it's a valid, non-zero MAC address
-          if (mac.isNotEmpty && mac != '00:00:00:00:00:00') {
-            return mac;
-          }
-        }
-      } catch (_) {}
-    }
-
-    // Return dummy MAC if real one can't be retrieved
-    return '00:00:00:00:00:00';
+    return address;
   }
 }
 
@@ -322,10 +282,7 @@ class AppVersion {
   final String version;
   final String build;
 
-  const AppVersion({
-    required this.version,
-    required this.build,
-  });
+  const AppVersion({required this.version, required this.build});
 
   @override
   String toString() => 'v$version+$build';
