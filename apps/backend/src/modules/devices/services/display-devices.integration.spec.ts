@@ -295,6 +295,29 @@ describe('Display devices with SQLite and the DDS-3 selection', () => {
 		}
 	});
 
+	it('requires independent occurrence grants on a projected input and its active source', async () => {
+		const projection = kitchen.channels[1].properties[0].id;
+		const backing = source.channels[1].properties[0].id;
+		const properties = db.getRepository(ChannelPropertyEntity);
+		const observe = async () => {
+			const watch = { readable: new Set<string>(), inputs: new Set<string>(), dependencies: new Set<string>() };
+			await service.read([kitchen.id], watch);
+			expect(watch.inputs.has(backing)).toBe(false);
+			return { input: watch.inputs.has(projection), value: watch.readable.has(projection) };
+		};
+		expect(await observe()).toEqual({ input: true, value: true });
+		await properties.update(projection, { permissions: [PermissionType.WRITE_ONLY] });
+		expect(await observe()).toEqual({ input: false, value: false });
+		await properties.update(projection, { permissions: [PermissionType.EVENT_ONLY] });
+		expect(await observe()).toEqual({ input: true, value: false });
+		await properties.update(backing, { permissions: [PermissionType.WRITE_ONLY] });
+		expect(await observe()).toEqual({ input: false, value: false });
+		await properties.update(backing, { permissions: [PermissionType.EVENT_ONLY] });
+		expect(await observe()).toEqual({ input: true, value: false });
+		await db.getRepository(DeviceEntity).update(source.id, { enabled: false });
+		expect(await observe()).toEqual({ input: false, value: false });
+	});
+
 	it('omits disabled owners, orphaned values and hidden source references even with a warm cache', async () => {
 		const linked = () => service.read([kitchen.id]);
 		expect((await linked()).devices[0].channels[0].properties[0].value.value).toBe(true);

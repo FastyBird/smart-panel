@@ -81,23 +81,32 @@ function ambientCelsius(property: MeasurementProperty): number | null {
 	}
 }
 
-function readableProperty(property: ChannelPropertyEntity, active: (device: DeviceEntity) => boolean): boolean {
-	if (!permissionSatisfied(PermissionType.READ_ONLY, new Set(property.permissions))) return false;
+function canReadValue(property: ChannelPropertyEntity): boolean {
+	return permissionSatisfied(PermissionType.READ_ONLY, new Set(property.permissions));
+}
+
+function acceptsInput(property: ChannelPropertyEntity): boolean {
+	// Match ChannelInputOccurrencesService. Writable state is not an input occurrence grant.
+	return property.permissions.some((p) => p === PermissionType.EVENT_ONLY || p === PermissionType.READ_ONLY);
+}
+
+function observable(
+	property: ChannelPropertyEntity,
+	active: (device: DeviceEntity) => boolean,
+	permitted: (property: ChannelPropertyEntity) => boolean,
+): boolean {
+	if (!permitted(property)) return false;
 	if (!(property instanceof VirtualChannelPropertyEntity) || !property.isProjecting) return true;
 	const source = property.sourceProperty;
 	if (!source || typeof source.channel !== 'object') return false;
 	const owner = source.channel?.device;
-	return (
-		!!owner &&
-		typeof owner !== 'string' &&
-		active(owner) &&
-		permissionSatisfied(PermissionType.READ_ONLY, new Set(source.permissions))
-	);
+	return !!owner && typeof owner !== 'string' && active(owner) && permitted(source);
 }
 
 /** Live routing only. Source IDs invalidate a projection but never admit source observations. */
 export interface DisplayDeviceWatch {
 	readable: Set<string>;
+	inputs: Set<string>;
 	dependencies: Set<string>;
 }
 
@@ -277,6 +286,26 @@ export class DisplayDevicesService {
 		return bounded(graph);
 	}
 
+	/** A ring can arrive before a stream is ready. Check its inputs without reading any values. */
+	async doorbellInputs(ids: string[]) {
+		const enabled = new Map<string, boolean>();
+		const active = (device: DeviceEntity) => this.isActive(device, enabled);
+		const inputs = new Map<string, { deviceId: string; channelId: string }>();
+		for (let i = 0; i < ids.length; i += DISPLAY_DEVICE_BATCH_SIZE) {
+			for (const device of await this.structure(ids.slice(i, i + DISPLAY_DEVICE_BATCH_SIZE), false)) {
+				if (!active(device)) continue;
+				for (const channel of device.channels) {
+					if (channel.category !== ChannelCategory.DOORBELL) continue;
+					for (const property of channel.properties) {
+						if (observable(property, active, acceptsInput))
+							inputs.set(property.id, { deviceId: device.id, channelId: channel.id });
+					}
+				}
+			}
+		}
+		return inputs;
+	}
+
 	private async load(ids: string[], summary = false, watch?: DisplayDeviceWatch) {
 		const enabled = new Map<string, boolean>();
 		const active = (device: DeviceEntity) => this.isActive(device, enabled);
@@ -301,7 +330,8 @@ export class DisplayDevicesService {
 							if (owner) watch.dependencies.add(typeof owner === 'string' ? owner : owner.id);
 						}
 					}
-					if (readableProperty(property, active)) {
+					if (watch && observable(property, active, acceptsInput)) watch.inputs.add(property.id);
+					if (observable(property, active, canReadValue)) {
 						readable.push(property);
 						watch?.readable.add(property.id);
 					}
