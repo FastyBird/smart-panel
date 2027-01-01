@@ -582,6 +582,105 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 		});
 	});
 
+	it('corrects the cached time of an unchanged reading after a clock rollback and a fresh grant', async () => {
+		const panel = await app.panel();
+		await panel.declare([proximity]);
+		const property = await panel.read('proximity', PropertyCategory.DETECTED);
+		await expect(panel.send(near(true))).resolves.toEqual(ok);
+		const before = Date.now();
+		const changes = jest.fn();
+		app.events.on(EventType.CHANNEL_PROPERTY_VALUE_SET, changes);
+		try {
+			jest.setSystemTime(before - 60000);
+			await panel.declare([proximity]);
+			await expect(panel.send(near(true))).resolves.toEqual(ok);
+			const corrected = new Date().toISOString();
+			property.value = await app.values.readLatest(property);
+			expect(property.value).toMatchObject({ value: true, lastUpdated: corrected });
+			expect(app.values.readValueSince(property)).toBe(corrected);
+			jest.advanceTimersByTime(1000);
+			await expect(panel.send(near(true))).resolves.toEqual(ok);
+			expect((await app.values.readLatest(property)).lastUpdated).toBe(new Date().toISOString());
+			expect(app.values.readValueSince(property)).toBe(corrected);
+			expect(changes).not.toHaveBeenCalled();
+		} finally {
+			app.events.off(EventType.CHANNEL_PROPERTY_VALUE_SET, changes);
+			jest.setSystemTime(before);
+		}
+	});
+
+	it.each([-60000, 60000])('cancels a duration when a %i ms clock step invalidates its only reading', async (step) => {
+		const panel = await app.panel();
+		await panel.declare([proximity]);
+		const { id: propertyId } = await panel.read('proximity', PropertyCategory.DETECTED);
+		const fired = jest.fn();
+		const stop = app.tracker.watch({ propertyId, to: true, forSeconds: 2 }, fired);
+		await app.tracker.settled();
+		const before = Date.now();
+		try {
+			await expect(panel.send(near(true))).resolves.toEqual(ok);
+			expect(app.tracker.pendingTimers()).toBe(1);
+			jest.setSystemTime(before + step);
+			jest.advanceTimersByTime(2000);
+			expect(fired).not.toHaveBeenCalled();
+			expect(app.tracker.read(propertyId).status).toBe('invalid');
+			await panel.declare([proximity]);
+			await expect(panel.send(near(true))).resolves.toEqual(ok);
+			jest.advanceTimersByTime(1999);
+			expect(fired).not.toHaveBeenCalled();
+			jest.advanceTimersByTime(1);
+			expect(fired).toHaveBeenCalledTimes(1);
+		} finally {
+			stop();
+			jest.setSystemTime(before);
+		}
+	});
+
+	it('ends pending durations on an invalid read and waits for a new measurement even if the clock recovers', async () => {
+		const panel = await app.panel();
+		await panel.declare([proximity]);
+		const property = await panel.read('proximity', PropertyCategory.DETECTED);
+		const fired = jest.fn();
+		const stop = app.tracker.watch({ propertyId: property.id, to: true, forSeconds: 2 }, fired);
+		await app.tracker.settled();
+		const before = Date.now();
+		try {
+			await expect(panel.send(near(true))).resolves.toEqual(ok);
+			jest.setSystemTime(before - 60000);
+			expect(app.tracker.read(property.id).status).toBe('invalid');
+			expect(app.tracker.pendingTimers()).toBe(0);
+			jest.setSystemTime(before);
+			jest.advanceTimersByTime(2000);
+			expect(fired).not.toHaveBeenCalled();
+			expect(app.values.readQualifiedSample(property, 60000)).toBeNull();
+			await expect(panel.send(near(true))).resolves.toEqual(ok);
+			expect(app.tracker.read(property.id)).toEqual({ status: 'ok', value: true });
+			jest.advanceTimersByTime(2000);
+			expect(fired).toHaveBeenCalledTimes(1);
+		} finally {
+			stop();
+			jest.setSystemTime(before);
+		}
+	});
+
+	it('checks the latest equal reading for a duration that outlives its original lease', async () => {
+		const panel = await app.panel();
+		await panel.declare([proximity]);
+		const { id: propertyId } = await panel.read('proximity', PropertyCategory.DETECTED);
+		await expect(panel.send(near(true))).resolves.toEqual(ok);
+		const fired = jest.fn();
+		const stop = app.tracker.watch({ propertyId, to: true, forSeconds: 35 }, fired);
+		await app.tracker.settled();
+		try {
+			jest.advanceTimersByTime(20000);
+			await expect(panel.send(near(true))).resolves.toEqual(ok);
+			jest.advanceTimersByTime(15000);
+			expect(fired).toHaveBeenCalledTimes(1);
+		} finally {
+			stop();
+		}
+	});
+
 	it('restores admission after a clock rollback without replenishing the socket budget or replaying input', async () => {
 		const panel = await app.panel();
 		const channels = [proximity, button('left')];

@@ -245,6 +245,23 @@ describe('PropertyValueService', () => {
 			).resolves.toEqual(denied);
 			expect(service.readQualifiedSample(property, 60000)?.value).toBe(21);
 		});
+		it('preserves the equal-value cache until clock recovery passes the final grant check', async () => {
+			const target = Object.assign(new ChannelPropertyEntity(), property);
+			const now = Date.now();
+			const future = new Date(now + 60000);
+			await service.write(target, 45, future);
+			const evidence = { sampledAt: new Date(now), receivedAt: new Date(now), provenance: 'live' as const };
+			const revalidate = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+			await expect(
+				service.writeSampleWithState(target, 45, { ...evidence, gatewayClockGrant: true, revalidate }),
+			).resolves.toEqual({ changed: false, state: null });
+			expect(revalidate).toHaveBeenCalledTimes(2);
+			expect((await service.readLatest(target)).lastUpdated).toBe(future.toISOString());
+			await service.writeSampleWithState(target, 45, { ...evidence, revalidate: () => Promise.resolve(true) });
+			target.value = await service.readLatest(target);
+			expect(target.value.lastUpdated).toBe(future.toISOString());
+			expect(service.readValueSince(target)).toBe(future.toISOString());
+		});
 		it('preserves sample age, accepts equal reports, and removes faulted live authority', async () => {
 			const now = Date.now();
 			const report = (value: number | null, at: number) =>

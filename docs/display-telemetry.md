@@ -57,7 +57,9 @@ or received it more than one millisecond before the lower bound at dispatch. Com
 allows for processing and return delays. The new grant keeps the socket's gesture history and rate
 limit. Its first live measurement establishes a baseline without firing a transition. A revalidated
 live measurement can replace a timestamp that is now in the gateway's future, including after a
-cold storage read. Older measurements within the grant still fail ordering checks.
+cold storage read. If the cached value is unchanged, the accepted measurement corrects its update
+time and starts a fresh period at that value without emitting a scalar change. Older measurements
+within the grant still fail ordering checks.
 
 An acknowledgement can lower the clock estimate while later measurements are queued. For each
 channel and property in the current capability revision, the panel remembers the local measurement
@@ -125,7 +127,10 @@ Only accepted samples can reach the history queue or shared storage.
 
 Devices records live evidence separately from scalar changes. A reading expires 30 seconds from
 observation, earlier on loss of authority. Disconnect, an invalidated grant or expiry withdraws current
-state and cancels pending automation durations. Stored history cannot restore live evidence. The first
+state and cancels pending automation durations. Conditions and duration timers check the latest
+measurement's lease before using it. A repeated measurement can renew the lease without restarting
+the timer. Once a clock correction invalidates a reading, changing the clock back cannot revive it.
+Stored history cannot restore live evidence. The first
 new value can satisfy a pending wait for a target state. It cannot establish an edge across the gap.
 Threshold watches retain their hysteresis state. Unfinished durations restart from the fresh reading
 and completed durations stay latched until the value leaves the target band. A button occurrence uses

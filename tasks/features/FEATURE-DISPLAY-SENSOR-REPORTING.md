@@ -68,6 +68,9 @@ Clock rollback tests exercise a queued gesture, a correction during silence and 
 before receipt or while a report is in flight. They distinguish processing delays from clock changes.
 SQLite verifies that a new grant recovers live state without a false edge, replayed input or a reset
 of the socket's rate limit. A cold read rejects replays and revoked reports against future history.
+An equal reading repairs a future cache timestamp only after final authorization. Duration tests
+step the gateway clock in both directions, restore the clock without a new reading and keep a
+valid timer running across equal-value heartbeats.
 SQLite tests reject an old gesture after 513 other presses and a capability refresh. At the 65,536-pair limit,
 tests verify session renewal, a lost acknowledgement and fresh input without replay on the new socket.
 Cold-reader tests cover both buffered and shared history writes after credential revocation.

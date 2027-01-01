@@ -132,6 +132,7 @@ export class AutomationStateTrackerService implements OnModuleDestroy {
 		this.tracker = new StateTracker(clock ?? systemTrackerClock, {
 			onTrack: (propertyId) => this.startBaseline(propertyId),
 			onUntrack: (propertyId) => this.forgetDevice(propertyId),
+			isCurrent: (propertyId) => this.propertyValueService.isSampleLeaseCurrent(propertyId),
 			onError: (error, propertyId) => {
 				this.logger.error(`A watch of property id=${propertyId} failed: ${describeError(error)}`);
 			},

@@ -171,7 +171,10 @@ export class PropertyValueService {
 
 	private sampleGeneration = 0;
 	private readonly samples = new Map<string, QualifiedPropertySample & Pick<PropertySampleEvidence, 'isCurrent'>>();
-	private readonly liveWatermarks = new Map<string, { sampledAt: number; invalid: boolean }>();
+	private readonly liveWatermarks = new Map<
+		string,
+		{ sampledAt: number; invalid: boolean; gatewayClockGrant?: true }
+	>();
 	/** Sample times of the latest live device reports per property, oldest first (process-local). */
 	private readonly reportTimes = new Map<string, number[]>();
 	/** Cached states shown from a replay of unknown age: displayed, never recorded in history. */
@@ -443,6 +446,12 @@ export class PropertyValueService {
 				if (result.state !== null) {
 					if (pending && !ageUnknown) {
 						if (result.changed) result.state.trend = this.recordTrend(property, key, value);
+						// An equal-value write normally keeps the later timestamp. Repair the
+						// staged copy only after the new grant has passed its final check.
+						if (this.observedAt(result.state) > clockCeiling) {
+							result.state.lastUpdated = new Date(sampledAt).toISOString();
+							this.valueSinceMap.set(key, result.state.lastUpdated);
+						}
 						this.setCachedState(key, result.state);
 					}
 					const sample: AcceptedPropertySample = Object.freeze({
@@ -466,7 +475,7 @@ export class PropertyValueService {
 						reasons: Object.freeze([]),
 					});
 					if (live) {
-						this.liveWatermarks.set(key, { sampledAt, invalid: false });
+						this.liveWatermarks.set(key, { sampledAt, invalid: false, gatewayClockGrant: evidence.gatewayClockGrant });
 						if (watermark && watermark.sampledAt > clockCeiling) this.reportTimes.delete(key);
 						// A replay re-sends an earlier report; it says nothing about how often the device reports.
 						if (evidence.replay !== true) this.recordReport(key, sampledAt);
@@ -642,6 +651,13 @@ export class PropertyValueService {
 				expiry !== null && Number.isFinite(new Date(expiry).getTime()) ? new Date(expiry).toISOString() : null,
 			reasons,
 		};
+	}
+
+	/** Recheck the latest grant, including equal-value renewals that emit no scalar change. */
+	isSampleLeaseCurrent(propertyId: string): boolean {
+		return (
+			!this.liveWatermarks.get(propertyId)?.gatewayClockGrant || this.samples.get(propertyId)?.isCurrent?.() === true
+		);
 	}
 
 	/** Captures physical source-lease continuity without treating later packets as new authority. */

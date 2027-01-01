@@ -22,7 +22,14 @@ import { DISPLAY_GRANT_INVALIDATED } from './display-capabilities.service';
 
 // Only retain this source lease in Devices, without the previous sample or the admission callbacks.
 function sourceLease(receivedAt: number, expires: number, sourceIsCurrent: () => boolean) {
-	return () => Date.now() >= receivedAt && Date.now() < expires && sourceIsCurrent();
+	// Once a clock step breaks continuity, returning to the old time range
+	// cannot revive this reading. Only a new observation can establish a lease.
+	let expired = false;
+	return () => {
+		const now = Date.now();
+		if (now < receivedAt || now >= expires) expired = true;
+		return !expired && sourceIsCurrent();
+	};
 }
 
 interface LiveReading {

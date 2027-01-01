@@ -103,6 +103,8 @@ export type StateReadResult =
 	| { status: 'invalid' | 'offline'; value: TrackedValue | null };
 
 export interface StateTrackerHooks {
+	/** A source can lose authority before its next scheduled expiry notification. */
+	isCurrent?(propertyId: string): boolean;
 	/** A property got its first reference: the place to read its baseline and hand it to `seed()` */
 	onTrack?(propertyId: string): void;
 	/** The last reference to a property was released and its value was dropped */
@@ -343,6 +345,7 @@ export class StateTracker {
 
 		if (!entry || !entry.known) return { status: 'unknown' };
 		if (!entry.online) return { status: 'offline', value: entry.value };
+		this.checkLease(propertyId, entry);
 		if (!entry.valid || entry.value === null) return { status: 'invalid', value: entry.value };
 
 		return { status: 'ok', value: entry.value };
@@ -559,6 +562,17 @@ export class StateTracker {
 		}
 	}
 
+	private checkLease(propertyId: string, entry: Entry): void {
+		if (!entry.valid || !this.hooks.isCurrent) return;
+		let current = false;
+		this.callHook(propertyId, () => {
+			current = this.hooks.isCurrent(propertyId);
+		});
+		if (current) return;
+		entry.valid = false;
+		this.suspend(entry);
+	}
+
 	private startTimer(entry: Entry, watch: Watch, rearmed: boolean): void {
 		const startedAt = this.clock.now();
 		const propertyId = watch.spec.propertyId;
@@ -567,8 +581,10 @@ export class StateTracker {
 			() => {
 				watch.timer = undefined;
 
-				// Defensive: a duration is cancelled whenever the value stops being usable
-				if (!entry.watches.has(watch) || !this.usable(entry) || entry.value === null) return;
+				if (!entry.watches.has(watch)) return;
+				// The duration runs on monotonic time, but the source lease can expire on a wall-clock step.
+				this.checkLease(propertyId, entry);
+				if (!this.usable(entry) || entry.value === null) return;
 
 				watch.fired = true;
 
