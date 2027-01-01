@@ -28,6 +28,7 @@ import 'package:fastybird_smart_panel/modules/system/views/system_info/view.dart
 import 'package:fastybird_smart_panel/modules/weather/models/location.dart';
 import 'package:fastybird_smart_panel/modules/weather/service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/wake_word.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,7 +135,13 @@ class _System extends ChangeNotifier implements SystemService {
 class _Voice extends ChangeNotifier implements VoiceActivationService {
   _Voice([this.state = VoiceActivationState.listening, this.enabled = true]);
 
-  /// Whether sound activation is configured on.
+  @override
+  WakeWordModel? supportedModel = WakeWordModel.okayNabuV2;
+
+  @override
+  VoiceActivationFailure? failure;
+
+  /// Whether wake phrase activation is configured on.
   bool enabled;
 
   @override
@@ -151,8 +158,10 @@ class _Voice extends ChangeNotifier implements VoiceActivationService {
   }
 
   @override
-  VoiceActivationConfig get config =>
-      VoiceActivationConfig(enabled: enabled, wakeWord: 'Hey panel');
+  VoiceActivationConfig get config => VoiceActivationConfig(
+    enabled: enabled,
+    model: enabled ? supportedModel : null,
+  );
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -177,6 +186,7 @@ void main() {
     WidgetTester tester,
     Widget home, {
     Size size = const Size(640, 400),
+    Locale? locale,
   }) async {
     if (locator.isRegistered<ScreenService>()) {
       await locator.unregister<ScreenService>();
@@ -198,6 +208,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         key: UniqueKey(),
+        locale: locale,
         theme: AppTheme.lightTheme,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -493,8 +504,87 @@ void main() {
       return voice;
     }
 
-    SettingsSwitchRow thresholdSwitch(WidgetTester tester) =>
+    SettingsSwitchRow phraseSwitch(WidgetTester tester) =>
         tester.widget<SettingsSwitchRow>(find.byType(SettingsSwitchRow));
+
+    testWidgets(
+      'unqualified target offers only manual Buddy input on the square',
+      (tester) async {
+        final voice = register(VoiceActivationState.stopped, false)
+          ..supportedModel = null;
+        locator.registerSingleton<DisplayRepository>(_Display());
+        await mount(
+          tester,
+          const VoiceActivationSettingsPage(),
+          size: const Size(240, 240),
+        );
+        expect(phraseSwitch(tester).onChanged, isNull);
+        expect(find.text('Wake phrase'), findsOneWidget);
+        expect(find.text('Use the mic in Buddy to talk'), findsOneWidget);
+        expect(find.text('Okay Nabu'), findsNothing);
+        expect(find.text('Unavailable'), findsOneWidget);
+        expect(voice.updates, isEmpty);
+      },
+    );
+
+    for (final locale in AppLocalizations.supportedLocales) {
+      testWidgets(
+        'manual fallback and opt-in are localized in ${locale.languageCode}',
+        (tester) async {
+          final voice = register(VoiceActivationState.stopped, false)
+            ..supportedModel = null;
+          locator.registerSingleton<DisplayRepository>(_Display());
+          await mount(
+            tester,
+            const VoiceActivationSettingsPage(),
+            locale: locale,
+            size: const Size(208, 400),
+          );
+          final labels = AppLocalizations.of(
+            tester.element(find.byType(VoiceActivationSettingsPage)),
+          )!;
+          expect(labels.localeName, locale.languageCode);
+          expect(
+            find.text(labels.settings_voice_activation_manual),
+            findsOneWidget,
+          );
+          expect(phraseSwitch(tester).onChanged, isNull);
+          voice.supportedModel = WakeWordModel.okayNabuV2;
+          await mount(
+            tester,
+            const VoiceActivationSettingsPage(),
+            locale: locale,
+            size: const Size(240, 240),
+          );
+          expect(find.text('Okay Nabu'), findsOneWidget);
+          expect(
+            find.text(labels.settings_voice_activation_enable_description),
+            findsOneWidget,
+          );
+          expect(phraseSwitch(tester).value, isFalse);
+          expect(voice.updates, isEmpty);
+        },
+      );
+    }
+
+    testWidgets('model and input failures remain off and show their cause', (
+      tester,
+    ) async {
+      final voice = register(VoiceActivationState.stopped, false)
+        ..failure = VoiceActivationFailure.model;
+      locator.registerSingleton<DisplayRepository>(_Display());
+      await mount(
+        tester,
+        const VoiceActivationSettingsPage(),
+        size: const Size(208, 400),
+      );
+      expect(phraseSwitch(tester).value, isFalse);
+      expect(find.text('Model failed. Use the mic in Buddy'), findsOneWidget);
+      voice.failure = VoiceActivationFailure.microphone;
+      await mount(tester, const VoiceActivationSettingsPage());
+      expect(find.text('Check microphone access'), findsOneWidget);
+      expect(voice.updates, isEmpty);
+    });
 
     testWidgets('without a microphone the switch is off and says why', (
       tester,
@@ -510,8 +600,8 @@ void main() {
         size: const Size(400, 240),
       );
 
-      expect(thresholdSwitch(tester).value, isFalse);
-      expect(thresholdSwitch(tester).onChanged, isNull);
+      expect(phraseSwitch(tester).value, isFalse);
+      expect(phraseSwitch(tester).onChanged, isNull);
       expect(find.text('This panel has no microphone'), findsOneWidget);
       expect(find.byType(SettingsSliderRow), findsNothing);
       expect(find.text('Unavailable'), findsOneWidget);
@@ -524,8 +614,8 @@ void main() {
       );
       await mount(tester, const VoiceActivationSettingsPage());
 
-      expect(thresholdSwitch(tester).value, isFalse);
-      expect(thresholdSwitch(tester).onChanged, isNull);
+      expect(phraseSwitch(tester).value, isFalse);
+      expect(phraseSwitch(tester).onChanged, isNull);
       expect(
         find.text('The microphone is off. Turn it on in Audio'),
         findsOneWidget,
@@ -534,9 +624,9 @@ void main() {
       expect(find.text('Paused'), findsOneWidget);
     });
 
-    testWidgets('with the microphone off enabled sound activation can be '
+    testWidgets('with the microphone off enabled wake phrase activation can be '
         'turned off', (tester) async {
-      // The engine stopped, e.g. it failed to resume, but sound activation
+      // The engine stopped, e.g. it failed to resume, but wake phrase activation
       // stays configured on.
       final voice = register(VoiceActivationState.stopped);
       locator.registerSingleton<DisplayRepository>(
@@ -549,9 +639,9 @@ void main() {
         find.text('The microphone is off. Turn it on in Audio'),
         findsOneWidget,
       );
-      expect(thresholdSwitch(tester).value, isTrue);
-      expect(thresholdSwitch(tester).onChanged, isNotNull);
-      thresholdSwitch(tester).onChanged!(false);
+      expect(phraseSwitch(tester).value, isTrue);
+      expect(phraseSwitch(tester).onChanged, isNotNull);
+      phraseSwitch(tester).onChanged!(false);
       await tester.pump();
       expect(voice.updates.single.enabled, isFalse);
     });
@@ -570,25 +660,25 @@ void main() {
       expect(find.text('Listening'), findsOneWidget);
 
       // So the switch stays on, and turns the engine off.
-      expect(thresholdSwitch(tester).value, isTrue);
-      expect(thresholdSwitch(tester).onChanged, isNotNull);
-      thresholdSwitch(tester).onChanged!(false);
+      expect(phraseSwitch(tester).value, isTrue);
+      expect(phraseSwitch(tester).onChanged, isNotNull);
+      phraseSwitch(tester).onChanged!(false);
       await tester.pump();
       expect(voice.updates.single.enabled, isFalse);
     });
 
     testWidgets('follows the microphone while open', (tester) async {
-      register(VoiceActivationState.stopped);
+      register(VoiceActivationState.stopped, false);
       final display = _Display();
       locator.registerSingleton<DisplayRepository>(display);
       await mount(tester, const VoiceActivationSettingsPage());
 
-      expect(find.byType(SettingsSliderRow), findsOneWidget);
+      expect(phraseSwitch(tester).onChanged, isNotNull);
       expect(find.text('Stopped'), findsOneWidget);
 
       display.microphone = false;
       await tester.pump();
-      expect(find.byType(SettingsSliderRow), findsNothing);
+      expect(phraseSwitch(tester).onChanged, isNull);
       expect(find.text('Paused'), findsOneWidget);
       expect(
         find.text('The microphone is off. Turn it on in Audio'),
@@ -597,7 +687,7 @@ void main() {
 
       display.microphone = true;
       await tester.pump();
-      expect(find.byType(SettingsSliderRow), findsOneWidget);
+      expect(phraseSwitch(tester).onChanged, isNotNull);
       expect(find.text('Stopped'), findsOneWidget);
     });
 
@@ -612,36 +702,30 @@ void main() {
         const VoiceActivationSettingsPage(),
         size: const Size(400, 240),
       );
-      expect(
-        find.text('Loud sounds trigger recording and sending'),
-        findsOneWidget,
-      );
+      expect(find.text('Sends speech after this phrase'), findsOneWidget);
       display.choices.choose(SettingChoices.microphone, false);
       await tester.pump();
-      expect(thresholdSwitch(tester).onChanged, isNull);
+      expect(phraseSwitch(tester).onChanged, isNull);
       expect(find.text('Paused'), findsOneWidget);
     });
 
-    testWidgets('the switch follows the saved sound threshold', (tester) async {
+    testWidgets('the switch explicitly opts into the supported model', (
+      tester,
+    ) async {
       final voice = register();
       locator.registerSingleton<DisplayRepository>(_Display());
       await mount(tester, const VoiceActivationSettingsPage());
-      expect(thresholdSwitch(tester).value, isTrue);
+      expect(phraseSwitch(tester).value, isTrue);
 
-      thresholdSwitch(tester).onChanged!(false);
+      phraseSwitch(tester).onChanged!(false);
       await tester.pump();
-      expect(thresholdSwitch(tester).value, isFalse);
-      expect(
-        tester
-            .widget<SettingsSliderRow>(find.byType(SettingsSliderRow))
-            .enabled,
-        isFalse,
-      );
+      expect(phraseSwitch(tester).value, isFalse);
+      expect(voice.updates.last.model, isNull);
 
-      thresholdSwitch(tester).onChanged!(true);
-      expect(voice.updates.last.mode, VoiceActivationMode.soundThreshold);
+      phraseSwitch(tester).onChanged!(true);
+      expect(voice.updates.last.model, WakeWordModel.okayNabuV2);
       await tester.pump();
-      expect(thresholdSwitch(tester).value, isTrue);
+      expect(phraseSwitch(tester).value, isTrue);
     });
 
     testWidgets('with the microphone on it listens', (tester) async {
@@ -649,15 +733,12 @@ void main() {
       locator.registerSingleton<DisplayRepository>(_Display());
       await mount(tester, const VoiceActivationSettingsPage());
 
-      expect(thresholdSwitch(tester).value, isTrue);
-      expect(thresholdSwitch(tester).onChanged, isNotNull);
-      expect(find.text('Sound threshold'), findsOneWidget);
-      expect(
-        find.text('Loud sounds trigger recording and sending'),
-        findsOneWidget,
-      );
+      expect(phraseSwitch(tester).value, isTrue);
+      expect(phraseSwitch(tester).onChanged, isNotNull);
+      expect(find.text('Okay Nabu'), findsOneWidget);
+      expect(find.text('Sends speech after this phrase'), findsOneWidget);
       expect(find.textContaining('Hey panel'), findsNothing);
-      expect(find.byType(SettingsSliderRow), findsOneWidget);
+      expect(find.byType(SettingsSliderRow), findsNothing);
       expect(find.text('Listening'), findsOneWidget);
     });
   });
