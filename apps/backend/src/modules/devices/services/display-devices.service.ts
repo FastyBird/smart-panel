@@ -12,7 +12,7 @@ import { VirtualTransformConfigEntity } from '../../../plugins/devices-virtual/e
 import { transformContractErrors } from '../../../plugins/devices-virtual/services/virtual-transform-contract.utils';
 import { ConfigService } from '../../config/services/config.service';
 import type { DisplayContentScope } from '../../dashboard/services/display-content-scope';
-import { DEVICES_MODULE_NAME, PermissionType } from '../devices.constants';
+import { ChannelCategory, DEVICES_MODULE_NAME, PermissionType, PropertyCategory } from '../devices.constants';
 import { ChannelPropertyEntity, DeviceEntity } from '../entities/devices.entity';
 import { resolvePropertyUnit } from '../utils/property-metadata.utils';
 import { permissionSatisfied } from '../utils/property-permissions.utils';
@@ -26,6 +26,7 @@ import { PropertyValueService } from './property-value.service';
 // Match the catalog's small hydration batches. Bound each independent fan-out, including cold value lookups.
 export const DISPLAY_DEVICE_BATCH_SIZE = 8;
 export const DISPLAY_DEVICE_BATCH_ROW_LIMIT = 500;
+const MASTER_DEVICE_LIMIT = 500;
 
 async function bounded<T>(query: SelectQueryBuilder<T>): Promise<T[]> {
 	const { entities, raw } = await query
@@ -37,6 +38,7 @@ async function bounded<T>(query: SelectQueryBuilder<T>): Promise<T[]> {
 }
 
 type MeasurementProperty = ChannelPropertyEntity & {
+	measurementQuantity?: string;
 	dewPoint?: VirtualDewPointConfigEntity;
 	transform?: VirtualTransformConfigEntity;
 };
@@ -55,6 +57,27 @@ function measurement(property: MeasurementProperty) {
 	) {
 		property.unit = transform.unit;
 		property.measurementQuantity = transform.quantity;
+	}
+}
+
+/** Temperature channels may also carry derived quantities. Master always reports ambient Celsius. */
+function ambientCelsius(property: MeasurementProperty): number | null {
+	const { measurementQuantity, unit, value: state } = property;
+	if (measurementQuantity != null && measurementQuantity !== 'temperature') return null;
+	if (typeof state?.value !== 'number' || !Number.isFinite(state.value) || state.producer?.quality === 'unavailable') {
+		return null;
+	}
+	switch (unit?.trim().toLowerCase()) {
+		case '°c':
+		case 'c':
+		case 'celsius':
+			return state.value;
+		case '°f':
+		case 'f':
+		case 'fahrenheit':
+			return ((state.value - 32) / 9) * 5;
+		default:
+			return null;
 	}
 }
 
@@ -118,7 +141,71 @@ export class DisplayDevicesService {
 			.orderBy('device.id');
 	}
 
-	private structure(ids: string[]) {
+	/** Master needs counts and reported room temperatures, never other rooms' controls or full graphs. */
+	async readMaster(roomIds: string[]) {
+		const rooms = new Map(
+			roomIds.map((spaceId) => [
+				spaceId,
+				{ spaceId, totalDevices: 0, onlineDevices: 0, temperature: null as number | null },
+			]),
+		);
+		const summary = { totalDevices: 0, onlineDevices: 0, rooms: [...rooms.values()] };
+		if (!this.config.getModuleConfig(DEVICES_MODULE_NAME).enabled) return summary;
+		const ids = await this.masterDeviceIds();
+		for (let i = 0; i < ids.length; i += DISPLAY_DEVICE_BATCH_SIZE) {
+			const batch = await this.load(ids.slice(i, i + DISPLAY_DEVICE_BATCH_SIZE), true);
+			for (const device of batch) {
+				summary.totalDevices++;
+				if (device.status.online) summary.onlineDevices++;
+				const room = rooms.get(device.roomId);
+				if (!room) continue;
+				room.totalDevices++;
+				if (!device.status.online) continue;
+				room.onlineDevices++;
+				for (const channel of device.channels) {
+					for (const property of channel.properties) {
+						room.temperature ??= ambientCelsius(property);
+					}
+				}
+			}
+		}
+		return summary;
+	}
+
+	private isActive(device: DeviceEntity, enabled: Map<string, boolean>): boolean {
+		if (!device.enabled) return false;
+		// Built-in device integrations use their discriminator plus "-plugin", except Virtual.
+		const plugin = device instanceof VirtualDeviceEntity ? DEVICES_VIRTUAL_PLUGIN_NAME : device.type + '-plugin';
+		if (!enabled.has(plugin)) enabled.set(plugin, this.config.getPluginConfig(plugin).enabled === true);
+		return enabled.get(plugin) === true;
+	}
+
+	private async masterDeviceIds(): Promise<string[]> {
+		// Check integration membership in bounded pages before loading any channels or live state.
+		const enabled = new Map<string, boolean>();
+		const ids: string[] = [];
+		let after: string | undefined;
+		while (true) {
+			const query = this.db
+				.createQueryBuilder(DeviceEntity, 'device')
+				.select(['device.id', 'device.type', 'device.enabled'])
+				.where('device.hidden = :hidden AND device.enabled = :enabled', { hidden: false, enabled: true })
+				.orderBy('device.id')
+				.callListeners(false)
+				.limit(MASTER_DEVICE_LIMIT + 1);
+			if (after) query.andWhere('device.id > :after', { after });
+			const page = await query.getMany();
+			for (const device of page) {
+				if (!this.isActive(device, enabled)) continue;
+				if (ids.length === MASTER_DEVICE_LIMIT) throw new RangeError('Master summary exceeds device limit');
+				ids.push(device.id);
+			}
+			if (page.length <= MASTER_DEVICE_LIMIT) return ids;
+			after = page[page.length - 1].id;
+		}
+	}
+
+	private structure(ids: string[], summary: boolean) {
 		// Select the discriminators for provider-specific behavior, never device credentials or eager relations.
 		const graph = this.selected(ids)
 			.addSelect([
@@ -133,8 +220,15 @@ export class DisplayDevicesService {
 				'device.createdAt',
 				'device.updatedAt',
 			])
-			.leftJoinAndSelect('device.channels', 'channel')
-			.leftJoinAndSelect('channel.properties', 'property')
+			.leftJoinAndSelect('device.channels', 'channel', summary ? 'channel.category = :temperatureChannel' : undefined, {
+				temperatureChannel: ChannelCategory.TEMPERATURE,
+			})
+			.leftJoinAndSelect(
+				'channel.properties',
+				'property',
+				summary ? 'property.category = :temperatureProperty' : undefined,
+				{ temperatureProperty: PropertyCategory.TEMPERATURE },
+			)
 			.addOrderBy('channel.id')
 			.addOrderBy('property.id');
 		if (this.db.hasMetadata(VirtualDeviceEntity)) graph.addSelect('device.mode');
@@ -174,19 +268,13 @@ export class DisplayDevicesService {
 		return bounded(graph);
 	}
 
-	private async load(ids: string[]) {
+	private async load(ids: string[], summary = false) {
 		const enabled = new Map<string, boolean>();
-		const active = (device: DeviceEntity) => {
-			if (!device.enabled) return false;
-			// Built-in device integrations use their discriminator plus "-plugin", except Virtual.
-			const plugin = device instanceof VirtualDeviceEntity ? DEVICES_VIRTUAL_PLUGIN_NAME : device.type + '-plugin';
-			if (!enabled.has(plugin)) enabled.set(plugin, this.config.getPluginConfig(plugin).enabled === true);
-			return enabled.get(plugin);
-		};
-		const devices = (await this.structure(ids)).filter(active);
+		const active = (device: DeviceEntity) => this.isActive(device, enabled);
+		const devices = (await this.structure(ids, summary)).filter(active);
 		if (!devices.length) return [];
 
-		await this.attachControlsAndZones(devices);
+		if (!summary) await this.attachControlsAndZones(devices);
 		const readable: ChannelPropertyEntity[] = [];
 		for (const device of devices) {
 			for (const channel of device.channels) {
