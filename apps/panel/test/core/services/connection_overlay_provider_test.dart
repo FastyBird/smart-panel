@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.
 import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -82,6 +83,62 @@ void main() {
 
   tearDown(() {
     provider.dispose();
+  });
+
+  test('missing first socket event escalates once and recovers', () {
+    fakeAsync((clock) {
+      final connection = ConnectionStateManager(
+        now: () => DateTime(2026).add(clock.elapsed),
+      );
+      connection.watchFirstConnection();
+      clock.elapse(const Duration(seconds: 9));
+      connection.watchFirstConnection();
+      expect(connection.uiSeverity, ConnectionUISeverity.splash);
+      clock.elapse(const Duration(seconds: 1));
+      expect(connection.state, SocketConnectionState.reconnecting);
+      clock.elapse(const Duration(seconds: 60));
+      expect(connection.uiSeverity, ConnectionUISeverity.fullScreen);
+      connection.onConnected();
+      clock.elapse(const Duration(seconds: 70));
+      expect(connection.uiSeverity, ConnectionUISeverity.none);
+      connection.dispose();
+      expect(clock.nonPeriodicTimerCount + clock.periodicTimerCount, 0);
+    });
+  });
+
+  test('Home settings on a full-screen error never changes the pairing', () async {
+    provider.dispose();
+    var opened = 0;
+    provider = ConnectionOverlayProvider(
+      overlayManager: manager,
+      connectionManager: connection,
+      navigationService: NavigationService(),
+      onReconnect: () => reconnects++,
+      onChangeGateway: () => gatewayChanges++,
+      onOpenHomeSettings: () async {
+        opened++;
+        return false;
+      },
+    )..init();
+    connection.set(SocketConnectionState.offline, ConnectionUISeverity.fullScreen);
+    expect(actionLabels(), ['Android Home', 'Gateway setup', 'Try again']);
+    manager.register(AppOverlayEntry(
+      id: InactivityOverlayIds.inactivity,
+      displayType: OverlayDisplayType.fullScreen,
+      priority: 100,
+    ));
+    manager.show(InactivityOverlayIds.inactivity);
+    expect(actionLabels().first, 'Android Home after unlock');
+    expect(entry().actions.first.onPressed, isNull);
+    expect(manager.isCovered(InactivityOverlayIds.inactivity), isTrue);
+    expect(opened, 0);
+    manager.hide(InactivityOverlayIds.inactivity);
+    expect(actionLabels().first, 'Android Home');
+    entry().actions.first.onPressed!();
+    await Future<void>.delayed(Duration.zero);
+    expect(opened, 1);
+    expect(actionLabels().first, 'Home settings unavailable');
+    expect(reconnects + gatewayChanges, 0);
   });
 
   test('the banner says the connection is lost and offers no action', () {

@@ -550,23 +550,11 @@ class SystemModuleService {
         return false;
       }
 
-      // The backend will delete the display and revoke tokens.
-      // The display deleted event handler in DisplaysModuleService will
-      // trigger resetToDiscovery() which clears local data.
+      // The deletion event and this fallback share one local reset. On
+      // failure the app offers setup again without resending the command.
+      if (!await locator<StartupManagerService>().resetToDiscovery()) return false;
+
       _eventBus.fire(FactoryResetDoneEvent());
-
-      // As a fallback, also explicitly trigger reset to discovery
-      try {
-        final startupManager = locator.get<StartupManagerService>();
-        startupManager.resetToDiscovery();
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint(
-            '[SYSTEM MODULE] Could not trigger resetToDiscovery: $e',
-          );
-        }
-      }
-
       return true;
     } catch (e) {
       if (kDebugMode) {
@@ -734,7 +722,7 @@ class SystemModuleService {
   void _resetToDiscovery() {
     try {
       final startupManager = locator.get<StartupManagerService>();
-      startupManager.resetToDiscovery();
+      unawaited(startupManager.resetToDiscovery());
     } catch (e) {
       if (kDebugMode) {
         debugPrint(

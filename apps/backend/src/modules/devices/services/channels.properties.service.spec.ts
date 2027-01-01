@@ -136,6 +136,13 @@ describe('ChannelsPropertiesService', () => {
 	};
 
 	const mockManager: jest.Mocked<Partial<EntityManager>> = {
+		createQueryBuilder: jest.fn().mockReturnValue({
+			innerJoin: jest.fn().mockReturnThis(),
+			select: jest.fn().mockReturnThis(),
+			where: jest.fn().mockReturnThis(),
+			callListeners: jest.fn().mockReturnThis(),
+			getOne: jest.fn().mockResolvedValue({ ...mockChannel, device: { id: mockChannel.device } }),
+		}),
 		findOneOrFail: jest.fn(),
 		findOne: jest.fn(),
 		remove: jest.fn(),
@@ -1032,6 +1039,7 @@ describe('ChannelsPropertiesService', () => {
 			const created = toInstance(MockChannelProperty, { ...createDto, id: uuid().toString() });
 			const transactionalInsert = jest.fn().mockResolvedValue({ identifiers: [{}], generatedMaps: [], raw: [] });
 			const manager = {
+				createQueryBuilder: mockManager.createQueryBuilder,
 				getRepository: jest.fn().mockReturnValue({ insert: transactionalInsert }),
 			} as unknown as EntityManager;
 			const withStructuralWrite = jest
@@ -1061,6 +1069,9 @@ describe('ChannelsPropertiesService', () => {
 			expect(transactionalInsert).toHaveBeenCalledWith(created);
 			expect(legacyInsert).not.toHaveBeenCalled();
 			expect(lock.mock.invocationCallOrder[0]).toBeLessThan(withStructuralWrite.mock.invocationCallOrder[0]);
+			const parentRead = mockManager.createQueryBuilder.mock.invocationCallOrder[0];
+			expect(parentRead).toBeGreaterThan(withStructuralWrite.mock.invocationCallOrder[0]);
+			expect(parentRead).toBeLessThan(beforeCreate.mock.invocationCallOrder[0]);
 			expect(beforeCreate.mock.invocationCallOrder[0]).toBeLessThan(transactionalInsert.mock.invocationCallOrder[0]);
 		});
 

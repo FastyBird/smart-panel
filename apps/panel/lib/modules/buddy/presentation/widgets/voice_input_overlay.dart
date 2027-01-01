@@ -10,6 +10,7 @@ import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/buddy/presentation/widgets/buddy_parts.dart';
 import 'package:fastybird_smart_panel/modules/buddy/service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/audio_recording_service.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
 
 enum _VoiceInputPhase { listening, processing }
 
@@ -52,13 +53,15 @@ class _VoiceInputOverlayState extends State<VoiceInputOverlay> {
 
 	_VoiceInputPhase _phase = _VoiceInputPhase.listening;
 	bool _audioSent = false;
+	bool _captureStarted = false;
 	bool _closing = false;
 
 	@override
 	void initState() {
 		super.initState();
 		_buddyService = context.read<BuddyService>();
-		_recordingService = widget.recordingService ?? AudioRecordingService();
+		_recordingService = widget.recordingService ??
+			AudioRecordingService(locator<VoiceActivationService>().microphone);
 		_recordingService.addListener(_onRecordingChanged);
 		_buddyService.addListener(_onBuddyChanged);
 
@@ -68,9 +71,10 @@ class _VoiceInputOverlayState extends State<VoiceInputOverlay> {
 	}
 
 	Future<void> _startRecording() async {
-		final started = await _recordingService.startRecording();
+		if (!mounted || _closing) return;
+		_captureStarted = await _recordingService.startRecording();
 
-		if (!started && mounted) {
+		if (!_captureStarted && mounted && !_closing) {
 			final localizations = AppLocalizations.of(context)!;
 			Toast.showWarning(context, message: localizations.buddy_recording_permission_error);
 			_close(false);
@@ -80,8 +84,14 @@ class _VoiceInputOverlayState extends State<VoiceInputOverlay> {
 	void _onRecordingChanged() {
 		if (!mounted || _closing) return;
 
-		if (_recordingService.wasAutoStopped && _phase == _VoiceInputPhase.listening) {
-			_stopAndSend();
+		if (_phase == _VoiceInputPhase.listening) {
+			if (_recordingService.wasAutoStopped) {
+				_stopAndSend();
+			} else if (_captureStarted && !_recordingService.isRecording) {
+				// Local mute or a recorder interruption ends the pending command.
+				_close(false);
+				return;
+			}
 		}
 
 		setState(() {});
@@ -116,7 +126,7 @@ class _VoiceInputOverlayState extends State<VoiceInputOverlay> {
 
 		final recorded = await _recordingService.stopRecording();
 
-		if (recorded == null || !mounted) {
+		if (recorded == null || !mounted || _closing) {
 			_close(false);
 			return;
 		}

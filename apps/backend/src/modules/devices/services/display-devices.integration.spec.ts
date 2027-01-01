@@ -35,6 +35,7 @@ import { VirtualValueSourceService } from '../../../plugins/devices-virtual/serv
 import { VirtualTransformMetadataSubscriber } from '../../../plugins/devices-virtual/subscribers/virtual-transform-metadata.subscriber';
 import { PagesDeviceDetailPlugin } from '../../../plugins/pages-device-detail/pages-device-detail.plugin';
 import { SimulatorChannelEntity, SimulatorDeviceEntity } from '../../../plugins/simulator/entities/simulator.entity';
+import { SIMULATOR_PLUGIN_NAME } from '../../../plugins/simulator/simulator.constants';
 import { ZoneSpaceEntity } from '../../../plugins/spaces-home-control/entities/zone-space.entity';
 import { AutomationEntity } from '../../automations/entities/automations.entity';
 import { AutomationsService } from '../../automations/services/automations.service';
@@ -64,6 +65,7 @@ import {
 import { PropertyValueState } from '../models/property-value-state.model';
 import { ChannelPropertyEntitySubscriber } from '../subscribers/channel-property-entity.subscriber';
 import { DeviceEntitySubscriber } from '../subscribers/device-entity.subscriber';
+import * as propertyMetadata from '../utils/property-metadata.utils';
 
 import { ChannelsControlsService } from './channels.controls.service';
 import { DeviceConnectionStateService } from './device-connection-state.service';
@@ -311,6 +313,62 @@ describe('Display devices with SQLite and the DDS-3 selection', () => {
 		expect(await linked()).toMatchObject({ devices: [], validation: { devices: [] }, unavailableCount: 1 });
 		disabled.add(DEVICES_MODULE_NAME);
 		expect((await service.read([hall.id])).devices).toEqual([]);
+	});
+
+	it('counts only active integrations toward the Master limit, including devices after a full inactive page', async () => {
+		const inactive = Array.from({ length: 501 }, (_, i) => ({
+			id: '00000000-0000-4000-8000-' + String(i).padStart(12, '0'),
+			name: 'Inactive ' + i,
+		}));
+		for (let i = 0; i < inactive.length; i += 50) {
+			await db.getRepository(SimulatorDeviceEntity).insert(inactive.slice(i, i + 50));
+		}
+		disabled.add(SIMULATOR_PLUGIN_NAME);
+		const statuses = jest.spyOn(connections, 'readLatestManyStrict');
+		expect(await service.readMaster([kitchen.room_id])).toMatchObject({
+			totalDevices: 1,
+			rooms: [{ spaceId: kitchen.room_id, totalDevices: 1 }],
+		});
+		expect(statuses).toHaveBeenCalledTimes(1);
+		expect(statuses).toHaveBeenCalledWith([expect.objectContaining({ id: kitchen.id })]);
+
+		disabled.clear();
+		// The fixture already has six visible devices. Leave 495 additional devices, then 494.
+		const devices = db.getRepository(DeviceEntity);
+		await devices.update(
+			inactive.slice(0, 6).map(({ id }) => id),
+			{ enabled: false },
+		);
+		await expect(service.readMaster([])).rejects.toThrow('Master summary exceeds device limit');
+		expect(statuses).toHaveBeenCalledTimes(1);
+		await devices.update(inactive[6].id, { hidden: true });
+		expect((await service.readMaster([])).totalDevices).toBe(500);
+	});
+
+	it.each([
+		{ quantity: undefined, unit: '°C', expected: 18.5 },
+		{ quantity: 'temperature', unit: '°F', expected: -7.5 },
+		{ quantity: 'dew_point', unit: '°C', expected: null },
+		{ quantity: 'temperature', unit: 'unknown', expected: null },
+	])('reports only ambient Celsius in Master for $quantity in $unit', async ({ quantity, unit, expected }) => {
+		jest.spyOn(propertyMetadata, 'resolvePropertyUnit').mockImplementation((property) => {
+			Object.assign(property, { measurementQuantity: quantity });
+			return unit;
+		});
+		const summary = await service.readMaster([outdoor.room_id]);
+		expect(summary.rooms[0]).toMatchObject({ onlineDevices: 2, temperature: expected });
+	});
+
+	it('skips a dew point and continues to the next ambient reading in the same room', async () => {
+		jest.spyOn(propertyMetadata, 'resolvePropertyUnit').mockImplementation((property) => {
+			if (property.id === outdoor.channels[0].properties[0].id) {
+				Object.assign(property, { measurementQuantity: 'dew_point' });
+				return '°C';
+			}
+			return '°F';
+		});
+		const summary = await service.readMaster([outdoor.room_id]);
+		expect(summary.rooms[0].temperature).toBe(-7.5);
 	});
 
 	it('does not fetch credentials, expose plugin configuration, or read a write-only command value', async () => {

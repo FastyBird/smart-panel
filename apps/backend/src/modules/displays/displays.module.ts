@@ -76,6 +76,7 @@ import { DisplayExistsConstraint } from './validators/display-exists-constraint.
 		SpaceSelectionValidatorRegistryService,
 	],
 	exports: [
+		DisplayConnectionStateService,
 		DisplaysService,
 		DisplaysBulkService,
 		DisplaysModuleResetService,

@@ -115,6 +115,12 @@ describe('ChannelsService', () => {
 	};
 
 	const mockManager: jest.Mocked<Partial<EntityManager>> = {
+		createQueryBuilder: jest.fn().mockReturnValue({
+			select: jest.fn().mockReturnThis(),
+			where: jest.fn().mockReturnThis(),
+			callListeners: jest.fn().mockReturnThis(),
+			getOne: jest.fn().mockResolvedValue(mockDevice),
+		}),
 		findOneOrFail: jest.fn(),
 		find: jest.fn(),
 		remove: jest.fn(),
@@ -518,8 +524,12 @@ describe('ChannelsService', () => {
 
 			jest.spyOn(repository, 'createQueryBuilder').mockReturnValue(queryBuilderMock);
 
+			const lock = jest.spyOn(module.get(DeviceStructureLockService), 'runExclusive');
 			const result = await service.create(createDto);
 
+			const parentRead = mockManager.createQueryBuilder.mock.invocationCallOrder[0];
+			expect(parentRead).toBeGreaterThan(lock.mock.invocationCallOrder[0]);
+			expect(parentRead).toBeLessThan(jest.mocked(repository.insert).mock.invocationCallOrder[0]);
 			expect(result).toEqual(toInstance(MockChannel, mockCreatedChannel));
 			expect(repository.create).toHaveBeenCalledWith(toInstance(MockChannel, mockCreateChannel));
 			// Inserted, not saved: `save()` would treat a client-supplied id that already exists as an update.
