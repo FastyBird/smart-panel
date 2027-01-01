@@ -54,14 +54,14 @@
 			<div
 				role="meter"
 				:aria-label="t('camerasModule.config.relayPanel.meter')"
-				:aria-valuenow="sessions.active"
+				:aria-valuenow="Math.min(sessions.active, sessions.max)"
 				aria-valuemin="0"
 				:aria-valuemax="sessions.max"
 				class="w-[180px] h-1.5 rounded-[3px] overflow-hidden bg-[var(--fb-status-ok-border)]"
 			>
 				<div
 					class="h-full rounded-[3px] bg-[var(--el-color-success)]"
-					:style="{ width: `${Math.min(100, (sessions.active / sessions.max) * 100)}%` }"
+					:style="{ width: `${(Math.min(sessions.active, sessions.max) / sessions.max) * 100}%` }"
 				/>
 			</div>
 		</div>

@@ -44,6 +44,14 @@ describe('RelayStatusPanel', () => {
 		expect(code.exists()).toBe(false);
 	});
 
+	it('keeps the meter within its range while more live views are open than a lowered limit allows', () => {
+		const { sessions } = mountPanel({ ...status(State.running), sessions: { active: 5, max: 3, maxPerCamera: 2 } });
+
+		expect(sessions.text()).toBe('5 / 3 / 2');
+		expect(sessions.find('[role="meter"]').attributes()).toMatchObject({ 'aria-valuenow': '3', 'aria-valuemax': '3' });
+		expect(sessions.find('[role="meter"] > div').attributes('style')).toBe('width: 100%;');
+	});
+
 	it('leaves out a version the relay does not report', () => {
 		expect(mountPanel(status(State.running)).text.text()).toBe('camerasModule.config.modes.managed');
 	});
