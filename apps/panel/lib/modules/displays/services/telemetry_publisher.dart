@@ -171,6 +171,20 @@ class DisplayTelemetryPublisher {
     );
   }
 
+  // Compare a report's ingress with the lower bound at dispatch. Comparing
+  // against the clock at ACK receipt would count server work and return delay
+  // as a rollback. Allow a millisecond for timestamp truncation.
+  bool _gatewayRolledBack(Map<String, dynamic>? data, int dispatchFloor) {
+    final ingress = data?['received_at'];
+    final egress = data?['sent_at'];
+    if (ingress is! int || ingress <= 0 || egress is! int || egress <= 0) {
+      return false;
+    }
+    return ingress < _acceptedAt ||
+        egress < ingress ||
+        ingress + 1 < dispatchFloor;
+  }
+
   // The true clock offset lies between server send minus local receipt
   // and server receipt minus local send. Processing time cancels out.
   void _synchronize(
@@ -227,7 +241,7 @@ class DisplayTelemetryPublisher {
     final time = now();
     // A correction during a quiet interval can leave wall time ahead of
     // the previous reading but behind the clock used to date this grant.
-    // Only the local clocks may invalidate a grant, never a delayed sample.
+    // A delayed sensor timestamp alone cannot invalidate a grant.
     final elapsed = budget._elapsed() - _elapsedAtStart;
     if (time.isBefore(_lastWallTime) ||
         elapsed - time.difference(_started) > const Duration(seconds: 1)) {
@@ -380,6 +394,12 @@ class DisplayTelemetryPublisher {
             // The final gesture may already have fired. Never retry this
             // observation or carry queued input into the new grant.
             socket.renewSession(sessionId);
+            return;
+          }
+          if (_gatewayRolledBack(ack?.data, gatewayNow)) {
+            // A new grant resets both ends' ordering boundaries. Keep the
+            // socket so its gesture replay protection and rate limit survive.
+            onClockRollback();
             return;
           }
           if (received != null) _synchronize(sent, received!, ack?.data);

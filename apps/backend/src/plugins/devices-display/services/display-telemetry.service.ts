@@ -35,14 +35,16 @@ const maxOccurrencesPerSession = 65_536;
 class SessionFeed {
 	tail = Promise.resolve();
 	pending = 0;
-	start = Date.now();
+	start = performance.now();
 	count = 0;
 	revision = 0;
 	sequence = 0;
 	readonly last = new Map<string, Pick<DisplayTelemetryReport, 'observedAt' | 'value'>>();
 	readonly occurrences = new Set<string>();
 
-	admit(now: number): boolean {
+	admit(): boolean {
+		// A wall-clock correction must neither freeze nor refill the socket budget.
+		const now = performance.now();
 		if (now - this.start >= 1000) {
 			this.start = now;
 			this.count = 0;
@@ -92,7 +94,7 @@ export class DisplayTelemetryService implements OnModuleInit {
 				...(feed.occurrences.size >= maxOccurrencesPerSession ? { renew_session: true } : {}),
 			},
 		});
-		if (!feed.admit(receivedAt)) return denied;
+		if (!feed.admit()) return denied;
 		let report: DisplayTelemetryReport;
 		try {
 			report = parseTelemetryReport(payload, id, session.socketId, receivedAt);

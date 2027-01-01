@@ -64,8 +64,11 @@ An asymmetric grant exchange followed by a tighter estimate tests queued button 
 edges, independent sensor timestamps and a return to the previous state after a missing reply.
 Tests also correct the clock through a different sensor after a lost reply or transport error and
 check that the next observation stays in order without replaying gestures.
-Clock rollback tests exercise both a queued gesture and a correction during silence. SQLite tests
-reject an old gesture after 513 other presses and a capability refresh. At the 65,536-pair limit,
+Clock rollback tests exercise a queued gesture, a correction during silence and a gateway clock change
+before receipt or while a report is in flight. They distinguish processing delays from clock changes.
+SQLite verifies that a new grant recovers live state without a false edge, replayed input or a reset
+of the socket's rate limit. A cold read rejects replays and revoked reports against future history.
+SQLite tests reject an old gesture after 513 other presses and a capability refresh. At the 65,536-pair limit,
 tests verify session renewal, a lost acknowledgement and fresh input without replay on the new socket.
 Cold-reader tests cover both buffered and shared history writes after credential revocation.
 SQLite verifies that expiry or revocation during a history write invalidates the reading after

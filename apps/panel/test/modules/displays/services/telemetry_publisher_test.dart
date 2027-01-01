@@ -333,6 +333,84 @@ void main() {
     });
   });
 
+  for (final rollback in [4000, 60000]) {
+    test(
+      'a rejected report after a ${rollback}ms gateway rollback renews the grant',
+      () {
+        fakeAsync((clock) {
+          final panel = _Panel(clock);
+          final socket = panel.socket;
+          panel.press('1');
+          clock.elapse(const Duration(seconds: 20));
+          // The smaller correction still leaves the gateway ahead of the grant.
+          final original = socket.serverClock;
+          socket.serverClock = () => original()! - rollback;
+          socket.delivered = false;
+          socket.busy = Completer<void>();
+          panel.press('2');
+          panel.press('3');
+          socket.busy!.complete();
+          clock.flushMicrotasks();
+          socket.delivered = true;
+          panel.press('4');
+          expect(socket.messages.map((m) => m['occurrence_id']), [
+            '1',
+            '2',
+            '4',
+          ]);
+          final fresh = socket.messages.last;
+          expect(fresh['session_id'], 'fixture-socket');
+          expect(fresh['capability_sequence'], 2);
+          expect(fresh['sequence'], 1);
+          expect(fresh['observed_at'], socket.serverClock());
+          panel.publisher.dispose();
+          expect(clock.pendingTimers, isEmpty);
+        });
+      },
+    );
+  }
+
+  test('a gateway rollback during an accepted report never replays input', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      final socket = panel.socket;
+      clock.elapse(const Duration(seconds: 10));
+      socket.busy = Completer<void>();
+      panel.press('1');
+      panel.press('3');
+      final original = socket.serverClock;
+      socket.serverClock = () => original()! - 3000;
+      socket.busy!.complete();
+      clock.flushMicrotasks();
+      panel.press('4');
+      expect(socket.messages.map((m) => m['occurrence_id']), ['1', '4']);
+      expect(socket.messages.last['capability_sequence'], 2);
+      expect(socket.messages.last['observed_at'], socket.serverClock());
+      panel.publisher.dispose();
+    });
+  });
+
+  test('processing time and millisecond rounding do not restart a grant', () {
+    fakeAsync((clock) {
+      final panel = _Panel(clock);
+      final socket = panel.socket;
+      clock.elapse(const Duration(seconds: 10));
+      final original = socket.serverClock;
+      socket.serverClock = () => original()! - 1;
+      socket.busy = Completer<void>();
+      panel.press(
+        '1',
+        time: panel.now.subtract(const Duration(milliseconds: 5)),
+      );
+      panel.press('2');
+      clock.elapse(const Duration(seconds: 2));
+      socket.busy!.complete();
+      clock.flushMicrotasks();
+      expect(socket.messages.map((m) => m['capability_sequence']), [1, 1]);
+      panel.publisher.dispose();
+    });
+  });
+
   test('an ACK with no clock never authorizes telemetry', () {
     fakeAsync((clock) {
       final panel = _Panel(clock, anchor: false);

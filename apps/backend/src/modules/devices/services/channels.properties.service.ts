@@ -1009,6 +1009,7 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			...(evidence.commandObservation ? { commandObservation: evidence.commandObservation } : {}),
 			...(evidence.isCurrent ? { isCurrent: evidence.isCurrent } : {}),
 			...(evidence.sourceIsCurrent ? { sourceIsCurrent: evidence.sourceIsCurrent } : {}),
+			...(evidence.gatewayClockGrant ? { gatewayClockGrant: true as const } : {}),
 			...(evidence.revalidate ? { revalidate: evidence.revalidate } : {}),
 			...(evidence.baseline ? { baseline: evidence.baseline } : {}),
 			...(evidence.observedAt ? { observedAt: new Date(evidence.observedAt) } : {}),

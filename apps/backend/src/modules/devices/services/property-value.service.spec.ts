@@ -220,6 +220,31 @@ describe('PropertyValueService', () => {
 			expect(storageService.writePoints).toHaveBeenCalledTimes(shared ? 1 : 0);
 			expect((await cold().readLatest(property)).value).toBe(21);
 		});
+		it('replaces a future storage timestamp only with a newly authorized live gateway sample', async () => {
+			const now = Date.now();
+			const history = [{ time: new Date(now + 60000), numberValue: 45 }];
+			storageService.queryStrict.mockResolvedValue(history);
+			storageService.query.mockResolvedValue(history);
+			const evidence = {
+				sampledAt: new Date(now),
+				receivedAt: new Date(now),
+				provenance: 'live' as const,
+				revalidate: () => Promise.resolve(true),
+			};
+			const granted = { ...evidence, gatewayClockGrant: true as const };
+			const denied = { changed: false, state: null };
+			await expect(service.writeSampleWithState(property, 21, evidence)).resolves.toEqual(denied);
+			await expect(service.writeSampleWithState(property, 21, { ...granted, replay: true })).resolves.toEqual(denied);
+			await expect(
+				service.writeSampleWithState(property, 21, { ...granted, revalidate: () => Promise.resolve(false) }),
+			).resolves.toEqual(denied);
+			expect(storageService.enqueueWritePoint).not.toHaveBeenCalled();
+			await expect(service.writeSampleWithState(property, 21, granted)).resolves.toMatchObject({ changed: true });
+			await expect(
+				service.writeSampleWithState(property, 22, { ...granted, sampledAt: new Date(now - 1) }),
+			).resolves.toEqual(denied);
+			expect(service.readQualifiedSample(property, 60000)?.value).toBe(21);
+		});
 		it('preserves sample age, accepts equal reports, and removes faulted live authority', async () => {
 			const now = Date.now();
 			const report = (value: number | null, at: number) =>

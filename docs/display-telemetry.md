@@ -51,6 +51,14 @@ the expected time since the grant, the panel requests a fresh grant on the same 
 the triggering observation and all pending work, including delayed sends. A delayed sensor
 timestamp alone never triggers a refresh. Reporting resumes with new measurements after the ACK.
 
+The panel also checks gateway timing on accepted and refused reports. It requests a fresh grant
+if the gateway received the report before the grant, sent its reply before receiving the report,
+or received it more than one millisecond before the lower bound at dispatch. Comparing at dispatch
+allows for processing and return delays. The new grant keeps the socket's gesture history and rate
+limit. Its first live measurement establishes a baseline without firing a transition. A revalidated
+live measurement can replace a timestamp that is now in the gateway's future, including after a
+cold storage read. Older measurements within the grant still fail ordering checks.
+
 An acknowledgement can lower the clock estimate while later measurements are queued. For each
 channel and property in the current capability revision, the panel remembers the local measurement
 time and the last `observed_at` the gateway could have accepted. A refusal leaves this boundary
@@ -107,6 +115,7 @@ to 64 per second across capability refreshes and module reloads on the same sock
 each send. Sequence numbers order changed readings within a single millisecond. Another report of the
 same state at that timestamp is a duplicate.
 The backend independently limits each socket to 64 attempts per second and 32 pending reports.
+Both sides use monotonic elapsed time for pacing so a clock correction cannot reset or stall the limit.
 
 Devices prepares the reading locally and rechecks the credential before publishing the sample.
 At acceptance, Devices determines whether the previous reading was still live and publishes the

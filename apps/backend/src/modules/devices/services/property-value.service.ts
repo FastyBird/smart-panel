@@ -308,9 +308,23 @@ export class PropertyValueService {
 				const live = evidence.provenance === 'live' && evidence.commandEcho !== true;
 				const validClock = this.isClockValid(evidence);
 				const validSemantic = this.isSemanticValid(property, evidence);
+				// A gateway clock correction can leave the previous grant's timestamp in the
+				// future. Only a fresh, revalidated report in this clock domain can replace it.
+				// Never clear the old boundary before the new report has been accepted.
+				const clockCeiling =
+					evidence.gatewayClockGrant &&
+					evidence.revalidate &&
+					live &&
+					!evidence.replay &&
+					validClock &&
+					validSemantic &&
+					this.isSampleValueValid(property, value)
+						? Date.now()
+						: Infinity;
 				// A live report at the same time wins over a replay: a replay must be strictly newer.
 				if (
 					watermark &&
+					watermark.sampledAt <= clockCeiling &&
 					(sampledAt < watermark.sampledAt || (sampledAt === watermark.sampledAt && (watermark.invalid || !live)))
 				) {
 					// A command acknowledgement that arrives after the qualified report, with the same sample time
@@ -393,7 +407,7 @@ export class PropertyValueService {
 				if (replay) baseline = Math.max(baseline, this.observedAt(this.valuesMap.get(key)));
 				// A replay of unknown age carries no measurement time to order or record.
 				const ageUnknown = !live && replay && evidence.ageUnknown === true;
-				if (!ageUnknown && sampledAt < baseline) return { changed: false, state: null };
+				if (!ageUnknown && sampledAt < baseline && baseline <= clockCeiling) return { changed: false, state: null };
 				if (
 					evidence.revalidate &&
 					(!(await evidence.revalidate()) || evidence.isCurrent?.() === false || evidence.sourceIsCurrent?.() === false)
@@ -453,6 +467,7 @@ export class PropertyValueService {
 					});
 					if (live) {
 						this.liveWatermarks.set(key, { sampledAt, invalid: false });
+						if (watermark && watermark.sampledAt > clockCeiling) this.reportTimes.delete(key);
 						// A replay re-sends an earlier report; it says nothing about how often the device reports.
 						if (evidence.replay !== true) this.recordReport(key, sampledAt);
 						this.samples.set(key, {

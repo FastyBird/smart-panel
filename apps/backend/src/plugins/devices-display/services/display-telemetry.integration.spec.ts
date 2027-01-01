@@ -308,7 +308,7 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 	let app: Awaited<ReturnType<typeof fixture>>;
 	beforeAll(async () => {
 		app = await fixture();
-		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'performance'] });
+		jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
 	});
 	afterEach(() => {
 		jest.restoreAllMocks();
@@ -580,6 +580,39 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 			success: true,
 			data: { received_at: received, sent_at: received + 700 },
 		});
+	});
+
+	it('restores admission after a clock rollback without replenishing the socket budget or replaying input', async () => {
+		const panel = await app.panel();
+		const channels = [proximity, button('left')];
+		await panel.declare(channels);
+		const property = await panel.read('proximity', PropertyCategory.DETECTED);
+		const edges = jest.fn();
+		const stop = app.tracker.watch({ propertyId: property.id, to: false }, edges);
+		await app.tracker.settled();
+		await expect(panel.send(press('1'))).resolves.toEqual(ok);
+		await expect(panel.send(near(true))).resolves.toEqual(ok);
+		for (let i = 0; i < 62; i++) await panel.send({ quality: 'stale' });
+		const before = Date.now();
+		try {
+			jest.setSystemTime(before - 60000);
+			await panel.declare(channels);
+			await expect(panel.send(near(false))).resolves.toMatchObject(denied);
+			jest.advanceTimersByTime(1000);
+			await expect(panel.send(near(false))).resolves.toEqual(ok);
+			expect(app.values.readQualifiedSample(property, 60000)?.value).toBe(false);
+			expect(app.tracker.read(property.id)).toEqual({ status: 'ok', value: false });
+			expect(edges).not.toHaveBeenCalled();
+			await expect(panel.send({ ...near(true), observed_at: Date.now() - 1 })).resolves.toMatchObject(denied);
+			await expect(panel.send(near(true))).resolves.toEqual(ok);
+			await expect(panel.send(near(false))).resolves.toEqual(ok);
+			expect(edges).toHaveBeenCalledTimes(1);
+			await expect(panel.send(press('1'))).resolves.toMatchObject(denied);
+			await expect(panel.send(press('2'))).resolves.toEqual(ok);
+		} finally {
+			stop();
+			jest.setSystemTime(before);
+		}
 	});
 
 	it('limits input per connection, even across a capability refresh', async () => {

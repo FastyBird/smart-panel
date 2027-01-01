@@ -130,6 +130,7 @@ export class DisplayTelemetryFreshnessService implements IPropertyValueSource, O
 					observedAt: sampledAt,
 					receivedAt: new Date(receivedAt),
 					provenance: 'live',
+					gatewayClockGrant: true,
 					// The transit limit applies until acceptance. Revocation and expiry still apply afterwards.
 					isCurrent: () => (admitted ? current() : guard.isCurrent()),
 					sourceIsCurrent: current,

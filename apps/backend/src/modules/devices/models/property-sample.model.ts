@@ -44,6 +44,8 @@ export interface PropertySampleEvidence {
 	readonly isCurrent?: () => boolean;
 	/** Stable connection/configuration identity after acceptance; ordinary newer packets do not revoke it. */
 	readonly sourceIsCurrent?: () => boolean;
+	/** The provider orders live measurements within a grant tied to the gateway wall clock. */
+	readonly gatewayClockGrant?: true;
 	/** Recheck revocable authority after asynchronous preparation, before publishing or writing history. */
 	readonly revalidate?: () => Promise<boolean>;
 	/** A new observation after an interruption establishes state without implying a transition. */
