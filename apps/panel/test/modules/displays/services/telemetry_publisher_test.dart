@@ -357,7 +357,9 @@ void main() {
           time: panel.now.subtract(const Duration(milliseconds: 1)),
         );
         final sampleTime = panel.now;
-        clock.elapse(const Duration(milliseconds: 250));
+        // Once the lower bound on server time passes the measurement,
+        // the midpoint still recovers its actual timestamp.
+        clock.elapse(const Duration(milliseconds: 1250));
         panel.lux(34, time: sampleTime);
         expect(panel.socket.messages.single['observed_at'], 1800000004200);
         panel.publisher.dispose();
@@ -373,7 +375,9 @@ void main() {
         clock.elapse(const Duration(seconds: 4));
         panel.socket.delivered = false;
         panel.press('1');
-        expect(panel.socket.messages.single['observed_at'], 1800000002000);
+        // Until another timing sample arrives, the gateway is only known
+        // to have reached the grant time.
+        expect(panel.socket.messages.single['observed_at'], 1800000000000);
         panel.socket.delivered = true;
         clock.elapse(const Duration(milliseconds: 100));
         panel.press('2');
@@ -395,6 +399,37 @@ void main() {
     clock.elapse(const Duration(milliseconds: 350));
     return panel;
   }
+
+  test(
+    'the first press can arrive immediately after a slow outbound grant',
+    () {
+      fakeAsync((clock) {
+        final panel = asymmetricGrant(clock);
+        panel.press('1');
+        final first = panel.socket.messages.single;
+        expect(first['occurrence_id'], '1');
+        expect(first['observed_at'], panel.socket.serverClock());
+        panel.publisher.dispose();
+      });
+    },
+  );
+
+  test(
+    'a fresh observation respects the gateway clock after a forward wall clock step',
+    () {
+      fakeAsync((clock) {
+        final panel = _Panel(clock);
+        clock.elapse(const Duration(milliseconds: 300));
+        panel.offset = const Duration(minutes: 2);
+        panel.add(DisplayChannel.proximity, DisplayProperty.detected, true);
+        expect(
+          panel.socket.messages.single['observed_at'],
+          panel.socket.serverClock(),
+        );
+        panel.publisher.dispose();
+      });
+    },
+  );
 
   for (final gesture in [true, false]) {
     test(
@@ -503,10 +538,11 @@ void main() {
           time: panel.now.subtract(const Duration(milliseconds: 140)),
         );
         panel.press('2');
-        clock.elapse(const Duration(milliseconds: 99));
-        expect(panel.socket.messages, hasLength(2));
-        clock.elapse(const Duration(milliseconds: 1));
-        expect(panel.socket.messages.last['observed_at'], 1800000000450);
+        expect(panel.socket.messages.map((m) => m['observed_at']), [
+          1800000000350,
+          1800000000310,
+          1800000000350,
+        ]);
         expect(panel.socket.messages.last['occurrence_id'], '2');
         panel.publisher.dispose();
       });

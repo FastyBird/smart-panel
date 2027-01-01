@@ -49,17 +49,11 @@ class _Attempt {
 /// A lost reply can still mean the gateway advanced its ordering boundary.
 /// Only a confirmed delivery can suppress a repeat.
 class _Delivery {
-  _Delivery(
-    this.sample,
-    this.stamp,
-    this.completedAt, {
-    required this.confirmed,
-  });
+  _Delivery(this.sample, this.stamp, {required this.confirmed});
 
   static const _heartbeat = Duration(seconds: 10);
   final DisplayObservation sample;
   final int stamp;
-  final Duration completedAt;
   final bool confirmed;
   late bool canSuppress = confirmed;
 
@@ -149,6 +143,7 @@ class DisplayTelemetryPublisher {
   late DateTime _lastWallTime;
   late final int _acceptedAt;
   late int _offsetMs;
+  late Duration _gatewayEpoch;
   int? _bestTransitMs;
   DateTime? _lastSync;
   bool _closed = false;
@@ -165,6 +160,7 @@ class DisplayTelemetryPublisher {
     _lastWallTime = localAck;
     _elapsedAtStart = budget._elapsed();
     _acceptedAt = serverAck;
+    _gatewayEpoch = Duration(milliseconds: serverAck) - _elapsedAtStart;
     _offsetMs = serverAck - localAck.millisecondsSinceEpoch;
     _synchronize(sent, localAck, timing);
     if (_grants.isEmpty) return;
@@ -196,6 +192,11 @@ class DisplayTelemetryPublisher {
     final high = ingress - sent.millisecondsSinceEpoch;
     final transit = high - low;
     if (transit < 0 || transit >= _maxAge.inMilliseconds) return;
+    // At local receipt the gateway has at least reached its send time.
+    // Advance that lower bound monotonically, independently of wall time
+    // and of the midpoint used to date measurements that waited in the queue.
+    final anchor = Duration(milliseconds: egress) - budget._elapsed();
+    if (anchor > _gatewayEpoch) _gatewayEpoch = anchor;
     // Prefer a tight estimate. Replace it on drift or after one freshness
     // window, even if a slower route has become the new normal.
     if (_lastSync != null &&
@@ -320,27 +321,21 @@ class DisplayTelemetryPublisher {
           _queue.removeFirst();
           continue;
         }
-        final converted = sample.observedAt.millisecondsSinceEpoch + _offsetMs;
-        if (converted < _acceptedAt) {
+        final estimate = sample.observedAt.millisecondsSinceEpoch + _offsetMs;
+        if (estimate < _acceptedAt) {
           _queue.removeFirst();
           continue;
         }
+        // A slow outbound handshake can put the midpoint ahead of the
+        // gateway. The next report may arrive with no transport delay.
+        final gatewayNow = (_gatewayEpoch + budget._elapsed()).inMilliseconds;
+        final converted = estimate > gatewayNow ? gatewayNow : estimate;
         final observed = previous?.orderedStamp(sample, converted) ?? converted;
         var delay = budget._delay(sessionId);
-        if (previous != null && observed > converted) {
-          if (!previous.confirmed) {
-            // No ACK proves that the gateway has reached the old estimate.
-            // Wait if the corrected clock still places it in the future.
-            final gatewayNow = now().millisecondsSinceEpoch + _offsetMs;
-            final wait = Duration(milliseconds: observed - gatewayNow);
-            if (wait > delay) delay = wait;
-          }
-          if (observed > previous.stamp) {
-            final nextTick =
-                previous.completedAt + const Duration(milliseconds: 1);
-            final wait = nextTick - budget._elapsed();
-            if (wait > delay) delay = wait;
-          }
+        // A strictly newer repeat may need one more server tick.
+        if (observed > gatewayNow) {
+          final wait = Duration(milliseconds: observed - gatewayNow);
+          if (wait > delay) delay = wait;
         }
         if (delay > Duration.zero) {
           _resume = Timer(delay, () {
@@ -402,7 +397,6 @@ class DisplayTelemetryPublisher {
           _deliveries[slot] = _Delivery(
             sample,
             observed,
-            budget._elapsed(),
             confirmed: ack?.status == true,
           );
         }

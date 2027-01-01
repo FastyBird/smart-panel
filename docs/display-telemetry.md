@@ -35,6 +35,12 @@ high = received_at − local request time
 estimated server time = local measurement time + low + floor((high − low) / 2)
 ```
 
+An outbound delay can shift the midpoint ahead of the gateway. At dispatch, the panel caps
+the estimate at the latest server time it can establish from an acknowledgement and the
+monotonic time elapsed since receipt. The grant time anchors older servers. This keeps the
+first gesture valid even if it arrives immediately. A slow return path can make a new observation
+appear older until the next acknowledgement tightens the estimate.
+
 The original measurement time survives queuing and coalescing. A tighter interval, detected drift or
 30 seconds since the last estimate allows a new reference. Even a rejected report can supply timing
 for the next measurement. A gateway providing only `accepted_at` uses the conservative offset from
@@ -54,7 +60,7 @@ received the measurement. Only a confirmed delivery can suppress a repeat. Gestu
 The panel discards older local samples and checks the grant boundary before applying this minimum.
 Distinct gestures and changes can share a millisecond. A later repeat needs a newer timestamp.
 After a missing reply, either state could be current, so a later reading also needs a newer timestamp.
-If the corrected clock places that time in the future, the panel waits and checks freshness again.
+If the next millisecond has not yet been reached, the panel waits and checks freshness again.
 
 ## Telemetry envelope
 

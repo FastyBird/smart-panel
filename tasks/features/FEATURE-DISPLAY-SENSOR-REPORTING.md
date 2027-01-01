@@ -58,6 +58,8 @@ The Flutter and Jest suites share the same measured lux fixture. The SQLite inte
 displays, live grant changes and revocation during asynchronous delivery with the Devices services and
 automation tracker. Flutter tests cover positive and negative clock offsets, delayed acknowledgements,
 server processing time, a 65-gesture burst and resumption after rejected or expired measurements.
+Immediate delivery after a slow outbound handshake and a forward wall-clock change both verify
+that a fresh observation does not arrive with a future timestamp.
 An asymmetric grant exchange followed by a tighter estimate tests queued button presses, proximity
 edges, independent sensor timestamps and a return to the previous state after a missing reply.
 Tests also correct the clock through a different sensor after a lost reply or transport error and
