@@ -60,7 +60,11 @@ byte limits, Master rejection and stale credentials. Fake time exercises token r
 Repository tests cover queued writes, private results after removal and late acknowledgements.
 The regression suite also holds a stream replacement open, rejects writes to offline producers,
 checks overlapping observations and follows pending activity and media reads through a room change.
-Widget tests cover the Settings gesture, delayed rings and lazy loading of the Security events list.
+Configuration tests cover reordered or failed reads and house mode arriving before the first full model.
+A settings update during discovery keeps the negotiated versions. A deleted display loses them. A disposed
+display cannot restore listeners. Tests also cover private completions ahead of socket and REST responses,
+reports during the slider debounce and requested media endpoints across reconnects.
+Widget tests cover failed pairing resets, local recovery, the Settings gesture, delayed rings and lazy loading of the Security events list.
 
 ## 6. Technical constraints
 

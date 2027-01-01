@@ -56,8 +56,17 @@ catalogue refresh. Retiring a stream pauses controls and the Settings swipe unti
 commits. A submitted write keeps its result even when a queued slider value is cancelled. A newer
 device report takes precedence over an earlier acknowledgement when a later write fails.
 
-On recovery the panel refreshes requested observations for the admitted room, including a first read
-interrupted before it populated the cache. Timers for a previous room cannot resume its activity,
+During the slider debounce a report updates the rollback value and keeps the queued preview. After
+dispatch a report can replace that preview. A private terminal command result wins over a late socket
+or HTTP response for the same request.
+
+An overlapping configuration read can replace an older one only after it succeeds. House mode received
+before the first configuration is applied when that model arrives. A settings change during discovery
+allows a single retry for the same display and room. Only an accepted profile replaces negotiated versions.
+A confirmed rejection or removal clears them.
+
+On recovery the panel refreshes requested observations and media endpoints for the admitted room,
+including a first read interrupted before it populated the cache. Timers for a previous room cannot resume its activity,
 schedule or occupancy requests. Responses superseded by later requests are discarded.
 
 ## Checks
@@ -73,6 +82,8 @@ command order and private outcomes.
 
 ```sh
 flutter test --no-pub -j 1 \
+  test/core/services/startup_manager_test.dart test/modules/config/module_config_repository_test.dart \
+  test/plugins/spaces-home-control/scoped_observations_test.dart \
   test/core/services/display_snapshot_test.dart test/core/services/socket_test.dart \
   test/modules/devices/repositories/channel_properties_repository_test.dart \
   test/modules/devices/services/composite_command_service_test.dart

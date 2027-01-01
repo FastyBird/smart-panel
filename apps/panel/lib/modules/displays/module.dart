@@ -27,6 +27,7 @@ class DisplaysModuleService {
   late final DisplayCapabilityPublisher _capabilities;
 
   bool _isLoading = true;
+  bool _disposed = false;
 
   DisplaysModuleService({
     required ApiClient apiClient,
@@ -178,7 +179,12 @@ class DisplaysModuleService {
   Future<void> initialize(String displayId) async {
     _isLoading = true;
 
-    await _displayRepository.fetchDisplay(displayId);
+    final loaded = await _displayRepository.fetchDisplay(displayId);
+    if (_disposed) return;
+    if (!loaded) {
+      _isLoading = false;
+      return;
+    }
 
     // Update screen service with display profile
     if (_displayRepository.hasDisplay) {
@@ -238,6 +244,8 @@ class DisplaysModuleService {
   Future<bool> refreshCapabilities() => _capabilities.refresh();
 
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     _capabilities.dispose();
     _unregisterSocketEventHandlers();
 

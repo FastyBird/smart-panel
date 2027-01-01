@@ -158,10 +158,10 @@ class CompositeCommandService extends ChangeNotifier {
       _pending.remove(requestId);
     }
     if (_disposed) return _uncertain(ticket);
+    // A private completion can outrun either the socket ACK or the HTTP response.
+    if (ticket.outcome?.terminal == true) return ticket.outcome!;
     if (!ticket.restDispatched && ticket.generation != _connectionGeneration) {
-      return ticket.outcome?.terminal == true
-          ? ticket.outcome!
-          : _uncertain(ticket);
+      return _uncertain(ticket);
     }
     final composite = result.data?['composites'];
     if (composite is List &&
@@ -177,7 +177,6 @@ class CompositeCommandService extends ChangeNotifier {
         return outcome;
       }
     }
-    if (ticket.outcome?.terminal == true) return ticket.outcome!;
     final outcome = _uncertain(ticket);
     _publish(ticket, outcome);
     return outcome;
@@ -216,7 +215,11 @@ class CompositeCommandService extends ChangeNotifier {
     final requestId = payload['requestId'];
     if (requestId is! String) return;
     final ticket = _pending[requestId];
-    if (ticket == null || ticket.generation != _connectionGeneration) return;
+    if (ticket == null ||
+        ticket.outcome?.terminal == true ||
+        ticket.generation != _connectionGeneration) {
+      return;
+    }
     final id = payload['id'];
     final epoch = payload['epoch'];
     final sequence = payload['sequence'];

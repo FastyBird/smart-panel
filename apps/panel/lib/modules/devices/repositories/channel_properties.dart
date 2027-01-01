@@ -174,6 +174,9 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
       final property = data[id]!;
       _activeWrite(id)?.hasReport = true;
       if (_valueBackup.containsKey(id)) _valueBackup[id] = state;
+      // This report predates dispatch of the queued value. Keep its preview
+      // and use the report only if that command fails or is cancelled.
+      if (_queuedCommands.containsKey(id)) return;
       data[id] = property.copyWith(
         valueState: state,
         clearValue: state == null,

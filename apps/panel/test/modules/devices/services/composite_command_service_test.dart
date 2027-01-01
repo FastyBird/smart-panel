@@ -335,6 +335,51 @@ void main() {
     },
   );
 
+  for (final rest in [false, true]) {
+    test(
+      'private completion wins before a late ${rest ? "REST" : "socket"} answer',
+      () async {
+        final socket = RecordingSocket()..connected = !rest;
+        final gate = Completer<void>();
+        final dio = RecordingDio()..gate = gate.future;
+        final service = CompositeCommandService(
+          socketService: socket,
+          dispatch: CommandDispatchService(socketService: socket),
+          dio: dio,
+        )..listenForPrivateResults();
+        addTearDown(service.dispose);
+        final answer = service.send(deviceId: 'group', properties: targets);
+        await Future<void>.delayed(Duration.zero);
+        final request = (rest
+            ? dio.sentRequest
+            : socket.sentPayload)!['request_id'];
+        Map<String, dynamic> completion(String status) => {
+          'request_id': request,
+          'composites': [
+            {'id': 'parent', 'status': status, 'children': []},
+          ],
+        };
+        socket.emit('IntentsModule.Intent.Completed', completion('partial'));
+        final accepted = service.latestFor('group');
+        expect(accepted?.status, 'partial');
+        if (rest) {
+          dio.response = {'data': completion('confirmed')};
+          gate.complete();
+        } else {
+          socket.ack!(
+            SocketCommandResponseModel(
+              status: true,
+              message: 'OK',
+              data: completion('confirmed'),
+            ),
+          );
+        }
+        expect(await answer, same(accepted));
+        expect(service.latestFor('group'), same(accepted));
+      },
+    );
+  }
+
   for (final removed in [false, true]) {
     test('private completion after disconnect reaches the caller before a '
         'stale ACK for a ${removed ? 'removed' : 'retained'} group', () async {

@@ -67,7 +67,8 @@ class MediaActivityRepository extends ChangeNotifier {
 		}
 		batch.replace(() {
 			invalidateReads();
-			_fetches.removeWhere((key, _) => space == null || key != 'state:$space');
+			_fetches.removeWhere((key, _) =>
+					space == null || (key != 'state:$space' && key != 'endpoints:$space'));
 			_endpoints.clear();
 			_bindings.clear();
 			if (space != null) _bindings[space] = bindings.values.toList();
@@ -77,9 +78,10 @@ class MediaActivityRepository extends ChangeNotifier {
 		}, notifyListeners);
 	}
 
-	/// Keep the request for active state even if the first GET never completed.
-	/// Endpoints and bindings still load only on demand.
+	/// Retain demand for state and endpoints even if the first GET never completed.
 	void invalidateReads() => _fetches.updateAll((_, _) => 0);
+
+	bool hasRequestedEndpoints(String spaceId) => _fetches.containsKey('endpoints:$spaceId');
 
 	bool hasRequestedActiveState(String spaceId) =>
 			_activeStates.containsKey(spaceId) || _fetches.containsKey('state:$spaceId');
@@ -105,6 +107,7 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<List<MediaEndpointModel>> fetchEndpoints(String spaceId) async {
+		if (_admits?.call(spaceId) == false) return [];
 		final fetch = _beginFetch('endpoints', spaceId);
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/endpoints');

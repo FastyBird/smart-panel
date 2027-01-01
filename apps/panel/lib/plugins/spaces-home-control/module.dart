@@ -208,6 +208,9 @@ class SpacesHomeControlPluginService {
     final space = snapshots.current?.domains?.spaceId;
     if (reconnecting) _onActivityConnectionChanged(space != null);
     if (space == null) return;
+    if (_mediaActivityRepository.hasRequestedEndpoints(space)) {
+      unawaited(_mediaActivityRepository.fetchEndpoints(space));
+    }
     refreshObservations(space, {
       if (!reconnecting) 'ActivityMode',
       ..._spaceStateRepository.requestedObservations(space),

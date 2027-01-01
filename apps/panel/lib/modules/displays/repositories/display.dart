@@ -407,50 +407,29 @@ class DisplayRepository extends ChangeNotifier {
 
   /// Fetch display from backend
   Future<bool> fetchDisplay(String displayId) async {
+    final pairing = _pairing;
     _isLoading = true;
     notifyListeners();
 
     try {
       final response =
           await _apiClient.displaysModule.getDisplaysModuleDisplay(id: displayId);
+      if (pairing != _pairing || response.response.statusCode != 200) return false;
 
-      if (response.response.statusCode == 200) {
-        final data = response.data.data;
-
-        final display = _displayModelFromApiData(data);
-        _markReceived(display);
-        _display = display;
-
+      final display = _displayModelFromApiData(response.data.data);
+      _markReceived(display);
+      _display = display;
+      return true;
+    } catch (e) {
+      if (kDebugMode && pairing == _pairing) {
+        debugPrint('[DISPLAYS MODULE] Failed to fetch display: $e');
+      }
+      return false;
+    } finally {
+      if (pairing == _pairing) {
         _isLoading = false;
         notifyListeners();
-
-        return true;
       }
-
-      _isLoading = false;
-      notifyListeners();
-
-      return false;
-    } on DioException catch (e) {
-      if (kDebugMode) {
-        debugPrint(
-          '[DISPLAYS MODULE] Failed to fetch display: ${e.response?.statusCode} - ${e.message}',
-        );
-      }
-
-      _isLoading = false;
-      notifyListeners();
-
-      return false;
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[DISPLAYS MODULE] Unexpected error fetching display: $e');
-      }
-
-      _isLoading = false;
-      notifyListeners();
-
-      return false;
     }
   }
 
@@ -459,12 +438,13 @@ class DisplayRepository extends ChangeNotifier {
   /// If authentication fails (401), it will attempt to refresh the token and retry once
   Future<FetchDisplayResult> fetchCurrentDisplay({
     bool retryAfterRefresh = true,
+    bool retryAfterChange = true,
     String? registeredId,
   }) async {
     final pairing = _pairing;
     final previous = _display;
-    _supportsSnapshot = false;
-    _supportsStream = false;
+    // Keep negotiated versions until another profile is actually accepted.
+    // A pairing change clears them synchronously in setDisplay.
     _isLoading = true;
     notifyListeners();
 
@@ -474,6 +454,17 @@ class DisplayRepository extends ChangeNotifier {
 
       // A settings event or local assignment can overtake a profile read.
       if (!identical(previous, _display)) {
+        // Let a new assignment start its own discovery. For a settings-only
+        // change repeat the read once without dropping the active grant.
+        if (retryAfterChange &&
+            previous?.id == _display?.id &&
+            previous?.spaceId == _display?.spaceId) {
+          return fetchCurrentDisplay(
+            retryAfterRefresh: retryAfterRefresh,
+            retryAfterChange: false,
+            registeredId: registeredId,
+          );
+        }
         _isLoading = false;
         notifyListeners();
         return FetchDisplayResult.error;
@@ -482,6 +473,8 @@ class DisplayRepository extends ChangeNotifier {
         final data = response.data.data;
 
         if (registeredId != null && data.id != registeredId) {
+          _supportsSnapshot = false;
+          _supportsStream = false;
           _isLoading = false;
           notifyListeners();
           return FetchDisplayResult.error;
@@ -536,6 +529,7 @@ class DisplayRepository extends ChangeNotifier {
           // Retry the fetch with the new token (but don't retry again if it fails)
           return fetchCurrentDisplay(
             retryAfterRefresh: false,
+            retryAfterChange: retryAfterChange,
             registeredId: registeredId,
           );
         }
@@ -550,6 +544,12 @@ class DisplayRepository extends ChangeNotifier {
         }
       }
 
+      // Settings races and network errors do not revoke capabilities.
+      // An authoritative rejection or removal does.
+      if (statusCode == 401 || statusCode == 403 || statusCode == 404) {
+        _supportsSnapshot = false;
+        _supportsStream = false;
+      }
       _isLoading = false;
       notifyListeners();
 
