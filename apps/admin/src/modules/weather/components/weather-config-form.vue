@@ -6,41 +6,37 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('weatherModule.headings.aboutPrimaryLocation')"
 			:description="t('weatherModule.texts.aboutPrimaryLocation')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('weatherModule.fields.config.primaryLocation.title')"
-			prop="primaryLocationId"
-			class="mt-3"
 		>
-			<el-select
-				v-model="model.primaryLocationId"
-				:placeholder="t('weatherModule.fields.config.primaryLocation.placeholder')"
-				name="primaryLocationId"
-				clearable
-				:loading="locationsLoading"
+			<el-form-item
+				:label="t('weatherModule.fields.config.primaryLocation.title')"
+				prop="primaryLocationId"
 			>
-				<el-option
-					v-for="location in locations"
-					:key="location.id"
-					:label="location.name"
-					:value="location.id"
-				/>
-			</el-select>
-		</el-form-item>
+				<el-select
+					v-model="model.primaryLocationId"
+					:placeholder="t('weatherModule.fields.config.primaryLocation.placeholder')"
+					name="primaryLocationId"
+					clearable
+					:loading="locationsLoading"
+				>
+					<el-option
+						v-for="location in locations"
+						:key="location.id"
+						:label="location.name"
+						:value="location.id"
+					/>
+				</el-select>
+			</el-form-item>
 
-		<el-alert
-			v-if="locations.length === 0 && !locationsLoading"
-			type="warning"
-			:title="t('weatherModule.messages.locations.noLocations')"
-			:closable="false"
-			class="mt-3"
-		/>
+			<el-alert
+				v-if="locations.length === 0 && !locationsLoading"
+				type="warning"
+				:title="t('weatherModule.messages.locations.noLocations')"
+				:closable="false"
+			/>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -50,10 +46,11 @@ import { useI18n } from 'vue-i18n';
 
 import { ElAlert, ElForm, ElFormItem, ElOption, ElSelect, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigModuleEditForm } from '../../config';
-import { WeatherException } from '../weather.exceptions';
 import { useLocations } from '../composables';
 import type { IWeatherConfigEditForm } from '../schemas/config.types';
+import { WeatherException } from '../weather.exceptions';
 
 import type { IWeatherConfigFormProps } from './weather-config-form.types';
 

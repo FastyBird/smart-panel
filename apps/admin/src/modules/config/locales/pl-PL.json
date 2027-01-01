@@ -139,6 +139,7 @@
 		"plugins": "Wtyczki · {count}"
 	},
 	"texts": {
+		"sections": "Na tej stronie",
 		"loadingAudioConfig": "Ładowanie konfiguracji audio...",
 		"loadingDisplayConfig": "Ładowanie konfiguracji wyświetlacza...",
 		"loadingLanguageConfig": "Ładowanie konfiguracji języka...",

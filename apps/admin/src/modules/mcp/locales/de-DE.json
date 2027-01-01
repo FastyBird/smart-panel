@@ -50,6 +50,7 @@
 			"description": "Verwenden Sie diese URL mit einem vertrauenswürdigen MCP-Client und den einmalig angezeigten Zugangsdaten."
 		},
 		"oauth": {
+			"title": "OAuth",
 			"warningTitle": "Öffentlich erreichbare Autorisierung",
 			"warningDescription": "OAuth stellt Autorisierungsrouten unter der konfigurierten öffentlichen Identität bereit. Verwenden Sie vor der Aktivierung einen vertrauenswürdigen Reverse-Proxy und ein gültiges HTTPS-Zertifikat.",
 			"publicBaseUrlTitle": "Öffentliche OAuth-Basis-URL",

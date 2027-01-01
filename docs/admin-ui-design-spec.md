@@ -269,7 +269,9 @@ open, so the two never save against each other. The Access tokens tab counts its
 **Configuration.** Two tabs, Modules and Plugins, each with its count. Modules is a table of the modules that have
 settings (template 1): what each one does, whether it is on ("Always on" for the core ones, a switch for the others that
 applies at once), and a gear to its settings. A module's settings are a page of their own under the same tabs, in a card
-of at most 760 px. Plugins has its list at the left, 260 px (300 px at wide), grouped by family with a search field and a
+of at most 760 px. Its form is made of `plugin-form-section`s, as a plugin's is. When there is more than one, a 180 px list of
+them stands at the left of the card from tablet landscape up: a click brings the section into view, and the mark follows
+what is read or edited. Plugins has its list at the left, 260 px (300 px at wide), grouped by family with a search field and a
 dot per plugin: green runs, or is on without a service of its own; amber does not respond; red has an error; grey is off
 or stopped. The settings open beside it. On tablet portrait the list is a picker above the settings; on phone the settings
 replace the list and have an app bar with Close and Save. After Save the settings stay open and say "All changes saved";

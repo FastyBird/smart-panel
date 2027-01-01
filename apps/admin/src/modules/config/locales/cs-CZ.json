@@ -139,6 +139,7 @@
 		"plugins": "Pluginy · {count}"
 	},
 	"texts": {
+		"sections": "Na této stránce",
 		"loadingAudioConfig": "Načítání konfigurace zvuku...",
 		"loadingDisplayConfig": "Načítání konfigurace displeje...",
 		"loadingLanguageConfig": "Načítání konfigurace jazyka...",

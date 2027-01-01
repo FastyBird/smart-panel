@@ -70,14 +70,12 @@
 				</template>
 
 				<template v-if="activeTab === 'modules'">
-					<!-- A module's settings: a card of their own, as wide as a form reads well -->
+					<!-- A module's settings draw their own card: the way to their sections stands beside it -->
 					<div
 						v-if="isEditRoute"
-						:class="['flex flex-col h-full max-h-full', isPhone ? '' : 'max-w-[760px]']"
+						class="flex flex-col h-full"
 					>
-						<section :class="['flex flex-col', isPhone ? 'flex-1 min-h-0' : CARD]">
-							<config-form-outlet :form-key="formKey" />
-						</section>
+						<config-form-outlet :form-key="formKey" />
 					</div>
 
 					<config-modules-table

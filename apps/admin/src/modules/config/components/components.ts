@@ -5,5 +5,6 @@ export { default as ConfigIdentity } from './config-identity.vue';
 export { default as ConfigFormOutlet } from './config-form-outlet.vue';
 export { default as ConfigModulesTable } from './config-modules-table.vue';
 export { default as ConfigPluginsNav } from './config-plugins-nav.vue';
+export { default as ConfigSectionsNav } from './config-sections-nav.vue';
 
 export * from './types';

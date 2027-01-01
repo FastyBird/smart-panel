@@ -4,6 +4,7 @@
 			"title": "Szenen"
 		},
 		"headings": {
+			"execution": "Ausführen von Szenen",
 			"list": "Szenen",
 			"add": "Szene hinzufügen",
 			"edit": "Szene bearbeiten",
@@ -56,7 +57,6 @@
 			"config": {
 				"executionTimeoutMs": {
 					"title": "Ausführungszeitlimit (ms)",
-					"alertTitle": "Ausführungszeitlimit",
 					"hint": "Maximale Zeit für eine Szenenausführung, bevor sie als fehlgeschlagen gilt. Bei Erreichen des Zeitlimits können verbleibende Aktionen je nach Fehlerbehandlung abgebrochen werden.",
 					"validation": {
 						"range": "Ausführungszeitlimit muss zwischen 1000 und 300000 ms liegen"
@@ -64,7 +64,6 @@
 				},
 				"maxConcurrentExecutions": {
 					"title": "Max. gleichzeitige Ausführungen",
-					"alertTitle": "Max. gleichzeitige Ausführungen",
 					"hint": "Begrenzt, wie viele Szenenausführungen gleichzeitig laufen können. Hilft, Überlastung zu vermeiden, wenn Szenen wiederholt oder parallel ausgelöst werden.",
 					"validation": {
 						"range": "Max. gleichzeitige Ausführungen müssen zwischen 1 und 100 liegen"
@@ -72,7 +71,6 @@
 				},
 				"continueOnActionFailure": {
 					"title": "Bei Aktionsfehler fortfahren",
-					"alertTitle": "Bei Aktionsfehler fortfahren",
 					"hint": "Wenn aktiviert, führt die Szene verbleibende Aktionen auch dann aus, wenn eine Aktion fehlschlägt. Wenn deaktiviert, stoppt die Szene sofort beim ersten Fehler."
 				}
 			}

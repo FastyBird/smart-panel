@@ -10,86 +10,105 @@
 		:on-back="onClose"
 	/>
 
-	<div class="flex flex-col flex-[0_1_auto] min-h-0">
-		<state-view
-			v-if="loadError"
-			kind="error"
-			icon="mdi:package-variant"
-			:title="t('configModule.messages.loadError')"
-			class="flex-1"
-			data-test-id="config-module-load-error"
+	<div :class="isPhone ? 'flex flex-col flex-[0_1_auto] min-h-0' : 'flex items-start gap-6 h-full min-h-0'">
+		<!-- Where there is room, a form of more sections gets a way to each of them -->
+		<config-sections-nav
+			v-if="!isPhone && !isTabletPortrait && sections.length > 1"
+			:sections="sections"
+			:scroller="scroller"
+			class="w-[180px] shrink-0"
+		/>
+
+		<section
+			:class="[
+				'flex flex-col min-h-0',
+				isPhone
+					? 'flex-[0_1_auto]'
+					: 'flex-1 min-w-0 max-w-[760px] max-h-full box-border bg-surface border border-solid border-light rounded-lg overflow-hidden',
+			]"
 		>
-			<template #action>
-				<el-button
-					plain
-					@click="load"
-				>
-					{{ t('configModule.buttons.retry.title') }}
-				</el-button>
-			</template>
-		</state-view>
-
-		<state-view
-			v-else-if="formConfig === null"
-			kind="loading"
-			:title="t('configModule.texts.loadingModuleConfig')"
-			class="flex-1"
-		/>
-
-		<template v-else-if="formComponent">
-			<!-- What the backend answers replaces the fields, so nothing is typed into them while a save runs -->
-			<div
-				:inert="saving"
-				class="flex-[0_1_auto] min-h-0 overflow-y-auto"
-				data-test-id="config-form-scroll"
+			<state-view
+				v-if="loadError"
+				kind="error"
+				icon="mdi:package-variant"
+				:title="t('configModule.messages.loadError')"
+				class="flex-1"
+				data-test-id="config-module-load-error"
 			>
-				<div class="p-4 tp:p-5">
-					<component
-						:is="formComponent"
-						:key="formVersion"
-						v-model:remote-form-submit="remoteFormSubmit"
-						v-model:remote-form-result="remoteFormResult"
-						v-model:remote-form-reset="remoteFormReset"
-						v-model:remote-form-changed="remoteFormChanged"
-						:config="formConfig"
-					/>
-				</div>
-			</div>
+				<template #action>
+					<el-button
+						plain
+						@click="load"
+					>
+						{{ t('configModule.buttons.retry.title') }}
+					</el-button>
+				</template>
+			</state-view>
 
-			<!-- On phone the app bar carries Save -->
-			<form-footer
-				v-show="!isPhone"
-				:dirty="remoteFormChanged"
-				:saving="saving"
-				:can-save="canSave"
-				:closable="false"
-				show-saved
-				@save="onSave"
-				@discard="onDiscard"
+			<state-view
+				v-else-if="formConfig === null"
+				kind="loading"
+				:title="t('configModule.texts.loadingModuleConfig')"
+				class="flex-1"
 			/>
-		</template>
 
-		<state-view
-			v-else
-			kind="not-found"
-			icon="mdi:package-variant"
-			:title="errorTitle"
-			:description="errorMessage"
-			class="flex-1"
-			data-test-id="config-module-not-found"
-		/>
+			<template v-else-if="formComponent">
+				<!-- What the backend answers replaces the fields, so nothing is typed into them while a save runs -->
+				<div
+					ref="scroller"
+					:inert="saving"
+					class="flex-[0_1_auto] min-h-0 overflow-y-auto"
+					data-test-id="config-form-scroll"
+				>
+					<div class="p-4 tp:p-5">
+						<component
+							:is="formComponent"
+							:key="formVersion"
+							v-model:remote-form-submit="remoteFormSubmit"
+							v-model:remote-form-result="remoteFormResult"
+							v-model:remote-form-reset="remoteFormReset"
+							v-model:remote-form-changed="remoteFormChanged"
+							:config="formConfig"
+						/>
+					</div>
+				</div>
+
+				<!-- On phone the app bar carries Save -->
+				<form-footer
+					v-show="!isPhone"
+					:dirty="remoteFormChanged"
+					:saving="saving"
+					:can-save="canSave"
+					:closable="false"
+					show-saved
+					@save="onSave"
+					@discard="onDiscard"
+				/>
+			</template>
+
+			<state-view
+				v-else
+				kind="not-found"
+				icon="mdi:package-variant"
+				:title="errorTitle"
+				:description="errorMessage"
+				class="flex-1"
+				data-test-id="config-module-not-found"
+			/>
+		</section>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { type Component, computed, toRef, watch } from 'vue';
+import { type Component, computed, ref, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
 
 import { ElButton } from 'element-plus';
 
-import { FormFooter, StateView, ViewHeader, useSizeClass } from '../../../common';
+import { FormFooter, StateView, ViewHeader, provideFormSections, useSizeClass } from '../../../common';
 import type { AppBarPrimary } from '../../../common/components/app-bar.types';
+import { ConfigSectionsNav } from '../components/components';
 import { useConfigFormHost } from '../composables/useConfigFormHost';
 import { useConfigModule } from '../composables/useConfigModule';
 import { useModule } from '../composables/useModule';
@@ -108,7 +127,12 @@ const props = defineProps<IViewConfigModuleEditProps>();
 const { t } = useI18n();
 const { meta } = useMeta({});
 
-const { isPhone } = useSizeClass();
+const { isPhone, isTabletPortrait } = useSizeClass();
+
+// What the sections of the form scroll in
+const scroller = ref<HTMLElement | null>(null);
+
+const { sections } = provideFormSections();
 
 const moduleType = toRef(props, 'module');
 

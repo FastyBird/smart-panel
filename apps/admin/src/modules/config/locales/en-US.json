@@ -139,6 +139,7 @@
     "plugins": "Plugins · {count}"
   },
   "texts": {
+    "sections": "On this page",
     "loadingAudioConfig": "Loading audio config...",
     "loadingDisplayConfig": "Loading display config...",
     "loadingLanguageConfig": "Loading language config...",
