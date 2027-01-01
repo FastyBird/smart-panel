@@ -74,9 +74,11 @@ Their maximum versionCode was 74.
       verification for API 24–27 and rejection of repeated codes passed against local release metadata.
 - [x] Build `flutter build apk --debug --target-platform android-arm64 --no-pub` without any release inputs.
       The APK verified with an isolated Android Debug certificate.
-- [ ] The account owner must provision the protected environment and approved signing identity. Verify
-      the full fingerprint on authorized alpha, beta and stable assets before closing the first criterion.
-      No production credentials, publishing or hardware are part of local verification.
+- [x] Provision the protected `android-release` environment, signing identity and repository certificate pin.
+      The release owner can approve their own runs. Every signing job requires manual approval and
+      administrator bypass is disabled. Verified the ref filters, secret names and certificate fingerprint.
+- [ ] Verify the full fingerprint on authorized alpha, beta and stable assets before closing the first criterion.
+      Provisioning did not publish an APK or test an upgrade on hardware.
 
 ## 6. Technical constraints
 

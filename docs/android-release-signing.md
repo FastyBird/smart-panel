@@ -56,14 +56,25 @@ Before allowing an Android release, the repository owner must complete these ste
   Distribute this public fingerprint to installers through a trusted channel. Do not derive the expected
   fingerprint from the candidate APK or automatically update it when signing fails.
 - Create a [protected GitHub environment](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
-  named `android-release`. Require independent review, prevent self-approval and restrict access to the
-  trusted release branches (`main`, `alpha-*.*.*`, `beta`, `beta-*.*.*`) and reviewed release tags (`v*`).
-  Protect the allowed refs and review the exact source, workflow and signing script before approval. A name
-  pattern alone cannot establish trust.
+  named `android-release`. Add the release owner under **Required reviewers** and disable **Allow administrators
+  to bypass configured protection rules**. With a single maintainer, leave **Prevent self-review** unchecked
+  so the owner can approve a run they started. Every signing job still needs manual approval.
+- Restrict deployments to branches `main`, `alpha-*.*.*`, `beta`, `beta-*.*.*` and tags `v*`. Protect the
+  allowed refs. A name pattern alone cannot establish trust.
 - Provision only **environment secrets** `FB_PANEL_ANDROID_KEYSTORE_BASE64` (single-line base64 of the keystore)
   and `FB_PANEL_ANDROID_KEYSTORE_PASSWORD`. Use the owner's approved secret transfer method. Never place
   signing inputs in Git, shell history, workflow inputs, build caches or issue reports. No signing material
   is required for local debug builds, local `flutter run --release` or pull requests.
+
+## Approve a signing job
+
+Open the release run in **Actions**. Check the channel, ref, version and source commit used for the unsigned
+APK. Inspect the calling workflow, `sign-android.yml` and `android_release.py` at the run's commit before
+granting access to the signing key. Reject the deployment if the request or any of these inputs is unexpected.
+
+Choose [Review deployments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments),
+select only `android-release` and click **Approve and deploy**. This releases the signing job for that run.
+Check the signed APK and its published fingerprint before distributing it.
 
 ## Release checks
 
