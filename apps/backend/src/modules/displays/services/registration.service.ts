@@ -51,12 +51,47 @@ export class RegistrationService {
 	): Promise<RegistrationResult> {
 		const dtoInstance = await this.validateDto(RegisterDisplayDto, registerDto);
 
-		// Check if display already exists by MAC address
+		// IsMACAddress validates syntax only. Linux and privacy-restricted clients may all return
+		// the same sentinel. Never look up or rotate the credentials of a legacy sentinel row.
+		const address = dtoInstance.mac_address.replace(/[^a-f0-9]/gi, '').toLowerCase();
+		if (/^(?:0+|f+|020000000000)$/.test(address)) {
+			throw new DisplaysValidationException('A stable, non-placeholder display address is required.');
+		}
+
 		let display = await this.displaysService.findByMacAddress(dtoInstance.mac_address);
+		let created = false;
+		if (!display) {
+			try {
+				display = await this.displaysService.create({
+					macAddress: dtoInstance.mac_address,
+					version: dtoInstance.version,
+					build: dtoInstance.build ?? null,
+					screenWidth: dtoInstance.screen_width ?? 0,
+					screenHeight: dtoInstance.screen_height ?? 0,
+					pixelRatio: dtoInstance.pixel_ratio ?? 1,
+					unitSize: dtoInstance.unit_size ?? 8,
+					rows: dtoInstance.rows ?? 12,
+					cols: dtoInstance.cols ?? 24,
+					audioOutputSupported: dtoInstance.audio_output_supported ?? false,
+					audioInputSupported: dtoInstance.audio_input_supported ?? false,
+					registeredFromIp: clientIp,
+				});
+				created = true;
+			} catch (error) {
+				// Another registration won the same unique address while this request was in flight.
+				if (
+					!(
+						error instanceof Error &&
+						error.message.includes('UNIQUE constraint failed: displays_module_displays.macAddress')
+					)
+				)
+					throw error;
+				display = await this.displaysService.findByMacAddress(dtoInstance.mac_address);
+				if (!display) throw error;
+			}
+		}
 
-		if (display) {
-			// Update existing display
-
+		if (!created) {
 			display = await this.displaysService.update(display.id, {
 				version: dtoInstance.version,
 				build: dtoInstance.build ?? null,
@@ -67,36 +102,21 @@ export class RegistrationService {
 				rows: dtoInstance.rows,
 				cols: dtoInstance.cols,
 			});
-
-			// Update registeredFromIp directly on the entity (not via DTO)
-			display.registeredFromIp = clientIp;
-			display = await this.displayRepository.save(display);
-
-			// Revoke existing tokens for this display
-			await this.tokensService.revokeByOwnerId(display.id, TokenOwnerType.DISPLAY);
-		} else {
-			// Create new display
-
-			display = await this.displaysService.create({
-				macAddress: dtoInstance.mac_address,
-				version: dtoInstance.version,
-				build: dtoInstance.build ?? null,
-				screenWidth: dtoInstance.screen_width ?? 0,
-				screenHeight: dtoInstance.screen_height ?? 0,
-				pixelRatio: dtoInstance.pixel_ratio ?? 1,
-				unitSize: dtoInstance.unit_size ?? 8,
-				rows: dtoInstance.rows ?? 12,
-				cols: dtoInstance.cols ?? 24,
-				audioOutputSupported: dtoInstance.audio_output_supported ?? false,
-				audioInputSupported: dtoInstance.audio_input_supported ?? false,
-				registeredFromIp: clientIp,
-			});
+			// A replay may be the first chance to repair an interrupted registration, even on a no-op.
+			await this.displaysService.reconcileDevice(display.id);
 		}
 
-		// Generate long-lived token for the display
-		const { accessToken } = await this.displayTokenService.issue(display);
+		// Claim the row before replacing credentials. Concurrent replays serialize here, a deletion
+		// cannot leave a new live token, and saving an old display snapshot cannot undo a room change.
+		return this.displayRepository.manager.transaction(async (manager) => {
+			const result = await manager.update(DisplayEntity, display.id, { registeredFromIp: clientIp });
+			if (result.affected !== 1) throw new DisplaysValidationException('Display registration no longer exists.');
+			display.registeredFromIp = clientIp;
+			await this.tokensService.revokeByOwnerId(display.id, TokenOwnerType.DISPLAY, manager);
+			const { accessToken } = await this.displayTokenService.issue(display);
 
-		return { display, accessToken };
+			return { display, accessToken };
+		});
 	}
 
 	/**

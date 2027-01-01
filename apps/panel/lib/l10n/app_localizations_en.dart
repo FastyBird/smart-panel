@@ -804,6 +804,46 @@ class AppLocalizationsEn extends AppLocalizations {
       'It erases all data on this panel and on its gateway. This can’t be undone.';
 
   @override
+  String get android_home_title => 'Android Home';
+
+  @override
+  String get android_home_choose => 'Choose';
+
+  @override
+  String get android_home_offer =>
+      'Offer Smart Panel as a Home app? Choose it in Android to use it. To switch back, choose the original launcher here.';
+
+  @override
+  String get android_home_locked => 'Android Home after unlock';
+
+  @override
+  String get android_home_unavailable => 'Home settings unavailable';
+
+  @override
+  String get startup_retry_message =>
+      'The panel will keep trying. Check the network and gateway.';
+
+  @override
+  String get startup_gateway_changed =>
+      'The saved gateway address is missing or has changed. Pair this panel again.';
+
+  @override
+  String get startup_forget_failed =>
+      'Could not clear the pairing. Try setup again.';
+
+  @override
+  String get startup_registration_closed =>
+      'Turn on “Permit join” in the admin app, then try again.';
+
+  @override
+  String get startup_registration_conflict =>
+      'This panel is already registered. Ask the administrator to check its registration.';
+
+  @override
+  String get startup_forget_gateway =>
+      'Forget this gateway and pair again? This also resets language, theme, accent color and screen-off settings.';
+
+  @override
   String get settings_maintenance_system_heading => 'System';
 
   @override

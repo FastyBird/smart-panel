@@ -77,6 +77,7 @@ import { DevicesSeederService } from './services/devices-seeder.service';
 import { DevicesTypeMapperService } from './services/devices-type-mapper.service';
 import { DevicesControlsService } from './services/devices.controls.service';
 import { DevicesService } from './services/devices.service';
+import { DisplayDevicesService } from './services/display-devices.service';
 import { ModuleResetService } from './services/module-reset.service';
 import { PlatformRegistryService } from './services/platform.registry.service';
 import { PropertyCommandAdmissionRegistryService } from './services/property-command-admission.registry.service';
@@ -139,6 +140,7 @@ import { PropertyCommandTargetConstraintValidator } from './validators/property-
 		ChannelsTypeMapperService,
 		ChannelsPropertiesTypeMapperService,
 		DevicesService,
+		DisplayDevicesService,
 		DevicesBulkService,
 		DevicesControlsService,
 		DeviceZonesService,
@@ -200,6 +202,7 @@ import { PropertyCommandTargetConstraintValidator } from './validators/property-
 		ClimateAutomationRegistryService,
 		DeviceContributionRegistryService,
 		DevicesService,
+		DisplayDevicesService,
 		DevicesBulkService,
 		DevicesControlsService,
 		DeviceZonesService,

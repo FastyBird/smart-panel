@@ -810,6 +810,46 @@ class AppLocalizationsEs extends AppLocalizations {
       'Borra todos los datos de este panel y de su pasarela. No se puede deshacer.';
 
   @override
+  String get android_home_title => 'Inicio de Android';
+
+  @override
+  String get android_home_choose => 'Elegir';
+
+  @override
+  String get android_home_offer =>
+      '¿Ofrecer Smart Panel como aplicación de inicio? Elígela en Android. Para volver, elige aquí la aplicación original.';
+
+  @override
+  String get android_home_locked => 'Inicio de Android al desbloquear';
+
+  @override
+  String get android_home_unavailable => 'Ajustes de inicio no disponibles';
+
+  @override
+  String get startup_retry_message =>
+      'El panel seguirá intentándolo. Revisa la red y la pasarela.';
+
+  @override
+  String get startup_gateway_changed =>
+      'Falta la dirección guardada de la pasarela o ha cambiado. Vuelve a enlazar el panel.';
+
+  @override
+  String get startup_forget_failed =>
+      'No se pudo borrar el enlace. Vuelve a intentar la configuración.';
+
+  @override
+  String get startup_registration_closed =>
+      'Activa «Permitir unión» en la aplicación de administración y vuelve a intentarlo.';
+
+  @override
+  String get startup_registration_conflict =>
+      'Este panel ya está registrado. Pide al administrador que revise el registro.';
+
+  @override
+  String get startup_forget_gateway =>
+      '¿Olvidar la pasarela y volver a enlazar el panel? También se restablecerán el idioma, el tema, el color de acento y los ajustes de apagado de la pantalla.';
+
+  @override
   String get settings_maintenance_system_heading => 'Sistema';
 
   @override

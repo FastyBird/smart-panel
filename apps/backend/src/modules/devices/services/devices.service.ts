@@ -55,6 +55,12 @@ import { DeviceStructureLockService } from './device-structure-lock.service';
 import { DeviceZonesService } from './device-zones.service';
 import { type DeviceTypeMapping, DevicesTypeMapperService } from './devices-type-mapper.service';
 import { DevicesControlsService } from './devices.controls.service';
+import {
+	MANAGED_DEVICE_OWNER,
+	ManagedDeviceCleanup,
+	ManagedDeviceRemoval,
+	assertDeviceOwner,
+} from './managed-device-owner';
 
 export interface VisibleDeviceSummaryScope {
 	roomIds?: string[];
@@ -1252,6 +1258,7 @@ export class DevicesService {
 				return false;
 			}
 
+			assertDeviceOwner(target);
 			const orphanedChannels = await this.channelsService.findAll(id);
 
 			for (const channel of orphanedChannels) {
@@ -1276,14 +1283,14 @@ export class DevicesService {
 		});
 	}
 
-	async remove(id: string): Promise<void> {
+	async remove(id: string, registration?: ManagedDeviceRemoval): Promise<void> {
 		// A newly born slot gets one fresh capture, always after releasing the prior owners.
-		if (await this.removeWithDeletionCapture(id)) return;
-		if (await this.removeWithDeletionCapture(id)) return;
+		if (await this.removeWithDeletionCapture(id, registration)) return;
+		if (await this.removeWithDeletionCapture(id, registration)) return;
 		throw new ClimateAutomationLedgerConflict('stale');
 	}
 
-	private async removeWithDeletionCapture(id: string): Promise<boolean> {
+	private async removeWithDeletionCapture(id: string, registration?: ManagedDeviceRemoval): Promise<boolean> {
 		const climateDeletion = await this.climateLedger?.captureControllerDeletion(id);
 		let native: SqliteCommitGuardReceipt;
 		let callbackEntered = false;
@@ -1294,12 +1301,21 @@ export class DevicesService {
 
 					// Get the full device entity before removal to preserve ID for event emission
 					const fullDevice = await this.getOneOrThrow(id);
+					assertDeviceOwner(fullDevice, registration?.owner);
+					const cleanup = registration ? new ManagedDeviceCleanup(registration.owner) : undefined;
 
 					await this.dataSource.transaction(async (manager) => {
 						callbackEntered = true;
 						const receipt = climateDeletion ? (native = observeSqliteOuterOutcome(manager)) : undefined;
-						const remove = async () => {
+						const removeGraph = async () => {
 							const device = await manager.findOneOrFail<DeviceEntity>(DeviceEntity, { where: { id } });
+							assertDeviceOwner(device, registration?.owner);
+							if (registration) {
+								if (!(MANAGED_DEVICE_OWNER in device.constructor) || device.identifier !== registration.identifier) {
+									throw new DevicesNotAllowedException('The device does not belong to this registration.');
+								}
+								await registration.removeRegistration(manager);
+							}
 
 							const channels = await manager.find<ChannelEntity>(ChannelEntity, { where: { device: { id } } });
 
@@ -1321,6 +1337,7 @@ export class DevicesService {
 
 							// Publication follows validation and native commit below.
 						};
+						const remove = cleanup ? () => cleanup.run(manager, removeGraph) : removeGraph;
 						if (receipt) {
 							await manager.query(
 								'UPDATE "devices_module_climate_automation_slots" SET "slotRevision" = "slotRevision" WHERE 0',
@@ -1330,7 +1347,13 @@ export class DevicesService {
 							);
 						} else await remove();
 					});
-					this.eventEmitter.emit(EventType.DEVICE_DELETED, fullDevice);
+					const publish = () => {
+						this.eventEmitter.emit(EventType.DEVICE_DELETED, fullDevice);
+					};
+					if (cleanup) {
+						cleanup.defer(publish);
+						await cleanup.publish();
+					} else publish();
 				}),
 			);
 		// Deletion retires observation eligibility. Original callbacks still execute and

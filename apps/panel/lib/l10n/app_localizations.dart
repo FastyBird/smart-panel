@@ -1420,6 +1420,72 @@ abstract class AppLocalizations {
   /// **'It erases all data on this panel and on its gateway. This can’t be undone.'**
   String get settings_maintenance_factory_reset_confirm_description;
 
+  /// Opens the Android Home app picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Android Home'**
+  String get android_home_title;
+
+  /// Button to offer the panel in Android Home settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get android_home_choose;
+
+  /// Confirm before making Smart Panel an eligible Home app.
+  ///
+  /// In en, this message translates to:
+  /// **'Offer Smart Panel as a Home app? Choose it in Android to use it. To switch back, choose the original launcher here.'**
+  String get android_home_offer;
+
+  /// Disabled Home action when a connection error covers the inactivity lock.
+  ///
+  /// In en, this message translates to:
+  /// **'Android Home after unlock'**
+  String get android_home_locked;
+
+  /// Android cannot offer a safe Home picker.
+  ///
+  /// In en, this message translates to:
+  /// **'Home settings unavailable'**
+  String get android_home_unavailable;
+
+  /// Unavailable gateway during startup. Retries continue automatically.
+  ///
+  /// In en, this message translates to:
+  /// **'The panel will keep trying. Check the network and gateway.'**
+  String get startup_retry_message;
+
+  /// A new configured gateway cannot use the saved pairing.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved gateway address is missing or has changed. Pair this panel again.'**
+  String get startup_gateway_changed;
+
+  /// The panel could not read or remove its pairing. Setup can be retried locally.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not clear the pairing. Try setup again.'**
+  String get startup_forget_failed;
+
+  /// Registration is closed. Automatic retries are paused.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on “Permit join” in the admin app, then try again.'**
+  String get startup_registration_closed;
+
+  /// The gateway rejected a duplicate registration.
+  ///
+  /// In en, this message translates to:
+  /// **'This panel is already registered. Ask the administrator to check its registration.'**
+  String get startup_registration_conflict;
+
+  /// Confirm clearing the current pairing to discover a different gateway.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget this gateway and pair again? This also resets language, theme, accent color and screen-off settings.'**
+  String get startup_forget_gateway;
+
   /// Section heading for system maintenance actions.
   ///
   /// In en, this message translates to:

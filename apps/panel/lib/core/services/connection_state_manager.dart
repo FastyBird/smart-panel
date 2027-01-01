@@ -58,6 +58,15 @@ class ConnectionStateManager extends ChangeNotifier {
   /// gateway changed.
   DateTime? get lastConnectedAt => _lastConnectedAt;
 
+  /// Allow the initial handshake to finish without a reconnection notice.
+  /// If its first error was already missed, start the usual escalation.
+  void watchFirstConnection() {
+    if (_state != SocketConnectionState.initializing) return;
+    _debounceTimer ??= Timer(_overlayThreshold, () {
+      if (_state == SocketConnectionState.initializing) onDisconnected();
+    });
+  }
+
   /// Called when socket connects successfully.
   ///
   /// Resets failure counters and transitions to [SocketConnectionState.online].
@@ -245,6 +254,7 @@ class ConnectionStateManager extends ChangeNotifier {
 
     _disconnectedAt = null;
     _lastConnectedAt = null;
+    _debounceTimer = null;
     _isInRecoveryCooldown = false;
     _pendingDisconnectDuringCooldown = false;
     _updateState(SocketConnectionState.initializing);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -6,7 +7,6 @@ import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_register_display.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_req_register_display.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
-import 'package:fastybird_smart_panel/core/models/discovered_backend.dart';
 import 'package:fastybird_smart_panel/modules/system/services/error_reporter.dart';
 import 'package:fastybird_smart_panel/core/interceptors/json_serializer_interceptor.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
@@ -88,6 +88,13 @@ enum InitializationResult {
   /// Backend connection failed - should retry discovery
   connectionFailed,
 
+  /// The credential's original gateway is unknown or different.
+  gatewayChanged,
+
+  /// Registration requires an administrator before a retry can succeed.
+  registrationClosed,
+  registrationConflict,
+
   /// Initialization failed with error
   error,
 }
@@ -126,7 +133,10 @@ class StartupManagerService {
             value: token,
             throwOnFailure: true,
           ),
-          delete: () => _securedStorageFallback.delete(key: _apiSecretKey),
+          delete: () => _securedStorageFallback.delete(
+            key: _apiSecretKey,
+            throwOnFailure: true,
+          ),
         );
 
   String? get _apiSecret => _tokenStore.value;
@@ -135,6 +145,8 @@ class StartupManagerService {
   late Dio _apiIoService;
 
   late SocketService _socketClient;
+  final SocketService Function() _createSocket;
+  final Dio Function(BaseOptions) _createDio;
 
   late EventBus _eventBus;
 
@@ -142,6 +154,8 @@ class StartupManagerService {
   late SecureStorageFallback _securedStorageFallback;
 
   String? _currentBackendUrl;
+  Future<InitializationResult>? _activeStartup;
+  Future<bool>? _pendingReset;
 
   PeriodicRefreshService? _periodicRefreshService;
 
@@ -149,7 +163,11 @@ class StartupManagerService {
     required this.screenWidth,
     required this.screenHeight,
     required this.pixelRatio,
-  }) {
+    SecureStorageFallback? storage,
+    SocketService Function()? createSocket,
+    Dio Function(BaseOptions)? createDio,
+  }) : _createSocket = createSocket ?? SocketService.new,
+       _createDio = createDio ?? Dio.new {
     if (kDebugMode) {
       debugPrint(
         '[STARTUP MANAGER] Starting application with width: $screenWidth, height: $screenHeight, pixelRatio: $pixelRatio',
@@ -159,10 +177,8 @@ class StartupManagerService {
     if (Platform.isAndroid || Platform.isIOS) {
       _securedStorage = const FlutterSecureStorage();
     } else {
-      _securedStorageFallback = SecureStorageFallback();
+      _securedStorageFallback = storage ?? SecureStorageFallback();
     }
-
-    _socketClient = SocketService();
 
     _eventBus = EventBus();
 
@@ -217,17 +233,18 @@ class StartupManagerService {
   /// Get the currently configured backend URL
   String? get currentBackendUrl => _currentBackendUrl;
 
-  /// Check if there's a stored backend URL
-  Future<bool> hasStoredBackendUrl() async {
+  /// An interrupted registration or a configured host can leave one of
+  /// these keys without the other. Both require confirmation before reset.
+  Future<bool> hasStoredPairing() async {
     final storedUrl = await _readStoredBackendUrl();
-    return storedUrl != null && storedUrl.isNotEmpty;
+    if (storedUrl != null && storedUrl.isNotEmpty) return true;
+    await _tokenStore.load();
+    return _apiSecret != null;
   }
 
   /// Get the effective backend URL (from environment or storage)
   Future<String?> getEffectiveBackendUrl() async {
     // Priority 1: Environment variable (for embedded deployments)
-    final bool isAndroidEmulator = Platform.isAndroid && !kReleaseMode;
-
     const String appHost = String.fromEnvironment(
       'FB_APP_HOST',
       defaultValue: '',
@@ -236,10 +253,6 @@ class StartupManagerService {
       'FB_BACKEND_PORT',
       defaultValue: '3000',
     );
-
-    if (isAndroidEmulator) {
-      return 'http://10.0.2.2:$backendPort/api/v1';
-    }
 
     if (appHost.isNotEmpty) {
       String host;
@@ -264,84 +277,71 @@ class StartupManagerService {
     return null;
   }
 
-  /// Initialize with a specific backend URL
-  Future<InitializationResult> initializeWithUrl(String backendUrl) async {
-    if (kDebugMode) {
-      debugPrint('[STARTUP MANAGER] Initializing with URL: $backendUrl');
+  /// Use bounded requests at boot. The UI schedules the next attempt, so a
+  /// missing network never blocks discovery behind nested HTTP retries.
+  Future<InitializationResult> initializeWithUrl(String backendUrl) {
+    if (_pendingReset != null) {
+      return Future.value(InitializationResult.needsDiscovery);
     }
+    if (_activeStartup != null) {
+      throw StateError('A startup attempt is already running.');
+    }
+    return _activeStartup = _initializeWithUrl(backendUrl).whenComplete(() {
+      _activeStartup = null;
+    });
+  }
 
+  Future<InitializationResult> _initializeWithUrl(String backendUrl) async {
+    _unregisterModulesIfNeeded();
     _currentBackendUrl = backendUrl;
-
-    // Initialize API client with this URL
-    _apiIoService = Dio(
+    _apiIoService = _createDio(
       BaseOptions(
         baseUrl: backendUrl,
         contentType: 'application/json',
+        connectTimeout: const Duration(seconds: 5),
+        sendTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 10),
       ),
     );
-
-    // Add interceptor to serialize Freezed objects to JSON
     _apiIoService.interceptors.add(JsonSerializerInterceptor());
-
-    // Add retry interceptor for network/server errors
-    _apiIoService.interceptors.add(RetryInterceptor(_apiIoService));
-
     _apiClient = ApiClient(_apiIoService);
 
-    return _performInitialization();
-  }
-
-  /// Initialize with a discovered backend
-  Future<InitializationResult> initializeWithBackend(
-    DiscoveredBackend backend,
-  ) async {
-    if (kDebugMode) {
-      debugPrint(
-        '[STARTUP MANAGER] Initializing with discovered backend: ${backend.name} at ${backend.baseUrl}',
-      );
-    }
-
-    final result = await initializeWithUrl(backend.baseUrl);
-
-    // Only store the backend URL after successful initialization.
-    // If connection fails, don't persist the URL so the app falls back
-    // to discovery on next startup instead of retrying forever.
-    if (result == InitializationResult.success) {
-      await _storeBackendUrl(backend.baseUrl);
-    }
-
-    return result;
-  }
-
-  /// Try to initialize with stored/configured URL
-  Future<InitializationResult> tryInitialize() async {
-    final backendUrl = await getEffectiveBackendUrl();
-
-    if (backendUrl == null) {
-      if (kDebugMode) {
-        debugPrint(
-          '[STARTUP MANAGER] No backend URL configured, needs discovery',
-        );
+    // Older builds could store a token without its destination. The current
+    // build's configured host is no proof of where that token was issued.
+    await _tokenStore.load();
+    if (_apiSecret != null) {
+      final pairedUrl = await _readStoredBackendUrl();
+      if (pairedUrl == null || pairedUrl.isEmpty || pairedUrl != backendUrl) {
+        _apiIoService.close(force: true);
+        return InitializationResult.gatewayChanged;
       }
+    }
+
+    try {
+      // Check health before allocating modules or attaching credentials.
+      final health = await _apiClient.systemModule
+          .getSystemModuleSystemHealth()
+          .timeout(const Duration(seconds: 8));
+      if (health.response.statusCode != 200) {
+        _apiIoService.close(force: true);
+        return InitializationResult.connectionFailed;
+      }
+    } catch (_) {
+      _apiIoService.close(force: true);
+      return InitializationResult.connectionFailed;
+    }
+
+    if (_pendingReset != null) {
+      _apiIoService.close(force: true);
       return InitializationResult.needsDiscovery;
     }
-
-    return initializeWithUrl(backendUrl);
-  }
-
-  Future<InitializationResult> _performInitialization() async {
-    await _tokenStore.load();
-
     if (_apiSecret != null) {
       _apiIoService.options.headers['Authorization'] = 'Bearer $_apiSecret';
     }
 
-    // Unregister any existing modules before registering new ones
-    // This ensures modules always use the current _apiClient, especially on retries
-    _unregisterModulesIfNeeded();
-
-    // Register modules with the new API client BEFORE initialization
-    // This is needed because _initialize() uses DisplaysModuleService
+    // A previous attempt can have registered partially initialized listeners.
+    // They must never see events from a subsequent attempt.
+    _socketClient = _createSocket();
     _registerModules();
 
     try {
@@ -354,31 +354,21 @@ class StartupManagerService {
       // Clean up registered modules on failure
       _unregisterModulesIfNeeded();
 
-      // Keep the stored URL so the app can retry automatically when the
-      // backend comes back online (e.g. after a reboot on AIO setups).
-      // The URL is only cleared on an explicit reset-to-discovery action.
-
-      return InitializationResult.connectionFailed;
+      // Only transient failures should start the automatic reconnect loop.
+      return e is InitializationException
+          ? e.result
+          : InitializationResult.connectionFailed;
     }
 
-    final appUid = await _getAppUid();
+    // The initial display fetch handles its own token refresh. Only install
+    // the shared interceptor once that fetch has finished.
+    _apiIoService.interceptors.add(
+      TokenRefreshInterceptor(locator<DisplayRepository>()),
+    );
 
     try {
-      await Future.wait([
-        locator.get<ConfigModuleService>().initialize(),
-        locator.get<SystemModuleService>().initialize(appUid),
-        locator.get<SecurityModuleService>().initialize(),
-        locator.get<WeatherModuleService>().initialize(),
-        locator.get<DevicesModuleService>().initialize(),
-        locator.get<SpacesHomeControlPluginService>().initialize(),
-        locator.get<ScenesModuleService>().initialize(),
-        locator.get<AutomationsModuleService>().initialize(),
-        locator.get<IntentsModuleService>().initialize(),
-        locator.get<DashboardModuleService>().initialize(),
-        locator.get<EnergyModuleService>().initialize(),
-        locator.get<CamerasModuleService>().initialize(),
-        locator.get<BuddyModuleService>().initialize(),
-      ]);
+      final appUid = await _getAppUid();
+      await initializeModules(appUid);
     } catch (e, stackTrace) {
       if (kDebugMode) {
         debugPrint('[REPOS INIT] Data storage initialization failed: $e');
@@ -399,12 +389,22 @@ class StartupManagerService {
       // This ensures they don't remain registered with a stale API client
       _unregisterModulesIfNeeded();
 
-      // Clear stored URL on module initialization failure to allow rediscovery
-      // This matches the behavior of connection failures (line 247)
-      await _clearStoredBackendUrl();
-
-      return InitializationResult.error;
+      // The gateway can restart between health, display and module requests.
+      // Keep the pairing and retry against the same gateway.
+      return InitializationResult.connectionFailed;
     }
+
+    if (_pendingReset != null) {
+      _unregisterModulesIfNeeded();
+      return InitializationResult.needsDiscovery;
+    }
+
+    // Leave runtime request policies, including long transfers, unchanged.
+    _apiIoService.options
+      ..connectTimeout = null
+      ..sendTimeout = null
+      ..receiveTimeout = null;
+    _apiIoService.interceptors.insert(1, RetryInterceptor(_apiIoService));
 
     String? apiSecret = _apiSecret;
 
@@ -416,7 +416,7 @@ class StartupManagerService {
           if (kDebugMode) {
             debugPrint('[STARTUP MANAGER] Token refused via socket error');
           }
-          _onSocketTokenRefused(_socketClient.token);
+          unawaited(_onSocketTokenRefused(_socketClient.token));
         },
       );
     }
@@ -425,6 +425,26 @@ class StartupManagerService {
     _startPeriodicRefresh();
 
     return InitializationResult.success;
+  }
+
+  /// Load current room data before starting the socket and refresh timer.
+  @protected
+  Future<void> initializeModules(String appUid) async {
+    await Future.wait([
+      locator.get<ConfigModuleService>().initialize(),
+      locator.get<SystemModuleService>().initialize(appUid),
+      locator.get<SecurityModuleService>().initialize(),
+      locator.get<WeatherModuleService>().initialize(),
+      locator.get<DevicesModuleService>().initialize(),
+      locator.get<SpacesHomeControlPluginService>().initialize(),
+      locator.get<ScenesModuleService>().initialize(),
+      locator.get<AutomationsModuleService>().initialize(),
+      locator.get<IntentsModuleService>().initialize(),
+      locator.get<DashboardModuleService>().initialize(),
+      locator.get<EnergyModuleService>().initialize(),
+      locator.get<CamerasModuleService>().initialize(),
+      locator.get<BuddyModuleService>().initialize(),
+    ]);
   }
 
   /// Start the periodic refresh service that re-fetches module data as a
@@ -460,6 +480,11 @@ class StartupManagerService {
     service.start();
 
     _periodicRefreshService = service;
+  }
+
+  /// Shut down a Flutter session without resetting its persisted pairing.
+  void dispose() {
+    _unregisterModulesIfNeeded();
   }
 
   /// Unregister modules if they are already registered
@@ -787,6 +812,7 @@ class StartupManagerService {
     }
     if (locator.isRegistered<Dio>()) {
       try {
+        locator<Dio>().close(force: true);
         locator.unregister<Dio>();
       } catch (_) {}
     }
@@ -794,6 +820,7 @@ class StartupManagerService {
     // Unregister SocketService
     if (locator.isRegistered<SocketService>()) {
       try {
+        locator<SocketService>().dispose();
         locator.unregister<SocketService>();
       } catch (_) {}
     }
@@ -826,13 +853,6 @@ class StartupManagerService {
     displaysModuleService.setTokenCallbacks(
       onTokenRefreshed: _onTokenRefreshed,
       getCurrentToken: () => identical(dio, _apiIoService) ? _apiSecret : null,
-    );
-
-    // Add token refresh interceptor to Dio instance
-    // This must be done after the displays module is created and callbacks are set
-    final displayRepository = displaysModuleService.displayRepository;
-    _apiIoService.interceptors.add(
-      TokenRefreshInterceptor(displayRepository),
     );
 
     var systemModuleService = SystemModuleService(
@@ -984,7 +1004,7 @@ class StartupManagerService {
     }
 
     // Also reinitialize the socket with the new token
-    if (_currentBackendUrl != null) {
+    if (_currentBackendUrl != null && _socketClient.token != null) {
       _socketClient.initialize(newToken, _currentBackendUrl!);
     }
 
@@ -994,20 +1014,6 @@ class StartupManagerService {
   }
 
   Future<void> _initialize() async {
-    final backendReady = await _waitForBackend();
-
-    if (!backendReady) {
-      if (kDebugMode) {
-        debugPrint(
-          '[CHECK BACKEND] Checking backend connection failed.',
-        );
-      }
-
-      throw Exception(
-        'Backend connection check failed. Ensure the server is running.',
-      );
-    }
-
     // Try to initialize with stored token if available
     if (_apiSecret != null) {
       final success = await _tryInitializeWithStoredToken();
@@ -1053,61 +1059,47 @@ class StartupManagerService {
     await _registerDisplay();
   }
 
-  /// Try to initialize using the stored API secret/token
-  /// Returns true if successful, false if token is invalid or display not found
+  /// Only a definitive rejection can invalidate an existing pairing.
   Future<bool> _tryInitializeWithStoredToken() async {
-    if (kDebugMode) {
-      debugPrint('[TRY STORED TOKEN] Attempting to load display with stored token');
-    }
+    final result = await locator<DisplaysModuleService>().initializeWithStoredToken();
 
-    try {
-      // Get the displays module service (it's already registered in _registerModules)
-      // But at this point modules aren't registered yet, so we need to create a temporary
-      // displays module service to test the token
-      final displaysModule = locator.get<DisplaysModuleService>();
-      final result = await displaysModule.initializeWithStoredToken();
-
-      switch (result) {
-        case FetchDisplayResult.success:
-          if (kDebugMode) {
-            debugPrint('[TRY STORED TOKEN] Display loaded successfully');
-          }
-          return true;
-
-        case FetchDisplayResult.authenticationFailed:
-          if (kDebugMode) {
-            debugPrint(
-              '[TRY STORED TOKEN] Authentication failed - token invalid, revoked, or deleted',
-            );
-          }
-          return false;
-
-        case FetchDisplayResult.notFound:
-          if (kDebugMode) {
-            debugPrint(
-              '[TRY STORED TOKEN] Display not found - display may have been deleted',
-            );
-          }
-          return false;
-
-        case FetchDisplayResult.error:
-          if (kDebugMode) {
-            debugPrint('[TRY STORED TOKEN] Error fetching display');
-          }
-          return false;
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('[TRY STORED TOKEN] Exception: $e');
-      }
-      return false;
-    }
+    return switch (result) {
+      FetchDisplayResult.success => true,
+      FetchDisplayResult.authenticationFailed || FetchDisplayResult.notFound => false,
+      FetchDisplayResult.error => throw InitializationException(
+        'The display could not be loaded.',
+        InitializationResult.connectionFailed,
+      ),
+    };
   }
 
   /// Clear the stored API secret
   Future<void> _clearStoredApiSecret() async {
     _apiIoService.options.headers.remove('Authorization');
     await _tokenStore.clear();
+  }
+
+  /// Read local hardware only after the gateway permits registration.
+  @protected
+  Future<DisplaysModuleRegisterDisplay> buildRegistrationData() async {
+    final macAddress = await AppInfo.getMacAddress(
+      linuxStorage: Platform.isAndroid || Platform.isIOS ? null : _securedStorageFallback,
+    );
+    final appVersion = await AppInfo.getAppVersionInfo();
+    final screenService = locator.get<ScreenService>();
+    return DisplaysModuleRegisterDisplay(
+      macAddress: macAddress.toUpperCase(),
+      version: appVersion.version,
+      build: appVersion.build,
+      screenWidth: screenWidth.toInt(),
+      screenHeight: screenHeight.toInt(),
+      pixelRatio: pixelRatio,
+      unitSize: screenService.unitSize,
+      rows: screenService.defaultRows,
+      cols: screenService.defaultColumns,
+      audioOutputSupported: await AppInfo.hasAudioOutputSupport(),
+      audioInputSupported: await AppInfo.hasAudioInputSupport(),
+    );
   }
 
   /// Register the display with the backend
@@ -1120,48 +1112,9 @@ class StartupManagerService {
       // Check registration status before attempting registration
       await _checkRegistrationStatus();
 
-      // Get device information
-      final macAddress = await AppInfo.getMacAddress();
-      final appVersion = await AppInfo.getAppVersionInfo();
-
-      // Detect audio capabilities
-      final audioOutputSupported = await AppInfo.hasAudioOutputSupport();
-      final audioInputSupported = await AppInfo.hasAudioInputSupport();
-
-      // Calculate grid dimensions
-      final screenService = locator.get<ScreenService>();
-
-      final registrationData = DisplaysModuleRegisterDisplay(
-        macAddress: macAddress.toUpperCase(),
-        version: appVersion.version,
-        build: appVersion.build,
-        screenWidth: screenWidth.toInt(),
-        screenHeight: screenHeight.toInt(),
-        pixelRatio: pixelRatio,
-        unitSize: screenService.unitSize,
-        rows: screenService.defaultRows,
-        cols: screenService.defaultColumns,
-        audioOutputSupported: audioOutputSupported,
-        audioInputSupported: audioInputSupported,
-      );
-
-      if (kDebugMode) {
-        debugPrint('[REGISTER DISPLAY] Registration data:');
-        debugPrint('  macAddress: ${macAddress.toUpperCase()}');
-        debugPrint('  version: ${appVersion.version}');
-        debugPrint('  build: ${appVersion.build}');
-        debugPrint('  screenWidth: ${screenWidth.toInt()}');
-        debugPrint('  screenHeight: ${screenHeight.toInt()}');
-        debugPrint('  pixelRatio: $pixelRatio');
-        debugPrint('  unitSize: ${screenService.unitSize}');
-        debugPrint('  rows: ${screenService.defaultRows}');
-        debugPrint('  cols: ${screenService.defaultColumns}');
-        debugPrint('  audioOutputSupported: $audioOutputSupported');
-        debugPrint('  audioInputSupported: $audioInputSupported');
-      }
-
+      final registrationData = await buildRegistrationData();
       final response = await _apiClient.displaysModule.createDisplaysModuleRegister(
-        userAgent: 'FastyBird Smart Panel/${appVersion.version}',
+        userAgent: 'FastyBird Smart Panel/${registrationData.version}',
         body: DisplaysModuleReqRegisterDisplay(data: registrationData),
       );
 
@@ -1175,7 +1128,9 @@ class StartupManagerService {
           );
         }
 
-        // Store the access token
+        // Persist the destination before its credential, even if the network
+        // drops during the following module loads or the app is recreated.
+        await _storeBackendUrl(_currentBackendUrl!);
         _apiIoService.options.headers['Authorization'] = 'Bearer $accessToken';
         await _tokenStore.save(accessToken);
 
@@ -1226,25 +1181,24 @@ class StartupManagerService {
         debugPrint(
           '[REGISTER DISPLAY] Registration failed: ${e.response?.statusCode} - ${e.message}',
         );
-        debugPrint('[REGISTER DISPLAY] Response body: ${e.response?.data}');
       }
 
       // Handle specific error cases
       if (e.response?.statusCode == 403) {
         throw InitializationException(
           'Registration is not currently permitted. Please activate permit join in the admin panel.',
-          InitializationResult.error,
+          InitializationResult.registrationClosed,
         );
       } else if (e.response?.statusCode == 409) {
         throw InitializationException(
           'Display already registered with this IP address. Please contact the administrator.',
-          InitializationResult.error,
+          InitializationResult.registrationConflict,
         );
       }
 
       throw InitializationException(
-        'Display registration failed: ${e.response?.data ?? e.message}',
-        InitializationResult.error,
+        'Display registration failed (HTTP ${e.response?.statusCode}).',
+        InitializationResult.connectionFailed,
       );
     } catch (e) {
       if (kDebugMode) {
@@ -1257,7 +1211,7 @@ class StartupManagerService {
 
       throw InitializationException(
         'Display registration failed: $e',
-        InitializationResult.error,
+        InitializationResult.connectionFailed,
       );
     }
   }
@@ -1321,7 +1275,7 @@ class StartupManagerService {
         if (!isOpen) {
           throw InitializationException(
             'Registration is not currently permitted. Please activate permit join in the admin panel.',
-            InitializationResult.error,
+            InitializationResult.registrationClosed,
           );
         }
       }
@@ -1351,57 +1305,6 @@ class StartupManagerService {
           '[CHECK REGISTRATION STATUS] Will attempt registration anyway',
         );
       }
-    }
-  }
-
-  Future<bool> _waitForBackend({
-    Duration timeout = const Duration(seconds: 30),
-  }) async {
-    final stopwatch = Stopwatch()..start();
-
-    while (stopwatch.elapsed < timeout) {
-      final reachable = await _pingBackend();
-
-      if (reachable) {
-        return true;
-      }
-
-      await Future.delayed(const Duration(seconds: 1));
-    }
-
-    return false;
-  }
-
-  Future<bool> _pingBackend() async {
-    try {
-      final systemInfoResponse =
-          await _apiClient.systemModule.getSystemModuleSystemHealth();
-
-      return systemInfoResponse.response.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// Ping a backend URL using the generated [ApiClient] health endpoint.
-  /// Creates a temporary Dio + ApiClient instance with short timeouts
-  /// so it can be called before the main API client is initialized.
-  static Future<bool> pingUrl(String backendUrl) async {
-    try {
-      final dio = Dio(
-        BaseOptions(
-          baseUrl: backendUrl,
-          connectTimeout: const Duration(seconds: 3),
-          receiveTimeout: const Duration(seconds: 3),
-        ),
-      );
-      final client = ApiClient(dio);
-      final response =
-          await client.systemModule.getSystemModuleSystemHealth();
-
-      return response.response.statusCode == 200;
-    } catch (_) {
-      return false;
     }
   }
 
@@ -1443,19 +1346,15 @@ class StartupManagerService {
   }
 
   /// Store a backend URL for future use
-  Future<void> storeBackendUrl(String url) async {
-    if (Platform.isAndroid || Platform.isIOS) {
-      await _securedStorage.write(key: _backendUrlKey, value: url);
-    } else {
-      await _securedStorageFallback.write(key: _backendUrlKey, value: url);
-    }
-  }
-
   Future<void> _storeBackendUrl(String url) async {
     if (Platform.isAndroid || Platform.isIOS) {
       await _securedStorage.write(key: _backendUrlKey, value: url);
     } else {
-      await _securedStorageFallback.write(key: _backendUrlKey, value: url);
+      await _securedStorageFallback.write(
+        key: _backendUrlKey,
+        value: url,
+        throwOnFailure: true,
+      );
     }
   }
 
@@ -1463,22 +1362,42 @@ class StartupManagerService {
     if (Platform.isAndroid || Platform.isIOS) {
       await _securedStorage.delete(key: _backendUrlKey);
     } else {
-      await _securedStorageFallback.delete(key: _backendUrlKey);
+      await _securedStorageFallback.delete(key: _backendUrlKey, throwOnFailure: true);
     }
   }
 
-  /// Reset the app to discovery state
-  /// This clears the token and backend URL, disconnects sockets, and triggers discovery
-  Future<void> resetToDiscovery() async {
+  /// Notify the app once per reset, including resets from socket callbacks
+  /// that have no route or BuildContext of their own.
+  Future<bool> resetToDiscovery() {
+    return _pendingReset ??= _resetToDiscovery().whenComplete(() {
+      _pendingReset = null;
+    });
+  }
+
+  Future<bool> _resetToDiscovery() async {
+    // Deletion and the factory-reset fallback can arrive together. Drain
+    // pending registration writes before erasing the pairing exactly once.
+    final active = _activeStartup;
+    if (active != null) {
+      try {
+        await active;
+      } catch (_) {
+        // A failed startup must not prevent the requested reset.
+      }
+    }
     if (kDebugMode) {
       debugPrint('[STARTUP MANAGER] Resetting to discovery state');
     }
 
-    // Clear token
-    await _clearStoredApiSecret();
-
-    // Clear backend URL to force rediscovery
-    await _clearStoredBackendUrl();
+    // Either delete can fail on read-only storage. Keep the address until
+    // the token is gone and never announce discovery after a partial reset.
+    try {
+      await _clearStoredApiSecret();
+      await _clearStoredBackendUrl();
+    } catch (_) {
+      _eventBus.fire(PairingResetFailedEvent());
+      return false;
+    }
 
     // Clear cached UI preferences (theme, language, dark mode)
     try {
@@ -1495,7 +1414,9 @@ class StartupManagerService {
     _periodicRefreshService = null;
 
     // Disconnect sockets
-    _socketClient.dispose();
+    if (locator.isRegistered<SocketService>()) {
+      _socketClient.dispose();
+    }
 
     // Clear display model if module is registered
     try {
@@ -1510,8 +1431,12 @@ class StartupManagerService {
 
     // Emit event to trigger app state change to discovery
     _eventBus.fire(ResetToDiscoveryEvent());
+    return true;
   }
 }
 
-/// Event fired when app should reset to discovery state
-class ResetToDiscoveryEvent {}
+sealed class PairingResetEvent {}
+
+class ResetToDiscoveryEvent extends PairingResetEvent {}
+
+class PairingResetFailedEvent extends PairingResetEvent {}

@@ -11,6 +11,7 @@ import 'package:fastybird_smart_panel/core/widgets/toast.dart';
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
 import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 
 /// Overlay IDs for connection overlays.
 class ConnectionOverlayIds {
@@ -36,6 +37,9 @@ class ConnectionOverlayProvider {
 
 	final VoidCallback onReconnect;
 	final VoidCallback onChangeGateway;
+	final Future<bool> Function()? onOpenHomeSettings;
+	bool _homeUnavailable = false;
+	bool _homeLocked = false;
 
 	/// Whether times read in the 12-hour clock (Settings › Language). The
 	/// 24-hour clock when not given.
@@ -69,6 +73,7 @@ class ConnectionOverlayProvider {
 		required NavigationService navigationService,
 		required this.onReconnect,
 		required this.onChangeGateway,
+		this.onOpenHomeSettings,
 		this.useTwelveHourClock,
 	})	: _overlayManager = overlayManager,
 		_connectionManager = connectionManager,
@@ -92,6 +97,10 @@ class ConnectionOverlayProvider {
 		));
 
 		_connectionManager.addListener(_onConnectionStateChanged);
+		if (onOpenHomeSettings != null) {
+			_homeLocked = _overlayManager.isActive(InactivityOverlayIds.inactivity);
+			_overlayManager.addListener(_onLockChanged);
+		}
 		_syncOverlay();
 	}
 
@@ -102,7 +111,17 @@ class ConnectionOverlayProvider {
 
 		_retryTimer?.cancel();
 		_connectionManager.removeListener(_onConnectionStateChanged);
+		_overlayManager.removeListener(_onLockChanged);
 		_overlayManager.unregister(ConnectionOverlayIds.connection);
+	}
+
+	// A lock can appear underneath an existing connection error without
+	// changing the connection state. Ignore our own overlay notifications.
+	void _onLockChanged() {
+		final locked = _overlayManager.isActive(InactivityOverlayIds.inactivity);
+		if (locked == _homeLocked) return;
+		_homeLocked = locked;
+		if (_lastSyncedSeverity == ConnectionUISeverity.fullScreen) _syncOverlay();
 	}
 
 	void _onConnectionStateChanged() {
@@ -160,6 +179,7 @@ class ConnectionOverlayProvider {
 		switch (severity) {
 			case ConnectionUISeverity.none:
 			case ConnectionUISeverity.splash:
+				_homeUnavailable = false;
 				_overlayManager.hide(ConnectionOverlayIds.connection);
 				_userDismissedConnection = false;
 				break;
@@ -353,7 +373,25 @@ class ConnectionOverlayProvider {
 			message: message,
 			rows: const [],
 			rowTotal: null,
-			actions: actions,
+			actions: [
+				if (onOpenHomeSettings != null && _homeLocked)
+					OverlayAction(
+						label: (l) => l.android_home_locked,
+						style: OverlayActionStyle.outlined,
+					)
+				else if (onOpenHomeSettings != null)
+					OverlayAction(
+						label: (l) => _homeUnavailable ? l.android_home_unavailable : l.android_home_title,
+						onPressed: () async {
+							final opened = await onOpenHomeSettings!();
+							if (!_isInitialized) return;
+							_homeUnavailable = !opened;
+							_syncOverlay();
+						},
+						style: OverlayActionStyle.outlined,
+					),
+				...actions,
+			],
 		);
 	}
 

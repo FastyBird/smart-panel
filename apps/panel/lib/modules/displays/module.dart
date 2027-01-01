@@ -12,6 +12,8 @@ import 'package:fastybird_smart_panel/modules/displays/constants.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/displays_config.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/capability_publisher.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/hardware_provider.dart';
 import 'package:flutter/foundation.dart';
 
 class DisplaysModuleService {
@@ -20,6 +22,7 @@ class DisplaysModuleService {
   final Dio _dio;
 
   late DisplayRepository _displayRepository;
+  late final DisplayCapabilityPublisher _capabilities;
 
   bool _isLoading = true;
 
@@ -27,6 +30,7 @@ class DisplaysModuleService {
     required ApiClient apiClient,
     required SocketService socketService,
     required Dio dio,
+    DisplayHardwareProvider? hardwareProvider,
   })  : _apiClient = apiClient,
         _socketService = socketService,
         _dio = dio {
@@ -35,6 +39,11 @@ class DisplaysModuleService {
       dio: _dio,
     );
 
+    _capabilities = DisplayCapabilityPublisher(
+      _socketService,
+      () => displayId,
+      hardwareProvider ?? PlatformHardwareProvider(),
+    );
     locator.registerSingleton(_displayRepository);
   }
 
@@ -198,7 +207,11 @@ class DisplaysModuleService {
 
   DisplayRepository get displayRepository => _displayRepository;
 
+  /// Re-probe after a permission or peripheral change without pairing again.
+  Future<bool> refreshCapabilities() => _capabilities.refresh();
+
   void dispose() {
+    _capabilities.dispose();
     _unregisterSocketEventHandlers();
 
     if (locator.isRegistered<DisplayRepository>()) {
@@ -207,6 +220,7 @@ class DisplaysModuleService {
   }
 
   void _registerSocketEventHandlers() {
+    _capabilities.start();
     _socketService.registerEventHandler(
       DisplaysModuleConstants.displayUpdatedEvent,
       _socketEventHandler,
@@ -459,7 +473,7 @@ class DisplaysModuleService {
       // Trigger app reset to discovery state
       // This will be handled by the startup manager
       final startupManager = locator.get<StartupManagerService>();
-      startupManager.resetToDiscovery();
+      unawaited(startupManager.resetToDiscovery());
     }
   }
 
@@ -488,7 +502,7 @@ class DisplaysModuleService {
 
       // Trigger app reset to discovery state
       final startupManager = locator.get<StartupManagerService>();
-      startupManager.resetToDiscovery();
+      unawaited(startupManager.resetToDiscovery());
     }
   }
 }

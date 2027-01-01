@@ -6,7 +6,13 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 
 import { ConfigService } from '../../../src/modules/config/services/config.service';
 import { PageEntity } from '../../../src/modules/dashboard/entities/dashboard.entity';
-import { ChannelCategory, DeviceCategory, PropertyCategory } from '../../../src/modules/devices/devices.constants';
+import {
+	ChannelCategory,
+	DataTypeType,
+	DeviceCategory,
+	PermissionType,
+	PropertyCategory,
+} from '../../../src/modules/devices/devices.constants';
 import { DeviceZoneEntity } from '../../../src/modules/devices/entities/device-zone.entity';
 import {
 	ChannelControlEntity,
@@ -65,6 +71,9 @@ export async function addDevices(db: DataSource, devices: DisplayHome['devices']
 			category: item.category as DeviceCategory,
 			hidden: item.hidden,
 		});
+		await db
+			.getRepository(DeviceControlEntity)
+			.insert(item.controls.map(({ id, device, name }) => ({ id, device, name })));
 		for (const channel of item.channels) {
 			await db.getRepository(virtual ? VirtualChannelEntity : SimulatorChannelEntity).insert({
 				id: channel.id,
@@ -72,11 +81,16 @@ export async function addDevices(db: DataSource, devices: DisplayHome['devices']
 				name: channel.name,
 				category: channel.category as ChannelCategory,
 			});
+			await db
+				.getRepository(ChannelControlEntity)
+				.insert(channel.controls.map(({ id, channel, name }) => ({ id, channel, name })));
 			for (const property of channel.properties) {
 				await db.getRepository(virtual ? VirtualChannelPropertyEntity : SimulatorChannelPropertyEntity).insert({
 					id: property.id,
 					channel: channel.id,
 					category: property.category as PropertyCategory,
+					permissions: property.permissions as PermissionType[],
+					dataType: property.data_type as DataTypeType,
 					...(virtual && { sourcePropertyId: property.source_property }),
 				});
 			}

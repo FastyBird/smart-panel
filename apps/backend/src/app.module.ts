@@ -95,6 +95,7 @@ import { BUDDY_WHATSAPP_PLUGIN_PREFIX } from './plugins/buddy-whatsapp/buddy-wha
 import { BuddyWhatsappPlugin } from './plugins/buddy-whatsapp/buddy-whatsapp.plugin';
 import { DataSourcesDeviceChannelPlugin } from './plugins/data-sources-device-channel/data-sources-device-channel.plugin';
 import { DataSourcesWeatherPlugin } from './plugins/data-sources-weather/data-sources-weather.plugin';
+import { DevicesDisplayPlugin } from './plugins/devices-display/devices-display.plugin';
 import { DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX } from './plugins/devices-home-assistant/devices-home-assistant.constants';
 import { DevicesHomeAssistantPlugin } from './plugins/devices-home-assistant/devices-home-assistant.plugin';
 import { DEVICES_HOMEKIT_PLUGIN_PREFIX } from './plugins/devices-homekit/devices-homekit.constants';
@@ -516,6 +517,7 @@ export class AppModule {
 				SwaggerModule,
 				IntentsModule,
 				MdnsModule,
+				DevicesDisplayPlugin,
 				DevicesReTerminalPlugin,
 				DevicesThirdPartyPlugin,
 				DevicesHomeAssistantPlugin,
