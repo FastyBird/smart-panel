@@ -43,8 +43,13 @@ const { isTouch } = useSizeClass();
 // How far under the top edge a section still counts as the one being read
 const READING_LINE = 60;
 
+const SCROLL_KEYS = ['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '];
+
 const picked = ref<string | null>(null);
 const reached = ref<string | null>(null);
+
+// A scroll key was the last thing used in the form
+let keyed = false;
 
 // The section picked here or being worked in stays marked also when the form ends before it can reach the top
 const current = computed<string | undefined>((): string | undefined => picked.value ?? reached.value ?? props.sections[0]?.id);
@@ -54,6 +59,10 @@ const onScroll = (): void => {
 
 	if (scroller === null) {
 		return;
+	}
+
+	if (keyed) {
+		picked.value = null;
 	}
 
 	const atEnd = scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
@@ -67,14 +76,13 @@ const onUserScroll = (): void => {
 	picked.value = null;
 };
 
-// Keys scroll only while no field takes them
+// A field may take the key for itself, so the mark moves only once the form scrolls
 const onKey = (event: KeyboardEvent): void => {
-	if (props.sections.some((section) => section.el === event.target)) {
-		picked.value = null;
-	}
+	keyed = SCROLL_KEYS.includes(event.key);
 };
 
 const onWork = (event: Event): void => {
+	keyed = false;
 	picked.value = props.sections.find((section) => event.target instanceof Node && section.el.contains(event.target))?.id ?? null;
 };
 
@@ -96,6 +104,19 @@ watch(
 	{ immediate: true }
 );
 
+// Discarding the changes draws the form anew, with new sections, and leaves it scrolled where it was
+watch(
+	(): ConfigSectionsNavProps['sections'] => props.sections,
+	(sections): void => {
+		if (!sections.some((section) => section.id === picked.value)) {
+			picked.value = null;
+		}
+
+		onScroll();
+	},
+	{ immediate: true, flush: 'post' }
+);
+
 onBeforeUnmount((): void => listen(props.scroller, 'removeEventListener'));
 
 const onSelect = (section: IFormSection): void => {
@@ -104,6 +125,7 @@ const onSelect = (section: IFormSection): void => {
 	section.el.focus({ preventScroll: true });
 
 	picked.value = section.id;
+	keyed = false;
 
 	section.el.scrollIntoView({
 		block: 'start',

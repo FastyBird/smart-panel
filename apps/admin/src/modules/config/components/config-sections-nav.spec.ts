@@ -99,4 +99,46 @@ describe('ConfigSectionsNav', () => {
 
 		expect(await current()).toEqual(['Mode']);
 	});
+
+	it('goes with the reading when a key pressed in a field scrolls the form', async () => {
+		const { current } = render();
+		const input = sections[1].el.querySelector('input')!;
+
+		input.focus();
+
+		// The field took the key, nothing scrolled
+		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }));
+		expect(await current()).toEqual(['Mode']);
+
+		scrollTo(500);
+		expect(await current()).toEqual(['Location']);
+	});
+
+	it('stays on the field worked in when the form scrolls by itself', async () => {
+		const { current } = render();
+		const input = sections[1].el.querySelector('input')!;
+
+		input.focus();
+		input.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+		scrollTo(500);
+
+		expect(await current()).toEqual(['Mode']);
+	});
+
+	it('starts at the section a scrolled form shows', async () => {
+		scrollTo(380);
+
+		expect(await render().current()).toEqual(['Mode']);
+	});
+
+	it('marks a section again when the form is drawn anew', async () => {
+		const { wrapper, current } = render();
+
+		sections[0].el.querySelector('input')!.focus();
+		scrollTo(380);
+		expect(await current()).toEqual(['Units']);
+
+		await wrapper.setProps({ sections: sections.map((section) => ({ ...section, id: `${section.id}-new` })) });
+		expect(await current()).toEqual(['Mode']);
+	});
 });
