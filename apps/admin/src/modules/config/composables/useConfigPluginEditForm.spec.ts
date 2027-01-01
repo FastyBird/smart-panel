@@ -143,6 +143,26 @@ describe('useConfigPluginEditForm', () => {
 		await expect(form.submit()).rejects.toThrow(ConfigValidationException);
 	});
 
+	it('counts as saving from the press on, also while the fields validate, and no more when they are not valid', async () => {
+		const form = useConfigPluginEditForm({ config: { ...mockConfig } });
+
+		let finish: (valid: boolean) => void = () => {};
+
+		form.formEl.value = {
+			clearValidate: vi.fn(),
+			validate: vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve))),
+		} as unknown as FormInstance;
+
+		const submitted = form.submit();
+
+		expect(form.formResult.value).toBe(FormResult.WORKING);
+
+		finish(false);
+
+		await expect(submitted).rejects.toThrow(ConfigValidationException);
+		expect(form.formResult.value).toBe(FormResult.NONE);
+	});
+
 	it('submits and edits if plugin config', async () => {
 		const config = { ...mockConfig, draft: false };
 		const form = useConfigPluginEditForm<ITestConfigPluginEditForm>({ config });
@@ -154,6 +174,42 @@ describe('useConfigPluginEditForm', () => {
 		expect(mockEdit).toHaveBeenCalled();
 		expect(mockSuccess).toHaveBeenCalled();
 		expect(form.formResult.value).toBe(FormResult.OK);
+	});
+
+	it('leaves the stored answer alone when a nested value is edited after a save', async () => {
+		const form = useConfigPluginEditForm<ITestConfigPluginEditForm>({ config: { ...mockConfig } });
+		const saved = { type: 'test-plugin', value: 'test-value', mqtt: { host: 'saved' } };
+
+		form.formEl.value = validatedForm();
+		mockEdit.mockResolvedValueOnce(saved);
+
+		await form.submit();
+
+		(form.model as unknown as typeof saved).mqtt.host = 'edited';
+
+		expect(saved.mqtt.host).toBe('saved');
+	});
+
+	it('keeps a second save running when the timer of the first one would have ended it', async () => {
+		vi.useFakeTimers();
+
+		try {
+			const form = useConfigPluginEditForm<ITestConfigPluginEditForm>({ config: { ...mockConfig } });
+
+			form.formEl.value = validatedForm();
+
+			await form.submit();
+
+			mockEdit.mockReturnValueOnce(new Promise(() => {}));
+
+			void form.submit();
+			await vi.advanceTimersByTimeAsync(2000);
+
+			expect(mockEdit).toHaveBeenCalledTimes(2);
+			expect(form.formResult.value).toBe(FormResult.WORKING);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	// The model is the object that was submitted, not what the backend answered with, and a

@@ -731,14 +731,22 @@ class AppLocalizationsSk extends AppLocalizations {
   String get settings_voice_activation_settings_title => 'Hlasová aktivácia';
 
   @override
-  String get settings_voice_activation_enable_label => 'Prah hlasitosti';
+  String get settings_voice_activation_enable_label => 'Aktivačná fráza';
 
   @override
   String get settings_voice_activation_enable_description =>
-      'Hlasný zvuk spustí nahrávanie a odoslanie';
+      'Odošle reč po tejto fráze';
 
   @override
-  String get settings_voice_activation_sensitivity_label => 'Citlivosť';
+  String get settings_voice_activation_manual => 'Použite mikrofón v Buddy';
+
+  @override
+  String get settings_voice_activation_model_failed =>
+      'Chyba modelu. Použite mikrofón v Buddy';
+
+  @override
+  String get settings_voice_activation_input_failed =>
+      'Overte prístup k mikrofónu';
 
   @override
   String get settings_voice_activation_status_label => 'Stav';

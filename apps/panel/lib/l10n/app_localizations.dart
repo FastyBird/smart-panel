@@ -1276,23 +1276,35 @@ abstract class AppLocalizations {
   /// **'Voice activation'**
   String get settings_voice_activation_settings_title;
 
-  /// Label for the voice activation enable toggle.
+  /// Switch label when no qualified wake phrase exists.
   ///
   /// In en, this message translates to:
-  /// **'Sound threshold'**
+  /// **'Wake phrase'**
   String get settings_voice_activation_enable_label;
 
-  /// Warn that any loud sound can start recording and sending a command.
+  /// Describe the command upload before opting in to local detection.
   ///
   /// In en, this message translates to:
-  /// **'Loud sounds trigger recording and sending'**
+  /// **'Sends speech after this phrase'**
   String get settings_voice_activation_enable_description;
 
-  /// Label for the detection sensitivity slider.
+  /// Manual voice alternative on an unsupported target.
   ///
   /// In en, this message translates to:
-  /// **'Sensitivity'**
-  String get settings_voice_activation_sensitivity_label;
+  /// **'Use the mic in Buddy to talk'**
+  String get settings_voice_activation_manual;
+
+  /// Keyword loading or inference failed and automatic capture stopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Model failed. Use the mic in Buddy'**
+  String get settings_voice_activation_model_failed;
+
+  /// Permission denied or microphone stream unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Check microphone access'**
+  String get settings_voice_activation_input_failed;
 
   /// Label for the engine status indicator.
   ///
@@ -10474,13 +10486,13 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 minute} other{{count} minutes}}'**
   String settings_duration_minutes(int count);
 
-  /// Why the sound threshold switch is off on a panel without a microphone
+  /// Why the wake phrase switch is off on a panel without a microphone
   ///
   /// In en, this message translates to:
   /// **'This panel has no microphone'**
   String get settings_voice_activation_no_microphone;
 
-  /// Why the sound threshold switch is off while the microphone is turned off
+  /// Why the wake phrase switch is off while the microphone is turned off
   ///
   /// In en, this message translates to:
   /// **'The microphone is off. Turn it on in Audio'**

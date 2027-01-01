@@ -48,6 +48,7 @@
 	},
 	"messages": {
 		"loadError": "Error al cargar la configuración",
+		"pluginStatusLoadError": "Error al cargar el estado de los complementos",
 		"configAudio": {
 			"edited": "¡Cambios guardados! La configuración de audio ha sido actualizada.",
 			"notEdited": "Algo salió mal. La actualización de la configuración de audio no fue exitosa."
@@ -122,9 +123,9 @@
 		}
 	},
 	"subHeadings": {
-		"config": "Configuración del panel inteligente",
-		"configModule": "Configuración del módulo",
-		"configPlugin": "Configuración del plugin"
+		"config": "Ajustes de los módulos principales y los complementos instalados",
+		"configModule": "Ajustes del módulo",
+		"configPlugin": "Ajustes del complemento"
 	},
 	"tabs": {
 		"configAudio": "Configuración de audio",
@@ -133,7 +134,9 @@
 		"configWeather": "Configuración del clima",
 		"configSystem": "Configuración del sistema",
 		"configPlugins": "Configuración de plugins",
-		"configModules": "Configuración de módulos"
+		"configModules": "Configuración de módulos",
+		"modules": "Módulos · {count}",
+		"plugins": "Complementos · {count}"
 	},
 	"texts": {
 		"loadingAudioConfig": "Cargando configuración de audio...",
@@ -145,7 +148,12 @@
 		"loadingModuleConfig": "Cargando configuración del módulo...",
 		"misc": {
 			"confirmDiscard": "Tienes cambios sin guardar. ¿Estás seguro de que deseas descartarlos?"
-		}
+		},
+		"noModuleFound": "Ningún módulo coincide",
+		"noPluginFound": "Ningún complemento coincide",
+		"modulesWithSettings": "{count} de {total} módulos tienen ajustes",
+		"moduleOff": "Un módulo desactivado desaparece del menú; sus datos se conservan.",
+		"selectPlugin": "Selecciona un complemento para ver sus ajustes"
 	},
 	"fields": {
 		"speaker": {
@@ -247,6 +255,16 @@
 		"logLevels": {
 			"title": "Niveles de registro",
 			"placeholder": "Selecciona qué niveles de registro deben ser monitoreados"
+		},
+		"searchModules": {
+			"placeholder": "Buscar módulos"
+		},
+		"searchPlugins": {
+			"placeholder": "Buscar complementos"
+		},
+		"plugin": {
+			"title": "Complemento",
+			"placeholder": "Elige un complemento"
 		}
 	},
 	"buttons": {
@@ -273,6 +291,12 @@
 		},
 		"keepEditing": {
 			"title": "Seguir editando"
+		},
+		"settings": {
+			"title": "Ajustes"
+		},
+		"resetFilters": {
+			"title": "Restablecer filtros"
 		}
 	},
 	"languages": {
@@ -316,45 +340,40 @@
 		"fail": "Fallo",
 		"fatal": "Fatal"
 	},
-	"sections": {
-		"modules": {
-			"title": "Módulos",
-			"description": "Ajustes de las funciones principales"
-		}
-	},
 	"families": {
 		"devices": {
 			"title": "Integraciones de dispositivos",
-			"description": "Conexiones con las plataformas y protocolos de tus dispositivos"
+			"plugin": "Complemento de dispositivos"
 		},
 		"buddy": {
 			"title": "Proveedores y canales de Buddy",
-			"description": "Modelos de IA, voz y los chats en los que responde Buddy"
+			"plugin": "Complemento de Buddy"
 		},
 		"notifications": {
 			"title": "Canales de notificación",
-			"description": "Dónde se entregan las notificaciones del sistema"
+			"plugin": "Complemento de notificaciones"
 		},
 		"storage": {
 			"title": "Almacenamiento y registros",
-			"description": "Dónde se guardan el historial y los registros"
+			"plugin": "Complemento de almacenamiento"
 		},
 		"remoteAccess": {
 			"title": "Acceso remoto",
-			"description": "Formas de llegar a esta instalación desde fuera de la red local"
+			"plugin": "Complemento de acceso remoto"
 		},
 		"weather": {
 			"title": "Proveedores meteorológicos",
-			"description": "Fuentes del tiempo y la previsión"
+			"plugin": "Complemento de meteorología"
 		},
 		"other": {
 			"title": "Otros plugins",
-			"description": "Plugins de otros tipos"
+			"plugin": "Complemento"
 		}
 	},
 	"states": {
 		"enabled": "Activado",
-		"disabled": "Desactivado"
+		"disabled": "Desactivado",
+		"alwaysOn": "Siempre activo"
 	},
 	"identity": {
 		"enabled": "Activado"
@@ -365,6 +384,24 @@
 		"starting": "Iniciando",
 		"stopping": "Deteniendo",
 		"stopped": "Detenido",
-		"error": "Error"
+		"error": "Error",
+		"enabled": "Activado",
+		"disabled": "Desactivado"
+	},
+	"filters": {
+		"show": {
+			"title": "Mostrar"
+		}
+	},
+	"table": {
+		"columns": {
+			"module": {
+				"title": "Módulo"
+			}
+		}
+	},
+	"aria": {
+		"enableModule": "Activar {module}",
+		"moduleSettings": "Ajustes de {module}"
 	}
 }

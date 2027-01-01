@@ -5,63 +5,6 @@ import 'dart:typed_data';
 const voiceSampleRate = 16000;
 const voiceBytesPerSecond = voiceSampleRate * 2;
 
-/// Three consecutive loud 20 ms frames qualify a sound. This 60 ms ring
-/// (1,920 bytes) never leaves the detector. In particular it is not pre-roll.
-class SoundThreshold {
-  static const frameBytes = voiceBytesPerSecond ~/ 50;
-  final _ring = Uint8List(frameBytes * 3);
-  int get capacity => _ring.lengthInBytes;
-  int _cursor = 0;
-  int _loudFrames = 0;
-  double _energyThreshold = 0;
-
-  SoundThreshold(double dbfs) {
-    threshold = dbfs;
-  }
-
-  set threshold(double dbfs) {
-    _energyThreshold =
-        math.pow(10, dbfs / 10).toDouble() * 32768 * 32768 * (frameBytes ~/ 2);
-    _loudFrames = 0;
-  }
-
-  /// Consume up to the end of one frame, even across split samples.
-  /// The caller can switch to command capture at exactly that byte offset.
-  int consume(Uint8List data, int offset) {
-    final count = math.min(
-      frameBytes - _cursor % frameBytes,
-      data.length - offset,
-    );
-    _ring.setRange(_cursor, _cursor + count, data, offset);
-    _cursor += count;
-    if (_cursor % frameBytes == 0) {
-      final samples = ByteData.sublistView(
-        _ring,
-        _cursor - frameBytes,
-        _cursor,
-      );
-      var energy = 0;
-      for (var i = 0; i < frameBytes; i += 2) {
-        final sample = samples.getInt16(i, Endian.little);
-        energy += sample * sample;
-      }
-      _loudFrames = energy > _energyThreshold
-          ? math.min(3, _loudFrames + 1)
-          : 0;
-      if (_cursor == capacity) _cursor = 0;
-    }
-    return offset + count;
-  }
-
-  bool get triggered => _loudFrames == 3;
-  bool get loud => _loudFrames > 0 && _cursor % frameBytes == 0;
-
-  void clear() {
-    _ring.fillRange(0, capacity, 0);
-    _cursor = _loudFrames = 0;
-  }
-}
-
 /// One intentional command. Reserve the header in the same allocation so
 /// sealing the WAV never duplicates the PCM and cancellation can wipe it.
 class PcmCommand {
@@ -80,6 +23,27 @@ class PcmCommand {
     final count = math.min(end - start, _bytes.length - offset);
     _bytes.setRange(offset, offset + count, data, start);
     length += count;
+  }
+
+  /// Silence endpointing only, after the keyword has already been recognized.
+  /// Evaluate complete 20 ms frames, including one split across two chunks.
+  bool hasActivitySince(int previousLength) {
+    const frameBytes = voiceBytesPerSecond ~/ 50;
+    const threshold = 0.001 * 32768 * 32768 * (frameBytes ~/ 2); // -30 dBFS
+    final samples = ByteData.sublistView(_bytes, _header);
+    for (
+      var start = previousLength - previousLength % frameBytes;
+      start + frameBytes <= length;
+      start += frameBytes
+    ) {
+      var energy = 0;
+      for (var i = start; i < start + frameBytes; i += 2) {
+        final sample = samples.getInt16(i, Endian.little);
+        energy += sample * sample;
+      }
+      if (energy > threshold) return true;
+    }
+    return false;
   }
 
   Uint8List wav() {

@@ -1,16 +1,16 @@
 <template>
+	<!-- On phone the settings are a page of their own; elsewhere they sit under the header of the Configuration page -->
 	<view-header
+		v-if="isPhone"
 		:title="pluginName"
 		:subtitle="t('configModule.subHeadings.configPlugin')"
 		:icon="family.icon"
 		left="close"
 		:primary="primaryAction"
-		@back="onLeave"
+		:on-back="onClose"
 	/>
 
-	<app-breadcrumbs :items="breadcrumbs" />
-
-	<div class="flex flex-col flex-1 min-h-0 overflow-hidden">
+	<div class="flex flex-col flex-[0_1_auto] min-h-0">
 		<state-view
 			v-if="loadError"
 			kind="error"
@@ -22,7 +22,7 @@
 			<template #action>
 				<el-button
 					plain
-					@click="onRetry"
+					@click="load"
 				>
 					{{ t('configModule.buttons.retry.title') }}
 				</el-button>
@@ -45,13 +45,20 @@
 				:name="pluginName"
 				:meta="identityMeta"
 				:status="identityStatus"
+				:disabled="saving"
 				toggleable
 			/>
 
-			<el-scrollbar class="flex-1">
-				<div class="p-4 tp:p-5">
+			<!-- What the backend answers replaces the fields, so nothing is typed into them while a save runs -->
+			<div
+				:inert="saving"
+				class="flex-[0_1_auto] min-h-0 overflow-y-auto"
+				data-test-id="config-form-scroll"
+			>
+				<div class="max-w-[760px] box-border p-4 tp:p-5">
 					<component
 						:is="formComponent"
+						:key="formVersion"
 						v-model:remote-form-submit="remoteFormSubmit"
 						v-model:remote-form-result="remoteFormResult"
 						v-model:remote-form-reset="remoteFormReset"
@@ -59,17 +66,18 @@
 						:config="formConfig"
 					/>
 				</div>
-			</el-scrollbar>
+			</div>
 
-			<!-- Wherever the phone app bar is not there to carry Save: in the drawer, and on a page kept open past 720 px -->
+			<!-- On phone the app bar carries Save -->
 			<form-footer
-				v-show="inDrawer || !isPhone"
+				v-show="!isPhone"
 				:dirty="remoteFormChanged"
-				:saving="remoteFormResult === FormResult.WORKING"
+				:saving="saving"
 				:can-save="canSave"
+				:closable="false"
+				show-saved
 				@save="onSave"
-				@discard="onLeave"
-				@close="onClose"
+				@discard="onDiscard"
 			/>
 		</template>
 
@@ -86,22 +94,21 @@
 </template>
 
 <script setup lang="ts">
-import { type Component, computed, onBeforeMount, reactive, ref, shallowRef, toRef, watch } from 'vue';
+import { type Component, computed, toRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMeta } from 'vue-meta';
-import { type RouteLocationResolvedGeneric, onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router';
 
-import { ElButton, ElScrollbar } from 'element-plus';
+import { ElButton } from 'element-plus';
 
-import { AppBreadcrumbs, FormFooter, StateView, ViewHeader, deepClone, injectStoresManager, useEditDrawer, useSizeClass } from '../../../common';
+import { FormFooter, StateView, ViewHeader, injectStoresManager, useSizeClass } from '../../../common';
 import type { AppBarPrimary } from '../../../common/components/app-bar.types';
 import { useServices } from '../../extensions/composables/useServices';
 import { extensionsStoreKey } from '../../extensions/store/keys';
 import { ConfigIdentity } from '../components/components';
-import { useConfigDiscard } from '../composables/useConfigDiscard';
+import { useConfigFormHost } from '../composables/useConfigFormHost';
 import { useConfigPlugin } from '../composables/useConfigPlugin';
 import { usePlugin } from '../composables/usePlugin';
-import { FormResult, RouteNames } from '../config.constants';
+import { RouteNames } from '../config.constants';
 import type { IConfigPlugin } from '../store/config-plugins.store.types';
 import { configPluginFamily } from '../utils/config-families';
 import { CONFIG_PLUGIN_STATUS_TAG, configPluginStatus } from '../utils/config-plugin-status';
@@ -115,13 +122,9 @@ defineOptions({
 const props = defineProps<IViewConfigPluginEditProps>();
 
 const { t } = useI18n();
-const router = useRouter();
 const { meta } = useMeta({});
 
-const { inDrawer } = useEditDrawer();
 const { isPhone } = useSizeClass();
-
-const { confirmDiscard } = useConfigDiscard();
 
 const storesManager = injectStoresManager();
 const extensionsStore = storesManager.getStore(extensionsStoreKey);
@@ -130,19 +133,28 @@ const pluginType = toRef(props, 'plugin');
 
 const { configPlugin, fetchConfigPlugin } = useConfigPlugin({ type: pluginType });
 const { plugin, element } = usePlugin({ name: pluginType });
-const { services, fetchServices } = useServices();
+const { services } = useServices();
 
-const remoteFormSubmit = ref<boolean>(false);
-const remoteFormResult = ref<FormResult>(FormResult.NONE);
-const remoteFormReset = ref<boolean>(false);
-const remoteFormChanged = ref<boolean>(false);
-const loadError = ref<boolean>(false);
-
-// A draft the form edits, copied once the settings are read: until Save nothing reaches the store, so the list beside the
-// drawer keeps showing the saved state and Discard leaves no trace. A newer copy the store receives meanwhile does not
-// swap the draft under the form. The identity row's Enabled switch writes to the same draft, so it counts as a change of
-// the form, and Save sends it; the store takes the saved settings from the answer
-const formConfig = shallowRef<IConfigPlugin | null>(null);
+const {
+	formConfig,
+	formVersion,
+	loadError,
+	remoteFormSubmit,
+	remoteFormResult,
+	remoteFormReset,
+	remoteFormChanged,
+	saving,
+	canSave,
+	onSave,
+	onDiscard,
+	onClose,
+	load,
+} = useConfigFormHost<IConfigPlugin>({
+	config: configPlugin,
+	fetchConfig: fetchConfigPlugin,
+	param: 'plugin',
+	listRoute: RouteNames.CONFIG_PLUGINS,
+});
 
 const formComponent = computed<Component | undefined>((): Component | undefined => element.value?.components?.pluginConfigEditForm);
 
@@ -153,7 +165,7 @@ const family = computed(() => configPluginFamily(props.plugin));
 const identityMeta = computed<string>((): string => {
 	const version = extensionsStore.findByType(props.plugin)?.version;
 
-	return [t(`configModule.families.${family.value.id}.title`), version].filter(Boolean).join(' · ');
+	return [t(`configModule.families.${family.value.id}.plugin`), version ? `v${version}` : null].filter(Boolean).join(' · ');
 });
 
 const identityStatus = computed(() => {
@@ -190,111 +202,17 @@ const errorMessage = computed<string>((): string => {
 	return t('configModule.messages.pluginFormNotFound.message', { plugin: pluginName.value });
 });
 
-const breadcrumbs = computed<{ label: string; route: RouteLocationResolvedGeneric }[]>(
-	(): { label: string; route: RouteLocationResolvedGeneric }[] => [
-		{
-			label: t('configModule.breadcrumbs.config'),
-			route: router.resolve({ name: RouteNames.CONFIG }),
-		},
-		{
-			label: t('configModule.breadcrumbs.configPlugins'),
-			route: router.resolve({ name: RouteNames.CONFIG_PLUGINS }),
-		},
-		{
-			label: pluginName.value,
-			route: router.resolve({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: props.plugin } }),
-		},
-	]
-);
-
-const onClose = (): void => {
-	if (inDrawer.value) {
-		void router.replace({ name: RouteNames.CONFIG_PLUGINS });
-	} else {
-		void router.push({ name: RouteNames.CONFIG_PLUGINS });
-	}
-};
-
-// Close, or Discard when there are changes: the route guard below confirms those first
-const onLeave = (): void => {
-	onClose();
-};
-
-// Whatever replaces or closes these settings with changes in them asks first: Close and Discard, another row of the
-// list, a breadcrumb, the menu, browser Back. Kept changes stay, and so does the route
-const confirmLeave = async (): Promise<boolean> => {
-	if (!remoteFormChanged.value) {
-		return true;
-	}
-
-	if (!(await confirmDiscard())) {
-		return false;
-	}
-
-	remoteFormChanged.value = false;
-
-	return true;
-};
-
-onBeforeRouteLeave(confirmLeave);
-
-// Only another plugin replaces the form: a query or hash change keeps it, changes and all
-onBeforeRouteUpdate((to, from): Promise<boolean> | boolean => (to.params.plugin === from.params.plugin ? true : confirmLeave()));
-
-// Saves only what changed, and once: a second press while the first save runs would send it again
-const canSave = computed<boolean>((): boolean => remoteFormChanged.value && remoteFormResult.value === FormResult.NONE);
-
 // The phone app bar's Save, held to the same rules as the footer's
 const primaryAction = computed<AppBarPrimary | undefined>((): AppBarPrimary | undefined =>
 	formComponent.value && formConfig.value !== null
 		? {
 				label: t('configModule.buttons.save.title'),
 				handler: onSave,
-				loading: remoteFormResult.value === FormResult.WORKING,
+				loading: saving.value,
 				disabled: !canSave.value,
 			}
 		: undefined
 );
-
-const onSave = (): void => {
-	if (!canSave.value) {
-		return;
-	}
-
-	remoteFormSubmit.value = true;
-};
-
-const load = async (): Promise<void> => {
-	loadError.value = false;
-	formConfig.value = null;
-
-	try {
-		await fetchConfigPlugin();
-	} catch {
-		loadError.value = true;
-
-		return;
-	}
-
-	formConfig.value = configPlugin.value === null ? null : reactive(deepClone(configPlugin.value));
-
-	if (formConfig.value === null) {
-		loadError.value = true;
-	}
-};
-
-const onRetry = (): void => {
-	void load();
-};
-
-// Saved: the settings go back to the list
-watch(remoteFormResult, (result: FormResult): void => {
-	if (result === FormResult.OK) {
-		remoteFormChanged.value = false;
-
-		onClose();
-	}
-});
 
 watch(
 	pluginName,
@@ -303,11 +221,4 @@ watch(
 	},
 	{ immediate: true }
 );
-
-onBeforeMount((): void => {
-	void load();
-
-	// The connection state is extra: without it the form still works
-	fetchServices().catch((): void => {});
-});
 </script>

@@ -36,6 +36,8 @@ export interface IServicesStateSemaphore {
 export interface IServicesStoreState {
 	semaphore: Ref<IServicesStateSemaphore>;
 	firstLoad: Ref<boolean>;
+	/** Whether the last read of all services failed, so what is held may be old */
+	fetchFailed: Ref<boolean>;
 	data: Ref<{ [key: string]: IService }>;
 }
 

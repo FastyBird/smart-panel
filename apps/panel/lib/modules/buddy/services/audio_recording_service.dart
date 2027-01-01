@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/buddy_microphone.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_pcm.dart';
 import 'package:flutter/foundation.dart';
@@ -10,10 +11,15 @@ import 'package:flutter/foundation.dart';
 class AudioRecordingService extends ChangeNotifier {
   AudioRecordingService(this._microphone) {
     _microphone.addListener(_onMuted);
+    _microphone.playback.addListener(_onPlayback);
+  }
+
+  void _onPlayback() {
+    if (!_microphone.playback.canRecord) _onMuted();
   }
 
   void _onMuted() {
-    if (_session != null || wasAutoStopped) unawaited(cancelRecording());
+    if (_session != null || _pending != null) unawaited(cancelRecording());
   }
 
   final BuddyMicrophone _microphone;
@@ -27,10 +33,11 @@ class AudioRecordingService extends ChangeNotifier {
   Duration _duration = Duration.zero;
   bool _disposed = false;
   bool _finishing = false;
-  RecordedAudio? _autoStopResult;
+  RecordedAudio? _pending;
+  bool _autoStopped = false;
 
   bool get isRecording => _session != null && !_finishing;
-  bool get wasAutoStopped => _autoStopResult != null;
+  bool get wasAutoStopped => _autoStopped;
 
   Duration get recordingDuration {
     final start = _start;
@@ -48,7 +55,7 @@ class AudioRecordingService extends ChangeNotifier {
     if (session == null) return false;
     _session = session;
     _duration = Duration.zero;
-    _clearAutoStop();
+    _clearPending();
     if (_microphone.linux) _pcm = PcmCommand(maxDuration);
 
     // Linux can deliver samples during the final permission check. Count
@@ -101,10 +108,9 @@ class AudioRecordingService extends ChangeNotifier {
   }
 
   Future<RecordedAudio?> stopRecording() async {
-    final saved = _autoStopResult;
-    if (saved != null) {
-      _autoStopResult = null;
-      return saved;
+    if (_autoStopped) {
+      _autoStopped = false;
+      return _pending;
     }
     // A send during native shutdown claims the same result. Do not also
     // publish it to the overlay as an unclaimed automatic stop.
@@ -139,7 +145,9 @@ class AudioRecordingService extends ChangeNotifier {
     } finally {
       await session.close();
     }
-    if (_session != session || !_microphone.allowed) {
+    if (_session != session ||
+        !_microphone.allowed ||
+        !_microphone.playback.canRecord) {
       bytes?.fillRange(0, bytes.length, 0);
       return null;
     }
@@ -157,7 +165,9 @@ class AudioRecordingService extends ChangeNotifier {
             mimeType: 'audio/wav',
             duration: _duration,
           );
-    if (automatic) _autoStopResult = result;
+    // Keep cancellation authority until the gateway answers the upload.
+    _pending = result;
+    _autoStopped = automatic && result != null;
     notifyListeners();
     return result;
   }
@@ -169,10 +179,19 @@ class AudioRecordingService extends ChangeNotifier {
     _start = null;
   }
 
-  void _clearAutoStop() {
-    final bytes = _autoStopResult?.bytes;
-    bytes?.fillRange(0, bytes.length, 0);
-    _autoStopResult = null;
+  /// Release only this recording before the reply can trigger playback.
+  void uploadAnswered(RecordedAudio recording) {
+    if (!identical(_pending, recording)) return;
+    _pending = null;
+    _autoStopped = false;
+    recording.clear();
+  }
+
+  void _clearPending() {
+    _pending?.cancelToken.cancel();
+    _pending?.clear();
+    _pending = null;
+    _autoStopped = false;
   }
 
   Future<void> cancelRecording() {
@@ -180,7 +199,7 @@ class AudioRecordingService extends ChangeNotifier {
     _session = null;
     _autoStopInFlight = null;
     _stopTimers();
-    _clearAutoStop();
+    _clearPending();
     _duration = Duration.zero;
     _finishing = false;
     _pcm?.clear();
@@ -195,6 +214,7 @@ class AudioRecordingService extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _microphone.removeListener(_onMuted);
+    _microphone.playback.removeListener(_onPlayback);
     unawaited(cancelRecording());
     super.dispose();
   }
@@ -205,7 +225,11 @@ class RecordedAudio {
   final String mimeType;
   final Duration duration;
 
-  const RecordedAudio({
+  final cancelToken = CancelToken();
+
+  void clear() => bytes.fillRange(0, bytes.length, 0);
+
+  RecordedAudio({
     required this.bytes,
     required this.mimeType,
     required this.duration,
