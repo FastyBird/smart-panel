@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, ref } from 'vue';
+import { type Ref, computed, nextTick, reactive, ref } from 'vue';
 import { type Router, createMemoryHistory, createRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,7 +48,7 @@ vi.mock('../../../common', async () => {
 	return {
 		...actual,
 		AppBreadcrumbs: { name: 'AppBreadcrumbs', props: ['items'], template: '<div />' },
-		ViewHeader: { name: 'ViewHeader', props: ['title', 'back'], template: '<h1 data-test-id="view-header">{{ title }}</h1>' },
+		ViewHeader: { name: 'ViewHeader', props: ['title', 'back'], template: '<h1 data-test-id="view-header">{{ title }}<slot name="actions" /></h1>' },
 		ViewError: { template: '<div><slot /></div>' },
 		injectStoresManager: () => ({
 			getStore: (key: unknown) => ({ semaphore: { updating: key === configPluginsStoreKey ? savingPlugins : updating } }),
@@ -96,6 +96,14 @@ vi.mock('../../extensions/composables/useServices', () => ({
 				throw error;
 			}
 		},
+	}),
+}));
+
+vi.mock('../composables/useModule', () => ({
+	useModule: ({ name }: { name: Ref<string> }) => ({
+		element: computed(() =>
+			name.value === 'mdns-module' ? { components: { moduleConfigLink: { label: 'mdnsModule.open', icon: 'mdi:x', to: '/mdns' } } } : undefined
+		),
 	}),
 }));
 
@@ -153,6 +161,7 @@ const render = async (location: Parameters<Router['push']>[0]): Promise<{ wrappe
 					{ path: 'plugins/:plugin', name: RouteNames.CONFIG_PLUGIN_EDIT, component: EditForm },
 				],
 			},
+			{ path: '/mdns', component: { render: () => null } },
 		],
 	});
 
@@ -229,6 +238,22 @@ describe('LayoutConfig.vue', (): void => {
 			'configModule.breadcrumbs.config',
 			'System',
 		]);
+	});
+
+	it('leads from the settings to the page of a module that has one', async (): Promise<void> => {
+		const { wrapper, router } = await render({ name: RouteNames.CONFIG_MODULE_EDIT, params: { module: 'system-module' } });
+
+		expect(wrapper.find('[data-test-id="config-module-link"]').exists()).toBe(false);
+
+		await router.push({ name: RouteNames.CONFIG_MODULE_EDIT, params: { module: 'mdns-module' } });
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="config-module-link"]').text()).toBe('mdnsModule.open');
+
+		await wrapper.find('[data-test-id="config-module-link"]').trigger('click');
+		await flushPromises();
+
+		expect(router.currentRoute.value.path).toBe('/mdns');
 	});
 
 	it('lists the plugins by family and tells how each one runs', async (): Promise<void> => {

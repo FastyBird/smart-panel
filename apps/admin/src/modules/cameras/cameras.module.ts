@@ -20,7 +20,7 @@ import { DEVICES_MODULE_NAME } from '../devices/devices.constants';
 import type { IDevicesModuleElementComponents } from '../devices/devices.types';
 
 import { CAMERAS_MODULE_NAME, RouteNames } from './cameras.constants';
-import { CameraDeviceSection, CamerasConfigForm } from './components/components';
+import { CameraDeviceSection, CamerasConfigForm, CamerasConfigStatus } from './components/components';
 import { locales } from './locales';
 import { ModuleRoutes } from './router';
 import { CamerasConfigEditFormSchema, CamerasConfigSchema, CamerasConfigUpdateReqSchema } from './schemas/config.schemas';
@@ -79,6 +79,8 @@ export default {
 					type: CONFIG_MODULE_MODULE_TYPE,
 					components: {
 						moduleConfigEditForm: CamerasConfigForm,
+						moduleConfigStatus: CamerasConfigStatus,
+						moduleConfigLink: { label: 'camerasModule.buttons.openCameras', icon: 'mdi:cctv', to: { name: RouteNames.CAMERAS } },
 					},
 					schemas: {
 						moduleConfigSchema: CamerasConfigSchema,

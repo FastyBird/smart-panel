@@ -50,8 +50,6 @@ const ALLOWED_IDENTICAL: Record<string, string[]> = {
 	'profiles.columns.videoCodec': ['cs-CZ', 'de-DE', 'sk-SK'],
 	'profiles.columns.audioCodec': ['de-DE', 'es-ES'],
 	'buttons.pause': ['de-DE'],
-	// The correct German word for "version" is "Version".
-	'config.relayPanel.version': ['de-DE'],
 };
 
 describe('Cameras module locales', () => {

@@ -670,8 +670,9 @@ The admin app's `modules/cameras` renders the module. It reads the REST API abov
   (managed, external, disabled), the binary path (managed only), the external URL (external only), `max_sessions`
   (1 to 32) and `max_sessions_per_camera` (1 to 16). The form applies the backend's rules (binary path, external URL),
   so a bad value is caught before the request. The binary path is checked and sent only in managed mode, so a stored
-  invalid path does not block saving another mode. A form that does not validate shows a flash message. Beside the form, a status panel shows the relay mode, state, the reason
-  sentence, version and the `active` / `max` / `max_per_camera` counters, and nothing else.
+  invalid path does not block saving another mode. A form that does not validate shows a flash message. Over the form, a banner shows the relay
+  state, the reason sentence and code or the mode and version, the `active` / `max` / `max_per_camera` counters while it
+  runs, and nothing else.
 
 ### Player
 

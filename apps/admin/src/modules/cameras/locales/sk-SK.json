@@ -119,60 +119,69 @@
 		"otherCameras": "Ďalšie kamery"
 	},
 	"config": {
-		"about": {
-			"title": "O nastavení kamier",
-			"text": "Živý náhľad zabezpečuje relay go2rtc. Snímky fungujú aj pri vypnutom relay."
+		"sections": {
+			"relay": {
+				"title": "Relay videa",
+				"description": "Relay prevádza streamy kamier na video, ktoré prehliadač prehrá."
+			},
+			"sessions": {
+				"title": "Limity relácií",
+				"description": "Každý divák otvára jednu reláciu."
+			}
 		},
 		"fields": {
 			"mode": {
 				"title": "Režim relay"
 			},
 			"binaryPath": {
-				"title": "Cesta k binárke go2rtc",
+				"title": "Binárka go2rtc",
+				"hint": "Absolútna cesta k binárke go2rtc.",
 				"validation": {
 					"invalid": "Zadajte absolútnu cestu k súboru, ktorého názov začína go2rtc."
 				}
 			},
 			"externalUrl": {
 				"title": "Adresa go2rtc",
+				"hint": "Adresa, na ktorej tento server nájde go2rtc.",
 				"validation": {
 					"required": "Zadajte adresu go2rtc.",
 					"invalid": "Zadajte adresu http alebo https bez prihlasovacích údajov, dopytu a fragmentu."
 				}
 			},
 			"maxSessions": {
-				"title": "Najvyšší počet živých náhľadov",
+				"title": "Najvyšší počet relácií",
 				"validation": {
 					"range": "Zadajte celé číslo od 1 do 32."
 				}
 			},
 			"maxSessionsPerCamera": {
-				"title": "Najvyšší počet živých náhľadov na kameru",
+				"title": "Najvyšší počet relácií na kameru",
 				"validation": {
 					"range": "Zadajte celé číslo od 1 do 16."
 				}
-			}
+			},
+			"range": "{min} až {max}"
 		},
 		"modes": {
-			"managed": "Spravovaný (spúšťa panel)",
-			"external": "Externý (vlastný go2rtc)",
+			"managed": "Spravovaný",
+			"external": "Externý",
 			"disabled": "Vypnuté"
 		},
+		"modeHints": {
+			"managed": "go2rtc za vás spúšťa Smart Panel. Odporúčané.",
+			"external": "Použije go2rtc, ktoré vám už beží, napr. v Home Assistante.",
+			"disabled": "Bez živého náhľadu. Snímky fungujú ďalej."
+		},
 		"relayStates": {
-			"running": "Beží",
-			"starting": "Spúšťa sa",
-			"disabled": "Vypnuté",
-			"unavailable": "Nedostupné",
-			"error": "Chyba"
+			"running": "Relay videa beží",
+			"starting": "Relay videa sa spúšťa",
+			"disabled": "Relay videa je vypnuté",
+			"unavailable": "Relay videa nie je dostupné",
+			"error": "Relay videa má chybu"
 		},
 		"relayPanel": {
-			"title": "Stav relay",
-			"mode": "Režim",
-			"state": "Stav",
-			"version": "Verzia",
-			"sessions": "Živé náhľady",
-			"maxPerCamera": "Limit na kameru",
-			"sessionsValue": "{active} z {max}"
+			"meter": "Živé relácie",
+			"sessions": "Živé relácie: {active} z {max} · najviac {perCamera} na kameru"
 		},
 		"messages": {
 			"edited": "Nastavenie kamier bolo uložené.",

@@ -14,9 +14,6 @@ import CamerasConfigForm from './cameras-config-form.vue';
 
 const mocks = vi.hoisted(() => ({
 	editForm: vi.fn(),
-	release: vi.fn(),
-	startPolling: vi.fn(),
-	status: { value: null as unknown },
 	flashError: vi.fn(),
 }));
 
@@ -31,14 +28,6 @@ vi.mock('../../../common', async () => {
 	return {
 		...actual,
 		useFlashMessage: () => ({ error: mocks.flashError, success: vi.fn(), info: vi.fn(), warning: vi.fn() }),
-		injectStoresManager: () => ({
-			getStore: () => ({
-				startPolling: mocks.startPolling,
-				get status() {
-					return mocks.status.value;
-				},
-			}),
-		}),
 	};
 });
 
@@ -60,7 +49,6 @@ const makeModel = (mode: CamerasModuleDataGo2rtcConfigMode) =>
 const mountForm = () =>
 	mount(CamerasConfigForm, {
 		props: { config: { type: 'cameras-module', enabled: true } },
-		global: { stubs: { RelayStatusPanel: { template: '<div data-test-id="panel-stub" />' } } },
 	});
 
 describe('CamerasConfigForm', () => {
@@ -100,9 +88,6 @@ describe('CamerasConfigForm', () => {
 	};
 
 	beforeEach(() => {
-		mocks.release.mockReset();
-		mocks.startPolling.mockReset().mockReturnValue(mocks.release);
-		mocks.status.value = null;
 		mocks.flashError.mockReset();
 
 		setup(CamerasModuleDataGo2rtcConfigMode.managed);
@@ -263,14 +248,12 @@ describe('CamerasConfigForm', () => {
 		expect(mocks.flashError).not.toHaveBeenCalled();
 	});
 
-	it('polls the relay status while mounted and releases it on unmount', () => {
+	it('names the choice of the mode and tells what each one does', () => {
 		const wrapper = mountForm();
 
-		expect(mocks.startPolling).toHaveBeenCalledTimes(1);
-		expect(mocks.release).not.toHaveBeenCalled();
-
-		wrapper.unmount();
-
-		expect(mocks.release).toHaveBeenCalledTimes(1);
+		expect(wrapper.find('[role="radiogroup"]').attributes('aria-label')).toBe('camerasModule.config.fields.mode.title');
+		expect(wrapper.findAll('.el-radio').map((mode) => mode.text())).toEqual(
+			['managed', 'external', 'disabled'].map((mode) => `camerasModule.config.modes.${mode}camerasModule.config.modeHints.${mode}`)
+		);
 	});
 });
