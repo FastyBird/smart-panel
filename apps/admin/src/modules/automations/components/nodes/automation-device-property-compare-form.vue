@@ -66,7 +66,7 @@
 		>
 			<el-select
 				:model-value="listValue"
-				:disabled="props.disabled"
+				:disabled="props.disabled || property?.unavailable"
 				:placeholder="t('automations.editor.fields.compare.values.placeholder')"
 				:filterable="enumValues.length === 0"
 				:allow-create="enumValues.length === 0"
@@ -156,7 +156,7 @@ const form = useAutomationNodeForm(props, emit, DevicePropertyCompareConfigSchem
 
 const { errorsAt, errorText } = form;
 
-const lookups = useAutomationNodeLookups();
+const lookups = useAutomationNodeLookups('readable');
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 

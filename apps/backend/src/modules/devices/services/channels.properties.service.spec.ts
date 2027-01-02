@@ -21,7 +21,14 @@ import { CreateShellyNgChannelPropertyDto } from '../../../plugins/devices-shell
 import { UpdateShellyNgChannelPropertyDto } from '../../../plugins/devices-shelly-ng/dto/update-channel-property.dto';
 import { ShellyNgChannelPropertyEntity } from '../../../plugins/devices-shelly-ng/entities/devices-shelly-ng.entity';
 import { type StorageBackendBinding } from '../../storage/services/storage.service';
-import { ChannelCategory, DataTypeType, EventType, PermissionType, PropertyCategory } from '../devices.constants';
+import {
+	ChannelCategory,
+	DataTypeType,
+	DeviceCategory,
+	EventType,
+	PermissionType,
+	PropertyCategory,
+} from '../devices.constants';
 import {
 	DevicesException,
 	DevicesPreconditionFailedException,
@@ -31,6 +38,7 @@ import { CreateChannelPropertyDto } from '../dto/create-channel-property.dto';
 import { UpdateChannelPropertyDto } from '../dto/update-channel-property.dto';
 import { ChannelEntity, ChannelPropertyEntity } from '../entities/devices.entity';
 import { PropertyValueState } from '../models/property-value-state.model';
+import { DISPLAY_HOME_CHANNELS } from '../utils/home-property.utils';
 import { SUPPORTED_PROPERTY_COMMAND_DATA_TYPES } from '../utils/property-command-value.utils';
 
 import { ChannelsPropertiesTypeMapperService } from './channels.properties-type-mapper.service';
@@ -418,7 +426,9 @@ describe('ChannelsPropertiesService', () => {
 			const whereCalls = queryBuilder.where.mock.calls as Array<[string, ...unknown[]]>;
 			const andWhereCalls = queryBuilder.andWhere.mock.calls as Array<[string, ...unknown[]]>;
 			const predicates = [...whereCalls, ...andWhereCalls].map(([predicate]) => predicate);
-			expect(predicates.some((predicate) => predicate.includes('device.enabled'))).toBe(false);
+			expect(predicates.filter((predicate) => predicate.includes('device.enabled'))).toEqual([
+				expect.stringContaining('device.category != :display OR (device.enabled = 1'),
+			]);
 			expect(queryBuilder.orderBy).toHaveBeenCalledWith('device.name', 'ASC');
 			expect(queryBuilder.addSelect).toHaveBeenCalledWith(
 				'COALESCE(property.name, property.identifier, property.id)',
@@ -471,6 +481,7 @@ describe('ChannelsPropertiesService', () => {
 	});
 
 	describe('searchVisibleSummaryPage', () => {
+		const displayFilter = [DeviceCategory.DISPLAY, ...DISPLAY_HOME_CHANNELS, PropertyCategory.EVENT];
 		it('returns bounded joined metadata without reading values or excluding disabled owners', async () => {
 			const query = jest.spyOn(dataSource, 'query');
 			query
@@ -524,7 +535,7 @@ describe('ChannelsPropertiesService', () => {
 			expect(selectSql.match(/INNER JOIN devices_module_channels channel/g)).toHaveLength(1);
 			expect(selectSql.match(/INNER JOIN devices_module_devices device/g)).toHaveLength(1);
 			expect(selectSql).toContain('device.hidden = 0');
-			expect(selectSql).not.toContain('device.enabled = 1');
+			expect(selectSql).not.toContain('AND device.enabled = 1');
 			expect(selectSql).toContain('device."roomId" IN (SELECT scoped_room.id FROM spaces_module_spaces scoped_room');
 			expect(selectSql).toContain('scoped_room."parentId" = ?');
 			expect(selectSql).toContain('property.category IN (?)');
@@ -549,13 +560,20 @@ describe('ChannelsPropertiesService', () => {
 				'temperature%',
 				'property',
 				'"temperature"*',
+				...displayFilter,
 				'floor-id',
 				PropertyCategory.GENERIC,
 				20,
 				3,
 			]);
 			expect(countSql).toContain('SELECT COUNT(*) AS total');
-			expect(countParameters).toEqual(['property', '"temperature"*', 'floor-id', PropertyCategory.GENERIC]);
+			expect(countParameters).toEqual([
+				'property',
+				'"temperature"*',
+				...displayFilter,
+				'floor-id',
+				PropertyCategory.GENERIC,
+			]);
 			expect(propertyValueService.readLatestManyStrict).not.toHaveBeenCalled();
 		});
 
@@ -591,12 +609,13 @@ describe('ChannelsPropertiesService', () => {
 				expect(sql).toContain('property.category IN (?)');
 				expect(sql).toContain('property.permissions = ?');
 				expect(sql).toContain('property.permissions LIKE ?');
-				expect(sql).not.toContain('device.enabled = 1');
+				expect(sql).not.toContain('AND device.enabled = 1');
 				expect(sql).not.toContain('property."dataType" IN');
 			}
 			const filterParameters = [
 				'property',
 				'"sensor"*',
+				...displayFilter,
 				'zone-id',
 				PropertyCategory.GENERIC,
 				PermissionType.READ_ONLY,
@@ -638,6 +657,7 @@ describe('ChannelsPropertiesService', () => {
 			const filterParameters = [
 				'property',
 				'"switch"*',
+				...displayFilter,
 				'floor-id',
 				PermissionType.READ_WRITE,
 				`${PermissionType.READ_WRITE},%`,

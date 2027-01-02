@@ -1,5 +1,11 @@
 import { ConfigService } from '../../config/services/config.service';
-import { ChannelCategory, DataTypeType, PermissionType, PropertyCategory } from '../../devices/devices.constants';
+import {
+	ChannelCategory,
+	DataTypeType,
+	DeviceCategory,
+	PermissionType,
+	PropertyCategory,
+} from '../../devices/devices.constants';
 import { ChannelPropertyEntity } from '../../devices/entities/devices.entity';
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
 import { PropertyCommandService } from '../../devices/services/property-command.service';
@@ -151,6 +157,49 @@ describe('AutomationBuiltInNodeTypesService', () => {
 		expect(problems).toEqual([
 			{ field: 'above', reason: '"above" can be used only with a property that holds a number.' },
 		]);
+	});
+
+	it.each([ChannelCategory.MICROPHONE, ChannelCategory.DEVICE_INFORMATION, ChannelCategory.DIAGNOSTIC_TEMPERATURE])(
+		'refuses private display %s properties even in manually supplied configurations',
+		async (category) => {
+			findOne.mockResolvedValue(
+				property({ channel: { id: CHANNEL_A, category, device: { id: DEVICE_A, category: DeviceCategory.DISPLAY } } }),
+			);
+			const slot = target(PROPERTY_BOOL);
+			for (const [type, config] of [
+				['device.property.changed', { ...slot, to: true }],
+				['device.property.compare', { ...slot, operator: 'eq', value: true }],
+				['flow.wait-until', { ...slot, to: true, timeout_seconds: 30 }],
+				['device.button.pressed', slot],
+				['device.property.set', { writes: [{ ...slot, value: true }] }],
+			] as const) {
+				const issues = await cardOf(type).validateConfig(config as AutomationNodeConfig);
+				expect(issues.map((issue) => issue.field)).toEqual([
+					type === 'device.property.set' ? 'writes.0.property_id' : 'property_id',
+				]);
+			}
+		},
+	);
+
+	it('treats a held button as state and a gesture as an occurrence only', async () => {
+		const channel = {
+			id: CHANNEL_A,
+			category: ChannelCategory.BUTTON,
+			device: { id: DEVICE_A, category: DeviceCategory.DISPLAY },
+		};
+		const slot = target(PROPERTY_BOOL);
+		for (const mode of [PermissionType.READ_ONLY, PermissionType.EVENT_ONLY]) {
+			findOne.mockResolvedValue(property({ channel, permissions: [mode] }));
+			expect(await cardOf('device.property.changed').validateConfig(slot)).toHaveLength(
+				mode === PermissionType.READ_ONLY ? 0 : 1,
+			);
+			expect(await cardOf('device.button.pressed').validateConfig(slot)).toHaveLength(
+				mode === PermissionType.EVENT_ONLY ? 0 : 1,
+			);
+			expect(await cardOf('device.property.set').validateConfig({ writes: [{ ...slot, value: true }] })).toHaveLength(
+				1,
+			);
+		}
 	});
 
 	it('hands the writes of the set action to the property command service', async () => {

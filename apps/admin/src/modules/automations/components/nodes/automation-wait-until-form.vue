@@ -127,7 +127,7 @@ const form = useAutomationNodeForm(props, onConfig, WaitUntilConfigSchema);
 
 const { errorsAt, errorText } = form;
 
-const lookups = useAutomationNodeLookups();
+const lookups = useAutomationNodeLookups('readable');
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 

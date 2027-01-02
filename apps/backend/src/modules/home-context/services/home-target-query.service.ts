@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
-import { ConnectionState, PermissionType } from '../../devices/devices.constants';
+import { ConnectionState, DeviceCategory, PermissionType } from '../../devices/devices.constants';
 import { ChannelEntity, ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
 import { DeviceConnectionStateService } from '../../devices/services/device-connection-state.service';
 import { PlatformRegistryService } from '../../devices/services/platform.registry.service';
+import { isDisplayControl } from '../../devices/utils/home-property.utils';
 import { resolvePropertyUnit } from '../../devices/utils/property-metadata.utils';
 import { SceneSummaryPage, ScenesService } from '../../scenes/services/scenes.service';
 import { SpaceSummaryPage, SpacesService } from '../../spaces/services/spaces.service';
@@ -91,24 +92,48 @@ export class HomeTargetQueryService {
 		propertyLimit: number,
 		candidateLimit: number,
 	): Promise<ChannelPropertyEntity[]> {
-		const actionable: ChannelPropertyEntity[] = [];
+		const isDisplay = (property: ChannelPropertyEntity): boolean =>
+			this.getDevice(property).category === DeviceCategory.DISPLAY;
+		let actionable: ChannelPropertyEntity[] = [];
 		let offset = 0;
 
 		while (true) {
 			const candidates = await this.channelsPropertiesService.findWritableCandidates(candidateLimit, offset);
 
-			if (candidates.properties.length === 0) {
+			// A display can lose its session while the next page loads, even if that page comes back empty.
+			const batch = [...actionable.filter(isDisplay), ...candidates.properties];
+			if (batch.length === 0) {
 				return actionable;
 			}
 
 			offset += candidates.properties.length;
-			const devices = this.uniqueDevices(candidates.properties);
+			const devices = this.uniqueDevices(batch);
 			const availableDevices = devices.filter(
 				(device) => device.enabled && !device.hidden && this.platformRegistryService.get(device) !== null,
 			);
 			const availableDeviceIds = new Set(availableDevices.map((device) => device.id));
 			const statuses = await this.deviceConnectionStateService.readLatestMany(availableDevices);
 
+			const displays = batch.filter(isDisplay);
+			const offered = new Set(
+				await Promise.all(
+					displays.map(async (property) => {
+						const device = this.getDevice(property);
+						return availableDeviceIds.has(device.id) &&
+							statuses.get(device.id)?.online &&
+							(await isDisplayControl(
+								this.platformRegistryService,
+								device,
+								property.channel as ChannelEntity,
+								property,
+							))
+							? property.id
+							: null;
+					}),
+				),
+			);
+
+			actionable = actionable.filter((property) => !isDisplay(property) || offered.has(property.id));
 			for (const property of candidates.properties) {
 				const device = this.getDevice(property);
 				const status = statuses.get(device.id);
@@ -120,6 +145,7 @@ export class HomeTargetQueryService {
 					) &&
 					(status === undefined || status.online || status.status === ConnectionState.UNKNOWN)
 				) {
+					if (device.category === DeviceCategory.DISPLAY && !offered.has(property.id)) continue;
 					actionable.push(property);
 
 					if (actionable.length > propertyLimit) {
@@ -128,7 +154,7 @@ export class HomeTargetQueryService {
 				}
 			}
 
-			if (offset >= candidates.total) {
+			if (candidates.properties.length === 0 || offset >= candidates.total) {
 				return actionable;
 			}
 		}

@@ -26,7 +26,7 @@ export type AutomationTranslate = (key: string, params?: Record<string, unknown>
 export type AutomationSummaryProperty = Pick<IChannelProperty, 'name' | 'category' | 'unit' | 'dataType' | 'format'>;
 
 // What the forms and the summaries read of a property
-export type AutomationLookupProperty = AutomationSummaryProperty & Pick<IChannelProperty, 'id' | 'step' | 'permissions'>;
+export type AutomationLookupProperty = AutomationSummaryProperty & Pick<IChannelProperty, 'id' | 'step' | 'permissions'> & { unavailable?: boolean };
 
 // What the cards need to know of the things they name; null for what is not known (not loaded, removed)
 export interface IAutomationNodeLookups {

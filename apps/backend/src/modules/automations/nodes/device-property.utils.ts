@@ -107,6 +107,7 @@ export interface DevicePropertyInfo {
 	invalid: string | number | boolean | null;
 	step: number | null;
 	permissions: PermissionType[];
+	display?: boolean;
 	/** The category of the property, when it is known */
 	category?: string | null;
 	/** The category of the channel the property belongs to, when it is known */
@@ -150,6 +151,21 @@ export const checkPropertyTarget = (
 		problems.push({ field: `${prefix}device_id`, reason: 'The property does not belong to this device.' });
 	}
 
+	return problems;
+};
+
+/** Events belong to button triggers. Write-only commands and private display channels have no state here. */
+export const checkStateTarget = (
+	property: DevicePropertyInfo,
+	config: Partial<DevicePropertyTargetDto>,
+): AutomationNodeConfigProblem[] => {
+	const problems = checkPropertyTarget(property, config);
+	if (
+		property.display &&
+		!property.permissions.some((mode) => mode === PermissionType.READ_ONLY || mode === PermissionType.READ_WRITE)
+	) {
+		problems.push({ field: 'property_id', reason: 'This property has no readable state for automations.' });
+	}
 	return problems;
 };
 

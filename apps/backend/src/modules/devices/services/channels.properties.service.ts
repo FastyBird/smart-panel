@@ -33,6 +33,7 @@ import { UpdateChannelPropertyDto } from '../dto/update-channel-property.dto';
 import { ChannelPropertyEntity } from '../entities/devices.entity';
 import { PROPERTY_VALUE_BASELINE, PropertySampleEvidence } from '../models/property-sample.model';
 import { PropertyValueState, clonePropertyValueState } from '../models/property-value-state.model';
+import { DISPLAY_HOME_CHANNELS } from '../utils/home-property.utils';
 import {
 	type PropertyCommandValue,
 	SUPPORTED_PROPERTY_COMMAND_DATA_TYPES,
@@ -75,6 +76,7 @@ export interface WritablePropertyCandidates {
 }
 
 export interface VisibleReadableStateCandidateScope {
+	deviceId?: string;
 	roomIds?: string[];
 	zoneId?: string;
 }
@@ -423,6 +425,10 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			.innerJoinAndSelect('property.channel', 'channel')
 			.innerJoinAndSelect('channel.device', 'device')
 			.where('device.hidden = :hidden', { hidden: false })
+			.andWhere('(device.category != :display OR (device.enabled = 1 AND channel.category IN (:...homeChannels)))', {
+				display: DeviceCategory.DISPLAY,
+				homeChannels: DISPLAY_HOME_CHANNELS,
+			})
 			.andWhere(
 				'(property.permissions = :readOnly OR property.permissions = :readWrite ' +
 					'OR property.permissions LIKE :readOnlyFirst OR property.permissions LIKE :readOnlyMiddle ' +
@@ -440,6 +446,9 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 				},
 			);
 
+		if (input.scope?.deviceId !== undefined) {
+			query.andWhere('device.id = :deviceId', { deviceId: input.scope.deviceId });
+		}
 		if (input.scope?.roomIds) {
 			query.andWhere('device.roomId IN (:...roomIds)', { roomIds: input.scope.roomIds });
 		}
@@ -494,8 +503,16 @@ export class ChannelsPropertiesService implements OnModuleInit, OnModuleDestroy 
 			'home_context_entity_search_fts.entity_kind = ?',
 			'home_context_entity_search_fts MATCH ?',
 			'device.hidden = 0',
+			// Apply the same privacy boundary before ranking and counting, including searches by name.
+			`(device.category != ? OR (device.enabled = 1 AND channel.category IN (${DISPLAY_HOME_CHANNELS.map(() => '?').join(', ')}) AND property.category != ?))`,
 		];
-		const parameters: Array<string | number> = ['property', input.match];
+		const parameters: Array<string | number> = [
+			'property',
+			input.match,
+			DeviceCategory.DISPLAY,
+			...DISPLAY_HOME_CHANNELS,
+			PropertyCategory.EVENT,
+		];
 
 		if (input.scope?.roomIds) {
 			predicates.push(`device."roomId" IN (${input.scope.roomIds.map(() => '?').join(', ')})`);

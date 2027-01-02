@@ -114,6 +114,15 @@ export class DeviceControlToolService extends BaseToolProviderService {
 			},
 		});
 
+		if (result.composite && result.composite.status !== 'confirmed') {
+			return {
+				success: false,
+				status: result.composite.status === 'partial' ? ToolExecutionStatus.PARTIAL : ToolExecutionStatus.FAILED,
+				message: result.reason ?? 'The device command was not fully confirmed',
+				errorCode: 'DEVICE_PROPERTY_WRITE_FAILED',
+			};
+		}
+
 		if (!result.success || !result.channel || !result.property || result.value === undefined) {
 			return {
 				success: false,

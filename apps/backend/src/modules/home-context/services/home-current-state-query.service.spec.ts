@@ -1,6 +1,6 @@
 import { ZodError } from 'zod';
 
-import { ChannelCategory, DataTypeType, PropertyCategory } from '../../devices/devices.constants';
+import { ChannelCategory, DataTypeType, DeviceCategory, PropertyCategory } from '../../devices/devices.constants';
 import { ChannelPropertyEntity } from '../../devices/entities/devices.entity';
 import { PropertyValueState } from '../../devices/models/property-value-state.model';
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
@@ -25,7 +25,7 @@ const observedAt = '2026-08-15T12:00:00.000Z';
 describe('HomeCurrentStateQueryService', () => {
 	let spaces: jest.Mocked<Pick<SpacesService, 'findOne' | 'resolveSnapshotScope'>>;
 	let properties: jest.Mocked<Pick<ChannelsPropertiesService, 'findVisibleReadableStateCandidates'>>;
-	let values: jest.Mocked<Pick<PropertyValueService, 'readLatestManyBounded'>>;
+	let values: jest.Mocked<Pick<PropertyValueService, 'readLatestManyBounded' | 'readQualifiedSample'>>;
 	let service: HomeCurrentStateQueryService;
 
 	beforeEach(() => {
@@ -38,6 +38,7 @@ describe('HomeCurrentStateQueryService', () => {
 		};
 		values = {
 			readLatestManyBounded: jest.fn().mockResolvedValue(readResult([])),
+			readQualifiedSample: jest.fn().mockReturnValue(null),
 		};
 		service = new HomeCurrentStateQueryService(
 			spaces as unknown as SpacesService,
@@ -119,6 +120,24 @@ describe('HomeCurrentStateQueryService', () => {
 			},
 		]);
 		expect(homeCurrentStateResultSchema.parse(result)).toEqual(result);
+	});
+
+	it('excludes a stored screen readback without live evidence from both rows and aggregates', async () => {
+		const screen = propertyFixture('screen', 18);
+		screen.category = PropertyCategory.BRIGHTNESS;
+		Object.assign(screen.channel, { category: ChannelCategory.SCREEN, device: { category: DeviceCategory.DISPLAY } });
+		properties.findVisibleReadableStateCandidates.mockResolvedValue({ properties: [screen], total: 1 });
+		values.readLatestManyBounded.mockResolvedValue(readResult([available(screen.id, 18, 'storage')]));
+
+		const result = await service.queryCurrentState({ profile, operation: 'rows' });
+
+		expect(result).toMatchObject({
+			rows: [],
+			evaluated: 0,
+			unknown: 1,
+			match_count: null,
+			partial_reasons: ['unknown_freshness'],
+		});
 	});
 
 	it('uses a typed missing-space error before metadata or value reads', async () => {

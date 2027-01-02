@@ -7,7 +7,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { backendKey } from '../../../common/services/backend';
 import { socketsKey } from '../../../common/services/sockets';
 import type { IChannel, IChannelProperty, IDevice } from '../../../modules/devices';
-import { SceneCategory } from '../../../modules/scenes/scenes.constants';
+import { FormResult, SceneCategory } from '../../../modules/scenes/scenes.constants';
 import { DevicesModuleDeviceCategory } from '../../../openapi.constants';
 
 import LocalSceneActionAddForm from './local-scene-action-add-form.vue';
@@ -66,6 +66,71 @@ describe('LocalSceneActionAddForm.vue', () => {
 		mockProperties.value = [];
 		vi.clearAllMocks();
 		mockBackend.GET.mockResolvedValue({ data: undefined });
+	});
+
+	it('offers only negotiated screen commands and refuses creation if the display goes offline', async () => {
+		const type = 'devices-display';
+		mockDevices.value = [{ id: 'device', name: 'Hall', type, identifier: 'registration', enabled: true, status: { online: true } } as IDevice];
+		mockChannels.value = [{ id: 'screen', name: 'Screen', device: 'device', category: 'screen', type } as IChannel];
+		mockProperties.value = [
+			{
+				id: 'command',
+				type,
+				category: 'command',
+				channel: 'screen',
+				dataType: 'enum',
+				format: ['wake', 'sleep'],
+				permissions: ['wo'],
+			} as IChannelProperty,
+		];
+		mockBackend.GET.mockResolvedValue({
+			data: {
+				data: {
+					state: 'connected',
+					ready: true,
+					device_id: 'device',
+					server_time: Date.now(),
+					functions: [
+						{
+							channel: 'screen',
+							channel_id: 'screen',
+							property: 'command',
+							property_id: 'command',
+							permissions: ['wo'],
+							write: 'supported',
+							choices: ['sleep'],
+						},
+					],
+				},
+			},
+		});
+		const wrapper = mountForm();
+		try {
+			const control = (name: string) => wrapper.findAllComponents({ name: 'ElSelect' }).find((item) => item.props('name') === name)!;
+			for (const [name, value] of [
+				['deviceId', 'device'],
+				['channelId', 'screen'],
+				['propertyId', 'command'],
+			]) {
+				control(name).vm.$emit('update:modelValue', value);
+				control(name).vm.$emit('change', value);
+				await flushPromises();
+			}
+			expect(
+				control('value')
+					.findAllComponents({ name: 'ElOption' })
+					.map((item) => item.props('value'))
+			).toEqual(['sleep']);
+			expect(mockBackend.GET).toHaveBeenCalledTimes(1);
+			control('value').vm.$emit('update:modelValue', 'sleep');
+			mockDevices.value[0].status.online = false;
+			await wrapper.setProps({ remoteFormSubmit: true });
+			await flushPromises();
+			expect(wrapper.emitted('submit')).toBeUndefined();
+			expect(wrapper.emitted('update:remote-form-result')?.at(-1)).toEqual([FormResult.ERROR]);
+		} finally {
+			wrapper.unmount();
+		}
 	});
 
 	it('does not offer a hidden device', () => {

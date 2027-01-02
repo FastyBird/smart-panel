@@ -4,6 +4,8 @@ import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
 import { TokenOwnerType } from '../../../modules/auth/auth.constants';
+import { DataTypeType } from '../../../modules/devices/devices.constants';
+import { ChannelEntity, ChannelPropertyEntity } from '../../../modules/devices/entities/devices.entity';
 import type { PropertyCommandOrder } from '../../../modules/devices/services/property-command-order.registry';
 import { EventType as DisplayEvent } from '../../../modules/displays/displays.constants';
 import { DisplayConnectionStateService } from '../../../modules/displays/services/display-connection-state.service';
@@ -67,6 +69,10 @@ const denied = { success: false, reason: 'Invalid or expired display command' };
 @Injectable()
 export class DisplayCommandTransport implements OnModuleDestroy {
 	private readonly sessions = new WeakMap<object, DisplayCommandSession>();
+	private readonly inspections = new WeakMap<
+		DisplayCommandSession,
+		ReturnType<DisplayCapabilitiesService['inspect']>
+	>();
 	private readonly pending = new Map<string, PendingCommand>();
 	// Retain the last result per slot through disconnect, including an interrupted request.
 	// A new Ready handshake starts with an empty set. Never retain the socket or token here.
@@ -183,6 +189,39 @@ export class DisplayCommandTransport implements OnModuleDestroy {
 			!this.stopped &&
 			this.session(display_id) === session &&
 			this.capabilities.isCurrentReport(display_id, capability_sequence, session.tokenId)
+		);
+	}
+
+	// Share the in-flight token check across the properties of one discovery pass. Never cache a
+	// grant after the check or use it to deliver an action. Delivery rechecks the concrete value.
+	async offers(
+		session: DisplayCommandSession,
+		channel: ChannelEntity,
+		property: ChannelPropertyEntity,
+	): Promise<boolean> {
+		if (!this.current(session)) return false;
+		let inspection = this.inspections.get(session);
+		if (inspection === undefined) {
+			inspection = this.capabilities.inspect(session.header.display_id).finally(() => this.inspections.delete(session));
+			this.inspections.set(session, inspection);
+		}
+		const access = await inspection;
+		if (
+			access.state !== 'connected' ||
+			!this.current(session) ||
+			access.report.sequence !== session.header.capability_sequence
+		)
+			return false;
+		const peripheral = access.report.channels.find((item) => item.identifier === channel.identifier);
+		const grant = peripheral?.properties.find((item) => item.category === property.category);
+		return (
+			peripheral?.usable === true &&
+			peripheral.category === channel.category &&
+			grant?.evidence.write === 'supported' &&
+			property.permissions.length === 1 &&
+			property.permissions[0] === grant.mode &&
+			(property.dataType !== DataTypeType.ENUM ||
+				(!!grant.format?.length && JSON.stringify(grant.format) === JSON.stringify(property.format)))
 		);
 	}
 

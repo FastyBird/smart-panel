@@ -22,10 +22,10 @@
 		>
 			<el-select
 				:model-value="events"
-				:disabled="props.disabled"
+				:disabled="props.disabled || unavailable"
 				:placeholder="t(`automations.editor.fields.button.events.${known.length > 0 ? 'pick' : 'type'}`)"
 				:filterable="known.length === 0"
-				:allow-create="known.length === 0"
+				:allow-create="!unavailable && known.length === 0"
 				:default-first-option="known.length === 0"
 				:reserve-keyword="false"
 				:multiple-limit="AUTOMATION_BUTTON_MAX_EVENTS"
@@ -33,8 +33,9 @@
 				multiple
 				@update:model-value="onEvents"
 			>
+				<!-- Element Plus keeps unmatched values as removable tags. A disabled option would lock its tag. -->
 				<el-option
-					v-for="event in known.length > 0 ? [...known, ...events.filter((item) => !known.includes(item))] : events"
+					v-for="event in known.length > 0 ? known : events"
 					:key="event"
 					:label="event"
 					:value="event"
@@ -93,7 +94,7 @@ const form = useAutomationNodeForm(props, emit, DeviceButtonPressedConfigSchema)
 
 const { errorsAt, errorText } = form;
 
-const lookups = useAutomationNodeLookups();
+const lookups = useAutomationNodeLookups('event');
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 
@@ -108,6 +109,11 @@ const knownOf = (propertyId: unknown): string[] => {
 	return id === null ? [] : enumValuesOf(lookups.property(id));
 };
 
+const unavailable = computed(() => {
+	const id = text(props.config.property_id);
+	return !!id && lookups.property(id)?.unavailable;
+});
+
 const known = computed<string[]>((): string[] => knownOf(props.config.property_id));
 
 const events = computed<string[]>((): string[] =>
@@ -115,7 +121,10 @@ const events = computed<string[]>((): string[] =>
 );
 
 const onEvents = (value: unknown[]): void => {
+	if (props.disabled || unavailable.value) return;
+
 	const picked = [...new Set(value.map((event) => String(event).trim()).filter((event) => event !== ''))];
+	if (known.value.length && picked.some((event) => !known.value.includes(event) && !events.value.includes(event))) return;
 
 	form.update({ events: picked.length > 0 ? picked : undefined }, 'events');
 };

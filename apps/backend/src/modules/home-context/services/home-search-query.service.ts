@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 
-import { PermissionType, PropertyCategory } from '../../devices/devices.constants';
+import { DeviceCategory, PermissionType, PropertyCategory } from '../../devices/devices.constants';
 import {
 	ChannelsPropertiesService,
 	VisiblePropertySearchSummary,
@@ -269,7 +269,7 @@ export class HomeSearchQueryService {
 			name: device.name,
 			score: this.getScore(device.rankTier),
 			reasons: this.withFilterReasons(this.getMatchReason(device.rankTier), query),
-			identifier: device.identifier,
+			identifier: device.category === DeviceCategory.DISPLAY ? null : device.identifier,
 			category: device.category,
 			enabled: device.enabled,
 			room_id: device.roomId,

@@ -1,4 +1,5 @@
 import type { DevicesModuleChannelPropertyDataType, DevicesModuleDeviceCategory } from '../../../../openapi.constants';
+import type { DisplayTargetAccess } from '../../composables/useDisplayTargets';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
 import type { IDevice } from '../../store/devices.store.types';
@@ -27,6 +28,8 @@ export interface IDevicePropertyPickerProps {
 	propertyId: IChannelProperty['id'] | null | undefined;
 	// Only offer properties with this permission: readable (ro, rw) or writable (rw, wo)
 	access?: IDevicePropertyPickerAccess;
+	// Home editors additionally require a live display grant for the requested operation.
+	displayAccess?: DisplayTargetAccess;
 	// Only offer properties of these data types
 	dataTypes?: DevicesModuleChannelPropertyDataType[];
 	// Extra predicate a property has to pass, applied together with the access and data type filters

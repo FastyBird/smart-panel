@@ -269,6 +269,24 @@ describe('automation card forms of the second catalogue', (): void => {
 			expect(lastConfig()).toEqual({ ...target, property_id: 'p-button' });
 		});
 
+		it('lets the user remove a saved press that the button no longer offers without adding it back', async (): Promise<void> => {
+			await mountForm(AutomationDeviceButtonPressedForm, {
+				nodeType: button,
+				config: { ...target, property_id: 'p-other-button', events: ['press', 'long_press'] },
+			});
+
+			const obsolete = select('events')
+				.findAll('.el-tag')
+				.find((tag) => tag.text() === 'long_press')!;
+			await obsolete.get('.el-tag__close').trigger('click');
+			expect(lastConfig()).toEqual({ ...target, property_id: 'p-other-button', events: ['press'] });
+			await wrapper.setProps({ config: lastConfig() });
+			expect(optionValues('events')).toEqual(['press', 'triple_press']);
+
+			select('events').vm.$emit('update:modelValue', ['press', 'long_press']);
+			expect(lastConfig().events).toEqual(['press']);
+		});
+
 		it('keeps only the presses the newly picked button reports too', async (): Promise<void> => {
 			await mountForm(AutomationDeviceButtonPressedForm, {
 				nodeType: button,

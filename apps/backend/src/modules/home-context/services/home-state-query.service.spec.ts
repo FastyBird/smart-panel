@@ -1,11 +1,16 @@
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
-import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
+import {
+	ChannelsPropertiesService,
+	VisibleReadableStateCandidatesInput,
+} from '../../devices/services/channels.properties.service';
 import { ChannelsService } from '../../devices/services/channels.service';
 import { DeviceConnectionStateService } from '../../devices/services/device-connection-state.service';
 import { DevicesService } from '../../devices/services/devices.service';
 import { PropertyTimeseriesService } from '../../devices/services/property-timeseries.service';
+import { PropertyValueService } from '../../devices/services/property-value.service';
+import { DISPLAY_HOME_SAMPLE_MAX_AGE_MS } from '../../devices/utils/home-property.utils';
 import { EnergyDataService } from '../../energy/services/energy-data.service';
 import { SecurityService } from '../../security/services/security.service';
 import { SpaceEntity } from '../../spaces/entities/space.entity';
@@ -31,9 +36,14 @@ describe('HomeStateQueryService', () => {
 	let service: HomeStateQueryService;
 	let spaces: { findOne: jest.Mock };
 	let devices: { findVisibleSummaryById: jest.Mock };
-	let connectionStates: { readLatestManyStrict: jest.Mock };
+	let connectionStates: { readLatestManyStrict: jest.Mock; isCurrentlyOnline: jest.Mock };
 	let channels: { findSummaryPage: jest.Mock };
-	let properties: { findOne: jest.Mock; findBoundedForChannels: jest.Mock };
+	let properties: {
+		findOne: jest.Mock;
+		findBoundedForChannels: jest.Mock;
+		findVisibleReadableStateCandidates: jest.Mock;
+	};
+	let values: { readQualifiedSample: jest.Mock; captureSampleSourceGuard: jest.Mock };
 	let timeseries: { queryTimeseries: jest.Mock };
 	let weather: { getPrimaryWeather: jest.Mock; getWeather: jest.Mock };
 	let energy: { getSummary: jest.Mock; getSpaceSummary: jest.Mock; getDeviceZoneSummary: jest.Mock };
@@ -43,6 +53,7 @@ describe('HomeStateQueryService', () => {
 		spaces = { findOne: jest.fn().mockResolvedValue(null) };
 		devices = { findVisibleSummaryById: jest.fn().mockResolvedValue(null) };
 		connectionStates = {
+			isCurrentlyOnline: jest.fn().mockReturnValue(true),
 			readLatestManyStrict: jest
 				.fn()
 				.mockImplementation((loadedDevices: DeviceEntity[]) =>
@@ -60,6 +71,11 @@ describe('HomeStateQueryService', () => {
 		properties = {
 			findOne: jest.fn().mockResolvedValue(null),
 			findBoundedForChannels: jest.fn().mockResolvedValue({ properties: [], totals: {} }),
+			findVisibleReadableStateCandidates: jest.fn().mockResolvedValue({ properties: [], total: 0 }),
+		};
+		values = {
+			readQualifiedSample: jest.fn().mockReturnValue(null),
+			captureSampleSourceGuard: jest.fn(() => () => true),
 		};
 		timeseries = { queryTimeseries: jest.fn() };
 		weather = { getPrimaryWeather: jest.fn(), getWeather: jest.fn() };
@@ -75,6 +91,7 @@ describe('HomeStateQueryService', () => {
 				{ provide: ChannelsService, useValue: channels },
 				{ provide: ChannelsPropertiesService, useValue: properties },
 				{ provide: PropertyTimeseriesService, useValue: timeseries },
+				{ provide: PropertyValueService, useValue: values },
 				{ provide: WeatherService, useValue: weather },
 				{ provide: EnergyDataService, useValue: energy },
 				{ provide: SecurityService, useValue: security },
@@ -168,6 +185,145 @@ describe('HomeStateQueryService', () => {
 
 		await expect(service.getDeviceState({ deviceId: 'device-id', profile })).rejects.toBe(storageError);
 		expect(channels.findSummaryPage).not.toHaveBeenCalled();
+	});
+
+	describe('display readings', () => {
+		const history = {
+			propertyId: 'reading',
+			from: '2026-08-01T00:00:00.000Z',
+			to: '2026-08-02T00:00:00.000Z',
+			bucket: '1h',
+			profile,
+		} as const;
+		const sample = { value: 0, sampledAt: new Date('2026-08-15T12:00:00.000Z') };
+		let device: DeviceEntity;
+		const reading = (id: string, channelId = 'sensor') => ({
+			id,
+			name: null,
+			category: 'illuminance',
+			dataType: 'float',
+			permissions: ['ro'],
+			value: { value: 99 },
+			channel: { id: channelId, name: channelId, category: 'illuminance', device },
+		});
+		const serveCandidates = (candidates: ReturnType<typeof reading>[]) => {
+			properties.findVisibleReadableStateCandidates.mockImplementation(
+				({ limit, offset = 0 }: VisibleReadableStateCandidatesInput) =>
+					Promise.resolve({ properties: candidates.slice(offset, offset + limit), total: candidates.length }),
+			);
+		};
+
+		beforeEach(() => {
+			device = {
+				id: 'display',
+				name: 'Hall',
+				category: 'display',
+				enabled: true,
+				hidden: false,
+				roomId: null,
+				status: { online: true, status: 'connected', lastChanged: null },
+			} as DeviceEntity;
+			devices.findVisibleSummaryById.mockResolvedValue(device);
+			properties.findOne.mockResolvedValue(reading(history.propertyId));
+			values.readQualifiedSample.mockReturnValue(sample);
+			timeseries.queryTimeseries.mockResolvedValue({ bucket: '1h', points: [{ time: history.from, value: 12 }] });
+		});
+
+		it('requires the current connection and a qualified sample before querying retained history', async () => {
+			await expect(service.getPropertyTimeseries(history)).resolves.toMatchObject({
+				points: [{ time: history.from, value: 12 }],
+			});
+			expect(connectionStates.isCurrentlyOnline).toHaveBeenCalledWith(device.id);
+			expect(values.readQualifiedSample).toHaveBeenCalledWith(
+				expect.objectContaining({ id: 'reading' }),
+				DISPLAY_HOME_SAMPLE_MAX_AGE_MS,
+			);
+
+			// A persisted value and an online device entity both survive revocation and disconnect.
+			values.readQualifiedSample.mockReturnValue(null);
+			await expect(service.getPropertyTimeseries(history)).rejects.toBeInstanceOf(HomeStatePropertyNotFoundError);
+			values.readQualifiedSample.mockReturnValue(sample);
+			connectionStates.isCurrentlyOnline.mockReturnValue(false);
+			await expect(service.getPropertyTimeseries(history)).rejects.toBeInstanceOf(HomeStatePropertyNotFoundError);
+			expect(timeseries.queryTimeseries).toHaveBeenCalledTimes(1);
+		});
+
+		it('discards history if the display grant changes during storage I/O', async () => {
+			let current = true;
+			values.captureSampleSourceGuard.mockReturnValue(() => current);
+			timeseries.queryTimeseries.mockImplementation(() => {
+				current = false;
+				return Promise.resolve({ bucket: '1h', points: [{ time: history.from, value: 12 }] });
+			});
+
+			await expect(service.getPropertyTimeseries(history)).rejects.toBeInstanceOf(HomeStatePropertyNotFoundError);
+			expect(timeseries.queryTimeseries).toHaveBeenCalledTimes(1);
+		});
+
+		it.each([
+			['microphone', 'active', 'ro'],
+			['diagnostic_temperature', 'temperature', 'ro'],
+			['button', 'event', 'ro'],
+			['screen', 'command', 'wo'],
+		])('keeps %s.%s private even with live evidence', async (channel, category, permission) => {
+			const property = reading(history.propertyId);
+			property.channel.category = channel;
+			property.category = category;
+			property.permissions = [permission];
+			properties.findOne.mockResolvedValue(property);
+			properties.findVisibleReadableStateCandidates.mockResolvedValue({ properties: [property], total: 1 });
+
+			await expect(service.getPropertyTimeseries(history)).rejects.toBeInstanceOf(HomeStatePropertyNotFoundError);
+			await expect(service.getDeviceState({ deviceId: device.id, profile })).resolves.toMatchObject({
+				channels: [],
+				channels_truncated: false,
+			});
+			expect(values.readQualifiedSample).not.toHaveBeenCalled();
+			expect(timeseries.queryTimeseries).not.toHaveBeenCalled();
+		});
+
+		it('fills both limits after unavailable channels and properties and rechecks grants between pages', async () => {
+			const stale = Array.from({ length: 40 }, (_, i) => reading(`a-${i}`, `channel-${i}`));
+			const missing = Array.from({ length: 40 }, (_, i) => reading(`b-${i}`));
+			serveCandidates([...stale, ...missing, reading('reading')]);
+			// The first candidate loses its grant while fetching the next batch.
+			values.readQualifiedSample
+				.mockReturnValueOnce(sample)
+				.mockImplementation(({ id }) => (id === 'reading' ? sample : null));
+
+			const result = await service.getDeviceState({ deviceId: device.id, profile });
+
+			expect(result).toMatchObject({
+				channels: [
+					{
+						id: 'sensor',
+						properties: [{ id: 'reading', value: 0, last_updated: sample.sampledAt.toISOString() }],
+						properties_truncated: false,
+					},
+				],
+				channels_truncated: false,
+			});
+			expect(properties.findVisibleReadableStateCandidates.mock.calls).toEqual(
+				[0, 40, 80].map((offset) => [{ scope: { deviceId: device.id }, offset, limit: 40 }]),
+			);
+			expect(channels.findSummaryPage).not.toHaveBeenCalled();
+			expect(properties.findBoundedForChannels).not.toHaveBeenCalled();
+		});
+
+		it('truncates only when another eligible channel or property exists', async () => {
+			serveCandidates([
+				...Array.from({ length: 41 }, (_, i) => reading(`reading-${i}`)),
+				...Array.from({ length: 20 }, (_, i) => reading(`other-${i}`, `other-${i}`)),
+			]);
+
+			const result = await service.getDeviceState({ deviceId: device.id, profile });
+
+			expect(result.channels_truncated).toBe(true);
+			expect(result.channels).toHaveLength(20);
+			expect(result.channels[0].properties_truncated).toBe(true);
+			expect(result.channels[0].properties).toHaveLength(40);
+			expect(result.channels[1].properties_truncated).toBe(false);
+		});
 	});
 
 	it('validates timeseries ranges and point limits before property lookup', async () => {

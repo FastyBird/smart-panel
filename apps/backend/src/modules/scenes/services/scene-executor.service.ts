@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { createExtensionLogger } from '../../../common/logger';
 import { COMPOSITE_INTENT_FINISH_MARGIN_MS } from '../../devices/services/property-command-dispatch.service';
-import { DEFAULT_TTL_SCENE, IntentTargetStatus, IntentType } from '../../intents/intents.constants';
+import { DEFAULT_TTL_SCENE, IntentOrigin, IntentTargetStatus, IntentType } from '../../intents/intents.constants';
 import { IntentContext, IntentTarget, IntentTargetResult } from '../../intents/models/intent.model';
 import { IntentsService } from '../../intents/services/intents.service';
 import { SceneActionEntity, SceneEntity } from '../entities/scenes.entity';
@@ -19,6 +19,7 @@ import { ScenesService } from './scenes.service';
 
 export interface SceneExecutionContext {
 	readonly intentId: string;
+	readonly origin?: IntentOrigin;
 	readonly deadlineAt: number;
 }
 
@@ -160,7 +161,7 @@ export class SceneExecutorService {
 		// Extract device targets from enabled scene actions only for granular tracking
 		// Note: Must filter to enabled actions since executeActions() only runs enabled ones
 		const enabledActions = (scene.actions || []).filter((action) => action.enabled);
-		const deviceTargets = this.extractIntentTargets(enabledActions);
+		const deviceTargets = enabledActions.map((action) => this.actionTarget(action)).filter((target) => target !== null);
 
 		// Build targets array: scene target first, then device targets
 		const targets: IntentTarget[] = [
@@ -208,6 +209,7 @@ export class SceneExecutorService {
 			// Execute actions
 			const actionResults = await this.executeActions(scene, {
 				intentId: intent.id,
+				origin: executionContext?.origin,
 				deadlineAt: intent.expiresAt.getTime() - COMPOSITE_INTENT_FINISH_MARGIN_MS,
 			});
 
@@ -321,45 +323,20 @@ export class SceneExecutorService {
 		return ttlMs;
 	}
 
-	/**
-	 * Extract unique device IDs from scene actions
-	 */
-	private extractDeviceIds(actions: SceneActionEntity[]): string[] {
-		const deviceIds = new Set<string>();
-
-		for (const action of actions) {
-			// Device ID is stored in configuration.device_id for scene actions
-			const deviceId = action.configuration?.device_id;
-
-			if (typeof deviceId === 'string') {
-				deviceIds.add(deviceId);
-			}
+	/** Local actions store target IDs on the action. Other plugins can keep them in configuration. */
+	private actionTarget(action: SceneActionEntity): IntentTarget | null {
+		const local = action as SceneActionEntity & { deviceId?: string; channelId?: string; propertyId?: string };
+		if (typeof local.deviceId === 'string') {
+			return { deviceId: local.deviceId, channelId: local.channelId ?? undefined, propertyId: local.propertyId };
 		}
-
-		return Array.from(deviceIds);
-	}
-
-	/**
-	 * Extract intent targets with full details from scene actions
-	 */
-	private extractIntentTargets(actions: SceneActionEntity[]): IntentTarget[] {
-		const targets: IntentTarget[] = [];
-
-		for (const action of actions) {
-			const deviceId = action.configuration?.device_id;
-			const channelId = action.configuration?.channel_id;
-			const propertyId = action.configuration?.property_id;
-
-			if (typeof deviceId === 'string') {
-				targets.push({
-					deviceId,
-					channelId: typeof channelId === 'string' ? channelId : undefined,
-					propertyId: typeof propertyId === 'string' ? propertyId : undefined,
-				});
-			}
-		}
-
-		return targets;
+		const { device_id, channel_id, property_id } = action.configuration ?? {};
+		return typeof device_id === 'string'
+			? {
+					deviceId: device_id,
+					channelId: typeof channel_id === 'string' ? channel_id : undefined,
+					propertyId: typeof property_id === 'string' ? property_id : undefined,
+				}
+			: null;
 	}
 
 	/**
@@ -377,16 +354,11 @@ export class SceneExecutorService {
 			// Find the corresponding action to get the target details
 			const action = actions.find((a) => a.id === actionResult.actionId);
 
-			// Extract IDs from configuration
-			const deviceId = action?.configuration?.device_id;
-			const channelId = action?.configuration?.channel_id;
-			const propertyId = action?.configuration?.property_id;
+			const target = action && this.actionTarget(action);
 
-			if (typeof deviceId === 'string') {
+			if (target) {
 				results.push({
-					deviceId,
-					channelId: typeof channelId === 'string' ? channelId : undefined,
-					propertyId: typeof propertyId === 'string' ? propertyId : undefined,
+					...target,
 					status: actionResult.success ? IntentTargetStatus.SUCCESS : IntentTargetStatus.FAILED,
 					error: actionResult.error || undefined,
 				});
@@ -446,8 +418,8 @@ export class SceneExecutorService {
 					results.push(
 						actionResults.find((result) => result.actionId === member.id) ?? {
 							actionId: member.id,
-							success: adjacent.length === 1,
-							error: adjacent.length === 1 ? null : 'Scene platform omitted action result',
+							success: false,
+							error: 'Scene platform omitted action result',
 							executionTimeMs: Date.now() - startTime,
 						},
 					);

@@ -1,4 +1,9 @@
 <template>
+	<display-picker-source
+		v-if="registration"
+		:key="registration"
+		:registration="registration"
+	/>
 	<el-form-item
 		:class="[ns.e('device'), { [ns.em('device', 'custom-label')]: !!slots['device-label'] }]"
 		:prop="deviceProp"
@@ -123,7 +128,9 @@ import { orderBy } from 'natural-orderby';
 
 import { DevicesModuleChannelPropertyPermissions } from '../../../../openapi.constants';
 import { useChannels, useChannelsProperties, useDevices } from '../../composables/composables';
+import { DisplayPickerSource, useDisplayTargets } from '../../composables/useDisplayTargets';
 import { DevicesException } from '../../devices.exceptions';
+import { isManagedDisplay } from '../../managed-display';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import type { IChannel } from '../../store/channels.store.types';
 import type { IDevice } from '../../store/devices.store.types';
@@ -136,6 +143,7 @@ defineOptions({
 
 const props = withDefaults(defineProps<IDevicePropertyPickerProps>(), {
 	access: undefined,
+	displayAccess: undefined,
 	dataTypes: undefined,
 	propertyFilter: undefined,
 	recommendedCategories: null,
@@ -200,11 +208,19 @@ const hasRecommendedCategories = computed<boolean>((): boolean => {
 	return props.recommendedCategories !== null && props.recommendedCategories.length > 0;
 });
 
+const displayTargets = useDisplayTargets();
+const selectedDevice = computed(() => visibleDevices.value.find((device) => device.id === props.deviceId));
+const display = computed(() => (props.displayAccess && isManagedDisplay(selectedDevice.value) ? selectedDevice.value : undefined));
+const registration = computed(() => (display.value?.enabled && display.value.status.online ? display.value.identifier : null));
+
 const hasPropertyFilter = computed<boolean>((): boolean => {
-	return props.access !== undefined || (props.dataTypes?.length ?? 0) > 0 || props.propertyFilter !== undefined;
+	return !!display.value || props.access !== undefined || (props.dataTypes?.length ?? 0) > 0 || props.propertyFilter !== undefined;
 });
 
-const isPropertyOffered = (property: IChannelProperty): boolean => {
+const isPropertyOffered = (catalogue: IChannelProperty): boolean => {
+	const property = props.displayAccess ? displayTargets.project(selectedDevice.value, catalogue, props.displayAccess) : catalogue;
+	if (!property) return false;
+
 	if (
 		props.access === 'readable' &&
 		!property.permissions.some(
@@ -274,7 +290,11 @@ const channelsOptions = computed<{ value: IChannel['id']; label: string }[]>(() 
 	// of them; a channel whose properties were not loaded yet stays on offer.
 	const known = hasPropertyFilter.value ? groupBy(knownProperties.value, 'channel') : {};
 
-	const channelsToShow = channels.value.filter((channel) => !known[channel.id] || known[channel.id].some(isPropertyOffered));
+	const grants = display.value && props.displayAccess ? displayTargets.functions(display.value, props.displayAccess) : null;
+	const channelsToShow = channels.value.filter((channel) => {
+		if (grants && !grants.some((item) => item.channel_id === channel.id && item.channel === channel.category)) return false;
+		return !known[channel.id] || known[channel.id].some(isPropertyOffered);
+	});
 
 	return orderBy<IChannel>(channelsToShow, [(channel: IChannel) => channel.name.toLowerCase()], ['asc']).map((channel) => ({
 		value: channel.id,

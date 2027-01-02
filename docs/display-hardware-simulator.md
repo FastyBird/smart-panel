@@ -42,6 +42,46 @@ notifications with the display room. [DHI-10](../tasks/technical/TECH-DISPLAY-HA
 scoped delivery after the display data scoping work lands.
 The clients exercise the wire contracts. They cannot establish native hardware compatibility.
 
+## Automations, scenes and Buddy
+
+After generating the backend specifications as above, run the [automation scenario](../apps/backend/test/display-automations.e2e-spec.ts)
+from the repository root.
+
+```sh
+pnpm --filter ./apps/backend run test:e2e --runInBand --runTestsByPath test/display-automations.e2e-spec.ts
+```
+
+This scenario adds a simulated hall light and doorbell and gives the bedroom display a screen. It uses
+the ordinary device cards and local scene actions. To reproduce the behavior in the editor, select each
+device, channel and property explicitly.
+
+| Goal | Trigger or scene | Condition and action |
+| --- | --- | --- |
+| Light the hall | Hall display proximity changes to detected | Compare hall display illuminance with 50 lx. On the yes branch, set the hall light on. A left button press switches it off. |
+| Dim for the night | Run the Night scene | Set hall screen brightness to 18% and bedroom screen brightness to 7%. |
+| Show a visitor | Front door reports a ring | Set the hall screen command to `wake`. Leave the bedroom out of the action. |
+| Leave home | House mode changes to Away | Set the hall screen command to `sleep`. The configured 137-second timeout stays unchanged. |
+
+A low reading of zero lux is valid. An expired reading blocks the light action. Initial reports, repeated
+values and the first report after reconnect establish or refresh state without replaying an approach.
+Temporary loss keeps the saved target IDs. Removing the proximity channel invalidates the automation,
+even if a new channel later appears under the same name.
+
+To check the editor, remove support for one of two selected button events. Its tag stays removable
+and the menu offers only supported events. Disconnect the hall display with the Night action saved.
+The existing action can keep its original target and value or be switched off. Re-enabling it, changing
+the value or adding a new write requires a current grant. A removed catalogue entry cannot be retained.
+
+For display state, Buddy fills each page with fresh, readable observations. Private channels and
+stale readings do not take a slot. Looking up history by a saved property ID requires a live reading
+grant both before and after the storage query, with no change of source in between.
+
+The test checks the actual command count, source and response on each socket. One additional scene uses a
+test planner to return an unavailable composite member alongside a real display write. The scene and intent
+retain each outcome. Buddy uses conversation-scoped targets and the normal tool registry. The test revokes
+a grant after discovery, leaves a command unconfirmed and disconnects one display. A microphone setting
+is advertised to test privacy. The scenario never opens a microphone or handles audio.
+
 ## Rerun and reset
 
 Each pass releases its automation and disconnects both clients. The next pass pairs the same installation

@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
+import { DeviceCategory } from '../../devices/devices.constants';
 import { ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
 import { BoundedPropertyValueItem, PropertyValueService } from '../../devices/services/property-value.service';
+import { DISPLAY_HOME_SAMPLE_MAX_AGE_MS } from '../../devices/utils/home-property.utils';
 import { resolvePropertyUnit } from '../../devices/utils/property-metadata.utils';
 import { SpacesService } from '../../spaces/services/spaces.service';
 import { SpaceType, isFloorZoneCategory } from '../../spaces/spaces.constants';
@@ -82,7 +84,13 @@ export class HomeCurrentStateQueryService {
 				continue;
 			}
 
-			const observedAt = item.state.lastUpdated;
+			let observedAt = item.state.lastUpdated;
+			const channel = typeof property.channel === 'string' ? null : property.channel;
+			if (channel && typeof channel.device !== 'string' && channel.device?.category === DeviceCategory.DISPLAY) {
+				// Neither a stored control readback nor its timestamp proves a current session grant.
+				const sample = this.propertyValueService.readQualifiedSample(property, DISPLAY_HOME_SAMPLE_MAX_AGE_MS);
+				observedAt = sample && sample.value === item.state.value ? sample.sampledAt.toISOString() : null;
+			}
 
 			const observedTime = observedAt === null ? Number.NaN : Date.parse(observedAt);
 

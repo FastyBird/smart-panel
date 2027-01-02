@@ -16,7 +16,7 @@ import {
 	IsPropertyValue,
 	PROPERTY_VALUE_SCHEMA,
 	PropertyValueKind,
-	checkPropertyTarget,
+	checkStateTarget,
 	describeValueMismatch,
 	devicePropertyReferences,
 	findPropertyForCheck,
@@ -222,7 +222,7 @@ export const createDevicePropertyCompareNodeType = (
 
 		if (!property) return [];
 
-		const problems = checkPropertyTarget(property, typed);
+		const problems = checkStateTarget(property, typed);
 		const kind = propertyValueKind(property.dataType);
 
 		if (!COMPARE_OPERATORS_BY_VALUE_KIND[kind].includes(typed.operator)) {

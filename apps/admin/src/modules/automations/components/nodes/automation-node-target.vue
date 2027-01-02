@@ -4,6 +4,7 @@
 		:channel-id="props.channelId"
 		:property-id="props.propertyId"
 		:access="props.access"
+		:display-access="props.access ?? 'event'"
 		:property-filter="props.propertyFilter"
 		:device-prop="`${props.prefix}device_id`"
 		:channel-prop="`${props.prefix}channel_id`"

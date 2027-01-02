@@ -285,6 +285,26 @@ describe('BuddyConversationService native tool loop', () => {
 		expect(toolProviderRegistry.executeTool).toHaveBeenCalledTimes(1);
 	});
 
+	it('does not accept premature success prose when only part of a scene ran', async () => {
+		llmProvider.supportsNativeToolResults.mockReturnValue(false);
+		llmProvider.sendMessage
+			.mockResolvedValueOnce({
+				content: 'Both displays dimmed.',
+				toolCalls: [{ id: 'provider-1', name: 'set_light', arguments: { on: true } }],
+				meta: createMeta(1),
+			})
+			.mockResolvedValueOnce({ content: 'One display did not confirm.', meta: createMeta(2) });
+		toolProviderRegistry.executeTool.mockResolvedValue({
+			success: true,
+			status: ToolExecutionStatus.PARTIAL,
+			message: 'One action unconfirmed',
+		});
+		await runToolLoop(service);
+		const followup = llmProvider.sendMessage.mock.calls[1][1][2];
+		expect('content' in followup && followup.content).toContain('PARTIAL — One action unconfirmed');
+		expect(toolProviderRegistry.executeTool).toHaveBeenCalledTimes(1);
+	});
+
 	it('preserves the legacy prose fallback when execution fails', async () => {
 		llmProvider.supportsNativeToolResults.mockReturnValue(false);
 		llmProvider.sendMessage
