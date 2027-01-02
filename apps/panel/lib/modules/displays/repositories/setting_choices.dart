@@ -17,6 +17,9 @@ class SettingChoices extends ChangeNotifier {
 
   final Map<Object, SettingChoice> _choices = {};
 
+  /// A pending speaker mute also blocks commands that change its volume.
+  static final speaker = Object();
+
   /// What a page shows for a setting: the last choice, or else what is [stored]
   T shown<T>(Object setting, T stored) {
     final choice = _choices[setting];

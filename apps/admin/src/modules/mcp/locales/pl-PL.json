@@ -50,6 +50,7 @@
       "description": "Użyj tego adresu URL z zaufanym klientem MCP i poświadczeniem wyświetlanym tylko raz."
     },
     "oauth": {
+      "title": "OAuth",
       "warningTitle": "Autoryzacja dostępna z Internetu",
       "warningDescription": "OAuth udostępnia trasy autoryzacji pod skonfigurowaną publiczną tożsamością. Przed włączeniem użyj zaufanego reverse proxy i prawidłowego certyfikatu HTTPS.",
       "publicBaseUrlTitle": "Publiczny bazowy adres URL OAuth",

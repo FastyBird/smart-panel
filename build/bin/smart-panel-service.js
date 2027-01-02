@@ -21,7 +21,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -825,6 +825,8 @@ program
 	.description('Update the Smart Panel display app')
 	.option('--platform <platform>', 'Panel platform: flutter-pi-armv7, flutter-pi-arm64, linux, android')
 	.option('--version <version>', 'Install specific version')
+	.option('--serial <serial>', 'Required ADB serial for Android', (value, previous) => previous === undefined ? value : '')
+	.option('--alpha', 'Install the latest Android alpha release')
 	.option('--beta', 'Install latest beta release')
 	.option('-d, --install-dir <dir>', 'Installation directory', '/opt/smart-panel-display')
 	.option('-y, --yes', 'Skip confirmation prompts')
@@ -837,6 +839,27 @@ program
 
 		// Detect platform
 		let platform = options.platform;
+
+		if ((options.serial !== undefined || options.alpha) && platform !== 'android') {
+			logger.error('Use --platform android with --serial or --alpha.');
+			process.exitCode = 1;
+			return;
+		}
+
+		if (platform === 'android') {
+			const helper = join(__dirname, '..', 'node_modules', '@fastybird', 'smart-panel-backend',
+				'dist', 'modules', 'system', 'scripts', 'android_install.py');
+			const args = ['-I', helper, `--serial=${options.serial ?? ''}`];
+			if (options.version !== undefined) args.push(`--version=${options.version}`);
+			if (options.alpha) args.push('--alpha');
+			if (options.beta) args.push('--beta');
+			if (options.yes) args.push('--yes');
+
+			const result = spawnSync('python3', args, { stdio: 'inherit' });
+			if (result.error) logger.error('Cannot start the Android installer. Check Python 3 and PATH.');
+			if (result.status !== 0) process.exitCode = 1;
+			return;
+		}
 
 		if (!platform) {
 			const arch = getArch();
@@ -878,6 +901,7 @@ program
 		logger.info(`Platform: ${platform}`);
 
 		// Get release info
+		let serviceStopped = false;
 		const spinner = ora('Checking for panel releases...').start();
 
 		try {
@@ -914,7 +938,6 @@ program
 				'flutter-pi-armv7': /smart-panel-display-armv7\.tar\.gz/,
 				'flutter-pi-arm64': /smart-panel-display-arm64\.tar\.gz/,
 				linux: /smart-panel-display-linux-x64\.tar\.gz/,
-				android: /smart-panel-display\.apk/,
 			};
 
 			const pattern = assetPatterns[platform];
@@ -953,106 +976,68 @@ program
 				}
 			}
 
-			let serviceStopped = false;
-			if (platform === 'android') {
-				// Android: download and install via ADB
-				try {
-					execFileSync('which', ['adb'], { stdio: 'pipe' });
-				} catch {
-					logger.error('ADB is required. Install with: apt-get install android-tools-adb');
-					process.exit(1);
-				}
+			// Linux platforms: stop service, download, extract, restart
+			if (!isRoot()) {
+				logger.error('This command must be run as root. Please use sudo.');
+				process.exit(1);
+			}
 
-				const tmpFile = '/tmp/smart-panel-display.apk';
-				const dlSpinner = ora('Downloading APK...').start();
+			// Stop display service
+			const stopSpinner = ora('Stopping display service...').start();
+			try {
+				execFileSync('systemctl', ['stop', DISPLAY_SERVICE], { stdio: 'pipe' });
+				stopSpinner.succeed('Display service stopped');
+			} catch {
+				stopSpinner.warn('Display service not running');
+			}
+			serviceStopped = true;
 
-				const dlResponse = await fetch(asset.browser_download_url, {
-					headers: { 'User-Agent': 'FastyBird-SmartPanel' },
-					redirect: 'follow',
-				});
+			// Download
+			const dlSpinner = ora(`Downloading ${asset.name}...`).start();
+			const tmpFile = `/tmp/${asset.name}`;
 
-				if (!dlResponse.ok || !dlResponse.body) {
-					dlSpinner.fail('Download failed');
-					process.exit(1);
-				}
+			const dlResponse = await fetch(asset.browser_download_url, {
+				headers: { 'User-Agent': 'FastyBird-SmartPanel' },
+				redirect: 'follow',
+			});
 
-				const { createWriteStream: cws } = await import('node:fs');
-				const { Readable } = await import('node:stream');
-				const { pipeline } = await import('node:stream/promises');
-				const fileStream = cws(tmpFile);
-				const nodeStream = Readable.fromWeb(dlResponse.body);
-				await pipeline(nodeStream, fileStream);
-				dlSpinner.succeed('Downloaded');
+			if (!dlResponse.ok || !dlResponse.body) {
+				dlSpinner.fail('Download failed');
+				// Try to restart
+				try { execFileSync('systemctl', ['start', DISPLAY_SERVICE], { stdio: 'pipe' }); } catch {}
+				process.exit(1);
+			}
 
-				const installSpinner = ora('Installing via ADB...').start();
-				execFileSync('adb', ['install', '-r', tmpFile], { stdio: 'inherit' });
-				installSpinner.succeed('APK installed');
+			const { createWriteStream: cws } = await import('node:fs');
+			const { Readable } = await import('node:stream');
+			const { pipeline } = await import('node:stream/promises');
+			const fileStream = cws(tmpFile);
+			const nodeStream = Readable.fromWeb(dlResponse.body);
+			await pipeline(nodeStream, fileStream);
+			dlSpinner.succeed('Downloaded');
 
-				try { execFileSync('rm', ['-f', tmpFile], { stdio: 'pipe' }); } catch {}
-			} else {
-				// Linux platforms: stop service, download, extract, restart
-				if (!isRoot()) {
-					logger.error('This command must be run as root. Please use sudo.');
-					process.exit(1);
-				}
+			// Extract
+			const extractSpinner = ora('Extracting...').start();
+			execFileSync('mkdir', ['-p', installDir], { stdio: 'pipe' });
+			execFileSync('tar', ['-xzf', tmpFile, '-C', installDir], { stdio: 'pipe' });
 
-				// Stop display service
-				const stopSpinner = ora('Stopping display service...').start();
-				try {
-					execFileSync('systemctl', ['stop', DISPLAY_SERVICE], { stdio: 'pipe' });
-					stopSpinner.succeed('Display service stopped');
-				} catch {
-					stopSpinner.warn('Display service not running');
-				}
-				serviceStopped = true;
+			// Make binary executable
+			try {
+				execFileSync('chmod', ['+x', join(installDir, 'fastybird_smart_panel')], { stdio: 'pipe' });
+			} catch {}
 
-				// Download
-				const dlSpinner = ora(`Downloading ${asset.name}...`).start();
-				const tmpFile = `/tmp/${asset.name}`;
+			extractSpinner.succeed('Extracted');
 
-				const dlResponse = await fetch(asset.browser_download_url, {
-					headers: { 'User-Agent': 'FastyBird-SmartPanel' },
-					redirect: 'follow',
-				});
+			// Cleanup
+			try { execFileSync('rm', ['-f', tmpFile], { stdio: 'pipe' }); } catch {}
 
-				if (!dlResponse.ok || !dlResponse.body) {
-					dlSpinner.fail('Download failed');
-					// Try to restart
-					try { execFileSync('systemctl', ['start', DISPLAY_SERVICE], { stdio: 'pipe' }); } catch {}
-					process.exit(1);
-				}
-
-				const { createWriteStream: cws } = await import('node:fs');
-				const { Readable } = await import('node:stream');
-				const { pipeline } = await import('node:stream/promises');
-				const fileStream = cws(tmpFile);
-				const nodeStream = Readable.fromWeb(dlResponse.body);
-				await pipeline(nodeStream, fileStream);
-				dlSpinner.succeed('Downloaded');
-
-				// Extract
-				const extractSpinner = ora('Extracting...').start();
-				execFileSync('mkdir', ['-p', installDir], { stdio: 'pipe' });
-				execFileSync('tar', ['-xzf', tmpFile, '-C', installDir], { stdio: 'pipe' });
-
-				// Make binary executable
-				try {
-					execFileSync('chmod', ['+x', join(installDir, 'fastybird_smart_panel')], { stdio: 'pipe' });
-				} catch {}
-
-				extractSpinner.succeed('Extracted');
-
-				// Cleanup
-				try { execFileSync('rm', ['-f', tmpFile], { stdio: 'pipe' }); } catch {}
-
-				// Start display service
-				const startSpinner = ora('Starting display service...').start();
-				try {
-					execFileSync('systemctl', ['start', DISPLAY_SERVICE], { stdio: 'pipe' });
-					startSpinner.succeed('Display service started');
-				} catch {
-					startSpinner.warn('Could not start display service. Start manually: sudo systemctl start ' + DISPLAY_SERVICE);
-				}
+			// Start display service
+			const startSpinner = ora('Starting display service...').start();
+			try {
+				execFileSync('systemctl', ['start', DISPLAY_SERVICE], { stdio: 'pipe' });
+				startSpinner.succeed('Display service started');
+			} catch {
+				startSpinner.warn('Could not start display service. Start manually: sudo systemctl start ' + DISPLAY_SERVICE);
 			}
 
 			console.log();

@@ -73,6 +73,7 @@ jobs:
 
     outputs:
       version: ${{ steps.set-version.outputs.version }}
+      buildNumber: ${{ steps.set-version.outputs.buildNumber }}
 
     steps:
       - name: "Checkout"
@@ -431,7 +432,11 @@ jobs:
 
   build-android:
     needs: [ "tag", "sync-versions", "changelog" ]
-    name: "Build Android APK"
+    name: "Build unsigned Android APK"
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.apk.outputs.code }}
     runs-on: "${{ matrix.operating-system }}"
 
     strategy:
@@ -447,10 +452,8 @@ jobs:
       - name: "Checkout"
         uses: "actions/checkout@v7"
         with:
-          fetch-depth: 0
-
-      - name: "Pull Updated Branch"
-        run: git pull origin ${{ github.ref_name }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: "Setup Node Project"
         uses: "./.github/actions/setup-node-project"
@@ -470,24 +473,28 @@ jobs:
           flutter-version: "${{ matrix.flutter-version }}"
           flutter-channel: "${{ matrix.flutter-channel }}"
 
-      - name: "Build Android APK"
+      - name: "Build unsigned Android APK"
+        id: apk
         env:
-          FB_PANEL_APP_VERSION: "${{ needs.sync-versions.outputs.version }}"
-          FB_PANEL_APP_BUILD: "${{ needs.sync-versions.outputs.buildNumber }}"
-        run: "melos build-panel-apk"
+          FB_PANEL_APP_VERSION: ${{ needs.sync-versions.outputs.version }}
+        run: python3 .github/scripts/android_release.py build
 
-      - name: "Rename APK"
-        run: |
-          cp ./apps/panel/build/app/outputs/flutter-apk/app-release.apk smart-panel-display-android-${{ needs.sync-versions.outputs.version }}.apk
-          shasum -a 256 smart-panel-display-android-${{ needs.sync-versions.outputs.version }}.apk > smart-panel-display-android-${{ needs.sync-versions.outputs.version }}.apk.sha256
-
-      - name: "Upload Android Artifact"
+      - name: "Pass unsigned APK to signing job"
         uses: "actions/upload-artifact@v7"
         with:
-          name: "display-panel-android"
-          path: |
-            smart-panel-display-android-${{ needs.sync-versions.outputs.version }}.apk
-            smart-panel-display-android-${{ needs.sync-versions.outputs.version }}.apk.sha256
+          name: "unsigned-panel-android"
+          path: apps/panel/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-android:
+    needs: ["sync-versions", "build-android"]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/sign-android.yml
+    with:
+      version: ${{ needs.sync-versions.outputs.version }}
+      code: ${{ needs.build-android.outputs.code }}
 
   build-linux-desktop:
     needs: [ "tag", "sync-versions", "changelog" ]
@@ -655,8 +662,10 @@ jobs:
             smart-panel-server-${{ needs.sync-versions.outputs.version }}-arm64.tar.gz.sha256
 
   attach-artifacts:
-    needs: ["tag", "sync-versions", "publish-backend", "publish-admin", "publish-main-package", "build-display", "build-application", "build-android", "build-linux-desktop"]
+    needs: ["tag", "sync-versions", "publish-backend", "publish-admin", "publish-main-package", "build-display", "build-application", "build-android", "sign-android", "build-linux-desktop"]
     name: "Attach Artifacts ${{ needs.tag.outputs.version }}"
+    permissions:
+      contents: write
     runs-on: "${{ matrix.operating-system }}"
 
     strategy:
@@ -667,10 +676,8 @@ jobs:
       - name: "Checkout"
         uses: "actions/checkout@v7"
         with:
-          fetch-depth: 0
-
-      - name: "Pull Updated Branch"
-        run: git pull origin ${{ github.ref_name }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: "Summary"
         run: |
@@ -716,6 +723,14 @@ jobs:
             "channel": "latest"
           }
           VEOF
+
+      - name: "Verify final Android asset and record its identity"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FB_PANEL_APP_VERSION: ${{ needs.sync-versions.outputs.version }}
+          FB_PANEL_APP_BUILD: ${{ needs.build-android.outputs.code }}
+          FB_PANEL_ANDROID_CERT_SHA256: ${{ vars.FB_PANEL_ANDROID_CERT_SHA256 }}
+        run: python3 .github/scripts/android_release.py verify
 
       - name: "Upload Release Assets"
         uses: "softprops/action-gh-release@v3"
@@ -787,7 +802,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   release-to-discord:
-    needs: ["attach-artifacts", "build-docker"]
+    needs: ["sync-versions", "attach-artifacts", "build-docker"]
     name: "Discord Webhooks"
     runs-on: "${{ matrix.operating-system }}"
 

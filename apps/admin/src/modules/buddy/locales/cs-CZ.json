@@ -3,6 +3,8 @@
 		"title": "Kamarád"
 	},
 	"headings": {
+		"assistant": "Asistent",
+		"voice": "Hlas",
 		"settings": "Kamarád",
 		"chat": "Buddy Chat",
 		"chats": "Konverzace",

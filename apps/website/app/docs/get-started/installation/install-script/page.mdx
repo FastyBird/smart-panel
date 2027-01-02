@@ -71,6 +71,9 @@ See [Remote Access](/docs/admin-management/remote-access) for the setup walkthro
 
 ## Install the Display App
 
+For Android, follow the [vendor or authorized ADB instructions](/docs/get-started/installation/display-platforms)
+before installing or upgrading. The following sudo and kiosk examples are for Linux.
+
 To add a display panel — on the same device or a different one — run:
 
 ```bash copy
@@ -88,7 +91,7 @@ the correct variant automatically.
 
 	- `--backend <url>` — server URL (**required**)
 	- `--kiosk` — auto-start the display on boot
-	- `--platform <type>` — force a specific platform: `flutterpi`, `linux`
+	- `--platform <type>` — force a Linux platform with `flutter-pi` or `linux`
 </Callout>
 
 ---

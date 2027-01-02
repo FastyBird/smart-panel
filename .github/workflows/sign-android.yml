@@ -1,0 +1,62 @@
+name: "Sign Android release APK"
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      code:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    # Configure the protected environment before enabling releases. No project
+    # dependencies, build actions or caches run on this runner.
+    if: >-
+      github.repository == 'FastyBird/smart-panel' &&
+      ((github.event_name == 'release' && startsWith(github.ref, 'refs/tags/v')) ||
+       ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta' ||
+         startsWith(github.ref, 'refs/heads/alpha-') || startsWith(github.ref, 'refs/heads/beta-'))))
+    runs-on: ubuntu-latest
+    environment: android-release
+    env:
+      FB_PANEL_APP_VERSION: ${{ inputs.version }}
+      FB_PANEL_APP_BUILD: ${{ inputs.code }}
+      FB_PANEL_ANDROID_CERT_SHA256: ${{ vars.FB_PANEL_ANDROID_CERT_SHA256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts/android_release.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: "Check signing identity and versionCode against all release channels"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/android_release.py history
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: unsigned-panel-android
+          path: incoming
+
+      - name: "Sign and verify release APK"
+        env:
+          FB_PANEL_ANDROID_KEYSTORE_BASE64: ${{ secrets.FB_PANEL_ANDROID_KEYSTORE_BASE64 }}
+          FB_PANEL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FB_PANEL_ANDROID_KEYSTORE_PASSWORD }}
+        run: python3 .github/scripts/android_release.py sign
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: display-panel-android
+          if-no-files-found: error
+          path: |
+            smart-panel-display-android-${{ inputs.version }}.apk
+            smart-panel-display-android-${{ inputs.version }}.apk.sha256

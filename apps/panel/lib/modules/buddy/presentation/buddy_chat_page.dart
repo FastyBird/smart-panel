@@ -17,6 +17,7 @@ import 'package:fastybird_smart_panel/modules/buddy/presentation/widgets/message
 import 'package:fastybird_smart_panel/modules/buddy/presentation/widgets/voice_input_overlay.dart';
 import 'package:fastybird_smart_panel/modules/buddy/service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/audio_playback_service.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
@@ -92,10 +93,12 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 		_buddyName = _buddyConfigRepo.data?.name ?? 'Buddy';
 		_buddyConfigRepo.addListener(_onBuddyConfigChanged);
 
-		_audioPlaybackService = widget.audioPlaybackService ??
-			AudioPlaybackService(
-				getToken: () => _buddyService.getCurrentToken(),
-			);
+		_audioPlaybackService =
+				widget.audioPlaybackService ??
+				AudioPlaybackService(
+					microphone: locator<VoiceActivationService>().microphone,
+					getToken: () => _buddyService.getCurrentToken(),
+				);
 
 		WidgetsBinding.instance.addPostFrameCallback((_) {
 			_initializeConversation();
@@ -204,6 +207,7 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 	}
 
 	Future<void> _openVoiceOverlay() async {
+		if (!_audioPlaybackService.canRecord) return;
 		final sent = await VoiceInputOverlay.show(context);
 
 		if (sent && mounted) {
@@ -554,13 +558,10 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 		final theme = Theme.of(context);
 		final neutrals = theme.neutrals;
 
-		final displayRepo = locator<DisplayRepository>();
-		final canRecordAudio = displayRepo.audioInputSupported && displayRepo.hasMicrophoneEnabled;
-
 		final off = notSetUp || (_initialized && _initFailed);
 		final isDisabled = !_initialized || off;
 		final isSending = buddyService.isSendingMessage;
-		final isMicDisabled = isDisabled || isSending || buddyService.isSttNotConfigured || !canRecordAudio;
+		final isMicDisabled = isDisabled || isSending || buddyService.isSttNotConfigured;
 		final isSendDisabled = isDisabled || isSending;
 		final height = AppSpacings.scale(metrics.input);
 
@@ -602,11 +603,14 @@ class _BuddyChatPageState extends State<BuddyChatPage> {
 							),
 						),
 					),
-					_RoundButton(
-						icon: MdiIcons.microphone,
-						label: localizations.buddy_speak,
-						side: height,
-						onTap: isMicDisabled ? null : _openVoiceOverlay,
+					ListenableBuilder(
+						listenable: _audioPlaybackService,
+						builder: (context, _) => _RoundButton(
+							icon: MdiIcons.microphone,
+							label: localizations.buddy_speak,
+							side: height,
+							onTap: isMicDisabled || !_audioPlaybackService.canRecord ? null : _openVoiceOverlay,
+						),
 					),
 					_RoundButton(
 						icon: MdiIcons.arrowUp,

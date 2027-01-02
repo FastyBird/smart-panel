@@ -17,6 +17,7 @@ export {
 	resolveListRowActivation,
 	useListRowActivation,
 } from './useListRowActivation';
+export { type IFormSection, provideFormSections, useFormSection } from './useFormSections';
 export { useLogger } from './useLogger';
 export { useMenu } from './useMenu';
 export { useNumberFormat } from './useNumberFormat';

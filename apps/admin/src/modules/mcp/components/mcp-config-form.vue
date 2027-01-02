@@ -6,166 +6,158 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('mcpModule.config.about.title')"
 			:description="t('mcpModule.config.about.description')"
-			:closable="false"
-			show-icon
-		/>
-
-		<el-form-item
-			:label="t('mcpModule.config.enabled.title')"
-			prop="enabled"
-			label-position="left"
-			class="mt-3"
 		>
-			<el-switch
-				v-model="model.enabled"
-				name="enabled"
-			/>
-		</el-form-item>
-
-		<!-- Spec section 4: the endpoint URL in copy-field -->
-		<div class="flex flex-col gap-1 mb-[18px]">
-			<copy-field
-				:value="endpointUrl"
-				:label="t('mcpModule.config.endpoint.title')"
-				data-test-id="mcp-config-endpoint"
-			/>
-			<span class="text-help">{{ t('mcpModule.config.endpoint.description') }}</span>
-		</div>
-
-		<el-divider />
-
-		<el-alert
-			type="warning"
-			:title="t('mcpModule.config.oauth.warningTitle')"
-			:description="t('mcpModule.config.oauth.warningDescription')"
-			:closable="false"
-			show-icon
-			class="mb-4"
-		/>
-
-		<el-form-item
-			:label="t('mcpModule.config.oauth.publicBaseUrlTitle')"
-			prop="oauthPublicBaseUrl"
-		>
-			<el-input
-				v-model="model.oauthPublicBaseUrl"
-				:placeholder="t('mcpModule.config.oauth.publicBaseUrlPlaceholder')"
-				name="oauthPublicBaseUrl"
-				clearable
-			/>
-			<el-button
-				v-if="remoteAccessHttpsUrl"
-				plain
-				class="mt-2"
-				@click="applyRemoteAccessUrl"
+			<el-form-item
+				:label="t('mcpModule.config.enabled.title')"
+				prop="enabled"
+				label-position="left"
 			>
-				<icon icon="mdi:cloud-lock-outline" />
-				{{ t('mcpModule.config.oauth.useRemoteAccessUrl') }}
-			</el-button>
-			<div class="text-help mt-1">
-				{{ t('mcpModule.config.oauth.publicBaseUrlDescription') }}
-			</div>
-		</el-form-item>
+				<el-switch
+					v-model="model.enabled"
+					name="enabled"
+				/>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('mcpModule.config.oauth.enabledTitle')"
-			prop="oauthEnabled"
-			label-position="left"
-		>
-			<el-switch
-				v-model="model.oauthEnabled"
-				name="oauthEnabled"
-				:disabled="!model.enabled"
+			<!-- Spec section 4: the endpoint URL in copy-field -->
+			<div class="flex flex-col gap-1">
+				<copy-field
+					:value="endpointUrl"
+					:label="t('mcpModule.config.endpoint.title')"
+					data-test-id="mcp-config-endpoint"
+				/>
+				<span class="text-help">{{ t('mcpModule.config.endpoint.description') }}</span>
+			</div>
+		</plugin-form-section>
+
+		<plugin-form-section :title="t('mcpModule.config.oauth.title')">
+			<el-alert
+				type="warning"
+				:title="t('mcpModule.config.oauth.warningTitle')"
+				:description="t('mcpModule.config.oauth.warningDescription')"
+				:closable="false"
+				show-icon
 			/>
-			<div class="w-full text-help mt-1">
-				{{ t('mcpModule.config.oauth.enabledDescription') }}
-			</div>
-		</el-form-item>
 
-		<el-divider />
-
-		<el-form-item
-			:label="t('mcpModule.config.capabilities.title')"
-			prop="capabilities"
-		>
-			<el-checkbox-group v-model="model.capabilities">
-				<div
-					v-for="capability in capabilityOptions"
-					:key="capability"
-					class="mb-3"
-				>
-					<el-checkbox
-						:value="capability"
-						:name="`capability-${capability}`"
-					>
-						{{ t(`mcpModule.capabilities.${capability}.title`) }}
-					</el-checkbox>
-					<div class="text-help ml-6">
-						{{ t(`mcpModule.capabilities.${capability}.description`) }}
-					</div>
-				</div>
-			</el-checkbox-group>
-		</el-form-item>
-
-		<el-alert
-			type="warning"
-			:title="t('mcpModule.config.capabilities.warningTitle')"
-			:description="t('mcpModule.config.capabilities.warningDescription')"
-			:closable="false"
-			show-icon
-			class="mb-4"
-		/>
-
-		<el-divider />
-
-		<el-form-item
-			:label="t('mcpModule.config.allowedOrigins.title')"
-			prop="allowedOrigins"
-		>
-			<div class="w-full flex flex-col gap-2">
-				<div
-					v-for="(_origin, index) in model.allowedOrigins"
-					:key="index"
-					class="flex gap-2"
-				>
-					<el-input
-						v-model="model.allowedOrigins[index]"
-						:placeholder="t('mcpModule.config.allowedOrigins.placeholder')"
-						:name="`allowedOrigin-${index}`"
-					/>
-					<el-tooltip
-						:content="t('mcpModule.actions.removeOrigin')"
-						placement="top"
-					>
-						<el-button
-							:aria-label="t('mcpModule.actions.removeOrigin')"
-							text
-							circle
-							@click="removeOrigin(index)"
-						>
-							<template #icon>
-								<icon icon="mdi:delete-outline" />
-							</template>
-						</el-button>
-					</el-tooltip>
-				</div>
+			<el-form-item
+				:label="t('mcpModule.config.oauth.publicBaseUrlTitle')"
+				prop="oauthPublicBaseUrl"
+			>
+				<el-input
+					v-model="model.oauthPublicBaseUrl"
+					:placeholder="t('mcpModule.config.oauth.publicBaseUrlPlaceholder')"
+					name="oauthPublicBaseUrl"
+					clearable
+				/>
 				<el-button
+					v-if="remoteAccessHttpsUrl"
 					plain
-					class="self-start"
-					@click="addOrigin"
+					class="mt-2"
+					@click="applyRemoteAccessUrl"
 				>
-					<icon icon="mdi:plus" />
-					{{ t('mcpModule.actions.addOrigin') }}
+					<icon icon="mdi:cloud-lock-outline" />
+					{{ t('mcpModule.config.oauth.useRemoteAccessUrl') }}
 				</el-button>
-			</div>
-			<div class="text-help mt-1">
-				{{ t('mcpModule.config.allowedOrigins.description') }}
-			</div>
-		</el-form-item>
+				<div class="text-help mt-1">
+					{{ t('mcpModule.config.oauth.publicBaseUrlDescription') }}
+				</div>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('mcpModule.config.oauth.enabledTitle')"
+				prop="oauthEnabled"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.oauthEnabled"
+					name="oauthEnabled"
+					:disabled="!model.enabled"
+				/>
+				<div class="w-full text-help mt-1">
+					{{ t('mcpModule.config.oauth.enabledDescription') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
+
+		<plugin-form-section :title="t('mcpModule.config.capabilities.title')">
+			<el-form-item prop="capabilities">
+				<el-checkbox-group
+					v-model="model.capabilities"
+					:aria-label="t('mcpModule.config.capabilities.title')"
+				>
+					<div
+						v-for="capability in capabilityOptions"
+						:key="capability"
+						class="mb-3"
+					>
+						<el-checkbox
+							:value="capability"
+							:name="`capability-${capability}`"
+						>
+							{{ t(`mcpModule.capabilities.${capability}.title`) }}
+						</el-checkbox>
+						<div class="text-help ml-6">
+							{{ t(`mcpModule.capabilities.${capability}.description`) }}
+						</div>
+					</div>
+				</el-checkbox-group>
+			</el-form-item>
+
+			<el-alert
+				type="warning"
+				:title="t('mcpModule.config.capabilities.warningTitle')"
+				:description="t('mcpModule.config.capabilities.warningDescription')"
+				:closable="false"
+				show-icon
+			/>
+		</plugin-form-section>
+
+		<plugin-form-section
+			:title="t('mcpModule.config.allowedOrigins.title')"
+			:description="t('mcpModule.config.allowedOrigins.description')"
+		>
+			<el-form-item prop="allowedOrigins">
+				<div class="w-full flex flex-col gap-2">
+					<div
+						v-for="(_origin, index) in model.allowedOrigins"
+						:key="index"
+						class="flex gap-2"
+					>
+						<el-input
+							v-model="model.allowedOrigins[index]"
+							:placeholder="t('mcpModule.config.allowedOrigins.placeholder')"
+							:aria-label="t('mcpModule.config.allowedOrigins.title')"
+							:name="`allowedOrigin-${index}`"
+						/>
+						<el-tooltip
+							:content="t('mcpModule.actions.removeOrigin')"
+							placement="top"
+						>
+							<el-button
+								:aria-label="t('mcpModule.actions.removeOrigin')"
+								text
+								circle
+								@click="removeOrigin(index)"
+							>
+								<template #icon>
+									<icon icon="mdi:delete-outline" />
+								</template>
+							</el-button>
+						</el-tooltip>
+					</div>
+					<el-button
+						plain
+						class="self-start"
+						@click="addOrigin"
+					>
+						<icon icon="mdi:plus" />
+						{{ t('mcpModule.actions.addOrigin') }}
+					</el-button>
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -173,23 +165,11 @@
 import { computed, onMounted, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import {
-	ElAlert,
-	ElButton,
-	ElCheckbox,
-	ElCheckboxGroup,
-	ElDivider,
-	ElForm,
-	ElFormItem,
-	ElInput,
-	ElSwitch,
-	ElTooltip,
-	type FormRules,
-} from 'element-plus';
+import { ElAlert, ElButton, ElCheckbox, ElCheckboxGroup, ElForm, ElFormItem, ElInput, ElSwitch, ElTooltip, type FormRules } from 'element-plus';
 
 import { Icon } from '@iconify/vue';
 
-import { CopyField } from '../../../common';
+import { CopyField, PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigModuleEditForm } from '../../config';
 import { useRemoteAccessUrls } from '../../remote-access';
 import { McpCapability } from '../mcp.constants';

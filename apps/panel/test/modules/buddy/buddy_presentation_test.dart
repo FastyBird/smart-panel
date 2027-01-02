@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/visual_density.dart';
@@ -16,10 +18,12 @@ import 'package:fastybird_smart_panel/modules/buddy/repositories/buddy.dart';
 import 'package:fastybird_smart_panel/modules/buddy/service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/audio_playback_service.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/audio_recording_service.dart';
+import 'package:fastybird_smart_panel/modules/buddy/services/buddy_microphone.dart';
 import 'package:fastybird_smart_panel/modules/buddy/services/voice_activation_service.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -32,7 +36,18 @@ class _MockBuddyConfigRepository extends Mock
 
 class _MockDisplayRepository extends Mock implements DisplayRepository {}
 
-class _MockAudioPlaybackService extends Mock implements AudioPlaybackService {}
+class _FakePlayback extends ChangeNotifier implements AudioPlaybackService {
+  @override
+  bool canRecord = true;
+
+  void allowRecording(bool value) {
+    canRecord = value;
+    notifyListeners();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _MockVoiceActivationService extends Mock
     implements VoiceActivationService {}
@@ -116,6 +131,24 @@ class _FakeBuddyService extends ChangeNotifier implements BuddyService {
     return onSend(content);
   }
 
+  // Create the pending reply in the widget test clock when the send starts.
+  late final audioReply = Completer<BuddyMessageModel?>();
+  final audioTokens = <CancelToken?>[];
+  VoidCallback? answerAudio;
+
+  @override
+  Future<BuddyMessageModel?> sendAudioMessage(
+    Uint8List audioBytes,
+    String mimeType, {
+    String placeholderText = '',
+    CancelToken? cancelToken,
+    VoidCallback? onAnswered,
+  }) {
+    audioTokens.add(cancelToken);
+    answerAudio = onAnswered;
+    return audioReply.future;
+  }
+
   @override
   String? getMessageAudioUrl(String messageId) => null;
 
@@ -127,6 +160,13 @@ class _FakeBuddyService extends ChangeNotifier implements BuddyService {
 class _FakeRecording extends ChangeNotifier implements AudioRecordingService {
   final stopped = Completer<RecordedAudio?>();
   int cancels = 0;
+  RecordedAudio? answered;
+
+  @override
+  void uploadAnswered(RecordedAudio recording) {
+    answered = recording;
+    recording.clear();
+  }
 
   @override
   bool get isRecording => true;
@@ -224,8 +264,7 @@ void main() {
     await tester.pump();
   }
 
-  Widget chat() =>
-      BuddyChatPage(audioPlaybackService: _MockAudioPlaybackService());
+  Widget chat() => BuddyChatPage(audioPlaybackService: _FakePlayback());
 
   group('Buddy chat', () {
     testWidgets(
@@ -255,6 +294,58 @@ void main() {
         // The conversation is there: the empty thread invites a question.
         expect(find.text('Ask about your home'), findsOneWidget);
         expect(find.text('Ready'), findsOneWidget);
+      },
+    );
+
+    testWidgets('Speak follows playback isolation without reopening the chat', (
+      tester,
+    ) async {
+      final playback = _FakePlayback();
+      await pump(tester, BuddyChatPage(audioPlaybackService: playback));
+      await tester.pump();
+      bool enabled() => tester
+          .widget<Semantics>(find.bySemanticsLabel('Speak'))
+          .properties
+          .enabled!;
+      expect(enabled(), isTrue);
+      playback.allowRecording(false);
+      await tester.pump();
+      expect(enabled(), isFalse);
+      playback.allowRecording(true);
+      await tester.pump();
+      expect(enabled(), isTrue);
+    });
+
+    testWidgets(
+      'Speak follows local microphone access in a chat opened muted',
+      (tester) async {
+        final choices = SettingChoices();
+        when(() => display.choices).thenReturn(choices);
+        when(() => display.hasMicrophoneEnabled).thenReturn(false);
+        final microphone = BuddyMicrophone(display);
+        final playback = AudioPlaybackService(microphone: microphone);
+        addTearDown(() {
+          playback.dispose();
+          microphone.dispose();
+          choices.dispose();
+        });
+        await pump(tester, BuddyChatPage(audioPlaybackService: playback));
+        await tester.pump();
+        bool enabled() => tester
+            .widget<Semantics>(find.bySemanticsLabel('Speak'))
+            .properties
+            .enabled!;
+        expect(enabled(), isFalse);
+        when(() => display.hasMicrophoneEnabled).thenReturn(true);
+        choices.choose(SettingChoices.microphone, true);
+        await tester.pump();
+        expect(enabled(), isTrue);
+        choices.choose(SettingChoices.microphone, false);
+        await tester.pump();
+        expect(enabled(), isFalse);
+        choices.clear();
+        await tester.pump();
+        expect(enabled(), isTrue);
       },
     );
 
@@ -624,7 +715,10 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
 
-    Future<_FakeRecording> openVoice(WidgetTester tester) async {
+    Future<_FakeRecording> openVoice(
+      WidgetTester tester, {
+      ValueChanged<bool?>? onClose,
+    }) async {
       final recording = _FakeRecording();
 
       await pump(
@@ -632,12 +726,14 @@ void main() {
         Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<bool>(
-                  builder: (_) =>
-                      VoiceInputOverlay(recordingService: recording),
-                ),
-              ),
+              onPressed: () => Navigator.of(context)
+                  .push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) =>
+                          VoiceInputOverlay(recordingService: recording),
+                    ),
+                  )
+                  .then((value) => onClose?.call(value)),
               child: const Text('open'),
             ),
           ),
@@ -666,6 +762,66 @@ void main() {
       expect(recording.cancels, 1);
       expect(find.byType(VoiceInputOverlay), findsNothing);
     });
+
+    testWidgets(
+      'reply playback during reconciliation preserves manual send success',
+      (tester) async {
+        bool? result;
+        final recording = await openVoice(
+          tester,
+          onClose: (value) => result = value,
+        );
+        final sample = RecordedAudio(
+          bytes: Uint8List.fromList(List.filled(100, 42)),
+          mimeType: 'audio/wav',
+          duration: const Duration(seconds: 1),
+        );
+        await tester.tap(find.bySemanticsLabel('Send now'));
+        recording.stopped.complete(sample);
+        await tester.pump();
+        buddy.answerAudio!();
+        expect(recording.answered, same(sample));
+        expect(sample.bytes, everyElement(0));
+        expect(result, isNull);
+        buddy.audioReply.complete(
+          _message('reply', BuddyMessageRole.assistant, 'ok'),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(result, isTrue);
+      },
+    );
+
+    for (final beforeSend in [true, false]) {
+      testWidgets(
+        "manual cancellation ${beforeSend ? 'before' : 'during'} send wipes the WAV",
+        (tester) async {
+          final recording = await openVoice(tester);
+          final sample = RecordedAudio(
+            bytes: Uint8List.fromList(List.filled(100, 42)),
+            mimeType: 'audio/wav',
+            duration: const Duration(seconds: 1),
+          );
+          await tester.tap(find.bySemanticsLabel('Send now'));
+          if (beforeSend) sample.cancelToken.cancel();
+          recording.stopped.complete(sample);
+          await tester.pump();
+          if (beforeSend) {
+            expect(buddy.audioTokens, isEmpty);
+          } else {
+            expect(buddy.audioTokens.single, same(sample.cancelToken));
+            sample.cancelToken.cancel();
+            buddy.audioReply.complete(
+              _message('late', BuddyMessageRole.assistant, 'late'),
+            );
+            await tester.pump();
+          }
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(sample.bytes, everyElement(0));
+          expect(find.byType(VoiceInputOverlay), findsNothing);
+        },
+      );
+    }
 
     testWidgets('sends at a tap on the microphone and hides Cancel', (
       tester,

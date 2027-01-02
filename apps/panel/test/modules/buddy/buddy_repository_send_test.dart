@@ -9,6 +9,7 @@ import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
 import 'package:fastybird_smart_panel/modules/buddy/constants.dart';
 import 'package:fastybird_smart_panel/modules/buddy/models/message.dart';
 import 'package:fastybird_smart_panel/modules/buddy/repositories/buddy.dart';
+import 'package:fastybird_smart_panel/modules/buddy/service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A POST with this status fails on the network instead of being answered.
@@ -367,6 +368,34 @@ void main() {
         expect(audioKey(adapter, 1), audioKey(adapter, 0));
       });
     }
+
+    test('releases the upload before publishing a reply during a slow reconcile', () {
+      fakeAsync((async) {
+        final adapter = _FakeAdapter([409, 201]);
+        final repository = BuddyRepository(dio: _dio(adapter));
+        final service = BuddyService(buddyRepository: repository);
+        repository.fetchConversationMessages('c1');
+        async.elapse(const Duration(milliseconds: 10));
+        adapter.getDuration = const Duration(seconds: 2);
+        final order = <String>[];
+        repository.addListener(() {
+          if (repository.messages.any((m) => m.role == BuddyMessageRole.assistant)) {
+            order.add('reply');
+          }
+        });
+        service.sendAudioMessage(recording, 'audio/wav', onAnswered: () => order.add('answered'))
+            .then((_) => order.add('done'));
+        async.elapse(const Duration(milliseconds: 10));
+        expect(order, isEmpty);
+        async.elapse(BuddyModuleConstants.replyPollInterval);
+        expect(order, ['answered', 'reply']);
+        async.elapse(const Duration(seconds: 3));
+        expect(order.last, 'done');
+        expect(order.where((entry) => entry == 'answered'), hasLength(1));
+        service.dispose();
+        repository.dispose();
+      });
+    });
 
     test('cancelling voice activation prevents a pending 409 audio retry', () {
       fakeAsync((async) {

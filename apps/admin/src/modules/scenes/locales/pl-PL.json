@@ -4,6 +4,7 @@
 			"title": "Sceny"
 		},
 		"headings": {
+			"execution": "Uruchamianie scen",
 			"list": "Sceny",
 			"add": "Dodaj scenę",
 			"edit": "Edytuj scenę",
@@ -56,7 +57,6 @@
 			"config": {
 				"executionTimeoutMs": {
 					"title": "Limit czasu wykonania (ms)",
-					"alertTitle": "Limit czasu wykonania",
 					"hint": "Maksymalny czas dozwolony na wykonanie sceny zanim zostanie uznana za nieudaną. Po osiągnięciu limitu pozostałe akcje mogą zostać anulowane w zależności od obsługi błędów.",
 					"validation": {
 						"range": "Limit czasu wykonania musi wynosić od 1000 do 300000 ms"
@@ -64,7 +64,6 @@
 				},
 				"maxConcurrentExecutions": {
 					"title": "Maks. równoczesnych wykonań",
-					"alertTitle": "Maks. równoczesnych wykonań",
 					"hint": "Ogranicza liczbę wykonań scen, które mogą działać jednocześnie. Pomaga zapobiegać przeciążeniu, gdy sceny są uruchamiane wielokrotnie lub równolegle.",
 					"validation": {
 						"range": "Maks. równoczesnych wykonań musi wynosić od 1 do 100"
@@ -72,7 +71,6 @@
 				},
 				"continueOnActionFailure": {
 					"title": "Kontynuuj przy błędzie akcji",
-					"alertTitle": "Kontynuuj przy błędzie akcji",
 					"hint": "Po włączeniu scena będzie kontynuować wykonywanie pozostałych akcji nawet jeśli jedna z nich się nie powiedzie. Po wyłączeniu scena zatrzyma się natychmiast przy pierwszym błędzie."
 				}
 			}

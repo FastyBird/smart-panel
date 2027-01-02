@@ -9,106 +9,57 @@ import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choi
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Explicit opt-in to a sound threshold. The description stays visible even
-/// on Compact displays so the user knows what can start a command.
-class VoiceActivationSettingsPage extends StatefulWidget {
+/// Offer only the phrase bound to the local, qualified detector.
+class VoiceActivationSettingsPage extends StatelessWidget {
   const VoiceActivationSettingsPage({super.key});
 
   @override
-  State<VoiceActivationSettingsPage> createState() =>
-      _VoiceActivationSettingsPageState();
-}
-
-class _VoiceActivationSettingsPageState
-    extends State<VoiceActivationSettingsPage> {
-  late final VoiceActivationService _voiceActivationService;
-  final DisplayRepository _displayRepository = locator<DisplayRepository>();
-
-  late bool _enabled;
-  late double _sensitivity;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _voiceActivationService = locator<VoiceActivationService>();
-    _syncState();
-    _voiceActivationService.addListener(_syncState);
-    _displayRepository.addListener(_syncState);
-    _displayRepository.choices.addListener(_syncState);
-  }
-
-  @override
-  void dispose() {
-    _voiceActivationService.removeListener(_syncState);
-    _displayRepository.removeListener(_syncState);
-    _displayRepository.choices.removeListener(_syncState);
-    super.dispose();
-  }
-
-  void _syncState() {
-    setState(() {
-      _enabled = _voiceActivationService.config.enabled;
-      // Convert threshold (-50 to -10 range) to 0.0-1.0 slider value.
-      // -50 = most sensitive (slider = 1.0), -10 = least sensitive (slider = 0.0)
-      _sensitivity =
-          ((_voiceActivationService.config.sensitivityThreshold - (-10)) /
-                  (-50 - (-10)))
-              .clamp(0.0, 1.0);
-    });
-  }
-
-  Future<void> _handleEnabledChanged(bool value) async {
-    HapticFeedback.lightImpact();
-
-    await _voiceActivationService.updateConfig(
-      _voiceActivationService.config.copyWith(
-        enabled: value,
-        mode: VoiceActivationMode.soundThreshold,
-      ),
-    );
-  }
-
-  void _handleSensitivityChanged(double value) {
-    // Convert 0.0-1.0 slider to -50 to -10 dBFS threshold
-    final threshold = -10 + value * (-50 - (-10));
-
-    setState(() {
-      _sensitivity = value;
-    });
-
-    _voiceActivationService.updateConfig(
-      _voiceActivationService.config.copyWith(sensitivityThreshold: threshold),
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final voice = locator<VoiceActivationService>();
+    final display = locator<DisplayRepository>();
+    return ListenableBuilder(
+      listenable: Listenable.merge([voice, display, display.choices]),
+      builder: (context, _) => _settings(context, voice, display),
+    );
+  }
+
+  Widget _settings(
+    BuildContext context,
+    VoiceActivationService voice,
+    DisplayRepository display,
+  ) {
     final localizations = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-
-    final hasMicrophone = _displayRepository.audioInputSupported;
+    final model = voice.supportedModel;
+    final enabled = voice.config.enabled;
+    final hasMicrophone = display.audioInputSupported;
     final microphoneOn =
         hasMicrophone &&
-        _displayRepository.hasMicrophoneEnabled &&
-        _displayRepository.choices.shown(SettingChoices.microphone, true);
+        display.hasMicrophoneEnabled &&
+        display.choices.shown(SettingChoices.microphone, true);
 
-    // Why the switch is off, when it cannot be turned on.
     final reason = !hasMicrophone
         ? localizations.settings_voice_activation_no_microphone
         : !microphoneOn
         ? localizations.settings_voice_activation_microphone_off
-        : null;
+        : model == null
+        ? localizations.settings_voice_activation_manual
+        : switch (voice.failure) {
+            VoiceActivationFailure.model =>
+              localizations.settings_voice_activation_model_failed,
+            VoiceActivationFailure.microphone =>
+              localizations.settings_voice_activation_input_failed,
+            null => localizations.settings_voice_activation_enable_description,
+          };
 
-    // The engine's own state: with the microphone off it says Paused only
-    // once the engine has stopped, so a recorder still running shows.
-    final engineState = _voiceActivationService.state;
-
-    // A pending opt-out must remain available during a state change.
-    final canTurnOff = hasMicrophone && !microphoneOn && _enabled;
-    final (String status, Color? statusColor) = !hasMicrophone
+    final engineState = voice.state;
+    final unavailable =
+        !hasMicrophone ||
+        (microphoneOn && (model == null || voice.failure != null));
+    final (String status, Color? statusColor) = unavailable
         ? (localizations.settings_voice_activation_status_unavailable, null)
-        : !microphoneOn && engineState == VoiceActivationState.stopped
+        : (!microphoneOn || enabled) &&
+              engineState == VoiceActivationState.stopped
         ? (localizations.settings_voice_activation_status_paused, null)
         : switch (engineState) {
             VoiceActivationState.stopped => (
@@ -129,31 +80,33 @@ class _VoiceActivationSettingsPageState
             ),
           };
 
+    // An opt-out remains available during a prompt or a pending local mute.
+    final canChange =
+        hasMicrophone && (enabled || (microphoneOn && model != null));
     return SettingsPage(
       title: localizations.settings_voice_activation_settings_title,
       entries: [
         SettingsItem(
           SettingsSwitchRow(
-            label: localizations.settings_voice_activation_enable_label,
-            subtitle:
-                reason ??
-                localizations.settings_voice_activation_enable_description,
+            label:
+                model?.phrase ??
+                localizations.settings_voice_activation_enable_label,
+            subtitle: reason,
             essentialSubtitle: true,
-            value: _enabled && (microphoneOn || canTurnOff),
-            onChanged: microphoneOn || canTurnOff
-                ? _handleEnabledChanged
-                : null,
+            value: hasMicrophone && enabled,
+            onChanged: !canChange
+                ? null
+                : (value) {
+                    HapticFeedback.lightImpact();
+                    voice.updateConfig(
+                      VoiceActivationConfig(
+                        enabled: value,
+                        model: value ? model : null,
+                      ),
+                    );
+                  },
           ),
         ),
-        if (microphoneOn)
-          SettingsItem(
-            SettingsSliderRow(
-              label: localizations.settings_voice_activation_sensitivity_label,
-              value: _sensitivity,
-              enabled: _enabled,
-              onChanged: _handleSensitivityChanged,
-            ),
-          ),
         SettingsItem(
           SettingsInfoRow(
             label: localizations.settings_voice_activation_status_label,

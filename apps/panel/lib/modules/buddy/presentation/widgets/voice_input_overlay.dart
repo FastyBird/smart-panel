@@ -126,27 +126,31 @@ class _VoiceInputOverlayState extends State<VoiceInputOverlay> {
 
 		final recorded = await _recordingService.stopRecording();
 
-		if (recorded == null || !mounted || _closing) {
+		if (recorded == null) {
 			_close(false);
 			return;
 		}
 
-		if (!_buddyService.hasActiveConversation) {
-			_close(false);
-			return;
-		}
+		try {
+			if (!mounted || _closing || recorded.cancelToken.isCancelled || !_buddyService.hasActiveConversation) {
+				_close(false);
+				return;
+			}
 
-		final localizations = AppLocalizations.of(context)!;
+			final result = await _buddyService.sendAudioMessage(
+				recorded.bytes,
+				recorded.mimeType,
+				placeholderText: AppLocalizations.of(context)!.buddy_voice_transcribing,
+				cancelToken: recorded.cancelToken,
+				onAnswered: () => _recordingService.uploadAnswered(recorded),
+			);
 
-		final result = await _buddyService.sendAudioMessage(
-			recorded.bytes,
-			recorded.mimeType,
-			placeholderText: localizations.buddy_voice_transcribing,
-		);
-
-		if (result == null) {
-			if (mounted) _close(false);
-			return;
+			if (result == null || recorded.cancelToken.isCancelled) {
+				if (mounted) _close(false);
+				return;
+			}
+		} finally {
+			recorded.clear();
 		}
 
 		_audioSent = true;

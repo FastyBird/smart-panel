@@ -1,5 +1,6 @@
 <template>
 	<section
+		ref="sectionEl"
 		:aria-labelledby="headingId"
 		class="plugin-form-section flex flex-col gap-4"
 		data-test-id="plugin-form-section"
@@ -74,6 +75,8 @@ import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 
 import { Icon } from '@iconify/vue';
 
+import { useFormSection } from '../composables/useFormSections';
+
 import type { PluginFormSectionProps } from './plugin-form-section.types';
 
 defineOptions({
@@ -94,6 +97,10 @@ const id = useId();
 
 const headingId = `plugin-form-section-${id}-heading`;
 const bodyId = `plugin-form-section-${id}-body`;
+
+const sectionEl = ref<HTMLElement | null>(null);
+
+useFormSection(id, (): string => props.title, sectionEl);
 
 // Advanced options start collapsed (spec section 7). A parent that passes `expanded` owns the state: a click only asks
 // it to change through `update:expanded`. Without it the section keeps its own

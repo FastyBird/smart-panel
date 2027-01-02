@@ -31,7 +31,7 @@
 			"adjustFilters": "Filter notifications",
 			"detail": "Notification"
 		},
-		"aboutConfig": "About notification settings",
+		"aboutConfig": "Notification settings",
 		"periods": {
 			"today": "Today",
 			"yesterday": "Yesterday",

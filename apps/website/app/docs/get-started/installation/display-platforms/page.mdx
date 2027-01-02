@@ -191,47 +191,92 @@ for manual installations. If you used the install script or a pre-built image, t
 	<Tabs.Tab>
 		### Android
 
-		The display app can be sideloaded onto Android devices such as wall-mounted tablets.
+		Use a separate Smart Panel backend. Check the exact model and stock firmware with the owner before
+		installing software. The APK requires Android API 24 or later and an Android system that supports
+		`armeabi-v7a` or `arm64-v8a`. An ARM processor alone does not establish compatibility.
 
-		#### Release Asset
-
-		`smart-panel-display-android-{version}.apk`
-
-		#### Install via ADB
-
-		<Steps>
-			## Enable USB Debugging on the Android Device
-
-			1. Go to **Settings > About phone** and tap **Build number** 7 times to enable Developer options
-			2. Go to **Settings > Developer options** and enable **USB debugging**
-			3. Connect the device to your computer via USB
-
-			## Install ADB on Your Computer
-
-			```bash copy
-			sudo apt install -y android-tools-adb
-			```
-
-			## Download and Install the APK
-
-			```bash copy
-			VERSION="latest"
-
-			curl -sL "https://github.com/FastyBird/smart-panel/releases/${VERSION}/download/smart-panel-display-android-${VERSION}.apk" \
-				-o /tmp/smart-panel-display.apk
-			adb install -r /tmp/smart-panel-display.apk
-			```
-
-			## Configure the Backend
-
-			Launch the app on the Android device. On first run, you will be prompted to enter the
-			backend server URL (e.g., `http://192.168.1.100:3000`).
-		</Steps>
-
-		<Callout type="info">
-			To use the app as a dedicated kiosk, set it as the default launcher on the Android device
-			via **Settings > Home app** and select **Smart Panel**.
+		<Callout type="warning">
+			Keep the working app and its data. Record the room, dashboard and recovery route to the vendor
+			launcher privately. Back up the backend. Never include a pairing code, token or device serial in a
+			support request. Stop if you cannot verify the installed app or the release certificate.
 		</Callout>
+
+		#### Choose a release
+
+		Select one published tag from [GitHub Releases](https://github.com/FastyBird/smart-panel/releases).
+		For a tag such as `v1.1.0-beta.0`, the version is `1.1.0-beta.0`. Keep the entire prerelease suffix.
+		The example describes the file naming convention and does not imply a release is available.
+
+		- `smart-panel-display-android-{version}.apk`
+		- `smart-panel-display-android-{version}.apk.sha256`
+		- `version.json` with the matching version, Android certificate, APK SHA-256 and versionCode
+
+		Obtain the **full certificate SHA-256** independently from the maintainers. A checksum only verifies
+		the downloaded bytes. Wait if the trusted fingerprint or release metadata is unavailable.
+		Alpha.73 and alpha.74 used different debug signers and cannot be upgraded in place from one to the other.
+
+		#### Vendor installation and manual verification
+
+		If the manufacturer provides an official local APK installer, follow its instructions on that
+		firmware. Leave debugging disabled for this route. If sideloading is restricted, stop.
+
+		On a trusted workstation, compare the file SHA-256 with the exact filename in the checksum file,
+		`android.sha256` in `version.json` and the GitHub APK digest. Check `android.certificateSha256`
+		against the trusted fingerprint. Use Android SDK Build Tools 36.0.0 to inspect the APK before transfer.
+
+		```bash
+		APK="smart-panel-display-android-${VERSION}.apk"
+		tools="$ANDROID_HOME/build-tools/36.0.0"
+		shasum -a 256 "$APK"
+		"$tools/apksigner" verify --verbose --print-certs "$APK"
+		"$tools/apksigner" verify --verbose --print-certs --max-sdk-version 27 "$APK"
+		"$tools/aapt2" dump badging "$APK"
+		```
+
+		Require one trusted non-debug signer in both reports, a verified v2 signature, package
+		`com.fastybird.smartpanel`, matching version name and `android.versionCode`, minimum SDK 24 and the
+		device ABI. Reject debuggable builds. For an update, verify the existing base APK too. Require the
+		same package and signer and a **strictly higher** candidate versionCode. Follow the
+		[upgrade and recovery instructions](https://github.com/FastyBird/smart-panel/blob/main/docs/android-release-signing.md)
+		to identify the installed APK. If the vendor cannot establish the installed identity or verify the
+		result, defer the upgrade. Check the installed version on the unit after the vendor installer finishes.
+
+		#### Authorized ADB installation or upgrade
+
+		Use this route only if the owner and firmware allow ADB. On the workstation, use Python 3.11+,
+		curl, Java 17, Android SDK Platform Tools (`adb` on PATH) and Build Tools 36.0.0 under `ANDROID_HOME`.
+		Use an ordinary user account. Authorize the workstation on the intended unit, then run `adb devices`
+		and match the exact serial in state `device`. Always supply one serial, even if only one unit is attached.
+
+		From a reviewed checkout, set `SERIAL` and `VERSION` locally. Set `FB_PANEL_ANDROID_CERT_SHA256`
+		to the trusted 64 hexadecimal digits without separators and export it. Run **one** of these commands.
+
+		```bash
+		export FB_PANEL_ANDROID_CERT_SHA256
+		bash scripts/install-display.sh --platform android --serial "$SERIAL" --version "$VERSION"
+		```
+
+		```bash
+		pnpm --filter @fastybird/smart-panel-backend run cli system:update:panel \
+		  --platform android --serial "$SERIAL" --version "$VERSION"
+		```
+
+		The packaged `smart-panel-service update-panel` command accepts the same Android options.
+		Omit `--version` for the latest stable release or replace it with `--alpha` or `--beta` for one channel.
+		The script proceeds after verification. The update commands ask for confirmation unless given `--yes`.
+		All three verify the release, APK, device and installed app before writing. They check the installed
+		version and base APK hash on the selected unit afterward.
+
+		Stop on a mismatch, a rejected installation or an unverified result. Inspect the selected unit.
+		Do not uninstall, clear storage, force a downgrade or bypass Android checks. Disable debugging
+		again when finished.
+
+		#### Check the running app separately
+
+		Open Smart Panel from the ordinary launcher. Enter the backend URL on first launch. After an upgrade,
+		confirm that pairing, room and preferences survived and test a live dashboard update. Installation
+		does not verify app health, select Android Home or configure vendor auto-start. Check each option
+		separately on that firmware and keep a way back to the vendor launcher. Omit `--kiosk` on Android.
 	</Tabs.Tab>
 </Tabs>
 
