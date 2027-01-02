@@ -216,7 +216,7 @@ void main() {
     });
 
     /// Sends [value]; the list gets the answer.
-    List<bool> set(FakeAsync async, bool value) {
+    List<bool> set(FakeAsync async, Object value) {
       final answer = <bool>[];
       repo.setValue(id, value).then(answer.add);
       async.elapse(wait);
@@ -224,17 +224,178 @@ void main() {
       return answer;
     }
 
+    void insertSlider() {
+      repo.insert([
+        {
+          'id': id,
+          'channel': channel,
+          'type': 'generic',
+          'category': 'brightness',
+          'data_type': 'float',
+          'value': {'value': 10},
+        },
+      ]);
+    }
+
+    test('suspending the selection cancels only unsent writes', () {
+      fakeAsync((async) {
+        final first = <bool>[];
+        repo.setValue(id, false).then(first.add);
+        repo.pauseWrites();
+        async.elapse(wait);
+        expect(first, [false]);
+        expect(socket.sent, isEmpty);
+        expect(repo.getItem(id)?.value?.value, isTrue);
+        final second = set(async, false);
+        repo.pauseWrites();
+        final batch = SnapshotBatch();
+        repo.stageSnapshot(batch, {});
+        batch.commit();
+        socket.sent.single.$2(true);
+        async.flushMicrotasks();
+        expect(second, [true]);
+        expect(repo.getItem(id), isNull);
+        repo.canWrite = () => false;
+        expect(set(async, true), [false]);
+        expect(socket.sent, hasLength(1));
+      });
+    });
+
+    for (final accepted in [true, false]) {
+      test('pausing a queued slider keeps the submitted write until its '
+          '${accepted ? 'success' : 'failure'}', () {
+        fakeAsync((async) {
+          insertSlider();
+          final original = repo.getItem(id)!;
+          final first = set(async, 20);
+          final queued = set(async, 30);
+          expect(repo.getItem(id)?.value?.value, 30);
+          repo.pauseWrites();
+          repo.pauseWrites();
+          async.flushMicrotasks();
+          expect(queued, [false]);
+          expect(first, isEmpty);
+          expect(repo.getItem(id)?.value?.value, 20);
+
+          // A refresh of the same selection is not an ACK.
+          final batch = SnapshotBatch();
+          repo.stageSnapshot(batch, {id: original});
+          batch.commit();
+          expect(repo.getItem(id)?.value?.value, 20);
+          socket.sent.single.$2(accepted);
+          async.elapse(wait);
+          expect(first, [accepted]);
+          expect(socket.sent.map((s) => s.$1), [20]);
+          expect(repo.getItem(id)?.value?.value, accepted ? 20 : 10);
+        });
+      });
+    }
+
+    for (final accepted in [true, false]) {
+      test(
+        'a pre-dispatch report preserves the slider preview until ACK $accepted',
+        () {
+          fakeAsync((async) {
+            insertSlider();
+            final result = <bool>[];
+            repo.setValue(id, 30).then(result.add);
+            final batch = SnapshotBatch();
+            repo.stageReport(batch, id, PropertyValueState.fromRaw(25));
+            batch.commit();
+            expect(socket.sent, isEmpty);
+            expect(repo.getItem(id)?.value?.value, 30);
+            async.elapse(wait);
+            expect(socket.sent.single.$1, 30);
+            socket.sent.single.$2(accepted);
+            async.flushMicrotasks();
+            expect(result, [accepted]);
+            expect(repo.getItem(id)?.value?.value, accepted ? 30 : 25);
+          });
+        },
+      );
+    }
+
+    test(
+      'pausing a debounce keeps a report newer than the submitted write',
+      () {
+        fakeAsync((async) {
+          insertSlider();
+          final first = set(async, 20);
+          final report = PropertyValueState.fromRaw(25);
+          final batch = SnapshotBatch();
+          repo.stageReport(batch, id, report);
+          batch.commit();
+          final queued = <bool>[];
+          repo.setValue(id, 30).then(queued.add);
+          repo.pauseWrites();
+          expect(repo.getItem(id)?.valueState, same(report));
+          socket.sent.single.$2(true);
+          async.elapse(wait);
+          expect(first, [true]);
+          expect(queued, [false]);
+          expect(socket.sent, hasLength(1));
+          expect(repo.getItem(id)?.valueState, same(report));
+        });
+      },
+    );
+
+    for (final value in [25, null]) {
+      test('a queued failure rolls back to a live report of $value '
+          'received before the first ACK', () {
+        fakeAsync((async) {
+          insertSlider();
+          final first = set(async, 20);
+          final queued = set(async, 30);
+          final report = PropertyValueState.fromRaw(value);
+          final batch = SnapshotBatch();
+          repo.stageReport(batch, id, report);
+          batch.commit();
+          socket.sent.single.$2(true);
+          async.flushMicrotasks();
+          expect(first, [true]);
+          expect(socket.sent.map((s) => s.$1), [20, 30]);
+          socket.sent.last.$2(false);
+          async.flushMicrotasks();
+          expect(queued, [false]);
+          expect(repo.getItem(id)?.valueState, same(report));
+        });
+      });
+    }
+
+    test('pausing a restored slider cannot reinstate a retired write', () {
+      fakeAsync((async) {
+        insertSlider();
+        final original = repo.getItem(id)!;
+        final first = set(async, 20);
+        final remove = SnapshotBatch();
+        repo.stageSnapshot(remove, {});
+        remove.commit();
+        final restore = SnapshotBatch();
+        repo.stageSnapshot(restore, {id: original});
+        restore.commit();
+        final queued = set(async, 30);
+        repo.pauseWrites();
+        socket.sent.single.$2(true);
+        async.elapse(wait);
+        expect(first, [true]);
+        expect(queued, [false]);
+        expect(socket.sent, hasLength(1));
+        expect(repo.getItem(id)?.value?.value, 10);
+      });
+    });
+
     test('a write waits for the one before it, and only the last one goes', () {
       fakeAsync((async) {
         final first = set(async, false);
         final second = set(async, true);
         final third = set(async, false);
         expect(socket.sent.map((s) => s.$1), [false]);
-        expect(first, [false]);
+        expect(first, isEmpty);
         expect(second, [false]);
 
         socket.sent.first.$2(true);
         async.flushMicrotasks();
+        expect(first, [true]);
         expect(socket.sent.map((s) => s.$1), [false, false]);
         expect(third, isEmpty);
 

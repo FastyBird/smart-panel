@@ -159,10 +159,12 @@ class DevicesModuleService {
     _isLoading = true;
 
     if (scoped) {
+      // Eligible doorbell rings are private and independent of the stream.
       _socketService.registerEventHandler(
         DevicesModuleConstants.channelInputOccurrenceEvent,
         _privateOccurrence,
       );
+      _compositeCommands.listenForPrivateResults();
       await _devicesService.initialize(scoped: true);
       _isLoading = false;
       return;
@@ -213,12 +215,17 @@ class DevicesModuleService {
   }
 
   void _privateOccurrence(String event, Map<String, dynamic> payload) {
-    if (!locator.isRegistered<DisplaySnapshotService>()) return;
-    final snapshots = locator<DisplaySnapshotService>();
-    if (!snapshots.isCurrent ||
-        snapshots.current?.doorbellDeviceIds?.contains(payload['deviceId']) !=
-            true) {
-      return;
+    // A standalone socket lacks the live protocol's private audience filter.
+    if (locator.isRegistered<DisplaySnapshotService>()) {
+      final snapshots = locator<DisplaySnapshotService>();
+      if (!snapshots.live &&
+          (!snapshots.isCurrent ||
+              snapshots.current?.doorbellDeviceIds?.contains(
+                    payload['deviceId'],
+                  ) !=
+                  true)) {
+        return;
+      }
     }
     _channelInputOccurrences.addPrivateRing(payload);
   }
@@ -239,9 +246,11 @@ class DevicesModuleService {
       locator.unregister<ChannelInputOccurrencesService>();
     }
     if (locator.isRegistered<DevicesService>()) {
+      _devicesService.dispose();
       locator.unregister<DevicesService>();
     }
     if (locator.isRegistered<DeviceControlStateService>()) {
+      _deviceControlStateService.dispose();
       locator.unregister<DeviceControlStateService>();
     }
     if (locator.isRegistered<RoleControlStateRepository>()) {

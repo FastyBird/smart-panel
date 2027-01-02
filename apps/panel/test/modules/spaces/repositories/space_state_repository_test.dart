@@ -507,8 +507,8 @@ void main() {
           expect(devices.getDevice(groupId)?.roomId, 'room');
           expect(adapter.calls, 1);
           expect(fakeSocketService.sends, 0);
-          devices.dispose();
           module.dispose();
+          expect(locator.isRegistered<DevicesService>(), isFalse);
           dio.close();
         },
       );

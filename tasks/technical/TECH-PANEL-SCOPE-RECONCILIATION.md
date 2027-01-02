@@ -5,7 +5,7 @@ Type: technical
 Scope: panel
 Size: medium
 Parent: EPIC-DISPLAY-DATA-SCOPING
-Status: planned
+Status: done
 Priority: P0
 Created: 2026-12-30
 GitHub: [#2059](https://github.com/FastyBird/smart-panel/issues/2059)
@@ -40,19 +40,33 @@ Removing missed-event recovery or altering refresh behavior for unrelated module
 
 ## 4. Acceptance criteria
 
-- [ ] Keep token renewal and safety refresh. Avoid whole-house device, space, scene, dashboard and automation reads
+- [x] Keep token renewal and safety refresh. Avoid whole-house device, space, scene, dashboard and automation reads
       during periodic refresh and reconnect.
-- [ ] Do not let older snapshots, duplicate events or late HTTP results resurrect removed controls. Collapse
+- [x] Do not let older snapshots, duplicate events or late HTTP results resurrect removed controls. Collapse
       repeated invalidations and recover gaps or overflow with one fresh scoped read.
-- [ ] When a page or device leaves scope, cancel obsolete listeners, timers and requests, close or re-resolve its
+- [x] When a page or device leaves scope, cancel obsolete listeners, timers and requests, close or re-resolve its
       detail view and prevent new commands to stale targets.
-- [ ] Preserve pending outcomes without replaying commands. On offline or partial data keep the appropriate stale
+- [x] Preserve pending outcomes without replaying commands. On offline or partial data keep the appropriate stale
       or offline state until a coherent read succeeds.
 
 ## 5. Verification
 
 Use fake time and delayed responses for the five-minute refresh, an interrupted token renewal, a rapid A → B → A
 move and a socket change during a snapshot. Check disposal and memory bounds.
+
+The [panel handover checks](../../docs/display-snapshot-startup.md#checks) use loopback Socket.IO and
+delayed Dio responses. They cover both orders of ready and HTTP, lost final events, invalidation, count and
+byte limits, Master rejection and stale credentials. Fake time exercises token renewal and the safety cycle.
+Repository tests cover queued writes, private results after removal and late acknowledgements.
+The regression suite also holds a stream replacement open, rejects writes to offline producers,
+checks overlapping observations and follows pending activity and media reads through a room change.
+Configuration tests cover reordered or failed reads and house mode arriving before the first full model.
+A settings update during discovery keeps the negotiated versions. A deleted display loses them. A disposed
+display cannot restore listeners. Tests also cover private completions ahead of socket and REST responses,
+reports during the slider debounce and requested media endpoints across reconnects.
+Additional tests cover a media page opened while the stream is paused, disposal during a room batch,
+a failed second observation, delayed but valid intent creation and live mode changes around GET and PATCH.
+Widget tests cover failed pairing resets, local recovery, the Settings gesture, delayed rings and lazy loading of the Security events list.
 
 ## 6. Technical constraints
 

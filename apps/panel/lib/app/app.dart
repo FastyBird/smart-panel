@@ -12,7 +12,6 @@ import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/discovery.dart';
-import 'package:fastybird_smart_panel/features/discovery/presentation/room_selection.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/features/settings/presentation/android_home.dart';
@@ -112,6 +111,7 @@ enum AppState {
   /// Setup needs local confirmation or another attempt at clearing the pairing.
   gatewayChanged,
   gatewayResetFailed,
+  pairingRefused,
 
   /// The gateway is reachable but registration needs administrator action.
   registrationClosed,
@@ -334,6 +334,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           _appState.value = AppState.connectionFailed;
           _scheduleRetry();
         case InitializationResult.error:
+          if (_startupManager.snapshotResult == DisplaySnapshotResult.unauthorized) {
+            _retryBackendUrl = target;
+            _errorInfo = null;
+            _appState.value = AppState.pairingRefused;
+            break;
+          }
           _errorInfo = const AppErrorInitializationFailed();
           _appState.value = AppState.error;
       }
@@ -453,13 +459,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
           case AppState.connectionFailed:
           case AppState.gatewayChanged:
+          case AppState.pairingRefused:
           case AppState.gatewayResetFailed:
           case AppState.registrationClosed:
           case AppState.registrationConflict:
             return _buildDiscoveryApp(isRetry: true);
-
-          case AppState.roomSelection:
-            return _buildRoomSelectionApp();
 
           case AppState.error:
             return AppError(
@@ -471,27 +475,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   : _errorInfo ?? const AppErrorInitializationFailed(),
             );
 
+          case AppState.roomSelection:
           case AppState.ready:
-            final snapshots = locator<DisplaySnapshotService>();
-            return ListenableBuilder(
-              listenable: snapshots,
-              builder: (context, child) {
-                if (snapshots.assignmentChanged && snapshots.result == null) {
-                  return _buildLoadingApp();
-                }
-                if (!snapshots.isCurrent) {
-                  return AppError(
-                    onRestart: () => _initializeApp(url: _retryBackendUrl),
-                    errorInfo: const AppErrorInitializationFailed(),
-                  );
-                }
-                if (snapshots.current?.spaceId == null) {
-                  return _buildRoomSelectionApp();
-                }
-                return child!;
-              },
-              child: _buildMainApp(),
-            );
+            // Keep the connection, alarm and ring overlays mounted while
+            // the display changes rooms or waits for a coherent replacement.
+            return _buildMainApp();
         }
       },
     );
@@ -573,6 +561,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             ? l.connection_offline_title
             : l.connection_gateway_setup,
         text: switch (state) {
+          AppState.pairingRefused => l.connection_auth_message,
           AppState.gatewayChanged => l.startup_gateway_changed,
           AppState.gatewayResetFailed => l.startup_forget_failed,
           AppState.registrationClosed => l.startup_registration_closed,
@@ -607,29 +596,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           if (AndroidHome.isAndroid) AndroidHome.recovery(context),
         ],
       ),
-    );
-  }
-
-  Widget _buildRoomSelectionApp() {
-    return MaterialApp(
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: _cachedDarkMode ? ThemeMode.dark : ThemeMode.light,
-      debugShowCheckedModeBanner: false,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: Language.values.map(
-        (item) => Locale(item.value.split('_')[0], item.value.split('_')[1]),
-      ),
-      locale: Locale(
-        _cachedLanguage.value.split('_')[0],
-        _cachedLanguage.value.split('_')[1],
-      ),
-      home: RoomSelectionScreen(onRoomSelected: _onRoomSelected),
     );
   }
 
@@ -730,7 +696,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           value: locator<SuggestionNotificationService>(),
         ),
       ],
-      child: AppBody(),
+      child: AppBody(onRoomSelected: _onRoomSelected),
     );
   }
 }

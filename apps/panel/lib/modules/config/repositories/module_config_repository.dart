@@ -11,6 +11,10 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
   final Future<bool> Function(String name, Map<String, dynamic> data)? _updateHandler;
 
   T? _data;
+  int _revision = 0;
+  int _accepted = 0;
+  int _changedAt = 0;
+  T Function(T)? _latestChange;
 
   ModuleConfigRepository({
     required String moduleName,
@@ -29,24 +33,49 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
   T? getItem() => _data;
 
   Future<void> fetchConfiguration() async {
+    final revision = ++_revision;
     return _handleApiCall(() async {
       final response = await _apiClient.configurationModule.getConfigModuleConfigModule(
         module: _moduleName,
       );
+      // Only a successful newer read or mutation can supersede this response.
+      if (_data != null && revision <= _accepted) return;
 
       // Extract the actual config data from the response
       final rawResponse = response.response.data;
       if (rawResponse is Map<String, dynamic> &&
           rawResponse['data'] is Map<String, dynamic>) {
         final configData = rawResponse['data'] as Map<String, dynamic>;
-        insertConfiguration(configData);
+        _accept(configData, revision);
       }
     }, 'fetch configuration');
   }
 
+  void applyChange(T Function(T) update) {
+    // Protocol 1 sends an absolute mode. Keep only the latest assignment
+    // so an older PATCH can still contribute its other settings.
+    _latestChange = update;
+    _changedAt = ++_revision;
+    final current = _data;
+    if (current == null) return;
+    _data = update(current);
+    notifyListeners();
+  }
+
   void insertConfiguration(Map<String, dynamic> json) {
+    // A first seed has no request start time. Preserve any buffered delta.
+    _accept(json, _data == null ? 0 : ++_revision);
+  }
+
+  void _accept(Map<String, dynamic> json, int revision) {
     try {
-      final newData = _fromJson(json);
+      final model = _fromJson(json);
+      final change = _latestChange;
+      final newData = change != null && revision < _changedAt
+          ? change(model)
+          : model;
+      if (revision >= _changedAt) _latestChange = null;
+      if (revision > _accepted) _accepted = revision;
 
       if (_data != newData) {
         if (kDebugMode) {
@@ -99,7 +128,7 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
       final url = '/modules/config/config/module/$_moduleName';
 
       try {
-        // Make the PATCH request using the Dio instance
+        final revision = ++_revision;
         final response = await _dio.patch<Map<String, dynamic>>(
           url,
           data: body,
@@ -113,7 +142,7 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
         if (rawResponse is Map<String, dynamic> &&
             rawResponse['data'] is Map<String, dynamic>) {
           final configData = rawResponse['data'] as Map<String, dynamic>;
-          insertConfiguration(configData);
+          if (revision > _accepted) _accept(configData, revision);
         }
 
         return true;

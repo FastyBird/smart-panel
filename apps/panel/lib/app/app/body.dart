@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/app/routes.dart';
 import 'package:fastybird_smart_panel/core/services/connection_state_manager.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 import 'package:fastybird_smart_panel/core/services/navigation.dart';
@@ -14,6 +17,8 @@ import 'package:fastybird_smart_panel/modules/cameras/repositories/cameras.dart'
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_detail_page.dart';
 import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occurrences.dart';
+import 'package:fastybird_smart_panel/features/discovery/presentation/room_selection.dart';
+import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
 import 'package:fastybird_smart_panel/features/overlay/presentation/overlay_renderer.dart';
 import 'package:fastybird_smart_panel/core/services/connection_overlay_provider.dart';
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
@@ -33,9 +38,11 @@ import 'package:fastybird_smart_panel/modules/deck/export.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 class AppBody extends StatefulWidget {
-  const AppBody({super.key});
+  final ValueChanged<String>? onRoomSelected;
+  const AppBody({super.key, this.onRoomSelected});
 
   @override
   State<AppBody> createState() => _AppBodyState();
@@ -48,6 +55,13 @@ class _AppBodyState extends State<AppBody> {
       _configModule.getModuleRepository<SystemConfigModel>('system-module');
   final NavigationService _navigator = locator<NavigationService>();
   final DeckService _deckService = locator<DeckService>();
+  final DisplaySnapshotService? _snapshots = locator.isRegistered<DisplaySnapshotService>()
+      ? locator<DisplaySnapshotService>() : null;
+  bool? _coherent;
+  String? _revision;
+  String? _masterRoom;
+  int _deckGeneration = 0;
+  bool _reassigned = false;
   final SocketService _socketService = locator<SocketService>();
   final SecurityOverlayController _securityOverlayController = locator<SecurityOverlayController>();
   final SecurityStatusRepository _securityStatusRepository = locator<SecurityStatusRepository>();
@@ -96,7 +110,7 @@ class _AppBodyState extends State<AppBody> {
       eventBus: locator<EventBus>(),
       devicesService: locator<DevicesService>(),
       cameras: locator<CamerasRepository>(),
-      canOpenSecurity: () => !_deckService.isSignage,
+      canOpenSecurity: () => !_deckService.isSignage && _displayRepository.display?.spaceId != null,
     );
 
     _doorbellOverlayProvider = DoorbellOverlayProvider(
@@ -143,15 +157,15 @@ class _AppBodyState extends State<AppBody> {
 
     // Listen for socket connection changes
     _socketService.addConnectionListener(_onSocketConnectionChanged);
+    _snapshots?.addListener(_onSelection);
     _socketService.addErrorTypeListener(_onSocketErrorType);
 
     // Listen to connection state manager for syncing offline state to security
     _connectionManager.addListener(_onSocketConnectionStateChanged);
 
     // Initialize connection state based on current socket status
-    if (_socketService.isConnected) {
-      _connectionManager.onConnected();
-    } else {
+    _onSelection();
+    if (!_socketService.isConnected) {
       // The first socket error may have arrived before AppBody mounted.
       _connectionManager.watchFirstConnection();
     }
@@ -171,11 +185,58 @@ class _AppBodyState extends State<AppBody> {
     _securityOverlayController.updateStatus(_securityStatusRepository.status);
   }
 
-  void _onSocketConnectionChanged(bool isConnected) {
-    if (isConnected) {
-      _connectionManager.onConnected();
-    } else {
-      _connectionManager.onDisconnected();
+  void _onSocketConnectionChanged(bool connected) => _onSelection();
+
+  void _closeDetails([String? room]) {
+    locator<IntentsService>().setRoomContext(null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _navigator.navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      // The old overview can already have been disposed by the re-key.
+      if (room != null && _snapshots?.current?.master?.openRoomId == room) {
+        unawaited(_snapshots!.selectMasterRoom(null));
+      }
+    });
+  }
+
+  void _onSelection() {
+    final snapshots = _snapshots;
+    final current = snapshots?.current;
+    final ready = _socketService.isConnected && (snapshots?.isCurrent ?? true);
+    if (!ready) {
+      // IgnorePointer stops new touches but cannot cancel a drag already in progress.
+      _swipeStartPosition = null;
+      _isSwipingVertically = false;
+    }
+    if (snapshots?.assignmentChanged == true && !_reassigned) {
+      _reassigned = true;
+      _deckGeneration++;
+      _closeDetails();
+    }
+    if (ready && current != null) {
+      final room = current.master?.openRoomId;
+      // Opening a Master room is initiated by the mounted overview itself.
+      // Keep that route alive until its push completes.
+      final opening = _masterRoom == null && room != null;
+      if (!_reassigned && _revision != null &&
+          _revision != current.revision && !opening) {
+        _deckGeneration++;
+        _closeDetails(room);
+      }
+      _reassigned = false;
+      _revision = current.revision;
+      _masterRoom = room;
+    }
+    if (!ready && snapshots?.result == DisplaySnapshotResult.unavailable) {
+      _coherent = false;
+      _connectionManager.onServerUnavailable();
+    } else if (ready != _coherent) {
+      _coherent = ready;
+      if (ready) {
+        _connectionManager.onConnected();
+      } else {
+        _connectionManager.onDisconnected();
+      }
     }
   }
 
@@ -216,7 +277,11 @@ class _AppBodyState extends State<AppBody> {
     final wasFullScreen = _connectionManager.uiSeverity == ConnectionUISeverity.fullScreen;
 
     // Trigger manual reconnection attempt
-    _socketService.reconnect();
+    if (_socketService.isConnected && _snapshots != null) {
+      unawaited(_snapshots.refresh());
+    } else {
+      _socketService.reconnect();
+    }
 
     // Show banner immediately if coming from full-screen to avoid
     // confusing 2-second gap where no UI is shown
@@ -273,6 +338,7 @@ class _AppBodyState extends State<AppBody> {
     _systemConfigRepository.removeListener(_syncStateWithRepository);
     _localPrefs.removeListener(_onLocalPrefsChanged);
     _securityStatusRepository.removeListener(_onSecurityStatusChanged);
+    _snapshots?.removeListener(_onSelection);
     _socketService.removeConnectionListener(_onSocketConnectionChanged);
     _socketService.removeErrorTypeListener(_onSocketErrorType);
     _connectionManager.removeListener(_onSocketConnectionStateChanged);
@@ -368,50 +434,54 @@ class _AppBodyState extends State<AppBody> {
       builder: (context, child) {
         return Stack(
           children: [
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => _inactivityOverlayProvider.resetTimer(),
-              onPanDown: (DragDownDetails details) => _inactivityOverlayProvider.resetTimer(),
-              onPanStart: (details) {
-                // Reset flag at the start of each new gesture
-                _swipeActionTriggered = false;
-                _swipeStartPosition = details.globalPosition;
-              },
-              onPanUpdate: (details) {
-                if (_swipeStartPosition == null || _swipeActionTriggered) return;
+            SnapshotInteractionGuard(
+              snapshots: _snapshots,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => _inactivityOverlayProvider.resetTimer(),
+                onPanDown: (DragDownDetails details) => _inactivityOverlayProvider.resetTimer(),
+                onPanStart: (details) {
+                  if (_snapshots?.isCurrent == false) return;
+                  // Reset flag at the start of each new gesture
+                  _swipeActionTriggered = false;
+                  _swipeStartPosition = details.globalPosition;
+                },
+                onPanUpdate: (details) {
+                  if (_snapshots?.isCurrent == false || _swipeStartPosition == null || _swipeActionTriggered) return;
 
-                final delta = details.globalPosition - _swipeStartPosition!;
-                // Check if the swipe is vertical enough
-                if (!_isSwipingVertically && delta.dy.abs() > delta.dx.abs()) {
-                  _isSwipingVertically = true;
-                }
-
-                // Once confirmed vertical, decide swipe direction
-                if (_isSwipingVertically) {
-                  if (delta.dy > 20) {
-                    // Swipe down detected - only trigger once per gesture
-                    // Set flag immediately to prevent multiple triggers
-                    _swipeActionTriggered = true;
-                    // Check if settings is already open to prevent multiple navigations
-                    if (!_isSettingsOpen) {
-                      _navigator.navigateTo(AppRouteNames.settings);
-                    }
-                  } else if (delta.dy < -20) {
-                    // Swipe up detected
+                  final delta = details.globalPosition - _swipeStartPosition!;
+                  // Check if the swipe is vertical enough
+                  if (!_isSwipingVertically && delta.dy.abs() > delta.dx.abs()) {
+                    _isSwipingVertically = true;
                   }
-                }
-              },
-              onPanEnd: (_) {
-                _swipeStartPosition = null;
-                _isSwipingVertically = false;
-                _swipeActionTriggered = false;
-              },
-              onPanCancel: () {
-                _swipeStartPosition = null;
-                _isSwipingVertically = false;
-                _swipeActionTriggered = false;
-              },
-              child: child,
+
+                  // Once confirmed vertical, decide swipe direction
+                  if (_isSwipingVertically) {
+                    if (delta.dy > 20) {
+                      // Swipe down detected - only trigger once per gesture
+                      // Set flag immediately to prevent multiple triggers
+                      _swipeActionTriggered = true;
+                      // Check if settings is already open to prevent multiple navigations
+                      if (!_isSettingsOpen) {
+                        _navigator.navigateTo(AppRouteNames.settings);
+                      }
+                    } else if (delta.dy < -20) {
+                      // Swipe up detected
+                    }
+                  }
+                },
+                onPanEnd: (_) {
+                  _swipeStartPosition = null;
+                  _isSwipingVertically = false;
+                  _swipeActionTriggered = false;
+                },
+                onPanCancel: () {
+                  _swipeStartPosition = null;
+                  _isSwipingVertically = false;
+                  _swipeActionTriggered = false;
+                },
+                child: child,
+              ),
             ),
             // All overlays rendered through the unified OverlayManager
             const OverlayRenderer(),
@@ -419,7 +489,34 @@ class _AppBodyState extends State<AppBody> {
         );
       },
       initialRoute: AppRouteNames.root,
-      routes: appRoutes,
+      routes: {
+        ...appRoutes,
+        if (_snapshots != null && widget.onRoomSelected != null)
+          AppRouteNames.root: (_) => ListenableBuilder(
+            listenable: _snapshots,
+            builder: (context, _) {
+              if (_snapshots.assignmentChanged) {
+                return Scaffold(
+                  backgroundColor: Theme.of(context).neutrals.surfacePage,
+                  body: StartupLayout(
+                    title: AppLocalizations.of(context)!.startup_loading_title,
+                    visual: StartupVisual(
+                      icon: MdiIcons.homeOutline,
+                      spinner: StartupSpinner.brand,
+                    ),
+                  ),
+                );
+              }
+              if (_snapshots.current?.spaceId == null) {
+                return RoomSelectionScreen(onRoomSelected: widget.onRoomSelected!);
+              }
+              return KeyedSubtree(
+                key: ValueKey(_deckGeneration),
+                child: appRoutes[AppRouteNames.root]!(context),
+              );
+            },
+          ),
+      },
       onGenerateRoute: (settings) {
         if (settings.name != null) {
           final uri = Uri.parse(settings.name!);
@@ -455,6 +552,26 @@ class _AppBodyState extends State<AppBody> {
 
         return locale;
       },
+    );
+  }
+}
+
+/// Gate the navigator and its Settings gesture together. Alarm and connection
+/// overlays remain interactive while the underlying selection is stale.
+class SnapshotInteractionGuard extends StatelessWidget {
+  final DisplaySnapshotService? snapshots;
+  final Widget child;
+
+  const SnapshotInteractionGuard({super.key, required this.snapshots, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final service = snapshots;
+    if (service == null) return child;
+    return ListenableBuilder(
+      listenable: service,
+      builder: (_, child) => IgnorePointer(ignoring: !service.isCurrent, child: child),
+      child: child,
     );
   }
 }

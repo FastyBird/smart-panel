@@ -31,6 +31,7 @@ String? snapshotWeatherPrimary(DisplaysModuleDataSnapshot snapshot) {
   if (snapshot.board?.showWeather == true && rows.length == 1) {
     return rows.single.locationId;
   }
+  if (!locator.isRegistered<LocationsRepository>()) return null;
   final configured = locator<LocationsRepository>().primaryLocationId;
   return rows.any((row) => row.locationId == configured) ? configured : null;
 }

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/composite_command_service.dart';
@@ -330,6 +332,198 @@ void main() {
       expect(outcome.status, 'unknown');
       expect(service.latestFor('group')?.status, 'unknown');
       service.dispose();
+    },
+  );
+
+  for (final rest in [false, true]) {
+    test(
+      'private completion wins before a late ${rest ? "REST" : "socket"} answer',
+      () async {
+        final socket = RecordingSocket()..connected = !rest;
+        final gate = Completer<void>();
+        final dio = RecordingDio()..gate = gate.future;
+        final service = CompositeCommandService(
+          socketService: socket,
+          dispatch: CommandDispatchService(socketService: socket),
+          dio: dio,
+        )..listenForPrivateResults();
+        addTearDown(service.dispose);
+        final answer = service.send(deviceId: 'group', properties: targets);
+        await Future<void>.delayed(Duration.zero);
+        final request = (rest
+            ? dio.sentRequest
+            : socket.sentPayload)!['request_id'];
+        Map<String, dynamic> completion(String status) => {
+          'request_id': request,
+          'composites': [
+            {'id': 'parent', 'status': status, 'children': []},
+          ],
+        };
+        socket.emit('IntentsModule.Intent.Completed', completion('partial'));
+        final accepted = service.latestFor('group');
+        expect(accepted?.status, 'partial');
+        if (rest) {
+          dio.response = {'data': completion('confirmed')};
+          gate.complete();
+        } else {
+          socket.ack!(
+            SocketCommandResponseModel(
+              status: true,
+              message: 'OK',
+              data: completion('confirmed'),
+            ),
+          );
+        }
+        expect(await answer, same(accepted));
+        expect(service.latestFor('group'), same(accepted));
+      },
+    );
+  }
+
+  for (final removed in [false, true]) {
+    test('private completion after disconnect reaches the caller before a '
+        'stale ACK for a ${removed ? 'removed' : 'retained'} group', () async {
+      final socket = RecordingSocket();
+      final service = CompositeCommandService(
+        socketService: socket,
+        dispatch: CommandDispatchService(socketService: socket),
+      )..listenForPrivateResults();
+      addTearDown(service.dispose);
+      final answer = service.send(deviceId: 'group', properties: targets);
+      await Future<void>.delayed(Duration.zero);
+      final request = socket.sentPayload!['request_id'];
+      socket.emit('DevicesModule.CompositeCommand.Progress', {
+        'id': 'parent',
+        'requestId': request,
+        'epoch': 'previous',
+        'sequence': 1,
+        'targets': [
+          {'deviceId': 'group', 'channelId': 'light', 'propertyId': 'on'},
+        ],
+      });
+      socket.connection!(false);
+      socket.connection!(true);
+      expect(service.latestFor('group')?.status, 'unknown');
+      if (removed) {
+        final batch = SnapshotBatch();
+        service.stageMembership(batch, {});
+        batch.commit();
+      }
+
+      Map<String, dynamic> completion(String id, String status) => {
+        'request_id': request,
+        'composites': [
+          {
+            'id': id,
+            'status': status,
+            'children': [
+              {'status': 'unavailable'},
+            ],
+          },
+        ],
+      };
+      socket.emit(
+        'IntentsModule.Intent.Completed',
+        completion('other', 'failed'),
+      );
+      expect(service.latestFor('group')?.status, removed ? null : 'unknown');
+      socket.emit(
+        'IntentsModule.Intent.Completed',
+        completion('parent', 'partial'),
+      );
+      expect(service.latestFor('group')?.status, removed ? null : 'partial');
+      socket.ack!(
+        SocketCommandResponseModel(
+          status: true,
+          message: 'OK',
+          data: completion('parent', 'confirmed'),
+        ),
+      );
+      final result = await answer;
+      expect(result.status, 'partial');
+      expect(result.children.single.status, 'unavailable');
+      // The completed ticket no longer accepts duplicate private results.
+      socket.emit(
+        'IntentsModule.Intent.Completed',
+        completion('parent', 'failed'),
+      );
+      expect(service.latestFor('group')?.status, removed ? null : 'partial');
+      expect(socket.sent, 1);
+    });
+  }
+
+  test(
+    'private completion survives a lost ACK only until dispatch times out',
+    () {
+      fakeAsync((async) {
+        final socket = RecordingSocket();
+        final service = CompositeCommandService(
+          socketService: socket,
+          dispatch: CommandDispatchService(socketService: socket),
+        )..listenForPrivateResults();
+        final answers = <String>[];
+        service
+            .send(deviceId: 'group', properties: targets)
+            .then((outcome) => answers.add(outcome.status));
+        async.flushMicrotasks();
+        final request = socket.sentPayload!['request_id'];
+        socket.connection!(false);
+        void complete(String status) {
+          socket.emit('IntentsModule.Intent.Completed', {
+            'request_id': request,
+            'composites': [
+              {'id': 'parent', 'status': status},
+            ],
+          });
+        }
+
+        complete('confirmed');
+        async.elapse(kWebSocketCommandTimeout);
+        expect(answers, ['confirmed']);
+        complete('failed');
+        expect(service.latestFor('group')?.status, 'confirmed');
+        expect(socket.sent, 1);
+        service.dispose();
+      });
+    },
+  );
+
+  test(
+    'private partial result survives removal without restoring a group',
+    () async {
+      final socket = RecordingSocket();
+      final service = CompositeCommandService(
+        socketService: socket,
+        dispatch: CommandDispatchService(socketService: socket),
+      )..listenForPrivateResults();
+      addTearDown(service.dispose);
+      final answer = service.send(deviceId: 'group', properties: targets);
+      await Future<void>.delayed(Duration.zero);
+      final request = socket.sentPayload!['request_id'];
+      final batch = SnapshotBatch();
+      service.stageMembership(batch, {});
+      batch.commit();
+      socket.emit('IntentsModule.Intent.Completed', {
+        'request_id': request,
+        'composites': [
+          {
+            'id': 'parent',
+            'status': 'partial',
+            'children': [
+              {'status': 'confirmed'},
+              {'status': 'unavailable'},
+            ],
+          },
+        ],
+      });
+      socket.ack!(
+        SocketCommandResponseModel(status: false, message: 'Partial'),
+      );
+      final result = await answer;
+      expect(result.status, 'partial');
+      expect(result.children.last.status, 'unavailable');
+      expect(service.latestFor('group'), isNull);
+      expect(socket.sent, 1);
     },
   );
 

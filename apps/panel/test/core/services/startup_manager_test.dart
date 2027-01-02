@@ -12,7 +12,9 @@ import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
 import 'package:fastybird_smart_panel/core/utils/secure_storage.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/room_selection.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/system/models/system.dart';
 import 'package:fastybird_smart_panel/modules/weather/module.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -210,6 +212,8 @@ class _Gateway implements HttpClientAdapter {
       headers: {
         if (path.endsWith('/me') && supportsSnapshot)
           'X-Display-Snapshot-Protocols': ['1'],
+        if (path.endsWith('/me') && supportsSnapshot)
+          'X-Display-Stream-Protocols': ['1'],
         Headers.contentTypeHeader: [Headers.jsonContentType],
       },
     );
@@ -223,6 +227,27 @@ class _Socket extends SocketService {
   final starts = <(String, String)>[];
   void Function()? refuse;
   bool closed = false;
+
+  @override
+  bool get isConnected => token != null && !closed;
+
+  @override
+  void requestDisplayScope(String event, void Function(Object?) receive) {
+    const id = '00002059-0000-4000-8000-000000000001';
+    if (event == 'display-scope-start') {
+      receive({'protocol': '1', 'stream_id': id});
+      scheduleMicrotask(
+        () => onDisplayScope?.call({
+          'stream_id': id,
+          'kind': 'ready',
+          'sequence': 0,
+          'revision': 'a' * 64,
+        }),
+      );
+    } else {
+      receive({'stream_id': id, 'sequence': 0});
+    }
+  }
 
   @override
   String? token;
@@ -290,6 +315,10 @@ class _Startup extends StartupManagerService {
   @override
   Future<void> initializeModules(String appUid) async {
     if (!modulesReady) throw StateError('Gateway restarted');
+    locator<ConfigModuleService>().registerModule<SystemConfigModel>(
+      'system-module',
+      SystemConfigModel.fromJson,
+    );
     await locator<WeatherModuleService>().initialize(scoped: true);
   }
 }
@@ -314,6 +343,23 @@ void main() {
   });
 
   group('InitializationResult', () {
+    test('only transient snapshot interruptions enter backend retry', () {
+      for (final result in DisplaySnapshotResult.values) {
+        expect(
+          InitializationResult.fromSnapshot(result),
+          {
+            DisplaySnapshotResult.ready: InitializationResult.success,
+            DisplaySnapshotResult.unavailable:
+                InitializationResult.connectionFailed,
+            DisplaySnapshotResult.discarded:
+                InitializationResult.connectionFailed,
+            DisplaySnapshotResult.unauthorized: InitializationResult.error,
+            DisplaySnapshotResult.unsupported: InitializationResult.error,
+          }[result],
+        );
+      }
+    });
+
     test('should have all expected values', () {
       expect(
         InitializationResult.values,
@@ -857,17 +903,42 @@ void main() {
   );
 
   test(
-    'a refused refresh still revokes access and requires registration',
+    'a refused profile refresh blocks access until an explicit reset',
     () async {
       gateway.displayStatus = 401;
       gateway.refreshStatus = 403;
       expect(
         await startup.initializeWithUrl(_gateway),
-        InitializationResult.registrationClosed,
+        InitializationResult.error,
       );
-      expect(store.values['api_secret'], isNull);
-      expect(gateway.requests.any((r) => r.path.contains('/register')), isTrue);
+      expect(startup.snapshotResult, DisplaySnapshotResult.unauthorized);
+      expect(store.values['api_secret'], 'paired');
+      expect(
+        gateway.requests.any((r) => r.path.contains('/register')),
+        isFalse,
+      );
       expect(sockets.single.starts, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a refused pairing offers local setup without automatic registration',
+    (tester) async {
+      gateway.displayStatus = 401;
+      gateway.refreshStatus = 403;
+      await tester.pumpWidget(MyApp(startupManager: startup));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Its access was removed'), findsOneWidget);
+      final requests = gateway.requests.length;
+      await tester.tap(find.text('Set up gateway'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 10));
+      expect(gateway.requests, hasLength(requests));
+      expect(store.values['api_secret'], 'paired');
+      expect(store.values['backend_url'], _gateway);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

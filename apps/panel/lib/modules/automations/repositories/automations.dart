@@ -118,6 +118,16 @@ class AutomationsRepository extends ChangeNotifier {
     _prune();
   }
 
+  void stageUpdate(SnapshotBatch batch, AutomationModel item) {
+    batch.replace(() {
+      final current = _data[item.id];
+      if (current == null || item.revision < current.revision) return;
+      _changedAt[item.id] = ++_seq;
+      _data[item.id] = item;
+      _prune();
+    }, notifyListeners);
+  }
+
   // Only one snapshot GET is active. Its tombstones must outlive the PATCH
   // request itself, even when no other automation request remains in flight.
   final _removedDuringRead = <String>{};

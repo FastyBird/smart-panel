@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/modules/devices/constants.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/composite_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/property_command_order.dart';
+import 'package:fastybird_smart_panel/modules/intents/constants.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -43,12 +44,61 @@ class CompositeCommandService extends ChangeNotifier {
     _socket.addConnectionListener(_connectionChanged);
   }
 
+  void listenForPrivateResults() {
+    _socket.registerEventHandler(
+      IntentsModuleConstants.intentCompletedEvent,
+      _intentCompleted,
+    );
+  }
+
+  /// The private delivery is correlated to this panel's request. It can
+  /// contain only statuses and can outlive the original socket or room.
+  void _intentCompleted(String _, Map<String, dynamic> payload) {
+    final request = payload['request_id'];
+    final rows = payload['composites'];
+    if (_disposed || request is! String || rows is! List || rows.length != 1) {
+      return;
+    }
+    final row = rows.first;
+    if (row is! Map<String, dynamic> ||
+        row['id'] is! String ||
+        row['status'] is! String) {
+      return;
+    }
+    final ticket = _pending[request];
+    if (ticket != null &&
+        ticket.parentId != null &&
+        ticket.parentId != row['id']) {
+      return;
+    }
+    final outcome = CompositeCommandOutcome.fromJson(row, requestId: request);
+    if (ticket != null) {
+      ticket.parentId ??= outcome.id;
+      ticket.outcome = outcome;
+      _publish(ticket, outcome);
+      return;
+    }
+    for (final entry in _latestRequest.entries) {
+      final latest = _latest[entry.key];
+      if (entry.value != request ||
+          latest == null ||
+          latest.status != 'unknown' ||
+          (latest.id.isNotEmpty && latest.id != outcome.id)) {
+        continue;
+      }
+      _latest[entry.key] = outcome;
+      notifyListeners();
+      return;
+    }
+  }
+
   CompositeCommandOutcome? latestFor(String deviceId) => _latest[deviceId];
 
   /// A late result must not restore a group after it has left the display.
   void stageMembership(SnapshotBatch batch, Set<String> devices) {
     batch.replace(() {
-      _pending.removeWhere((_, ticket) => !devices.contains(ticket.deviceId));
+      // A caller can still receive its correlated result. Removing publication
+      // authority prevents a late reply from recreating a departed group.
       _latestRequest.removeWhere((id, _) => !devices.contains(id));
       _latest.removeWhere((id, _) => !devices.contains(id));
     }, notifyListeners);
@@ -97,17 +147,20 @@ class CompositeCommandService extends ChangeNotifier {
             _commandOrder?.supported == true ? payload : withoutOrder(payload),
           ),
         );
-    final result =
-        await _commandOrder?.send(payload, dispatch) ?? await dispatch(payload);
-    final ownsPending = _pending[requestId] == ticket;
-    if (ownsPending) {
+    final CommandDispatchResult result;
+    try {
+      result =
+          await _commandOrder?.send(payload, dispatch) ??
+          await dispatch(payload);
+    } finally {
+      // Private completion can still reach this caller until dispatch answers
+      // or times out, even after the socket that sent the command is gone.
       _pending.remove(requestId);
     }
-    if (_disposed ||
-        _latestRequest[deviceId] != requestId ||
-        !ownsPending ||
-        (!ticket.restDispatched &&
-            ticket.generation != _connectionGeneration)) {
+    if (_disposed) return _uncertain(ticket);
+    // A private completion can outrun either the socket ACK or the HTTP response.
+    if (ticket.outcome?.terminal == true) return ticket.outcome!;
+    if (!ticket.restDispatched && ticket.generation != _connectionGeneration) {
       return _uncertain(ticket);
     }
     final composite = result.data?['composites'];
@@ -124,7 +177,6 @@ class CompositeCommandService extends ChangeNotifier {
         return outcome;
       }
     }
-    if (ticket.outcome?.terminal == true) return ticket.outcome!;
     final outcome = _uncertain(ticket);
     _publish(ticket, outcome);
     return outcome;
@@ -163,7 +215,11 @@ class CompositeCommandService extends ChangeNotifier {
     final requestId = payload['requestId'];
     if (requestId is! String) return;
     final ticket = _pending[requestId];
-    if (ticket == null || ticket.generation != _connectionGeneration) return;
+    if (ticket == null ||
+        ticket.outcome?.terminal == true ||
+        ticket.generation != _connectionGeneration) {
+      return;
+    }
     final id = payload['id'];
     final epoch = payload['epoch'];
     final sequence = payload['sequence'];
@@ -206,12 +262,15 @@ class CompositeCommandService extends ChangeNotifier {
   }
 
   void _connectionChanged(bool connected) {
-    _connectionGeneration++;
+    final previous = _connectionGeneration++;
     for (final ticket in _pending.values.toList()) {
-      // Reconnection retires socket event authority; a correlated HTTP response remains authoritative.
-      if (ticket.restDispatched) continue;
-      _publish(ticket, _uncertain(ticket));
-      _pending.remove(ticket.requestId);
+      // The generation check retires socket events and ACKs. Keep the ticket
+      // available for private results and leave HTTP requests alone.
+      if (ticket.restDispatched || ticket.generation != previous) continue;
+      _publish(
+        ticket,
+        ticket.outcome?.terminal == true ? ticket.outcome! : _uncertain(ticket),
+      );
     }
     notifyListeners();
   }
@@ -228,6 +287,10 @@ class CompositeCommandService extends ChangeNotifier {
     _socket.unregisterEventHandler(
       'DevicesModule.CompositeCommand.Completed',
       _event,
+    );
+    _socket.unregisterEventHandler(
+      IntentsModuleConstants.intentCompletedEvent,
+      _intentCompleted,
     );
     _socket.removeConnectionListener(_connectionChanged);
     super.dispose();

@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 /// the new media activity endpoints.
 class MediaActivityRepository extends ChangeNotifier {
 	final Dio _dio;
+	final bool Function(String)? _admits;
 
 	/// Cached endpoints by space ID
 	final Map<String, List<MediaEndpointModel>> _endpoints = {};
@@ -53,7 +54,8 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	MediaActivityRepository({
 		required Dio dio,
-	}) : _dio = dio;
+		bool Function(String)? admits,
+	}) : _dio = dio, _admits = admits;
 
 	bool get isLoading => _isLoading;
 
@@ -84,25 +86,37 @@ class MediaActivityRepository extends ChangeNotifier {
 				// Unchanged summary. Keep hydrated bindings and pending detail reads.
 				return;
 			}
-			final reload = space != null && previous?.spaceId == space &&
-					(_endpoints.containsKey(space) || _fetches.containsKey('endpoints:$space'));
-			_fetches.clear();
+			invalidateReads();
+			_fetches.removeWhere((key, _) => space == null || !key.endsWith(':$space'));
 			_endpoints.clear();
 			_bindings.clear();
 			if (space != null) _bindings[space] = bindings.values.toList();
 			_activeStates.removeWhere((id, _) => id != space);
 			_fetchedStates.removeWhere((id) => id != space);
 			_requests.removeWhere((id, _) => id != space);
-			// A retained page won't run initState again when its bindings change.
-			if (reload) {
-				scheduleMicrotask(() {
-					if (!_disposed && identical(_selection, domains)) unawaited(fetchAllForSpace(space));
-				});
-			}
 		}, notifyListeners);
 	}
 
-	int _beginFetch(String kind, String spaceId) => _fetches['$kind:$spaceId'] = ++_lastFetch;
+	/// Retain demand for state and endpoints even if the first GET never completed.
+	void invalidateReads() => _fetches.updateAll((_, _) => 0);
+
+	bool hasRequestedEndpoints(String spaceId) => _fetches.containsKey('endpoints:$spaceId');
+
+	bool hasRequestedActiveState(String spaceId) =>
+			_activeStates.containsKey(spaceId) || _fetches.containsKey('state:$spaceId');
+
+	bool hasRequestedBindings(String spaceId) => _fetches.containsKey('bindings:$spaceId');
+
+	int? _beginFetch(String kind, String spaceId) {
+		if (_disposed) return null;
+		final key = '$kind:$spaceId';
+		if (_admits?.call(spaceId) == false) {
+			// During recovery keep demand only for the last selected room.
+			if (_selection?.spaceId == spaceId) _fetches[key] = 0;
+			return null;
+		}
+		return _fetches[key] = ++_lastFetch;
+	}
 
 	bool _isLatestFetch(String kind, String spaceId, int fetch) => _fetches['$kind:$spaceId'] == fetch;
 
@@ -124,6 +138,7 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	Future<List<MediaEndpointModel>> fetchEndpoints(String spaceId) async {
 		final fetch = _beginFetch('endpoints', spaceId);
+		if (fetch == null) return [];
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/endpoints');
 			if (!_isLatestFetch('endpoints', spaceId, fetch)) return _endpoints[spaceId] ?? [];
@@ -171,6 +186,7 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	Future<List<MediaActivityBindingModel>> fetchBindings(String spaceId) async {
 		final fetch = _beginFetch('bindings', spaceId);
+		if (fetch == null) return [];
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/bindings');
 			if (!_isLatestFetch('bindings', spaceId, fetch)) return _bindings[spaceId] ?? [];
@@ -210,6 +226,7 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	Future<MediaActiveStateModel?> fetchActiveState(String spaceId) async {
 		final fetch = _beginFetch('state', spaceId);
+		if (fetch == null) return null;
 		final before = _activeStates[spaceId];
 		final wasOpen = _requests[spaceId]?.isOpen ?? false;
 		try {
@@ -559,6 +576,7 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	/// Fetch all media activity data for a space.
 	Future<void> fetchAllForSpace(String spaceId) async {
+		if (_disposed) return;
 		_isLoading = true;
 		notifyListeners();
 

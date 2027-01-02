@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/intents/constants.dart';
+import 'package:fastybird_smart_panel/modules/intents/models/intents/intent.dart';
 import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
 import 'package:fastybird_smart_panel/modules/intents/service.dart';
 
@@ -13,10 +14,10 @@ class IntentsModuleService {
   late IntentOverlayService _intentOverlayService;
 
   bool _isLoading = true;
+  List<String> _events = const [];
 
-  IntentsModuleService({
-    required SocketService socketService,
-  }) : _socketService = socketService {
+  IntentsModuleService({required SocketService socketService})
+    : _socketService = socketService {
     _intentsRepository = IntentsRepository();
 
     _intentOverlayService = IntentOverlayService(
@@ -27,41 +28,49 @@ class IntentsModuleService {
     locator.registerSingleton<IntentOverlayService>(_intentOverlayService);
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     _isLoading = true;
 
     await _intentOverlayService.initialize();
 
     _isLoading = false;
 
-    _socketService.registerEventHandler(
-      IntentsModuleConstants.moduleWildcardEvent,
-      _socketEventHandler,
-    );
+    _events = scoped
+        ? const [
+            IntentsModuleConstants.intentCreatedEvent,
+            IntentsModuleConstants.intentCompletedEvent,
+            IntentsModuleConstants.intentExpiredEvent,
+          ]
+        : const [IntentsModuleConstants.moduleWildcardEvent];
+    for (final event in _events) {
+      _socketService.registerEventHandler(event, _socketEventHandler);
+    }
 
-    // Listen for socket disconnects to clear stale intents
-    _socketService.addConnectionListener(_handleConnectionChange);
+    // Scoped results follow this display across assignments. Keep pending
+    // intents until their own completion or bounded local expiration.
+    if (!scoped) {
+      _socketService.addConnectionListener(_handleConnectionChange);
+    }
 
     if (kDebugMode) {
-      debugPrint(
-        '[INTENTS MODULE] Module was successfully initialized',
-      );
+      debugPrint('[INTENTS MODULE] Module was successfully initialized');
     }
   }
 
   bool get isLoading => _isLoading;
 
   void dispose() {
-    _socketService.unregisterEventHandler(
-      IntentsModuleConstants.moduleWildcardEvent,
-      _socketEventHandler,
-    );
+    for (final event in _events) {
+      _socketService.unregisterEventHandler(event, _socketEventHandler);
+    }
     _socketService.removeConnectionListener(_handleConnectionChange);
 
     if (locator.isRegistered<IntentOverlayService>()) {
+      _intentOverlayService.dispose();
       locator.unregister<IntentOverlayService>();
     }
     if (locator.isRegistered<IntentsRepository>()) {
+      _intentsRepository.dispose();
       locator.unregister<IntentsRepository>();
     }
   }
@@ -101,29 +110,21 @@ class IntentsModuleService {
   /// Handle intent.created event
   void _handleIntentCreated(Map<String, dynamic> payload) {
     try {
-      _intentsRepository.insertFromJson(payload);
+      final intent = IntentModel.fromJson(payload);
+      final remaining = intent.expiresAt.difference(DateTime.now());
+      // Insertion replaces local overlays and the target index. A delayed
+      // creation must not displace a newer command, even momentarily.
+      if (!intent.isPending || remaining <= Duration.zero) return;
 
-      final intentId = payload['intent_id'] as String;
-      final expiresAt = DateTime.parse(payload['expires_at'] as String);
-
-      // Schedule local expiration as a fallback in case the completion event is lost
-      // Add a small buffer (500ms) to allow for network latency
-      final now = DateTime.now();
-      final expirationDuration =
-          expiresAt.difference(now) + const Duration(milliseconds: 500);
-
-      if (expirationDuration.inMilliseconds > 0) {
-        _intentsRepository.scheduleExpiration(intentId, expirationDuration);
-
-        if (kDebugMode) {
-          debugPrint(
-            '[INTENTS MODULE] Scheduled local fallback expiration for $intentId in ${expirationDuration.inMilliseconds}ms',
-          );
-        }
-      }
+      if (!_intentsRepository.insert(intent)) return;
+      // Give a live intent's completion time to arrive before local cleanup.
+      _intentsRepository.scheduleExpiration(
+        intent.id,
+        remaining + const Duration(milliseconds: 500),
+      );
 
       if (kDebugMode) {
-        debugPrint('[INTENTS MODULE] Intent created: $intentId');
+        debugPrint('[INTENTS MODULE] Intent created: ${intent.id}');
       }
     } catch (e) {
       if (kDebugMode) {

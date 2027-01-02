@@ -6,6 +6,7 @@ import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_register_display.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/access.dart';
 import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/modules/system/services/error_reporter.dart';
 import 'package:fastybird_smart_panel/core/interceptors/json_serializer_interceptor.dart';
@@ -95,7 +96,13 @@ enum InitializationResult {
   registrationConflict,
 
   /// Initialization failed with error
-  error,
+  error;
+
+  static InitializationResult fromSnapshot(DisplaySnapshotResult result) => switch (result) {
+    DisplaySnapshotResult.ready => success,
+    DisplaySnapshotResult.unavailable || DisplaySnapshotResult.discarded => connectionFailed,
+    DisplaySnapshotResult.unauthorized || DisplaySnapshotResult.unsupported => error,
+  };
 }
 
 /// Exception with additional context for initialization failures
@@ -320,6 +327,7 @@ class StartupManagerService {
     if (generation != _startupGeneration) return InitializationResult.error;
     if (_apiSecret != null) {
       final pairedUrl = await _readStoredBackendUrl();
+      if (generation != _startupGeneration) return InitializationResult.error;
       if (pairedUrl == null || pairedUrl.isEmpty || pairedUrl != backendUrl) {
         _apiIoService.close(force: true);
         return InitializationResult.gatewayChanged;
@@ -378,22 +386,38 @@ class StartupManagerService {
     );
 
     final display = locator<DisplayRepository>();
-    if (!display.supportsSnapshot) {
+    if (!display.supportsLive) {
       snapshotResult = DisplaySnapshotResult.unsupported;
       _unregisterModulesIfNeeded();
       return InitializationResult.error;
     }
 
     final security = locator<SecurityStatusRepository>();
+    final properties = locator<ChannelPropertiesRepository>();
+    final devices = locator<DevicesRepository>();
+    late final DisplayAccess access;
     final snapshots = DisplaySnapshotService(
       client: _apiClient.displaysModule,
       display: display,
       socket: _socketClient,
+      live: true,
       onBeginRead: () {
         security.beginRead();
         locator<AutomationsRepository>().beginSnapshot();
       },
+      onInvalidate: () {
+        access.invalidate();
+        properties.pauseWrites();
+      },
+      onUnauthorized: _onSocketTokenRefused,
     );
+    access = DisplayAccess(
+      () => snapshots.isCurrent ? snapshots.current : null,
+      (id) => devices.getItem(id)?.isOnline == true,
+    );
+    properties.canWrite = () => snapshots.isCurrent;
+    _socketClient.allowCommand = access.allowCommand;
+    _apiIoService.interceptors.add(access);
     locator.registerSingleton(snapshots);
     security.refreshSnapshot = () async {
       await snapshots.refreshAfterWrite();
@@ -403,12 +427,22 @@ class StartupManagerService {
       if (generation != _startupGeneration) return InitializationResult.error;
       await initializeModules(appUid);
       if (generation != _startupGeneration) return InitializationResult.error;
-      final result = await snapshots.refresh();
+      // All scoped and private handlers must precede the first connection.
+      final token = display.getCurrentToken();
+      if (token == null) throw StateError('Missing display token');
+      final socket = _socketClient;
+      socket.initialize(
+        token,
+        _currentBackendUrl!,
+        onTokenInvalid: () => _onSocketTokenRefused(socket.token),
+      );
+      final result = await snapshots.initialRead();
       if (generation != _startupGeneration) return InitializationResult.error;
       snapshotResult = result;
-      if (result != DisplaySnapshotResult.ready) {
+      final admission = InitializationResult.fromSnapshot(result);
+      if (admission != InitializationResult.success) {
         _unregisterModulesIfNeeded();
-        return InitializationResult.error;
+        return admission;
       }
     } catch (e, stackTrace) {
       if (generation != _startupGeneration) return InitializationResult.error;
@@ -449,21 +483,6 @@ class StartupManagerService {
       ..receiveTimeout = null;
     _apiIoService.interceptors.insert(1, RetryInterceptor(_apiIoService));
 
-    String? apiSecret = _apiSecret;
-
-    if (apiSecret != null && _currentBackendUrl != null) {
-      _socketClient.initialize(
-        apiSecret,
-        _currentBackendUrl!,
-        onTokenInvalid: () {
-          if (kDebugMode) {
-            debugPrint('[STARTUP MANAGER] Token refused via socket error');
-          }
-          unawaited(_onSocketTokenRefused(_socketClient.token));
-        },
-      );
-    }
-
     // Start periodic refresh as a safety net for missed socket events
     _startPeriodicRefresh();
 
@@ -482,7 +501,7 @@ class StartupManagerService {
       locator.get<SpacesHomeControlPluginService>().initialize(scoped: true),
       locator.get<ScenesModuleService>().initialize(scoped: true),
       locator.get<AutomationsModuleService>().initialize(scoped: true),
-      locator.get<IntentsModuleService>().initialize(),
+      locator.get<IntentsModuleService>().initialize(scoped: true),
       locator.get<DashboardModuleService>().initialize(scoped: true),
       locator.get<BuddyModuleService>().initialize(),
     ]);
@@ -503,9 +522,10 @@ class StartupManagerService {
     service.register('config', () => locator<ConfigModuleService>().refresh());
     service.register('system', () => locator<SystemModuleService>().refresh());
     // Catalog refreshes would widen membership immediately on first connect.
+    // The reader itself starts immediately upon every new admission.
     service.register('display snapshot', () async {
       await locator<DisplaySnapshotService>().refresh();
-    });
+    }, onReconnect: false);
     service.register('buddy', () => locator<BuddyModuleService>().refresh());
 
     service.start();
@@ -1025,25 +1045,29 @@ class StartupManagerService {
   /// The refused token may be one whose replacement did not arrive here yet, so
   /// the pairing is given up only when there is no replacement.
   Future<void> _onSocketTokenRefused(String? refused) async {
-    if (refused == null ||
-        !await locator<DisplayRepository>().replaceRefusedToken(refused)) {
+    final generation = _startupGeneration;
+    if (refused == null || refused != _apiSecret) return;
+    if (!await locator<DisplayRepository>().replaceRefusedToken(refused) &&
+        generation == _startupGeneration && refused == _apiSecret) {
       await resetToDiscovery();
     }
   }
 
   /// Callback for when token is refreshed - persists the new token
   Future<void> _onTokenRefreshed(String newToken) async {
+    final generation = _startupGeneration;
     await _tokenStore.save(newToken);
 
     // The display was reset or paired again meanwhile
-    if (_apiSecret != newToken) {
+    if (generation != _startupGeneration || _apiSecret != newToken) {
       return;
     }
 
     if (locator.isRegistered<DisplaySnapshotService>()) {
       locator<DisplaySnapshotService>().invalidate();
     }
-    // Also reinitialize the socket with the new token
+    // A replacement may arrive during the first handover. Never connect
+    // earlier than authenticated discovery and private listener setup.
     if (_currentBackendUrl != null && _socketClient.token != null) {
       _socketClient.initialize(newToken, _currentBackendUrl!);
     }
@@ -1068,40 +1092,15 @@ class StartupManagerService {
         return;
       }
 
-      // Token invalid, expired, or display not found - need to re-register
-      if (kDebugMode) {
-        debugPrint(
-          '[INITIALIZE] Stored token invalid, expired, or display not found - re-registering display',
-        );
-      }
-
-      // Clear the invalid token (only the token, not backend URL or other state)
-      await _clearStoredApiSecret();
-      if (generation != _startupGeneration) return;
-
-      // Clear the display model to ensure no stale data remains
-      // The display model will be set fresh from the registration response
-      try {
-        final displaysModule = locator.get<DisplaysModuleService>();
-        displaysModule.displayRepository.setDisplay(null);
-        if (kDebugMode) {
-          debugPrint(
-            '[INITIALIZE] Cleared display model before re-registration',
-          );
-        }
-      } catch (e) {
-        // Module might not be registered yet, which is fine
-        // The new registration will set the display model fresh anyway
-        if (kDebugMode) {
-          debugPrint(
-            '[INITIALIZE] Could not clear display model (module not registered yet): $e',
-          );
-        }
-      }
+      snapshotResult = DisplaySnapshotResult.unauthorized;
+      // A failed paired admission must never trigger permit-join or create
+      // another display. Pairing is entered only after an explicit reset.
+      throw InitializationException(
+        'Display admission refused',
+        InitializationResult.error,
+      );
     }
 
-    // No valid token (lost, corrupted, or invalid) - register the display
-    // This will check permit join status and throw InitializationException if closed
     await _registerDisplay(generation);
   }
 
@@ -1168,10 +1167,8 @@ class StartupManagerService {
             registrationData,
             persist: (token) async {
               if (generation == _startupGeneration) {
-                // Persist the destination before its credential, even if the
-                // authenticated profile or first snapshot is unavailable.
                 await _storeBackendUrl(_currentBackendUrl!);
-                await _tokenStore.save(token);
+                if (generation == _startupGeneration) await _tokenStore.save(token);
               }
             },
           );

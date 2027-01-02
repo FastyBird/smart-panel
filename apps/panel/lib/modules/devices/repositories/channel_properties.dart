@@ -19,13 +19,19 @@ import 'package:uuid/uuid.dart';
 
 /// A write on its way to the gateway.
 class _PropertyWrite {
+  final Completer<bool> owner;
+  final PropertyValueState? valueState;
+  _PropertyWrite(this.owner, this.valueState);
+
+  /// A report received since dispatch takes precedence over this write's ACK.
+  bool hasReport = false;
+
   /// Completes once it is answered or given up.
   final Completer<void> done = Completer<void>();
 
   /// Whether its property was removed in the meantime: its answer says nothing
   /// about a property that came back.
   bool isRemoved = false;
-  bool hasSnapshot = false;
 }
 
 class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
@@ -36,10 +42,20 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
 
   final Map<String, PropertyValueState?> _valueBackup = {};
   final Map<String, Timer> _debounceTimers = {};
-  final Map<String, Completer<bool>> _pendingCommands = {};
+
+  /// Only unsent commands, including those waiting for the previous ACK.
+  final Map<String, Completer<bool>> _queuedCommands = {};
 
   /// The write each property is waiting on an answer for.
   final Map<String, _PropertyWrite> _writes = {};
+
+  // A retired write still serializes dispatch, but no longer owns local state.
+  _PropertyWrite? _activeWrite(String id) {
+    final write = _writes[id];
+    return write == null || write.isRemoved || write.owner.isCompleted
+        ? null
+        : write;
+  }
 
   /// How long a write may go without an answer. It is longer than the gateway
   /// works on one command (up to 30 s, as for a group), so a write given up is
@@ -137,13 +153,15 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
             replacement.category != entry.value.category ||
             replacement.type != entry.value.type ||
             replacement.isWritable != entry.value.isWritable) {
-          _cancelWrite(entry.key);
-        } else if (_pendingCommands.containsKey(entry.key)) {
-          // Retain the latest gateway state behind the optimistic preview.
+          _cancelWrite(entry.key, keepOutcome: true);
+        } else if (_queuedCommands.containsKey(entry.key) ||
+            _activeWrite(entry.key) != null) {
+          // The snapshot is a rollback point, not a command acknowledgement.
           _valueBackup[entry.key] = replacement.valueState;
-          _writes[entry.key]?.hasSnapshot = true;
+          _activeWrite(entry.key)?.hasReport = true;
           next[entry.key] = replacement.copyWith(
             valueState: entry.value.valueState,
+            clearValue: entry.value.valueState == null,
           );
         }
       }
@@ -151,19 +169,58 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
     }, notifyListeners);
   }
 
-  void _cancelWrite(String id) {
-    _debounceTimers.remove(id)?.cancel();
-    _valueBackup.remove(id);
-    _writes[id]?.isRemoved = true;
-    final pending = _pendingCommands.remove(id);
-    if (pending != null && !pending.isCompleted) {
-      pending.complete(false);
+  /// A report can arrive before an ACK. On failure roll back only to the
+  /// latest report, never to the value from before the command.
+  void stageReport(SnapshotBatch batch, String id, PropertyValueState? state) {
+    batch.replace(() {
+      final property = data[id]!;
+      _activeWrite(id)?.hasReport = true;
+      if (_valueBackup.containsKey(id)) _valueBackup[id] = state;
+      // This report predates dispatch of the queued value. Keep its preview
+      // and use the report only if that command fails or is cancelled.
+      if (_queuedCommands.containsKey(id)) return;
+      data[id] = property.copyWith(
+        valueState: state,
+        clearValue: state == null,
+      );
+    }, notifyListeners);
+  }
+
+  bool Function()? canWrite;
+
+  /// Cancel unsent slider writes, including a write waiting for an earlier
+  /// ACK. Already submitted commands keep their own outcome.
+  void pauseWrites() {
+    for (final id in _queuedCommands.keys.toList()) {
+      _cancelQueued(id);
+      final write = _activeWrite(id);
+      // Remove only the queued preview. The submitted write still needs its
+      // rollback value until it receives an answer.
+      final state = write != null && !write.hasReport
+          ? write.valueState
+          : _valueBackup[id];
+      if (write == null) _valueBackup.remove(id);
+      _restoreValue(id, state);
     }
+  }
+
+  void _cancelQueued(String id) {
+    _debounceTimers.remove(id)?.cancel();
+    _queuedCommands.remove(id)?.complete(false);
+  }
+
+  void _cancelWrite(String id, {bool keepOutcome = false}) {
+    _cancelQueued(id);
+    _valueBackup.remove(id);
+    final write = _activeWrite(id);
+    if (write == null) return;
+    write.isRemoved = true;
+    if (!keepOutcome) write.owner.complete(false);
   }
 
   @override
   void dispose() {
-    for (final id in {..._pendingCommands.keys, ..._writes.keys}) {
+    for (final id in {..._queuedCommands.keys, ..._writes.keys}) {
       _cancelWrite(id);
     }
     super.dispose();
@@ -207,6 +264,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
   }
 
   Future<bool> setValue(String id, dynamic value) async {
+    if (canWrite?.call() == false) return false;
     ChannelPropertyModel? property = getItem(id);
 
     if (property == null) {
@@ -287,16 +345,11 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
 
     if (channel != null) {
       final completer = Completer<bool>();
-      final previous = _pendingCommands[id];
-      if (previous != null && !previous.isCompleted) {
-        previous.complete(false);
-      }
-      _pendingCommands[id] = completer;
-
-      // Cancel previous debounce if it exists
-      _debounceTimers[id]?.cancel();
+      _cancelQueued(id);
+      _queuedCommands[id] = completer;
 
       // Start new debounce timer
+      final requested = property;
       _debounceTimers[id] = Timer(const Duration(milliseconds: 300), () async {
         _debounceTimers.remove(id);
         // One write at a time: two on their way could be applied in either
@@ -305,12 +358,13 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
         if (previousWrite != null) {
           await previousWrite.done.future;
           // A newer command took over, or the property is gone.
-          if (_pendingCommands[id] != completer) return;
+          if (_queuedCommands[id] != completer) return;
         }
         // Send command and wait for result
-        final write = _PropertyWrite();
+        _queuedCommands.remove(id);
+        final write = _PropertyWrite(completer, requested.valueState);
         _writes[id] = write;
-        await _sendCommandToBackend(channel!, property!, completer, write);
+        await _sendCommandToBackend(channel!, requested, write);
         _writes.remove(id);
         write.done.complete();
 
@@ -350,9 +404,9 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
   Future<void> _sendCommandToBackend(
     ChannelModel channel,
     ChannelPropertyModel property,
-    Completer<bool> completer,
     _PropertyWrite write,
   ) async {
+    final completer = write.owner;
     // Generate a unique request ID for tracking this command through the intent system
     final requestId = const Uuid().v4();
 
@@ -388,20 +442,17 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
             .timeout(writeTimeout),
       );
 
-      // A hide/delete (or a newer command) invalidates this acknowledgement.
-      // It must not revert or clear backups belonging to a restored property.
-      if (_pendingCommands[property.id] != completer) {
-        // The gateway has this value now: that is what a newer command goes
-        // back to when it fails.
-        if (result.success &&
-            !write.isRemoved &&
-            !write.hasSnapshot &&
-            _valueBackup.containsKey(property.id)) {
+      // Never change a restored property or overwrite a queued preview.
+      if (write.isRemoved || _queuedCommands.containsKey(property.id)) {
+        if (!completer.isCompleted) {
+          completer.complete(result.success || isSupersededAnswer(result));
+        }
+        // A live report since dispatch is a better rollback point than the ACK.
+        if (result.success && !write.isRemoved && !write.hasReport) {
           _valueBackup[property.id] = property.valueState;
         }
         return;
       }
-      _pendingCommands.remove(property.id);
 
       // Superseded: writes go one at a time, so a newer batch or composite
       // command of this panel replaced it. That command keeps its own
@@ -440,10 +491,10 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
         completer.complete(false);
       }
     } catch (e) {
-      if (_pendingCommands[property.id] != completer) {
+      if (write.isRemoved || _queuedCommands.containsKey(property.id)) {
+        if (!completer.isCompleted) completer.complete(false);
         return;
       }
-      _pendingCommands.remove(property.id);
       if (kDebugMode) {
         debugPrint(
           '[DEVICES MODULE][CHANNEL PROPERTIES] Exception sending command for property: ${property.id}: $e',
@@ -491,6 +542,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
       return true;
     }
 
+    if (canWrite?.call() == false) return false;
     // Check if any target device is offline before proceeding
     if (_devicesRepository != null) {
       for (final prop in properties) {
@@ -621,15 +673,15 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
     }
   }
 
-  void _revertValue({required String id}) {
+  void _revertValue({required String id}) =>
+      _restoreValue(id, _valueBackup[id]);
+
+  void _restoreValue(String id, PropertyValueState? state) {
     ChannelPropertyModel? property = getItem(id);
 
     if (property != null) {
       replaceItem(
-        property.copyWith(
-          valueState: _valueBackup[property.id],
-          clearValue: _valueBackup[property.id] == null,
-        ),
+        property.copyWith(valueState: state, clearValue: state == null),
       );
 
       notifyListeners();

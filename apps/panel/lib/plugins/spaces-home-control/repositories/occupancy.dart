@@ -8,11 +8,15 @@ typedef OccupancyState = SpacesHomeControlPluginDataOccupancyState;
 
 /// Qualified presence display; no history fallback or occupancy control authority.
 class OccupancyRepository extends ChangeNotifier {
-  OccupancyRepository({required Dio dio, bool Function()? isConnected})
-    : _dio = dio,
-      _isConnected = isConnected ?? (() => true);
+  OccupancyRepository({
+    required Dio dio,
+    bool Function()? isConnected,
+    bool Function(String)? admits,
+  }) : _dio = dio,
+       _canRead = ((id) =>
+           (isConnected?.call() ?? true) && (admits?.call(id) ?? true));
   final Dio _dio;
-  final bool Function() _isConnected;
+  final bool Function(String) _canRead;
   CancelToken? _request;
   String? spaceId;
   OccupancyState? state;
@@ -50,7 +54,7 @@ class OccupancyRepository extends ChangeNotifier {
   Future<void> refresh() async {
     final id = spaceId;
     if (_disposed || id == null || id.isEmpty) return;
-    if (!_isConnected()) {
+    if (!_canRead(id)) {
       markStale();
       return;
     }
@@ -84,7 +88,7 @@ class OccupancyRepository extends ChangeNotifier {
         throw StateError('Unsupported occupancy state');
       }
       if (!_current(id, generation)) return;
-      if (!_isConnected()) {
+      if (!_canRead(id)) {
         markStale();
         return;
       }
@@ -116,7 +120,10 @@ class OccupancyRepository extends ChangeNotifier {
 
 /// Each retained page owns a separate space binding. The last release stops polling.
 class OccupancyRegistry {
-  OccupancyRegistry({required Dio dio}) : _dio = dio;
+  OccupancyRegistry({required Dio dio, bool Function(String)? admits})
+    : _dio = dio,
+      _admits = admits;
+  final bool Function(String)? _admits;
   final Dio _dio;
   final Set<OccupancyRepository> _sessions = {};
   Timer? _timer;
@@ -128,6 +135,7 @@ class OccupancyRegistry {
     final session = OccupancyRepository(
       dio: _dio,
       isConnected: () => _connected,
+      admits: _admits,
     );
     _sessions.add(session);
     _timer ??= Timer.periodic(const Duration(seconds: 15), (_) {
@@ -151,6 +159,8 @@ class OccupancyRegistry {
     await Future.wait([
       for (final session in _sessions.toList())
         if ((spaceId == null || session.spaceId == spaceId) &&
+            session.spaceId != null &&
+            (_admits?.call(session.spaceId!) ?? true) &&
             !(periodic && session.fresh && session.state?.enabled == false))
           session.refresh(),
     ]);

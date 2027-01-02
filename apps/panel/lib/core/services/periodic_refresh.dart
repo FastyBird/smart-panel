@@ -7,8 +7,9 @@ import 'package:flutter/foundation.dart';
 class _RefreshEntry {
 	final String name;
 	final Future<void> Function() callback;
+	final bool onReconnect;
 
-	_RefreshEntry({required this.name, required this.callback});
+	_RefreshEntry({required this.name, required this.callback, required this.onReconnect});
 }
 
 /// Periodically re-fetches module data as a safety net for missed socket
@@ -25,6 +26,11 @@ class PeriodicRefreshService {
 	final Duration _stagger;
 
 	Timer? _timer;
+	Timer? _reconnect;
+	Timer? _staggerTimer;
+	Completer<void>? _staggerDone;
+	int _connection = 0;
+	bool _pendingReconnect = false;
 	final List<_RefreshEntry> _entries = [];
 	bool _refreshInProgress = false;
 	bool _disposed = false;
@@ -40,8 +46,8 @@ class PeriodicRefreshService {
 	/// Register a module refresh callback.
 	///
 	/// [name] is used only for logging.
-	void register(String name, Future<void> Function() callback) {
-		_entries.add(_RefreshEntry(name: name, callback: callback));
+	void register(String name, Future<void> Function() callback, {bool onReconnect = true}) {
+		_entries.add(_RefreshEntry(name: name, callback: callback, onReconnect: onReconnect));
 	}
 
 	/// Start the periodic timer and listen for reconnections.
@@ -63,13 +69,21 @@ class PeriodicRefreshService {
 	void _onConnectionChanged(bool isConnected) {
 		if (_disposed) return;
 
+		_endStagger();
+		_connection++;
+		_pendingReconnect = false;
+		_reconnect?.cancel();
 		if (isConnected) {
-			Future.delayed(const Duration(seconds: 3), () {
+			_reconnect = Timer(const Duration(seconds: 3), () {
 				if (!_disposed && _socketService.isConnected) {
 					if (kDebugMode) {
 						debugPrint('[PERIODIC REFRESH] Socket reconnected — refreshing');
 					}
-					_runRefreshCycle();
+					if (_refreshInProgress) {
+						_pendingReconnect = true;
+					} else {
+						_runRefreshCycle(reconnect: true);
+					}
 				}
 			});
 		}
@@ -81,7 +95,8 @@ class PeriodicRefreshService {
 	/// A snapshot of [_entries] is taken at the start so that a concurrent
 	/// [dispose] (which clears the list) cannot cause a
 	/// [ConcurrentModificationError] while we are suspended on an `await`.
-	Future<void> _runRefreshCycle() async {
+	Future<void> _runRefreshCycle({bool reconnect = false}) async {
+		final connection = _connection;
 		if (_refreshInProgress || _disposed) return;
 		if (!_socketService.isConnected) return;
 
@@ -95,7 +110,8 @@ class PeriodicRefreshService {
 		final snapshot = List<_RefreshEntry>.of(_entries);
 
 		for (final entry in snapshot) {
-			if (_disposed || !_socketService.isConnected) break;
+			if (_disposed || connection != _connection || !_socketService.isConnected) break;
+			if (reconnect && !entry.onReconnect) continue;
 
 			try {
 				await entry.callback();
@@ -110,21 +126,35 @@ class PeriodicRefreshService {
 			}
 
 			// Stagger between modules to spread API load
-			if (!_disposed && _socketService.isConnected) {
-				await Future.delayed(_stagger);
+			if (!_disposed && connection == _connection && _socketService.isConnected) {
+				final done = _staggerDone = Completer<void>();
+				_staggerTimer = Timer(_stagger, _endStagger);
+				await done.future;
 			}
 		}
 
 		_refreshInProgress = false;
+		if (_pendingReconnect && !_disposed) {
+			_pendingReconnect = false;
+			unawaited(_runRefreshCycle(reconnect: true));
+		}
 
 		if (kDebugMode) {
 			debugPrint('[PERIODIC REFRESH] Cycle complete');
 		}
 	}
 
+	void _endStagger() {
+		_staggerTimer?.cancel();
+		_staggerDone?.complete();
+		_staggerDone = null;
+	}
+
 	/// Stop the timer and clean up.
 	void dispose() {
 		_disposed = true;
+		_endStagger();
+		_reconnect?.cancel();
 		_timer?.cancel();
 		_timer = null;
 		_socketService.removeConnectionListener(_onConnectionChanged);

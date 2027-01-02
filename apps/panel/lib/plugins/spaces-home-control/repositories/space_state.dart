@@ -63,18 +63,58 @@ class SpaceStateRepository extends ChangeNotifier {
 
   int _selection = 0;
   String? _selectedSpace;
+  bool _scoped = false;
+  bool _paused = false;
+
+  // Track the last accepted observation, so a failed newer GET cannot
+  // suppress an older success. Null retains demand across disconnection.
+  final _observations = <(String, String), int?>{};
+  int _nextObservation = 0;
+
+  Set<String> requestedObservations(String spaceId) => {
+    for (final (id, hint) in _observations.keys)
+      if (id == spaceId) hint,
+  };
+
+  int? _beginObservation((String, String) key, {bool event = false}) {
+    if (_disposed || (_scoped && key.$1 != _selectedSpace)) return null;
+    if (_paused) {
+      _observations[key] = null;
+      return null;
+    }
+    // A resumed or re-selected room must reject pre-invalidation reads.
+    _observations[key] ??= _nextObservation;
+    final request = ++_nextObservation;
+    if (event) _observations[key] = request;
+    return request;
+  }
+
+  bool _acceptObservation((String, String) key, int request) {
+    final accepted = _observations[key];
+    if (accepted == null || accepted >= request) return false;
+    _observations[key] = request;
+    return true;
+  }
+
+  void invalidateReads() {
+    _selection++;
+    _paused = true;
+    _observations.updateAll((_, _) => null);
+  }
 
   /// On-demand observations belong to the currently opened room. Drop
   /// outstanding replies even if the same room is opened again later.
   void stageSelection(SnapshotBatch batch, String? spaceId) {
     batch.replace(() {
-      if (_selectedSpace == spaceId) return;
+      _paused = false;
+      if (_scoped && _selectedSpace == spaceId) return;
+      _scoped = true;
       _selectedSpace = spaceId;
       _selection++;
+      _observations.clear();
       _lightingStates.clear();
       _climateStates.clear();
       _coversStates.clear();
-      _coversFetchGenerations.clear();
       _sensorStates.clear();
       _suggestions.clear();
       _undoStates.clear();
@@ -89,8 +129,6 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Cached covers states by space ID
   final Map<String, CoversStateModel> _coversStates = {};
-  final Map<String, int> _coversFetchGenerations = {};
-  int _coversGeneration = 0;
   bool _disposed = false;
 
   /// Cached sensor states by space ID
@@ -129,6 +167,10 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update lighting state from WebSocket event
   void updateLightingState(String spaceId, Map<String, dynamic> json) {
+    if (_beginObservation((spaceId, 'LightingStateChanged'), event: true) ==
+        null) {
+      return;
+    }
     try {
       final state = LightingStateModel.fromJson(json, spaceId: spaceId);
       _lightingStates[spaceId] = state;
@@ -148,16 +190,18 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch lighting state from API
   Future<LightingStateModel?> fetchLightingState(String spaceId) async {
-    final selection = _selection;
+    final key = (spaceId, 'LightingStateChanged');
+    final request = _beginObservation(key);
+    if (request == null) return null;
     try {
       final response = await _apiClient.getSpacesModuleSpaceLightingState(
         id: spaceId,
       );
 
-      if (_disposed || selection != _selection) return null;
       if (response.response.statusCode == 200) {
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = LightingStateModel.fromJson(data, spaceId: spaceId);
+        if (!_acceptObservation(key, request)) return null;
         _lightingStates[spaceId] = state;
         notifyListeners();
         return state;
@@ -189,6 +233,10 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update climate state from WebSocket event
   void updateClimateState(String spaceId, Map<String, dynamic> json) {
+    if (_beginObservation((spaceId, 'ClimateStateChanged'), event: true) ==
+        null) {
+      return;
+    }
     try {
       final state = ClimateStateModel.fromJson(json, spaceId: spaceId);
       _climateStates[spaceId] = state;
@@ -208,16 +256,18 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch climate state from API
   Future<ClimateStateModel?> fetchClimateState(String spaceId) async {
-    final selection = _selection;
+    final key = (spaceId, 'ClimateStateChanged');
+    final request = _beginObservation(key);
+    if (request == null) return null;
     try {
       final response = await _apiClient.getSpacesModuleSpaceClimate(
         id: spaceId,
       );
 
-      if (_disposed || selection != _selection) return null;
       if (response.response.statusCode == 200) {
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = ClimateStateModel.fromJson(data, spaceId: spaceId);
+        if (!_acceptObservation(key, request)) return null;
         _climateStates[spaceId] = state;
         notifyListeners();
         return state;
@@ -249,8 +299,9 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update covers state from WebSocket event
   void updateCoversState(String spaceId, Map<String, dynamic> json) {
-    if (_disposed) return;
-    _coversFetchGenerations[spaceId] = ++_coversGeneration;
+    if (_beginObservation((spaceId, 'CoversStateChanged'), event: true) == null) {
+      return;
+    }
     try {
       final state = CoversStateModel.fromJson(json, spaceId: spaceId);
       _coversStates[spaceId] = state;
@@ -270,18 +321,16 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch covers state from API
   Future<CoversStateModel?> fetchCoversState(String spaceId) async {
-    if (_disposed) return null;
-    final generation = ++_coversGeneration;
-    _coversFetchGenerations[spaceId] = generation;
+    final key = (spaceId, 'CoversStateChanged');
+    final request = _beginObservation(key);
+    if (request == null) return null;
     try {
       final response = await _apiClient.getSpacesModuleSpaceCovers(id: spaceId);
 
       if (response.response.statusCode == 200) {
-        if (_disposed || _coversFetchGenerations[spaceId] != generation) {
-          return null;
-        }
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = CoversStateModel.fromJson(data, spaceId: spaceId);
+        if (!_acceptObservation(key, request)) return null;
         _coversStates[spaceId] = state;
         notifyListeners();
         return state;
@@ -313,6 +362,9 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update sensor state from WebSocket event
   void updateSensorState(String spaceId, Map<String, dynamic> json) {
+    if (_beginObservation((spaceId, 'SensorStateChanged'), event: true) == null) {
+      return;
+    }
     try {
       final state = SensorStateModel.fromJson(json, spaceId: spaceId);
       _sensorStates[spaceId] = state;
@@ -332,13 +384,14 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch sensor state from API
   Future<SensorStateModel?> fetchSensorState(String spaceId) async {
-    final selection = _selection;
+    final key = (spaceId, 'SensorStateChanged');
+    final request = _beginObservation(key);
+    if (request == null) return null;
     try {
       final response = await _apiClient.getSpacesModuleSpaceSensors(
         id: spaceId,
       );
 
-      if (_disposed || selection != _selection) return null;
       if (response.response.statusCode == 200) {
         // Prefer typed response data and convert to JSON for existing model
         final apiData = response.data.data;
@@ -346,6 +399,7 @@ class SpaceStateRepository extends ChangeNotifier {
           apiData.toJson(),
           spaceId: spaceId,
         );
+        if (!_acceptObservation(key, request)) return null;
         _sensorStates[spaceId] = state;
         notifyListeners();
         return state;
@@ -1269,6 +1323,7 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch all state for a space
   Future<void> fetchAllState(String spaceId) async {
+    if (_disposed || (_scoped && _selectedSpace != spaceId)) return;
     _loadingCount++;
     notifyListeners();
 
@@ -1286,7 +1341,7 @@ class SpaceStateRepository extends ChangeNotifier {
       if (_loadingCount > 0) {
         _loadingCount--;
       }
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -1295,7 +1350,7 @@ class SpaceStateRepository extends ChangeNotifier {
     _lightingStates.clear();
     _climateStates.clear();
     _coversStates.clear();
-    _coversFetchGenerations.clear();
+    _observations.clear();
     _sensorStates.clear();
     _suggestions.clear();
     _undoStates.clear();
@@ -1308,7 +1363,7 @@ class SpaceStateRepository extends ChangeNotifier {
     _lightingStates.remove(spaceId);
     _climateStates.remove(spaceId);
     _coversStates.remove(spaceId);
-    _coversFetchGenerations.remove(spaceId);
+    _observations.removeWhere((key, _) => key.$1 == spaceId);
     _sensorStates.remove(spaceId);
     _suggestions.remove(spaceId);
     _undoStates.remove(spaceId);
@@ -1384,7 +1439,7 @@ class SpaceStateRepository extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _coversFetchGenerations.clear();
+    _observations.clear();
     super.dispose();
   }
 }
