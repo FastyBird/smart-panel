@@ -6,13 +6,20 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:event_bus/event_bus.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/periodic_refresh.dart';
+import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
+import 'package:fastybird_smart_panel/core/services/visual_density.dart';
+import 'package:fastybird_smart_panel/modules/automations/module.dart';
+import 'package:fastybird_smart_panel/modules/config/module.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/module.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/service.dart';
+import 'package:fastybird_smart_panel/modules/deck/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/module.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/channel_controls.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/device_controls.dart';
@@ -21,11 +28,21 @@ import 'package:fastybird_smart_panel/modules/devices/service.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occurrences.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
+import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
+import 'package:fastybird_smart_panel/modules/intents/module.dart';
 import 'package:fastybird_smart_panel/modules/scenes/module.dart';
+import 'package:fastybird_smart_panel/modules/scenes/repositories/scenes.dart';
 import 'package:fastybird_smart_panel/modules/scenes/service.dart';
+import 'package:fastybird_smart_panel/modules/security/module.dart';
+import 'package:fastybird_smart_panel/modules/security/types/security.dart';
+import 'package:fastybird_smart_panel/modules/weather/module.dart';
 import 'package:fastybird_smart_panel/plugins/pages-device-detail/views/view.dart';
 import 'package:fastybird_smart_panel/plugins/scenes-local/views/local_action.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/module.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+part 'display_scope_acceptance.dart';
 
 typedef Json = Map<String, dynamic>;
 const directory = String.fromEnvironment('FB_DDS_TRACE_DIR');
@@ -432,7 +449,6 @@ void runTrace(FakeAsync clock, Json input, String size, String panel) {
   } finally {
     scheduler.dispose();
     unawaited(subscription.cancel());
-    locator<DevicesService>().dispose();
     locator<ScenesService>().dispose();
     locator<DashboardService>().dispose();
     devices.dispose();
@@ -444,6 +460,10 @@ void runTrace(FakeAsync clock, Json input, String size, String panel) {
 }
 
 void main() {
+  if (_acceptanceDir.isNotEmpty) {
+    _acceptanceTests();
+    return;
+  }
   if (directory.isEmpty) {
     throw StateError('Use apps/backend/test/fixtures/display-scope/run.sh');
   }

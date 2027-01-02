@@ -193,6 +193,7 @@ class _Panel {
   late final DisplaySnapshotService snapshots;
   late final DeckService deck;
   Map<String, dynamic>? sceneResult;
+  final actions = <Map<String, dynamic>>[];
 
   Future<void> start() async {
     await locator.reset();
@@ -227,6 +228,32 @@ class _Panel {
               );
               return;
             }
+          }
+          if (options.method == 'POST' && path.endsWith('/trigger')) {
+            expect(
+              jsonDecode(jsonEncode(options.data)),
+              _fixture('trigger-request'),
+            );
+          }
+          if (options.method != 'GET' && actions.isNotEmpty) {
+            final action = actions.removeAt(0);
+            expect(action['method'], options.method);
+            expect(action['path'], path);
+            if (options.method == 'PATCH') {
+              expect(jsonDecode(jsonEncode(options.data)), {
+                'data': path == _me
+                    ? {'space_id': action['data']['space_id']}
+                    : {'enabled': action['data']['enabled']},
+              });
+            }
+            handler.resolve(
+              Response<Map<String, dynamic>>(
+                requestOptions: options,
+                statusCode: options.method == 'POST' ? 201 : 200,
+                data: action,
+              ),
+            );
+            return;
           }
           final body = switch (path) {
             _me => <String, dynamic>{
@@ -531,27 +558,28 @@ void scopedStartupTests() {
 
   for (final type in ['zone', 'entry']) {
     test('an assigned $type uses shared pages and no room views', () async {
-      final panel = _Panel('kitchen');
-      final space = panel.data['spaces'].firstWhere(
-        (s) => s['id'] == panel.data['space_id'],
-      );
-      space['type'] = type;
-      panel.data['views'] = [
-        if (type == 'entry') 'entry',
-        'security',
-        'energy',
-      ];
-      if (type == 'entry') {
-        panel.data['domains'] = null;
-      } else {
-        panel.data['domains']['views'] = [];
-      }
+      final panel = _Panel(type);
       await panel.start();
       expect(
         panel.deck.items.whereType<SystemViewItem>().map((v) => v.viewType),
         [if (type == 'entry') SystemViewType.entry],
       );
       expect(panel.deck.items.whereType<DomainViewItem>(), isEmpty);
+      final current = panel.snapshots.current!;
+      expect(
+        locator<EnergyRepository>().headerSummaryFor('home', EnergyRange.today),
+        isNotNull,
+      );
+      final devices = locator<DevicesService>().devices.values;
+      if (type == 'entry') {
+        expect(devices.map((d) => d.name), contains('Study lock'));
+        expect(locator<ScenesService>().triggerableScenes.single.name, 'Away');
+        expect(current.domains, isNull);
+      } else {
+        expect(current.domains!.memberDeviceIds, hasLength(3));
+        expect(devices, hasLength(5));
+        expect(locator<ScenesService>().scenes, isEmpty);
+      }
       expect(panel.deck.startItem, panel.deck.items.first);
     });
   }
@@ -562,21 +590,15 @@ void scopedStartupTests() {
       final panel = _Panel('master');
       await panel.start();
       final overview = panel.data;
-      final kitchen = _fixture('kitchen')['data'];
-      final id = kitchen['space_id'];
+      final kitchen = _fixture('master-kitchen')['data'];
+      final id = kitchen['master']['open_room_id'];
       expect(
         panel.snapshots.current!.master!.rooms.any(
           (room) => room.temperature == 18.5,
         ),
         isTrue,
       );
-      panel.envelope['data'] = <String, dynamic>{
-        ...kitchen,
-        'space_id': overview['space_id'],
-        'spaces': overview['spaces'],
-        'views': overview['views'],
-        'master': {...overview['master'], 'open_room_id': id},
-      };
+      panel.envelope['data'] = kitchen;
       expect(
         await panel.snapshots.selectMasterRoom(id),
         DisplaySnapshotResult.ready,
@@ -691,6 +713,72 @@ void scopedStartupTests() {
   );
 
   test(
+    'unassigned keeps shared inputs and explicit pages without room controls',
+    () async {
+      final panel = _Panel('setup');
+      await panel.start();
+      expect(locator<SpacesRepository>().rooms, hasLength(4));
+      expect(
+        locator<DevicesService>().devices.values.map((d) => d.name),
+        unorderedEquals([
+          'Outdoor temperature',
+          'Porch temperature',
+          'Doorbell',
+        ]),
+      );
+      expect(locator<DashboardService>().pages, hasLength(2));
+      expect(locator<ScenesService>().scenes, isEmpty);
+      expect(
+        locator<EnergyRepository>().headerSummaryFor('home', EnergyRange.today),
+        isNull,
+      );
+      expect(panel.deck.isInitialized, isFalse);
+    },
+  );
+
+  test('an unavailable hidden page leaves its valid siblings usable', () async {
+    final panel = _Panel('broken');
+    await panel.start();
+    expect(panel.snapshots.current!.unavailable.single.kind, 'page');
+    expect(locator<DashboardService>().pages, hasLength(2));
+    expect(panel.deck.startItem, isA<SystemViewItem>());
+    expect(
+      panel.deck.items.map((item) => item.id),
+      contains(panel.data['home']['page_id']),
+    );
+    expect(locator<DevicesService>().devices, hasLength(4));
+  });
+
+  test(
+    'display toggles and a partial scene use backend answers without expanding actions',
+    () async {
+      final panel = _Panel('kitchen');
+      await panel.start();
+      panel.actions.addAll(['enabled', 'disabled', 'partial'].map(_fixture));
+      final service = locator<AutomationsService>();
+      final id = panel.snapshots.current!.automations.single.id;
+      for (final enabled in [true, false]) {
+        final result = service.setEnabled(id, enabled);
+        expect(service.getAutomation(id)!.pending, isTrue);
+        expect(await result, AutomationToggleResult.success);
+        expect(service.getAutomation(id)!.pending, isFalse);
+        expect(service.getAutomation(id)!.enabled, enabled);
+      }
+      final sceneId = panel.snapshots.current!.scenes.single.id;
+      final outcome = await locator<ScenesRepository>().triggerScene(sceneId);
+      expect(outcome.success, isFalse);
+      expect(outcome.successCount, 1);
+      expect(outcome.failureCount, 1);
+      expect(locator<ActionsRepository>().actions, isEmpty);
+      expect(panel.actions, isEmpty);
+      expect(panel.requests.skip(3), [
+        ...List.filled(2, 'PATCH /modules/automations/automations/$id/enabled'),
+        'POST /modules/scenes/scenes/$sceneId/trigger',
+      ]);
+    },
+  );
+
+  test(
     'scene metadata handles partial, confirmed and unconfirmed results without action reads',
     () async {
       final panel = _Panel('kitchen');
@@ -739,6 +827,52 @@ void scopedStartupTests() {
         panel.requests.skip(3),
         List.filled(5, 'POST /modules/scenes/scenes/$id/trigger'),
       );
+    },
+  );
+
+  test(
+    'a room move evicts the old light, controls, scene and routine while retaining the private page',
+    () async {
+      final panel = _Panel('kitchen');
+      await panel.start();
+      final before = panel.snapshots.current!;
+      final lamp = before.devices.singleWhere((d) => d.type == 'virtual');
+      panel.actions.add(_fixture('assignment'));
+      panel.envelope = _fixture('reassigned');
+      expect(
+        await locator<DisplayRepository>().setDisplaySpace(
+          panel.data['space_id'],
+        ),
+        isTrue,
+      );
+      expect(await panel.snapshots.refresh(), DisplaySnapshotResult.ready);
+      expect(panel.snapshots.current!.displayId, before.displayId);
+      expect(panel.deck.display?.spaceId, panel.data['space_id']);
+      expect(locator<DevicesService>().getDevice(lamp.id), isNull);
+      expect(
+        locator<DevicesService>().devices.values.map((d) => d.name),
+        contains('Hall lamp'),
+      );
+      expect(
+        locator<DeviceControlsRepository>().getItems().any(
+          (c) => c.device == lamp.id,
+        ),
+        isFalse,
+      );
+      expect(
+        locator<ChannelControlsRepository>().getItems().any(
+          (c) => lamp.channels.any((channel) => c.channel == channel.id),
+        ),
+        isFalse,
+      );
+      expect(locator<ScenesService>().scenes, isEmpty);
+      expect(locator<AutomationsRepository>().automations, isEmpty);
+      expect(
+        locator<DashboardService>().pages.keys,
+        orderedEquals(before.pages.map((p) => p.id)),
+      );
+      expect(panel.requests.skip(3), ['PATCH $_me', 'GET $_me/snapshot']);
+      expect(panel.selections.last, {'protocol': '1'});
     },
   );
 

@@ -1,5 +1,11 @@
 # Two displays in one home
 
+For the full DDS-9 matrix and paired Fastify and Flutter measurements run
+`bash apps/backend/test/fixtures/display-scope/acceptance.sh`. See the
+[acceptance report](../../../../../docs/display-scope-acceptance.md) for results, limits and recovery.
+
+## Historical DDS-1 baseline
+
 Run from the repository root with the usual backend dependencies and generated specs, Flutter 3.41.5,
 panel packages and generated API client available.
 
@@ -21,7 +27,7 @@ channels, properties and controls, device-detail pages and a scene with two writ
 adds 44 study sensors and preserves existing IDs. Only the six or fifty unhidden devices count toward
 the Devices list. Each has three channels.
 
-`home.expected[panel].present` and `.absent` partition the top-level IDs for **future scoped delivery**.
+`home.expected[panel].present` and `.absent` partition the top-level IDs for scoped delivery.
 Channels, properties and controls follow their owning device. The physical source stays internal. A
 scene's actions do not confer visibility of the other lamp.
 
@@ -32,7 +38,7 @@ scene's actions do not confer visibility of the other lamp.
 
 Passing `'hall'` as owner transfers the private page and its porch sensor together. A separate live
 page update after the measured phases verifies that the page disappears in the kitchen and appears
-in the hall. Both panels already have the porch sensor in their current whole-home inventory.
+in the hall. Both legacy panels already have the porch sensor in their whole-home inventory.
 
 ## What the counters cover
 

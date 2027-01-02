@@ -5,7 +5,7 @@ Type: technical
 Scope: backend, panel, docs
 Size: medium
 Parent: EPIC-DISPLAY-DATA-SCOPING
-Status: planned
+Status: done
 Priority: P0
 Created: 2026-12-30
 GitHub: [#2060](https://github.com/FastyBird/smart-panel/issues/2060)
@@ -39,14 +39,14 @@ Android hardware certification, arbitrary timing targets or implementing new spa
 
 ## 4. Acceptance criteria
 
-- [ ] For the fixed 50-device, 150-channel case there are zero per-device and per-channel control requests, and
+- [x] For the fixed 50-device, 150-channel case there are zero per-device and per-channel control requests, and
       Devices data fits the documented fixed batch bound. Show total calls, bytes and time to first usable view
       before and after.
-- [ ] An unrelated device update reaches neither test panel unless explicitly referenced. Shared entities reach
+- [x] An unrelated device update reaches neither test panel unless explicitly referenced. Shared entities reach
       each eligible display exactly once. Administration retains its expected view.
-- [ ] Verify room, zone, Master, Entry, signage and unassigned behavior, including alarms, doorbell, security,
+- [x] Verify room, zone, Master, Entry, signage and unassigned behavior, including alarms, doorbell, security,
       energy, scene outcomes, automation toggles and failed references.
-- [ ] Exercise assignment changes, a restarted backend and partial reads. Publish reproducible fixture commands,
+- [x] Exercise assignment changes, a restarted backend and partial reads. Publish reproducible fixture commands,
       sanitized results, protocol rollout and recovery instructions.
 
 ## 5. Verification
@@ -58,3 +58,12 @@ foreign ID into a fixture response and confirm the assertion detects it.
 
 Separate deterministic count and isolation checks from environment-sensitive timing. Keep the existing whole-house
 admin use case covered.
+
+## 7. Results
+
+Run `bash apps/backend/test/fixtures/display-scope/acceptance.sh` from the repository root.
+The [acceptance report](../../docs/display-scope-acceptance.md) records the paired measurements,
+isolation checks, failure cases and rollout procedure. On the fixed home, each panel reached the
+shared page in three GETs with zero control requests. Timings cover Flutter replay through deck
+construction and exclude network latency and rendering. The SQL count excludes a concurrent query
+on the same connection. Doorbell deliveries include the event property ID verified by the gateway.
