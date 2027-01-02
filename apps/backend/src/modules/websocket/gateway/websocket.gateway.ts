@@ -76,6 +76,12 @@ const belongsToUser = (user: ClientUserDto, userId: string): boolean =>
 @WebSocketGateway()
 export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
 	private gatewayEnabled = false;
+	private displaySession?: (id: string) => string | undefined;
+
+	/** Legacy panels apply Display.Updated themselves. A replaced socket must not apply it too. */
+	registerDisplaySessionResolver(resolve: (id: string) => string | undefined): void {
+		this.displaySession = resolve;
+	}
 
 	@WebSocketServer()
 	private readonly server: Server;
@@ -833,6 +839,13 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 				timestamp: new Date().toISOString(),
 			},
 		};
+
+		if ((event as DisplaysEventType) === DisplaysEventType.DISPLAY_UPDATED && this.displaySession) {
+			const socketId = typeof payload?.id === 'string' ? this.displaySession(payload.id) : undefined;
+			if (socketId) this.server.to(socketId).emit('event', message);
+			this.server.to(EXCHANGE_ROOM).emit('event', message);
+			return;
+		}
 
 		// Check if this is a display-targeted event
 		const displayId = (payload as Record<string, unknown> | undefined)?.display_id as string | undefined;

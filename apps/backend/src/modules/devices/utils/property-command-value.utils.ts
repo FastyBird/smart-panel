@@ -100,7 +100,13 @@ export const matchesInvalidValue = (invalidValue: string | number | boolean, val
 };
 
 /** The part of a property the validation of a command value reads */
-export type PropertyCommandValueConstraints = Pick<ChannelPropertyEntity, 'dataType' | 'format' | 'invalid' | 'step'>;
+export type PropertyCommandValueConstraints = Pick<
+	ChannelPropertyEntity,
+	'dataType' | 'format' | 'invalid' | 'step'
+> & {
+	/** Some transports distinguish e.g. JSON false from the string "false". */
+	readonly strictCommandValues?: boolean;
+};
 
 export const validatePropertyCommandValue = (
 	property: PropertyCommandValueConstraints,
@@ -168,6 +174,10 @@ export const validatePropertyCommandValue = (
 
 		default:
 			return { valid: false, reason: `Unsupported property data type: ${property.dataType}` };
+	}
+
+	if (property.strictCommandValues && rawValue !== value) {
+		return { valid: false, reason: 'Invalid command value type' };
 	}
 
 	if (property.invalid !== null && matchesInvalidValue(property.invalid, value)) {

@@ -1,12 +1,17 @@
 import { validate } from 'class-validator';
 import isUndefined from 'lodash.isundefined';
 import omitBy from 'lodash.omitby';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, QueryFailedError, Repository } from 'typeorm';
 
 import { Injectable, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
+import {
+	SqliteCommitGuardRefusedError,
+	SqliteDataSource,
+	registerSqliteCommitGuard,
+} from '../../../common/database/sqlite-data-source';
 import { createExtensionLogger } from '../../../common/logger';
 import { toInstance, toSnakeCase } from '../../../common/utils/transform.utils';
 import { describeValidationErrors } from '../../../common/validation/validation-errors.utils';
@@ -28,11 +33,29 @@ export interface DisplayDeviceLifecycle extends DisplayAssignmentWriter {
 	remove(displayId: string, removeRegistration: (manager: EntityManager) => Promise<void>): Promise<void>;
 }
 
+export type DisplaySettingsSource = 'admin' | 'panel';
+type DisplayUpdateContext = { source: DisplaySettingsSource; startedAt: number } | { guard: DisplayCommandGuard };
+
+export interface DisplaySettingsRouter {
+	guard(id: string, changes: Partial<DisplayEntity>): DisplayCommandGuard | undefined;
+	saved(id: string, changes: Partial<DisplayEntity>, source: DisplaySettingsSource, startedAt: number): void;
+}
+
+export interface DisplayCommandGuard {
+	allowed(): Promise<boolean>;
+	current(): boolean;
+}
+
 @Injectable()
 export class DisplaysService {
 	private readonly logger = createExtensionLogger(DISPLAYS_MODULE_NAME, 'DisplaysService');
 
 	private deviceLifecycle?: DisplayDeviceLifecycle;
+	private settingsRouter?: DisplaySettingsRouter;
+
+	registerSettingsRouter(router: DisplaySettingsRouter): void {
+		this.settingsRouter = router;
+	}
 
 	registerDeviceLifecycle(lifecycle: DisplayDeviceLifecycle): void {
 		this.deviceLifecycle = lifecycle;
@@ -118,12 +141,34 @@ export class DisplaysService {
 		return savedDisplay;
 	}
 
+	/** Save the validated settings once. Hardware delivery has its own outcome. */
+	async update(id: string, dto: UpdateDisplayDto, source: DisplaySettingsSource = 'admin'): Promise<DisplayEntity> {
+		const startedAt = performance.now();
+		const settings = toInstance(UpdateDisplayDto, dto, { excludeExtraneousValues: false });
+		return this.queueUpdate(id, settings, { source, startedAt });
+	}
+
+	/** The property platform re-enters only the owner, never the command router. */
+	async updateFromCommand(id: string, dto: UpdateDisplayDto, guard: DisplayCommandGuard): Promise<DisplayEntity> {
+		return this.queueUpdate(id, dto, { guard });
+	}
+
+	/** A save begun just before the new socket became ready must be part of initial sync. */
+	async settingsForSync(id: string): Promise<DisplayEntity> {
+		await this.updates.get(id);
+		return this.getOneOrThrow(id);
+	}
+
 	/**
 	 * Updates of one display run one after another. Home mode and home page are only valid together: an update checked
 	 * against a display that another one is just changing could store a pair that nobody asked for.
 	 */
-	async update(id: string, updateDto: UpdateDisplayDto): Promise<DisplayEntity> {
-		const result = (this.updates.get(id) ?? Promise.resolve()).then(() => this.applyUpdate(id, updateDto));
+	private async queueUpdate(
+		id: string,
+		updateDto: UpdateDisplayDto,
+		context: DisplayUpdateContext,
+	): Promise<DisplayEntity> {
+		const result = (this.updates.get(id) ?? Promise.resolve()).then(() => this.applyUpdate(id, updateDto, context));
 		const settled = result.then(
 			(): void => undefined,
 			(): void => undefined,
@@ -140,7 +185,11 @@ export class DisplaysService {
 		}
 	}
 
-	private async applyUpdate(id: string, updateDto: UpdateDisplayDto): Promise<DisplayEntity> {
+	private async applyUpdate(
+		id: string,
+		updateDto: UpdateDisplayDto,
+		context: DisplayUpdateContext,
+	): Promise<DisplayEntity> {
 		this.logger.debug(`Updating display with id=${id}`);
 
 		const display = await this.getOneOrThrow(id);
@@ -167,9 +216,35 @@ export class DisplaysService {
 			return display;
 		}
 
-		// Only the changed columns: saving the loaded display would put back what another request stored meanwhile
-		await this.repository.update(id, changes);
+		// Full admin forms include unchanged audio fields. Only actual changes can require a grant.
+		const guard = 'guard' in context ? context.guard : this.settingsRouter?.guard(id, changes);
 
+		// Only the changed columns: saving the loaded display would put back what another request stored meanwhile
+		const save = async (repository: Repository<DisplayEntity>) => {
+			if (guard && (!(await guard.allowed()) || !guard.current())) {
+				throw new DisplaysValidationException('Display command is no longer available.');
+			}
+			await repository.update(id, changes);
+		};
+		if (guard && this.dataSource instanceof SqliteDataSource) {
+			try {
+				await this.dataSource.transactionWithWriteIntent(async (manager) => {
+					registerSqliteCommitGuard(manager, () => guard.current());
+					await save(manager.getRepository(DisplayEntity));
+				});
+			} catch (error) {
+				const cause: unknown = error instanceof QueryFailedError ? error.driverError : error;
+				if (cause instanceof SqliteCommitGuardRefusedError && !guard.current()) {
+					throw new DisplaysValidationException('Display command is no longer available.');
+				}
+				throw error;
+			}
+		} else {
+			await save(this.repository);
+		}
+
+		// The preferences are committed even if reloading or reconciling the display device fails.
+		if ('source' in context) this.settingsRouter?.saved(id, changes, context.source, context.startedAt);
 		const updatedDisplay = await this.getOneOrThrow(id);
 
 		this.logger.debug(`Successfully updated display with id=${id}`);
@@ -316,10 +391,8 @@ export class DisplaysService {
 		return display;
 	}
 
-	private async validateDto<T extends object>(DtoClass: new () => T, dto: any): Promise<T> {
-		const dtoInstance = toInstance(DtoClass, dto, {
-			excludeExtraneousValues: false,
-		});
+	private async validateDto<T extends object>(DtoClass: new () => T, dto: unknown): Promise<T> {
+		const dtoInstance = dto instanceof DtoClass ? dto : toInstance(DtoClass, dto, { excludeExtraneousValues: false });
 
 		const errors = await validate(dtoInstance, {
 			whitelist: true,

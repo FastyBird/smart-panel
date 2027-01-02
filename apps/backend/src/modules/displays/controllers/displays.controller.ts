@@ -126,7 +126,7 @@ export class DisplaysController {
 
 		this.logger.debug(`Updating display with id=${auth.ownerId}`);
 
-		const display = await this.displaysService.update(auth.ownerId, body.data);
+		const display = await this.displaysService.update(auth.ownerId, body.data, 'panel');
 
 		// Resolve home page for the display
 		const resolved = await this.homeResolutionService.resolveHomePage(display);

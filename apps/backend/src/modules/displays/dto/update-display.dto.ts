@@ -25,6 +25,13 @@ import {
 } from '../../system/system.constants';
 import { HomeMode } from '../displays.constants';
 
+// Older Displays clients sent fractional percentages. Check the original value first
+// so implicit conversion or rounding cannot admit strings or out-of-range levels.
+function displayLevel({ obj, key }: { obj: Record<string, unknown>; key: string }): unknown {
+	const value = obj[key];
+	return typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : (value ?? undefined);
+}
+
 @ApiSchema({ name: 'DisplaysModuleUpdateDisplay' })
 export class UpdateDisplayDto {
 	@ApiPropertyOptional({
@@ -143,9 +150,9 @@ export class UpdateDisplayDto {
 		example: 100,
 	})
 	@Expose()
-	@Transform(({ value }: { value: unknown }) => (value === null ? undefined : value))
+	@Transform(displayLevel, { toClassOnly: true })
 	@IsOptional()
-	@IsNumber({}, { message: '[{"field":"brightness","reason":"Brightness must be a number."}]' })
+	@IsInt({ message: '[{"field":"brightness","reason":"Brightness must be an integer."}]' })
 	@Min(0, { message: '[{"field":"brightness","reason":"Brightness must be at least 0."}]' })
 	@Max(100, { message: '[{"field":"brightness","reason":"Brightness must be at most 100."}]' })
 	brightness?: number;
@@ -304,9 +311,9 @@ export class UpdateDisplayDto {
 		example: 50,
 	})
 	@Expose()
-	@Transform(({ value }: { value: unknown }) => (value === null ? undefined : value))
+	@Transform(displayLevel, { toClassOnly: true })
 	@IsOptional()
-	@IsNumber({}, { message: '[{"field":"speaker_volume","reason":"Speaker volume must be a number."}]' })
+	@IsInt({ message: '[{"field":"speaker_volume","reason":"Speaker volume must be an integer."}]' })
 	@Min(0, { message: '[{"field":"speaker_volume","reason":"Speaker volume must be at least 0."}]' })
 	@Max(100, { message: '[{"field":"speaker_volume","reason":"Speaker volume must be at most 100."}]' })
 	speaker_volume?: number;
@@ -334,9 +341,9 @@ export class UpdateDisplayDto {
 		example: 50,
 	})
 	@Expose()
-	@Transform(({ value }: { value: unknown }) => (value === null ? undefined : value))
+	@Transform(displayLevel, { toClassOnly: true })
 	@IsOptional()
-	@IsNumber({}, { message: '[{"field":"microphone_volume","reason":"Microphone volume must be a number."}]' })
+	@IsInt({ message: '[{"field":"microphone_volume","reason":"Microphone volume must be an integer."}]' })
 	@Min(0, { message: '[{"field":"microphone_volume","reason":"Microphone volume must be at least 0."}]' })
 	@Max(100, { message: '[{"field":"microphone_volume","reason":"Microphone volume must be at most 100."}]' })
 	microphone_volume?: number;

@@ -14,6 +14,7 @@ export class PropertyCommandEntrySnapshot {
 	private stopped = false;
 	private references = 1;
 	private overflow = false;
+	readonly startedAt = performance.now();
 	readonly deadlineAt = Date.now() + 30_000;
 
 	private constructor(
