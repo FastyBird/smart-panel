@@ -32,6 +32,8 @@ import {
 } from './entities/devices-display.entity';
 import { DisplayCapabilitiesService } from './services/display-capabilities.service';
 import { DisplayDeviceLifecycleService } from './services/display-device-lifecycle.service';
+import { DisplayTelemetryFreshnessService } from './services/display-telemetry-freshness.service';
+import { DisplayTelemetryService } from './services/display-telemetry.service';
 
 class DisplayDeviceConfig extends PluginConfigModel {
 	type = DEVICES_DISPLAY_PLUGIN_NAME;
@@ -54,7 +56,12 @@ function refuseStructuralUpdate(): never {
 		ExtensionsModule,
 		WebsocketModule,
 	],
-	providers: [DisplayDeviceLifecycleService, DisplayCapabilitiesService],
+	providers: [
+		DisplayDeviceLifecycleService,
+		DisplayCapabilitiesService,
+		DisplayTelemetryFreshnessService,
+		DisplayTelemetryService,
+	],
 	exports: [DisplayDeviceLifecycleService, DisplayCapabilitiesService],
 })
 export class DevicesDisplayPlugin implements OnModuleInit {

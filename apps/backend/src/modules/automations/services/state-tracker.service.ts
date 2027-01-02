@@ -9,6 +9,7 @@ import {
 	OnlineDeviceState,
 } from '../../devices/devices.constants';
 import { ChannelPropertyEntity, DeviceEntity } from '../../devices/entities/devices.entity';
+import { PROPERTY_VALUE_BASELINE } from '../../devices/models/property-sample.model';
 import { PropertyValueState } from '../../devices/models/property-value-state.model';
 import { ChannelsPropertiesService } from '../../devices/services/channels.properties.service';
 import { DeviceConnectionStateService } from '../../devices/services/device-connection-state.service';
@@ -131,6 +132,7 @@ export class AutomationStateTrackerService implements OnModuleDestroy {
 		this.tracker = new StateTracker(clock ?? systemTrackerClock, {
 			onTrack: (propertyId) => this.startBaseline(propertyId),
 			onUntrack: (propertyId) => this.forgetDevice(propertyId),
+			isCurrent: (propertyId) => this.propertyValueService.isSampleLeaseCurrent(propertyId),
 			onError: (error, propertyId) => {
 				this.logger.error(`A watch of property id=${propertyId} failed: ${describeError(error)}`);
 			},
@@ -253,6 +255,7 @@ export class AutomationStateTrackerService implements OnModuleDestroy {
 			if (options.requireState && (property.value === null || property.value === undefined)) return;
 
 			const snapshot = toStateSnapshot(property.value, property.dataType);
+			if (property.value && Object.hasOwn(property.value, PROPERTY_VALUE_BASELINE)) snapshot.baseline = true;
 			const held = this.heldReports.get(property.id);
 
 			// While the reachability of a newly learned device is being read, reports wait, so a "for"

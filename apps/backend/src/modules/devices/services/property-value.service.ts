@@ -171,7 +171,10 @@ export class PropertyValueService {
 
 	private sampleGeneration = 0;
 	private readonly samples = new Map<string, QualifiedPropertySample & Pick<PropertySampleEvidence, 'isCurrent'>>();
-	private readonly liveWatermarks = new Map<string, { sampledAt: number; invalid: boolean }>();
+	private readonly liveWatermarks = new Map<
+		string,
+		{ sampledAt: number; invalid: boolean; gatewayClockGrant?: true }
+	>();
 	/** Sample times of the latest live device reports per property, oldest first (process-local). */
 	private readonly reportTimes = new Map<string, number[]>();
 	/** Cached states shown from a replay of unknown age: displayed, never recorded in history. */
@@ -287,6 +290,7 @@ export class PropertyValueService {
 		property: ChannelPropertyEntity,
 		value: string | boolean | number | null,
 		evidence: PropertySampleEvidence,
+		onAccepted?: (result: PropertyValueWriteResult) => void,
 	): Promise<PropertyValueWriteResult> {
 		// Arrival order is fixed before any asynchronous step (lock, storage lookup).
 		const ingress = evidence.ingressSequence ?? nextSampleIngress();
@@ -307,9 +311,23 @@ export class PropertyValueService {
 				const live = evidence.provenance === 'live' && evidence.commandEcho !== true;
 				const validClock = this.isClockValid(evidence);
 				const validSemantic = this.isSemanticValid(property, evidence);
+				// A gateway clock correction can leave the previous grant's timestamp in the
+				// future. Only a fresh, revalidated report in this clock domain can replace it.
+				// Never clear the old boundary before the new report has been accepted.
+				const clockCeiling =
+					evidence.gatewayClockGrant &&
+					evidence.revalidate &&
+					live &&
+					!evidence.replay &&
+					validClock &&
+					validSemantic &&
+					this.isSampleValueValid(property, value)
+						? Date.now()
+						: Infinity;
 				// A live report at the same time wins over a replay: a replay must be strictly newer.
 				if (
 					watermark &&
+					watermark.sampledAt <= clockCeiling &&
 					(sampledAt < watermark.sampledAt || (sampledAt === watermark.sampledAt && (watermark.invalid || !live)))
 				) {
 					// A command acknowledgement that arrives after the qualified report, with the same sample time
@@ -392,7 +410,16 @@ export class PropertyValueService {
 				if (replay) baseline = Math.max(baseline, this.observedAt(this.valuesMap.get(key)));
 				// A replay of unknown age carries no measurement time to order or record.
 				const ageUnknown = !live && replay && evidence.ageUnknown === true;
-				if (!ageUnknown && sampledAt < baseline) return { changed: false, state: null };
+				if (!ageUnknown && sampledAt < baseline && baseline <= clockCeiling) return { changed: false, state: null };
+				if (
+					evidence.revalidate &&
+					(!(await evidence.revalidate()) || evidence.isCurrent?.() === false || evidence.sourceIsCurrent?.() === false)
+				)
+					return { changed: false, state: null };
+				// A revocable report has one commit point. Prepare the value and history locally so
+				// neither a buffered writer nor a shared backend can expose a rejected observation.
+				const pending: { point?: StoragePoint } | undefined = evidence.revalidate ? {} : undefined;
+				const buffered = !this.valueLock.isEnabled();
 				const result = ageUnknown
 					? this.writeDisplayOnly(property, key, value, this.valuesMap.get(key) ?? stored, baseline)
 					: await this.writeInternal(
@@ -402,16 +429,31 @@ export class PropertyValueService {
 							false,
 							undefined,
 							evidence.sampledAt,
-							!this.valueLock.isEnabled(),
+							buffered,
 							false,
 							undefined,
 							undefined,
 							live,
+							pending,
 						);
-				// A generation may change while history I/O is pending. It cannot regain live authority.
-				if (evidence.isCurrent?.() === false || evidence.sourceIsCurrent?.() === false)
+				// No await between this final authority check and synchronous sample publication.
+				if (
+					(evidence.revalidate && !(await evidence.revalidate())) ||
+					evidence.isCurrent?.() === false ||
+					evidence.sourceIsCurrent?.() === false
+				)
 					return { changed: false, state: null };
 				if (result.state !== null) {
+					if (pending && !ageUnknown) {
+						if (result.changed) result.state.trend = this.recordTrend(property, key, value);
+						// An equal-value write normally keeps the later timestamp. Repair the
+						// staged copy only after the new grant has passed its final check.
+						if (this.observedAt(result.state) > clockCeiling) {
+							result.state.lastUpdated = new Date(sampledAt).toISOString();
+							this.valueSinceMap.set(key, result.state.lastUpdated);
+						}
+						this.setCachedState(key, result.state);
+					}
 					const sample: AcceptedPropertySample = Object.freeze({
 						propertyId: key,
 						value: result.state.value,
@@ -433,7 +475,8 @@ export class PropertyValueService {
 						reasons: Object.freeze([]),
 					});
 					if (live) {
-						this.liveWatermarks.set(key, { sampledAt, invalid: false });
+						this.liveWatermarks.set(key, { sampledAt, invalid: false, gatewayClockGrant: evidence.gatewayClockGrant });
+						if (watermark && watermark.sampledAt > clockCeiling) this.reportTimes.delete(key);
 						// A replay re-sends an earlier report; it says nothing about how often the device reports.
 						if (evidence.replay !== true) this.recordReport(key, sampledAt);
 						this.samples.set(key, {
@@ -451,6 +494,14 @@ export class PropertyValueService {
 						EventType.CHANNEL_PROPERTY_SAMPLE_ACCEPTED,
 						Object.freeze({ propertyId: key, property: snapshot, sample: this.cloneSample(sample, false) }),
 					);
+					// Sample listeners establish continuity. Publish the corresponding transition
+					// in this same turn, before a slow history write can outlive the source lease.
+					try {
+						onAccepted?.(result);
+					} finally {
+						// Keep the value lock through queue admission or the shared write for ordering.
+						if (pending?.point) await this.persistHistory(property, pending.point, buffered);
+					}
 				}
 				return result;
 			},
@@ -600,6 +651,13 @@ export class PropertyValueService {
 				expiry !== null && Number.isFinite(new Date(expiry).getTime()) ? new Date(expiry).toISOString() : null,
 			reasons,
 		};
+	}
+
+	/** Recheck the latest grant, including equal-value renewals that emit no scalar change. */
+	isSampleLeaseCurrent(propertyId: string): boolean {
+		return (
+			!this.liveWatermarks.get(propertyId)?.gatewayClockGrant || this.samples.get(propertyId)?.isCurrent?.() === true
+		);
 	}
 
 	/** Captures physical source-lease continuity without treating later packets as new authority. */
@@ -1008,6 +1066,7 @@ export class PropertyValueService {
 		ownedCurrent?: () => boolean,
 		ownedHistory?: OwnedPropertyHistory,
 		refreshUnchangedTimestamp = true,
+		pending?: { point?: StoragePoint },
 	): Promise<PropertyValueWriteResult> {
 		// A projected property owns no series — the value belongs to its source, and only the source's
 		// own reports may write it. This is the exact mirror of delete()'s guard below, and exists for
@@ -1059,11 +1118,12 @@ export class PropertyValueService {
 			// toISOString() also rejects an invalid timestamp (RangeError), as before.
 			const next = (valueTimestamp ?? new Date()).toISOString();
 			const previous = cached.lastUpdated === null ? NaN : Date.parse(cached.lastUpdated);
+			const state = pending ? clonePropertyValueState(cached) : cached;
 			if (refreshUnchangedTimestamp && (!Number.isFinite(previous) || previous < Date.parse(next))) {
-				cached.lastUpdated = next;
+				state.lastUpdated = next;
 			}
-			this.bumpCacheVersion(key);
-			return { changed: false, state: cached };
+			if (!pending) this.bumpCacheVersion(key);
+			return { changed: false, state };
 		}
 
 		// Validate value against format constraints
@@ -1100,26 +1160,11 @@ export class PropertyValueService {
 			}
 		}
 
-		// Update recent values cache for trend computation
-		if (
-			(!ownedCurrent || ownedCurrent()) &&
-			(typeof value === 'number' ||
-				(typeof value === 'string' && !isNaN(Number(value)) && this.isNumericDataType(property.dataType)))
-		) {
-			const numValue = Number(value);
-			const recent = this.recentValuesMap.get(key) ?? [];
-			recent.push(numValue);
-			if (recent.length > TREND_POINTS_COUNT) {
-				recent.shift();
-			}
-			this.recentValuesMap.set(key, recent);
-		}
-
-		const trend = this.computeTrend(property, key);
+		const trend = pending ? null : this.recordTrend(property, key, value, ownedCurrent);
 		const state = new PropertyValueState(value, now, trend);
 
 		// Update local cache regardless of storage availability
-		if (!ownedCurrent || ownedCurrent()) this.setCachedState(key, state);
+		if (!pending && (!ownedCurrent || ownedCurrent())) this.setCachedState(key, state);
 
 		if (strict) {
 			return { changed: true, state };
@@ -1129,6 +1174,17 @@ export class PropertyValueService {
 			return { changed: true, state }; // Value changed in cache
 		}
 
+		if (pending) pending.point = point;
+		else await this.persistHistory(property, point, deferHistory, ownedHistory);
+		return { changed: true, state };
+	}
+
+	private async persistHistory(
+		property: ChannelPropertyEntity,
+		point: StoragePoint,
+		deferHistory: boolean,
+		ownedHistory?: OwnedPropertyHistory,
+	): Promise<void> {
 		try {
 			if (deferHistory) {
 				await this.storageService.enqueueWritePoint(point);
@@ -1147,7 +1203,7 @@ export class PropertyValueService {
 				} catch {
 					// Optional diagnostics cannot turn best-effort history into a new failure.
 				}
-				return { changed: true, state };
+				return;
 			}
 			const err = error as Error;
 
@@ -1156,8 +1212,30 @@ export class PropertyValueService {
 				err.stack,
 			);
 		}
+	}
 
-		return { changed: true, state }; // Value changed
+	private recordTrend(
+		property: ChannelPropertyEntity,
+		key: string,
+		value: string | number | boolean,
+		ownedCurrent?: () => boolean,
+	): PropertyValueTrend | null {
+		// Update recent values cache for trend computation
+		if (
+			(!ownedCurrent || ownedCurrent()) &&
+			(typeof value === 'number' ||
+				(typeof value === 'string' && !isNaN(Number(value)) && this.isNumericDataType(property.dataType)))
+		) {
+			const numValue = Number(value);
+			const recent = this.recentValuesMap.get(key) ?? [];
+			recent.push(numValue);
+			if (recent.length > TREND_POINTS_COUNT) {
+				recent.shift();
+			}
+			this.recentValuesMap.set(key, recent);
+		}
+
+		return this.computeTrend(property, key);
 	}
 
 	async readLatest(property: ChannelPropertyEntity): Promise<PropertyValueState | null> {

@@ -10,7 +10,7 @@ import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { type StorageBackendBinding, StorageService } from '../../storage/services/storage.service';
-import { StorageQueryOptions } from '../../storage/storage.types';
+import { StoragePoint, StorageQueryOptions } from '../../storage/storage.types';
 import { DataTypeType } from '../devices.constants';
 import { ChannelPropertyEntity } from '../entities/devices.entity';
 import { PropertyValueState } from '../models/property-value-state.model';
@@ -185,6 +185,82 @@ describe('PropertyValueService', () => {
 				sampled_at: null,
 				age_seconds: null,
 			});
+		});
+		it.each([false, true])('keeps revoked samples out of cold history (shared locks %s)', async (shared) => {
+			const lock = module.get(PropertyValueLockService);
+			jest.mocked(lock.isEnabled).mockReturnValue(shared);
+			const now = Date.now();
+			const history: { time: Date; numberValue: number }[] = [];
+			storageService.queryStrict.mockResolvedValue(history);
+			storageService.query.mockResolvedValue(history);
+			const save = (point: StoragePoint) => {
+				history.unshift({ time: point.timestamp, numberValue: Number(point.fields.numberValue) });
+				return Promise.resolve();
+			};
+			storageService.enqueueWritePoint.mockImplementation(save);
+			storageService.writePoints.mockImplementation(([point]) => save(point));
+			const evidence = { sampledAt: new Date(now), receivedAt: new Date(now), provenance: 'live' as const };
+			const revalidate = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+			await expect(service.writeSampleWithState(property, 45, { ...evidence, revalidate })).resolves.toEqual({
+				changed: false,
+				state: null,
+			});
+			expect(history).toEqual([]);
+			const cold = () => new PropertyValueService(storageService, module.get(PropertyValueSourceRegistryService), lock);
+			await expect(cold().readLatest(property)).resolves.toBeNull();
+			await expect(
+				cold().writeSampleWithState(property, 21, {
+					...evidence,
+					sampledAt: new Date(now - 1000),
+					revalidate: () => Promise.resolve(true),
+				}),
+			).resolves.toMatchObject({ changed: true });
+			expect(history).toEqual([{ time: new Date(now - 1000), numberValue: 21 }]);
+			expect(storageService.enqueueWritePoint).toHaveBeenCalledTimes(shared ? 0 : 1);
+			expect(storageService.writePoints).toHaveBeenCalledTimes(shared ? 1 : 0);
+			expect((await cold().readLatest(property)).value).toBe(21);
+		});
+		it('replaces a future storage timestamp only with a newly authorized live gateway sample', async () => {
+			const now = Date.now();
+			const history = [{ time: new Date(now + 60000), numberValue: 45 }];
+			storageService.queryStrict.mockResolvedValue(history);
+			storageService.query.mockResolvedValue(history);
+			const evidence = {
+				sampledAt: new Date(now),
+				receivedAt: new Date(now),
+				provenance: 'live' as const,
+				revalidate: () => Promise.resolve(true),
+			};
+			const granted = { ...evidence, gatewayClockGrant: true as const };
+			const denied = { changed: false, state: null };
+			await expect(service.writeSampleWithState(property, 21, evidence)).resolves.toEqual(denied);
+			await expect(service.writeSampleWithState(property, 21, { ...granted, replay: true })).resolves.toEqual(denied);
+			await expect(
+				service.writeSampleWithState(property, 21, { ...granted, revalidate: () => Promise.resolve(false) }),
+			).resolves.toEqual(denied);
+			expect(storageService.enqueueWritePoint).not.toHaveBeenCalled();
+			await expect(service.writeSampleWithState(property, 21, granted)).resolves.toMatchObject({ changed: true });
+			await expect(
+				service.writeSampleWithState(property, 22, { ...granted, sampledAt: new Date(now - 1) }),
+			).resolves.toEqual(denied);
+			expect(service.readQualifiedSample(property, 60000)?.value).toBe(21);
+		});
+		it('preserves the equal-value cache until clock recovery passes the final grant check', async () => {
+			const target = Object.assign(new ChannelPropertyEntity(), property);
+			const now = Date.now();
+			const future = new Date(now + 60000);
+			await service.write(target, 45, future);
+			const evidence = { sampledAt: new Date(now), receivedAt: new Date(now), provenance: 'live' as const };
+			const revalidate = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+			await expect(
+				service.writeSampleWithState(target, 45, { ...evidence, gatewayClockGrant: true, revalidate }),
+			).resolves.toEqual({ changed: false, state: null });
+			expect(revalidate).toHaveBeenCalledTimes(2);
+			expect((await service.readLatest(target)).lastUpdated).toBe(future.toISOString());
+			await service.writeSampleWithState(target, 45, { ...evidence, revalidate: () => Promise.resolve(true) });
+			target.value = await service.readLatest(target);
+			expect(target.value.lastUpdated).toBe(future.toISOString());
+			expect(service.readValueSince(target)).toBe(future.toISOString());
 		});
 		it('preserves sample age, accepts equal reports, and removes faulted live authority', async () => {
 			const now = Date.now();

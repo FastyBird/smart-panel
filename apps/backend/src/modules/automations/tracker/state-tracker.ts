@@ -82,6 +82,8 @@ export interface StateFireData {
 export type StateFireCallback = (data: StateFireData) => void;
 
 export interface StateSnapshot {
+	/** Fresh state after a break in this source's observation stream. */
+	baseline?: boolean;
 	/** null means the property has no value */
 	value: TrackedValue | null;
 	/** Whether the value can be trusted; defaults to true, and is always false for a null value */
@@ -101,6 +103,8 @@ export type StateReadResult =
 	| { status: 'invalid' | 'offline'; value: TrackedValue | null };
 
 export interface StateTrackerHooks {
+	/** A source can lose authority before its next scheduled expiry notification. */
+	isCurrent?(propertyId: string): boolean;
 	/** A property got its first reference: the place to read its baseline and hand it to `seed()` */
 	onTrack?(propertyId: string): void;
 	/** The last reference to a property was released and its value was dropped */
@@ -341,6 +345,7 @@ export class StateTracker {
 
 		if (!entry || !entry.known) return { status: 'unknown' };
 		if (!entry.online) return { status: 'offline', value: entry.value };
+		this.checkLease(propertyId, entry);
 		if (!entry.valid || entry.value === null) return { status: 'invalid', value: entry.value };
 
 		return { status: 'ok', value: entry.value };
@@ -407,6 +412,10 @@ export class StateTracker {
 		entry.hasGood = true;
 		entry.lastGood = value;
 
+		// A fresh baseline can reach us before the previous lease's expiry notification.
+		// Break continuous time and confirmation, keeping the hysteresis and fired latches.
+		if (snapshot.baseline) this.suspend(entry);
+
 		// Copy: a fire callback may add or remove watches
 		for (const watch of [...entry.watches]) {
 			if (!entry.watches.has(watch)) continue;
@@ -423,7 +432,7 @@ export class StateTracker {
 					this.cancelTimer(watch);
 					watch.fired = false;
 				} else if (watch.timer === undefined && !watch.fired) {
-					this.startTimer(entry, watch, !hadGood);
+					this.startTimer(entry, watch, !hadGood || snapshot.baseline === true);
 				}
 			} else if (spec.mode === 'level') {
 				const wasConfirmed = watch.confirmed;
@@ -433,8 +442,8 @@ export class StateTracker {
 				if (holding && !wasConfirmed) {
 					this.emit(watch, { propertyId, ...(hadGood && previous !== undefined ? { from: previous } : {}), to: value });
 				}
-			} else if (!hadGood || previous === undefined) {
-				// The first valid value ever seen is a baseline, not a transition
+			} else if (snapshot.baseline || !hadGood || previous === undefined) {
+				// A fresh baseline can satisfy a level wait but cannot establish an edge across a gap.
 			} else if (isThreshold(spec)) {
 				if (holding && !wasHolding) this.emit(watch, { propertyId, from: previous, to: value });
 			} else if (transitionFires(spec, previous, value)) {
@@ -555,6 +564,17 @@ export class StateTracker {
 		}
 	}
 
+	private checkLease(propertyId: string, entry: Entry): void {
+		if (!entry.valid || !this.hooks.isCurrent) return;
+		let current = false;
+		this.callHook(propertyId, () => {
+			current = this.hooks.isCurrent(propertyId);
+		});
+		if (current) return;
+		entry.valid = false;
+		this.suspend(entry);
+	}
+
 	private startTimer(entry: Entry, watch: Watch, rearmed: boolean): void {
 		const startedAt = this.clock.now();
 		const propertyId = watch.spec.propertyId;
@@ -563,8 +583,10 @@ export class StateTracker {
 			() => {
 				watch.timer = undefined;
 
-				// Defensive: a duration is cancelled whenever the value stops being usable
-				if (!entry.watches.has(watch) || !this.usable(entry) || entry.value === null) return;
+				if (!entry.watches.has(watch)) return;
+				// The duration runs on monotonic time, but the source lease can expire on a wall-clock step.
+				this.checkLease(propertyId, entry);
+				if (!this.usable(entry) || entry.value === null) return;
 
 				watch.fired = true;
 

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/hardware_capabilities.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/hardware_provider.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/telemetry_provider.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/telemetry_publisher.dart';
 
 /// A probe belongs to the socket, display and refresh that started it.
 /// No offline buffer and no replay after a credential change.
@@ -12,12 +14,25 @@ class DisplayCapabilityPublisher {
   final DisplayHardwareProvider provider;
   Timer? _retry;
 
-  DisplayCapabilityPublisher(this.socket, this.displayId, this.provider);
+  final DateTime Function() now;
+  DisplayTelemetryPublisher? _telemetry;
+  final DisplayTelemetryBudget _budget;
+
+  DisplayCapabilityPublisher(
+    this.socket,
+    this.displayId,
+    this.provider, {
+    DateTime Function()? now,
+    Duration Function()? elapsed,
+  }) : now = now ?? DateTime.now,
+       _budget = _budgets[socket] ??= DisplayTelemetryBudget(elapsed: elapsed);
 
   void _stopReporting() {
     _generation++;
     _retry?.cancel();
     _retry = null;
+    _telemetry?.dispose();
+    _telemetry = null;
   }
 
   static const _report = 'DisplaysModule.DisplayCapabilities.Report';
@@ -30,6 +45,8 @@ class DisplayCapabilityPublisher {
   // The socket can outlive a module reload. Keep only its current session's
   // counter and let the entry disappear with the socket.
   static final _sequences = Expando<({String session, int sequence})>();
+  // The backend rate limit survives module reloads. The budget resets on a new socket session.
+  static final _budgets = Expando<DisplayTelemetryBudget>();
   int _generation = 0;
   bool _active = false;
 
@@ -77,50 +94,83 @@ class DisplayCapabilityPublisher {
         _sequences[socket]?.sequence == revision &&
         socket.sessionId == session &&
         displayId() == id;
-    bool retryDiscovery;
+    var fallback = false;
     Map<String, dynamic> payload;
+    HardwareCapabilities result;
     try {
-      final result = await provider.probe().timeout(const Duration(seconds: 5));
+      result = await provider.probe().timeout(const Duration(seconds: 5));
       payload = result.report(id, session, revision);
-      retryDiscovery = result.retryDiscovery;
     } catch (_) {
       // Unknown evidence blocks use while retaining the last known graph. No probe errors on the wire.
-      retryDiscovery = true;
-      payload = const HardwareCapabilities.unknown().report(
-        id,
-        session,
-        revision,
-      );
+      fallback = true;
+      result = const HardwareCapabilities.unknown();
+      payload = result.report(id, session, revision);
     }
     if (!current()) return false;
-    SocketCommandResponseModel? ack;
     try {
-      await socket
-          .sendCommand(
-            _report,
-            payload,
-            'devices-display',
-            onAck: (reply) => ack = reply,
-          )
-          .timeout(const Duration(seconds: 5));
+      final source = provider;
+      final telemetry = source is DisplayTelemetryProvider
+          ? DisplayTelemetryPublisher(
+              socket: socket,
+              provider: source,
+              displayId: id,
+              sessionId: session,
+              capabilitySequence: revision,
+              current: current,
+              onClockRollback: () => unawaited(refresh()),
+              now: now,
+              budget: _budget,
+              capabilities: result,
+            )
+          : null;
+      SocketCommandResponseModel? ack;
+      DateTime? localAck;
+      final sent = now();
+      try {
+        await socket
+            .sendCommand(
+              _report,
+              payload,
+              'devices-display',
+              onAck: (reply) {
+                ack = reply;
+                if (reply?.status == true) localAck = now();
+              },
+            )
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // A timeout may mean the server accepted the report but lost the ACK.
+        ack = null;
+      }
+      if (!current()) return false;
+      final accepted = ack?.status == true;
+      // Partial discovery can retry without suppressing telemetry for working devices.
+      if (!accepted || fallback || result.retryDiscovery) {
+        final unsupported =
+            !accepted && ack?.message == "Event '$_report' is not supported.";
+        if (!unsupported && attempt < _retryDelays.length) {
+          // A busy report already supersedes older grants. Probe again with a
+          // higher sequence, without replaying the previous hardware state.
+          _retry = Timer(_retryDelays[attempt], () {
+            _retry = null;
+            if (current()) unawaited(_refresh(attempt + 1));
+          });
+        }
+        if (!accepted || fallback) return accepted;
+      }
+      final serverAck = ack?.data?['accepted_at'];
+      // An older server may accept capabilities without providing a clock.
+      // Keep that negotiation valid and do not start an unanchored stream.
+      if (telemetry != null &&
+          localAck != null &&
+          serverAck is int &&
+          serverAck > 0) {
+        _telemetry = telemetry;
+        telemetry.start(localAck!, serverAck, sent: sent, timing: ack?.data);
+      }
+      return true;
     } catch (_) {
-      // A timeout may mean the server accepted the report but lost the ACK.
-      ack = null;
+      return false;
     }
-    if (!current()) return false;
-    final accepted = ack?.status == true;
-    // An ACK can confirm a partial report while one probe still needs a retry.
-    if (accepted && !retryDiscovery) return true;
-    final unsupported =
-        !accepted && ack?.message == "Event '$_report' is not supported.";
-    if (!unsupported && attempt < _retryDelays.length) {
-      // A busy report already supersedes older grants. Probe again with a
-      // higher sequence, without replaying the previous hardware state.
-      _retry = Timer(_retryDelays[attempt], () {
-        _retry = null;
-        if (current()) unawaited(_refresh(attempt + 1));
-      });
-    }
-    return accepted;
   }
 }

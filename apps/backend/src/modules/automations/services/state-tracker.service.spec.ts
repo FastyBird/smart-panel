@@ -101,7 +101,7 @@ describe('AutomationStateTrackerService', () => {
 			providers: [
 				AutomationStateTrackerService,
 				{ provide: ChannelsPropertiesService, useValue: { findOne } },
-				{ provide: PropertyValueService, useValue: { readLatest } },
+				{ provide: PropertyValueService, useValue: { readLatest, isSampleLeaseCurrent: () => true } },
 				{ provide: DeviceConnectionStateService, useValue: { readLatest: readConnection } },
 				{ provide: AUTOMATION_TRACKER_CLOCK, useValue: clock },
 			],
@@ -709,7 +709,7 @@ describe('AutomationStateTrackerService', () => {
 		try {
 			const real = new AutomationStateTrackerService(
 				{ findOne } as unknown as ChannelsPropertiesService,
-				{ readLatest } as unknown as PropertyValueService,
+				{ readLatest, isSampleLeaseCurrent: () => true } as unknown as PropertyValueService,
 				{ readLatest: readConnection } as unknown as DeviceConnectionStateService,
 			);
 
