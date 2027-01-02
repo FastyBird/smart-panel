@@ -399,6 +399,8 @@ const { formEl, model, formChanged, submit, formResult } = useConfigModuleEditFo
 		success: t('systemModule.messages.config.edited'),
 		error: t('systemModule.messages.config.notEdited'),
 	},
+	// Automations and displays change the mode too
+	sendOnlyChanged: ['houseMode'],
 });
 
 const timezoneGroups = [

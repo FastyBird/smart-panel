@@ -20,7 +20,7 @@ type ICustomModuleConfig = z.infer<typeof CustomModuleConfigSchema>;
 
 const CustomModuleConfigUpdateReqSchema = ConfigModuleUpdateReqSchema.and(
 	z.object({
-		mock_value: z.string(),
+		mock_value: z.string().optional(),
 	})
 );
 
@@ -156,6 +156,23 @@ describe('ConfigModule Store', () => {
 		const moduleConfig = store.data[mockModule.type] as ICustomModuleConfig;
 
 		expect(moduleConfig.mockValue).toBe('Updated value');
+	});
+
+	it('sends nothing for a field given as undefined, not even the value it has here', async () => {
+		store.data = { [mockModule.type]: { ...mockModule, mockValue: 'old value' } as IConfigModule };
+
+		(backendClient.PATCH as Mock).mockResolvedValue({
+			data: { data: { ...mockModuleRes, mockValue: 'changed elsewhere' } },
+			error: undefined,
+			response: { status: 200 },
+		});
+
+		const result = (await store.edit({
+			data: { ...mockModule, mockValue: undefined },
+		} as IConfigModulesEditActionPayload)) as ICustomModuleConfig;
+
+		expect(JSON.parse(JSON.stringify((backendClient.PATCH as Mock).mock.calls[0]?.[1].body.data))).toEqual({ type: 'custom-module', enabled: true });
+		expect(result.mockValue).toBe('changed elsewhere');
 	});
 
 	it('should throw validation error if edit payload is invalid', async () => {
