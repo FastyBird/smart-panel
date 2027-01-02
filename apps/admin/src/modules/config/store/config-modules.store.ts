@@ -2,7 +2,7 @@ import { ref } from 'vue';
 
 import { type Pinia, type Store, defineStore } from 'pinia';
 
-import { isUndefined, omitBy } from 'lodash';
+import { isUndefined, omitBy, pickBy } from 'lodash';
 
 import { getErrorReason, useBackend, useLogger } from '../../../common';
 import { MODULES_PREFIX } from '../../../app.constants';
@@ -466,7 +466,8 @@ export const useConfigModule = defineStore<'config-module_config_module', Config
 					},
 					body: {
 						data: transformConfigModuleUpdateRequest<IConfigModuleUpdateReq>(
-							parsedEditedConfig.data,
+							// A field given as undefined is not to be touched, so not even the value known here is sent for it
+							{ ...parsedEditedConfig.data, ...pickBy(payload.data, isUndefined) },
 							element?.schemas?.moduleConfigUpdateReqSchema || ConfigModuleUpdateReqSchema
 						),
 					},

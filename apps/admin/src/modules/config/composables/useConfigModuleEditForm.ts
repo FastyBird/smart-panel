@@ -16,15 +16,21 @@ import { configModulesStoreKey } from '../store/keys';
 import type { IUseConfigModuleEditForm } from './types';
 import { useModule } from './useModule';
 
-interface IUseConfigModuleEditFormProps {
+interface IUseConfigModuleEditFormProps<TForm> {
 	config: IConfigModule;
 	messages?: { success?: string; error?: string };
+	/**
+	 * Fields that change by themselves too, while the form is open. They are sent only when they were changed here, so that
+	 * saving something else does not put an old value back
+	 */
+	sendOnlyChanged?: (keyof TForm)[];
 }
 
 export const useConfigModuleEditForm = <TForm extends IConfigModuleEditForm = IConfigModuleEditForm>({
 	config,
 	messages,
-}: IUseConfigModuleEditFormProps): IUseConfigModuleEditForm<TForm> => {
+	sendOnlyChanged = [],
+}: IUseConfigModuleEditFormProps<TForm>): IUseConfigModuleEditForm<TForm> => {
 	const storesManager = injectStoresManager();
 
 	const { module } = useModule({ name: config.type });
@@ -110,12 +116,20 @@ export const useConfigModuleEditForm = <TForm extends IConfigModuleEditForm = IC
 			throw error;
 		}
 
+		// Undefined says "leave it as it is"
+		const unchanged = Object.fromEntries(
+			sendOnlyChanged
+				.filter((field) => isEqual(toRaw(model)[field as keyof typeof model], initialModel[field as keyof typeof model]))
+				.map((field) => [field, undefined])
+		);
+
 		let saved: IConfigModule;
 
 		try {
 			saved = await configModulesStore.edit({
 				data: {
 					...data,
+					...unchanged,
 					type: config.type,
 				},
 			});

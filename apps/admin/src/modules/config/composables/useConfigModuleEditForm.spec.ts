@@ -188,6 +188,29 @@ describe('useConfigModuleEditForm', () => {
 		expect(form.formResult.value).toBe(FormResult.OK);
 	});
 
+	it('sends a field that also changes by itself only when it was changed here', async () => {
+		const form = useConfigModuleEditForm<ITestConfigModuleEditForm>({ config: { ...mockConfig }, sendOnlyChanged: ['value'] });
+
+		form.formEl.value = {
+			clearValidate: vi.fn(),
+			validate: vi.fn().mockResolvedValue(true),
+		} as unknown as FormInstance;
+
+		// Changed elsewhere meanwhile, which is what the backend answers with
+		mockEdit.mockResolvedValue({ ...mockConfig, value: 'Changed elsewhere' });
+
+		form.model.enabled = false;
+		await form.submit();
+
+		expect(mockEdit).toHaveBeenLastCalledWith({ data: { type: 'test-module', enabled: false, value: undefined } });
+		expect(form.model.value).toBe('Changed elsewhere');
+
+		form.model.value = 'Updated';
+		await form.submit();
+
+		expect(mockEdit.mock.lastCall?.[0].data.value).toBe('Updated');
+	});
+
 	it('clears form result after timeout', async () => {
 		vi.useFakeTimers();
 		const form = useConfigModuleEditForm<ITestConfigModuleEditForm>({ config: mockConfig });
