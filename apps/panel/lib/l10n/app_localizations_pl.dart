@@ -6192,6 +6192,13 @@ class AppLocalizationsPl extends AppLocalizations {
   String get signage_announcements => 'Ogłoszenia';
 
   @override
+  String get signage_announcements_empty => 'Brak aktualnych ogłoszeń';
+
+  @override
+  String get signage_announcements_empty_hint =>
+      'Nowe ogłoszenia pojawią się tutaj.';
+
+  @override
   String get signage_announcements_not_set_up =>
       'Ogłoszenia nie są skonfigurowane';
 }

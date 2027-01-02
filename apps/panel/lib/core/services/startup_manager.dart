@@ -384,14 +384,19 @@ class StartupManagerService {
       return InitializationResult.error;
     }
 
+    final security = locator<SecurityStatusRepository>();
     final snapshots = DisplaySnapshotService(
       client: _apiClient.displaysModule,
       display: display,
       socket: _socketClient,
+      onBeginRead: () {
+        security.beginRead();
+        locator<AutomationsRepository>().beginSnapshot();
+      },
     );
     locator.registerSingleton(snapshots);
-    locator<SecurityStatusRepository>().refreshSnapshot = () async {
-      await snapshots.refresh();
+    security.refreshSnapshot = () async {
+      await snapshots.refreshAfterWrite();
     };
     try {
       final appUid = await _getAppUid();
@@ -471,6 +476,7 @@ class StartupManagerService {
     await Future.wait([
       locator.get<ConfigModuleService>().initialize(),
       locator.get<SystemModuleService>().initialize(appUid),
+      locator.get<SecurityModuleService>().initialize(scoped: true),
       locator.get<WeatherModuleService>().initialize(scoped: true),
       locator.get<DevicesModuleService>().initialize(scoped: true),
       locator.get<SpacesHomeControlPluginService>().initialize(scoped: true),

@@ -1837,5 +1837,7 @@
   "room_selection_check_failed": "Místnosti se nenačetly. Zkuste to znovu.",
   "signage_default_title": "Informační tabule",
   "signage_announcements": "Oznámení",
+  "signage_announcements_empty": "Žádná aktuální oznámení",
+  "signage_announcements_empty_hint": "Nová oznámení se zobrazí zde.",
   "signage_announcements_not_set_up": "Oznámení nejsou nastavena"
 }

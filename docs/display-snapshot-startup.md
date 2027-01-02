@@ -28,9 +28,17 @@ once. A 401 or 403 ends the read. Startup failure leaves the deck closed and the
 ## Live handover
 
 DDS-7 keeps the existing socket authentication. The legacy catalogue handlers stay detached so their
-unversioned events cannot overwrite a committed snapshot. The periodic refresh and reconnect safety net
-use the scoped reader. Command replies retain their own correlation and optimistic state. Until DDS-8
-connects scoped events, a change on another panel can be visible only on a subsequent read.
+unversioned events cannot overwrite a committed snapshot. The panel still listens for live security status, doorbell occurrences for
+admitted devices and occupancy or mode changes for the selected space. Older snapshots cannot replace
+a newer security status. Doorbell overlays use the remaining ring lifetime, including time spent waiting
+for startup. Security history loads on first use. Snapshot alerts have no individual gateway IDs, so the
+panel offers group acknowledgement until live status provides real IDs.
+
+The periodic refresh and reconnect safety net use the scoped reader. A token change within the same
+pairing allows one replacement read. Pending controls retain the new gateway value for rollback.
+Confirmed automation changes and removals survive a concurrent read within the same scope. Energy and
+media details stay available while their targets remain in scope. Until DDS-8 connects scoped events,
+other catalogue changes may only become visible on a subsequent read.
 
 For DDS-8, construct `DisplaySnapshotService` with a `streamId` callback for the pending read and an
 asynchronous `beforeCommit(data, generation)` gate. The optional header applies only to that GET.

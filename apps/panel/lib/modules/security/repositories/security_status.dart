@@ -12,8 +12,14 @@ class SecurityStatusRepository extends ChangeNotifier {
 
 	SecurityStatusRepository({required Dio dio}) : _dio = dio;
 
+	// Independent alarm activation and clearance outrank an older HTTP read.
+	bool _liveSinceRead = false;
+	void beginRead() => _liveSinceRead = false;
+
 	void stageSnapshot(SnapshotBatch batch, SecurityStatusModel next) {
-		batch.replace(() => _status = next, notifyListeners);
+		batch.replace(() {
+			if (!_liveSinceRead) _status = next;
+		}, notifyListeners);
 	}
 
 	SecurityStatusModel get status => _status;
@@ -66,7 +72,16 @@ class SecurityStatusRepository extends ChangeNotifier {
 
 	void updateFromJson(Map<String, dynamic> json) {
 		try {
-			_status = SecurityStatusModel.fromJson(_unwrapPayload(json));
+			final data = _unwrapPayload(json);
+			_status = SecurityStatusModel.fromJson({
+				...data,
+				if (data['active_alerts'] is List)
+					'active_alerts': [
+						for (final (index, alert) in (data['active_alerts'] as List).indexed)
+							{'id': 'snapshot:${alert['timestamp']}:$index', ...alert as Map<String, dynamic>},
+					],
+			});
+			_liveSinceRead = true;
 			notifyListeners();
 		} catch (e) {
 			if (kDebugMode) {

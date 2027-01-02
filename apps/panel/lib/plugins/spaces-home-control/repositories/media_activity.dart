@@ -40,6 +40,16 @@ class MediaActivityRepository extends ChangeNotifier {
 	int _lastFetch = 0;
 
 	bool _isLoading = false;
+	DisplaysModuleDataSnapshotDomains? _selection;
+	bool _disposed = false;
+
+	@override
+	void dispose() {
+		_disposed = true;
+		_fetches.clear();
+		_requests.clear();
+		super.dispose();
+	}
 
 	MediaActivityRepository({
 		required Dio dio,
@@ -64,6 +74,18 @@ class MediaActivityRepository extends ChangeNotifier {
 			}
 		}
 		batch.replace(() {
+			final previous = _selection;
+			_selection = domains;
+			if (domains != null && previous != null &&
+					space == previous.spaceId &&
+					listEquals(domains.memberDeviceIds, previous.memberDeviceIds) &&
+					listEquals(domains.mediaBindings, previous.mediaBindings) &&
+					_bindings.containsKey(space)) {
+				// Unchanged summary. Keep hydrated bindings and pending detail reads.
+				return;
+			}
+			final reload = space != null && previous?.spaceId == space &&
+					(_endpoints.containsKey(space) || _fetches.containsKey('endpoints:$space'));
 			_fetches.clear();
 			_endpoints.clear();
 			_bindings.clear();
@@ -71,6 +93,12 @@ class MediaActivityRepository extends ChangeNotifier {
 			_activeStates.removeWhere((id, _) => id != space);
 			_fetchedStates.removeWhere((id) => id != space);
 			_requests.removeWhere((id, _) => id != space);
+			// A retained page won't run initState again when its bindings change.
+			if (reload) {
+				scheduleMicrotask(() {
+					if (!_disposed && identical(_selection, domains)) unawaited(fetchAllForSpace(space));
+				});
+			}
 		}, notifyListeners);
 	}
 
@@ -542,12 +570,13 @@ class MediaActivityRepository extends ChangeNotifier {
 			]);
 		} finally {
 			_isLoading = false;
-			notifyListeners();
+			if (!_disposed) notifyListeners();
 		}
 	}
 
 	/// Clear all cached data.
 	void clearAll() {
+		_selection = null;
 		_endpoints.clear();
 		_bindings.clear();
 		_activeStates.clear();

@@ -6107,6 +6107,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get signage_announcements => 'Avisos';
 
   @override
+  String get signage_announcements_empty => 'No hay avisos activos';
+
+  @override
+  String get signage_announcements_empty_hint =>
+      'Los nuevos avisos aparecerán aquí.';
+
+  @override
   String get signage_announcements_not_set_up =>
       'Los avisos no están configurados';
 }

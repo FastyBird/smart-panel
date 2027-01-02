@@ -6098,5 +6098,12 @@ class AppLocalizationsCs extends AppLocalizations {
   String get signage_announcements => 'Oznámení';
 
   @override
+  String get signage_announcements_empty => 'Žádná aktuální oznámení';
+
+  @override
+  String get signage_announcements_empty_hint =>
+      'Nová oznámení se zobrazí zde.';
+
+  @override
   String get signage_announcements_not_set_up => 'Oznámení nejsou nastavena';
 }

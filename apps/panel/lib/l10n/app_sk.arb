@@ -1786,5 +1786,7 @@
   "room_selection_check_failed": "Miestnosti sa nenačítali. Skúste to znova.",
   "signage_default_title": "Informačná tabuľa",
   "signage_announcements": "Oznamy",
+  "signage_announcements_empty": "Žiadne aktuálne oznamy",
+  "signage_announcements_empty_hint": "Nové oznamy sa zobrazia tu.",
   "signage_announcements_not_set_up": "Oznamy nie sú nastavené"
 }

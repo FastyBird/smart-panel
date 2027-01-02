@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/automations/export.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -683,6 +684,58 @@ void main() {
         gate.complete();
 
         expect(await result, AutomationToggleResult.notFound);
+        expect(repository.getAutomation('a'), isNotNull);
+      },
+    );
+
+    for (final leaveScope in [false, true]) {
+      test(
+        'a pending toggle survives only in the same scope (leave: $leaveScope)',
+        () async {
+          adapter.stored['a'] = _automation('a');
+          await service.initialize();
+          repository.beginSnapshot();
+          final gate = adapter.gate = Completer<void>();
+          final result = service.setEnabled('a', true);
+          await arrived();
+          final batch = SnapshotBatch();
+          repository.stageSnapshot(batch, {
+            if (!leaveScope) 'a': AutomationModel.fromJson(_automation('a')),
+          });
+          batch.commit();
+          gate.complete();
+          expect(await result, AutomationToggleResult.success);
+          expect(
+            repository.getAutomation('a')?.enabled,
+            leaveScope ? null : true,
+          );
+        },
+      );
+    }
+
+    test(
+      'a 404 during the GET survives its commit but a fresh GET can restore the ID',
+      () async {
+        adapter.stored['a'] = _automation('a');
+        await service.initialize();
+        repository.beginSnapshot();
+        adapter.enabledStatus = 404;
+        expect(
+          await service.setEnabled('a', true),
+          AutomationToggleResult.notFound,
+        );
+        void commit() {
+          final batch = SnapshotBatch();
+          repository.stageSnapshot(batch, {
+            'a': AutomationModel.fromJson(_automation('a')),
+          });
+          batch.commit();
+        }
+
+        commit();
+        expect(repository.getAutomation('a'), isNull);
+        repository.beginSnapshot();
+        commit();
         expect(repository.getAutomation('a'), isNotNull);
       },
     );

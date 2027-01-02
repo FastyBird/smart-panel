@@ -10696,6 +10696,18 @@ abstract class AppLocalizations {
   /// **'Announcements'**
   String get signage_announcements;
 
+  /// No description provided for @signage_announcements_empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No active announcements'**
+  String get signage_announcements_empty;
+
+  /// No description provided for @signage_announcements_empty_hint.
+  ///
+  /// In en, this message translates to:
+  /// **'New announcements will appear here.'**
+  String get signage_announcements_empty_hint;
+
   /// Signage board state while no announcement source exists
   ///
   /// In en, this message translates to:

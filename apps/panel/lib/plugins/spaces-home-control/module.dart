@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/features/suggestions/services/suggestion_notification_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/constants.dart';
@@ -137,7 +138,12 @@ class SpacesHomeControlPluginService {
       _activityDisplay?.addListener(_onActivityDisplayChanged);
     }
 
-    if (scoped) return;
+    if (scoped) {
+      for (final event in _registryEvents) {
+        _socketService.registerEventHandler(event, _registryHint);
+      }
+      return;
+    }
     _socketService.registerEventHandler(
       SpacesModuleConstants.moduleWildcardEvent,
       _socketEventHandler,
@@ -205,7 +211,26 @@ class SpacesHomeControlPluginService {
     }
   }
 
+  static const _registryEvents = [
+    'SpacesModule.Occupancy.Changed',
+    'SpacesModule.ActivityMode.StateChanged',
+    'SpacesModule.ActivityMode.ConfigChanged',
+    'SpacesModule.ActivitySchedule.Changed',
+  ];
+
+  void _registryHint(String event, Map<String, dynamic> payload) {
+    if (!locator.isRegistered<DisplaySnapshotService>()) return;
+    final snapshots = locator<DisplaySnapshotService>();
+    final space = snapshots.current?.domains?.spaceId;
+    if (snapshots.isCurrent && space != null && payload['space_id'] == space) {
+      _socketEventHandler(event, payload);
+    }
+  }
+
   void dispose() {
+    for (final event in _registryEvents) {
+      _socketService.unregisterEventHandler(event, _registryHint);
+    }
     _socketService.removeConnectionListener(_onActivityConnectionChanged);
     _activityDisplay?.removeListener(_onActivityDisplayChanged);
     _occupancyRegistry.dispose();

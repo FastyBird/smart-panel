@@ -1786,5 +1786,7 @@
   "room_selection_check_failed": "Die Räume wurden nicht geladen. Versuchen Sie es erneut.",
   "signage_default_title": "Informationstafel",
   "signage_announcements": "Ankündigungen",
+  "signage_announcements_empty": "Keine aktuellen Ankündigungen",
+  "signage_announcements_empty_hint": "Neue Ankündigungen erscheinen hier.",
   "signage_announcements_not_set_up": "Ankündigungen sind nicht eingerichtet"
 }

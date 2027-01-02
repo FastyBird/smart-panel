@@ -6139,5 +6139,11 @@ class AppLocalizationsSk extends AppLocalizations {
   String get signage_announcements => 'Oznamy';
 
   @override
+  String get signage_announcements_empty => 'Žiadne aktuálne oznamy';
+
+  @override
+  String get signage_announcements_empty_hint => 'Nové oznamy sa zobrazia tu.';
+
+  @override
   String get signage_announcements_not_set_up => 'Oznamy nie sú nastavené';
 }

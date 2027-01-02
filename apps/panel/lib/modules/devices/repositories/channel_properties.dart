@@ -25,6 +25,7 @@ class _PropertyWrite {
   /// Whether its property was removed in the meantime: its answer says nothing
   /// about a property that came back.
   bool isRemoved = false;
+  bool hasSnapshot = false;
 }
 
 class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
@@ -138,7 +139,9 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
             replacement.isWritable != entry.value.isWritable) {
           _cancelWrite(entry.key);
         } else if (_pendingCommands.containsKey(entry.key)) {
-          // A snapshot is not a command acknowledgement.
+          // Retain the latest gateway state behind the optimistic preview.
+          _valueBackup[entry.key] = replacement.valueState;
+          _writes[entry.key]?.hasSnapshot = true;
           next[entry.key] = replacement.copyWith(
             valueState: entry.value.valueState,
           );
@@ -392,6 +395,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
         // back to when it fails.
         if (result.success &&
             !write.isRemoved &&
+            !write.hasSnapshot &&
             _valueBackup.containsKey(property.id)) {
           _valueBackup[property.id] = property.valueState;
         }

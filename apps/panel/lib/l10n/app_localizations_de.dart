@@ -6117,6 +6117,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get signage_announcements => 'Ankündigungen';
 
   @override
+  String get signage_announcements_empty => 'Keine aktuellen Ankündigungen';
+
+  @override
+  String get signage_announcements_empty_hint =>
+      'Neue Ankündigungen erscheinen hier.';
+
+  @override
   String get signage_announcements_not_set_up =>
       'Ankündigungen sind nicht eingerichtet';
 }
