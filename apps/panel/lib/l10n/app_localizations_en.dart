@@ -3381,6 +3381,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Update the gateway to load this display.';
+
+  @override
   String get app_error_initialization_failed =>
       'Failed to initialize connection to backend.';
 
@@ -6061,6 +6065,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signage_announcements => 'Announcements';
+
+  @override
+  String get signage_announcements_empty => 'No active announcements';
+
+  @override
+  String get signage_announcements_empty_hint =>
+      'New announcements will appear here.';
 
   @override
   String get signage_announcements_not_set_up => 'Announcements are not set up';

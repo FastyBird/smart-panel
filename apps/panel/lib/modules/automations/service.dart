@@ -65,13 +65,13 @@ class AutomationsService extends ChangeNotifier {
   AutomationsService({required AutomationsRepository repository})
     : _repository = repository;
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     if (!_initialized) {
       _repository.addListener(notifyListeners);
       _initialized = true;
     }
 
-    await _repository.fetchAll();
+    if (!scoped) await _repository.fetchAll();
   }
 
   AutomationView? getAutomation(String id) {

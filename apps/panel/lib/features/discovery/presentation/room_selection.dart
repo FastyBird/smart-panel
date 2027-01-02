@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/utils/icon.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/widgets/startup_layout.dart';
@@ -103,7 +104,15 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
 
       if (!mounted) return;
 
-      if (success) {
+      final loaded =
+          success &&
+          (!locator.isRegistered<DisplaySnapshotService>() ||
+              (await locator<DisplaySnapshotService>().refresh() ==
+                      DisplaySnapshotResult.ready &&
+                  locator<DisplaySnapshotService>().current?.spaceId ==
+                      roomId));
+      if (!mounted) return;
+      if (loaded) {
         widget.onRoomSelected(roomId);
       } else {
         setState(() {
@@ -135,7 +144,10 @@ class _RoomSelectionScreenState extends State<RoomSelectionScreen> {
     var loaded = false;
 
     try {
-      loaded = await _spacesRepo.fetchAll();
+      loaded = locator.isRegistered<DisplaySnapshotService>()
+          ? await locator<DisplaySnapshotService>().refresh() ==
+                DisplaySnapshotResult.ready
+          : await _spacesRepo.fetchAll();
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[ROOM SELECTION] Failed to fetch the rooms: $e');

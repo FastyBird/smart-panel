@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/automations_module/automations_module_client.dart';
 import 'package:fastybird_smart_panel/api/models/automations_module_req_set_automation_enabled.dart';
 import 'package:fastybird_smart_panel/api/models/automations_module_set_automation_enabled.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/automations/constants.dart';
 import 'package:fastybird_smart_panel/modules/automations/models/automation.dart';
 import 'package:flutter/foundation.dart';
@@ -111,15 +112,49 @@ class AutomationsRepository extends ChangeNotifier {
     if (_disposed) return;
 
     _changedAt[id] = ++_seq;
+    if (_readingSnapshot) _removedDuringRead.add(id);
 
     _replace({..._data}..remove(id));
     _prune();
+  }
+
+  // Only one snapshot GET is active. Its tombstones must outlive the PATCH
+  // request itself, even when no other automation request remains in flight.
+  final _removedDuringRead = <String>{};
+  bool _readingSnapshot = false;
+
+  void beginSnapshot() {
+    _readingSnapshot = true;
+    _removedDuringRead.clear();
+  }
+
+  void stageSnapshot(SnapshotBatch batch, Map<String, AutomationModel> next) {
+    batch.replace(() {
+      _readingSnapshot = false;
+      next.removeWhere((id, _) => _removedDuringRead.contains(id));
+      _removedDuringRead.clear();
+      // Keep compatible in-flight toggles. A scope exit or room change
+      // fences the old PATCH even if a later snapshot brings the ID back.
+      for (final item in _data.values) {
+        final row = next[item.id];
+        if (row == null || row.spaceId != item.spaceId) {
+          _changedAt[item.id] = ++_seq;
+        } else if (row.revision < item.revision) {
+          next[item.id] = item;
+        }
+      }
+      _listAppliedFrom = ++_seq;
+      _data = next;
+      _prune();
+    }, notifyListeners);
   }
 
   void clear() {
     if (_disposed) return;
 
     _resetAt = ++_seq;
+    _readingSnapshot = false;
+    _removedDuringRead.clear();
 
     _replace({});
     _prune();
@@ -289,6 +324,7 @@ class AutomationsRepository extends ChangeNotifier {
     if (!_unchangedSince(id, startedAt) || !next.containsKey(id)) return;
 
     _changedAt[id] = startedAt;
+    if (_readingSnapshot) _removedDuringRead.add(id);
     next.remove(id);
   }
 

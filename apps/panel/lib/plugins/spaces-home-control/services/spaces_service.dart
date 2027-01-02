@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fastybird_smart_panel/api/models/spaces_module_climate_intent_delta.dart';
 import 'package:fastybird_smart_panel/api/models/spaces_module_data_space_type.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/spaces/repositories/spaces.dart';
 import 'package:fastybird_smart_panel/modules/spaces/views/spaces/view.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/mappers/climate_target.dart';
@@ -56,7 +57,7 @@ import 'package:flutter/foundation.dart';
 ///   type: LightingIntentType.off,
 /// );
 /// ```
-class SpacesService extends ChangeNotifier {
+class SpacesService extends ChangeNotifier with SnapshotViews {
   final SpacesRepository _spacesRepository;
   final LightTargetsRepository _lightTargetsRepository;
   final ClimateTargetsRepository _climateTargetsRepository;
@@ -84,11 +85,16 @@ class SpacesService extends ChangeNotifier {
         _coversTargetsRepository = coversTargetsRepository,
         _spaceStateRepository = spaceStateRepository;
 
+  // Target membership comes exclusively from a complete snapshot.
+  // Domain screens can continue to ask for fresh room observations.
+  bool _scoped = false;
+
   /// Initializes the service by fetching space data and setting up listeners.
   ///
   /// This must be called before using the service.
-  Future<void> initialize() async {
-    await _spacesRepository.fetchAll();
+  Future<void> initialize({bool scoped = false}) async {
+    _scoped = scoped;
+    if (!scoped) await _spacesRepository.fetchAll();
 
     _spacesRepository.addListener(_scheduleUpdate);
     _lightTargetsRepository.addListener(_scheduleUpdate);
@@ -100,11 +106,13 @@ class SpacesService extends ChangeNotifier {
   }
 
   void _scheduleUpdate() {
+    if (installingSnapshot) return;
     _updateDebounce?.cancel();
     _updateDebounce = Timer(const Duration(milliseconds: 50), _updateData);
   }
 
   void _scheduleStateChanged() {
+    if (installingSnapshot) return;
     _stateDebounce?.cancel();
     _stateDebounce = Timer(const Duration(milliseconds: 50), _onStateChanged);
   }
@@ -184,11 +192,13 @@ class SpacesService extends ChangeNotifier {
 
   /// Fetch light targets for a specific space
   Future<void> fetchLightTargetsForSpace(String spaceId) async {
+    if (_scoped) return;
     await _lightTargetsRepository.fetchForSpace(spaceId);
   }
 
   /// Fetch light targets for all rooms
   Future<void> fetchAllLightTargets() async {
+    if (_scoped) return;
     final roomIds = rooms.map((r) => r.id).toList();
     await _lightTargetsRepository.fetchForSpaces(roomIds);
   }
@@ -208,11 +218,13 @@ class SpacesService extends ChangeNotifier {
 
   /// Fetch climate targets for a specific space
   Future<void> fetchClimateTargetsForSpace(String spaceId) async {
+    if (_scoped) return;
     await _climateTargetsRepository.fetchForSpace(spaceId);
   }
 
   /// Fetch climate targets for all rooms
   Future<void> fetchAllClimateTargets() async {
+    if (_scoped) return;
     final roomIds = rooms.map((r) => r.id).toList();
     await _climateTargetsRepository.fetchForSpaces(roomIds);
   }
@@ -232,11 +244,13 @@ class SpacesService extends ChangeNotifier {
 
   /// Fetch covers targets for a specific space
   Future<void> fetchCoversTargetsForSpace(String spaceId) async {
+    if (_scoped) return;
     await _coversTargetsRepository.fetchForSpace(spaceId);
   }
 
   /// Fetch covers targets for all rooms
   Future<void> fetchAllCoversTargets() async {
+    if (_scoped) return;
     final roomIds = rooms.map((r) => r.id).toList();
     await _coversTargetsRepository.fetchForSpaces(roomIds);
   }
@@ -591,6 +605,13 @@ class SpacesService extends ChangeNotifier {
     return _spaceStateRepository.fetchAllState(spaceId);
   }
 
+  void stageSnapshotViews(SnapshotBatch batch) {
+    stageViews(batch, () {
+      _updateDebounce?.cancel();
+      _updateData();
+    });
+  }
+
   void _updateData() {
     final spaceModels = _spacesRepository.spaces;
 
@@ -617,7 +638,7 @@ class SpacesService extends ChangeNotifier {
       }
     }
 
-    if (!mapEquals(_lightTargets, newLightTargetViews)) {
+    if (installingSnapshot || !mapEquals(_lightTargets, newLightTargetViews)) {
       _lightTargets = newLightTargetViews;
       triggerNotifyListeners = true;
     }
@@ -643,7 +664,8 @@ class SpacesService extends ChangeNotifier {
       }
     }
 
-    if (!mapEquals(_climateTargets, newClimateTargetViews)) {
+    if (installingSnapshot ||
+        !mapEquals(_climateTargets, newClimateTargetViews)) {
       _climateTargets = newClimateTargetViews;
       triggerNotifyListeners = true;
     }
@@ -669,7 +691,8 @@ class SpacesService extends ChangeNotifier {
       }
     }
 
-    if (!mapEquals(_coversTargets, newCoversTargetViews)) {
+    if (installingSnapshot ||
+        !mapEquals(_coversTargets, newCoversTargetViews)) {
       _coversTargets = newCoversTargetViews;
       triggerNotifyListeners = true;
     }
@@ -704,12 +727,12 @@ class SpacesService extends ChangeNotifier {
       );
     }
 
-    if (!mapEquals(_spaces, newSpaceViews)) {
+    if (installingSnapshot || !mapEquals(_spaces, newSpaceViews)) {
       _spaces = newSpaceViews;
       triggerNotifyListeners = true;
     }
 
-    if (triggerNotifyListeners) {
+    if (triggerNotifyListeners && !installingSnapshot) {
       notifyListeners();
     }
   }

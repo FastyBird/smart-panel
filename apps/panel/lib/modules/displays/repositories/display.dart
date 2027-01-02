@@ -77,6 +77,8 @@ class DisplayRepository extends ChangeNotifier {
   String? getCurrentToken() => _getCurrentTokenCallback?.call();
 
   DisplayModel? _display;
+  bool _supportsSnapshot = false;
+  bool get supportsSnapshot => _supportsSnapshot;
   bool _isLoading = false;
   Future<TokenRefreshResult>? _tokenRefresh;
   Stopwatch? _sinceTokenRefresh;
@@ -181,6 +183,7 @@ class DisplayRepository extends ChangeNotifier {
   void setDisplay(DisplayModel? display) {
     // A setting chosen before a reset must not reach the next pairing.
     _pairing++;
+    _supportsSnapshot = false;
     choices.clear();
     _saves.clear();
     for (final save in _saving.toList()) {
@@ -188,6 +191,7 @@ class DisplayRepository extends ChangeNotifier {
     }
 
     _display = display;
+    _isLoading = false;
     notifyListeners();
   }
 
@@ -439,17 +443,35 @@ class DisplayRepository extends ChangeNotifier {
   /// Fetch current display using /modules/displays/displays/me endpoint
   /// This is used when the display has a stored token and needs to fetch its own data
   /// If authentication fails (401), it will attempt to refresh the token and retry once
-  Future<FetchDisplayResult> fetchCurrentDisplay({bool retryAfterRefresh = true}) async {
+  Future<FetchDisplayResult> fetchCurrentDisplay({
+    bool retryAfterRefresh = true,
+    String? registeredId,
+  }) async {
+    final pairing = _pairing;
+    _supportsSnapshot = false;
     _isLoading = true;
     notifyListeners();
 
     try {
       final response = await _apiClient.displaysModule.getDisplaysModuleDisplayMe();
+      if (pairing != _pairing) return FetchDisplayResult.error;
 
       if (response.response.statusCode == 200) {
         final data = response.data.data;
 
+        if (registeredId != null && data.id != registeredId) {
+          _isLoading = false;
+          notifyListeners();
+          return FetchDisplayResult.error;
+        }
         final display = _displayModelFromApiData(data);
+        final protocols =
+            response.response.headers['x-display-snapshot-protocols'];
+        _supportsSnapshot =
+            protocols
+                ?.expand((line) => line.split(','))
+                .any((v) => v.trim() == '1') ??
+            false;
         _markReceived(display);
         _display = display;
 
@@ -470,6 +492,7 @@ class DisplayRepository extends ChangeNotifier {
 
       return FetchDisplayResult.error;
     } on DioException catch (e) {
+      if (pairing != _pairing) return FetchDisplayResult.error;
       final statusCode = e.response?.statusCode;
 
       if (kDebugMode) {
@@ -488,9 +511,13 @@ class DisplayRepository extends ChangeNotifier {
 
         final refreshResult = await refreshToken();
 
+        if (pairing != _pairing) return FetchDisplayResult.error;
         if (refreshResult == TokenRefreshResult.success) {
           // Retry the fetch with the new token (but don't retry again if it fails)
-          return fetchCurrentDisplay(retryAfterRefresh: false);
+          return fetchCurrentDisplay(
+            retryAfterRefresh: false,
+            registeredId: registeredId,
+          );
         }
 
         // A 401 on /me followed by a timeout or 5xx during refresh says

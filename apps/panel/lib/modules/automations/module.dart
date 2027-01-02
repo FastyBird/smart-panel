@@ -33,12 +33,13 @@ class AutomationsModuleService {
 
   bool get isLoading => _isLoading;
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     _isLoading = true;
 
-    await _service.initialize();
+    await _service.initialize(scoped: scoped);
 
     _isLoading = false;
+    if (scoped) return;
 
     _socketService.registerEventHandler(
       AutomationsModuleConstants.moduleWildcardEvent,

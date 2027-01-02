@@ -1077,6 +1077,7 @@
   "app_error_permit_join_hint": "Požádejte administrátora, ať v administraci zapne \"Permit join\", a pak panel restartujte.",
   "app_error_connection_failed_stored": "Nepodařilo se připojit k uloženému serveru.",
   "app_error_connection_failed_backend": "Nepodařilo se připojit k {name} na {address}",
+  "app_error_snapshot_unsupported": "Pro načtení tohoto displeje aktualizujte bránu.",
   "app_error_initialization_failed": "Inicializace připojení k serveru selhala.",
   "app_error_connection_failed_url": "Nepodařilo se připojit k {url}",
   "deck_empty_title": "Žádné stránky nejsou nakonfigurovány",
@@ -1836,5 +1837,7 @@
   "room_selection_check_failed": "Místnosti se nenačetly. Zkuste to znovu.",
   "signage_default_title": "Informační tabule",
   "signage_announcements": "Oznámení",
+  "signage_announcements_empty": "Žádná aktuální oznámení",
+  "signage_announcements_empty_hint": "Nová oznámení se zobrazí zde.",
   "signage_announcements_not_set_up": "Oznámení nejsou nastavena"
 }

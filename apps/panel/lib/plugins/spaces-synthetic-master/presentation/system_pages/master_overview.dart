@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/icon.dart';
 import 'package:fastybird_smart_panel/core/utils/number.dart';
@@ -174,6 +175,8 @@ class MasterOverviewPage extends StatefulWidget {
 class _MasterOverviewPageState extends State<MasterOverviewPage> {
   final IntentsService _intentsService = locator<IntentsService>();
 
+  final DisplaySnapshotService? _snapshots = _find();
+  bool _openingRoom = false;
   final SpacesRepository? _spacesRepository = _find();
   final SpacesService? _spacesService = _find();
   final DevicesService? _devicesService = _find();
@@ -217,6 +220,22 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
   List<RoomSummary> _roomSummaries() {
     final spaces = _spacesService;
     if (spaces == null) return const [];
+    final master = _snapshots?.current?.master;
+    if (master != null) {
+      final rows = {for (final row in master.rooms) row.spaceId: row};
+      return [
+        for (final room in spaces.rooms)
+          if (rows[room.id] case final summary?)
+            RoomSummary(
+              id: room.id,
+              name: room.name,
+              icon: resolveSpaceIcon(room.icon, room.category),
+              onlineDevices: summary.onlineDevices,
+              totalDevices: summary.totalDevices,
+              temperature: summary.temperature?.toDouble(),
+            ),
+      ];
+    }
 
     return [
       for (final room in spaces.rooms)
@@ -236,7 +255,13 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
     ];
   }
 
-  void _retry() => unawaited(_spacesRepository?.fetchAll());
+  void _retry() {
+    if (_snapshots != null) {
+      unawaited(_snapshots.refresh());
+    } else {
+      unawaited(_spacesRepository?.fetchAll());
+    }
+  }
 
   Future<void> _triggerScene(SceneView scene) async {
     if (_triggeringSceneId != null) return;
@@ -279,13 +304,38 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
     }
   }
 
-  void _openRoom(RoomSummary room) {
-    _intentsService.setRoomContextIntent(room.id);
-
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => _MasterRoomPage(room: room)),
-    );
+  Future<void> _openRoom(RoomSummary room) async {
+    if (_openingRoom) return;
+    _openingRoom = true;
+    var entered = false;
+    try {
+      if (_snapshots != null) {
+        final loaded = await _snapshots.selectMasterRoom(room.id);
+        if (!mounted) return;
+        if (loaded != DisplaySnapshotResult.ready ||
+            _snapshots.current?.master?.openRoomId != room.id) {
+          Toast.showError(
+            context,
+            message: AppLocalizations.of(context)!.room_overview_load_failed,
+          );
+          return;
+        }
+      }
+      _intentsService.setRoomContextIntent(room.id);
+      entered = true;
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => _MasterRoomPage(room: room)),
+      );
+    } finally {
+      // The room GET can complete after this widget leaves the tree.
+      // Release only this selection, never a newer room or another pairing.
+      if (_snapshots != null && entered && mounted) {
+        _intentsService.setRoomContext(null);
+      }
+      await _snapshots?.releaseMasterRoom(room.id);
+      _openingRoom = false;
+    }
   }
 
   void _openEnergy() => locator<EventBus>().fire(
@@ -321,6 +371,7 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
     return ListenableBuilder(
       listenable: Listenable.merge([
         screenService,
+        _snapshots,
         _spacesRepository,
         _spacesService,
         _devicesService,
@@ -349,7 +400,11 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
         ? _scenesService?.triggerableScenes ?? const <SceneView>[]
         : const <SceneView>[];
     final devices = _devicesService?.devicesList ?? const <DeviceView>[];
-    final online = devices.where((device) => device.isOnline).length;
+    final master = _snapshots?.current?.master;
+    final online =
+        master?.onlineDevices ??
+        devices.where((device) => device.isOnline).length;
+    final total = master?.totalDevices ?? devices.length;
     final alerts = _securityController?.status.activeAlertsCount ?? 0;
     final alertsText = localizations.sensors_state_alerts(alerts);
     final roomsText = localizations.master_rooms_count(rooms.length);
@@ -364,7 +419,7 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
           ? null
           : compact
           ? roomsText
-          : '$roomsText · ${localizations.master_devices_online_of(online, devices.length)}',
+          : '$roomsText · ${localizations.master_devices_online_of(online, total)}',
       subtitleIcon: alertsInLine ? MdiIcons.alertOutline : null,
       subtitleColor: alertsInLine ? theme.status(AppStatus.danger).text : null,
       trailing: Row(
@@ -416,7 +471,7 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
                                 context,
                                 rooms: rooms,
                                 scenes: scenes,
-                                devices: '$online/${devices.length}',
+                                devices: '$online/$total',
                                 sizeClass: sizeClass,
                                 square: square,
                                 landscape:

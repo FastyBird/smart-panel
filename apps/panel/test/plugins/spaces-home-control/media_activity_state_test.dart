@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:fastybird_smart_panel/api/models/displays_module_data_snapshot_domains.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/media_activity/media_activity.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/repositories/media_activity.dart';
@@ -966,6 +968,37 @@ void main() {
   group('isLoaded', () {
     void answer(String path, Object? data) =>
         when(() => dio.get('$_base/$path')).thenAnswer((_) async => _ok(data));
+
+    test(
+      'an unchanged snapshot preserves a hydrated room, leaving it drops the details',
+      () async {
+        void refresh(String space) {
+          final batch = SnapshotBatch();
+          repository.stageSnapshot(
+            batch,
+            DisplaysModuleDataSnapshotDomains(
+              spaceId: space,
+              memberDeviceIds: [],
+              energyWidgetRange: null,
+              views: [],
+              targets: [],
+              mediaBindings: [],
+            ),
+          );
+          batch.commit();
+        }
+
+        refresh('room');
+        answer('endpoints', {'endpoints': []});
+        answer('bindings', []);
+        answer('activities/active', null);
+        await repository.fetchAllForSpace('room');
+        refresh('room');
+        expect(repository.isLoaded('room'), isTrue);
+        refresh('other');
+        expect(repository.isLoaded('room'), isFalse);
+      },
+    );
 
     test('once the endpoints, bindings and state are all there', () async {
       answer('endpoints', {'endpoints': []});

@@ -5,14 +5,14 @@ class WeatherLocationModel extends Model {
   final String _id;
   final String _name;
   final String _type;
-  final DateTime _createdAt;
+  final DateTime? _createdAt;
   final DateTime? _updatedAt;
 
   WeatherLocationModel({
     required String id,
     required String name,
     required String type,
-    required DateTime createdAt,
+    DateTime? createdAt,
     DateTime? updatedAt,
   })  : _id = id,
         _name = name,
@@ -23,7 +23,7 @@ class WeatherLocationModel extends Model {
   String get id => _id;
   String get name => _name;
   String get type => _type;
-  DateTime get createdAt => _createdAt;
+  DateTime? get createdAt => _createdAt;
   DateTime? get updatedAt => _updatedAt;
 
   factory WeatherLocationModel.fromJson(Map<String, dynamic> json) {

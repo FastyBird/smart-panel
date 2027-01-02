@@ -5,6 +5,7 @@ import 'package:fastybird_smart_panel/app/app/body.dart';
 import 'package:fastybird_smart_panel/app/app/error.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/models/discovered_backend.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
@@ -62,6 +63,7 @@ sealed class AppErrorInfo {
         l.app_error_connection_failed_backend(name, address),
       AppErrorConnectionFailedUrl(:final url) =>
         l.app_error_connection_failed_url(url),
+      AppErrorSnapshotUnsupported() => l.app_error_snapshot_unsupported,
       AppErrorInitializationFailed() => l.app_error_initialization_failed,
       AppErrorException(:final message) => message,
     };
@@ -81,6 +83,10 @@ class AppErrorConnectionFailedBackend extends AppErrorInfo {
 class AppErrorConnectionFailedUrl extends AppErrorInfo {
   final String url;
   const AppErrorConnectionFailedUrl(this.url);
+}
+
+class AppErrorSnapshotUnsupported extends AppErrorInfo {
+  const AppErrorSnapshotUnsupported();
 }
 
 class AppErrorInitializationFailed extends AppErrorInfo {
@@ -458,11 +464,34 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           case AppState.error:
             return AppError(
               onRestart: () => _initializeApp(url: _retryBackendUrl),
-              errorInfo: _errorInfo,
+              errorInfo:
+                  _startupManager.snapshotResult ==
+                      DisplaySnapshotResult.unsupported
+                  ? const AppErrorSnapshotUnsupported()
+                  : _errorInfo ?? const AppErrorInitializationFailed(),
             );
 
           case AppState.ready:
-            return _buildMainApp();
+            final snapshots = locator<DisplaySnapshotService>();
+            return ListenableBuilder(
+              listenable: snapshots,
+              builder: (context, child) {
+                if (snapshots.assignmentChanged && snapshots.result == null) {
+                  return _buildLoadingApp();
+                }
+                if (!snapshots.isCurrent) {
+                  return AppError(
+                    onRestart: () => _initializeApp(url: _retryBackendUrl),
+                    errorInfo: const AppErrorInitializationFailed(),
+                  );
+                }
+                if (snapshots.current?.spaceId == null) {
+                  return _buildRoomSelectionApp();
+                }
+                return child!;
+              },
+              child: _buildMainApp(),
+            );
         }
       },
     );

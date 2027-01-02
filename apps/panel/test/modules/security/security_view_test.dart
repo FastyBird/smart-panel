@@ -48,7 +48,7 @@ class _Events extends SecurityEventsRepository {
 
 	SecurityEventsState current = SecurityEventsState.loaded;
 	List<SecurityEventModel> items = const [];
-	int fetches = 0;
+	final limits = <int>[];
 
 	@override
 	SecurityEventsState get state => current;
@@ -61,7 +61,11 @@ class _Events extends SecurityEventsRepository {
 			current == SecurityEventsState.error ? SecurityEventsErrorType.loadFailed : null;
 
 	@override
-	Future<void> fetchEvents({int limit = 50}) async => fetches++;
+	Future<void> fetchEvents({int limit = 50}) async {
+		limits.add(limit);
+		current = SecurityEventsState.loading;
+		notifyListeners();
+	}
 }
 
 final AppLocalizations _l10n = AppLocalizationsEn();
@@ -583,6 +587,16 @@ void main() {
 			}
 		});
 
+		testWidgets('a summary offers only the addressable acknowledgement', (tester) async {
+			controller.updateStatus(_status(
+				armed: ArmedState.armedAway,
+				alerts: [_alert('snapshot:time:0')],
+			));
+			await mount(tester, const Size(800, 480));
+			expect(find.text(_l10n.security_acknowledge), findsNothing);
+			expect(find.text(_l10n.security_acknowledge_all), findsOneWidget);
+		});
+
 		testWidgets('acknowledges one alert, and all of them', (tester) async {
 			controller.updateStatus(_status(
 				armed: ArmedState.armedAway,
@@ -605,6 +619,36 @@ void main() {
 			expect(find.text(_l10n.security_acknowledge_all), findsNothing);
 		});
 
+		testWidgets('Events load once on first use after scoped startup', (tester) async {
+			events.current = SecurityEventsState.initial;
+			await mount(tester, const Size(800, 480));
+			expect(events.limits, isEmpty);
+
+			await tester.tap(_tab(MdiIcons.history));
+			await tester.pump();
+			expect(events.limits, [10]);
+			await tester.tap(_tab(MdiIcons.history));
+			await tester.pump();
+			expect(events.limits, [10]);
+
+			events.current = SecurityEventsState.loaded;
+			events.notifyListeners();
+			await tester.pump();
+			expect(find.text(_l10n.security_events_empty_title), findsOneWidget);
+			await tester.tap(_tab(MdiIcons.alertOutline));
+			await tester.pump();
+			await tester.tap(_tab(MdiIcons.history));
+			await tester.pump();
+			expect(events.limits, [10]);
+		});
+
+		testWidgets('opening directly on Events also requests history', (tester) async {
+			events.current = SecurityEventsState.initial;
+			await mount(tester, const Size(240, 240), initialTab: SecurityTab.events);
+			expect(events.limits, [10]);
+			expect(tester.takeException(), isNull);
+		});
+
 		testWidgets('Events: failed state retries, loaded events list, refresh in the header', (tester) async {
 			controller.updateStatus(_status(armed: ArmedState.disarmed));
 			events.current = SecurityEventsState.error;
@@ -618,7 +662,7 @@ void main() {
 			expect(find.text(_l10n.security_list_failed_title), findsOneWidget);
 
 			await tester.tap(find.text(_l10n.action_retry));
-			expect(events.fetches, 1);
+			expect(events.limits, [10]);
 
 			events
 				..current = SecurityEventsState.loaded
@@ -635,7 +679,7 @@ void main() {
 			expect(find.byKey(const ValueKey('event-e1')), findsOneWidget);
 
 			await tester.tap(find.bySemanticsLabel(_l10n.security_events_refresh));
-			expect(events.fetches, 2);
+			expect(events.limits, [10, 10]);
 		});
 
 		testWidgets('the square shows the card and the tabs; a tab swaps in its list and the shield brings the card back', (tester) async {

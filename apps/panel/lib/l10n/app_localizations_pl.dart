@@ -3434,6 +3434,10 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Zaktualizuj bramkę, aby wczytać ten ekran.';
+
+  @override
   String get app_error_initialization_failed =>
       'Nie udało się zainicjalizować połączenia z serwerem.';
 
@@ -6186,6 +6190,13 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get signage_announcements => 'Ogłoszenia';
+
+  @override
+  String get signage_announcements_empty => 'Brak aktualnych ogłoszeń';
+
+  @override
+  String get signage_announcements_empty_hint =>
+      'Nowe ogłoszenia pojawią się tutaj.';
 
   @override
   String get signage_announcements_not_set_up =>

@@ -1,5 +1,7 @@
+import 'package:fastybird_smart_panel/api/models/devices_module_data_devices_validation.dart';
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/devices_module/devices_module_client.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:flutter/foundation.dart';
 
 class DeviceValidationRepository extends ChangeNotifier {
@@ -11,9 +13,8 @@ class DeviceValidationRepository extends ChangeNotifier {
   /// Whether initial fetch has completed
   bool _firstLoadComplete = false;
 
-  DeviceValidationRepository({
-    required DevicesModuleClient apiClient,
-  }) : _apiClient = apiClient;
+  DeviceValidationRepository({required DevicesModuleClient apiClient})
+    : _apiClient = apiClient;
 
   bool get firstLoadComplete => _firstLoadComplete;
 
@@ -55,6 +56,48 @@ class DeviceValidationRepository extends ChangeNotifier {
     return !issues.any((issue) => issue.severity == 'error');
   }
 
+  Map<String, DeviceValidationResult> _decode(
+    DevicesModuleDataDevicesValidation validation,
+  ) {
+    final Map<String, DeviceValidationResult> newData = {};
+
+    for (var device in validation.devices) {
+      newData[device.deviceId] = DeviceValidationResult(
+        deviceId: device.deviceId,
+        deviceName: device.deviceName,
+        isValid: device.isValid,
+        issues: device.issues
+            .map(
+              (issue) => ValidationIssue(
+                type: issue.type.name,
+                severity: issue.severity.name,
+                message: issue.message,
+                channelId: issue.channelId,
+                channelCategory: issue.channelCategory?.name,
+                propertyId: issue.propertyId,
+                propertyCategory: issue.propertyCategory?.name,
+                expected: issue.expected,
+                actual: issue.actual,
+              ),
+            )
+            .toList(),
+      );
+    }
+
+    return newData;
+  }
+
+  void stageSnapshot(
+    SnapshotBatch batch,
+    DevicesModuleDataDevicesValidation validation,
+  ) {
+    final next = _decode(validation);
+    batch.replace(() {
+      _data = next;
+      _firstLoadComplete = true;
+    }, notifyListeners);
+  }
+
   /// Fetch validation results for all devices
   Future<void> fetchAll() async {
     try {
@@ -62,30 +105,7 @@ class DeviceValidationRepository extends ChangeNotifier {
 
       final validation = response.data.data;
 
-      final Map<String, DeviceValidationResult> newData = {};
-
-      for (var device in validation.devices) {
-        newData[device.deviceId] = DeviceValidationResult(
-          deviceId: device.deviceId,
-          deviceName: device.deviceName,
-          isValid: device.isValid,
-          issues: device.issues
-              .map(
-                (issue) => ValidationIssue(
-                  type: issue.type.name,
-                  severity: issue.severity.name,
-                  message: issue.message,
-                  channelId: issue.channelId,
-                  channelCategory: issue.channelCategory?.name,
-                  propertyId: issue.propertyId,
-                  propertyCategory: issue.propertyCategory?.name,
-                  expected: issue.expected,
-                  actual: issue.actual,
-                ),
-              )
-              .toList(),
-        );
-      }
+      final newData = _decode(validation);
 
       if (!mapEquals(_data, newData)) {
         _data = newData;
@@ -239,5 +259,6 @@ class ValidationIssue {
   }
 
   @override
-  int get hashCode => Object.hash(type, severity, message, channelId, propertyId);
+  int get hashCode =>
+      Object.hash(type, severity, message, channelId, propertyId);
 }

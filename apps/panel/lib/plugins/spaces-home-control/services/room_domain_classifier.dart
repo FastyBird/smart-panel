@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import 'package:fastybird_smart_panel/api/models/devices_module_channel_category.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
+import 'package:fastybird_smart_panel/api/models/displays_module_data_snapshot_domains.dart';
 import 'package:fastybird_smart_panel/modules/deck/types/domain_type.dart';
 import 'package:fastybird_smart_panel/modules/devices/views/devices/view.dart';
 
@@ -216,6 +219,47 @@ class DomainCounts {
   String toString() {
     return 'DomainCounts(lights: $lights, climate: $climate, climateActuators: $climateActuators, shading: $shading, media: $media, sensors: $sensors, energy: $energy, sensorReadings: $sensorReadings, lightTargets: $lightTargets, climateTargets: $climateTargets, coversTargets: $coversTargets, mediaBindings: $mediaBindings)';
   }
+}
+
+/// Membership excludes shared page dependencies. Explicit targets may be
+/// outside the room and more than one target can belong to a single device.
+DomainCounts snapshotDomainCounts(
+  DisplaysModuleDataSnapshotDomains domains,
+  List<DevicesModuleDeviceCategory> categories,
+  int energyDevices,
+) {
+  final counts = buildDomainCounts(categories);
+  final views = domains.views;
+  final lights = domains.targets.where((t) => t.domain == 'lighting');
+  final climate = domains.targets.where(
+    (t) => t.domain == 'climate' && t.channelId == null,
+  );
+  final covers = domains.targets.where((t) => t.domain == 'covers');
+  final sensors = domains.targets.where(
+    (t) => t.domain == 'sensor' && t.role != null,
+  );
+  return DomainCounts(
+    lights: views.contains('lights')
+        ? lights.map((t) => t.deviceId).toSet().length
+        : 0,
+    climate: views.contains('climate')
+        ? max(counts.climate, climate.length)
+        : 0,
+    climateActuators: climate.length,
+    shading: views.contains('shading')
+        ? covers.map((t) => t.deviceId).toSet().length
+        : 0,
+    media: views.contains('media') ? max(1, counts.media) : 0,
+    sensors: views.contains('sensors')
+        ? sensors.map((t) => t.deviceId).toSet().length
+        : 0,
+    sensorReadings: views.contains('sensors') ? sensors.length : 0,
+    energy: views.contains('room-energy') ? energyDevices : 0,
+    lightTargets: lights.length,
+    climateTargets: climate.length,
+    coversTargets: covers.length,
+    mediaBindings: domains.mediaBindings.length,
+  );
 }
 
 /// Builds domain counts from a list of device categories.

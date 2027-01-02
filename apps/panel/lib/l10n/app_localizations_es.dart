@@ -3401,6 +3401,10 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Actualiza la pasarela para cargar esta pantalla.';
+
+  @override
   String get app_error_initialization_failed =>
       'Error al inicializar la conexión con el servidor.';
 
@@ -6101,6 +6105,13 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get signage_announcements => 'Avisos';
+
+  @override
+  String get signage_announcements_empty => 'No hay avisos activos';
+
+  @override
+  String get signage_announcements_empty_hint =>
+      'Los nuevos avisos aparecerán aquí.';
 
   @override
   String get signage_announcements_not_set_up =>

@@ -6,12 +6,14 @@ import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_register_display.dart';
 import 'package:fastybird_smart_panel/app/app.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
 import 'package:fastybird_smart_panel/core/utils/secure_storage.dart';
 import 'package:fastybird_smart_panel/features/discovery/presentation/room_selection.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
+import 'package:fastybird_smart_panel/modules/weather/module.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,12 +63,13 @@ class _Gateway implements HttpClientAdapter {
   bool networkAvailable = true;
   int healthStatus = 200;
   int displayStatus = 200;
+  bool supportsSnapshot = true;
   int refreshStatus = 503;
   bool registrationOpen = false;
   int registrationStatus = 503;
   Completer<void>? healthGate;
   final healthStarted = Completer<void>();
-  String? room = 'kitchen';
+  String? room = '00002052-0001-4000-8000-000000000001';
 
   @override
   Future<ResponseBody> fetch(
@@ -89,6 +92,7 @@ class _Gateway implements HttpClientAdapter {
     }
 
     final (status, data) = switch (path.split('/').last) {
+      'weather-module' => (200, {'type': 'weather-module', 'enabled': true}),
       'logs' => (201, {'accepted': 1, 'rejected': 0}),
       'status' => (200, {'open': registrationOpen, 'remaining_time': null}),
       'register' => (registrationStatus, {'message': 'private backend detail'}),
@@ -124,6 +128,63 @@ class _Gateway implements HttpClientAdapter {
           'doorbell_overlay': true,
         },
       ),
+      'snapshot' => (
+        200,
+        <String, dynamic>{
+          'protocol': '1',
+          'result': 'complete',
+          'display_id': 'display',
+          'revision': 'a' * 64,
+          'space_id': room,
+          'setup_room_ids': room == null ? <String>[] : null,
+          'spaces': [
+            if (room != null)
+              {
+                'id': room,
+                'name': room,
+                'created_at': '2026-12-01T00:00:00.000Z',
+                'type': 'room',
+                'display_order': 0,
+                'category': null,
+              },
+          ],
+          'views': [],
+          'domains': room == null
+              ? null
+              : {
+                  'space_id': room,
+                  'member_device_ids': [],
+                  'energy_widget_range': null,
+                  'views': [],
+                  'targets': [],
+                  'media_bindings': [],
+                },
+          'master': null,
+          'board': null,
+          'home': {'page_id': null, 'resolution_mode': 'fallback'},
+          'pages': [],
+          'devices': [],
+          'scenes': [],
+          'automations': [],
+          'validation': {
+            'summary': {
+              'total_devices': 0,
+              'valid_devices': 0,
+              'invalid_devices': 0,
+              'total_issues': 0,
+              'error_count': 0,
+              'warning_count': 0,
+            },
+            'devices': [],
+          },
+          'doorbell_device_ids': null,
+          'security': null,
+          'energy': [],
+          'default_weather_location_id': null,
+          'weather': [],
+          'unavailable': [],
+        },
+      ),
       'refresh-token' => (
         refreshStatus,
         {'access_token': 'renewed', 'expires_at': '2027-01-30T00:00:00Z'},
@@ -147,6 +208,8 @@ class _Gateway implements HttpClientAdapter {
       }),
       status,
       headers: {
+        if (path.endsWith('/me') && supportsSnapshot)
+          'X-Display-Snapshot-Protocols': ['1'],
         Headers.contentTypeHeader: [Headers.jsonContentType],
       },
     );
@@ -227,6 +290,7 @@ class _Startup extends StartupManagerService {
   @override
   Future<void> initializeModules(String appUid) async {
     if (!modulesReady) throw StateError('Gateway restarted');
+    await locator<WeatherModuleService>().initialize(scoped: true);
   }
 }
 
@@ -339,18 +403,54 @@ void main() {
       locator<ScreenService>().dispose();
       await locator.reset();
       startup = _Startup(store, gateway, sockets);
-      gateway.room = 'living-room';
+      gateway.room = '00002052-0001-4000-8000-000000000002';
       startup.modulesReady = true;
       expect(
         await startup.initializeWithUrl(_gateway),
         InitializationResult.success,
       );
-      expect(locator<DisplayRepository>().display?.spaceId, 'living-room');
+      expect(
+        locator<DisplayRepository>().display?.spaceId,
+        '00002052-0001-4000-8000-000000000002',
+      );
+      final snapshots = gateway.requests.where(
+        (r) => r.path.endsWith('/me/snapshot'),
+      );
+      expect(snapshots.single.headers['Authorization'], 'Bearer paired');
+      expect(snapshots.single.queryParameters['protocol'], '1');
       expect(sockets.expand((socket) => socket.starts), [('paired', _gateway)]);
       expect(
         gateway.requests.where((r) => r.path.contains('/register')),
         isEmpty,
       );
+      startup.dispose();
+    },
+  );
+
+  test(
+    'unsupported gateway keeps its pairing and retries without a full catalogue',
+    () async {
+      gateway.supportsSnapshot = false;
+      expect(
+        await startup.initializeWithUrl(_gateway),
+        InitializationResult.error,
+      );
+      expect(startup.snapshotResult, DisplaySnapshotResult.unsupported);
+      expect(store.values['api_secret'], 'paired');
+      expect(store.values['backend_url'], _gateway);
+      expect(sockets.single.closed, isTrue);
+      expect(gateway.requests.map((request) => request.path.split('/').last), [
+        'health',
+        'me',
+      ]);
+
+      gateway.supportsSnapshot = true;
+      expect(
+        await startup.initializeWithUrl(_gateway),
+        InitializationResult.success,
+      );
+      expect(startup.snapshotResult, DisplaySnapshotResult.ready);
+      expect(sockets.last.starts, [('paired', _gateway)]);
       startup.dispose();
     },
   );
@@ -722,6 +822,10 @@ void main() {
         InitializationResult.success,
       );
       expect(store.values['api_secret'], 'renewed');
+      final snapshots = gateway.requests.where(
+        (r) => r.path.endsWith('/me/snapshot'),
+      );
+      expect(snapshots.single.headers['Authorization'], 'Bearer renewed');
       expect(
         gateway.requests.where((r) => r.path.endsWith('/refresh-token')),
         hasLength(1),

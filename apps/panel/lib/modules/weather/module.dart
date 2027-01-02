@@ -56,7 +56,7 @@ class WeatherModuleService {
     locator.registerSingleton(_locationsRepository);
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     _isLoading = true;
 
     // Register weather config model with config module
@@ -101,6 +101,12 @@ class WeatherModuleService {
 
     // Fetch configuration (will be done by config module, but ensure it's loaded)
     await _weatherConfigRepo.fetchConfiguration();
+
+    if (scoped) {
+      await _weatherService.initialize();
+      _isLoading = false;
+      return;
+    }
 
     // Fetch locations first, then weather data
     await _initializeLocations();

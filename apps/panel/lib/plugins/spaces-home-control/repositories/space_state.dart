@@ -8,6 +8,7 @@ import 'package:fastybird_smart_panel/api/models/spaces_module_suggestion_feedba
 import 'package:fastybird_smart_panel/api/spaces_home_control_plugin/spaces_home_control_plugin_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/core/services/metrics_service.dart';
 import 'package:fastybird_smart_panel/modules/intents/models/intents/intent.dart';
 import 'package:fastybird_smart_panel/modules/intents/repositories/intents.dart';
@@ -59,6 +60,26 @@ class SpaceStateRepository extends ChangeNotifier {
   final SpacesHomeControlPluginClient _apiClient;
   final IntentsRepository _intentsRepository;
   final CommandDispatchService _commandDispatch;
+
+  int _selection = 0;
+  String? _selectedSpace;
+
+  /// On-demand observations belong to the currently opened room. Drop
+  /// outstanding replies even if the same room is opened again later.
+  void stageSelection(SnapshotBatch batch, String? spaceId) {
+    batch.replace(() {
+      if (_selectedSpace == spaceId) return;
+      _selectedSpace = spaceId;
+      _selection++;
+      _lightingStates.clear();
+      _climateStates.clear();
+      _coversStates.clear();
+      _coversFetchGenerations.clear();
+      _sensorStates.clear();
+      _suggestions.clear();
+      _undoStates.clear();
+    }, notifyListeners);
+  }
 
   /// Cached lighting states by space ID
   final Map<String, LightingStateModel> _lightingStates = {};
@@ -127,11 +148,13 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch lighting state from API
   Future<LightingStateModel?> fetchLightingState(String spaceId) async {
+    final selection = _selection;
     try {
       final response = await _apiClient.getSpacesModuleSpaceLightingState(
         id: spaceId,
       );
 
+      if (_disposed || selection != _selection) return null;
       if (response.response.statusCode == 200) {
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = LightingStateModel.fromJson(data, spaceId: spaceId);
@@ -185,11 +208,13 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch climate state from API
   Future<ClimateStateModel?> fetchClimateState(String spaceId) async {
+    final selection = _selection;
     try {
       final response = await _apiClient.getSpacesModuleSpaceClimate(
         id: spaceId,
       );
 
+      if (_disposed || selection != _selection) return null;
       if (response.response.statusCode == 200) {
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = ClimateStateModel.fromJson(data, spaceId: spaceId);
@@ -307,11 +332,13 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch sensor state from API
   Future<SensorStateModel?> fetchSensorState(String spaceId) async {
+    final selection = _selection;
     try {
       final response = await _apiClient.getSpacesModuleSpaceSensors(
         id: spaceId,
       );
 
+      if (_disposed || selection != _selection) return null;
       if (response.response.statusCode == 200) {
         // Prefer typed response data and convert to JSON for existing model
         final apiData = response.data.data;
@@ -1023,11 +1050,13 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch suggestion from API
   Future<SuggestionModel?> fetchSuggestion(String spaceId) async {
+    final selection = _selection;
     try {
       final response = await _apiClient.getSpacesModuleSpaceSuggestion(
         id: spaceId,
       );
 
+      if (_disposed || selection != _selection) return null;
       if (response.response.statusCode == 200) {
         final data = response.response.data['data'];
         if (data != null) {
@@ -1121,11 +1150,13 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch undo state from API
   Future<UndoStateModel?> fetchUndoState(String spaceId) async {
+    final selection = _selection;
     try {
       final response = await _apiClient.getSpacesModuleSpaceUndoState(
         id: spaceId,
       );
 
+      if (_disposed || selection != _selection) return null;
       if (response.response.statusCode == 200) {
         final rawData = response.response.data['data'];
         // Handle null response (no undo state available)

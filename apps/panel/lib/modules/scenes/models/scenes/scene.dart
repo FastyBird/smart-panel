@@ -12,6 +12,7 @@ class SceneModel extends Model {
   final bool _enabled;
   final bool _triggerable;
   final bool _editable;
+  final bool? requiresActionResults;
   final DateTime? _lastTriggeredAt;
   final List<String> _actions;
 
@@ -26,6 +27,7 @@ class SceneModel extends Model {
     required bool enabled,
     required bool triggerable,
     required bool editable,
+    this.requiresActionResults,
     DateTime? lastTriggeredAt,
     List<String> actions = const [],
     super.createdAt,
@@ -88,6 +90,7 @@ class SceneModel extends Model {
       order: json['order'] ?? 0,
       enabled: json['enabled'] ?? true,
       triggerable: json['triggerable'] ?? true,
+      requiresActionResults: json['requires_action_results'] as bool?,
       editable: json['editable'] ?? true,
       lastTriggeredAt: json['last_triggered_at'] != null
           ? DateTime.parse(json['last_triggered_at'])

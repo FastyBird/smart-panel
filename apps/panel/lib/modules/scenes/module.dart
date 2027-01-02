@@ -47,12 +47,13 @@ class ScenesModuleService {
     locator.registerSingleton(_scenesService);
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     _isLoading = true;
 
-    await _scenesService.initialize();
+    await _scenesService.initialize(scoped: scoped);
 
     _isLoading = false;
+    if (scoped) return;
 
     _socketService.registerEventHandler(
       ScenesModuleConstants.moduleWildcardEvent,

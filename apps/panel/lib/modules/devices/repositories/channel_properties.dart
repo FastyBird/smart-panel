@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fastybird_smart_panel/api/models/devices_module_data_type.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/devices/constants.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/property.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/channels/channel.dart';
@@ -24,6 +25,7 @@ class _PropertyWrite {
   /// Whether its property was removed in the meantime: its answer says nothing
   /// about a property that came back.
   bool isRemoved = false;
+  bool hasSnapshot = false;
 }
 
 class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
@@ -121,7 +123,35 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
     }
   }
 
-  void delete(String id) {
+  @override
+  void stageSnapshot(
+    SnapshotBatch batch,
+    Map<String, ChannelPropertyModel> next,
+  ) {
+    batch.replace(() {
+      for (final entry in data.entries) {
+        final replacement = next[entry.key];
+        if (replacement == null ||
+            replacement.channel != entry.value.channel ||
+            replacement.dataType != entry.value.dataType ||
+            replacement.category != entry.value.category ||
+            replacement.type != entry.value.type ||
+            replacement.isWritable != entry.value.isWritable) {
+          _cancelWrite(entry.key);
+        } else if (_pendingCommands.containsKey(entry.key)) {
+          // Retain the latest gateway state behind the optimistic preview.
+          _valueBackup[entry.key] = replacement.valueState;
+          _writes[entry.key]?.hasSnapshot = true;
+          next[entry.key] = replacement.copyWith(
+            valueState: entry.value.valueState,
+          );
+        }
+      }
+      data = next;
+    }, notifyListeners);
+  }
+
+  void _cancelWrite(String id) {
     _debounceTimers.remove(id)?.cancel();
     _valueBackup.remove(id);
     _writes[id]?.isRemoved = true;
@@ -129,6 +159,18 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
     if (pending != null && !pending.isCompleted) {
       pending.complete(false);
     }
+  }
+
+  @override
+  void dispose() {
+    for (final id in {..._pendingCommands.keys, ..._writes.keys}) {
+      _cancelWrite(id);
+    }
+    super.dispose();
+  }
+
+  void delete(String id) {
+    _cancelWrite(id);
     if (data.containsKey(id) && data.remove(id) != null) {
       if (kDebugMode) {
         debugPrint(
@@ -353,6 +395,7 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
         // back to when it fails.
         if (result.success &&
             !write.isRemoved &&
+            !write.hasSnapshot &&
             _valueBackup.containsKey(property.id)) {
           _valueBackup[property.id] = property.valueState;
         }

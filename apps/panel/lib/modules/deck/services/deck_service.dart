@@ -1,10 +1,12 @@
 import 'package:collection/collection.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/export.dart';
 import 'package:fastybird_smart_panel/modules/deck/export.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
+import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
 import 'package:fastybird_smart_panel/modules/spaces/export.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/export.dart';
@@ -21,6 +23,10 @@ class DeckService extends ChangeNotifier {
   final IntentsService _intentsService;
   final DevicesService? _devicesService;
   SpacesService? _spacesService;
+  DisplaySnapshotService? _snapshots;
+  DomainCounts? _scopedCounts;
+
+  DomainCounts? get scopedCounts => _scopedCounts;
   MediaActivityService? _mediaService;
 
   /// The current deck result.
@@ -126,6 +132,16 @@ class DeckService extends ChangeNotifier {
       }
     } catch (_) {}
 
+    if (locator.isRegistered<DisplaySnapshotService>()) {
+      // Only a committed revision can change the scoped deck. Avoid the
+      // independent catalog prefetch and its asynchronous rebuilds.
+      _snapshots = locator<DisplaySnapshotService>();
+      _spacesService?.removeListener(_onSpacesChanged);
+      _snapshots!.addListener(_onSnapshot);
+      _onSnapshot();
+      return;
+    }
+
     // Build initial deck
     if (_buildDeck()) {
       _isInitialized = true;
@@ -166,6 +182,37 @@ class DeckService extends ChangeNotifier {
         '[DECK SERVICE] NOT fetching domain data — display has no space assignment',
       );
     }
+  }
+
+  void _onSnapshot() {
+    final snapshot = _snapshots?.current;
+    if (_snapshots?.assignmentChanged == true || snapshot == null) return;
+    final display = locator<DisplayRepository>().display;
+    if (display == null ||
+        snapshot.spaceId != display.spaceId ||
+        snapshot.displayId != display.id) {
+      return;
+    }
+    _display = display;
+    final domains = snapshot.domains;
+    final members = domains?.memberDeviceIds.toSet() ?? {};
+    final devices =
+        _devicesService?.devicesList
+            .where((d) => members.contains(d.id))
+            .toList() ??
+        <DeviceView>[];
+    _deviceCategories = devices.map((device) => device.category).toList();
+    _energyDeviceCount = countEnergyDevices(devices);
+    _sensorReadingsCount =
+        domains?.targets
+            .where((t) => t.domain == 'sensor' && t.role != null)
+            .length ??
+        0;
+    _scopedCounts = domains == null
+        ? null
+        : snapshotDomainCounts(domains, _deviceCategories, _energyDeviceCount);
+    _isInitialized = _buildDeck();
+    notifyListeners();
   }
 
   /// Fetches device categories for a room and rebuilds the deck.
@@ -408,6 +455,8 @@ class DeckService extends ChangeNotifier {
     // Build the deck
     final input = DeckBuildInput(
       display: _display!,
+      scopedCounts: _scopedCounts,
+      scopedHome: _snapshots?.current?.home,
       space: _assignedSpace,
       pages: pages,
       deviceCategories: _deviceCategories,
@@ -427,7 +476,9 @@ class DeckService extends ChangeNotifier {
       energyViewTitle: localizations.domain_energy,
       securityViewTitle: localizations.entry_security,
       energyScreenTitle: localizations.domain_energy,
-      energySupported: energySupported,
+      energySupported:
+          energySupported &&
+          (_snapshots?.current?.views.contains('energy') ?? true),
     );
 
     _deck = buildDeck(input);
@@ -455,6 +506,10 @@ class DeckService extends ChangeNotifier {
   void updateDisplay(DisplayModel display) {
     final oldSpaceId = _display?.spaceId;
     _display = display;
+    if (_snapshots != null) {
+      _onSnapshot();
+      return;
+    }
 
     final spaceId = display.spaceId;
     // If the assigned space changed, reset cached domain data and refetch.
@@ -704,6 +759,7 @@ class DeckService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _snapshots?.removeListener(_onSnapshot);
     _dashboardService.removeListener(_onDashboardChanged);
     _devicesService?.removeListener(_onDevicesChanged);
     _spacesService?.removeListener(_onSpacesChanged);

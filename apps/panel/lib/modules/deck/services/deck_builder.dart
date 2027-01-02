@@ -1,3 +1,5 @@
+import 'package:fastybird_smart_panel/api/models/displays_module_data_snapshot_home.dart';
+import 'package:fastybird_smart_panel/plugins/spaces-home-control/services/room_domain_classifier.dart';
 import 'package:fastybird_smart_panel/api/models/devices_module_device_category.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/views/pages/view.dart';
 import 'package:fastybird_smart_panel/modules/deck/models/deck_item.dart';
@@ -10,6 +12,7 @@ import 'package:fastybird_smart_panel/modules/spaces/views/spaces/view.dart';
 class DeckBuildInput {
   /// The display configuration.
   final DisplayModel display;
+  final DisplaysModuleDataSnapshotHome? scopedHome;
 
   /// The space the display is assigned to (or null if unassigned). The
   /// space's type decides which system-view builder runs.
@@ -21,6 +24,7 @@ class DeckBuildInput {
   /// Device categories for the room (only needed for ROOM space type).
   /// Used to determine which domain views to create.
   final List<DevicesModuleDeviceCategory> deviceCategories;
+  final DomainCounts? scopedCounts;
 
   /// Number of devices with energy-related channels in the room.
   /// Determined from channel categories (electrical_energy, etc.).
@@ -71,6 +75,8 @@ class DeckBuildInput {
 
   const DeckBuildInput({
     required this.display,
+    this.scopedCounts,
+    this.scopedHome,
     this.space,
     required this.pages,
     this.deviceCategories = const [],
@@ -114,6 +120,7 @@ DeckResult buildDeck(DeckBuildInput input) {
   final systemViewsInput = SystemViewsBuildInput(
     display: display,
     space: input.space,
+    scopedCounts: input.scopedCounts,
     deviceCategories: input.deviceCategories,
     energyDeviceCount: input.energyDeviceCount,
     sensorReadingsCount: input.sensorReadingsCount,
@@ -173,14 +180,13 @@ DeckResult buildDeck(DeckBuildInput input) {
 
   // Add dashboard pages sorted by order
   final sortedPages = List<DashboardPageView>.from(pages);
-  sortedPages.sort((a, b) => a.order.compareTo(b.order));
+  if (input.scopedHome == null) {
+    sortedPages.sort((a, b) => a.order.compareTo(b.order));
+  }
 
   for (final page in sortedPages) {
     indexByViewKey['page:${page.id}'] = items.length;
-    items.add(DashboardPageItem(
-      id: page.id,
-      pageView: page,
-    ));
+    items.add(DashboardPageItem(id: page.id, pageView: page));
   }
 
   // Determine start index based on homeMode
@@ -188,7 +194,15 @@ DeckResult buildDeck(DeckBuildInput input) {
   bool didFallback = false;
   String? warningMessage;
 
-  if (display.homeMode == HomeMode.explicit) {
+  if (input.scopedHome case final home?) {
+    if (display.homeMode == HomeMode.explicit) {
+      final index = home.resolutionMode == 'explicit'
+          ? indexByViewKey['page:${home.pageId}']
+          : null;
+      startIndex = index ?? 0;
+      didFallback = index == null;
+    }
+  } else if (display.homeMode == HomeMode.explicit) {
     final homePageId = display.homePageId ?? display.resolvedHomePageId;
     if (homePageId != null) {
       // Find the page index in the deck
@@ -219,4 +233,3 @@ DeckResult buildDeck(DeckBuildInput input) {
     domainCounts: systemViewsResult.domainCounts,
   );
 }
-

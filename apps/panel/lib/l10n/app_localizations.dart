@@ -6262,6 +6262,12 @@ abstract class AppLocalizations {
   /// **'Could not connect to {name} at {address}'**
   String app_error_connection_failed_backend(String name, String address);
 
+  /// No description provided for @app_error_snapshot_unsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the gateway to load this display.'**
+  String get app_error_snapshot_unsupported;
+
   /// Error when backend initialization fails
   ///
   /// In en, this message translates to:
@@ -10689,6 +10695,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Announcements'**
   String get signage_announcements;
+
+  /// No description provided for @signage_announcements_empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No active announcements'**
+  String get signage_announcements_empty;
+
+  /// No description provided for @signage_announcements_empty_hint.
+  ///
+  /// In en, this message translates to:
+  /// **'New announcements will appear here.'**
+  String get signage_announcements_empty_hint;
 
   /// Signage board state while no announcement source exists
   ///

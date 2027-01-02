@@ -3874,6 +3874,7 @@
       }
     }
   },
+  "app_error_snapshot_unsupported": "Update the gateway to load this display.",
   "app_error_initialization_failed": "Failed to initialize connection to backend.",
   "@app_error_initialization_failed": {
     "description": "Error when backend initialization fails"
@@ -7156,6 +7157,8 @@
   "@signage_announcements": {
     "description": "Signage board heading above the announcements"
   },
+  "signage_announcements_empty": "No active announcements",
+  "signage_announcements_empty_hint": "New announcements will appear here.",
   "signage_announcements_not_set_up": "Announcements are not set up",
   "@signage_announcements_not_set_up": {
     "description": "Signage board state while no announcement source exists"

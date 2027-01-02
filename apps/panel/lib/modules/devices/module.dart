@@ -1,6 +1,7 @@
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/constants.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/channel_controls.dart';
@@ -154,8 +155,18 @@ class DevicesModuleService {
     locator.registerSingleton(_channelInputOccurrences);
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     _isLoading = true;
+
+    if (scoped) {
+      _socketService.registerEventHandler(
+        DevicesModuleConstants.channelInputOccurrenceEvent,
+        _privateOccurrence,
+      );
+      await _devicesService.initialize(scoped: true);
+      _isLoading = false;
+      return;
+    }
 
     // Subscribed before the first read, not after it. A device hidden while the
     // panel is starting — the wizard replacing it a moment earlier — announces
@@ -201,7 +212,22 @@ class DevicesModuleService {
     await _validationRepository.fetchAll();
   }
 
+  void _privateOccurrence(String event, Map<String, dynamic> payload) {
+    if (!locator.isRegistered<DisplaySnapshotService>()) return;
+    final snapshots = locator<DisplaySnapshotService>();
+    if (!snapshots.isCurrent ||
+        snapshots.current?.doorbellDeviceIds?.contains(payload['deviceId']) !=
+            true) {
+      return;
+    }
+    _channelInputOccurrences.addPrivateRing(payload);
+  }
+
   void dispose() {
+    _socketService.unregisterEventHandler(
+      DevicesModuleConstants.channelInputOccurrenceEvent,
+      _privateOccurrence,
+    );
     _compositeCommands.dispose();
     _socketService.unregisterEventHandler(
       DevicesModuleConstants.moduleWildcardEvent,
@@ -225,6 +251,7 @@ class DevicesModuleService {
       locator.unregister<DeviceValidationRepository>();
     }
     if (locator.isRegistered<ChannelPropertiesRepository>()) {
+      _channelPropertiesRepository.dispose();
       locator.unregister<ChannelPropertiesRepository>();
     }
     if (locator.isRegistered<ChannelControlsRepository>()) {

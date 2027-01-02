@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/channel.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart';
@@ -9,7 +10,7 @@ import 'package:fastybird_smart_panel/modules/devices/models/property_command.da
 import 'package:fastybird_smart_panel/modules/devices/services/composite_command_service.dart';
 import 'package:flutter/foundation.dart';
 
-class DevicesService extends ChangeNotifier {
+class DevicesService extends ChangeNotifier with SnapshotViews {
   final DevicesRepository _devicesRepository;
   final DeviceControlsRepository _devicesControlsRepository;
   final ChannelsRepository _channelsRepository;
@@ -57,21 +58,23 @@ class DevicesService extends ChangeNotifier {
     );
   }
 
-  Future<void> initialize() async {
-    // Fetch devices - embedded channels and properties are auto-extracted
-    await _devicesRepository.fetchAll();
+  Future<void> initialize({bool scoped = false}) async {
+    if (!scoped) {
+      // Fetch devices - embedded channels and properties are auto-extracted
+      await _devicesRepository.fetchAll();
 
-    // Fetch device controls (not embedded in device response)
-    for (var device in _devicesRepository.getItems()) {
-      await _devicesControlsRepository.fetchAll(device.id);
+      // Fetch device controls (not embedded in device response)
+      for (var device in _devicesRepository.getItems()) {
+        await _devicesControlsRepository.fetchAll(device.id);
+      }
+
+      // Fetch channel controls (not embedded in channel response)
+      for (var channel in _channelsRepository.getItems()) {
+        await _channelControlsRepository.fetchAll(channel.id);
+      }
+
+      await _validationRepository.fetchAll();
     }
-
-    // Fetch channel controls (not embedded in channel response)
-    for (var channel in _channelsRepository.getItems()) {
-      await _channelControlsRepository.fetchAll(channel.id);
-    }
-
-    await _validationRepository.fetchAll();
 
     _devicesRepository.addListener(_scheduleUpdate);
     _channelsRepository.addListener(_scheduleUpdate);
@@ -294,8 +297,16 @@ class DevicesService extends ChangeNotifier {
   }
 
   void _scheduleUpdate() {
+    if (installingSnapshot) return;
     _updateDebounce?.cancel();
     _updateDebounce = Timer(const Duration(milliseconds: 50), _updateData);
+  }
+
+  void stageSnapshotViews(SnapshotBatch batch) {
+    stageViews(batch, () {
+      _updateDebounce?.cancel();
+      _updateData();
+    });
   }
 
   void _updateData() {
@@ -321,7 +332,8 @@ class DevicesService extends ChangeNotifier {
       }
     }
 
-    if (!mapEquals(_properties, newChannelsPropertiesViews)) {
+    if (installingSnapshot ||
+        !mapEquals(_properties, newChannelsPropertiesViews)) {
       _properties = newChannelsPropertiesViews;
 
       triggerNotifyListeners = true;
@@ -416,19 +428,19 @@ class DevicesService extends ChangeNotifier {
     }
 
     // Update channels after all devices processed (includes validation)
-    if (!mapEquals(_channels, newChannelsViews)) {
+    if (installingSnapshot || !mapEquals(_channels, newChannelsViews)) {
       _channels = newChannelsViews;
 
       triggerNotifyListeners = true;
     }
 
-    if (!mapEquals(_devices, newDevicesViews)) {
+    if (installingSnapshot || !mapEquals(_devices, newDevicesViews)) {
       _devices = newDevicesViews;
 
       triggerNotifyListeners = true;
     }
 
-    if (triggerNotifyListeners) {
+    if (triggerNotifyListeners && !installingSnapshot) {
       notifyListeners();
     }
   }

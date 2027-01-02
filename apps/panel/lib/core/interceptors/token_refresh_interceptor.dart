@@ -30,7 +30,8 @@ class TokenRefreshInterceptor extends Interceptor {
 
     // The refresh itself was refused. Refreshing again would wait for its own
     // result, so the one who started it has to handle the failure.
-    if (err.requestOptions.path.endsWith('/me/refresh-token')) {
+    if (err.requestOptions.path.endsWith('/me/refresh-token') ||
+        err.requestOptions.path.endsWith('/displays/me/snapshot')) {
       return handler.next(err);
     }
 

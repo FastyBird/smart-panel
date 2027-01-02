@@ -3404,6 +3404,10 @@ class AppLocalizationsSk extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Na načítanie tohto displeja aktualizujte bránu.';
+
+  @override
   String get app_error_initialization_failed =>
       'Inicializácia pripojenia k serveru zlyhala.';
 
@@ -6133,6 +6137,12 @@ class AppLocalizationsSk extends AppLocalizations {
 
   @override
   String get signage_announcements => 'Oznamy';
+
+  @override
+  String get signage_announcements_empty => 'Žiadne aktuálne oznamy';
+
+  @override
+  String get signage_announcements_empty_hint => 'Nové oznamy sa zobrazia tu.';
 
   @override
   String get signage_announcements_not_set_up => 'Oznamy nie sú nastavené';

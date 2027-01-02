@@ -1,3 +1,4 @@
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/location.dart';
 import 'package:fastybird_smart_panel/modules/weather/repositories/repository.dart';
 import 'package:flutter/foundation.dart';
@@ -8,10 +9,27 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
   String? _selectedLocationId;
   PrimaryLocationIdProvider? _primaryLocationIdProvider;
   bool _isLoaded = false;
+  List<WeatherLocationModel>? _selection;
+  bool get hasSelection => _selection != null;
   bool _loadFailed = false;
 
   LocationsRepository({required super.apiClient}) {
     data = [];
+  }
+
+  void stageSnapshot(
+    SnapshotBatch batch,
+    List<WeatherLocationModel> next,
+    String? primary,
+  ) {
+    batch.replace(() {
+      // Settings owns the complete list. A snapshot provides only the
+      // locations used by this display, even when that set is empty.
+      _selection = next;
+      if (!next.any((location) => location.id == _selectedLocationId)) {
+        _selectedLocationId = primary;
+      }
+    }, notifyListeners);
   }
 
   /// Set a function to provide the primary location ID from config
@@ -23,7 +41,8 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
   String? get primaryLocationId => _primaryLocationIdProvider?.call();
 
   /// Get all locations
-  List<WeatherLocationModel> get locations => data ?? [];
+  List<WeatherLocationModel> get locations =>
+      _isLoaded ? data ?? [] : _selection ?? [];
 
   /// Whether the backend has sent its list, which may be empty
   bool get isLoaded => _isLoaded;
@@ -36,11 +55,11 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
 
   /// Get selected location
   WeatherLocationModel? get selectedLocation {
-    if (_selectedLocationId == null || data == null) return null;
+    if (_selectedLocationId == null) return null;
     try {
-      return data!.firstWhere((loc) => loc.id == _selectedLocationId);
+      return locations.firstWhere((loc) => loc.id == _selectedLocationId);
     } catch (_) {
-      return data!.isNotEmpty ? data!.first : null;
+      return locations.firstOrNull;
     }
   }
 
@@ -67,23 +86,20 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
   }
 
   Future<void> _fetchLocations() async {
-    return handleApiCall(
-      () async {
-        final response = await apiClient.getWeatherModuleLocations();
+    return handleApiCall(() async {
+      final response = await apiClient.getWeatherModuleLocations();
 
-        final locations = response.data.data;
-        final jsonList = locations.map((loc) => loc.toJson()).toList();
+      final locations = response.data.data;
+      final jsonList = locations.map((loc) => loc.toJson()).toList();
 
-        insertLocations(jsonList);
+      insertLocations(jsonList);
 
-        if (kDebugMode) {
-          debugPrint(
-            '[WEATHER MODULE][LOCATIONS] Fetched ${locations.length} locations from API',
-          );
-        }
-      },
-      'fetch locations',
-    );
+      if (kDebugMode) {
+        debugPrint(
+          '[WEATHER MODULE][LOCATIONS] Fetched ${locations.length} locations from API',
+        );
+      }
+    }, 'fetch locations');
   }
 
   /// Insert locations from raw JSON list
@@ -190,13 +206,13 @@ class LocationsRepository extends Repository<List<WeatherLocationModel>> {
 
       // If removed location was selected, select another
       if (_selectedLocationId == locationId) {
-        _selectedLocationId = currentList.isNotEmpty ? currentList.first.id : null;
+        _selectedLocationId = currentList.isNotEmpty
+            ? currentList.first.id
+            : null;
       }
 
       if (kDebugMode) {
-        debugPrint(
-          '[WEATHER MODULE][LOCATIONS] Location removed: $locationId',
-        );
+        debugPrint('[WEATHER MODULE][LOCATIONS] Location removed: $locationId');
       }
 
       notifyListeners();

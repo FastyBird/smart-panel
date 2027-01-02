@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/export.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/mappers/data_source.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/mappers/page.dart';
@@ -10,7 +11,7 @@ import 'package:fastybird_smart_panel/modules/dashboard/views/pages/view.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/views/tiles/view.dart';
 import 'package:flutter/foundation.dart';
 
-class DashboardService extends ChangeNotifier {
+class DashboardService extends ChangeNotifier with SnapshotViews {
   final PagesRepository _pagesRepository;
   final TilesRepository _tilesRepository;
   final DataSourcesRepository _dataSourcesRepository;
@@ -38,23 +39,25 @@ class DashboardService extends ChangeNotifier {
         _dataSourcesRepository = dataSourcesRepository,
         _cardsRepository = cardsRepository;
 
-  Future<void> initialize() async {
-    await _pagesRepository.fetchAll();
+  Future<void> initialize({bool scoped = false}) async {
+    if (!scoped) {
+      await _pagesRepository.fetchAll();
 
-    for (var page in _pagesRepository.getItems()) {
-      await _cardsRepository.fetchAll(page.id);
-      await _tilesRepository.fetchAll('page', page.id);
-      await _dataSourcesRepository.fetchAll('page', page.id);
-    }
+      for (var page in _pagesRepository.getItems()) {
+        await _cardsRepository.fetchAll(page.id);
+        await _tilesRepository.fetchAll('page', page.id);
+        await _dataSourcesRepository.fetchAll('page', page.id);
+      }
 
-    for (var card in _cardsRepository.getItems()) {
-      await _tilesRepository.fetchAll('card', card.id);
-      await _dataSourcesRepository.fetchAll('card', card.id);
-    }
+      for (var card in _cardsRepository.getItems()) {
+        await _tilesRepository.fetchAll('card', card.id);
+        await _dataSourcesRepository.fetchAll('card', card.id);
+      }
 
-    for (var tile in _tilesRepository.getItems()) {
-      await _tilesRepository.fetchAll('tile', tile.id);
-      await _dataSourcesRepository.fetchAll('tile', tile.id);
+      for (var tile in _tilesRepository.getItems()) {
+        await _tilesRepository.fetchAll('tile', tile.id);
+        await _dataSourcesRepository.fetchAll('tile', tile.id);
+      }
     }
 
     _pagesRepository.addListener(_scheduleUpdate);
@@ -123,8 +126,17 @@ class DashboardService extends ChangeNotifier {
   }
 
   void _scheduleUpdate() {
+    if (installingSnapshot) return;
     _updateDebounce?.cancel();
     _updateDebounce = Timer(const Duration(milliseconds: 50), _updateData);
+  }
+
+  void stageSnapshotViews(SnapshotBatch batch) {
+    stageViews(batch, () {
+      _updateDebounce?.cancel();
+      _updateData();
+      if (!_pages.containsKey(_currentPageId)) _currentPageId = null;
+    });
   }
 
   void _updateData() {
@@ -152,7 +164,7 @@ class DashboardService extends ChangeNotifier {
       }
     }
 
-    if (!mapEquals(_dataSources, newDataSourcesViews)) {
+    if (installingSnapshot || !mapEquals(_dataSources, newDataSourcesViews)) {
       _dataSources = newDataSourcesViews;
 
       triggerNotifyListeners = true;
@@ -184,7 +196,7 @@ class DashboardService extends ChangeNotifier {
       }
     }
 
-    if (!mapEquals(_tiles, newTilesViews)) {
+    if (installingSnapshot || !mapEquals(_tiles, newTilesViews)) {
       _tiles = newTilesViews;
 
       triggerNotifyListeners = true;
@@ -225,7 +237,7 @@ class DashboardService extends ChangeNotifier {
       }
     }
 
-    if (!mapEquals(_cards, newCardsViews)) {
+    if (installingSnapshot || !mapEquals(_cards, newCardsViews)) {
       _cards = newCardsViews;
 
       triggerNotifyListeners = true;
@@ -273,13 +285,13 @@ class DashboardService extends ChangeNotifier {
       }
     }
 
-    if (!mapEquals(_pages, newPagesViews)) {
+    if (installingSnapshot || !mapEquals(_pages, newPagesViews)) {
       _pages = newPagesViews;
 
       triggerNotifyListeners = true;
     }
 
-    if (triggerNotifyListeners) {
+    if (triggerNotifyListeners && !installingSnapshot) {
       notifyListeners();
     }
   }

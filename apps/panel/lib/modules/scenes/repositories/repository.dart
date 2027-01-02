@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/scenes_module/scenes_module_client.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/scenes/models/model.dart';
 import 'package:flutter/foundation.dart';
 
@@ -8,9 +9,11 @@ abstract class Repository<TModel extends Model> extends ChangeNotifier {
 
   late Map<String, TModel> data = {};
 
-  Repository({
-    required ScenesModuleClient apiClient,
-  }) : _apiClient = apiClient;
+  void stageSnapshot(SnapshotBatch batch, Map<String, TModel> next) {
+    batch.replace(() => data = next, notifyListeners);
+  }
+
+  Repository({required ScenesModuleClient apiClient}) : _apiClient = apiClient;
 
   ScenesModuleClient get apiClient => _apiClient;
 

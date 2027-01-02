@@ -139,6 +139,7 @@ class ScenesRepository extends Repository<SceneModel> {
   Future<TriggerSceneResult> triggerScene(String sceneId) async {
     try {
       // Use command dispatch with WebSocket primary and API fallback
+      final requiresResults = getScene(sceneId)?.requiresActionResults == true;
       final compositeScene = _hasCompositeAction(sceneId);
       final dispatchResult = compositeScene
           ? await _commandDispatch.dispatchComposite(
@@ -203,6 +204,23 @@ class ScenesRepository extends Repository<SceneModel> {
                   .toList()
             : <CompositeCommandOutcome>[];
 
+        if (requiresResults && composites.isEmpty && failureCount == 0) {
+          // A hidden ordinary target also requires action results. A count
+          // alone or a malformed composite cannot confirm that operation.
+          if (!dispatchResult.success ||
+              actionResults is! List ||
+              actionResults.isEmpty ||
+              actionResults.length != successCount ||
+              !actionResults.every(
+                (row) =>
+                    row is Map &&
+                    row['success'] == true &&
+                    row['composite'] == null,
+              )) {
+            return TriggerSceneResult.unconfirmed();
+          }
+        }
+
         return TriggerSceneResult(
           success:
               failureCount == 0 &&
@@ -247,7 +265,7 @@ class ScenesRepository extends Repository<SceneModel> {
         },
         options: Options(
           receiveTimeout: kWebSocketCommandTimeout,
-          extra: {RetryInterceptor.noRetryKey: true},
+          extra: {RetryInterceptor.noRetryKey: true, 'noActuationReplay': true},
         ),
       );
 
@@ -273,8 +291,9 @@ class ScenesRepository extends Repository<SceneModel> {
   }
 
   bool _hasCompositeAction(String sceneId) {
-    if (!locator.isRegistered<DevicesService>()) return true;
     final scene = getScene(sceneId);
+    if (scene?.requiresActionResults case final required?) return required;
+    if (!locator.isRegistered<DevicesService>()) return true;
     if (scene == null) return true;
     final devices = locator<DevicesService>();
     return scene.actions.any((id) {

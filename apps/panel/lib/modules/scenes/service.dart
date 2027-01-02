@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fastybird_smart_panel/api/models/scenes_module_data_scene_category.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/scenes/mappers/action.dart';
 import 'package:fastybird_smart_panel/modules/scenes/mappers/scene.dart';
 import 'package:fastybird_smart_panel/modules/scenes/repositories/actions.dart';
@@ -9,7 +10,7 @@ import 'package:fastybird_smart_panel/modules/scenes/views/actions/view.dart';
 import 'package:fastybird_smart_panel/modules/scenes/views/scenes/view.dart';
 import 'package:flutter/foundation.dart';
 
-class ScenesService extends ChangeNotifier {
+class ScenesService extends ChangeNotifier with SnapshotViews {
   final ScenesRepository _scenesRepository;
   final ActionsRepository _actionsRepository;
 
@@ -24,9 +25,11 @@ class ScenesService extends ChangeNotifier {
   })  : _scenesRepository = scenesRepository,
         _actionsRepository = actionsRepository;
 
-  Future<void> initialize() async {
-    // Fetch scenes - actions are automatically inserted by ScenesRepository
-    await _scenesRepository.fetchAll();
+  Future<void> initialize({bool scoped = false}) async {
+    if (!scoped) {
+      // Fetch scenes - actions are automatically inserted by ScenesRepository
+      await _scenesRepository.fetchAll();
+    }
 
     _scenesRepository.addListener(_scheduleUpdate);
     _actionsRepository.addListener(_scheduleUpdate);
@@ -99,8 +102,16 @@ class ScenesService extends ChangeNotifier {
   }
 
   void _scheduleUpdate() {
+    if (installingSnapshot) return;
     _updateDebounce?.cancel();
     _updateDebounce = Timer(const Duration(milliseconds: 50), _updateData);
+  }
+
+  void stageSnapshotViews(SnapshotBatch batch) {
+    stageViews(batch, () {
+      _updateDebounce?.cancel();
+      _updateData();
+    });
   }
 
   void _updateData() {
@@ -124,7 +135,7 @@ class ScenesService extends ChangeNotifier {
       }
     }
 
-    if (!mapEquals(_actions, newActionsViews)) {
+    if (installingSnapshot || !mapEquals(_actions, newActionsViews)) {
       _actions = newActionsViews;
       triggerNotifyListeners = true;
     }
@@ -144,12 +155,12 @@ class ScenesService extends ChangeNotifier {
       }
     }
 
-    if (!mapEquals(_scenes, newScenesViews)) {
+    if (installingSnapshot || !mapEquals(_scenes, newScenesViews)) {
       _scenes = newScenesViews;
       triggerNotifyListeners = true;
     }
 
-    if (triggerNotifyListeners) {
+    if (triggerNotifyListeners && !installingSnapshot) {
       notifyListeners();
     }
   }

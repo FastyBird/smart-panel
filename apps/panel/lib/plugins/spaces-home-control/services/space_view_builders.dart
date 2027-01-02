@@ -16,15 +16,17 @@ class RoomSpaceViewBuilder implements SpaceViewBuilder {
 
     final roomId = space.id;
 
-    final domainCounts = buildDomainCounts(
-      input.deviceCategories,
-      energyDeviceCount: input.energyDeviceCount,
-      sensorReadingsCount: input.sensorReadingsCount,
-      lightTargetsCount: input.lightTargetsCount,
-      climateTargetsCount: input.climateTargetsCount,
-      coversTargetsCount: input.coversTargetsCount,
-      mediaBindingsCount: input.mediaBindingsCount,
-    );
+    final domainCounts =
+        input.scopedCounts ??
+        buildDomainCounts(
+          input.deviceCategories,
+          energyDeviceCount: input.energyDeviceCount,
+          sensorReadingsCount: input.sensorReadingsCount,
+          lightTargetsCount: input.lightTargetsCount,
+          climateTargetsCount: input.climateTargetsCount,
+          coversTargetsCount: input.coversTargetsCount,
+          mediaBindingsCount: input.mediaBindingsCount,
+        );
 
     final List<DeckItem> items = [];
     final Map<String, int> indexByViewKey = {};

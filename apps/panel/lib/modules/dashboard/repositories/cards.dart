@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/pages_cards_plugin/pages_cards_plugin_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/export.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/models/cards/card.dart';
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,10 @@ class CardsRepository extends ChangeNotifier {
   final PagesCardsPluginClient _apiClient;
 
   late Map<String, CardModel> data = {};
+
+  void stageSnapshot(SnapshotBatch batch, Map<String, CardModel> next) {
+    batch.replace(() => data = next, notifyListeners);
+  }
 
   CardsRepository({
     required PagesCardsPluginClient apiClient,

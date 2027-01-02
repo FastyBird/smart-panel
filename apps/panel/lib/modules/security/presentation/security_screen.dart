@@ -252,7 +252,9 @@ class _SecurityScreenState extends State<SecurityScreen> {
 				HeaderIconButton(
 					icon: MdiIcons.refresh,
 					semanticLabel: localizations.security_events_refresh,
-					onTap: eventsRepo.state == SecurityEventsState.loading ? null : () => eventsRepo.fetchEvents(),
+					onTap: eventsRepo.state == SecurityEventsState.loading
+							? null
+							: () => eventsRepo.fetchEvents(limit: _maxDisplayedEvents),
 				),
 			if (square && showList)
 				HeaderIconButton(
@@ -411,6 +413,8 @@ class _AlertsList extends StatelessWidget {
 						iconOnly: compact,
 						onTap: null,
 					)
+					: alert.id.startsWith('snapshot:')
+					? null
 					: SecurityListButton(
 						label: localizations.security_acknowledge,
 						icon: MdiIcons.check,
@@ -445,6 +449,14 @@ class _EventsList extends StatelessWidget {
 
 		switch (eventsRepo.state) {
 			case SecurityEventsState.initial:
+				// Scoped startup only loads the status. Wait until the Events list
+				// is visible, then notify its parent outside the build phase.
+				WidgetsBinding.instance.addPostFrameCallback((_) {
+					if (context.mounted && eventsRepo.state == SecurityEventsState.initial) {
+						eventsRepo.fetchEvents(limit: maxEvents);
+					}
+				});
+				return SecurityListState.loading(sizeClass: sizeClass);
 			case SecurityEventsState.loading:
 				return SecurityListState.loading(sizeClass: sizeClass);
 			case SecurityEventsState.error:
@@ -454,7 +466,7 @@ class _EventsList extends StatelessWidget {
 					message: eventsRepo.errorType == SecurityEventsErrorType.unexpectedResponse
 							? localizations.security_events_error_unexpected_response
 							: localizations.security_events_load_failed,
-					onRetry: () => eventsRepo.fetchEvents(),
+					onRetry: () => eventsRepo.fetchEvents(limit: maxEvents),
 					sizeClass: sizeClass,
 				);
 			case SecurityEventsState.loaded:

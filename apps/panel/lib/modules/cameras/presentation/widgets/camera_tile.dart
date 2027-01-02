@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/base_card.dart';
@@ -72,7 +73,15 @@ class _CameraGridState extends State<CameraGrid> {
   @override
   void initState() {
     super.initState();
-    _all.start(_repository.fetchAll);
+    if (locator.isRegistered<DisplaySnapshotService>()) {
+      for (final camera in widget.cameras) {
+        (_single[camera.id] ??= CameraLookup()).start(
+          () => _repository.fetchOne(camera.id),
+        );
+      }
+    } else {
+      _all.start(_repository.fetchAll);
+    }
   }
 
   @override

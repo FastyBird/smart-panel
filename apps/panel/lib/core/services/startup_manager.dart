@@ -5,8 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_register_display.dart';
-import 'package:fastybird_smart_panel/api/models/displays_module_req_register_display.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/modules/system/services/error_reporter.dart';
 import 'package:fastybird_smart_panel/core/interceptors/json_serializer_interceptor.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
@@ -46,7 +46,6 @@ import 'package:fastybird_smart_panel/modules/devices/services/property_timeseri
 import 'package:fastybird_smart_panel/modules/energy/module.dart';
 import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
 import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
-import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/module.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/system/module.dart';
@@ -158,6 +157,8 @@ class StartupManagerService {
   Future<bool>? _pendingReset;
 
   PeriodicRefreshService? _periodicRefreshService;
+  DisplaySnapshotResult? snapshotResult;
+  int _startupGeneration = 0;
 
   StartupManagerService({
     required this.screenWidth,
@@ -183,9 +184,7 @@ class StartupManagerService {
     _eventBus = EventBus();
 
     // Register core services
-    locator.registerLazySingleton(
-      () => NavigationService(),
-    );
+    locator.registerLazySingleton(() => NavigationService());
     locator.registerLazySingleton(
       () => VisualDensityService(
         pixelRatio: pixelRatio,
@@ -208,10 +207,16 @@ class StartupManagerService {
     } else {
       locator.registerSingleton(_securedStorageFallback);
     }
-    locator.registerSingleton(LocalPreferencesService(
-      securedStorage: Platform.isAndroid || Platform.isIOS ? _securedStorage : null,
-      securedStorageFallback: Platform.isAndroid || Platform.isIOS ? null : _securedStorageFallback,
-    ));
+    locator.registerSingleton(
+      LocalPreferencesService(
+        securedStorage: Platform.isAndroid || Platform.isIOS
+            ? _securedStorage
+            : null,
+        securedStorageFallback: Platform.isAndroid || Platform.isIOS
+            ? null
+            : _securedStorageFallback,
+      ),
+    );
     locator.registerSingleton(_eventBus);
     locator.registerSingleton(DeviceControlService());
   }
@@ -292,6 +297,8 @@ class StartupManagerService {
   }
 
   Future<InitializationResult> _initializeWithUrl(String backendUrl) async {
+    snapshotResult = null;
+    final generation = ++_startupGeneration;
     _unregisterModulesIfNeeded();
     _currentBackendUrl = backendUrl;
     _apiIoService = _createDio(
@@ -304,11 +311,13 @@ class StartupManagerService {
       ),
     );
     _apiIoService.interceptors.add(JsonSerializerInterceptor());
+    _apiIoService.interceptors.add(SnapshotRequestOptions());
     _apiClient = ApiClient(_apiIoService);
 
     // Older builds could store a token without its destination. The current
     // build's configured host is no proof of where that token was issued.
     await _tokenStore.load();
+    if (generation != _startupGeneration) return InitializationResult.error;
     if (_apiSecret != null) {
       final pairedUrl = await _readStoredBackendUrl();
       if (pairedUrl == null || pairedUrl.isEmpty || pairedUrl != backendUrl) {
@@ -345,8 +354,10 @@ class StartupManagerService {
     _registerModules();
 
     try {
-      await _initialize();
+      await _initialize(generation);
+      if (generation != _startupGeneration) return InitializationResult.error;
     } catch (e) {
+      if (generation != _startupGeneration) return InitializationResult.error;
       if (kDebugMode) {
         debugPrint('[BACKEND INIT] Backend initialization failed: $e');
       }
@@ -366,10 +377,41 @@ class StartupManagerService {
       TokenRefreshInterceptor(locator<DisplayRepository>()),
     );
 
+    final display = locator<DisplayRepository>();
+    if (!display.supportsSnapshot) {
+      snapshotResult = DisplaySnapshotResult.unsupported;
+      _unregisterModulesIfNeeded();
+      return InitializationResult.error;
+    }
+
+    final security = locator<SecurityStatusRepository>();
+    final snapshots = DisplaySnapshotService(
+      client: _apiClient.displaysModule,
+      display: display,
+      socket: _socketClient,
+      onBeginRead: () {
+        security.beginRead();
+        locator<AutomationsRepository>().beginSnapshot();
+      },
+    );
+    locator.registerSingleton(snapshots);
+    security.refreshSnapshot = () async {
+      await snapshots.refreshAfterWrite();
+    };
     try {
       final appUid = await _getAppUid();
+      if (generation != _startupGeneration) return InitializationResult.error;
       await initializeModules(appUid);
+      if (generation != _startupGeneration) return InitializationResult.error;
+      final result = await snapshots.refresh();
+      if (generation != _startupGeneration) return InitializationResult.error;
+      snapshotResult = result;
+      if (result != DisplaySnapshotResult.ready) {
+        _unregisterModulesIfNeeded();
+        return InitializationResult.error;
+      }
     } catch (e, stackTrace) {
+      if (generation != _startupGeneration) return InitializationResult.error;
       if (kDebugMode) {
         debugPrint('[REPOS INIT] Data storage initialization failed: $e');
       }
@@ -384,6 +426,7 @@ class StartupManagerService {
 
       // Give the reporter a moment to flush the error before clearing the client
       await ErrorReporter.instance.flushNow();
+      if (generation != _startupGeneration) return InitializationResult.error;
 
       // Clean up registered modules if initialization failed
       // This ensures they don't remain registered with a stale API client
@@ -433,16 +476,14 @@ class StartupManagerService {
     await Future.wait([
       locator.get<ConfigModuleService>().initialize(),
       locator.get<SystemModuleService>().initialize(appUid),
-      locator.get<SecurityModuleService>().initialize(),
-      locator.get<WeatherModuleService>().initialize(),
-      locator.get<DevicesModuleService>().initialize(),
-      locator.get<SpacesHomeControlPluginService>().initialize(),
-      locator.get<ScenesModuleService>().initialize(),
-      locator.get<AutomationsModuleService>().initialize(),
+      locator.get<SecurityModuleService>().initialize(scoped: true),
+      locator.get<WeatherModuleService>().initialize(scoped: true),
+      locator.get<DevicesModuleService>().initialize(scoped: true),
+      locator.get<SpacesHomeControlPluginService>().initialize(scoped: true),
+      locator.get<ScenesModuleService>().initialize(scoped: true),
+      locator.get<AutomationsModuleService>().initialize(scoped: true),
       locator.get<IntentsModuleService>().initialize(),
-      locator.get<DashboardModuleService>().initialize(),
-      locator.get<EnergyModuleService>().initialize(),
-      locator.get<CamerasModuleService>().initialize(),
+      locator.get<DashboardModuleService>().initialize(scoped: true),
       locator.get<BuddyModuleService>().initialize(),
     ]);
   }
@@ -452,29 +493,19 @@ class StartupManagerService {
   void _startPeriodicRefresh() {
     _periodicRefreshService?.dispose();
 
-    final service = PeriodicRefreshService(
-      socketService: _socketClient,
-    );
+    final service = PeriodicRefreshService(socketService: _socketClient);
 
     // First, as a replaced token reconnects the socket and ends the cycle
-    service.register(
-      'display token',
-      () async {
-        await _tokenStore.storeUnsaved();
-        await locator<DisplayRepository>().refreshExpiringToken();
-      },
-    );
+    service.register('display token', () async {
+      await _tokenStore.storeUnsaved();
+      await locator<DisplayRepository>().refreshExpiringToken();
+    });
     service.register('config', () => locator<ConfigModuleService>().refresh());
     service.register('system', () => locator<SystemModuleService>().refresh());
-    service.register('security', () => locator<SecurityModuleService>().refresh());
-    service.register('weather', () => locator<WeatherModuleService>().refresh());
-    service.register('devices', () => locator<DevicesModuleService>().refresh());
-    service.register('spaces', () => locator<SpacesHomeControlPluginService>().refresh());
-    service.register('scenes', () => locator<ScenesModuleService>().refresh());
-    service.register('automations', () => locator<AutomationsModuleService>().refresh());
-    service.register('dashboard', () => locator<DashboardModuleService>().refresh());
-    service.register('energy', () => locator<EnergyModuleService>().refresh());
-    service.register('cameras', () => locator<CamerasModuleService>().refresh());
+    // Catalog refreshes would widen membership immediately on first connect.
+    service.register('display snapshot', () async {
+      await locator<DisplaySnapshotService>().refresh();
+    });
     service.register('buddy', () => locator<BuddyModuleService>().refresh());
 
     service.start();
@@ -490,6 +521,10 @@ class StartupManagerService {
   /// Unregister modules if they are already registered
   /// This ensures modules are cleaned up on retries or initialization failures
   void _unregisterModulesIfNeeded() {
+    if (locator.isRegistered<DisplaySnapshotService>()) {
+      locator<DisplaySnapshotService>().dispose();
+      locator.unregister<DisplaySnapshotService>();
+    }
     // Check if any module or repository is registered
     // We check multiple types because registration can fail partway through
     final hasAnyRegistration = locator.isRegistered<ConfigModuleService>() ||
@@ -851,7 +886,9 @@ class StartupManagerService {
     // must not get the new token.
     final dio = _apiIoService;
     displaysModuleService.setTokenCallbacks(
-      onTokenRefreshed: _onTokenRefreshed,
+      onTokenRefreshed: (token) async {
+        if (identical(dio, _apiIoService)) await _onTokenRefreshed(token);
+      },
       getCurrentToken: () => identical(dio, _apiIoService) ? _apiSecret : null,
     );
 
@@ -1003,21 +1040,27 @@ class StartupManagerService {
       return;
     }
 
+    if (locator.isRegistered<DisplaySnapshotService>()) {
+      locator<DisplaySnapshotService>().invalidate();
+    }
     // Also reinitialize the socket with the new token
     if (_currentBackendUrl != null && _socketClient.token != null) {
       _socketClient.initialize(newToken, _currentBackendUrl!);
     }
 
     if (kDebugMode) {
-      debugPrint('[STARTUP MANAGER] Token refreshed and persisted successfully');
+      debugPrint(
+        '[STARTUP MANAGER] Token refreshed and persisted successfully',
+      );
     }
   }
 
-  Future<void> _initialize() async {
+  Future<void> _initialize(int generation) async {
     // Try to initialize with stored token if available
     if (_apiSecret != null) {
       final success = await _tryInitializeWithStoredToken();
 
+      if (generation != _startupGeneration) return;
       if (success) {
         if (kDebugMode) {
           debugPrint('[INITIALIZE] Successfully initialized with stored token');
@@ -1034,6 +1077,7 @@ class StartupManagerService {
 
       // Clear the invalid token (only the token, not backend URL or other state)
       await _clearStoredApiSecret();
+      if (generation != _startupGeneration) return;
 
       // Clear the display model to ensure no stale data remains
       // The display model will be set fresh from the registration response
@@ -1041,7 +1085,9 @@ class StartupManagerService {
         final displaysModule = locator.get<DisplaysModuleService>();
         displaysModule.displayRepository.setDisplay(null);
         if (kDebugMode) {
-          debugPrint('[INITIALIZE] Cleared display model before re-registration');
+          debugPrint(
+            '[INITIALIZE] Cleared display model before re-registration',
+          );
         }
       } catch (e) {
         // Module might not be registered yet, which is fine
@@ -1056,16 +1102,18 @@ class StartupManagerService {
 
     // No valid token (lost, corrupted, or invalid) - register the display
     // This will check permit join status and throw InitializationException if closed
-    await _registerDisplay();
+    await _registerDisplay(generation);
   }
 
   /// Only a definitive rejection can invalidate an existing pairing.
   Future<bool> _tryInitializeWithStoredToken() async {
-    final result = await locator<DisplaysModuleService>().initializeWithStoredToken();
+    final result = await locator<DisplaysModuleService>()
+        .initializeWithStoredToken();
 
     return switch (result) {
       FetchDisplayResult.success => true,
-      FetchDisplayResult.authenticationFailed || FetchDisplayResult.notFound => false,
+      FetchDisplayResult.authenticationFailed ||
+      FetchDisplayResult.notFound => false,
       FetchDisplayResult.error => throw InitializationException(
         'The display could not be loaded.',
         InitializationResult.connectionFailed,
@@ -1103,7 +1151,7 @@ class StartupManagerService {
   }
 
   /// Register the display with the backend
-  Future<void> _registerDisplay() async {
+  Future<void> _registerDisplay(int generation) async {
     if (kDebugMode) {
       debugPrint('[REGISTER DISPLAY] Registering display with backend');
     }
@@ -1113,67 +1161,24 @@ class StartupManagerService {
       await _checkRegistrationStatus();
 
       final registrationData = await buildRegistrationData();
-      final response = await _apiClient.displaysModule.createDisplaysModuleRegister(
-        userAgent: 'FastyBird Smart Panel/${registrationData.version}',
-        body: DisplaysModuleReqRegisterDisplay(data: registrationData),
-      );
 
-      if (response.response.statusCode == 201) {
-        final accessToken = response.data.data.accessToken;
-        final display = response.data.data.display;
-
-        if (kDebugMode) {
-          debugPrint(
-            '[REGISTER DISPLAY] Display registered successfully with ID: ${display.id}',
+      if (generation != _startupGeneration) return;
+      final registered = await locator<DisplaysModuleService>()
+          .registerAndInitialize(
+            registrationData,
+            persist: (token) async {
+              if (generation == _startupGeneration) {
+                // Persist the destination before its credential, even if the
+                // authenticated profile or first snapshot is unavailable.
+                await _storeBackendUrl(_currentBackendUrl!);
+                await _tokenStore.save(token);
+              }
+            },
           );
-        }
-
-        // Persist the destination before its credential, even if the network
-        // drops during the following module loads or the app is recreated.
-        await _storeBackendUrl(_currentBackendUrl!);
-        _apiIoService.options.headers['Authorization'] = 'Bearer $accessToken';
-        await _tokenStore.save(accessToken);
-
-        if (_apiSecret != accessToken) {
-          throw InitializationException(
-            'The display was reset during its registration.',
-            InitializationResult.error,
-          );
-        }
-
-        // Initialize displays module with the registration data
-        final displaysModule = locator.get<DisplaysModuleService>();
-        displaysModule.initializeFromRegistration(
-          DisplayModel(
-            id: display.id,
-            macAddress: display.macAddress,
-            version: display.version,
-            build: display.build,
-            name: display.name,
-            screenWidth: display.screenWidth,
-            screenHeight: display.screenHeight,
-            pixelRatio: display.pixelRatio.toDouble(),
-            unitSize: display.unitSize.toDouble(),
-            rows: display.rows,
-            cols: display.cols,
-            darkMode: display.darkMode,
-            brightness: display.brightness,
-            screenLockDuration: display.screenLockDuration,
-            screenSaver: display.screenSaver,
-            doorbellOverlay: display.doorbellOverlay,
-            audioOutputSupported: display.audioOutputSupported,
-            audioInputSupported: display.audioInputSupported,
-            speaker: display.speaker,
-            speakerVolume: display.speakerVolume,
-            microphone: display.microphone,
-            microphoneVolume: display.microphoneVolume,
-            createdAt: display.createdAt,
-            updatedAt: display.updatedAt,
-          ),
-        );
-      } else {
-        throw Exception(
-          'Failed to register display: Unexpected response status',
+      if (registered != FetchDisplayResult.success) {
+        throw InitializationException(
+          'Could not load the registered display.',
+          InitializationResult.error,
         );
       }
     } on DioException catch (e) {
@@ -1249,11 +1254,14 @@ class StartupManagerService {
     }
 
     if (kDebugMode) {
-      debugPrint('[CHECK REGISTRATION STATUS] Checking if registration is open');
+      debugPrint(
+        '[CHECK REGISTRATION STATUS] Checking if registration is open',
+      );
     }
 
     try {
-      final statusResponse = await _apiClient.displaysModule.getDisplaysModuleRegisterStatus();
+      final statusResponse = await _apiClient.displaysModule
+          .getDisplaysModuleRegisterStatus();
 
       if (statusResponse.response.statusCode == 200) {
         final isOpen = statusResponse.data.data.open;
@@ -1298,9 +1306,7 @@ class StartupManagerService {
 
       // For other errors, log and continue with registration attempt
       if (kDebugMode) {
-        debugPrint(
-          '[CHECK REGISTRATION STATUS] Unexpected error: $e',
-        );
+        debugPrint('[CHECK REGISTRATION STATUS] Unexpected error: $e');
         debugPrint(
           '[CHECK REGISTRATION STATUS] Will attempt registration anyway',
         );
@@ -1387,6 +1393,11 @@ class StartupManagerService {
     }
     if (kDebugMode) {
       debugPrint('[STARTUP MANAGER] Resetting to discovery state');
+    }
+
+    _startupGeneration++;
+    if (locator.isRegistered<DisplaySnapshotService>()) {
+      locator<DisplaySnapshotService>().dispose();
     }
 
     // Either delete can fail on read-only storage. Keep the address until

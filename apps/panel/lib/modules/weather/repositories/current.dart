@@ -1,5 +1,6 @@
 import 'package:fastybird_smart_panel/api/models/weather_module_data_current_day.dart';
 import 'package:fastybird_smart_panel/api/models/weather_module_data_location_weather.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/current_day.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/weather_info.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/wind.dart';
@@ -14,6 +15,24 @@ class CurrentWeatherRepository extends Repository<CurrentDayModel> {
   String? Function()? _primaryLocationIdProvider;
 
   CurrentWeatherRepository({required super.apiClient});
+
+  void stageSnapshot(
+    SnapshotBatch batch,
+    List<WeatherModuleDataLocationWeather> rows,
+    String? primary,
+  ) {
+    final next = <String, CurrentDayModel>{
+      for (final row in rows)
+        row.locationId!: _mapApiModelToCurrentDay(row.current),
+    };
+    batch.replace(() {
+      _locationData
+        ..clear()
+        ..addAll(next);
+      data = next[primary];
+      _dataLocationId = primary;
+    }, notifyListeners);
+  }
 
   /// Set a function to provide the primary location ID.
   void setPrimaryLocationIdProvider(String? Function() provider) {

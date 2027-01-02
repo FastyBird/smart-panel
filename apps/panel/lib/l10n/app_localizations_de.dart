@@ -3402,6 +3402,10 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get app_error_snapshot_unsupported =>
+      'Aktualisieren Sie das Gateway, um dieses Display zu laden.';
+
+  @override
   String get app_error_initialization_failed =>
       'Verbindung zum Backend konnte nicht initialisiert werden.';
 
@@ -6111,6 +6115,13 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get signage_announcements => 'Ankündigungen';
+
+  @override
+  String get signage_announcements_empty => 'Keine aktuellen Ankündigungen';
+
+  @override
+  String get signage_announcements_empty_hint =>
+      'Neue Ankündigungen erscheinen hier.';
 
   @override
   String get signage_announcements_not_set_up =>

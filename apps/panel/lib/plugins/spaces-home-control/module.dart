@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/features/suggestions/services/suggestion_notification_service.dart';
 import 'package:fastybird_smart_panel/modules/devices/constants.dart';
@@ -110,7 +111,7 @@ class SpacesHomeControlPluginService {
     locator.registerSingleton(_spacesService);
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool scoped = false}) async {
     _isLoading = true;
 
     // Register space suggestion provider with global notification service
@@ -123,15 +124,11 @@ class SpacesHomeControlPluginService {
       // Global notification service not yet available
     }
 
-    await _spacesService.initialize();
+    await _spacesService.initialize(scoped: scoped);
 
     _isLoading = false;
-
-    _socketService.registerEventHandler(
-      SpacesModuleConstants.moduleWildcardEvent,
-      _socketEventHandler,
-    );
-
+    // These registries refresh only open room sessions, independently of
+    // the catalogue. They still need connection and assignment changes.
     _socketService.addConnectionListener(_onActivityConnectionChanged);
     await _modeScheduleRegistry.connectionChanged(_socketService.isConnected);
     await _occupancyRegistry.connectionChanged(_socketService.isConnected);
@@ -140,6 +137,17 @@ class SpacesHomeControlPluginService {
       _activityDisplaySpace = _activityDisplay?.display?.spaceId;
       _activityDisplay?.addListener(_onActivityDisplayChanged);
     }
+
+    if (scoped) {
+      for (final event in _registryEvents) {
+        _socketService.registerEventHandler(event, _registryHint);
+      }
+      return;
+    }
+    _socketService.registerEventHandler(
+      SpacesModuleConstants.moduleWildcardEvent,
+      _socketEventHandler,
+    );
 
     // Listen for devices module events to sync channel/device names
     // and refresh media endpoints when device assignments change
@@ -203,7 +211,26 @@ class SpacesHomeControlPluginService {
     }
   }
 
+  static const _registryEvents = [
+    'SpacesModule.Occupancy.Changed',
+    'SpacesModule.ActivityMode.StateChanged',
+    'SpacesModule.ActivityMode.ConfigChanged',
+    'SpacesModule.ActivitySchedule.Changed',
+  ];
+
+  void _registryHint(String event, Map<String, dynamic> payload) {
+    if (!locator.isRegistered<DisplaySnapshotService>()) return;
+    final snapshots = locator<DisplaySnapshotService>();
+    final space = snapshots.current?.domains?.spaceId;
+    if (snapshots.isCurrent && space != null && payload['space_id'] == space) {
+      _socketEventHandler(event, payload);
+    }
+  }
+
   void dispose() {
+    for (final event in _registryEvents) {
+      _socketService.unregisterEventHandler(event, _registryHint);
+    }
     _socketService.removeConnectionListener(_onActivityConnectionChanged);
     _activityDisplay?.removeListener(_onActivityDisplayChanged);
     _occupancyRegistry.dispose();

@@ -38,13 +38,11 @@ class DoorbellOverlayProvider {
   static const int _priority = 90;
 
   /// How long it stays after the last ring.
-  static const Duration visibleFor = Duration(seconds: 60);
+  static const Duration visibleFor =
+      ChannelInputOccurrencesService.ringLifetime;
 
   /// How long more rings of a doorbell are ignored after Dismiss or Details.
   static const Duration quietAfterAnswer = Duration(seconds: 10);
-
-  /// A ring that took longer than this to arrive is over.
-  static const Duration tooLate = Duration(seconds: 60);
 
   /// No ring takes longer than this to arrive: the source's clock is wrong.
   static const Duration wrongClock = Duration(minutes: 10);
@@ -89,6 +87,8 @@ class DoorbellOverlayProvider {
         .listen(_onRing);
     _devicesService.addListener(_onDevicesChanged);
     _settings.addListener(_onSettingsChanged);
+    final ring = _occurrences.takeStartupRing();
+    if (ring != null) _onRing(ring);
   }
 
   void dispose() {
@@ -106,8 +106,9 @@ class DoorbellOverlayProvider {
 
   void _onRing(ChannelInputOccurrence ring) {
     final deviceId = ring.deviceId;
+    final waited = _occurrences.bufferedFor(ring) + _deliveryDelay(ring);
     if (!_isEnabled() ||
-        _isLate(ring) ||
+        waited >= visibleFor ||
         _isQuiet(deviceId) ||
         // The panel does not know it: it is hidden, or gone.
         _devicesService.getDevice(deviceId) == null) {
@@ -116,7 +117,7 @@ class DoorbellOverlayProvider {
 
     _shownId = deviceId;
     _closing?.cancel();
-    _closing = Timer(visibleFor, _close);
+    _closing = Timer(visibleFor - waited, _close);
 
     _overlayManager.show(
       overlayId,
@@ -134,14 +135,14 @@ class DoorbellOverlayProvider {
     _overlayManager.hide(InactivityOverlayIds.inactivity);
   }
 
-  /// Whether the ring was delivered so late that nobody waits any more. Both
-  /// times come with it: the panel's own clock has no say.
-  bool _isLate(ChannelInputOccurrence ring) {
+  /// Only the source-to-backend delay can indicate clock skew. Local queue
+  /// time is measured independently of either clock.
+  Duration _deliveryDelay(ChannelInputOccurrence ring) {
     final happenedAt = ring.happenedAt;
-    if (happenedAt == null) return false;
+    if (happenedAt == null) return Duration.zero;
     final delay = ring.receivedAt.difference(happenedAt);
 
-    return delay > tooLate && delay <= wrongClock;
+    return !delay.isNegative && delay <= wrongClock ? delay : Duration.zero;
   }
 
   bool _isQuiet(String deviceId) {

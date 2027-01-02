@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/energy/models/energy_breakdown.dart';
 import 'package:fastybird_smart_panel/modules/energy/models/energy_summary.dart';
 import 'package:fastybird_smart_panel/modules/energy/models/energy_timeseries.dart';
@@ -24,6 +25,7 @@ class EnergyRepository extends ChangeNotifier {
 
 	EnergyDataState _state = EnergyDataState.initial;
 	bool _isSupported = false;
+	bool _scoped = false;
 	bool _supportChecked = false;
 	Future<bool>? _supportProbe;
 
@@ -33,12 +35,33 @@ class EnergyRepository extends ChangeNotifier {
 	EnergyRange _selectedRange = EnergyRange.today;
 	EnergyRange? _dataRange;
 	int _fetchGeneration = 0;
+	String? _detailSpace;
 
 	EnergyRepository({required EnergyService service}) : _service = service;
 
 	// ---------------------------------------------------------------------------
 	// GETTERS
 	// ---------------------------------------------------------------------------
+
+	void stageSnapshot(SnapshotBatch batch, Map<(String, EnergyRange), EnergySummary> next) {
+		batch.replace(() {
+			_scoped = true;
+			_headerGenerations.clear();
+			_headerSummaries..clear()..addAll(next);
+			_isSupported = next.isNotEmpty;
+			_supportChecked = true;
+			// The range, charts and any outstanding detail GET belong to the
+			// open screen. Only a scope exit invalidates that separate request.
+			if (_detailSpace != null && next.keys.any((key) => key.$1 == _detailSpace)) return;
+			_detailSpace = null;
+			_fetchGeneration++;
+			_state = EnergyDataState.initial;
+			_summary = next[('home', EnergyRange.today)];
+			_dataRange = null;
+			_timeseries = null;
+			_breakdown = null;
+		}, notifyListeners);
+	}
 
 	EnergyDataState get state => _state;
 	bool get isSupported => _isSupported;
@@ -107,7 +130,7 @@ class EnergyRepository extends ChangeNotifier {
 	/// one that failed or brought no data does not cost the answer of the one
 	/// before it, nor the summary that is there.
 	Future<void> refreshHeaderSummary(String spaceId, EnergyRange range) async {
-		if (!_isSupported) return;
+		if (_scoped || !_isSupported) return;
 
 		final key = (spaceId, range);
 		final generation = ++_headerGeneration;
@@ -138,6 +161,7 @@ class EnergyRepository extends ChangeNotifier {
 	/// always shows the last selection. The previous data stays while the
 	/// fetch runs; a failed fetch clears it.
 	Future<void> fetchData(String spaceId) async {
+		_detailSpace = spaceId;
 		final rangeAtStart = _selectedRange;
 		final generation = ++_fetchGeneration;
 

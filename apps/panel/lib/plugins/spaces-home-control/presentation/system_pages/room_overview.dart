@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:event_bus/event_bus.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
@@ -233,6 +234,12 @@ class _RoomOverviewPageState extends State<RoomOverviewPage> {
     final input = RoomOverviewBuildInput(
       display: display,
       room: room,
+      scopedCounts:
+          locator.isRegistered<DisplaySnapshotService>() &&
+              locator<DisplaySnapshotService>().current?.domains?.spaceId ==
+                  _roomId
+          ? _deckService.scopedCounts
+          : null,
       deviceCategories: deviceCategories,
       scenes: scenes,
       now: DateTime.now(),

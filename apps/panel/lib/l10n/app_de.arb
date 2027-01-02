@@ -1026,6 +1026,7 @@
   "app_error_permit_join_hint": "Bitten Sie den Administrator, in der Admin-App \"Permit join\" einzuschalten, und starten Sie dann das Panel neu.",
   "app_error_connection_failed_stored": "Verbindung zum gespeicherten Backend-Server konnte nicht hergestellt werden.",
   "app_error_connection_failed_backend": "Verbindung zu {name} unter {address} konnte nicht hergestellt werden",
+  "app_error_snapshot_unsupported": "Aktualisieren Sie das Gateway, um dieses Display zu laden.",
   "app_error_initialization_failed": "Verbindung zum Backend konnte nicht initialisiert werden.",
   "app_error_connection_failed_url": "Verbindung zu {url} konnte nicht hergestellt werden",
   "deck_empty_title": "Keine Seiten konfiguriert",
@@ -1785,5 +1786,7 @@
   "room_selection_check_failed": "Die Räume wurden nicht geladen. Versuchen Sie es erneut.",
   "signage_default_title": "Informationstafel",
   "signage_announcements": "Ankündigungen",
+  "signage_announcements_empty": "Keine aktuellen Ankündigungen",
+  "signage_announcements_empty_hint": "Neue Ankündigungen erscheinen hier.",
   "signage_announcements_not_set_up": "Ankündigungen sind nicht eingerichtet"
 }
