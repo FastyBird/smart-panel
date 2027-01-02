@@ -5,7 +5,7 @@ Type: technical
 Scope: backend, panel
 Size: medium
 Parent: EPIC-DISPLAY-HARDWARE-INTEGRATION
-Status: planned
+Status: done
 Priority: P0
 Created: 2026-12-30
 GitHub: [#2065](https://github.com/FastyBird/smart-panel/issues/2065)
@@ -38,19 +38,22 @@ Adding public test-only endpoints, depending on a Sonoff, or claiming the simula
 
 ## 4. Acceptance criteria
 
-- [ ] Create two independently authenticated simulated panels in different rooms, one with lux and proximity and
+- [x] Create two independently authenticated simulated panels in different rooms, one with lux and proximity and
       one with audio only. Add configurable battery, LED, button and thermal traces.
-- [ ] Script reconnect, sensor removal, permission changes, repeated reports and a delayed or rejected hardware
+- [x] Script reconnect, sensor removal, permission changes, repeated reports and a delayed or rejected hardware
       write. Preserve stable identities on rerun.
-- [ ] Verify room assignment, freshness and delivery isolation through the same services production uses. A reset
+- [x] Verify room assignment, freshness and delivery isolation through the same services production uses. A reset
       removes only the fixture's resources.
-- [ ] Publish a one-command test entry point, with generated sample values and no requirement for Android, ALSA or
+- [x] Publish a one-command test entry point, with generated sample values and no requirement for Android, ALSA or
       a physical microphone.
 
 ## 5. Verification
 
-Run the fixture twice in isolation with controllable time. Check that the second run begins with the same IDs and
-no leftover queued events. Use stub acknowledgements until command routing lands.
+Run `pnpm run test:display-hardware` from the repository root. The [scenario](../../apps/backend/test/display-hardware.e2e-spec.ts)
+pairs each client twice in an isolated installation, compares the full inventory and verifies a clean start.
+It drives the DHI-6 Ready, Execute and Result exchange through the real gateway and Devices command path.
+The [simulator guide](../../docs/display-hardware-simulator.md) covers the clocks, configurable traces, reset
+and limits of the evidence.
 
 ## 6. Technical constraints
 

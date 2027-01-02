@@ -5,6 +5,9 @@
 capability revision are required. The server resolves the linked device and property from that registration.
 Each incoming reading needs a live read grant. A gesture needs a live event grant for its exact value.
 
+For a reproducible example of registration, reporting, automation triggers and targeted commands, run the
+[two-display simulator](display-hardware-simulator.md) with `pnpm run test:display-hardware`.
+
 ## Reporting from the panel
 
 Implement [DisplayTelemetryProvider](../apps/panel/lib/modules/displays/services/telemetry_provider.dart)
