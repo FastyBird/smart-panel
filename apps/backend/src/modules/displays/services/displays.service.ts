@@ -211,6 +211,22 @@ export class DisplaysService {
 		const syncDevice = dtoInstance.name !== undefined || dtoInstance.space_id !== undefined;
 
 		if (Object.keys(changes).length === 0) {
+			// A cold panel starts muted even when the saved preference is on.
+			// Only its dedicated local enable can request a new guarded write.
+			if (
+				'source' in context &&
+				context.source === 'panel' &&
+				dtoInstance.microphone === true &&
+				Object.values(dtoInstance).filter((value) => value !== undefined).length === 1
+			) {
+				const resume = { microphone: true };
+				const grant = this.settingsRouter?.guard(id, resume);
+				if (grant && (!(await grant.allowed()) || !grant.current())) {
+					throw new DisplaysValidationException('Display command is no longer available.');
+				}
+				this.settingsRouter?.saved(id, resume, context.source, context.startedAt);
+				return display;
+			}
 			// A previous attempt may have committed the display before device reconciliation failed.
 			if (syncDevice) await this.reconcileDevice(id);
 			return display;

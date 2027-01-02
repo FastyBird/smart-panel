@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -33,6 +34,13 @@ class InactivityOverlayProvider {
   bool _wasActive = false;
   bool _wasCovered = false;
   bool _screenPowerOffRequested = false;
+  bool _wakingLocally = false;
+  VoidCallback? _reconcileBrightness;
+  int _powerRequest = 0;
+
+  // Overlapping sleeps share the state from before the first attempt. The
+  // next one must not mistake a pending lock for an existing screen saver.
+  ({bool overlay, bool power})? _beforeSleep;
 
   int _screenLockDuration = 30;
   bool _hasScreenSaver = true;
@@ -43,23 +51,25 @@ class InactivityOverlayProvider {
     ScreenPowerService? screenPowerService,
     bool Function()? keepAwake,
     Listenable? keepAwakeChanges,
-  })  : _overlayManager = overlayManager,
-        _screenPowerService = screenPowerService ?? ScreenPowerService(),
-        _keepAwake = keepAwake,
-        _keepAwakeChanges = keepAwakeChanges;
+  }) : _overlayManager = overlayManager,
+       _screenPowerService = screenPowerService ?? ScreenPowerService(),
+       _keepAwake = keepAwake,
+       _keepAwakeChanges = keepAwakeChanges;
 
   /// Initialize by registering the overlay entry and starting the timer.
   void init() {
     if (_isInitialized) return;
     _isInitialized = true;
 
-    _overlayManager.register(AppOverlayEntry(
-      id: InactivityOverlayIds.inactivity,
-      displayType: OverlayDisplayType.fullScreen,
-      priority: 50,
-      closable: true,
-      customBuilder: (context) => const LockScreen(),
-    ));
+    _overlayManager.register(
+      AppOverlayEntry(
+        id: InactivityOverlayIds.inactivity,
+        displayType: OverlayDisplayType.fullScreen,
+        priority: 50,
+        closable: true,
+        customBuilder: (context) => const LockScreen(),
+      ),
+    );
 
     // Listen to overlay manager to detect user dismissal
     _overlayManager.addListener(_onOverlayChanged);
@@ -76,6 +86,8 @@ class InactivityOverlayProvider {
   void dispose() {
     if (!_isInitialized) return;
     _isInitialized = false;
+    _cancelPowerRequest();
+    _reconcileBrightness = null;
 
     _inactivityTimer?.cancel();
 
@@ -106,6 +118,14 @@ class InactivityOverlayProvider {
   /// Reset the inactivity timer. Call on user interaction (tap/pan).
   void resetTimer() {
     _inactivityTimer?.cancel();
+    // A touch can dismiss the lock before the physical wake fails. Keep
+    // the next interaction usable even with the inactivity timer disabled.
+    if (_isInitialized &&
+        _screenPowerOffRequested &&
+        !_wakingLocally &&
+        !_overlayManager.isActive(InactivityOverlayIds.inactivity)) {
+      unawaited(_wakeLocally());
+    }
 
     if (_screenLockDuration > 0) {
       _inactivityTimer = Timer(
@@ -129,6 +149,65 @@ class InactivityOverlayProvider {
       return;
     }
 
+    _cancelPowerRequest();
+    _showInactivity();
+
+    // Power off the screen if enabled and not showing screen saver.
+    // Only proceed if the overlay actually activated — if show() silently
+    // failed (e.g. entry was unregistered), powering off with no dismissable
+    // overlay would leave the screen permanently dark.
+    if (_screenPowerOff && !_hasScreenSaver) {
+      final isActive = _overlayManager.isActive(
+        InactivityOverlayIds.inactivity,
+      );
+
+      if (isActive) {
+        _screenPowerOffRequested = true;
+        _screenPowerService.screenOff();
+      }
+    }
+  }
+
+  bool get powerOffRequested => _screenPowerOffRequested;
+
+  bool get blocksBrightness => _screenPowerOffRequested || _wakingLocally;
+
+  /// Keep one request for fresh settings, never a delayed hardware command.
+  void reconcileBrightnessOnWake(VoidCallback reconcile) {
+    if (_isInitialized && blocksBrightness) _reconcileBrightness = reconcile;
+  }
+
+  void brightnessWritten() {
+    if (_screenPowerOffRequested) _screenPowerService.brightnessWritten();
+  }
+
+  void _reconcileAfterWake() {
+    if (!_isInitialized || blocksBrightness) return;
+    final reconcile = _reconcileBrightness;
+    _reconcileBrightness = null;
+    reconcile?.call();
+  }
+
+  Future<void> _wakeLocally() async {
+    final request = _powerRequest;
+    _wakingLocally = true;
+    final success = await _screenPowerService.screenOn().timeout(
+      const Duration(seconds: 5),
+      onTimeout: () => false,
+    );
+    if (!_isInitialized || request != _powerRequest) return;
+    _wakingLocally = false;
+    _screenPowerOffRequested = !success;
+    if (success) _reconcileAfterWake();
+  }
+
+  void _cancelPowerRequest() {
+    _powerRequest++;
+    _wakingLocally = false;
+    _beforeSleep = null;
+  }
+
+  void _showInactivity() {
     _overlayManager.show(
       InactivityOverlayIds.inactivity,
       displayType: OverlayDisplayType.fullScreen,
@@ -141,19 +220,87 @@ class InactivityOverlayProvider {
         return const LockScreen();
       },
     );
+  }
 
-    // Power off the screen if enabled and not showing screen saver.
-    // Only proceed if the overlay actually activated — if show() silently
-    // failed (e.g. entry was unregistered), powering off with no dismissable
-    // overlay would leave the screen permanently dark.
-    if (_screenPowerOff && !_hasScreenSaver) {
-      final isActive = _overlayManager.isActive(InactivityOverlayIds.inactivity);
-
-      if (isActive) {
-        _screenPowerOffRequested = true;
-        _screenPowerService.screenOff();
-      }
+  /// Logical sleep uses the local lock/saver policy. Direct power is reserved
+  /// for a negotiated backlight, never Android's window dimming.
+  Future<bool> requestPower({
+    required bool wake,
+    required bool physical,
+    required bool Function() mayApply,
+  }) async {
+    if (!_isInitialized || !mayApply() || (physical && Platform.isAndroid)) {
+      return false;
     }
+    const id = InactivityOverlayIds.inactivity;
+    if (!wake &&
+        ((_keepAwake?.call() ?? false) || _overlayManager.isCovered(id))) {
+      return false;
+    }
+    final request = ++_powerRequest;
+    final wasWaking = _wakingLocally;
+    _wakingLocally = false;
+    bool current() => _isInitialized && request == _powerRequest && mayApply();
+
+    if (wake) {
+      final needsPower = _screenPowerOffRequested || physical || wasWaking;
+      // Keep the touch-to-wake overlay installed until a guarded wake
+      // succeeds. A timeout in the power queue must not strand a dark panel.
+      if (needsPower) {
+        final success = await _screenPowerService.requestPower(
+          off: false,
+          mayApply: current,
+        );
+        if (!success || !current()) return false;
+      }
+      _beforeSleep = null;
+      _screenPowerOffRequested = false;
+      _overlayManager.hide(id);
+      resetTimer();
+      _reconcileAfterWake();
+      return true;
+    }
+    final before = _beforeSleep ??= (
+      overlay: _overlayManager.isActive(id),
+      power: _screenPowerOffRequested,
+    );
+    if (!_overlayManager.isActive(id)) _showInactivity();
+    if (request != _powerRequest) return false;
+    if (!_overlayManager.isActive(id)) {
+      _beforeSleep = null;
+      return false;
+    }
+    if (!physical && (!_screenPowerOff || _hasScreenSaver)) {
+      _beforeSleep = null;
+      _screenPowerOffRequested = before.power;
+      return true;
+    }
+
+    bool wanted() =>
+        current() &&
+        _screenPowerOffRequested &&
+        _overlayManager.isActive(id) &&
+        !_overlayManager.isCovered(id) &&
+        !(_keepAwake?.call() ?? false);
+    _screenPowerOffRequested = true;
+    final success = await _screenPowerService.requestPower(
+      off: true,
+      mayApply: wanted,
+    );
+    if (request != _powerRequest) return false;
+    _beforeSleep = null;
+    if (success && wanted()) return true;
+
+    // Clear the tentative flag before hide() notifies the touch listener.
+    // A failed off needs no power route to dismiss the overlay.
+    _screenPowerOffRequested = before.power;
+    if (!before.overlay) _overlayManager.hide(id);
+    if (!before.power && _screenPowerService.isScreenOff) {
+      unawaited(_wakeLocally());
+    } else {
+      _reconcileAfterWake();
+    }
+    return false;
   }
 
   /// A display that has to stay awake (it became a signage board) while it
@@ -172,14 +319,9 @@ class InactivityOverlayProvider {
     final isActive = entry?.isActive ?? false;
 
     if (_wasActive && !isActive) {
-      // Overlay was just dismissed — power on screen and restart timer.
-      // Check _screenPowerOffRequested (synchronous flag) instead of
-      // _screenPowerService.isScreenOff which may still be false if the
-      // async platform call hasn't completed yet.
-      if (_screenPowerOffRequested) {
-        _screenPowerOffRequested = false;
-        _screenPowerService.screenOn();
-      }
+      _cancelPowerRequest();
+      // resetTimer also retries a pending physical wake. Only a successful
+      // platform call clears the request and releases deferred brightness.
       resetTimer();
     }
 

@@ -141,6 +141,30 @@ void main() {
     for (final index in [0, 1]) (slider(tester, index).value * 100).round(),
   ];
 
+  testWidgets(
+    'command mode shares mute choices with Buddy without bypassing the repository',
+    (tester) async {
+      display.choices.usesHardwareCommands = true;
+      await pump(tester);
+      for (final toggle in tester.widgetList<SettingsToggle>(
+        find.byType(SettingsToggle),
+      )) {
+        toggle.onChanged!(false);
+      }
+      await tester.pump();
+      expect(display.choices.shown(SettingChoices.speaker, true), isFalse);
+      expect(display.choices.shown(SettingChoices.microphone, true), isFalse);
+      for (final (_, _, answer) in display.saved) {
+        answer.complete(true);
+      }
+      await tester.pump();
+      expect(display.choices.shown(SettingChoices.speaker, true), isTrue);
+      expect(display.choices.shown(SettingChoices.microphone, true), isTrue);
+      expect(display.hasMicrophoneEnabled, isFalse);
+      verifyZeroInteractions(device);
+    },
+  );
+
   testWidgets('keeps both volumes changed right after each other', (
     tester,
   ) async {
@@ -245,12 +269,36 @@ void main() {
     verifyInOrder([
       () => device.setSpeakerVolume(50),
       () => device.setSpeakerMute(false),
-      () => device.setMicrophoneVolume(50),
-      () => device.setMicrophoneMute(false),
     ]);
+    verifyNever(() => device.setMicrophoneMute(false));
+    verifyNever(() => device.setMicrophoneVolume(any()));
     for (final (_, _, answer) in display.saved.skip(2)) {
       answer.complete(true);
     }
+    await tester.pump();
+    verifyInOrder([
+      () => device.setMicrophoneVolume(50),
+      () => device.setMicrophoneMute(false),
+    ]);
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('a failed legacy enable never unmutes or changes input gain', (
+    tester,
+  ) async {
+    display.set((d) => d.copyWith(microphone: false));
+    await pump(tester);
+    tester.widget<SettingsToggle>(find.byType(SettingsToggle).last).onChanged!(
+      true,
+    );
+    await tester.pump();
+    verifyZeroInteractions(device);
+    display.saved.single.$3.complete(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    verifyNever(() => device.setMicrophoneMute(false));
+    verifyNever(() => device.setMicrophoneVolume(any()));
+    verify(() => device.setMicrophoneMute(true)).called(1);
     await tester.pump(const Duration(seconds: 10));
   });
 

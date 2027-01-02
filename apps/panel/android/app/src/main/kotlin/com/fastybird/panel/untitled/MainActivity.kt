@@ -72,15 +72,11 @@ class MainActivity : FlutterActivity() {
 				}
 				"setSpeakerVolume" -> {
 					val percent = call.argument<Int>("percent") ?: 50
-					result.success(setSpeakerVolume(percent))
+					result.success(setSpeakerVolume(percent, call.argument<Boolean>("requireActive") == true))
 				}
 				"setSpeakerMute" -> {
 					val mute = call.argument<Boolean>("mute") ?: false
 					result.success(setSpeakerMute(mute))
-				}
-				"setMicrophoneVolume" -> {
-					val percent = call.argument<Int>("percent") ?: 50
-					result.success(setMicrophoneVolume(percent))
 				}
 				"setMicrophoneMute" -> {
 					val mute = call.argument<Boolean>("mute") ?: false
@@ -139,8 +135,8 @@ class MainActivity : FlutterActivity() {
 			val window = window ?: return false
 			val params = window.attributes
 
-			// Save current brightness for restore
-			savedBrightness = params.screenBrightness
+			// A repeated dim must never replace the touch-wake level with zero.
+			if (params.screenBrightness != 0f) savedBrightness = params.screenBrightness
 
 			// Set brightness to minimum (effectively black screen)
 			params.screenBrightness = 0f
@@ -201,15 +197,18 @@ class MainActivity : FlutterActivity() {
 		}
 	}
 
-	private fun setSpeakerVolume(percent: Int): Boolean {
+	private fun setSpeakerVolume(percent: Int, requireActive: Boolean): Boolean {
 		return try {
 			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-			val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-			val volume = (percent * maxVolume / 100).coerceIn(0, maxVolume)
-
-			audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
-
-			true
+			val stream = AudioManager.STREAM_MUSIC
+			SpeakerVolume.set(
+				percent,
+				requireActive,
+				maxVolume = if (audioManager.isVolumeFixed) 0 else audioManager.getStreamMaxVolume(stream),
+				isMuted = { audioManager.isStreamMute(stream) },
+				readVolume = { audioManager.getStreamVolume(stream) },
+				writeVolume = { audioManager.setStreamVolume(stream, it, 0) },
+			)
 		} catch (e: Exception) {
 			false
 		}
@@ -218,6 +217,7 @@ class MainActivity : FlutterActivity() {
 	private fun setSpeakerMute(mute: Boolean): Boolean {
 		return try {
 			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+			if (audioManager.isVolumeFixed) return false
 
 			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
 				audioManager.adjustStreamVolume(
@@ -236,23 +236,11 @@ class MainActivity : FlutterActivity() {
 		}
 	}
 
-	private fun setMicrophoneVolume(percent: Int): Boolean {
-		// Android has no public API to set microphone input gain level.
-		// We use isMicrophoneMute for on/off, and treat volume as a
-		// mute threshold: 0% = mute, >0% = unmute.
-		return try {
-			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-			audioManager.isMicrophoneMute = (percent <= 0)
-
-			true
-		} catch (e: Exception) {
-			false
-		}
-	}
-
 	private fun setMicrophoneMute(mute: Boolean): Boolean {
 		return try {
 			val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+			if (!mute && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+				android.content.pm.PackageManager.PERMISSION_GRANTED) return false
 			audioManager.isMicrophoneMute = mute
 
 			true

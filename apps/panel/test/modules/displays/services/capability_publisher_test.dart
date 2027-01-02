@@ -135,13 +135,20 @@ void main() {
   late _Socket socket;
   late _Hardware hardware;
   late DisplayCapabilityPublisher publisher;
+  late int legacy;
   late String display;
   const id = 'ff7ee487-85f1-46c5-9682-610a93dcaa52';
   setUp(() {
     socket = _Socket();
     hardware = _Hardware();
+    legacy = 0;
     display = id;
-    publisher = DisplayCapabilityPublisher(socket, () => display, hardware);
+    publisher = DisplayCapabilityPublisher(
+      socket,
+      () => display,
+      hardware,
+      onLegacy: (_) => legacy++,
+    );
   });
   tearDown(() => publisher.dispose());
 
@@ -278,6 +285,11 @@ void main() {
       );
       for (final invalid in [
         const HardwareCapabilities([
+          DisplayPeripheral(DisplayChannel.microphone, [
+            DisplayFunction(DisplayProperty.active, write: _yes),
+          ], identifier: 'input'),
+        ], complete: false),
+        const HardwareCapabilities([
           DisplayPeripheral.removed(DisplayChannel.speaker),
         ], complete: false),
         const HardwareCapabilities([
@@ -313,6 +325,89 @@ void main() {
       expect(await publisher.refresh(), isFalse);
     },
   );
+
+  test(
+    'a failed reconnect read retries on the same socket until settings are fresh',
+    () {
+      fakeAsync((clock) {
+        var fetches = 0;
+        publisher = DisplayCapabilityPublisher(
+          socket,
+          () => display,
+          hardware,
+          refreshSettings: (current) async =>
+              (++fetches == 1 || fetches == 4) && current(),
+        );
+        socket.connect('first');
+        publisher.start();
+        clock.flushMicrotasks();
+        expect(fetches, 1);
+        socket.accepted = false;
+        socket.connect('second');
+        clock.flushMicrotasks();
+        expect(fetches, 2);
+        socket.accepted = true;
+        clock.elapse(const Duration(seconds: 1));
+        expect(fetches, 3);
+        clock.elapse(const Duration(seconds: 2));
+        expect(fetches, 4);
+        unawaited(publisher.refresh());
+        clock.elapse(const Duration(minutes: 1));
+        expect(fetches, 4);
+        expect(clock.nonPeriodicTimerCount, 0);
+      });
+    },
+  );
+
+  test(
+    'failed settings reads stay bounded and explicit refresh can recover',
+    () {
+      fakeAsync((clock) {
+        var fetches = 0;
+        publisher = DisplayCapabilityPublisher(
+          socket,
+          () => display,
+          hardware,
+          refreshSettings: (current) async => ++fetches == 5,
+        );
+        socket.connect('first');
+        publisher.start();
+        clock.flushMicrotasks();
+        clock.elapse(const Duration(minutes: 1));
+        expect(fetches, 4);
+        expect(clock.nonPeriodicTimerCount, 0);
+        unawaited(publisher.refresh());
+        clock.flushMicrotasks();
+        unawaited(publisher.refresh());
+        clock.flushMicrotasks();
+        expect(fetches, 5);
+      });
+    },
+  );
+
+  test('a refresh during negotiation supersedes the first probe', () async {
+    var negotiations = 0;
+    var probes = 0;
+    hardware.next = () async {
+      probes++;
+      return _fixture;
+    };
+    publisher = DisplayCapabilityPublisher(
+      socket,
+      () => display,
+      hardware,
+      onNegotiating: () {
+        if (++negotiations == 1) unawaited(publisher.refresh());
+      },
+    );
+    socket.connect('a');
+    publisher.start();
+    await pumpEventQueue();
+
+    expect(negotiations, 2);
+    expect(probes, 1);
+    expect(socket.messages.single['sequence'], 2);
+  });
 
   test('a busy refresh supersedes both pending reports and probes again', () {
     fakeAsync((clock) {
@@ -351,6 +446,7 @@ void main() {
       publisher.start();
       clock.elapse(const Duration(seconds: 5));
       expect(socket.messages.single['complete'], isTrue);
+      expect(legacy, 0);
 
       hardware.next = () async => const HardwareCapabilities.unknown();
       socket.reply = null;
@@ -369,40 +465,84 @@ void main() {
         ),
       );
       clock.elapse(const Duration(minutes: 1));
+      expect(legacy, 0);
       expect(socket.messages, hasLength(2));
     });
   });
 
-  test('backs off and stops retrying ambiguous failures', () {
-    fakeAsync((clock) {
-      socket.reply = () async => null;
-      socket.connect('a');
-      publisher.start();
-      clock.flushMicrotasks();
-      expect(socket.messages, hasLength(1));
-      socket.reply = () async => throw StateError('failed send');
-      clock.elapse(const Duration(seconds: 1));
-      expect(socket.messages, hasLength(2));
-      socket.reply = null;
-      socket.accepted = false;
-      clock.elapse(const Duration(seconds: 2));
-      expect(socket.messages, hasLength(3));
-      clock.elapse(const Duration(seconds: 3));
-      expect(socket.messages, hasLength(3));
-      clock.elapse(const Duration(minutes: 1));
-      expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
-      expect(clock.nonPeriodicTimerCount, 0);
+  test(
+    'recovers ambiguous failures on the same socket after the fast retries',
+    () {
+      fakeAsync((clock) {
+        socket.reply = () async => null;
+        socket.connect('a');
+        publisher.start();
+        clock.flushMicrotasks();
+        expect(socket.messages, hasLength(1));
+        socket.reply = () async => throw StateError('failed send');
+        clock.elapse(const Duration(seconds: 1));
+        expect(socket.messages, hasLength(2));
+        socket.reply = null;
+        socket.accepted = false;
+        clock.elapse(const Duration(seconds: 2));
+        expect(socket.messages, hasLength(3));
+        clock.elapse(const Duration(seconds: 3));
+        expect(socket.messages, hasLength(3));
+        clock.elapse(const Duration(seconds: 60));
+        expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
+        expect(clock.nonPeriodicTimerCount, 1);
+        clock.elapse(const Duration(seconds: 1));
+        expect(socket.messages, hasLength(5));
+        socket.accepted = true;
+        clock.elapse(const Duration(minutes: 1));
+        expect(socket.messages.last['sequence'], 6);
+        expect(clock.nonPeriodicTimerCount, 0);
+        expect(legacy, 0);
 
-      // An explicit refresh has its own retry budget.
+        // An explicit refresh has its own retry budget.
+        socket.accepted = false;
+        unawaited(publisher.refresh());
+        clock.flushMicrotasks();
+        socket.accepted = true;
+        clock.elapse(const Duration(seconds: 1));
+        expect(socket.messages, hasLength(8));
+        expect(legacy, 0);
+      });
+    },
+  );
+
+  test('an old gateway accepts live edits after settings retries run out', () {
+    fakeAsync((clock) {
+      var fetches = 0;
+      final snapshots = <bool>[];
+      publisher = DisplayCapabilityPublisher(
+        socket,
+        () => display,
+        hardware,
+        refreshSettings: (current) async => ++fetches == 5 && current(),
+        onLegacy: snapshots.add,
+      );
+      socket.reply = () async => SocketCommandResponseModel(
+        status: false,
+        message:
+            "Event 'DisplaysModule.DisplayCapabilities.Report' is not supported.",
+      );
+      socket.connect('old');
+      publisher.start();
+      clock.elapse(const Duration(seconds: 6));
+      expect(snapshots, isEmpty);
+      clock.elapse(const Duration(minutes: 1));
+      expect(fetches, 4);
+      expect(snapshots, [false]);
+      expect(clock.nonPeriodicTimerCount, 0);
       unawaited(publisher.refresh());
       clock.flushMicrotasks();
-      socket.accepted = true;
-      clock.elapse(const Duration(minutes: 1));
-      expect(socket.messages, hasLength(6));
+      expect(fetches, 5);
+      expect(snapshots, [false, true]);
     });
   });
 
-  test('an explicitly unsupported report is not retried', () {
+  test('only an explicitly unsupported report selects legacy without retry', () {
     fakeAsync((clock) {
       socket.reply = () async => SocketCommandResponseModel(
         status: false,
@@ -412,6 +552,7 @@ void main() {
       socket.connect('a');
       publisher.start();
       clock.elapse(const Duration(minutes: 1));
+      expect(legacy, 1);
       expect(socket.messages, hasLength(1));
     });
   });
@@ -441,6 +582,7 @@ void main() {
       expect(clock.nonPeriodicTimerCount, 0);
       clock.elapse(const Duration(minutes: 1));
       expect(socket.messages.map((m) => m['session_id']), ['a', 'a', 'a', 'b']);
+      expect(legacy, 0);
     });
   });
 
@@ -459,6 +601,7 @@ void main() {
       socket.sessionId = 'b';
       clock.elapse(const Duration(minutes: 1));
       expect(socket.messages, hasLength(2));
+      expect(legacy, 0);
     });
   });
 
@@ -480,7 +623,7 @@ void main() {
     });
   });
 
-  test('acknowledged fallback reports have a bounded retry budget', () {
+  test('disposal cancels slow recovery after a failed discovery', () {
     fakeAsync((clock) {
       hardware.next = () async => throw StateError('failed discovery');
       publisher.start();
@@ -488,6 +631,8 @@ void main() {
       clock.elapse(const Duration(minutes: 1));
       expect(socket.messages.map((m) => m['sequence']), [1, 2, 3, 4]);
       expect(socket.messages.every((m) => m['complete'] == false), isTrue);
+      expect(clock.nonPeriodicTimerCount, 1);
+      publisher.dispose();
       expect(clock.nonPeriodicTimerCount, 0);
     });
   });
@@ -526,10 +671,14 @@ void main() {
       final provider = PlatformHardwareProvider(platform: 'android');
       final result = await provider.probe();
       expect(
-        result.channels.first.properties.single.brightness,
+        result.channels.first.properties.first.brightness,
         BrightnessRoute.window,
       );
-      expect(result.channels.first.properties.single.read, isNull);
+      expect(result.channels.first.properties.first.read, isNull);
+      final logical = result.channels.first.properties.last;
+      expect(logical.category, DisplayProperty.command);
+      expect(logical.values, ['wake', 'sleep']);
+      expect(logical.read, isNull);
       expect(result.channels[1].properties.first.write, Evidence.supported);
       expect(
         result.channels.last.properties.first.write,
@@ -575,7 +724,9 @@ void main() {
         run: (program, args) async => ProcessResult(0, 0, '', ''),
       );
       expect(
-        (await provider.probe()).channels.first.properties.single.brightness,
+        (await provider.probe()).channels.first.properties
+            .singleWhere((slot) => slot.category == DisplayProperty.brightness)
+            .brightness,
         isNull,
       );
       expect(checks, isEmpty);
@@ -583,7 +734,9 @@ void main() {
       await Directory(replacement).create();
       await File('$replacement/max_brightness').writeAsString('100');
       expect(
-        (await provider.probe()).channels.first.properties.single.brightness,
+        (await provider.probe()).channels.first.properties
+            .singleWhere((slot) => slot.category == DisplayProperty.brightness)
+            .brightness,
         BrightnessRoute.backlight,
       );
       expect(checks, ['$replacement/brightness']);
@@ -681,7 +834,7 @@ void main() {
       );
       final first = await provider.probe();
       expect(
-        first.channels.first.properties.single.brightness,
+        first.channels.first.properties.first.brightness,
         BrightnessRoute.backlight,
       );
       expect(first.channels[1].properties.first.write, Evidence.supported);
@@ -693,7 +846,7 @@ void main() {
       mixer = false;
       final second = await provider.probe();
       expect(
-        second.channels.first.properties.single.brightness,
+        second.channels.first.properties.first.brightness,
         BrightnessRoute.backlight,
       );
       expect(second.channels[1].properties.first.write, Evidence.unknown);

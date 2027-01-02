@@ -36,8 +36,11 @@ mixin SettingSaver<T extends StatefulWidget> on State<T> {
 	/// Show a choice, then [save] it. At the end the page shows the stored value
 	/// again, whether the choice was saved or not.
 	///
-	/// [apply] brings the hardware to the value shown: at once, and at the end. Not
-	/// only after a failure: meanwhile the display may have set it to another one.
+	/// For legacy gateways [apply] brings the hardware to the effective value
+	/// after saving. Set [applyImmediately] to false for changes that first
+	/// require confirmation, such as releasing a local microphone mute.
+	/// In command mode the repository dispatches local microphone mutes on
+	/// the input queue before saving, even without a socket.
 	///
 	/// With [settle] the choice is saved once no other one follows, for a slider
 	/// that is still being moved. Leaving the page does not drop a choice.
@@ -46,11 +49,12 @@ mixin SettingSaver<T extends StatefulWidget> on State<T> {
 		V value, {
 		required Future<bool> Function(V value) save,
 		VoidCallback? apply,
+		bool applyImmediately = true,
 		String Function(AppLocalizations localizations)? failureMessage,
 		bool settle = false,
 	}) async {
 		final choice = _choices.choose(setting, value);
-		apply?.call();
+		if (applyImmediately && !_choices.usesHardwareCommands) apply?.call();
 
 		if (settle) {
 			await Future.delayed(_delay);
@@ -64,7 +68,7 @@ mixin SettingSaver<T extends StatefulWidget> on State<T> {
 		if (!_choices.isLast(setting, choice)) return;
 
 		_choices.remove(setting);
-		apply?.call();
+		if (!_choices.usesHardwareCommands) apply?.call();
 
 		if (!success && mounted) {
 			final localizations = AppLocalizations.of(context)!;

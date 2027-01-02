@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_data_display_home_mode.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
+import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
 import 'package:fastybird_smart_panel/core/utils/jwt.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/setting_choices.dart';
@@ -35,6 +36,11 @@ typedef TokenPersistCallback = Future<void> Function(String newToken);
 
 /// Callback type for getting the current token
 typedef GetCurrentTokenCallback = String? Function();
+
+typedef LocalMicrophoneMute = Future<bool> Function(
+  bool Function() current, {
+  required bool explicit,
+});
 
 /// A setting on its way to the backend
 class _Save {
@@ -96,14 +102,27 @@ class DisplayRepository extends ChangeNotifier {
   /// The saves on their way, and the count of pairings they belong to
   final Set<_Save> _saving = {};
   int _pairing = 0;
+  int _socketUpdates = 0;
 
   /// The choices on the settings pages that are not stored yet
   final SettingChoices choices = SettingChoices();
 
+  final LocalPreferencesService _privacy;
+  final LocalMicrophoneMute? _muteLocally;
+  int _microphoneChoice = 0;
+  Future<bool>? _enablingMicrophone;
+
+  /// Execute can precede the HTTP response that releases a local mute.
+  Future<bool>? get enablingMicrophone => _enablingMicrophone;
+
   DisplayRepository({
     required ApiClient apiClient,
     required Dio dio,
-  })  : _apiClient = apiClient,
+    LocalPreferencesService? preferences,
+    LocalMicrophoneMute? muteLocally,
+  })  : _privacy = preferences ?? LocalPreferencesService(),
+        _muteLocally = muteLocally,
+        _apiClient = apiClient,
         _dio = dio;
 
   /// Set callbacks for token management
@@ -142,7 +161,8 @@ class DisplayRepository extends ChangeNotifier {
 
   int get speakerVolume => _display?.speakerVolume ?? 50;
 
-  bool get hasMicrophoneEnabled => _display?.microphone ?? false;
+  bool get hasMicrophoneEnabled =>
+      !_privacy.microphoneBlocked && _display?.microphone == true;
 
   int get microphoneVolume => _display?.microphoneVolume ?? 50;
 
@@ -176,11 +196,32 @@ class DisplayRepository extends ChangeNotifier {
   // Weather location override (null = use primary from weather config)
   String? get weatherLocationId => _display?.weatherLocationId;
 
+  /// Input may still be open from a previous app instance. The local queue
+  /// and consent outlive socket sessions, including an offline startup.
+  void enforceMicrophoneBlock() {
+    if (!_privacy.microphoneBlocked) return;
+    final revision = _privacy.microphoneRevision;
+    unawaited(_muteLocally?.call(
+      () => _privacy.microphoneBlocked && revision == _privacy.microphoneRevision,
+      explicit: false,
+    ));
+  }
+
+  void _resetMicrophoneConsent() {
+    _privacy.blockMicrophone(true);
+    enforceMicrophoneBlock();
+  }
+
   /// Set display data from registration response
   /// Pass null to clear the display model
   void setDisplay(DisplayModel? display) {
     // A setting chosen before a reset must not reach the next pairing.
     _pairing++;
+    _microphoneChoice++;
+    _enablingMicrophone = null;
+    if (display == null || (_display != null && _display!.id != display.id)) {
+      _resetMicrophoneConsent();
+    }
     choices.clear();
     _saves.clear();
     for (final save in _saving.toList()) {
@@ -196,6 +237,7 @@ class DisplayRepository extends ChangeNotifier {
     try {
       final newDisplay = DisplayModel.fromJson(json);
 
+      _socketUpdates++;
       _markReceived(newDisplay);
 
       if (_display != newDisplay) {
@@ -436,6 +478,38 @@ class DisplayRepository extends ChangeNotifier {
     }
   }
 
+  /// Refresh preferences missed while disconnected without applying them.
+  /// A later socket update, PATCH, pairing or capability refresh takes priority.
+  Future<bool> refreshSettings(bool Function() current) async {
+    final snapshot = _display;
+    final pairing = _pairing;
+    final updates = _socketUpdates;
+    if (snapshot == null) return false;
+    try {
+      final result = await _apiClient.displaysModule
+          .getDisplaysModuleDisplayMe()
+          .timeout(const Duration(seconds: 5));
+      if (!current() || pairing != _pairing) return false;
+      // Even an identical socket snapshot supersedes this GET. Retrying
+      // it could replace a newer snapshot after a successful reconnect.
+      if (updates != _socketUpdates) return true;
+      if (!identical(snapshot, _display) ||
+          result.response.statusCode != 200 ||
+          result.data.data.id != snapshot.id) {
+        return false;
+      }
+      final updated = _displayModelFromApiData(result.data.data);
+      _markReceived(updated);
+      if (updated != snapshot) {
+        _display = updated;
+        notifyListeners();
+      }
+      return true;
+    } catch (_) {
+      return current() && pairing == _pairing && updates != _socketUpdates;
+    }
+  }
+
   /// Fetch current display using /modules/displays/displays/me endpoint
   /// This is used when the display has a stored token and needs to fetch its own data
   /// If authentication fails (401), it will attempt to refresh the token and retry once
@@ -597,6 +671,9 @@ class DisplayRepository extends ChangeNotifier {
 
   /// Remember which saves on their way a received display already holds
   void _markReceived(DisplayModel display) {
+    if (_display != null && display.id != _display!.id) {
+      _resetMicrophoneConsent();
+    }
     for (final save in _saving) {
       if (save.apply(display) == display) {
         save.isReceived = true;
@@ -728,11 +805,47 @@ class DisplayRepository extends ChangeNotifier {
   );
 
   /// Update microphone enabled state
-  Future<bool> setMicrophoneState(bool enabled) => _save(
-    'microphone',
-    enabled,
-    (display) => display.copyWith(microphone: enabled),
-  );
+  Future<bool> setMicrophoneState(bool enabled) async {
+    final choice = ++_microphoneChoice;
+    final saving = _saveMicrophone(enabled, choice);
+    _enablingMicrophone = enabled ? saving : null;
+    try {
+      return await saving;
+    } finally {
+      if (choice == _microphoneChoice) _enablingMicrophone = null;
+    }
+  }
+
+  Future<bool> _saveMicrophone(bool enabled, int choice) async {
+    // Stop access synchronously, including while offline or saving. A failed
+    // PATCH or a later server snapshot cannot undo local privacy.
+    final revision = _privacy.microphoneRevision;
+    if (!enabled) {
+      _privacy.blockMicrophone(true);
+      if (choices.usesHardwareCommands && audioInputSupported) {
+        final pairing = _pairing;
+        unawaited(_muteLocally?.call(
+          () => pairing == _pairing && _privacy.microphoneBlocked,
+          explicit: true,
+        ));
+      }
+      notifyListeners();
+    }
+    final saved = await _save(
+      'microphone',
+      enabled,
+      (display) => display.copyWith(microphone: enabled),
+    );
+    if (enabled &&
+        saved &&
+        choice == _microphoneChoice &&
+        revision == _privacy.microphoneRevision &&
+        _privacy.microphoneBlocked) {
+      _privacy.blockMicrophone(false);
+      notifyListeners();
+    }
+    return saved;
+  }
 
   /// Update microphone volume
   Future<bool> setMicrophoneVolume(int volume) => _save(

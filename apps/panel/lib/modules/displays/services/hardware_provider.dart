@@ -123,6 +123,13 @@ class PlatformHardwareProvider implements DisplayHardwareProvider {
           write: brightness == null ? Evidence.unknown : Evidence.supported,
           brightness: brightness,
         ),
+        // The panel owns its dismissible inactivity overlay. This is not
+        // evidence for physical power or readback.
+        const DisplayFunction(
+          DisplayProperty.command,
+          write: Evidence.supported,
+          values: ['wake', 'sleep'],
+        ),
       ]),
       DisplayPeripheral(DisplayChannel.speaker, [
         DisplayFunction(DisplayProperty.active, write: speaker),

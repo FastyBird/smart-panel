@@ -96,9 +96,10 @@ acceptance. The outer `ok` alone only confirms dispatch. The panel waits up to f
 and acknowledgement, independently of dashboard initialization. A failed or timed-out probe of the
 whole panel sends an empty partial report. If only the Linux mixer times out, the panel keeps verified
 backlight evidence and reports unknown speaker controls. In both cases the panel retries discovery after
-1, 2 and 4 seconds even if the server accepts the report. A successful probe that explicitly reports
-unknown hardware stops retries.
-Rejections, send failures and missing acknowledgements share the same retry budget. An explicitly
+1, 2 and 4 seconds even if the server accepts the report, then once per minute while the same connection
+remains active. Verified controls stay usable between retries.
+A successful probe that explicitly reports unknown hardware stops retries.
+Rejections, send failures and missing acknowledgements share the same retry schedule. An explicitly
 unsupported event stops retries immediately. Each attempt probes again
 and uses a higher sequence. Replacing the publisher on the same socket continues that sequence.
 A new refresh supersedes the pending retry. A change of display or socket, disconnection or disposal
@@ -122,7 +123,7 @@ token with a null expiry remains valid until revoked. A missing token cannot gra
 socket change or plugin stop invalidates an older write before commit. At most two reports can be in flight
 per connection. A newer report that exceeds that bound suspends earlier grants. If the latest report was
 refused for this reason when the queue drains, the server requests one fresh probe on the same active
-session. This also covers a panel that exhausted its retries while waiting for the structure lock.
+session. This also covers a panel that exhausted its short retries while waiting for the structure lock.
 Unknown or disallowed fields, invalid choices and stale sequences leave the current report intact.
 
 The graph records the last demonstrated descriptors and stable IDs. A report grants access only for the
@@ -153,6 +154,9 @@ session has no grant. No device values are seeded by negotiation.
   cannot establish live access.
 
 ## Commands, reports and privacy
+
+See [panel execution and the native adapter interface](display-hardware-execution.md) for session
+negotiation, local privacy and the separation between applied writes and sensor observations.
 
 - Displays owns persistent `brightness`, `speaker`, `speaker_volume`, `microphone` and `microphone_volume`.
   The booleans map directly to `active`. Both entry points converge on one validated setting and one targeted

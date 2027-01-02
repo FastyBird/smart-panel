@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/device_control.dart';
+import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/core/services/startup_manager.dart';
@@ -13,8 +14,14 @@ import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/displays_config.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/capability_publisher.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/command_executor.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/command_provider.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/command_session.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/hardware_provider.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/inactivity_overlay_provider.dart';
 import 'package:flutter/foundation.dart';
+
+enum _SocketHandlers { detached, listening, retiring }
 
 class DisplaysModuleService {
   final ApiClient _apiClient;
@@ -25,6 +32,8 @@ class DisplaysModuleService {
   late final DisplayCapabilityPublisher _capabilities;
 
   bool _isLoading = true;
+  _SocketHandlers _handlers = _SocketHandlers.detached;
+  InactivityOverlayProvider? inactivity;
 
   DisplaysModuleService({
     required ApiClient apiClient,
@@ -34,15 +43,33 @@ class DisplaysModuleService {
   })  : _apiClient = apiClient,
         _socketService = socketService,
         _dio = dio {
+    late final DisplayCommandExecutor executor;
     _displayRepository = DisplayRepository(
       apiClient: _apiClient,
       dio: _dio,
+      muteLocally: (current, {required explicit}) =>
+          executor.muteLocally(current, explicit: explicit),
+      preferences: locator.isRegistered<LocalPreferencesService>()
+          ? locator<LocalPreferencesService>()
+          : null,
     );
+    final provider = hardwareProvider ?? PlatformHardwareProvider();
+    executor = DisplayCommandExecutor(
+      display: _displayRepository,
+      device: locator<DeviceControlService>(),
+      inactivity: () => inactivity,
+      provider: provider is DisplayCommandProvider ? provider : null,
+    );
+    _displayRepository.enforceMicrophoneBlock();
 
     _capabilities = DisplayCapabilityPublisher(
       _socketService,
       () => displayId,
-      hardwareProvider ?? PlatformHardwareProvider(),
+      provider,
+      commands: DisplayCommandSession(_socketService, executor),
+      onNegotiating: () => _displayRepository.choices.usesHardwareCommands = true,
+      onLegacy: _enableLegacy,
+      refreshSettings: _refreshSettings,
     );
     locator.registerSingleton(_displayRepository);
   }
@@ -130,9 +157,6 @@ class DisplaysModuleService {
         profileUnitSize: _displayRepository.unitSize,
       );
 
-      // Apply stored hardware settings to the device
-      _applyInitialHardwareState();
-
       // Register socket event handlers
       _registerSocketEventHandlers();
 
@@ -161,9 +185,6 @@ class DisplaysModuleService {
         profileRows: _displayRepository.rows,
         profileUnitSize: _displayRepository.unitSize,
       );
-
-      // Apply stored hardware settings to the device
-      _applyInitialHardwareState();
     }
 
     _isLoading = false;
@@ -189,9 +210,6 @@ class DisplaysModuleService {
       profileUnitSize: display.unitSize,
     );
 
-    // Apply stored hardware settings to the device
-    _applyInitialHardwareState();
-
     _isLoading = false;
 
     _registerSocketEventHandlers();
@@ -210,7 +228,30 @@ class DisplaysModuleService {
   /// Re-probe after a permission or peripheral change without pairing again.
   Future<bool> refreshCapabilities() => _capabilities.refresh();
 
+  Future<bool> _refreshSettings(bool Function() current) async {
+    if (!await _displayRepository.refreshSettings(current)) return false;
+    final updated = _displayRepository.display;
+    if (!current() || updated == null) return false;
+    _updateGrid(updated);
+    return true;
+  }
+
+  void _updateGrid(DisplayModel updated) {
+    final screen = locator<ScreenService>();
+    if (screen.rows == updated.rows &&
+        screen.columns == updated.cols &&
+        screen.unitSize == updated.unitSize) {
+      return;
+    }
+    screen.updateFromProfile(
+      profileCols: updated.cols,
+      profileRows: updated.rows,
+      profileUnitSize: updated.unitSize,
+    );
+  }
+
   void dispose() {
+    _displayRepository.choices.usesHardwareCommands = true;
     _capabilities.dispose();
     _unregisterSocketEventHandlers();
 
@@ -220,6 +261,16 @@ class DisplaysModuleService {
   }
 
   void _registerSocketEventHandlers() {
+    if (_handlers == _SocketHandlers.listening) {
+      unawaited(_capabilities.refresh());
+      return;
+    }
+    // A new pairing may arrive before the previous dispatch has been cleaned up.
+    _unregisterSocketEventHandlers();
+    _handlers = _SocketHandlers.listening;
+    // The socket may be initialized after the display. Wait for negotiation
+    // before applying anything, including the initial registration snapshot.
+    _displayRepository.choices.usesHardwareCommands = true;
     _capabilities.start();
     _socketService.registerEventHandler(
       DisplaysModuleConstants.displayUpdatedEvent,
@@ -227,26 +278,28 @@ class DisplaysModuleService {
     );
     _socketService.registerEventHandler(
       DisplaysModuleConstants.displayDeletedEvent,
-      _socketDisplayDeletedHandler,
+      _socketDisplayResetHandler,
     );
     _socketService.registerEventHandler(
       DisplaysModuleConstants.displayTokenRevokedEvent,
-      _socketTokenRevokedHandler,
+      _socketDisplayResetHandler,
     );
   }
 
   void _unregisterSocketEventHandlers() {
+    if (_handlers == _SocketHandlers.detached) return;
+    _handlers = _SocketHandlers.detached;
     _socketService.unregisterEventHandler(
       DisplaysModuleConstants.displayUpdatedEvent,
       _socketEventHandler,
     );
     _socketService.unregisterEventHandler(
       DisplaysModuleConstants.displayDeletedEvent,
-      _socketDisplayDeletedHandler,
+      _socketDisplayResetHandler,
     );
     _socketService.unregisterEventHandler(
       DisplaysModuleConstants.displayTokenRevokedEvent,
-      _socketTokenRevokedHandler,
+      _socketDisplayResetHandler,
     );
   }
 
@@ -283,34 +336,14 @@ class DisplaysModuleService {
     final previousSpeakerVolume = currentDisplay.speakerVolume;
     final previousMicrophone = currentDisplay.microphone;
     final previousMicrophoneVolume = currentDisplay.microphoneVolume;
-    final previousRows = currentDisplay.rows;
-    final previousCols = currentDisplay.cols;
-    final previousUnitSize = currentDisplay.unitSize;
 
     // Update display repository (this will notify listeners)
     _displayRepository.insertDisplay(payload);
 
-    // Update screen service if grid settings changed
-    final screenService = locator.get<ScreenService>();
     final updatedDisplay = _displayRepository.display;
 
     if (updatedDisplay != null) {
-      // Check if grid settings changed
-      if (previousRows != updatedDisplay.rows ||
-          previousCols != updatedDisplay.cols ||
-          previousUnitSize != updatedDisplay.unitSize) {
-        screenService.updateFromProfile(
-          profileCols: updatedDisplay.cols,
-          profileRows: updatedDisplay.rows,
-          profileUnitSize: updatedDisplay.unitSize,
-        );
-
-        if (kDebugMode) {
-          debugPrint(
-            '[DISPLAYS MODULE] Grid settings updated: ${updatedDisplay.rows}x${updatedDisplay.cols}, unitSize: ${updatedDisplay.unitSize}',
-          );
-        }
-      }
+      _updateGrid(updatedDisplay);
 
       _applyHardwareChanges(
         previousBrightness: previousBrightness,
@@ -346,7 +379,11 @@ class DisplaysModuleService {
   // them in the order given, also with those made on the settings pages. One
   // held back here could put an older value over a newer one.
 
-  void _applyInitialHardwareState() {
+  void _enableLegacy(bool settingsReady) {
+    if (!_displayRepository.choices.usesHardwareCommands) return;
+    _displayRepository.choices.usesHardwareCommands = false;
+    // Allow subsequent live edits without applying an outdated snapshot.
+    if (!settingsReady) return;
     final display = _displayRepository.display;
 
     if (display == null) return;
@@ -366,13 +403,10 @@ class DisplaysModuleService {
       }
 
       if (display.audioInputSupported) {
-        // On Android, setMicrophoneVolume manipulates the same mute flag as
-        // setMicrophoneMute, so skip the volume call when muted to avoid a
-        // transient unmute window
-        if (display.microphone) {
+        if (_displayRepository.hasMicrophoneEnabled) {
           unawaited(deviceControl.setMicrophoneVolume(display.microphoneVolume));
         }
-        unawaited(deviceControl.setMicrophoneMute(!display.microphone));
+        unawaited(deviceControl.setMicrophoneMute(!_displayRepository.hasMicrophoneEnabled));
       }
 
       if (kDebugMode) {
@@ -399,6 +433,7 @@ class DisplaysModuleService {
     required int previousMicrophoneVolume,
     required DisplayModel updatedDisplay,
   }) {
+    if (_displayRepository.choices.usesHardwareCommands) return;
     try {
       final deviceControl = locator<DeviceControlService>();
 
@@ -426,17 +461,13 @@ class DisplaysModuleService {
       if (updatedDisplay.audioInputSupported) {
         final micUnmuting = !previousMicrophone && updatedDisplay.microphone;
 
-        // On Android, setMicrophoneVolume manipulates the same mute flag as
-        // setMicrophoneMute, so skip the volume call when muted to avoid a
-        // transient unmute window. But when transitioning to unmuted,
-        // always apply volume to sync hardware with the stored value.
-        if (updatedDisplay.microphone &&
+        if (_displayRepository.hasMicrophoneEnabled &&
             (previousMicrophoneVolume != updatedDisplay.microphoneVolume || micUnmuting)) {
           unawaited(deviceControl.setMicrophoneVolume(updatedDisplay.microphoneVolume));
         }
 
         if (previousMicrophone != updatedDisplay.microphone) {
-          unawaited(deviceControl.setMicrophoneMute(!updatedDisplay.microphone));
+          unawaited(deviceControl.setMicrophoneMute(!_displayRepository.hasMicrophoneEnabled));
         }
       }
     } catch (e) {
@@ -448,61 +479,27 @@ class DisplaysModuleService {
     }
   }
 
-  void _socketDisplayDeletedHandler(String event, Map<String, dynamic> payload) {
+  void _socketDisplayResetHandler(String event, Map<String, dynamic> payload) {
+    final id = displayId;
+    if (id == null || payload['id'] != id) return;
     if (kDebugMode) {
-      debugPrint('[DISPLAYS MODULE] Display deleted event received via socket');
+      debugPrint(
+        '[DISPLAYS MODULE] $event for this display, resetting to discovery',
+      );
     }
 
-    // Check if this deletion is for the current display
-    final currentDisplay = _displayRepository.display;
-    final deletedDisplayId = payload['id'] as String?;
-
-    if (currentDisplay != null && deletedDisplayId == currentDisplay.id) {
-      if (kDebugMode) {
-        debugPrint(
-          '[DISPLAYS MODULE] Current display was deleted, resetting to discovery state',
-        );
+    _displayRepository.choices.usesHardwareCommands = true;
+    _capabilities.dispose();
+    // SocketService can dispatch from the live callback list. Stop reporting
+    // immediately but detach the display handlers after this dispatch returns.
+    _handlers = _SocketHandlers.retiring;
+    scheduleMicrotask(() {
+      if (_handlers == _SocketHandlers.retiring) {
+        _unregisterSocketEventHandlers();
       }
-
-      // Clear display model
-      _displayRepository.setDisplay(null);
-
-      // Disconnect from sockets
-      _socketService.dispose();
-
-      // Trigger app reset to discovery state
-      // This will be handled by the startup manager
-      final startupManager = locator.get<StartupManagerService>();
-      unawaited(startupManager.resetToDiscovery());
-    }
-  }
-
-  void _socketTokenRevokedHandler(String event, Map<String, dynamic> payload) {
-    if (kDebugMode) {
-      debugPrint('[DISPLAYS MODULE] Token revoked event received via socket');
-    }
-
-    // Check if this revocation is for the current display
-    final currentDisplay = _displayRepository.display;
-    final revokedDisplayId = payload['id'] as String?;
-
-    if (currentDisplay != null && revokedDisplayId == currentDisplay.id) {
-      if (kDebugMode) {
-        debugPrint(
-          '[DISPLAYS MODULE] Current display token was revoked, resetting to discovery state for re-registration',
-        );
-      }
-
-      // Token was revoked - immediately reset to discovery state
-      // This will trigger re-registration which requires permit join to be enabled
-      _displayRepository.setDisplay(null);
-
-      // Disconnect from sockets (prevent reconnection attempts)
-      _socketService.dispose();
-
-      // Trigger app reset to discovery state
-      final startupManager = locator.get<StartupManagerService>();
-      unawaited(startupManager.resetToDiscovery());
-    }
+    });
+    _displayRepository.setDisplay(null);
+    _socketService.dispose();
+    unawaited(locator.get<StartupManagerService>().resetToDiscovery());
   }
 }

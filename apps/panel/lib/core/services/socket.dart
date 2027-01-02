@@ -656,7 +656,7 @@ class SocketService {
 
     // Wildcard match: check registered events with '*'
     for (var registeredEvent in _eventCallbacks.keys) {
-      if (_matchesWildcard(registeredEvent, event.event)) {
+      if (registeredEvent.contains('*') && _matchesWildcard(registeredEvent, event.event)) {
         for (var callback in _eventCallbacks[registeredEvent]!) {
           callback(event.event, event.payload);
         }

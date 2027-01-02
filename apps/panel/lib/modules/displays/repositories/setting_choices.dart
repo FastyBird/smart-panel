@@ -45,6 +45,9 @@ class SettingChoices extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// During negotiation and in command mode PATCH only saves preferences.
+  bool usesHardwareCommands = false;
+
   /// Forget all choices, they belong to a display that was reset
   void clear() {
     _choices.clear();

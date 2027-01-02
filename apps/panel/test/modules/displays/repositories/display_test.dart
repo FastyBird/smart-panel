@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/core/interceptors/retry_interceptor.dart';
+import 'package:fastybird_smart_panel/core/services/local_preferences.dart';
+import 'package:fastybird_smart_panel/core/utils/secure_storage.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/display.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/system/types/configuration.dart';
@@ -14,6 +17,22 @@ import 'package:mocktail/mocktail.dart';
 import '../display_fixtures.dart';
 
 class _ApiClient extends Mock implements ApiClient {}
+
+class _ReadOnlyStorage extends Fake implements SecureStorageFallback {
+  _ReadOnlyStorage(this.oldValue);
+  final String? oldValue;
+
+  @override
+  Future<String?> read({required String key}) async =>
+      key == 'microphone_locally_blocked' ? oldValue : null;
+
+  @override
+  Future<void> write({
+    required String key,
+    required String value,
+    bool throwOnFailure = false,
+  }) async => throw const FileSystemException('read only');
+}
 
 /// Answers the saves, which are not sent through the generated client.
 class _Backend implements HttpClientAdapter {
@@ -64,6 +83,171 @@ void main() {
       dio: Dio()..httpClientAdapter = backend,
     );
   });
+
+  test(
+    'microphone consent survives reconnect only for the same pairing',
+    () async {
+      final data = displayJson({
+        'audio_input_supported': true,
+        'microphone': true,
+      });
+      final model = DisplayModel.fromJson(data);
+      repository.setDisplay(model);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      expect(await repository.setMicrophoneState(true), isTrue);
+      repository.insertDisplay({...data, 'brightness': 30});
+      repository.setDisplay(model);
+      expect(repository.hasMicrophoneEnabled, isTrue);
+
+      repository.setDisplay(null);
+      repository.setDisplay(model);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      expect(await repository.setMicrophoneState(true), isTrue);
+      repository.insertDisplay({...data, 'id': 'another-display'});
+      expect(repository.hasMicrophoneEnabled, isFalse);
+    },
+  );
+
+  test('a delayed consent reset cannot mute a newly confirmed input', () async {
+    final guards = <bool Function()>[];
+    final panel = DisplayRepository(
+      apiClient: _ApiClient(),
+      dio: Dio()..httpClientAdapter = backend,
+      muteLocally: (current, {required explicit}) async {
+        expect(explicit, isFalse);
+        guards.add(current);
+        return true;
+      },
+    )..enforceMicrophoneBlock();
+    final data = displayJson({
+      'audio_input_supported': true,
+      'microphone': true,
+    });
+    panel.setDisplay(DisplayModel.fromJson(data));
+    expect(guards.single(), isTrue);
+    expect(await panel.setMicrophoneState(true), isTrue);
+    expect(guards.single(), isFalse);
+    panel.insertDisplay({...data, 'id': 'another-display'});
+    expect(guards, hasLength(2));
+    expect(guards.first(), isFalse);
+    expect(guards.last(), isTrue);
+    expect(await panel.setMicrophoneState(true), isTrue);
+    expect(guards.last(), isFalse);
+  });
+
+  test(
+    'factory reset invalidates a microphone enable still being saved',
+    () async {
+      final local = LocalPreferencesService();
+      final panel =
+          DisplayRepository(
+            apiClient: _ApiClient(),
+            dio: Dio()..httpClientAdapter = backend,
+            preferences: local,
+          )..insertDisplay(
+            displayJson({'audio_input_supported': true, 'microphone': true}),
+          );
+      final answers = backend.held = [];
+      final enabling = panel.setMicrophoneState(true);
+      await pumpEventQueue();
+      await local.clearAll();
+      answers.single.complete();
+      expect(await enabling, isTrue);
+      expect(panel.hasMicrophoneEnabled, isFalse);
+    },
+  );
+
+  for (final old in [null, 'false', 'true']) {
+    test(
+      'a cold start cannot recover a microphone grant from $old on read-only storage',
+      () async {
+        final storage = _ReadOnlyStorage(old);
+        final model = DisplayModel.fromJson(
+          displayJson({'audio_input_supported': true, 'microphone': true}),
+        );
+        Future<DisplayRepository> boot() async {
+          final preferences = LocalPreferencesService(
+            securedStorageFallback: storage,
+          );
+          await preferences.load();
+          return DisplayRepository(
+            apiClient: _ApiClient(),
+            dio: Dio()..httpClientAdapter = backend,
+            preferences: preferences,
+          )..setDisplay(model);
+        }
+
+        final panel = await boot();
+        expect(panel.hasMicrophoneEnabled, isFalse);
+        expect(await panel.setMicrophoneState(true), isTrue);
+        expect(panel.hasMicrophoneEnabled, isTrue);
+        expect((await boot()).hasMicrophoneEnabled, isFalse);
+
+        final answers = backend.held = [];
+        final enable = panel.setMicrophoneState(true);
+        await pumpEventQueue();
+        final mute = panel.setMicrophoneState(false);
+        expect(panel.hasMicrophoneEnabled, isFalse);
+        answers.single.complete();
+        expect(await enable, isTrue);
+        await pumpEventQueue();
+        expect(panel.hasMicrophoneEnabled, isFalse);
+        backend.status = 503;
+        answers.last.complete();
+        expect(await mute, isFalse);
+        expect(panel.hasMicrophoneEnabled, isFalse);
+        expect((await boot()).hasMicrophoneEnabled, isFalse);
+      },
+    );
+  }
+
+  test(
+    'a rejected mute stays local through stale updates, reset and restart',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('panel-privacy');
+      addTearDown(() => directory.delete(recursive: true));
+      LocalPreferencesService preferences() => LocalPreferencesService(
+        securedStorageFallback: SecureStorageFallback(
+          directory: directory.path,
+        ),
+      );
+      final local = preferences();
+      final data = displayJson({
+        'audio_input_supported': true,
+        'microphone': true,
+      });
+      final model = DisplayModel.fromJson(data);
+      repository = DisplayRepository(
+        apiClient: _ApiClient(),
+        dio: Dio()..httpClientAdapter = backend,
+        preferences: local,
+      )..setDisplay(model);
+      expect(await repository.setMicrophoneState(true), isTrue);
+      expect(repository.hasMicrophoneEnabled, isTrue);
+      backend.status = 403;
+      final save = repository.setMicrophoneState(false);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      expect(await save, isFalse);
+      repository.insertDisplay({...data, 'brightness': 30});
+      expect(repository.display!.microphone, isTrue);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      repository.setDisplay(null);
+      await local.clearAll();
+      final restored = preferences();
+      await restored.load();
+      repository = DisplayRepository(
+        apiClient: _ApiClient(),
+        dio: Dio()..httpClientAdapter = backend,
+        preferences: restored,
+      )..setDisplay(model);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      expect(await repository.setMicrophoneState(true), isFalse);
+      expect(repository.hasMicrophoneEnabled, isFalse);
+      backend.status = 200;
+      expect(await repository.setMicrophoneState(true), isTrue);
+      expect(repository.hasMicrophoneEnabled, isTrue);
+    },
+  );
 
   test('the doorbell overlay is on until the backend says otherwise', () {
     expect(repository.hasDoorbellOverlay, isTrue);

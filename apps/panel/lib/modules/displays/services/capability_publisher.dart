@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/displays/models/hardware_capabilities.dart';
+import 'package:fastybird_smart_panel/modules/displays/services/command_session.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/hardware_provider.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/telemetry_provider.dart';
 import 'package:fastybird_smart_panel/modules/displays/services/telemetry_publisher.dart';
@@ -12,10 +13,15 @@ class DisplayCapabilityPublisher {
   final SocketService socket;
   final String? Function() displayId;
   final DisplayHardwareProvider provider;
-  Timer? _retry;
 
   final DateTime Function() now;
+  final DisplayCommandSession? commands;
+  final Future<bool> Function(bool Function() current)? refreshSettings;
+  String? _settingsSession;
+  final void Function(bool settingsReady)? onLegacy;
+  final void Function()? onNegotiating;
   DisplayTelemetryPublisher? _telemetry;
+  Timer? _retry;
   final DisplayTelemetryBudget _budget;
 
   DisplayCapabilityPublisher(
@@ -24,6 +30,10 @@ class DisplayCapabilityPublisher {
     this.provider, {
     DateTime Function()? now,
     Duration Function()? elapsed,
+    this.commands,
+    this.refreshSettings,
+    this.onLegacy,
+    this.onNegotiating,
   }) : now = now ?? DateTime.now,
        _budget = _budgets[socket] ??= DisplayTelemetryBudget(elapsed: elapsed);
 
@@ -31,6 +41,7 @@ class DisplayCapabilityPublisher {
     _generation++;
     _retry?.cancel();
     _retry = null;
+    commands?.stop();
     _telemetry?.dispose();
     _telemetry = null;
   }
@@ -42,6 +53,7 @@ class DisplayCapabilityPublisher {
     Duration(seconds: 2),
     Duration(seconds: 4),
   ];
+  static const _recoveryDelay = Duration(minutes: 1);
   // The socket can outlive a module reload. Keep only its current session's
   // counter and let the entry disappear with the socket.
   static final _sequences = Expando<({String session, int sequence})>();
@@ -61,6 +73,7 @@ class DisplayCapabilityPublisher {
   void dispose() {
     if (!_active) return;
     _active = false;
+    _settingsSession = null;
     _stopReporting();
     socket.unregisterEventHandler(_refreshEvent, _requested);
     socket.removeConnectionListener(_connectionChanged);
@@ -72,6 +85,7 @@ class DisplayCapabilityPublisher {
 
   void _connectionChanged(bool connected) {
     _stopReporting();
+    if (!connected) _settingsSession = null;
     if (connected) unawaited(refresh());
   }
 
@@ -94,6 +108,25 @@ class DisplayCapabilityPublisher {
         _sequences[socket]?.sequence == revision &&
         socket.sessionId == session &&
         displayId() == id;
+
+    // Keep a single slow recovery timer after the short retries. A live
+    // socket can outlast an outage of the command handler.
+    void retry() {
+      if (!current() || _retry != null) return;
+      final fast = attempt < _retryDelays.length;
+      _retry = Timer(fast ? _retryDelays[attempt] : _recoveryDelay, () {
+        _retry = null;
+        if (current()) unawaited(_refresh(fast ? attempt + 1 : attempt));
+      });
+    }
+
+    // The hook can start a newer refresh or end this session synchronously.
+    onNegotiating?.call();
+    if (!current()) return false;
+    // Even the first socket can miss edits between registration and connect.
+    final settings = _settingsSession != session
+        ? refreshSettings?.call(current)
+        : null;
     var fallback = false;
     Map<String, dynamic> payload;
     HardwareCapabilities result;
@@ -123,6 +156,7 @@ class DisplayCapabilityPublisher {
               capabilities: result,
             )
           : null;
+      final grants = commands == null ? null : DisplayWriteGrants(result);
       SocketCommandResponseModel? ack;
       DateTime? localAck;
       final sent = now();
@@ -143,33 +177,59 @@ class DisplayCapabilityPublisher {
         ack = null;
       }
       if (!current()) return false;
+      // Capture the outcome before awaiting settings. A late ACK cannot
+      // authorize writes or select the legacy path after a timeout.
       final accepted = ack?.status == true;
-      // Partial discovery can retry without suppressing telemetry for working devices.
-      if (!accepted || fallback || result.retryDiscovery) {
-        final unsupported =
-            !accepted && ack?.message == "Event '$_report' is not supported.";
-        if (!unsupported && attempt < _retryDelays.length) {
-          // A busy report already supersedes older grants. Probe again with a
-          // higher sequence, without replaying the previous hardware state.
-          _retry = Timer(_retryDelays[attempt], () {
-            _retry = null;
-            if (current()) unawaited(_refresh(attempt + 1));
-          });
-        }
-        if (!accepted || fallback) return accepted;
-      }
+      final unsupported = ack?.message == "Event '$_report' is not supported.";
       final serverAck = ack?.data?['accepted_at'];
       // An older server may accept capabilities without providing a clock.
       // Keep that negotiation valid and do not start an unanchored stream.
-      if (telemetry != null &&
+      if (accepted &&
+          !fallback &&
+          telemetry != null &&
           localAck != null &&
           serverAck is int &&
           serverAck > 0) {
         _telemetry = telemetry;
-        telemetry.start(localAck!, serverAck, sent: sent, timing: ack?.data);
+        try {
+          telemetry.start(localAck!, serverAck, sent: sent, timing: ack?.data);
+        } catch (_) {
+          // A failed sensor subscription must not disable writes.
+          telemetry.dispose();
+          _telemetry = null;
+        }
+      }
+      final settingsReady = settings == null || await settings;
+      if (!current()) return false;
+      if (settingsReady) _settingsSession = session;
+      // Give reconciliation a chance to see fresh preferences first. After
+      // the bounded retries, a working command socket can still deliver
+      // permitted writes. A later refresh will attempt the GET again.
+      final retrySettings = !settingsReady && attempt < _retryDelays.length;
+      if (!accepted || fallback || retrySettings) {
+        if (!accepted && unsupported && !retrySettings) {
+          onLegacy?.call(settingsReady);
+        } else {
+          retry();
+        }
+        return accepted;
+      }
+      // Re-probe a timed-out peripheral while keeping verified routes usable.
+      if (result.retryDiscovery) retry();
+      if (grants != null) {
+        commands!.start(
+          displayId: id,
+          sessionId: session,
+          sequence: revision,
+          grants: grants,
+          current: current,
+          legacy: () => onLegacy?.call(settingsReady),
+          retry: retry,
+        );
       }
       return true;
     } catch (_) {
+      retry();
       return false;
     }
   }

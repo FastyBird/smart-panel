@@ -33,6 +33,17 @@ class LocalPreferencesService extends ChangeNotifier {
   /// last choice is always the one left in storage.
   Future<void> _accentQueue = Future<void>.value();
   bool _loaded = false;
+  // An old grant on disk cannot prove that a later mute was saved. Keep
+  // consent in this app instance only, even when storage is unavailable.
+  bool _microphoneBlocked = true;
+  bool get microphoneBlocked => _microphoneBlocked;
+  int _microphoneRevision = 0;
+  int get microphoneRevision => _microphoneRevision;
+
+  void blockMicrophone(bool blocked) {
+    _microphoneRevision++;
+    _microphoneBlocked = blocked;
+  }
 
   LocalPreferencesService({
     FlutterSecureStorage? securedStorage,
@@ -173,6 +184,7 @@ class LocalPreferencesService extends ChangeNotifier {
 
   /// Clear all cached preferences (used during factory reset).
   Future<void> clearAll() async {
+    blockMicrophone(true);
     _language = Language.english;
     _darkMode = false;
     _screenPowerOff = false;
