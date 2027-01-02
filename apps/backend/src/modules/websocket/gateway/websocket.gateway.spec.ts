@@ -7,6 +7,7 @@ eslint-disable @typescript-eslint/unbound-method,
 Reason: The mocking and test setup requires dynamic assignment and
 handling of Jest mocks, which ESLint rules flag unnecessarily.
 */
+import { EventEmitter } from 'node:events';
 import { Server, Socket } from 'socket.io';
 
 import { Logger } from '@nestjs/common';
@@ -18,6 +19,7 @@ import { AllowedOriginService } from '../../api/services/allowed-origin.service'
 import { ClientAddressService } from '../../api/services/client-address.service';
 import { TrustedProxyRegistryService } from '../../api/services/trusted-proxy-registry.service';
 import { EventType as AuthEventType, TokenOwnerType } from '../../auth/auth.constants';
+import { DisplayLiveService } from '../../display-snapshot/services/display-live.service';
 import { EventType as DisplaysEventType } from '../../displays/displays.constants';
 import { EventType as ExtensionsEventType } from '../../extensions/extensions.constants';
 import { UserRole, EventType as UsersEventType } from '../../users/users.constants';
@@ -308,6 +310,55 @@ describe('WebsocketGateway', () => {
 
 			await gateway.handleConnection(mockSocket);
 		};
+
+		it.each([true, false])('holds one early scoped start until access is rechecked (allowed: %s)', async (allowed) => {
+			const live = new DisplayLiveService(gateway, null, null, null);
+			live.onModuleInit();
+			const transport = Object.assign(new EventEmitter(), {
+				id: 'scoped',
+				rooms: new Set<string>(),
+				data: { user: { ...mockClientUser, id: 'panel' }, displayExpiresAt: Date.now() + 60_000 },
+				handshake: { ...mockSocket.handshake, auth: { display_scope: '1' } },
+				join: jest.fn(),
+				disconnect: jest.fn(),
+			});
+			const socket = transport as unknown as Socket;
+			let decide: (allowed: boolean) => void;
+			const recheck = new Promise<boolean>((resolve) => {
+				decide = resolve;
+			});
+			jest.spyOn(wsAuthService, 'validateClient').mockResolvedValueOnce(true).mockReturnValueOnce(recheck);
+			expect(await runHandshakeMiddleware(socket)).toBeUndefined();
+			const onAny = (eventEmitter.onAny as jest.Mock).mock.calls[0][0] as (event: string, payload: object) => void;
+			(gateway as any).server = { of: () => ({ sockets: new Map() }), to: () => ({ emit: jest.fn() }) };
+			onAny(DisplaysEventType.DISPLAY_DELETED, { id: 'other' });
+			const admission = gateway.handleConnection(socket);
+			await Promise.resolve();
+			expect(wsAuthService.validateClient).toHaveBeenCalledTimes(2);
+			const start = jest.fn();
+			const duplicate = jest.fn();
+			const status = jest.fn();
+			transport.emit('display-scope-start', {}, start);
+			transport.emit('display-scope-start', {}, duplicate);
+			transport.emit('display-scope-status', {}, status);
+			expect(start).not.toHaveBeenCalled();
+			decide(allowed);
+			await admission;
+			try {
+				expect(duplicate).toHaveBeenCalledWith(false);
+				expect(status).toHaveBeenCalledWith(false);
+				if (allowed) {
+					expect(start).toHaveBeenCalledTimes(1);
+					expect(start).toHaveBeenCalledWith({ protocol: '1', stream_id: expect.any(String) });
+				} else {
+					expect(start).not.toHaveBeenCalled();
+					expect(transport.disconnect).toHaveBeenCalled();
+				}
+			} finally {
+				gateway.handleDisconnect(socket);
+				live.onModuleDestroy();
+			}
+		});
 
 		it('checks the client again and disconnects it when its access is gone', async () => {
 			jest

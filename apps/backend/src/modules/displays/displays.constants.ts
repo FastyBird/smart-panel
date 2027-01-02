@@ -9,6 +9,9 @@ export const DISPLAYS_MODULE_API_TAG_DESCRIPTION =
 	'This module handles the lifecycle of Smart Panel display devices, including initial registration, ' +
 	'token management, and display-specific settings like brightness, dark mode, screen saver, and audio configuration.';
 
+// A refresh does not unpair a legacy client. Scoped sockets must reconnect with the successor.
+export const DISPLAY_CREDENTIALS_CHANGED = 'DisplaysModule.Internal.CredentialsChanged';
+
 export enum EventType {
 	DISPLAY_CREATED = 'DisplaysModule.Display.Created',
 	DISPLAY_UPDATED = 'DisplaysModule.Display.Updated',

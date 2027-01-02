@@ -5,6 +5,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { createExtensionLogger } from '../../../common/logger';
 import { TokenOwnerType } from '../../auth/auth.constants';
 import { TokensService } from '../../auth/services/tokens.service';
+import { DISPLAY_CREDENTIALS_CHANGED } from '../../displays/displays.constants';
 import { DisplaysService } from '../../displays/services/displays.service';
 import { ClientUserDto } from '../../websocket/dto/client-user.dto';
 import { EventType, SYSTEM_MODULE_NAME } from '../system.constants';
@@ -128,6 +129,7 @@ export class DisplayCommandService implements OnModuleInit {
 
 			// Revoke all tokens for this display
 			await this.tokensService.revokeByOwnerId(displayId, TokenOwnerType.DISPLAY);
+			this.eventEmitter.emit(DISPLAY_CREDENTIALS_CHANGED, { id: displayId });
 
 			// Remove the display from the system
 			await this.displaysService.remove(displayId);

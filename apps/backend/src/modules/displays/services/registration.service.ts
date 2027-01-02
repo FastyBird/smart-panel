@@ -1,7 +1,8 @@
 import { validate } from 'class-validator';
 import { Repository } from 'typeorm';
 
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { createExtensionLogger } from '../../../common/logger';
@@ -11,7 +12,7 @@ import { REFRESH_TOKEN_REUSE_GRACE_MS, TokenOwnerType } from '../../auth/auth.co
 import { LongLiveTokenEntity } from '../../auth/entities/auth.entity';
 import { TokensService } from '../../auth/services/tokens.service';
 import { hashToken } from '../../auth/utils/token.utils';
-import { DISPLAYS_MODULE_NAME } from '../displays.constants';
+import { DISPLAYS_MODULE_NAME, DISPLAY_CREDENTIALS_CHANGED } from '../displays.constants';
 import { DisplaysValidationException } from '../displays.exceptions';
 import { RegisterDisplayDto } from '../dto/register-display.dto';
 import { DisplayEntity } from '../entities/displays.entity';
@@ -42,6 +43,7 @@ export class RegistrationService {
 		private readonly displayTokenService: DisplayTokenService,
 		@InjectRepository(DisplayEntity)
 		private readonly displayRepository: Repository<DisplayEntity>,
+		@Optional() private readonly events?: EventEmitter2,
 	) {}
 
 	async registerDisplay(
@@ -108,15 +110,16 @@ export class RegistrationService {
 
 		// Claim the row before replacing credentials. Concurrent replays serialize here, a deletion
 		// cannot leave a new live token, and saving an old display snapshot cannot undo a room change.
-		return this.displayRepository.manager.transaction(async (manager) => {
+		const issued = await this.displayRepository.manager.transaction(async (manager) => {
 			const result = await manager.update(DisplayEntity, display.id, { registeredFromIp: clientIp });
 			if (result.affected !== 1) throw new DisplaysValidationException('Display registration no longer exists.');
 			display.registeredFromIp = clientIp;
 			await this.tokensService.revokeByOwnerId(display.id, TokenOwnerType.DISPLAY, manager);
-			const { accessToken } = await this.displayTokenService.issue(display);
-
-			return { display, accessToken };
+			return this.displayTokenService.issue(display);
 		});
+		// Invalidate scoped sockets only after the replacement credentials have committed.
+		if (!created) this.events?.emit(DISPLAY_CREDENTIALS_CHANGED, { id: display.id, successorId: issued.tokenId });
+		return { display, accessToken: issued.accessToken };
 	}
 
 	/**
@@ -157,6 +160,7 @@ export class RegistrationService {
 		});
 
 		if (rotated) {
+			this.events?.emit(DISPLAY_CREDENTIALS_CHANGED, { id: displayId, successorId: successor.tokenId });
 			this.logger.debug(`Rotated display token id=${storedToken.id} to id=${successor.tokenId} display=${displayId}`);
 
 			return { accessToken: successor.accessToken, expiresAt: successor.expiresAt };

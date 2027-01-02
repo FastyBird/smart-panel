@@ -23,8 +23,14 @@ import { ClientAddressService } from '../../api/services/client-address.service'
 import { createEngineCorsMiddleware } from '../../api/utils/cors.utils';
 import { EventType as AuthEventType, TokenOwnerType } from '../../auth/auth.constants';
 import { AuthException } from '../../auth/auth.exceptions';
-import { EventType as DisplaysEventType } from '../../displays/displays.constants';
+import {
+	DISPLAY_CREDENTIALS_CHANGED,
+	DISPLAY_SNAPSHOT_PROTOCOL,
+	EventType as DisplaysEventType,
+} from '../../displays/displays.constants';
+import { asDisplay, displayRecipients } from '../../intents/display-command';
 import { UserRole, EventType as UsersEventType } from '../../users/users.constants';
+import { DisplayDelivery, SCOPED_DISPLAY_ROOM } from '../display-delivery';
 import { ClientUserDto } from '../dto/client-user.dto';
 import { CommandMessageDto } from '../dto/command-message.dto';
 import { CommandResultDto } from '../dto/command-result.dto';
@@ -47,6 +53,8 @@ const REFUSED_ORIGIN_WARNING_MAX_ENTRIES = 100;
 
 interface ClientData {
 	user?: ClientUserDto;
+	displayExpiresAt?: number;
+	scoped?: boolean;
 	/** The login session of a signed-in user. Not part of `user`, which is also sent to other clients. */
 	sessionId?: string | null;
 	/** The client asked for the exchange room, so it joins it once its role allows it */
@@ -72,6 +80,12 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	@WebSocketServer()
 	private readonly server: Server;
 	private readonly logger = createExtensionLogger(WEBSOCKET_MODULE_NAME, 'WebsocketGateway');
+
+	private delivery?: DisplayDelivery;
+
+	registerDisplayDelivery(delivery: DisplayDelivery): void {
+		this.delivery = delivery;
+	}
 
 	private readonly warnedRefusedOrigins = new Set<string>();
 
@@ -135,6 +149,25 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 						next(new WebsocketNotAllowedException('Unauthorized'));
 
 						return;
+					}
+
+					const auth = client.handshake?.auth;
+					if (auth && Object.hasOwn(auth, 'display_scope')) {
+						const data = client.data as ClientData;
+						if (
+							!this.delivery ||
+							auth.display_scope !== DISPLAY_SNAPSHOT_PROTOCOL ||
+							Object.keys(auth).some((key) => key !== 'token' && key !== 'display_scope') ||
+							data.user?.type !== 'token' ||
+							data.user.ownerType !== TokenOwnerType.DISPLAY ||
+							!data.user.id ||
+							!data.user.tokenId ||
+							!data.displayExpiresAt
+						) {
+							next(new WebsocketException('Unsupported display scope'));
+							return;
+						}
+						data.scoped = true;
 					}
 
 					next();
@@ -220,6 +253,12 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			// changing authentication or admission behavior.
 			this.observeAcknowledgementTrace(() => this.commandAcknowledgementTrace.attachSocket(client));
 			this.logger.log(`Client connected: ${client.id}`);
+			// Socket.IO has already sent CONNECT. Capture an immediate start before the first await,
+			// but do not activate the session or replace an existing display until access is confirmed.
+			if ((client.data as ClientData).scoped) {
+				this.delivery.prepare(client);
+				await client.join(SCOPED_DISPLAY_ROOM);
+			}
 
 			// A revocation or a role change during the handshake did not find this client among the connected ones.
 			// Another one during the check may be missing from what the check has read, so check until there is none.
@@ -240,13 +279,18 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 				await this.updateRoleRooms(client);
 			}
 
-			await client.join(CLIENT_DEFAULT_ROOM);
-
+			if (client.disconnected) return;
 			const clientData = client.data as ClientData;
+			await client.join(CLIENT_DEFAULT_ROOM);
 			const clientIp = this.clientAddressService.resolve(client.handshake).address;
 
 			if (clientData.user && clientData.user.type === 'token' && clientData.user.ownerType === TokenOwnerType.DISPLAY) {
-				await client.join(DISPLAY_INTERNAL_ROOM);
+				if (clientData.scoped) {
+					if (client.disconnected) return;
+					this.delivery.connect(client, clientData.user.id, clientData.user.tokenId, clientData.displayExpiresAt);
+				} else {
+					await client.join(DISPLAY_INTERNAL_ROOM);
+				}
 
 				// Join a per-display room for targeted messaging
 				if (clientData.user.id) {
@@ -283,6 +327,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	}
 
 	handleDisconnect(client: Socket): void {
+		this.delivery?.disconnect(client);
 		this.observeAcknowledgementTrace(() =>
 			this.commandAcknowledgementTrace.recordSocketClose(client, 'gateway-disconnect'),
 		);
@@ -314,7 +359,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 		// The exchange room receives events from all modules. Displays do not need it: they join their own
 		// rooms at connection time.
-		if (!isAdminRole(clientData.user?.role)) {
+		if (clientData.scoped || !isAdminRole(clientData.user?.role)) {
 			this.logger.warn(`Client ${client.id} is not allowed to subscribe to the exchange room`);
 
 			return false;
@@ -373,20 +418,28 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 							this.observeAcknowledgementTrace(() =>
 								this.commandAcknowledgementTrace.recordHandlerStart(client, message, name),
 							);
-							const response = await handler(clientData.user, payload, {
-								id: client.id,
-								join: async (room) => {
-									// The role may have changed while the handler was working
-									if (requiredRoles && !requiredRoles.includes(clientData.user?.role)) {
-										throw new WebsocketNotAllowedException('Insufficient permissions');
-									}
+							const run = () =>
+								handler(clientData.user, payload, {
+									id: client.id,
+									join: async (room) => {
+										// A scoped display never negotiates rooms through a command.
+										if (clientData.scoped) throw new WebsocketNotAllowedException('Scoped display');
+										// The role may have changed while the handler was working
+										if (requiredRoles && !requiredRoles.includes(clientData.user?.role)) {
+											throw new WebsocketNotAllowedException('Insufficient permissions');
+										}
 
-									await client.join(room);
-								},
-								leave: async (room) => {
-									await client.leave(room);
-								},
-							});
+										await client.join(room);
+									},
+									leave: async (room) => {
+										if (clientData.scoped) throw new WebsocketNotAllowedException('Scoped display');
+										await client.leave(room);
+									},
+								});
+							const user = clientData.user;
+							const response = await (user?.ownerType === TokenOwnerType.DISPLAY && user.id
+								? asDisplay({ displayId: user.id, tokenId: user.tokenId }, run)
+								: run());
 							this.observeAcknowledgementTrace(() =>
 								this.commandAcknowledgementTrace.recordHandlerSettled(
 									client,
@@ -460,7 +513,12 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 		if (this.logger.isDebugEnabled()) this.logger.debug(`Emitting message: ${JSON.stringify(message)}`);
 
-		this.server.emit('event', message);
+		if (this.delivery) {
+			this.delivery.publish(message, undefined, CLIENT_DEFAULT_ROOM);
+			this.server.except(SCOPED_DISPLAY_ROOM).emit('event', message);
+		} else {
+			this.server.emit('event', message);
+		}
 	}
 
 	/**
@@ -489,6 +547,12 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 		this.debugMessage(`Emitting event to room ${room}`, message);
 
+		// Even a direct send to one socket must pass through display filtering.
+		if (this.delivery) {
+			this.delivery.publish(message, undefined, room);
+			this.server.to(room).except(SCOPED_DISPLAY_ROOM).emit('event', message);
+			return;
+		}
 		this.server.to(room).emit('event', message);
 	}
 
@@ -506,6 +570,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 	private static readonly INTERNAL_EVENT_PREFIXES = [
 		'DevicesModule.Internal.ChannelProperty.Sample',
 		AuthEventType.TOKEN_REVOKED,
+		DISPLAY_CREDENTIALS_CHANGED,
 		'z2m.', // Zigbee2MQTT adapter
 		'WledAdapter.', // WLED adapter
 		'WledMdns.', // WLED mDNS discovery
@@ -598,7 +663,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 	/**
 	 * Credentials are checked only when a client connects, so connections that are open when a display or user is
-	 * deleted, or a token is revoked, have to be closed here. Replacing a token by a refresh raises none of these events.
+	 * deleted, or a token is revoked, have to be closed here. Only opt-in display connections close on refresh.
 	 */
 	private closeRevokedClients(event: string, payload: Record<string, any> | undefined): void {
 		const id = payload?.id as string | undefined;
@@ -612,7 +677,10 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 		let isRevoked: (user: ClientUserDto, data: ClientData) => boolean;
 
-		switch (event as DisplaysEventType | UsersEventType | AuthEventType) {
+		switch (event as DisplaysEventType | UsersEventType | AuthEventType | typeof DISPLAY_CREDENTIALS_CHANGED) {
+			case DISPLAY_CREDENTIALS_CHANGED:
+				isRevoked = (user, data) => data.scoped && user.id === id && user.tokenId !== payload.successorId;
+				break;
 			case DisplaysEventType.DISPLAY_DELETED:
 			case DisplaysEventType.DISPLAY_TOKEN_REVOKED:
 				isRevoked = (user) => user.ownerType === TokenOwnerType.DISPLAY && user.id === id;
@@ -639,6 +707,8 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			if (data.user && isRevoked(data.user, data)) {
 				this.logger.log(`Closing the connection of client ${client.id}, its access was revoked`);
 
+				// Let an in-flight scoped GET distinguish revocation from an ordinary reconnect.
+				if (data.scoped) this.delivery?.disconnect(client, true);
 				client.disconnect(true);
 			}
 		}
@@ -729,7 +799,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 		// Every other room, also one joined by a command, needed the previous role
 		for (const room of [...client.rooms]) {
-			if (room !== client.id && room !== CLIENT_DEFAULT_ROOM && isCurrent()) {
+			if (room !== client.id && room !== CLIENT_DEFAULT_ROOM && room !== SCOPED_DISPLAY_ROOM && isCurrent()) {
 				await client.leave(room);
 			}
 		}
@@ -751,9 +821,14 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 			return;
 		}
 
+		// Invalidate assignments even when a hardware session owns settings delivery.
+		const transformed = this.transformPayload(payload);
+		if ((event as DisplaysEventType) === DisplaysEventType.DISPLAY_UPDATED)
+			this.delivery?.assignmentChanged(transformed);
+
 		const message = {
 			event,
-			payload: this.transformPayload(payload),
+			payload: transformed,
 			metadata: {
 				timestamp: new Date().toISOString(),
 			},
@@ -797,6 +872,7 @@ export class WebsocketGateway implements OnGatewayInit, OnGatewayConnection, OnG
 
 		this.debugMessage('Emitting event bus message', message);
 
+		this.delivery?.publish(message, displayRecipients.get(payload));
 		this.server.to(DISPLAY_INTERNAL_ROOM).emit('event', message);
 		this.server.to(EXCHANGE_ROOM).emit('event', message);
 	}

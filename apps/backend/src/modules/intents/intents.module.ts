@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 
 import { ModulesTypeMapperService } from '../config/services/modules-type-mapper.service';
 import { ExtensionsService } from '../extensions/services/extensions.service';
@@ -6,6 +7,7 @@ import { StorageModule } from '../storage/storage.module';
 import { ApiTag } from '../swagger/decorators/api-tag.decorator';
 
 import { IntentsController } from './controllers/intents.controller';
+import { DisplayCommandInterceptor } from './display-command';
 import { UpdateIntentsConfigDto } from './dto/update-config.dto';
 import {
 	INTENTS_MODULE_API_TAG_DESCRIPTION,
@@ -24,7 +26,11 @@ import { IntentsService } from './services/intents.service';
 @Module({
 	imports: [StorageModule],
 	controllers: [IntentsController],
-	providers: [IntentsService, IntentTimeseriesService],
+	providers: [
+		IntentsService,
+		IntentTimeseriesService,
+		{ provide: APP_INTERCEPTOR, useClass: DisplayCommandInterceptor },
+	],
 	exports: [IntentsService, IntentTimeseriesService],
 })
 export class IntentsModule {

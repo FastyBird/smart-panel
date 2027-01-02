@@ -10,7 +10,7 @@ import type { DisplayContentScope } from '../../dashboard/services/display-conte
 import { DisplayContentScopeService } from '../../dashboard/services/display-content-scope.service';
 import { PermissionType } from '../../devices/devices.constants';
 import type { DisplayDevices } from '../../devices/services/display-devices';
-import { DisplayDevicesService } from '../../devices/services/display-devices.service';
+import { DisplayDeviceWatch, DisplayDevicesService } from '../../devices/services/display-devices.service';
 import { permissionSatisfied } from '../../devices/utils/property-permissions.utils';
 import { DISPLAY_SNAPSHOT_PROTOCOL } from '../../displays/displays.constants';
 import { DisplaysValidationException } from '../../displays/displays.exceptions';
@@ -20,7 +20,7 @@ import { SnapshotModel } from '../models/snapshot-response.model';
 import { SnapshotContentService } from './snapshot-content.service';
 import { SnapshotSystemService } from './snapshot-system.service';
 
-interface Principal {
+export interface Principal {
 	displayId: string;
 	tokenId: string;
 	hashedToken: string;
@@ -35,7 +35,7 @@ interface Checkpoint {
 	weatherLocationId: string | null;
 }
 
-class SnapshotInvalidated extends ConflictException {
+export class SnapshotInvalidated extends ConflictException {
 	constructor() {
 		super({ code: 'invalidated', message: 'Snapshot invalidated. Start a fresh read.' });
 	}
@@ -135,14 +135,29 @@ export class DisplaySnapshotService {
 		private readonly system: SnapshotSystemService,
 	) {}
 
-	async read(principal: Principal, options: { masterRoomId?: string; revision?: string }): Promise<SnapshotModel> {
+	async read(
+		principal: Principal,
+		options: { masterRoomId?: string; revision?: string },
+		admit?: (
+			scope: DisplayContentScope,
+			watch: DisplayDeviceWatch,
+			snapshot: SnapshotModel,
+			assignment: Checkpoint,
+		) => void,
+		signal?: AbortSignal,
+	): Promise<SnapshotModel> {
 		try {
 			const config = this.config.getConfig();
 			const before = await this.checkpoint(principal);
+			signal?.throwIfAborted();
 			let snapshot: SnapshotModel | undefined;
+			let scope: DisplayContentScope;
+			const watch = admit
+				? { readable: new Set<string>(), inputs: new Set<string>(), dependencies: new Set<string>() }
+				: undefined;
 			let failure: unknown;
 			try {
-				const scope = await this.resolver.resolve(principal.displayId, { masterRoomId: options.masterRoomId });
+				scope = await this.resolver.resolve(principal.displayId, { masterRoomId: options.masterRoomId });
 				if (scope.displayId !== principal.displayId || (scope.assignment?.spaceId ?? null) !== before.spaceId)
 					throw new SnapshotInvalidated();
 				if (
@@ -151,16 +166,20 @@ export class DisplaySnapshotService {
 						scope.domains?.spaceId !== options.masterRoomId)
 				)
 					throw new Error('Incomplete Master room selection');
-				snapshot = await this.assemble(scope, before);
+				signal?.throwIfAborted();
+				snapshot = await this.assemble(scope, before, watch, signal);
 			} catch (error) {
 				failure = error;
 			}
 			// Check even after a failed batch. Revocation or reassignment takes precedence over a missing row.
+			signal?.throwIfAborted();
 			const after = await this.checkpoint(principal);
+			signal?.throwIfAborted();
 			if (config !== this.config.getConfig() || before.writes !== after.writes || before.version !== after.version)
 				throw new SnapshotInvalidated();
 			if (!snapshot) throw failure;
 			if (options.revision && options.revision !== snapshot.revision) throw new SnapshotInvalidated();
+			admit?.(scope, watch, snapshot, before);
 			return snapshot;
 		} catch (error) {
 			if (
@@ -199,7 +218,12 @@ export class DisplaySnapshotService {
 		return row;
 	}
 
-	private async assemble(scope: DisplayContentScope, before: Checkpoint): Promise<SnapshotModel> {
+	private async assemble(
+		scope: DisplayContentScope,
+		before: Checkpoint,
+		watch?: DisplayDeviceWatch,
+		signal?: AbortSignal,
+	): Promise<SnapshotModel> {
 		const { content, displayId, setupRoomIds, views, domains, doorbellDeviceIds } = scope;
 		if (
 			scope.deviceIds.length > 500 ||
@@ -208,8 +232,11 @@ export class DisplaySnapshotService {
 		) {
 			throw new RangeError('Snapshot selection exceeds limits');
 		}
-		const batch = await this.devices.read(scope.deviceIds);
+		const batch = await this.devices.read(scope.deviceIds, watch);
+		signal?.throwIfAborted();
 		requireComplete(scope, batch);
+		const pages = await this.content.pages(content);
+		signal?.throwIfAborted();
 		const unavailable = new Map<string, number>();
 		for (const item of scope.unavailable)
 			unavailable.set(item.kind, (unavailable.get(item.kind) ?? 0) + ('count' in item ? item.count : 1));
@@ -224,7 +251,7 @@ export class DisplaySnapshotService {
 			domains,
 			doorbellDeviceIds,
 			home: content.home,
-			pages: await this.content.pages(content),
+			pages,
 			devices: batch.devices,
 			validation: batch.validation,
 			scenes: content.scenes,

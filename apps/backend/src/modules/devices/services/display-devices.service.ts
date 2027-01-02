@@ -81,18 +81,33 @@ function ambientCelsius(property: MeasurementProperty): number | null {
 	}
 }
 
-function readableProperty(property: ChannelPropertyEntity, active: (device: DeviceEntity) => boolean): boolean {
-	if (!permissionSatisfied(PermissionType.READ_ONLY, new Set(property.permissions))) return false;
+function canReadValue(property: ChannelPropertyEntity): boolean {
+	return permissionSatisfied(PermissionType.READ_ONLY, new Set(property.permissions));
+}
+
+function acceptsInput(property: ChannelPropertyEntity): boolean {
+	// Match ChannelInputOccurrencesService. Writable state is not an input occurrence grant.
+	return property.permissions.some((p) => p === PermissionType.EVENT_ONLY || p === PermissionType.READ_ONLY);
+}
+
+function observable(
+	property: ChannelPropertyEntity,
+	active: (device: DeviceEntity) => boolean,
+	permitted: (property: ChannelPropertyEntity) => boolean,
+): boolean {
+	if (!permitted(property)) return false;
 	if (!(property instanceof VirtualChannelPropertyEntity) || !property.isProjecting) return true;
 	const source = property.sourceProperty;
 	if (!source || typeof source.channel !== 'object') return false;
 	const owner = source.channel?.device;
-	return (
-		!!owner &&
-		typeof owner !== 'string' &&
-		active(owner) &&
-		permissionSatisfied(PermissionType.READ_ONLY, new Set(source.permissions))
-	);
+	return !!owner && typeof owner !== 'string' && active(owner) && permitted(source);
+}
+
+/** Live routing only. Source IDs invalidate a projection but never admit source observations. */
+export interface DisplayDeviceWatch {
+	readable: Set<string>;
+	inputs: Set<string>;
+	dependencies: Set<string>;
 }
 
 @Injectable()
@@ -107,7 +122,10 @@ export class DisplayDevicesService {
 	) {}
 
 	/** Server selection only. The caller binds the authenticated assignment and revision across the whole read. */
-	async read(deviceIds: Readonly<DisplayContentScope['deviceIds']>): Promise<DisplayDevices> {
+	async read(
+		deviceIds: Readonly<DisplayContentScope['deviceIds']>,
+		watch?: DisplayDeviceWatch,
+	): Promise<DisplayDevices> {
 		const ids = [...new Set(deviceIds)];
 		if (!Array.isArray(deviceIds) || ids.some((id) => typeof id !== 'string' || !id)) {
 			throw new TypeError('Expected resolved display device IDs');
@@ -117,7 +135,7 @@ export class DisplayDevicesService {
 		const results: DeviceValidationResult[] = [];
 		if (ids.length && this.config.getModuleConfig(DEVICES_MODULE_NAME).enabled === true) {
 			for (let i = 0; i < ids.length; i += DISPLAY_DEVICE_BATCH_SIZE) {
-				const batch = await this.load(ids.slice(i, i + DISPLAY_DEVICE_BATCH_SIZE));
+				const batch = await this.load(ids.slice(i, i + DISPLAY_DEVICE_BATCH_SIZE), false, watch);
 				for (const device of batch) {
 					results.push(this.validate(device));
 					devices.push(displayDevice(device));
@@ -268,7 +286,27 @@ export class DisplayDevicesService {
 		return bounded(graph);
 	}
 
-	private async load(ids: string[], summary = false) {
+	/** A ring can arrive before a stream is ready. Check its inputs without reading any values. */
+	async doorbellInputs(ids: string[]) {
+		const enabled = new Map<string, boolean>();
+		const active = (device: DeviceEntity) => this.isActive(device, enabled);
+		const inputs = new Map<string, { deviceId: string; channelId: string }>();
+		for (let i = 0; i < ids.length; i += DISPLAY_DEVICE_BATCH_SIZE) {
+			for (const device of await this.structure(ids.slice(i, i + DISPLAY_DEVICE_BATCH_SIZE), false)) {
+				if (!active(device)) continue;
+				for (const channel of device.channels) {
+					if (channel.category !== ChannelCategory.DOORBELL) continue;
+					for (const property of channel.properties) {
+						if (observable(property, active, acceptsInput))
+							inputs.set(property.id, { deviceId: device.id, channelId: channel.id });
+					}
+				}
+			}
+		}
+		return inputs;
+	}
+
+	private async load(ids: string[], summary = false, watch?: DisplayDeviceWatch) {
 		const enabled = new Map<string, boolean>();
 		const active = (device: DeviceEntity) => this.isActive(device, enabled);
 		const devices = (await this.structure(ids, summary)).filter(active);
@@ -283,7 +321,20 @@ export class DisplayDevicesService {
 					property.channel = channel;
 					measurement(property);
 					property.value = null;
-					if (readableProperty(property, active)) readable.push(property);
+					if (watch && property instanceof VirtualChannelPropertyEntity && property.isProjecting) {
+						const source = property.sourceProperty;
+						if (source && typeof source.channel === 'object' && source.channel) {
+							watch.dependencies.add(source.id);
+							watch.dependencies.add(source.channel.id);
+							const owner = source.channel.device;
+							if (owner) watch.dependencies.add(typeof owner === 'string' ? owner : owner.id);
+						}
+					}
+					if (watch && observable(property, active, acceptsInput)) watch.inputs.add(property.id);
+					if (observable(property, active, canReadValue)) {
+						readable.push(property);
+						watch?.readable.add(property.id);
+					}
 				}
 			}
 		}
