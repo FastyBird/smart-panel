@@ -8,7 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _Config implements Model {
   final String mode;
-  const _Config(this.mode);
+  final bool enabled;
+  const _Config(this.mode, {this.enabled = false});
 }
 
 void main() {
@@ -29,7 +30,10 @@ void main() {
       apiClient: ApiClient(dio),
       dio: dio,
       moduleName: 'system-module',
-      fromJson: (json) => _Config(json['house_mode'] as String),
+      fromJson: (json) => _Config(
+        json['house_mode'] as String,
+        enabled: json['enabled'] == true,
+      ),
     );
     const now = '2026-12-30T12:00:00Z';
     dio.interceptors.add(
@@ -74,6 +78,31 @@ void main() {
     config.dispose();
     dio.close();
   });
+
+  test('a GET started after a buffered mode wins', () async {
+    config.applyChange((_) => const _Config('sleep'));
+    final read = config.fetchConfiguration();
+    await firstStarted.future;
+    firstResponse.complete('away');
+    await read;
+    expect(config.data?.mode, 'away');
+  });
+
+  test(
+    'live mode survives an older PATCH without losing its other settings',
+    () async {
+      config.insertConfiguration({'house_mode': 'home'});
+      final write = config.updateConfigurationRaw({'enabled': true});
+      await firstStarted.future;
+      config.applyChange(
+        (current) => _Config('sleep', enabled: current.enabled),
+      );
+      firstResponse.complete('home');
+      expect(await write, isTrue);
+      expect(config.data?.mode, 'sleep');
+      expect(config.data?.enabled, isTrue);
+    },
+  );
 
   for (final loaded in [false, true]) {
     test(

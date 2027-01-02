@@ -720,14 +720,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settings_voice_activation_settings_title => 'Voice activation';
 
   @override
-  String get settings_voice_activation_enable_label => 'Sound threshold';
+  String get settings_voice_activation_enable_label => 'Wake phrase';
 
   @override
   String get settings_voice_activation_enable_description =>
-      'Loud sounds trigger recording and sending';
+      'Sends speech after this phrase';
 
   @override
-  String get settings_voice_activation_sensitivity_label => 'Sensitivity';
+  String get settings_voice_activation_manual => 'Use the mic in Buddy to talk';
+
+  @override
+  String get settings_voice_activation_model_failed =>
+      'Model failed. Use the mic in Buddy';
+
+  @override
+  String get settings_voice_activation_input_failed =>
+      'Check microphone access';
 
   @override
   String get settings_voice_activation_status_label => 'Status';
@@ -6057,6 +6065,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signage_announcements => 'Announcements';
+
+  @override
+  String get signage_announcements_empty => 'No active announcements';
+
+  @override
+  String get signage_announcements_empty_hint =>
+      'New announcements will appear here.';
 
   @override
   String get signage_announcements_not_set_up => 'Announcements are not set up';

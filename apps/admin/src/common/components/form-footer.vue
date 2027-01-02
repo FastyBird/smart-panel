@@ -32,7 +32,7 @@
 			{{ t('application.formFooter.discard') }}
 		</el-button>
 		<el-button
-			v-else
+			v-else-if="props.closable"
 			:disabled="props.saving"
 			data-test-id="form-footer-close"
 			@click="emit('close')"
@@ -79,6 +79,7 @@ const props = withDefaults(defineProps<FormFooterProps>(), {
 	saving: false,
 	canSave: true,
 	showSaved: false,
+	closable: true,
 	saveLabel: undefined,
 });
 

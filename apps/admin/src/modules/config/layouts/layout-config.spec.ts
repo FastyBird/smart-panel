@@ -1,24 +1,36 @@
-import { computed } from 'vue';
+import { computed, nextTick, reactive, ref } from 'vue';
 import { type Router, createMemoryHistory, createRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { VueWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
+import { ExtensionsModuleServiceState } from '../../../openapi.constants';
 import { RouteNames } from '../config.constants';
+import { configPluginsStoreKey } from '../store/keys';
 
 import LayoutConfig from './layout-config.vue';
 
 enableAutoUnmount(afterEach);
 
-const { fetchConfigPlugins, enabledTypes, loaded, confirmDiscard, drawer, dirty } = vi.hoisted(() => ({
-	drawer: { value: true },
+const mocks = vi.hoisted(() => ({
+	size: { value: 'dt' },
 	dirty: { value: false },
-	fetchConfigPlugins: vi.fn(),
-	enabledTypes: new Set<string>(),
 	loaded: { value: true },
+	servicesLoaded: { value: true },
+	enabledTypes: new Set<string>(),
+	fetchConfigPlugins: vi.fn(),
+	fetchExtensions: vi.fn(),
+	fetchServices: vi.fn(),
+	toggleEnabled: vi.fn(),
 	confirmDiscard: vi.fn(),
 }));
+
+const services = ref<{ extensionType: string; state: ExtensionsModuleServiceState }[]>([]);
+const updating = reactive<string[]>([]);
+const savingPlugins = reactive<string[]>([]);
+const areServicesLoading = ref<boolean>(false);
+const servicesFailed = ref<boolean>(false);
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
@@ -35,22 +47,64 @@ vi.mock('../../../common', async () => {
 
 	return {
 		...actual,
-		AppBreadcrumbs: { template: '<div data-test-id="app-breadcrumbs"></div>' },
-		ViewHeader: { props: ['title'], template: '<h1 data-test-id="view-header">{{ title }}</h1>' },
-		// The drawer is the edit drawer layout's job; here it only shows whether the form is open
-		EditDrawerLayout: {
-			props: ['open'],
-			template: '<div><slot /><div v-if="open" data-test-id="drawer"><slot name="form" /></div></div>',
-		},
+		AppBreadcrumbs: { name: 'AppBreadcrumbs', props: ['items'], template: '<div />' },
+		ViewHeader: { name: 'ViewHeader', props: ['title', 'back'], template: '<h1 data-test-id="view-header">{{ title }}</h1>' },
 		ViewError: { template: '<div><slot /></div>' },
-		// From tablet portrait up the settings open in the drawer beside the page; on phone they replace it
-		provideEditDrawer: () => ({ inDrawer: computed(() => drawer.value) }),
+		injectStoresManager: () => ({
+			getStore: (key: unknown) => ({ semaphore: { updating: key === configPluginsStoreKey ? savingPlugins : updating } }),
+		}),
+		useSizeClass: () => ({
+			sizeClass: computed(() => mocks.size.value),
+			isPhone: computed(() => mocks.size.value === 'phone'),
+			isTabletPortrait: computed(() => mocks.size.value === 'tp'),
+			isTabletLandscape: computed(() => false),
+			isDesktop: computed(() => mocks.size.value === 'dt'),
+			isTouch: computed(() => false),
+		}),
 	};
 });
 
+vi.mock('../../extensions/composables/useExtensions', () => ({
+	useExtensions: () => ({
+		modules: computed(() => [
+			{ type: 'system-module', enabled: true, canToggleEnabled: false },
+			{ type: 'mdns-module', enabled: true, canToggleEnabled: true },
+			{ type: 'devices-module', enabled: true, canToggleEnabled: false },
+		]),
+		fetchExtensions: mocks.fetchExtensions,
+	}),
+}));
+
+vi.mock('../../extensions/composables/useExtensionActions', () => ({
+	useExtensionActions: () => ({ toggleEnabled: mocks.toggleEnabled }),
+}));
+
+vi.mock('../../extensions/composables/useServices', () => ({
+	useServices: () => ({
+		services,
+		areLoading: areServicesLoading,
+		loaded: computed(() => mocks.servicesLoaded.value),
+		failed: servicesFailed,
+		// As the store does: it keeps whether the last read failed
+		fetchServices: async (): Promise<void> => {
+			try {
+				await mocks.fetchServices();
+				servicesFailed.value = false;
+			} catch (error: unknown) {
+				servicesFailed.value = true;
+
+				throw error;
+			}
+		},
+	}),
+}));
+
 vi.mock('../composables/useModules', () => ({
 	useModules: () => ({
-		modules: computed(() => [{ type: 'system-module', name: 'System', description: 'Monitor system health' }]),
+		modules: computed(() => [
+			{ type: 'mdns-module', name: 'mDNS', description: 'Network discovery' },
+			{ type: 'system-module', name: 'System', description: 'Monitor system health' },
+		]),
 	}),
 }));
 
@@ -66,9 +120,9 @@ vi.mock('../composables/usePlugins', () => ({
 
 vi.mock('../composables/useConfigPlugins', () => ({
 	useConfigPlugins: () => ({
-		enabled: (type: string) => enabledTypes.has(type),
-		loaded: computed(() => loaded.value),
-		fetchConfigPlugins,
+		enabled: (type: string) => mocks.enabledTypes.has(type),
+		loaded: computed(() => mocks.loaded.value),
+		fetchConfigPlugins: mocks.fetchConfigPlugins,
 	}),
 }));
 
@@ -76,7 +130,7 @@ vi.mock('../composables/useConfigPlugins', () => ({
 const EditForm = {
 	name: 'EditForm',
 	setup() {
-		const confirmLeave = async (): Promise<boolean> => !dirty.value || confirmDiscard();
+		const confirmLeave = async (): Promise<boolean> => !mocks.dirty.value || mocks.confirmDiscard();
 
 		onBeforeRouteLeave(confirmLeave);
 		onBeforeRouteUpdate(confirmLeave);
@@ -104,7 +158,6 @@ const render = async (location: Parameters<Router['push']>[0]): Promise<{ wrappe
 
 	await router.push(location);
 
-	// Attached, as the anchor nav finds its sections by id in the document
 	const wrapper = mount({ template: '<router-view />' }, { attachTo: document.body, global: { plugins: [router], stubs: { Icon: true } } });
 
 	await flushPromises();
@@ -115,71 +168,312 @@ const render = async (location: Parameters<Router['push']>[0]): Promise<{ wrappe
 describe('LayoutConfig.vue', (): void => {
 	beforeEach((): void => {
 		vi.clearAllMocks();
-		fetchConfigPlugins.mockResolvedValue(undefined);
-		enabledTypes.clear();
-		enabledTypes.add('devices-shelly-ng');
-		loaded.value = true;
-		confirmDiscard.mockResolvedValue(true);
-		drawer.value = true;
-		dirty.value = false;
+		mocks.fetchConfigPlugins.mockResolvedValue(undefined);
+		mocks.fetchExtensions.mockResolvedValue(undefined);
+		mocks.fetchServices.mockResolvedValue(undefined);
+		mocks.confirmDiscard.mockResolvedValue(true);
+		mocks.enabledTypes.clear();
+		mocks.enabledTypes.add('devices-shelly-ng');
+		mocks.loaded.value = true;
+		mocks.servicesLoaded.value = true;
+		servicesFailed.value = false;
+		mocks.size.value = 'dt';
+		mocks.dirty.value = false;
+		services.value = [];
+		updating.length = 0;
+		savingPlugins.length = 0;
+		areServicesLoading.value = false;
 		Element.prototype.scrollIntoView = vi.fn();
 	});
 
-	it('lists the modules, then the plugins by family, each in a section of its own', async (): Promise<void> => {
+	const state = (wrapper: VueWrapper, type: string) => wrapper.find(`[data-item-id="${type}"] [data-test-id="config-plugins-state"]`);
+
+	const selectedTab = (wrapper: VueWrapper) => wrapper.find('[role="tab"][aria-selected="true"]').attributes('id');
+
+	it('lists the modules with what they are and how many have settings', async (): Promise<void> => {
 		const { wrapper } = await render({ name: RouteNames.CONFIG_MODULES });
 
-		expect(wrapper.findAll('[data-test-id="settings-section"]').map((section) => section.attributes('id'))).toEqual([
-			'modules',
-			'plugins-devices',
-			'plugins-notifications',
-			'plugins-weather',
+		expect(selectedTab(wrapper)).toBe('tab-modules');
+		expect(wrapper.findAll('[data-test-id="config-modules-row"]').map((row) => row.attributes('data-item-id'))).toEqual([
+			'mdns-module',
+			'system-module',
 		]);
-		expect(fetchConfigPlugins).toHaveBeenCalledTimes(1);
+		expect(wrapper.find('[data-test-id="config-modules-count"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="config-plugins-nav"]').exists()).toBe(false);
 	});
 
-	it('tells which plugins are enabled', async (): Promise<void> => {
+	it('turns a module on and off in its row, and offers no switch for one that is always on', async (): Promise<void> => {
+		const { wrapper, router } = await render({ name: RouteNames.CONFIG_MODULES });
+
+		const switches = wrapper.findAll('[data-test-id="config-modules-enabled"]');
+
+		expect(switches).toHaveLength(1);
+
+		await switches[0]!.find('input').setValue(false);
+
+		expect(mocks.toggleEnabled).toHaveBeenCalledWith('mdns-module', false);
+		expect(router.currentRoute.value.name).toBe(RouteNames.CONFIG_MODULES);
+	});
+
+	it('opens a module as a page of its own, with a way back to the list', async (): Promise<void> => {
+		const { wrapper, router } = await render({ name: RouteNames.CONFIG_MODULES });
+
+		await wrapper.findAll('[data-test-id="config-modules-settings"]')[1]!.trigger('click');
+		await flushPromises();
+
+		expect(router.currentRoute.value).toMatchObject({ name: RouteNames.CONFIG_MODULE_EDIT, params: { module: 'system-module' } });
+		expect(wrapper.find('[data-test-id="edit-form"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="config-modules-table"]').exists()).toBe(false);
+		expect(wrapper.findComponent({ name: 'ViewHeader' }).props()).toEqual({ title: 'System', back: { name: RouteNames.CONFIG_MODULES } });
+		expect((wrapper.findComponent({ name: 'AppBreadcrumbs' }).props('items') as { label: string }[]).map((item) => item.label)).toEqual([
+			'configModule.breadcrumbs.config',
+			'System',
+		]);
+	});
+
+	it('lists the plugins by family and tells how each one runs', async (): Promise<void> => {
+		mocks.enabledTypes.add('weather-open-meteo');
+		services.value = [{ extensionType: 'devices-shelly-ng', state: ExtensionsModuleServiceState.error }];
+
 		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
 
-		const tag = (type: string) => wrapper.find(`[data-item-id="${type}"] [data-test-id="status-tag"]`).text();
-
-		expect(tag('devices-shelly-ng')).toContain('configModule.states.enabled');
-		expect(tag('notifications-slack')).toContain('configModule.states.disabled');
+		expect(selectedTab(wrapper)).toBe('tab-plugins');
+		expect(wrapper.findAll('[data-test-id="config-plugins-group"] h2').map((heading) => heading.text())).toEqual([
+			'configModule.families.devices.title',
+			'configModule.families.notifications.title',
+			'configModule.families.weather.title',
+		]);
+		expect(state(wrapper, 'devices-shelly-ng').attributes()).toMatchObject({
+			'data-status': 'danger',
+			'aria-label': 'configModule.pluginStatus.error',
+		});
+		expect(state(wrapper, 'notifications-slack').attributes()).toMatchObject({
+			'data-status': 'info',
+			'aria-label': 'configModule.pluginStatus.disabled',
+		});
+		expect(state(wrapper, 'weather-open-meteo').attributes()).toMatchObject({
+			'data-status': 'ok',
+			'aria-label': 'configModule.pluginStatus.enabled',
+		});
+		expect(wrapper.find('[data-test-id="config-no-plugin"]').exists()).toBe(true);
 	});
 
 	it('shows no state before the settings are read', async (): Promise<void> => {
-		loaded.value = false;
+		mocks.loaded.value = false;
 
 		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
 
-		expect(wrapper.find('[data-item-id="devices-shelly-ng"] [data-test-id="status-tag"]').exists()).toBe(false);
+		expect(state(wrapper, 'devices-shelly-ng').exists()).toBe(false);
 	});
 
-	it('opens a plugin row in the drawer and marks it', async (): Promise<void> => {
+	it('shows no state for a plugin that is on while its services are not read', async (): Promise<void> => {
+		mocks.servicesLoaded.value = false;
+		mocks.fetchServices.mockRejectedValue(new Error('No answer'));
+
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		expect(state(wrapper, 'devices-shelly-ng').exists()).toBe(false);
+		// A plugin that is off is off, whatever its services do
+		expect(state(wrapper, 'notifications-slack').attributes('aria-label')).toBe('configModule.pluginStatus.disabled');
+	});
+
+	it('finds a plugin by its name or its family', async (): Promise<void> => {
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		const found = () => wrapper.findAll('[data-test-id="config-plugins-row"]').map((row) => row.attributes('data-item-id'));
+		const search = wrapper.find('[data-test-id="config-plugins-nav"] input');
+
+		await search.setValue('slack');
+		expect(found()).toEqual(['notifications-slack']);
+
+		await search.setValue('families.weather');
+		expect(found()).toEqual(['weather-open-meteo']);
+
+		await search.setValue('nothing like it');
+		expect(wrapper.find('[data-test-id="config-plugins-empty"]').exists()).toBe(true);
+	});
+
+	it('opens a plugin beside the list and marks it', async (): Promise<void> => {
 		const { wrapper, router } = await render({ name: RouteNames.CONFIG_PLUGINS });
 
 		await wrapper.find('[data-item-id="notifications-slack"]').trigger('click');
 		await flushPromises();
 
 		expect(router.currentRoute.value).toMatchObject({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
-		expect(wrapper.find('[data-test-id="drawer"] [data-test-id="edit-form"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="edit-form"]').exists()).toBe(true);
 		expect(wrapper.find('[data-item-id="notifications-slack"]').attributes('aria-current')).toBe('true');
 	});
 
-	it('asks before another row replaces a changed form, and stays when the changes are kept', async (): Promise<void> => {
-		const { wrapper, router } = await render({ name: RouteNames.CONFIG_MODULE_EDIT, params: { module: 'system-module' } });
+	it('keeps a changed form when its changes are kept, whether a plugin or a tab would replace it', async (): Promise<void> => {
+		const { wrapper, router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
 
-		dirty.value = true;
-		confirmDiscard.mockResolvedValue(false);
+		mocks.dirty.value = true;
+		mocks.confirmDiscard.mockResolvedValue(false);
 
-		await wrapper.find('[data-item-id="notifications-slack"]').trigger('click');
+		await wrapper.find('[data-item-id="weather-open-meteo"]').trigger('click');
+		await flushPromises();
+		await wrapper.find('#tab-modules').trigger('click');
 		await flushPromises();
 
-		expect(confirmDiscard).toHaveBeenCalledTimes(1);
-		expect(router.currentRoute.value.name).toBe(RouteNames.CONFIG_MODULE_EDIT);
+		expect(mocks.confirmDiscard).toHaveBeenCalledTimes(2);
+		expect(router.currentRoute.value.params.plugin).toBe('notifications-slack');
+		expect(selectedTab(wrapper)).toBe('tab-plugins');
+
+		mocks.confirmDiscard.mockResolvedValue(true);
+
+		await wrapper.find('#tab-modules').trigger('click');
+		await flushPromises();
+
+		expect(router.currentRoute.value.name).toBe(RouteNames.CONFIG_MODULES);
+		expect(selectedTab(wrapper)).toBe('tab-modules');
+	});
+
+	it('picks the plugin above its settings on tablet portrait', async (): Promise<void> => {
+		mocks.size.value = 'tp';
+
+		const { wrapper, router } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		expect(wrapper.find('[data-test-id="config-plugins-nav"]').exists()).toBe(false);
+
+		wrapper.findComponent({ name: 'ElSelect' }).vm.$emit('update:modelValue', 'weather-open-meteo');
+		await flushPromises();
+
+		expect(router.currentRoute.value.params.plugin).toBe('weather-open-meteo');
+		expect(wrapper.find('[data-test-id="edit-form"]').exists()).toBe(true);
+	});
+
+	it('shows the settings in place of the list on phone, and the closed plugin in view after it', async (): Promise<void> => {
+		mocks.size.value = 'phone';
+
+		const { wrapper, router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
+
+		expect(wrapper.find('[data-test-id="edit-form"]').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="config-plugins-nav"]').exists()).toBe(false);
+		// The form brings its own app bar
+		expect(wrapper.find('[data-test-id="view-header"]').exists()).toBe(false);
+
+		await router.push({ name: RouteNames.CONFIG_PLUGINS });
+		await flushPromises();
+
+		expect(wrapper.find('[data-test-id="edit-form"]').exists()).toBe(false);
+		expect((vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1) as HTMLElement).dataset.itemId).toBe('notifications-slack');
+	});
+
+	it('reads how the plugins run again after a save, also one whose form was left before it ended', async (): Promise<void> => {
+		const { router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'devices-shelly-ng' } });
+
+		mocks.fetchServices.mockClear();
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		try {
+			savingPlugins.push('devices-shelly-ng');
+			await router.push({ name: RouteNames.CONFIG_PLUGINS });
+			await nextTick();
+
+			vi.advanceTimersByTime(1500);
+			expect(mocks.fetchServices).not.toHaveBeenCalled();
+
+			savingPlugins.length = 0;
+			await nextTick();
+
+			// The plugin gets time to start again with its new settings
+			expect(mocks.fetchServices).not.toHaveBeenCalled();
+
+			vi.advanceTimersByTime(1500);
+			expect(mocks.fetchServices).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('still reads the states when the page is left while the plugin starts again, for the next visit', async (): Promise<void> => {
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		mocks.fetchServices.mockClear();
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		try {
+			savingPlugins.push('devices-shelly-ng');
+			await nextTick();
+			savingPlugins.length = 0;
+			await nextTick();
+
+			wrapper.unmount();
+			vi.advanceTimersByTime(1500);
+
+			expect(mocks.fetchServices).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('says when the states could not be read again, as the ones shown are old', async (): Promise<void> => {
+		mocks.fetchServices.mockRejectedValueOnce(new Error('offline'));
+
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		expect(state(wrapper, 'devices-shelly-ng').exists()).toBe(true);
+		expect(wrapper.find('[data-test-id="config-services-error"]').exists()).toBe(true);
+	});
+
+	it('says also when a read that a page left before had started fails', async (): Promise<void> => {
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		expect(wrapper.find('[data-test-id="config-services-error"]').exists()).toBe(false);
+
+		// The store holds it, whoever asked for the read
+		servicesFailed.value = true;
+		await nextTick();
+
+		expect(wrapper.find('[data-test-id="config-services-error"]').exists()).toBe(true);
+	});
+
+	it('waits for a read already under way, which may tell the state from before the save, and reads again', async (): Promise<void> => {
+		await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		let finishFirst: () => void = () => {};
+
+		mocks.fetchServices.mockClear();
+		mocks.fetchServices.mockReturnValueOnce(new Promise<void>((resolve) => (finishFirst = resolve)));
+		areServicesLoading.value = true;
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+		try {
+			savingPlugins.push('devices-shelly-ng');
+			await nextTick();
+			savingPlugins.length = 0;
+			await nextTick();
+			vi.advanceTimersByTime(1500);
+		} finally {
+			vi.useRealTimers();
+		}
+
+		await flushPromises();
+		expect(mocks.fetchServices).toHaveBeenCalledTimes(1);
+
+		finishFirst();
+		await flushPromises();
+		expect(mocks.fetchServices).toHaveBeenCalledTimes(2);
+	});
+
+	it('says when the states of the plugins could not be read, and reads only them again', async (): Promise<void> => {
+		mocks.servicesLoaded.value = false;
+		mocks.fetchServices.mockRejectedValueOnce(new Error('offline'));
+
+		const { wrapper } = await render({ name: RouteNames.CONFIG_PLUGINS });
+
+		expect(wrapper.find('[data-test-id="config-load-error"]').exists()).toBe(false);
+
+		await wrapper.find('[data-test-id="config-services-error"] button').trigger('click');
+		await flushPromises();
+
+		expect(mocks.fetchServices).toHaveBeenCalledTimes(2);
+		expect(mocks.fetchConfigPlugins).toHaveBeenCalledTimes(1);
+		expect(wrapper.find('[data-test-id="config-services-error"]').exists()).toBe(false);
 	});
 
 	it('says when the settings could not be read, and reads them again', async (): Promise<void> => {
-		fetchConfigPlugins.mockRejectedValueOnce(new Error('offline'));
+		mocks.fetchExtensions.mockRejectedValueOnce(new Error('offline'));
 
 		const { wrapper } = await render({ name: RouteNames.CONFIG_MODULES });
 
@@ -190,69 +484,7 @@ describe('LayoutConfig.vue', (): void => {
 		await banner.find('button').trigger('click');
 		await flushPromises();
 
-		expect(fetchConfigPlugins).toHaveBeenCalledTimes(2);
+		expect(mocks.fetchExtensions).toHaveBeenCalledTimes(2);
 		expect(wrapper.find('[data-test-id="config-load-error"]').exists()).toBe(false);
-	});
-
-	it('on phone, returns from a plugin to its family, as the list comes back at its top', async (): Promise<void> => {
-		drawer.value = false;
-
-		const { router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
-
-		await router.replace({ name: RouteNames.CONFIG_PLUGINS });
-		await flushPromises();
-
-		const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((element) => (element as HTMLElement).id);
-
-		expect(scrolled.at(-1)).toBe('plugins-notifications');
-	});
-
-	it('beside the drawer, leaves the list where it was when a form closes', async (): Promise<void> => {
-		const { router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
-
-		vi.mocked(Element.prototype.scrollIntoView).mockClear();
-
-		await router.replace({ name: RouteNames.CONFIG_PLUGINS });
-		await flushPromises();
-
-		expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
-	});
-
-	it('on phone, follows the menu to the modules even from a plugin', async (): Promise<void> => {
-		drawer.value = false;
-
-		const { router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
-
-		await router.push({ name: RouteNames.CONFIG_MODULES });
-		await flushPromises();
-
-		const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((element) => (element as HTMLElement).id);
-
-		expect(scrolled.at(-1)).toBe('modules');
-	});
-
-	it('beside the drawer, follows the menu to the other list', async (): Promise<void> => {
-		const { router } = await render({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'notifications-slack' } });
-
-		await router.push({ name: RouteNames.CONFIG_MODULES });
-		await flushPromises();
-
-		const scrolled = vi.mocked(Element.prototype.scrollIntoView).mock.contexts.map((element) => (element as HTMLElement).id);
-
-		expect(scrolled.at(-1)).toBe('modules');
-	});
-
-	it('brings the row of settings opened while the list shows into view (a link, browser Forward)', async (): Promise<void> => {
-		const { router } = await render({ name: RouteNames.CONFIG_MODULES });
-
-		vi.mocked(Element.prototype.scrollIntoView).mockClear();
-
-		await router.push({ name: RouteNames.CONFIG_PLUGIN_EDIT, params: { plugin: 'weather-open-meteo' } });
-		await flushPromises();
-
-		const calls = vi.mocked(Element.prototype.scrollIntoView).mock;
-
-		expect((calls.contexts.at(-1) as HTMLElement).dataset.itemId).toBe('weather-open-meteo');
-		expect(calls.calls.at(-1)).toEqual([{ block: 'nearest' }]);
 	});
 });

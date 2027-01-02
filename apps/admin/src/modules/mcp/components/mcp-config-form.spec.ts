@@ -23,6 +23,7 @@ vi.mock('vue-i18n', () => ({
 
 vi.mock('../../../common', () => ({
 	CopyField: { name: 'CopyField', props: ['value', 'label'], template: '<div />' },
+	PluginFormSection: { name: 'PluginFormSection', props: ['title', 'description'], template: '<section><slot /></section>' },
 }));
 
 vi.mock('../../config', async () => {

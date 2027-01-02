@@ -401,7 +401,10 @@ class StartupManagerService {
       display: display,
       socket: _socketClient,
       live: true,
-      onBeginRead: security.beginRead,
+      onBeginRead: () {
+        security.beginRead();
+        locator<AutomationsRepository>().beginSnapshot();
+      },
       onInvalidate: () {
         access.invalidate();
         properties.pauseWrites();
@@ -417,7 +420,7 @@ class StartupManagerService {
     _apiIoService.interceptors.add(access);
     locator.registerSingleton(snapshots);
     security.refreshSnapshot = () async {
-      await snapshots.refresh();
+      await snapshots.refreshAfterWrite();
     };
     try {
       final appUid = await _getAppUid();

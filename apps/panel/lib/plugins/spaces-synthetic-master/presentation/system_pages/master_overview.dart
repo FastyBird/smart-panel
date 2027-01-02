@@ -307,6 +307,7 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
   Future<void> _openRoom(RoomSummary room) async {
     if (_openingRoom) return;
     _openingRoom = true;
+    var entered = false;
     try {
       if (_snapshots != null) {
         final loaded = await _snapshots.selectMasterRoom(room.id);
@@ -321,15 +322,18 @@ class _MasterOverviewPageState extends State<MasterOverviewPage> {
         }
       }
       _intentsService.setRoomContextIntent(room.id);
+      entered = true;
       await Navigator.push(
         context,
         MaterialPageRoute<void>(builder: (_) => _MasterRoomPage(room: room)),
       );
     } finally {
-      if (mounted && _snapshots?.current?.master?.openRoomId != null) {
+      // The room GET can complete after this widget leaves the tree.
+      // Release only this selection, never a newer room or another pairing.
+      if (_snapshots != null && entered && mounted) {
         _intentsService.setRoomContext(null);
-        await _snapshots?.selectMasterRoom(null);
       }
+      await _snapshots?.releaseMasterRoom(room.id);
       _openingRoom = false;
     }
   }

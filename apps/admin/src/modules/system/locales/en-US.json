@@ -178,9 +178,7 @@
       "loaded": "No entries loaded | {count} entry loaded | {count} entries loaded",
       "stale": "Could not refresh the log. These lines may be out of date."
     },
-    "aboutLanguageSettings": "Configure the interface language, timezone, time format, and measurement units for the Smart Panel. These settings affect how dates, times, temperatures, and measurements are displayed throughout the system.",
-    "aboutSystemSettings": "Manage system-wide logging configuration. Select which log severity levels to monitor and display in the application logs.",
-    "aboutHouseModeSettings": "Set the current house mode to control how the Smart Panel and connected devices behave. Home mode is for normal occupancy, Away mode for when no one is home, and Night mode for sleeping hours.",
+    "aboutHouseModeSettings": "Used by automations, displays and Buddy.",
     "aboutHouseLocation": "The latitude and longitude of the house. Sunrise and sunset are computed from them on the Smart Panel itself, without a weather service, for the sunrise, sunset and day or night cards of automations. Leave both empty to clear the location."
   },
   "fields": {
@@ -324,7 +322,7 @@
         }
       },
       "houseMode": {
-        "title": "House Mode",
+        "title": "Current mode",
         "description": "Current house mode setting",
         "placeholder": "Select house mode",
         "values": {

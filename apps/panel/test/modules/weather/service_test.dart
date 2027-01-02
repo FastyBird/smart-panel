@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/api/weather_module/weather_module_client.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/config/repositories/module_config_repository.dart';
+import 'package:fastybird_smart_panel/modules/weather/models/location.dart';
 import 'package:fastybird_smart_panel/modules/weather/models/weather.dart';
 import 'package:fastybird_smart_panel/modules/weather/repositories/current.dart';
 import 'package:fastybird_smart_panel/modules/weather/repositories/forecast.dart';
@@ -30,6 +32,27 @@ class _Config extends ChangeNotifier
 
 void main() {
   const settle = Duration(milliseconds: 60);
+
+  test('snapshot locations never replace the settings catalogue or the display preference', () {
+    final repo = LocationsRepository(apiClient: WeatherModuleClient(Dio()))
+      ..setPrimaryLocationIdProvider(() => 'home');
+    void snapshot() {
+      final batch = SnapshotBatch();
+      repo.stageSnapshot(batch, [WeatherLocationModel(id: 'city', name: 'City', type: 'weather')], 'city');
+      batch.commit();
+    }
+    snapshot();
+    expect(repo.isLoaded, isFalse);
+    expect(repo.primaryLocationId, 'home');
+    repo.insertLocations([
+      for (final id in ['city','home'])
+        {'id': id, 'name': id, 'type': 'weather', 'created_at': '2026-01-01T12:00:00Z'},
+    ]);
+    snapshot();
+    expect(repo.isLoaded, isTrue);
+    expect(repo.locations.map((l) => l.id), ['city','home']);
+    repo.dispose();
+  });
 
   testWidgets('is configured while there is a location, or none is known yet', (
     tester,

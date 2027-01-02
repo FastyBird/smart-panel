@@ -48,15 +48,31 @@ export const useConfigModuleEditForm = <TForm extends IConfigModuleEditForm = IC
 
 	const model = reactive<TForm>(config as unknown as TForm);
 
-	const initialModel: Reactive<TForm> = deepClone<Reactive<TForm>>(toRaw(model));
+	let initialModel: Reactive<TForm> = deepClone<Reactive<TForm>>(toRaw(model));
 
 	const formEl = ref<FormInstance | undefined>(undefined);
 
 	const formChanged = ref<boolean>(false);
 
-	const submit = async (): Promise<'saved'> => {
-		const errorMessage = messages && messages.error ? messages.error : t('configModule.messages.configModule.notEdited');
+	/** The page stays open after a save, so the form goes on from what the backend has confirmed */
+	const reconcile = (saved: IConfigModule): void => {
+		const current = model as unknown as Record<string, unknown>;
+		const next = deepClone(toRaw(saved)) as unknown as Record<string, unknown>;
 
+		for (const key of Object.keys(current)) {
+			if (!(key in next)) {
+				delete current[key];
+			}
+		}
+
+		Object.assign(current, next);
+
+		initialModel = deepClone<Reactive<TForm>>(toRaw(model));
+		formChanged.value = false;
+	};
+
+	/** Checks the fields and gives what is to be saved, or throws */
+	const validate = async (): Promise<IConfigModuleEditForm> => {
 		formEl.value!.clearValidate();
 
 		const valid = await formEl.value!.validate();
@@ -71,12 +87,35 @@ export const useConfigModuleEditForm = <TForm extends IConfigModuleEditForm = IC
 			throw new ConfigValidationException('Failed to validate create module model.');
 		}
 
+		return parsedModel.data;
+	};
+
+	const submit = async (): Promise<'saved'> => {
+		const errorMessage = messages && messages.error ? messages.error : t('configModule.messages.configModule.notEdited');
+
+		// The page stays open after a save: the timer of the last one must not end this one early
+		window.clearTimeout(timer);
+
+		// Under way from here, not only once the request is sent: the fields may take a while to validate, and what is being
+		// saved must not be sent twice or discarded meanwhile
 		formResult.value = FormResult.WORKING;
 
+		let data: IConfigModuleEditForm;
+
 		try {
-			await configModulesStore.edit({
+			data = await validate();
+		} catch (error: unknown) {
+			clear();
+
+			throw error;
+		}
+
+		let saved: IConfigModule;
+
+		try {
+			saved = await configModulesStore.edit({
 				data: {
-					...parsedModel.data,
+					...data,
 					type: config.type,
 				},
 			});
@@ -94,13 +133,13 @@ export const useConfigModuleEditForm = <TForm extends IConfigModuleEditForm = IC
 			throw error;
 		}
 
+		reconcile(saved);
+
 		formResult.value = FormResult.OK;
 
 		timer = window.setTimeout(clear, 2000);
 
 		flashMessage.success(t(messages && messages.success ? messages.success : 'configModule.messages.configModule.edited'));
-
-		formChanged.value = false;
 
 		return 'saved';
 	};
@@ -124,4 +163,3 @@ export const useConfigModuleEditForm = <TForm extends IConfigModuleEditForm = IC
 		formResult,
 	};
 };
-

@@ -6,47 +6,46 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
-			:title="t('notificationsModule.headings.aboutConfig')"
-			:description="t('notificationsModule.texts.aboutConfig')"
-			:closable="false"
-		/>
-
 		<!--
 			The unit sits beside each number input, never inside it: `el-input-number` has no suffix
 			slot of its own, so slot content handed to it lands in the inner `el-input` and squeezes the
 			editable area to nothing.
 		-->
-		<el-form-item
-			:label="t('notificationsModule.fields.config.retentionDays.title')"
-			prop="retentionDays"
-			class="mt-3"
+		<plugin-form-section
+			:title="t('notificationsModule.headings.aboutConfig')"
+			:description="t('notificationsModule.texts.aboutConfig')"
 		>
-			<el-input-number
-				v-model="model.retentionDays"
-				:min="1"
-				:max="365"
-				:placeholder="t('notificationsModule.fields.config.retentionDays.placeholder')"
-				name="retentionDays"
-			/>
-			<el-text class="ml-2!">{{ t('notificationsModule.fields.config.retentionDays.unit') }}</el-text>
-		</el-form-item>
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-5 tp:gap-x-4">
+				<el-form-item
+					:label="t('notificationsModule.fields.config.retentionDays.title')"
+					prop="retentionDays"
+				>
+					<el-input-number
+						v-model="model.retentionDays"
+						:min="1"
+						:max="365"
+						:placeholder="t('notificationsModule.fields.config.retentionDays.placeholder')"
+						name="retentionDays"
+					/>
+					<el-text class="ml-2!">{{ t('notificationsModule.fields.config.retentionDays.unit') }}</el-text>
+				</el-form-item>
 
-		<el-form-item
-			:label="t('notificationsModule.fields.config.maxNotifications.title')"
-			prop="maxNotifications"
-		>
-			<el-input-number
-				v-model="model.maxNotifications"
-				:min="50"
-				:max="5000"
-				:step="50"
-				:placeholder="t('notificationsModule.fields.config.maxNotifications.placeholder')"
-				name="maxNotifications"
-			/>
-			<el-text class="ml-2!">{{ t('notificationsModule.fields.config.maxNotifications.unit') }}</el-text>
-		</el-form-item>
+				<el-form-item
+					:label="t('notificationsModule.fields.config.maxNotifications.title')"
+					prop="maxNotifications"
+				>
+					<el-input-number
+						v-model="model.maxNotifications"
+						:min="50"
+						:max="5000"
+						:step="50"
+						:placeholder="t('notificationsModule.fields.config.maxNotifications.placeholder')"
+						name="maxNotifications"
+					/>
+					<el-text class="ml-2!">{{ t('notificationsModule.fields.config.maxNotifications.unit') }}</el-text>
+				</el-form-item>
+			</div>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -54,8 +53,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInputNumber, ElText, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInputNumber, ElText, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, type LayoutType, useConfigModuleEditForm } from '../../config';
 import type { IConfigModule } from '../../config/store/config-modules.store.types';
 import type { INotificationsConfigEditForm } from '../schemas/config.schemas';

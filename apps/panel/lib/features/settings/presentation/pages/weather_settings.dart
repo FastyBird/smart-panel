@@ -35,6 +35,11 @@ class _WeatherSettingsPageState extends State<WeatherSettingsPage>
 
     _weatherService.addListener(_syncState);
     _displayRepository.addListener(_syncState);
+    if (!_weatherService.hasLoadedLocations && !_weatherService.hasLocationsLoadFailed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_weatherService.hasLoadedLocations) _retry();
+      });
+    }
   }
 
   @override

@@ -48,6 +48,7 @@
 	},
 	"messages": {
 		"loadError": "Nepodařilo se načíst konfiguraci",
+		"pluginStatusLoadError": "Nepodařilo se načíst stav pluginů",
 		"configAudio": {
 			"edited": "Změny uloženy! Konfigurace zvuku byla aktualizována.",
 			"notEdited": "Něco se pokazilo. Aktualizace konfigurace zvuku nebyla úspěšná."
@@ -122,9 +123,9 @@
 		}
 	},
 	"subHeadings": {
-		"config": "Konfigurace Smart panelu",
-		"configModule": "Konfigurace modulu",
-		"configPlugin": "Konfigurace pluginu"
+		"config": "Nastavení hlavních modulů a nainstalovaných pluginů",
+		"configModule": "Nastavení modulu",
+		"configPlugin": "Nastavení pluginu"
 	},
 	"tabs": {
 		"configAudio": "Konfigurace zvuku",
@@ -133,9 +134,12 @@
 		"configWeather": "Konfigurace počasí",
 		"configSystem": "Konfigurace systému",
 		"configPlugins": "Konfigurace pluginů",
-		"configModules": "Konfigurace modulů"
+		"configModules": "Konfigurace modulů",
+		"modules": "Moduly · {count}",
+		"plugins": "Pluginy · {count}"
 	},
 	"texts": {
+		"sections": "Na této stránce",
 		"loadingAudioConfig": "Načítání konfigurace zvuku...",
 		"loadingDisplayConfig": "Načítání konfigurace displeje...",
 		"loadingLanguageConfig": "Načítání konfigurace jazyka...",
@@ -145,7 +149,12 @@
 		"loadingModuleConfig": "Načítání konfigurace modulu...",
 		"misc": {
 			"confirmDiscard": "Máte neuložené změny. Opravdu je chcete zahodit?"
-		}
+		},
+		"noModuleFound": "Žádný modul neodpovídá",
+		"noPluginFound": "Žádný plugin neodpovídá",
+		"modulesWithSettings": "Nastavení má {count} z {total} modulů",
+		"moduleOff": "Vypnutý modul zmizí z menu, jeho data zůstanou.",
+		"selectPlugin": "Vyberte plugin a zobrazí se jeho nastavení"
 	},
 	"fields": {
 		"speaker": {
@@ -247,6 +256,16 @@
 		"logLevels": {
 			"title": "Úrovně logování",
 			"placeholder": "Vyberte, které úrovně logování mají být sledovány"
+		},
+		"searchModules": {
+			"placeholder": "Hledat moduly"
+		},
+		"searchPlugins": {
+			"placeholder": "Hledat pluginy"
+		},
+		"plugin": {
+			"title": "Plugin",
+			"placeholder": "Vyberte plugin"
 		}
 	},
 	"buttons": {
@@ -273,6 +292,12 @@
 		},
 		"keepEditing": {
 			"title": "Pokračovat v úpravách"
+		},
+		"settings": {
+			"title": "Nastavení"
+		},
+		"resetFilters": {
+			"title": "Zrušit filtry"
 		}
 	},
 	"languages": {
@@ -316,45 +341,40 @@
 		"fail": "Selhání",
 		"fatal": "Fatální"
 	},
-	"sections": {
-		"modules": {
-			"title": "Moduly",
-			"description": "Nastavení hlavních funkcí"
-		}
-	},
 	"families": {
 		"devices": {
 			"title": "Integrace zařízení",
-			"description": "Připojení k platformám a protokolům vašich zařízení"
+			"plugin": "Plugin zařízení"
 		},
 		"buddy": {
 			"title": "Poskytovatelé a kanály Buddyho",
-			"description": "Modely AI, řeč a chaty, ve kterých Buddy odpovídá"
+			"plugin": "Plugin Buddyho"
 		},
 		"notifications": {
 			"title": "Kanály oznámení",
-			"description": "Kam se doručují systémová oznámení"
+			"plugin": "Plugin oznámení"
 		},
 		"storage": {
 			"title": "Úložiště a protokolování",
-			"description": "Kde se uchovává historie a logy"
+			"plugin": "Plugin úložiště"
 		},
 		"remoteAccess": {
 			"title": "Vzdálený přístup",
-			"description": "Způsoby, jak se k této instalaci dostat mimo místní síť"
+			"plugin": "Plugin vzdáleného přístupu"
 		},
 		"weather": {
 			"title": "Poskytovatelé počasí",
-			"description": "Zdroje počasí a předpovědi"
+			"plugin": "Plugin počasí"
 		},
 		"other": {
 			"title": "Další pluginy",
-			"description": "Pluginy jiných druhů"
+			"plugin": "Plugin"
 		}
 	},
 	"states": {
 		"enabled": "Zapnuto",
-		"disabled": "Vypnuto"
+		"disabled": "Vypnuto",
+		"alwaysOn": "Vždy zapnuto"
 	},
 	"identity": {
 		"enabled": "Zapnuto"
@@ -365,6 +385,24 @@
 		"starting": "Spouští se",
 		"stopping": "Zastavuje se",
 		"stopped": "Zastaveno",
-		"error": "Chyba"
+		"error": "Chyba",
+		"enabled": "Zapnuto",
+		"disabled": "Vypnuto"
+	},
+	"filters": {
+		"show": {
+			"title": "Zobrazit"
+		}
+	},
+	"table": {
+		"columns": {
+			"module": {
+				"title": "Modul"
+			}
+		}
+	},
+	"aria": {
+		"enableModule": "Zapnout {module}",
+		"moduleSettings": "Nastavení: {module}"
 	}
 }

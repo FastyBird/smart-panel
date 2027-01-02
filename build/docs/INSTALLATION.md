@@ -513,7 +513,7 @@ docker compose down
 ### One-liner Script
 
 ```bash
-curl -fsSL https://get.smart-panel.fastybird.com/panel | sudo bash -s -- --backend http://YOUR_SERVER_IP:3000
+curl -fsSL https://get.smart-panel.fastybird.com/display | sudo bash -s -- --backend http://YOUR_SERVER_IP:3000
 ```
 
 The script auto-detects your platform (Raspberry Pi, Linux x64, etc.) and installs the appropriate
@@ -524,7 +524,8 @@ Available options:
 - `--version <ver>` — Install a specific version
 - `--beta` — Install latest beta version
 - `--platform <p>` — Force platform: `flutter-pi`, `linux`, `android`
-- `--kiosk` — Enable kiosk mode (auto-start on boot, no desktop)
+- `--serial <id>` — Required for Android. Use an authorized workstation without sudo.
+- `--kiosk` — Enable kiosk mode on Linux (auto-start on boot, no desktop)
 
 ### Manual Installation
 
@@ -591,14 +592,26 @@ Download from: `https://github.com/FastyBird/smart-panel/releases/latest`
    sudo systemctl start smart-panel-display
    ```
 
-#### Android (via ADB)
+#### Android
+
+Check the [Android installation guide](https://smart-panel.fastybird.com/docs/get-started/installation/display-platforms)
+for vendor installation, manual verification and the separate ADB route. Read the
+[upgrade and recovery instructions](../../docs/android-release-signing.md) before changing an existing panel.
+Wait for a published release with Android metadata and obtain the full certificate fingerprint independently.
+
+On an authorized workstation use Python 3.11+, curl, Java 17, Android SDK Build Tools 36.0.0 under
+`ANDROID_HOME` and Platform Tools on PATH. Select one online serial from `adb devices`. Export
+`FB_PANEL_ANDROID_CERT_SHA256` with the 64 trusted hex digits. Set `VERSION` to an exact release tag
+including any alpha or beta suffix. Run without sudo from a reviewed checkout.
 
 ```bash
-VERSION="0.1.0"  # Set the version you want to install
-curl -sL "https://github.com/FastyBird/smart-panel/releases/download/v${VERSION}/smart-panel-display-android-${VERSION}.apk" \
-    -o /tmp/smart-panel-display.apk
-adb install -r /tmp/smart-panel-display.apk
+bash scripts/install-display.sh --platform android --serial "$SERIAL" --version "$VERSION"
 ```
+
+For the packaged CLI use `smart-panel-service update-panel` with the same options. The installer verifies
+the APK, signer, API, ABI, upgrade direction and installed result. Stop on failure and leave the app and data
+intact. Launch manually, check registration and settings, then review vendor startup or Android Home separately.
+The following systemd and kiosk instructions apply only to Linux.
 
 ## Display Service Management
 
@@ -621,7 +634,7 @@ sudo systemctl stop smart-panel-display
 Re-run the install script to update:
 
 ```bash
-curl -fsSL https://get.smart-panel.fastybird.com/panel | sudo bash
+curl -fsSL https://get.smart-panel.fastybird.com/display | sudo bash
 ```
 
 Or manually download the new release and replace the files in `/opt/smart-panel-display/`.
@@ -637,7 +650,7 @@ To run both the server and display on a single device (e.g., Raspberry Pi with t
 curl -fsSL https://get.smart-panel.fastybird.com | sudo bash
 
 # 2. Install the display app pointing to localhost
-curl -fsSL https://get.smart-panel.fastybird.com/panel | sudo bash -s -- --backend http://localhost:3000 --kiosk
+curl -fsSL https://get.smart-panel.fastybird.com/display | sudo bash -s -- --backend http://localhost:3000 --kiosk
 ```
 
 Both services will start automatically on boot. See the sections above for detailed configuration

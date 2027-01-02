@@ -195,10 +195,13 @@ DeckResult buildDeck(DeckBuildInput input) {
   String? warningMessage;
 
   if (input.scopedHome case final home?) {
-    startIndex = indexByViewKey['page:${home.pageId}'] ?? 0;
-    didFallback =
-        display.homeMode == HomeMode.explicit &&
-        home.resolutionMode != 'explicit';
+    if (display.homeMode == HomeMode.explicit) {
+      final index = home.resolutionMode == 'explicit'
+          ? indexByViewKey['page:${home.pageId}']
+          : null;
+      startIndex = index ?? 0;
+      didFallback = index == null;
+    }
   } else if (display.homeMode == HomeMode.explicit) {
     final homePageId = display.homePageId ?? display.resolvedHomePageId;
     if (homePageId != null) {

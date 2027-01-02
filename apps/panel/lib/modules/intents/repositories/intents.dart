@@ -163,19 +163,40 @@ class IntentsRepository extends ChangeNotifier {
   }
 
   /// Insert or update an intent
-  void insert(IntentModel intent) {
-    // Remove any local overlays for the same targets
-    _removeLocalIntentsForTargets(intent.targets);
+  bool insert(IntentModel intent) {
+    // A delayed creation can overlap only part of a multi-target command.
+    // Preserve newer owners, including local overlays awaiting their echo.
+    bool supersedes(IntentModel? current) {
+      if (current == null || intent.isLocal) return true;
+      if (current.id == intent.id) return false;
+      if (current.isLocal &&
+          current.requestId != null &&
+          current.requestId == intent.requestId) {
+        return true;
+      }
+      final incoming = intent.createdAt;
+      final active = current.createdAt;
+      return active == null || (incoming != null && !incoming.isBefore(active));
+    }
+
+    if (!intent.isLocal && _intents.containsKey(intent.id)) return false;
+    final targets = intent.targets
+        .where((target) => supersedes(_intents[_targetIndex[target.key]]))
+        .toList();
+    if (targets.isEmpty && intent.targets.isNotEmpty) return false;
+    _removeLocalIntentsForTargets(targets);
 
     // Also remove local space intents if this backend intent has same spaceId
     final spaceId = intent.context.spaceId;
-    if (spaceId != null && !intent.id.startsWith('local_')) {
+    if (spaceId != null &&
+        !intent.isLocal &&
+        supersedes(_intents[_targetIndex['space:$spaceId']])) {
       _removeLocalSpaceIntent(spaceId);
     }
 
     _intents[intent.id] = intent;
 
-    for (final target in intent.targets) {
+    for (final target in targets) {
       _targetIndex[target.key] = intent.id;
     }
 
@@ -184,6 +205,7 @@ class IntentsRepository extends ChangeNotifier {
     }
 
     notifyListeners();
+    return true;
   }
 
   /// Insert an intent from raw JSON data

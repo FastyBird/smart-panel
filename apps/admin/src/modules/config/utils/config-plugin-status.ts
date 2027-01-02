@@ -46,3 +46,15 @@ export const configPluginStatus = (services: IService[]): ConfigPluginStatus | n
 
 	return 'running';
 };
+
+export type ConfigPluginState = ConfigPluginStatus | 'enabled' | 'disabled';
+
+/** The state of a plugin in the list: off, or how its services run, or on when it runs none */
+export const configPluginState = (enabled: boolean, services: IService[]): ConfigPluginState =>
+	enabled ? (configPluginStatus(services) ?? 'enabled') : 'disabled';
+
+export const CONFIG_PLUGIN_STATE_TAG: Record<ConfigPluginState, StatusTagStatus> = {
+	...CONFIG_PLUGIN_STATUS_TAG,
+	enabled: 'ok',
+	disabled: 'info',
+};

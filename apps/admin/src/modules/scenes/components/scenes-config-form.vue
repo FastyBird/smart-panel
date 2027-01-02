@@ -6,71 +6,47 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			:title="t('scenes.fields.config.executionTimeoutMs.alertTitle')"
-			type="info"
-			:closable="false"
-			show-icon
-			class="mb-4!"
-		>
-			{{ t('scenes.fields.config.executionTimeoutMs.hint') }}
-		</el-alert>
+		<plugin-form-section :title="t('scenes.headings.execution')">
+			<el-form-item
+				:label="t('scenes.fields.config.executionTimeoutMs.title')"
+				prop="executionTimeoutMs"
+			>
+				<el-input-number
+					v-model="model.executionTimeoutMs"
+					:min="1000"
+					:max="300000"
+					:step="1000"
+					name="executionTimeoutMs"
+				/>
+				<div class="w-full text-help mt-1">{{ t('scenes.fields.config.executionTimeoutMs.hint') }}</div>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('scenes.fields.config.executionTimeoutMs.title')"
-			prop="executionTimeoutMs"
-		>
-			<el-input-number
-				v-model="model.executionTimeoutMs"
-				:min="1000"
-				:max="300000"
-				:step="1000"
-				name="executionTimeoutMs"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('scenes.fields.config.maxConcurrentExecutions.title')"
+				prop="maxConcurrentExecutions"
+			>
+				<el-input-number
+					v-model="model.maxConcurrentExecutions"
+					:min="1"
+					:max="100"
+					:step="1"
+					name="maxConcurrentExecutions"
+				/>
+				<div class="w-full text-help mt-1">{{ t('scenes.fields.config.maxConcurrentExecutions.hint') }}</div>
+			</el-form-item>
 
-		<el-alert
-			:title="t('scenes.fields.config.maxConcurrentExecutions.alertTitle')"
-			type="info"
-			:closable="false"
-			show-icon
-			class="mb-4!"
-		>
-			{{ t('scenes.fields.config.maxConcurrentExecutions.hint') }}
-		</el-alert>
-
-		<el-form-item
-			:label="t('scenes.fields.config.maxConcurrentExecutions.title')"
-			prop="maxConcurrentExecutions"
-		>
-			<el-input-number
-				v-model="model.maxConcurrentExecutions"
-				:min="1"
-				:max="100"
-				:step="1"
-				name="maxConcurrentExecutions"
-			/>
-		</el-form-item>
-
-		<el-alert
-			:title="t('scenes.fields.config.continueOnActionFailure.alertTitle')"
-			type="info"
-			:closable="false"
-			show-icon
-			class="mb-4!"
-		>
-			{{ t('scenes.fields.config.continueOnActionFailure.hint') }}
-		</el-alert>
-
-		<el-form-item
-			:label="t('scenes.fields.config.continueOnActionFailure.title')"
-			prop="continueOnActionFailure"
-		>
-			<el-switch
-				v-model="model.continueOnActionFailure"
-				name="continueOnActionFailure"
-			/>
-		</el-form-item>
+			<el-form-item
+				:label="t('scenes.fields.config.continueOnActionFailure.title')"
+				prop="continueOnActionFailure"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.continueOnActionFailure"
+					name="continueOnActionFailure"
+				/>
+				<div class="w-full text-help">{{ t('scenes.fields.config.continueOnActionFailure.hint') }}</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -78,8 +54,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElInputNumber, ElSwitch, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInputNumber, ElSwitch, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigModuleEditForm } from '../../config';
 import type { IScenesConfigEditForm } from '../schemas/config.types';
 

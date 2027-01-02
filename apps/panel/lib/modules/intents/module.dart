@@ -116,7 +116,7 @@ class IntentsModuleService {
       // creation must not displace a newer command, even momentarily.
       if (!intent.isPending || remaining <= Duration.zero) return;
 
-      _intentsRepository.insert(intent);
+      if (!_intentsRepository.insert(intent)) return;
       // Give a live intent's completion time to arrive before local cleanup.
       _intentsRepository.scheduleExpiration(
         intent.id,

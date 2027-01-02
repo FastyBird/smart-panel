@@ -413,6 +413,8 @@ class _AlertsList extends StatelessWidget {
 						iconOnly: compact,
 						onTap: null,
 					)
+					: alert.id.startsWith('snapshot:')
+					? null
 					: SecurityListButton(
 						label: localizations.security_acknowledge,
 						icon: MdiIcons.check,

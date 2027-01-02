@@ -59,6 +59,10 @@ Run `bash apps/backend/test/fixtures/display-scope/snapshot.sh` to generate fres
 through the Flutter client. The [startup notes](../../docs/display-snapshot-startup.md) describe the separate
 negotiation, failure and retry tests and the handover to DDS-8.
 
+The replay also checks automatic home selection, scoped doorbell delivery, live security updates and
+ordinary scene responses. Repository and widget tests cover pending writes during refresh, renewal,
+room exit, detail retention and signage scheduling.
+
 ## 6. Technical constraints
 
 Follow the display design and optimistic UI contracts. Keep module ownership of state and initialize subscriptions

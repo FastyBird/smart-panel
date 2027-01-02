@@ -6,199 +6,178 @@
 		label-position="top"
 		status-icon
 	>
-		<el-form-item
-			:label="t('buddyModule.fields.config.enabled.title')"
-			prop="enabled"
-			label-position="left"
-			class="mt-3"
-		>
-			<el-switch
-				v-model="model.enabled"
-				name="enabled"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('buddyModule.fields.config.name.title')"
-			prop="name"
-		>
-			<el-input
-				v-model="model.name"
-				:placeholder="t('buddyModule.fields.config.name.placeholder')"
-				name="name"
-			/>
-		</el-form-item>
-
-		<el-alert
-			v-if="providerFetchFailed"
-			type="warning"
-			show-icon
-			:closable="false"
-			style="margin-bottom: 18px"
-		>
-			{{ t('buddyModule.texts.providersFetchFailed') }}
-		</el-alert>
-
-		<el-form-item
-			:label="t('buddyModule.fields.config.provider.title')"
-			prop="provider"
-		>
-			<el-select
-				v-model="model.provider"
-				:placeholder="t('buddyModule.fields.config.provider.placeholder')"
-				name="provider"
+		<plugin-form-section :title="t('buddyModule.headings.assistant')">
+			<el-form-item
+				:label="t('buddyModule.fields.config.enabled.title')"
+				prop="enabled"
+				label-position="left"
 			>
-				<el-option
-					v-for="option in providerOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
-					:disabled="option.disabled"
-				>
-					<span>{{ option.label }}</span>
-					<el-tag
-						v-if="option.tag"
-						size="small"
-						:type="option.tagType"
-						effect="light"
-						style="margin-left: 8px"
-					>
-						{{ option.tag }}
-					</el-tag>
-				</el-option>
-			</el-select>
-		</el-form-item>
+				<el-switch
+					v-model="model.enabled"
+					name="enabled"
+				/>
+			</el-form-item>
 
-		<el-divider />
-
-		<el-form-item
-			:label="t('buddyModule.fields.config.personality.title')"
-			:error="personalityOverLimit ? t('buddyModule.fields.config.personality.validation.maxLength') : personalityError ?? undefined"
-		>
-			<el-input
-				v-model="personalityText"
-				type="textarea"
-				:rows="5"
-				:maxlength="2000"
-				show-word-limit
-				:placeholder="t('buddyModule.fields.config.personality.placeholder')"
-				name="personality"
-			/>
-		</el-form-item>
-
-		<el-alert
-			type="info"
-			show-icon
-			:closable="false"
-			style="margin-bottom: 18px"
-		>
-			{{ t('buddyModule.fields.config.personality.description') }}
-		</el-alert>
-
-		<el-divider />
-
-		<el-form-item
-			:label="t('buddyModule.fields.config.voiceEnabled.title')"
-			prop="voiceEnabled"
-			label-position="left"
-		>
-			<el-switch
-				v-model="model.voiceEnabled"
-				name="voiceEnabled"
-			/>
-		</el-form-item>
-
-		<el-alert
-			type="info"
-			show-icon
-			:closable="false"
-			style="margin-bottom: 18px"
-		>
-			{{ t('buddyModule.fields.config.voiceEnabled.description') }}
-		</el-alert>
-
-		<el-alert
-			v-if="sttProviderFetchFailed"
-			type="warning"
-			show-icon
-			:closable="false"
-			style="margin-bottom: 18px"
-		>
-			{{ t('buddyModule.texts.sttProvidersFetchFailed') }}
-		</el-alert>
-
-		<el-form-item
-			:label="t('buddyModule.fields.config.sttPlugin.title')"
-			prop="sttPlugin"
-		>
-			<el-select
-				v-model="model.sttPlugin"
-				:placeholder="t('buddyModule.fields.config.sttPlugin.placeholder')"
-				name="sttPlugin"
+			<el-form-item
+				:label="t('buddyModule.fields.config.name.title')"
+				prop="name"
 			>
-				<el-option
-					v-for="option in sttOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
-					:disabled="option.disabled"
-				>
-					<span>{{ option.label }}</span>
-					<el-tag
-						v-if="option.tag"
-						size="small"
-						:type="option.tagType"
-						effect="light"
-						style="margin-left: 8px"
-					>
-						{{ option.tag }}
-					</el-tag>
-				</el-option>
-			</el-select>
-		</el-form-item>
+				<el-input
+					v-model="model.name"
+					:placeholder="t('buddyModule.fields.config.name.placeholder')"
+					name="name"
+				/>
+			</el-form-item>
 
-		<el-divider />
-
-		<el-alert
-			v-if="ttsProviderFetchFailed"
-			type="warning"
-			show-icon
-			:closable="false"
-			style="margin-bottom: 18px"
-		>
-			{{ t('buddyModule.texts.ttsProvidersFetchFailed') }}
-		</el-alert>
-
-		<el-form-item
-			:label="t('buddyModule.fields.config.ttsPlugin.title')"
-			prop="ttsPlugin"
-		>
-			<el-select
-				v-model="model.ttsPlugin"
-				:placeholder="t('buddyModule.fields.config.ttsPlugin.placeholder')"
-				name="ttsPlugin"
+			<el-alert
+				v-if="providerFetchFailed"
+				type="warning"
+				show-icon
+				:closable="false"
 			>
-				<el-option
-					v-for="option in ttsOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
-					:disabled="option.disabled"
-				>
-					<span>{{ option.label }}</span>
-					<el-tag
-						v-if="option.tag"
-						size="small"
-						:type="option.tagType"
-						effect="light"
-						style="margin-left: 8px"
-					>
-						{{ option.tag }}
-					</el-tag>
-				</el-option>
-			</el-select>
-		</el-form-item>
+				{{ t('buddyModule.texts.providersFetchFailed') }}
+			</el-alert>
 
+			<el-form-item
+				:label="t('buddyModule.fields.config.provider.title')"
+				prop="provider"
+			>
+				<el-select
+					v-model="model.provider"
+					:placeholder="t('buddyModule.fields.config.provider.placeholder')"
+					name="provider"
+				>
+					<el-option
+						v-for="option in providerOptions"
+						:key="option.value"
+						:label="option.label"
+						:value="option.value"
+						:disabled="option.disabled"
+					>
+						<span>{{ option.label }}</span>
+						<el-tag
+							v-if="option.tag"
+							size="small"
+							:type="option.tagType"
+							effect="light"
+							style="margin-left: 8px"
+						>
+							{{ option.tag }}
+						</el-tag>
+					</el-option>
+				</el-select>
+			</el-form-item>
+		</plugin-form-section>
+
+		<plugin-form-section
+			:title="t('buddyModule.fields.config.personality.title')"
+			:description="t('buddyModule.fields.config.personality.description')"
+		>
+			<el-form-item :error="personalityOverLimit ? t('buddyModule.fields.config.personality.validation.maxLength') : (personalityError ?? undefined)">
+				<el-input
+					v-model="personalityText"
+					type="textarea"
+					:rows="5"
+					:maxlength="2000"
+					show-word-limit
+					:placeholder="t('buddyModule.fields.config.personality.placeholder')"
+					:aria-label="t('buddyModule.fields.config.personality.title')"
+					name="personality"
+				/>
+			</el-form-item>
+		</plugin-form-section>
+
+		<plugin-form-section :title="t('buddyModule.headings.voice')">
+			<el-form-item
+				:label="t('buddyModule.fields.config.voiceEnabled.title')"
+				prop="voiceEnabled"
+				label-position="left"
+			>
+				<el-switch
+					v-model="model.voiceEnabled"
+					name="voiceEnabled"
+				/>
+				<div class="text-help">{{ t('buddyModule.fields.config.voiceEnabled.description') }}</div>
+			</el-form-item>
+
+			<el-alert
+				v-if="sttProviderFetchFailed"
+				type="warning"
+				show-icon
+				:closable="false"
+			>
+				{{ t('buddyModule.texts.sttProvidersFetchFailed') }}
+			</el-alert>
+
+			<el-form-item
+				:label="t('buddyModule.fields.config.sttPlugin.title')"
+				prop="sttPlugin"
+			>
+				<el-select
+					v-model="model.sttPlugin"
+					:placeholder="t('buddyModule.fields.config.sttPlugin.placeholder')"
+					name="sttPlugin"
+				>
+					<el-option
+						v-for="option in sttOptions"
+						:key="option.value"
+						:label="option.label"
+						:value="option.value"
+						:disabled="option.disabled"
+					>
+						<span>{{ option.label }}</span>
+						<el-tag
+							v-if="option.tag"
+							size="small"
+							:type="option.tagType"
+							effect="light"
+							style="margin-left: 8px"
+						>
+							{{ option.tag }}
+						</el-tag>
+					</el-option>
+				</el-select>
+			</el-form-item>
+
+			<el-alert
+				v-if="ttsProviderFetchFailed"
+				type="warning"
+				show-icon
+				:closable="false"
+			>
+				{{ t('buddyModule.texts.ttsProvidersFetchFailed') }}
+			</el-alert>
+
+			<el-form-item
+				:label="t('buddyModule.fields.config.ttsPlugin.title')"
+				prop="ttsPlugin"
+			>
+				<el-select
+					v-model="model.ttsPlugin"
+					:placeholder="t('buddyModule.fields.config.ttsPlugin.placeholder')"
+					name="ttsPlugin"
+				>
+					<el-option
+						v-for="option in ttsOptions"
+						:key="option.value"
+						:label="option.label"
+						:value="option.value"
+						:disabled="option.disabled"
+					>
+						<span>{{ option.label }}</span>
+						<el-tag
+							v-if="option.tag"
+							size="small"
+							:type="option.tagType"
+							effect="light"
+							style="margin-left: 8px"
+						>
+							{{ option.tag }}
+						</el-tag>
+					</el-option>
+				</el-select>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -206,9 +185,9 @@
 import { computed, onBeforeMount, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElDivider, ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch, ElTag, type FormRules } from 'element-plus';
+import { ElAlert, ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch, ElTag, type FormRules } from 'element-plus';
 
-import { useFlashMessage } from '../../../common';
+import { PluginFormSection, useFlashMessage } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigModuleEditForm } from '../../config';
 import { LLM_PROVIDER_NONE, STT_PLUGIN_NONE, TTS_PLUGIN_NONE } from '../buddy.constants';
 import { useBuddyPersonality } from '../composables/useBuddyPersonality';
@@ -262,12 +241,16 @@ const personalityOriginal = ref<string>('');
 
 const personalityDirty = computed<boolean>(() => personalityText.value !== personalityOriginal.value);
 
-watch(personalityContent, (val: string): void => {
-	if (!personalityDirty.value) {
-		personalityText.value = val;
-		personalityOriginal.value = val;
-	}
-}, { immediate: true });
+watch(
+	personalityContent,
+	(val: string): void => {
+		if (!personalityDirty.value) {
+			personalityText.value = val;
+			personalityOriginal.value = val;
+		}
+	},
+	{ immediate: true }
+);
 
 type TagType = 'primary' | 'success' | 'warning' | 'info' | 'danger';
 
@@ -410,8 +393,12 @@ const rules = reactive<FormRules<IBuddyConfigEditForm>>({});
 
 const personalityOverLimit = computed<boolean>(() => personalityText.value.length > 2000);
 
+// The personality is saved by a request of its own after the settings. While there is one, the save ends as it does: said to
+// be done earlier, the host would take the unsaved text for saved
+const personalityResult = ref<FormResultType | null>(null);
+
 watch(
-	(): FormResultType => formResult.value,
+	(): FormResultType => personalityResult.value ?? formResult.value,
 	async (val: FormResultType): Promise<void> => {
 		emit('update:remote-form-result', val);
 	}
@@ -423,24 +410,31 @@ watch(
 		if (val) {
 			emit('update:remote-form-submit', false);
 
+			const withPersonality = personalityDirty.value && !personalityOverLimit.value;
+
+			personalityResult.value = withPersonality ? FormResult.WORKING : null;
+
 			try {
 				await submit();
 			} catch {
 				// The form is not valid — do not save personality
+				personalityResult.value = null;
+
 				return;
 			}
 
 			// Save personality only after config was saved successfully
-			if (personalityDirty.value && !personalityOverLimit.value) {
+			if (withPersonality) {
 				const success = await savePersonality(personalityText.value);
 
 				if (success) {
 					// savePersonality updates personalityContent synchronously before returning
 					personalityOriginal.value = personalityContent.value;
 					personalityText.value = personalityContent.value;
+					personalityResult.value = FormResult.OK;
 				} else {
 					flashMessage.error(t('buddyModule.messages.errors.savePersonality'));
-					emit('update:remote-form-result', FormResult.ERROR);
+					personalityResult.value = FormResult.ERROR;
 				}
 			}
 		}

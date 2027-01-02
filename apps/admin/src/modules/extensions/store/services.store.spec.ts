@@ -80,6 +80,23 @@ describe('Services Store', () => {
 
 	afterEach(() => vi.useRealTimers());
 
+	it('keeps whether the last read of all services failed', async () => {
+		(backendClient.GET as Mock).mockResolvedValueOnce({ error: {}, response: { status: 500 } });
+
+		await expect(store.fetch()).rejects.toThrow(ExtensionsApiException);
+		expect(store.fetchFailed).toBe(true);
+
+		(backendClient.GET as Mock).mockResolvedValueOnce({ data: { data: [pluginService] }, response: { status: 200 } });
+
+		const read = store.fetch();
+
+		// What is held stays old until the answer replaces it
+		expect(store.fetchFailed).toBe(true);
+
+		await read;
+		expect(store.fetchFailed).toBe(false);
+	});
+
 	it('stores services using a key that includes owner kind and type', () => {
 		const service = {
 			extensionKind: ExtensionsModuleServiceOwnerKind.plugin,

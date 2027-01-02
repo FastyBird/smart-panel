@@ -151,6 +151,9 @@ class WeatherService extends ChangeNotifier with SnapshotViews {
   /// Whether the locations have been loaded once, empty or not.
   bool get hasLoadedLocations => _locationsRepository.isLoaded;
 
+  /// Weather views can finish loading without the settings catalogue.
+  bool get hasWeatherSelection => _locationsRepository.hasSelection;
+
   /// Whether the list of locations has never loaded because its fetch failed.
   bool get hasLocationsLoadFailed =>
       !_locationsRepository.isLoaded && _locationsRepository.hasLoadFailed;
@@ -370,7 +373,7 @@ class WeatherService extends ChangeNotifier with SnapshotViews {
     }
 
     final isConfigured =
-        !_locationsRepository.isLoaded ||
+        (!_locationsRepository.isLoaded && !_locationsRepository.hasSelection) ||
         _locationsRepository.locations.isNotEmpty;
 
     if (_isConfigured != isConfigured) {

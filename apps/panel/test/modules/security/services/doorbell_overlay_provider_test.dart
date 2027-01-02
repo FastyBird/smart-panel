@@ -240,6 +240,19 @@ void main() {
     },
   );
 
+  test('delivery delay and startup waiting consume the same lifetime', () {
+    fakeAsync((async) {
+      elapsed = () => async.elapsed;
+      bufferRing(sourceDelay: const Duration(seconds: 20));
+      async.elapse(const Duration(seconds: 35));
+      provider.init();
+      async.elapse(const Duration(seconds: 4));
+      expect(shown(), isTrue);
+      async.elapse(const Duration(seconds: 1));
+      expect(shown(), isFalse);
+    });
+  });
+
   test('a new ring of the same doorbell updates the time', () {
     withTime((async) {
       publish();
@@ -355,7 +368,8 @@ void main() {
 
     test('is told from an ordinary one', () {
       expect(shows(const Duration(seconds: 2)), isTrue);
-      expect(shows(const Duration(seconds: 60)), isTrue);
+      expect(shows(const Duration(seconds: 59)), isTrue);
+      expect(shows(const Duration(seconds: 60)), isFalse);
     });
 
     test('is told from a source whose clock is wrong or missing', () {

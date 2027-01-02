@@ -194,9 +194,11 @@
   "settings_general_settings_button_maintenance": "Údržba",
   "settings_general_settings_button_voice_activation": "Hlasová aktivace",
   "settings_voice_activation_settings_title": "Hlasová aktivace",
-  "settings_voice_activation_enable_label": "Práh hlasitosti",
-  "settings_voice_activation_enable_description": "Hlasitý zvuk spustí nahrávání a odeslání",
-  "settings_voice_activation_sensitivity_label": "Citlivost",
+  "settings_voice_activation_enable_label": "Aktivační fráze",
+  "settings_voice_activation_enable_description": "Odešle řeč po této frázi",
+  "settings_voice_activation_manual": "Použijte mikrofon v Buddy",
+  "settings_voice_activation_model_failed": "Chyba modelu. Použijte mikrofon v Buddy",
+  "settings_voice_activation_input_failed": "Ověřte přístup k mikrofonu",
   "settings_voice_activation_status_label": "Stav",
   "settings_voice_activation_status_stopped": "Zastaveno",
   "settings_voice_activation_status_listening": "Poslouchá",
@@ -1835,5 +1837,7 @@
   "room_selection_check_failed": "Místnosti se nenačetly. Zkuste to znovu.",
   "signage_default_title": "Informační tabule",
   "signage_announcements": "Oznámení",
+  "signage_announcements_empty": "Žádná aktuální oznámení",
+  "signage_announcements_empty_hint": "Nová oznámení se zobrazí zde.",
   "signage_announcements_not_set_up": "Oznámení nejsou nastavena"
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { configPluginFamily } from './config-families';
+import { CONFIG_MODULE_ICON, configModuleIcon, configPluginFamily } from './config-families';
 
 describe('configPluginFamily', () => {
 	it.each([
@@ -21,5 +21,12 @@ describe('configPluginFamily', () => {
 
 	it('matches a whole type only as a whole', () => {
 		expect(configPluginFamily('simulator-plugin-extra').id).toBe('other');
+	});
+});
+
+describe('configModuleIcon', () => {
+	it('gives a module its own icon, and any other one the common icon', () => {
+		expect(configModuleIcon('mdns-module')).not.toBe(CONFIG_MODULE_ICON);
+		expect(configModuleIcon('someone-elses-module')).toBe(CONFIG_MODULE_ICON);
 	});
 });

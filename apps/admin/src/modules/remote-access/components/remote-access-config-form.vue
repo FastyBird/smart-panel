@@ -6,90 +6,83 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('remoteAccessModule.config.about.title')"
 			:description="t('remoteAccessModule.config.about.description')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('remoteAccessModule.fields.config.internalUrl.title')"
-			prop="internalUrl"
-			class="mt-3"
 		>
-			<el-input
-				v-model="model.internalUrl"
-				:placeholder="t('remoteAccessModule.fields.config.internalUrl.placeholder')"
-				name="internalUrl"
-				clearable
-			/>
-			<div class="text-sm text-secondary mt-1">
-				{{ t('remoteAccessModule.fields.config.internalUrl.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('remoteAccessModule.fields.config.internalUrl.title')"
+				prop="internalUrl"
+			>
+				<el-input
+					v-model="model.internalUrl"
+					:placeholder="t('remoteAccessModule.fields.config.internalUrl.placeholder')"
+					name="internalUrl"
+					clearable
+				/>
+				<div class="text-help mt-1">
+					{{ t('remoteAccessModule.fields.config.internalUrl.description') }}
+				</div>
+			</el-form-item>
 
-		<el-form-item
-			:label="t('remoteAccessModule.fields.config.externalUrl.title')"
-			prop="externalUrl"
-		>
-			<el-input
-				v-model="model.externalUrl"
-				:placeholder="t('remoteAccessModule.fields.config.externalUrl.placeholder')"
-				name="externalUrl"
-				clearable
-			/>
-			<div class="text-sm text-secondary mt-1">
-				{{ t('remoteAccessModule.fields.config.externalUrl.description') }}
-			</div>
-		</el-form-item>
+			<el-form-item
+				:label="t('remoteAccessModule.fields.config.externalUrl.title')"
+				prop="externalUrl"
+			>
+				<el-input
+					v-model="model.externalUrl"
+					:placeholder="t('remoteAccessModule.fields.config.externalUrl.placeholder')"
+					name="externalUrl"
+					clearable
+				/>
+				<div class="text-help mt-1">
+					{{ t('remoteAccessModule.fields.config.externalUrl.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 
-		<el-divider />
-
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('remoteAccessModule.config.proxyTrust.title')"
 			:description="t('remoteAccessModule.config.proxyTrust.description')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('remoteAccessModule.fields.config.trustForwardedHeaders.title')"
-			prop="trustForwardedHeaders"
-			label-position="left"
-			class="mt-3"
 		>
-			<el-switch
-				v-model="model.trustForwardedHeaders"
-				name="trustForwardedHeaders"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('remoteAccessModule.fields.config.trustedProxies.title')"
-			prop="trustedProxies"
-		>
-			<el-select
-				v-model="model.trustedProxies"
-				name="trustedProxies"
-				multiple
-				filterable
-				allow-create
-				default-first-option
-				:reserve-keyword="false"
-				:placeholder="t('remoteAccessModule.fields.config.trustedProxies.placeholder')"
+			<el-form-item
+				:label="t('remoteAccessModule.fields.config.trustForwardedHeaders.title')"
+				prop="trustForwardedHeaders"
+				label-position="left"
 			>
-				<el-option
-					v-for="item in model.trustedProxies"
-					:key="item"
-					:label="item"
-					:value="item"
+				<el-switch
+					v-model="model.trustForwardedHeaders"
+					name="trustForwardedHeaders"
 				/>
-			</el-select>
-			<div class="text-sm text-secondary mt-1">
-				{{ t('remoteAccessModule.fields.config.trustedProxies.description') }}
-			</div>
-		</el-form-item>
+				<div class="text-help">{{ t('remoteAccessModule.fields.config.trustForwardedHeaders.description') }}</div>
+			</el-form-item>
+
+			<el-form-item
+				:label="t('remoteAccessModule.fields.config.trustedProxies.title')"
+				prop="trustedProxies"
+			>
+				<el-select
+					v-model="model.trustedProxies"
+					name="trustedProxies"
+					multiple
+					filterable
+					allow-create
+					default-first-option
+					:reserve-keyword="false"
+					:placeholder="t('remoteAccessModule.fields.config.trustedProxies.placeholder')"
+				>
+					<el-option
+						v-for="item in model.trustedProxies"
+						:key="item"
+						:label="item"
+						:value="item"
+					/>
+				</el-select>
+				<div class="text-help mt-1">
+					{{ t('remoteAccessModule.fields.config.trustedProxies.description') }}
+				</div>
+			</el-form-item>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -97,8 +90,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElDivider, ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElOption, ElSelect, ElSwitch, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigModuleEditForm } from '../../config';
 import { RemoteAccessOriginSchema, RemoteAccessTrustedProxySchema } from '../schemas/config.schemas';
 import type { IRemoteAccessConfigEditForm } from '../schemas/config.types';

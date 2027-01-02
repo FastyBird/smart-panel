@@ -22,6 +22,20 @@ import 'package:fastybird_smart_panel/modules/weather/repositories/locations.dar
 import 'package:fastybird_smart_panel/modules/weather/service.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/snapshot.dart';
 
+/// A named widget may already include the configured primary. Never expand
+/// the requested set or choose an arbitrary location from a multi-city board.
+String? snapshotWeatherPrimary(DisplaysModuleDataSnapshot snapshot) {
+  final id = snapshot.defaultWeatherLocationId;
+  if (id != null) return id;
+  final rows = snapshot.weather;
+  if (snapshot.board?.showWeather == true && rows.length == 1) {
+    return rows.single.locationId;
+  }
+  if (!locator.isRegistered<LocationsRepository>()) return null;
+  final configured = locator<LocationsRepository>().primaryLocationId;
+  return rows.any((row) => row.locationId == configured) ? configured : null;
+}
+
 SnapshotBatch stageDisplaySnapshot(DisplaysModuleDataSnapshot snapshot) {
   final batch = SnapshotBatch();
   stageDevices(batch, snapshot);
@@ -71,10 +85,7 @@ SnapshotBatch stageDisplaySnapshot(DisplaysModuleDataSnapshot snapshot) {
   locator<EnergyRepository>().stageSnapshot(batch, summaries);
 
   final weather = snapshot.weather;
-  // A board can pin a location instead of requesting the display default.
-  final primary =
-      snapshot.defaultWeatherLocationId ??
-      (snapshot.board?.showWeather == true ? weather.single.locationId : null);
+  final primary = snapshotWeatherPrimary(snapshot);
   final locations = <String, WeatherLocationModel>{};
   for (final row in weather) {
     final id = row.locationId!;
