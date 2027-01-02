@@ -32,6 +32,10 @@ class FakeSnapshots implements CameraSnapshotService {
   final List<SnapshotRequest> requests = [];
   SnapshotResult Function()? result = image;
 
+  /// Model Dio completing on cancel, or keep the response under test
+  /// control to exercise late arrivals.
+  bool settleOnCancel = false;
+
   static SnapshotImage image([Duration age = Duration.zero]) =>
       SnapshotImage(bytes: png(), takenAt: DateTime.now().subtract(age));
 
@@ -55,6 +59,12 @@ class FakeSnapshots implements CameraSnapshotService {
     final result = this.result;
     if (result != null) request.answer.complete(result());
 
+    if (settleOnCancel && cancelToken != null) {
+      return Future.any([
+        request.answer.future,
+        cancelToken.whenCancel.then((_) => const SnapshotFailure()),
+      ]);
+    }
     return request.answer.future;
   }
 }

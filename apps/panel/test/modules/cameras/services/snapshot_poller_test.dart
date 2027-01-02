@@ -5,13 +5,18 @@ import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_poller.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_queue.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _second = Duration(seconds: 1);
 
 /// A poller whose requests the test answers.
 class _Harness {
-  _Harness(this.async, {Duration interval = const Duration(seconds: 2)}) {
+  _Harness(
+    this.async, {
+    Duration interval = const Duration(seconds: 2),
+    SnapshotQueue? downloads,
+  }) {
     poller = SnapshotPoller(
       fetch: (token) {
         final request = _Request(elapsed, token);
@@ -20,6 +25,7 @@ class _Harness {
         return request.answer.future;
       },
       interval: interval,
+      downloads: downloads,
       clock: () => _start.add(elapsed),
     )..addListener(() => told++);
   }
@@ -252,6 +258,91 @@ void main() {
 
       h.image(2);
       expect(h.poller.bytes, [2]);
+    });
+  });
+
+  test('queue time does not consume the interval between fetch starts', () {
+    fakeAsync((async) {
+      final queue = SnapshotQueue(parallel: 1);
+      final first = _Harness(async, downloads: queue);
+      final second = _Harness(async, downloads: queue);
+      first.poller.setActive(true);
+      second.poller.setActive(true);
+      async.elapse(const Duration(seconds: 3));
+      expect(second.requests, isEmpty);
+      first.image();
+      first.poller.dispose();
+      second.image();
+      async.elapse(const Duration(milliseconds: 1999));
+      expect(second.starts, [3000]);
+      async.elapse(const Duration(milliseconds: 1));
+      expect(second.starts, [3000, 5000]);
+      second.poller.dispose();
+    });
+  });
+
+  test(
+    'download overflow waits for capacity without failing or backing off',
+    () {
+      fakeAsync((async) {
+        final queue = SnapshotQueue(parallel: 2);
+        final release = Completer<int>();
+        for (var i = 0; i < queue.parallel + SnapshotQueue.maxWaiting; i++) {
+          expect(
+            queue.run(CancelToken(), () => release.future, alert: false),
+            isNotNull,
+          );
+        }
+        final paused = _Harness(async, downloads: queue);
+        final removed = _Harness(async, downloads: queue);
+        final visible = _Harness(async, downloads: queue);
+        paused.poller.setActive(true);
+        removed.poller.setActive(true);
+        visible.poller.setActive(true);
+        async.elapse(const Duration(seconds: 31));
+        expect(visible.poller.status, SnapshotStatus.loading);
+        expect(visible.told, 0);
+        expect(visible.requests, isEmpty);
+        expect(async.pendingTimers, isEmpty);
+
+        paused.poller.setActive(false);
+        removed.poller.dispose();
+        release.complete(0);
+        async.flushMicrotasks();
+        expect(paused.requests, isEmpty);
+        expect(removed.requests, isEmpty);
+        expect(visible.starts, [31000]);
+
+        // Only a real failure counts towards the exponential delay.
+        visible.fail();
+        expect(visible.poller.status, SnapshotStatus.failed);
+        async.elapse(const Duration(milliseconds: 3999));
+        expect(visible.starts, [31000]);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(visible.starts, [31000, 35000]);
+        paused.poller.dispose();
+        visible.poller.dispose();
+      });
+    },
+  );
+
+  test('pressure releases hidden bytes and keeps the resume deadline', () {
+    _run((h) {
+      h.poller.setActive(true);
+      h.image();
+      h.poller.releaseHiddenPicture();
+      expect(h.poller.bytes, isNotNull);
+      h.poller
+        ..setActive(true, visible: false)
+        ..releaseHiddenPicture();
+      expect(h.poller.bytes, isNull);
+      expect(h.async.pendingTimers, isEmpty);
+      h.async.elapse(_second);
+      h.poller.setActive(true);
+      expect(h.poller.status, SnapshotStatus.loading);
+      expect(h.starts, [0]);
+      h.async.elapse(_second);
+      expect(h.starts, [0, 2000]);
     });
   });
 

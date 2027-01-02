@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
@@ -10,8 +11,12 @@ import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/cameras/models/camera.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_decoder.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_poller.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_queue.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderImage;
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 /// A camera's picture that refreshes itself while it can be seen
@@ -73,13 +78,14 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
   bool _tickerRuns = true;
   bool _appIsInFront = true;
 
-  /// The decoded picture is kept in Flutter's image cache, which holds on to
-  /// 100 MB of them. Of one view there are two at most: the one on the screen
-  /// and the one that takes its place once it is decoded.
-  ImageProvider? _shown;
-  ImageProvider? _latest;
-  Uint8List? _latestBytes;
-  int? _latestWidth;
+  late SnapshotQueues _queues;
+
+  bool _visible = false;
+  final _imageKey = GlobalKey();
+  final _retired = <ui.Image>[];
+  ui.Image? _shown;
+  ({Uint8List bytes, Size box, BoxFit fit})? _target;
+  CancelToken? _decode;
 
   @override
   void initState() {
@@ -106,6 +112,7 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
     if (widget.deviceId != oldWidget.deviceId ||
         widget.picture?.profileId != oldWidget.picture?.profileId ||
         widget.highQuality != oldWidget.highQuality ||
+        widget.overlayId != oldWidget.overlayId ||
         widget.interval != oldWidget.interval) {
       _poller.dispose();
       _dropImages();
@@ -118,6 +125,24 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appIsInFront = state == AppLifecycleState.resumed;
     _sync();
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    // Flutter clears its ordinary image cache. A covered view can also
+    // release its last frame and compressed bytes, leaving the alert intact.
+    if (_visible) return;
+    _dropImages();
+    _poller.releaseHiddenPicture();
+    final binding = WidgetsBinding.instance;
+    if (!binding.framesEnabled &&
+        binding.schedulerPhase == SchedulerPhase.idle) {
+      // No replacement frame will run until resume. RawImage's render
+      // object owns a separate clone, possibly of the previous still.
+      final render = _imageKey.currentContext?.findRenderObject();
+      if (render is RenderImage) render.image = null;
+      _disposeRetired();
+    }
   }
 
   @override
@@ -136,6 +161,7 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
 
   SnapshotPoller _createPoller() {
     final service = locator<CameraSnapshotService>();
+    _queues = SnapshotQueues.of(service);
     final CameraSnapshotView(:deviceId, :picture, :highQuality) = widget;
 
     return SnapshotPoller(
@@ -146,66 +172,87 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
         cancelToken: token,
       ),
       interval: widget.interval,
+      downloads: _queues.downloads,
+      alert: widget.overlayId != null,
     )..addListener(_onChanged);
   }
 
   void _onChanged() {
+    if (!identical(_poller.bytes, _target?.bytes)) _cancelDecode();
     if (mounted) setState(() {});
   }
 
-  /// Asks for pictures only while they can be seen.
-  void _sync() => _poller.setActive(
-    widget.online,
-    visible:
+  void _sync() {
+    _visible =
         _routeIsCurrent &&
         _tickerRuns &&
         _appIsInFront &&
-        (_overlays?.canRunVisuals(widget.overlayId) ?? true),
-  );
-
-  // --------------------------------------------------------------------------
-  // IMAGES
-  // --------------------------------------------------------------------------
-
-  /// The image of [bytes], decoded for [width] physical px. The same one
-  /// until either changes.
-  ImageProvider _imageOf(Uint8List bytes, int width) {
-    final latest = _latest;
-    if (latest != null &&
-        identical(bytes, _latestBytes) &&
-        width == _latestWidth) {
-      return latest;
-    }
-    // It never made it to the screen.
-    if (latest != _shown) _evict(latest);
-    _latestBytes = bytes;
-    _latestWidth = width;
-
-    return _latest = ResizeImage(MemoryImage(bytes), width: width);
+        (_overlays?.canRunVisuals(widget.overlayId) ?? true);
+    if (!_visible) _cancelDecode();
+    _poller.setActive(widget.online, visible: _visible);
   }
 
-  void _onImageShown(ImageProvider image) {
-    if (image != _latest || image == _shown) return;
-    final replaced = _shown;
-    _shown = image;
-    _evict(replaced);
-  }
-
-  void _onImageBroken(ImageProvider image) {
-    if (image == _latest) _poller.reportUndecodable();
+  void _cancelDecode() {
+    if (_decode == null) return;
+    _queues.decodes.cancelRetry(_load);
+    _decode!.cancel();
+    _decode = null;
+    _target = null;
   }
 
   void _dropImages() {
-    _evict(_latest);
-    if (_shown != _latest) _evict(_shown);
-    _shown = null;
-    _latest = null;
-    _latestBytes = null;
-    _latestWidth = null;
+    _cancelDecode();
+    _target = null;
+    _replaceImage(null);
   }
 
-  static void _evict(ImageProvider? image) {
-    if (image != null) unawaited(image.evict());
+  void _replaceImage(ui.Image? image) {
+    final old = _shown;
+    _shown = image;
+    // RawImage can still need its handle until the current frame ends.
+    if (old == null) return;
+    if (_retired.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _disposeRetired());
+    }
+    _retired.add(old);
+  }
+
+  void _disposeRetired() {
+    for (final image in _retired) {
+      image.dispose();
+    }
+    _retired.clear();
+  }
+
+  Future<void> _load() async {
+    final (:bytes, :box, :fit) = _target!;
+    final token = _decode ??= CancelToken();
+    final admitted = _queues.decodes.run<ui.Image?>(
+      token,
+      () => SnapshotDecoder.decode(bytes, box, fit, token),
+      alert: widget.overlayId != null,
+      retry: _load,
+    );
+    // Keep the current target and any picture already shown. A full queue
+    // has not even inspected these bytes.
+    if (admitted == null) return;
+
+    ui.Image? image;
+    try {
+      image = await admitted;
+    } catch (_) {
+      // The poller applies the usual failure backoff to a broken image.
+    }
+    if (!mounted || token.isCancelled || !identical(bytes, _poller.bytes)) {
+      image?.dispose();
+      return;
+    }
+    _decode = null;
+    if (image == null) {
+      _poller.reportUndecodable();
+    } else {
+      setState(() => _replaceImage(image));
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -228,54 +275,31 @@ class _CameraSnapshotViewState extends State<CameraSnapshotView>
       // Another camera's picture never stands in for this one's.
       image: bytes == null
           ? null
-          : KeyedSubtree(
-              key: ObjectKey(_poller),
-              child: LayoutBuilder(
-                builder: (context, constraints) =>
-                    _buildImage(context, bytes, constraints.biggest),
-              ),
+          : LayoutBuilder(
+              builder: (context, constraints) =>
+                  _buildImage(context, bytes, constraints.biggest),
             ),
     );
   }
 
   Widget _buildImage(BuildContext context, Uint8List bytes, Size space) {
-    // Cameras send wide pictures: one that covers a tall space is drawn wider
-    // than the space. In steps, so that a space that grows does not decode
-    // the picture again for every frame.
-    const aspect = 16 / 9;
-    const step = 64;
-    final wanted = widget.fit == BoxFit.cover
-        ? math.max(space.width, space.height * aspect)
-        : space.width;
-    final width = wanted.isFinite
-        ? wanted * MediaQuery.devicePixelRatioOf(context)
-        : step * 16;
-    final image = _imageOf(bytes, math.max(1, (width / step).ceil()) * step);
+    if (_visible && !space.isEmpty) {
+      // Small layout changes during a transition should share a decode.
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      double pixels(double logical) =>
+          logical.isFinite ? (logical * dpr / 16).ceil() * 16.0 : 1024;
+      final box = Size(pixels(space.width), pixels(space.height));
+      final target = (bytes: bytes, box: box, fit: widget.fit);
+      if (target != _target) {
+        _cancelDecode();
+        _target = target;
+        unawaited(_load());
+      }
+    }
 
-    return Image(
-      image: image,
-      fit: widget.fit,
-      gaplessPlayback: true,
-      excludeFromSemantics: true,
-      frameBuilder: (context, child, frame, _) {
-        if (frame != null) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _onImageShown(image);
-          });
-        }
-
-        return frame == null && _shown == null
-            ? const SkeletonBlock(radius: 0)
-            : child;
-      },
-      errorBuilder: (context, _, _) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _onImageBroken(image);
-        });
-
-        return const _NoImage();
-      },
-    );
+    return _shown == null
+        ? const SkeletonBlock(radius: 0)
+        : RawImage(key: _imageKey, image: _shown, fit: widget.fit);
   }
 }
 

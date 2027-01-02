@@ -65,7 +65,9 @@ void main() {
     overlays = OverlayManager();
     occurrences = ChannelInputOccurrencesService();
     security = SecurityOverlayController();
-    snapshots = FakeSnapshots()..result = null;
+    snapshots = FakeSnapshots()
+      ..result = null
+      ..settleOnCancel = true;
     cameras = FakeCameras();
     final devices = FakeDevices()
       ..set(doorbell('door'))

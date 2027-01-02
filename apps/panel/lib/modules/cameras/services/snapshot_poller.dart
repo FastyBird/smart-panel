@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:fastybird_smart_panel/modules/cameras/services/camera_snapshot_service.dart';
+import 'package:fastybird_smart_panel/modules/cameras/services/snapshot_queue.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 /// What there is to show: nothing yet, a picture, or the reason for none.
@@ -19,7 +20,10 @@ class SnapshotPoller extends ChangeNotifier {
     required Future<SnapshotResult> Function(CancelToken) fetch,
     required Duration interval,
     DateTime Function() clock = DateTime.now,
+    SnapshotQueue? downloads,
+    this.alert = false,
   }) : _fetch = fetch,
+       _downloads = downloads ?? SnapshotQueue(parallel: 2),
        _interval = interval,
        _clock = clock;
 
@@ -39,6 +43,8 @@ class SnapshotPoller extends ChangeNotifier {
   static const Duration _ageStep = Duration(seconds: 30);
 
   final Future<SnapshotResult> Function(CancelToken) _fetch;
+  final SnapshotQueue _downloads;
+  final bool alert;
   final Duration _interval;
   final DateTime Function() _clock;
 
@@ -113,9 +119,7 @@ class SnapshotPoller extends ChangeNotifier {
     _active = active;
 
     if (!active) {
-      _next?.cancel();
-      _request?.cancel();
-      _request = null;
+      _stopRequests();
 
       return;
     }
@@ -130,6 +134,14 @@ class SnapshotPoller extends ChangeNotifier {
     _schedule(_shorter(wait, _longer(_interval, minGap)));
   }
 
+  /// Pressure may reclaim a covered picture, without resetting the next
+  /// permissible request time or changing an on-screen offline picture.
+  void releaseHiddenPicture() {
+    if (_visible || _disposed || _bytes == null) return;
+    _dropPicture();
+    notifyListeners();
+  }
+
   /// The image turned out not to be one: drops it and counts a failure.
   void reportUndecodable() {
     if (_disposed || _bytes == null) return;
@@ -139,8 +151,16 @@ class SnapshotPoller extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _stopRequests() {
+    _next?.cancel();
+    _downloads.cancelRetry(_ask);
+    _request?.cancel();
+    _request = null;
+  }
+
   void _schedule(Duration wait) {
     _next?.cancel();
+    _downloads.cancelRetry(_ask);
     if (!_active || _request != null) return;
     if (wait <= Duration.zero) {
       unawaited(_ask());
@@ -151,16 +171,33 @@ class SnapshotPoller extends ChangeNotifier {
 
   Future<void> _ask() async {
     final token = _request = CancelToken();
-    final startedAt = _clock();
+    late final DateTime startedAt;
 
-    SnapshotResult result;
+    final admitted = _downloads.run(
+      token,
+      () {
+        // Queue time must not shorten the interval between real requests.
+        startedAt = _clock();
+        return _fetch(token);
+      },
+      alert: alert,
+      retry: _ask,
+    );
+    if (admitted == null) {
+      // Local pressure says nothing about the camera or its retry interval.
+      _request = null;
+      return;
+    }
+
+    SnapshotResult? result;
     try {
-      result = await _fetch(token);
+      result = await admitted;
     } catch (_) {
       result = const SnapshotFailure();
     }
     if (_disposed || !identical(token, _request)) return;
     _request = null;
+    if (result == null) return;
 
     switch (result) {
       case SnapshotImage(:final bytes, :final takenAt)
@@ -234,9 +271,8 @@ class SnapshotPoller extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _next?.cancel();
-    _ageing?.cancel();
-    _request?.cancel();
+    _dropPicture();
+    _stopRequests();
     super.dispose();
   }
 }
