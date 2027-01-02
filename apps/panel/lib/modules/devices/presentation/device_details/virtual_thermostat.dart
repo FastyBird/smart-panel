@@ -13,6 +13,7 @@ import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
 import 'package:fastybird_smart_panel/modules/config/module.dart';
@@ -79,7 +80,8 @@ class _Keep {
 }
 
 class _VirtualThermostatDeviceDetailState
-    extends State<VirtualThermostatDeviceDetail> {
+    extends State<VirtualThermostatDeviceDetail>
+    with PanelVisibility<VirtualThermostatDeviceDetail> {
   Timer? _refreshTimer;
   Timer? _freshnessTimer;
   Timer? _resyncTimer;
@@ -157,6 +159,7 @@ class _VirtualThermostatDeviceDetailState
     if (widget.detectNative) return;
     _comfort = VirtualThermostatComfortController(
       deviceId: widget.device.id,
+      visible: false,
       onChanged: () => unawaited(_refresh(force: true)),
     )..addListener(_comfortChanged);
     if (locator.isRegistered<SocketService>()) {
@@ -164,6 +167,16 @@ class _VirtualThermostatDeviceDetailState
       _socket!.registerEventHandler(_runtimeEvent, _runtimeChanged);
       _socket!.addConnectionListener(_connectionChanged);
     }
+  }
+
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    if (widget.detectNative) return;
+    _refreshTimer?.cancel();
+    _freshnessTimer?.cancel();
+    _resyncTimer?.cancel();
+    _comfort?.visible = visible;
+    if (!visible) return;
     unawaited(_refresh());
     _freshnessTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
@@ -223,6 +236,7 @@ class _VirtualThermostatDeviceDetailState
     if (identical(oldWidget.device, widget.device)) return;
     final replacedDevice = oldWidget.device.id != widget.device.id;
     _refreshGeneration++;
+    _refreshInFlightFor = null;
     _resyncTimer?.cancel();
     _latestHint = null;
     _hintSerial++;
@@ -244,7 +258,7 @@ class _VirtualThermostatDeviceDetailState
     _readFailed = false;
     _commandFailed = false;
     if (replacedDevice) _busy = false;
-    unawaited(_refresh(force: true));
+    if (panelVisible) unawaited(_refresh(force: true));
   }
 
   bool _coversHint(Map<String, dynamic>? runtime, Map<String, dynamic>? hint) =>
@@ -281,6 +295,7 @@ class _VirtualThermostatDeviceDetailState
 
   void _scheduleResync() {
     if (!mounted ||
+        !panelVisible ||
         _busy ||
         _refreshInFlightFor != null ||
         _resyncTimer?.isActive == true) {

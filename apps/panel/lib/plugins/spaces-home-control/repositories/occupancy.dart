@@ -119,6 +119,7 @@ class OccupancyRegistry {
   OccupancyRegistry({required Dio dio}) : _dio = dio;
   final Dio _dio;
   final Set<OccupancyRepository> _sessions = {};
+  final Set<OccupancyRepository> _visible = {};
   Timer? _timer;
   bool _disposed = false;
   bool _connected = true;
@@ -130,18 +131,38 @@ class OccupancyRegistry {
       isConnected: () => _connected,
     );
     _sessions.add(session);
-    _timer ??= Timer.periodic(const Duration(seconds: 15), (_) {
-      if (_connected) _refresh(null, true);
-    });
+    _startPolling(session);
     return session;
   }
 
-  void release(OccupancyRepository session) {
-    if (_sessions.remove(session)) session.dispose();
-    if (_sessions.isEmpty) {
+  void _startPolling(OccupancyRepository session) {
+    _visible.add(session);
+    _timer ??= Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_connected) _refresh(null, true);
+    });
+  }
+
+  /// Keep the binding for live state and invalidation. Only a visible
+  /// consumer needs periodic reads; resample once when it returns.
+  void setVisible(OccupancyRepository session, bool visible) {
+    if (!_sessions.contains(session) || _visible.contains(session) == visible) {
+      return;
+    }
+    if (visible) {
+      _startPolling(session);
+      if (_connected) unawaited(session.refresh());
+      return;
+    }
+    _visible.remove(session);
+    if (_visible.isEmpty) {
       _timer?.cancel();
       _timer = null;
     }
+  }
+
+  void release(OccupancyRepository session) {
+    setVisible(session, false);
+    if (_sessions.remove(session)) session.dispose();
   }
 
   Future<void> refresh([String? spaceId]) => _refresh(spaceId, false);
@@ -149,7 +170,7 @@ class OccupancyRegistry {
   Future<void> _refresh(String? spaceId, bool periodic) async {
     if (_disposed || !_connected) return;
     await Future.wait([
-      for (final session in _sessions.toList())
+      for (final session in _visible.toList())
         if ((spaceId == null || session.spaceId == spaceId) &&
             !(periodic && session.fresh && session.state?.enabled == false))
           session.refresh(),
@@ -183,6 +204,7 @@ class OccupancyRegistry {
     for (final session in _sessions.toList()) {
       session.dispose();
     }
+    _visible.clear();
     _sessions.clear();
   }
 }

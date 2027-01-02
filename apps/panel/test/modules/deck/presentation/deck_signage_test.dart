@@ -151,6 +151,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('only the selected page runs during a swipe', (tester) async {
+    await pump(tester);
+    final pages = find.byType(PageView);
+    final swipe = await tester.startGesture(tester.getCenter(pages));
+    final width = tester.getSize(pages).width;
+    bool running(String title) => TickerMode.getValuesNotifier(
+      tester.element(find.text('page $title')),
+    ).value.enabled;
+    await swipe.moveBy(const Offset(-30, 0));
+    await swipe.moveBy(Offset(-width * 0.25, 0));
+    await tester.pump();
+    expect(running('Room'), isTrue);
+    expect(running('Home'), isFalse);
+    await swipe.moveBy(Offset(-width * 0.5, 0));
+    await tester.pump();
+    expect(running('Room'), isFalse);
+    expect(running('Home'), isTrue);
+    await swipe.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the board is announced, so a Security page that went away '
       'no longer holds back alerts', (tester) async {
     await pump(tester);

@@ -6,6 +6,7 @@ import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/core/widgets/app_dialog.dart';
 import 'package:fastybird_smart_panel/core/widgets/toast.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/export.dart'
     hide ClimateMode;
@@ -89,7 +90,8 @@ class RoomOverviewPage extends StatefulWidget {
   State<RoomOverviewPage> createState() => _RoomOverviewPageState();
 }
 
-class _RoomOverviewPageState extends State<RoomOverviewPage> {
+class _RoomOverviewPageState extends State<RoomOverviewPage>
+    with PanelVisibility<RoomOverviewPage> {
   final EventBus _eventBus = locator<EventBus>();
 
   late final IntentsService _intentsService;
@@ -158,13 +160,21 @@ class _RoomOverviewPageState extends State<RoomOverviewPage> {
 
     // Listen for DeckService changes (e.g., when device categories are loaded)
     _deckService.addListener(_onDeckServiceChanged);
+  }
 
-    _loadRoomData();
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    if (!visible) return;
+    if (_model == null) {
+      unawaited(_loadRoomData());
+    } else {
+      _refreshLiveData();
+    }
   }
 
   void _onDeckServiceChanged() {
     // Reload room data when DeckService updates (e.g., device categories loaded)
-    if (mounted && !_deckService.isLoadingDevices) {
+    if (mounted && panelVisible && !_deckService.isLoadingDevices) {
       debugPrint(
         '[ROOM OVERVIEW] DeckService changed, reloading. '
         'deviceCategories: ${_deckService.deviceCategories.length}',
@@ -176,31 +186,29 @@ class _RoomOverviewPageState extends State<RoomOverviewPage> {
   void _onDevicesDataChanged() {
     // Devices updated (e.g., light on/off state changed, device assigned/unassigned)
     // Refresh live device data and rebuild UI
-    if (mounted) {
+    if (mounted && panelVisible) {
       _refreshLiveData();
     }
   }
 
   void _onSpacesDataChanged() {
     // Spaces data updated, refresh live data
-    if (mounted) {
+    if (mounted && panelVisible) {
       _refreshLiveData();
     }
   }
 
   void _onScenesDataChanged() {
     // Scenes data updated (created, deleted, or modified via WS), rebuild model
-    if (mounted) {
+    if (mounted && panelVisible) {
       _rebuildModel();
     }
   }
 
-  Future<void> _refreshLiveData() async {
-    await _fetchLiveDeviceData();
-    if (mounted) {
-      _applyEnergyWidgetSettings();
-      _rebuildModel();
-    }
+  void _refreshLiveData() {
+    _fetchLiveDeviceData();
+    _applyEnergyWidgetSettings();
+    _rebuildModel();
   }
 
   @override
@@ -330,7 +338,7 @@ class _RoomOverviewPageState extends State<RoomOverviewPage> {
       );
 
       // Fetch live device property values (temperature, lights on, humidity, etc.)
-      await _fetchLiveDeviceData();
+      _fetchLiveDeviceData();
 
       // Trigger initial API fetches for state models (fire-and-forget, same as domain screens)
       _spacesService?.fetchLightingState(_roomId).catchError((_) => null);
@@ -400,7 +408,7 @@ class _RoomOverviewPageState extends State<RoomOverviewPage> {
   }
 
   /// Fetches live device property values for all domains.
-  Future<void> _fetchLiveDeviceData() async {
+  void _fetchLiveDeviceData() {
     try {
       final devices = _devicesService?.getDevicesForRoom(_roomId) ?? [];
 
@@ -634,7 +642,7 @@ class _RoomOverviewPageState extends State<RoomOverviewPage> {
     _optimisticCleanupTimer = Timer(const Duration(seconds: 6), () {
       if (!mounted) return;
       _optimistic.removeWhere((_, v) => v.isExpired);
-      if (mounted) _rebuildModel();
+      if (panelVisible) _rebuildModel();
     });
   }
 

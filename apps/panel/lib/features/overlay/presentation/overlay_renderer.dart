@@ -3,9 +3,32 @@ import 'package:provider/provider.dart';
 
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/features/overlay/presentation/overlay_layout.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/features/overlay/services/overlay_manager.dart';
 import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
+
+/// The layers above the navigator must not inherit its muted ticker mode.
+class PanelLayers extends StatelessWidget {
+	const PanelLayers({super.key, required this.child});
+
+	final Widget child;
+
+	@override
+	Widget build(BuildContext context) => Stack(
+		children: [
+			Selector<OverlayManager, bool>(
+				selector: (_, manager) => manager.canRunVisuals(),
+				builder: (context, _, child) => PanelLayer(
+					manager: context.read<OverlayManager>(),
+					child: child!,
+				),
+				child: child,
+			),
+			const OverlayRenderer(),
+		],
+	);
+}
 
 /// Renders active overlays from the [OverlayManager] as a Stack layer.
 ///
@@ -34,25 +57,26 @@ class OverlayRenderer extends StatelessWidget {
 				}
 
 				final children = <Widget>[];
-				// Entries paint in this order. A banner leaves the clock visible.
-				final cover = active.lastIndexWhere(
-					(entry) => entry.displayType == OverlayDisplayType.fullScreen,
-				);
 
-				for (final (index, entry) in active.indexed) {
-					final keyed = TickerMode(
-						key: ValueKey(entry.id),
-						enabled: index >= cover,
-						child: _buildEntry(context, entry, manager),
+				for (final entry in active) {
+					final banner = entry.displayType == OverlayDisplayType.banner;
+					if (banner && manager.isDark) continue;
+					children.add(
+						Positioned(
+							key: ValueKey(entry.id),
+							top: 0,
+							left: 0,
+							right: 0,
+							bottom: banner ? null : 0,
+							child: PanelLayer(
+								manager: manager,
+								overlayId: entry.id,
+								child: Builder(
+									builder: (context) => _buildEntry(context, entry, manager),
+								),
+							),
+						),
 					);
-
-					if (entry.displayType == OverlayDisplayType.banner) {
-						children.add(
-							Positioned(top: 0, left: 0, right: 0, child: keyed),
-						);
-					} else {
-						children.add(Positioned.fill(child: keyed));
-					}
 				}
 
 				return Stack(children: children);

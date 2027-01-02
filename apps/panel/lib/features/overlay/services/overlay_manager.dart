@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/widgets.dart';
 
 import 'package:fastybird_smart_panel/features/overlay/types/overlay.dart';
@@ -62,9 +63,8 @@ class OverlayManager extends ChangeNotifier {
 
 	/// All registered overlay entries, sorted by priority (ascending).
 	List<AppOverlayEntry> get entries {
-		final sorted = _entries.values.toList()
-			..sort((a, b) => a.priority.compareTo(b.priority));
-		return sorted;
+		// Stable for equal priorities: the last registered entry paints last.
+		return _entries.values.sortedBy<num>((entry) => entry.priority);
 	}
 
 	/// Only active overlay entries, sorted by priority (ascending).
@@ -80,17 +80,58 @@ class OverlayManager extends ChangeNotifier {
 		(e) => e.isActive && e.displayType == OverlayDisplayType.fullScreen,
 	);
 
-	/// Whether a full-screen overlay lies over the overlay [id], or over the
-	/// page for null.
-	bool isCovered([String? id]) {
-		final own = _entries[id]?.priority;
+	AppLifecycleState? _state;
+	AppLifecycleListener? _lifecycle;
 
-		return _entries.values.any(
-			(e) =>
-				e.isActive &&
-				e.displayType == OverlayDisplayType.fullScreen &&
-				(own == null || e.priority > own),
-		);
+	/// Start before registering the overlay providers. Even the first camera
+	/// lookup must wait if the panel starts while the app is inactive.
+	void observeLifecycle() {
+		_lifecycle ??= AppLifecycleListener(onStateChange: _onStateChange);
+		_onStateChange(WidgetsBinding.instance.lifecycleState);
+	}
+
+	void _onStateChange(AppLifecycleState? state) {
+		if (_state == state) return;
+		_state = state;
+		// Also notify ordinary timers: a paused app may receive no more frames.
+		notifyListeners();
+	}
+
+	@override
+	void dispose() {
+		_lifecycle?.dispose();
+		super.dispose();
+	}
+
+	/// A modal scrim still paints the layer below, but takes all its input.
+	/// A banner leaves the layer below live. Use the same order as the Stack.
+	AppOverlayEntry? get _topBlocking {
+		AppOverlayEntry? top;
+		for (final entry in _entries.values) {
+			if (!entry.isActive || entry.displayType == OverlayDisplayType.banner) continue;
+			if (top == null || entry.priority >= top.priority) top = entry;
+		}
+		return top;
+	}
+
+	bool get isDark => _topBlocking?.dark ?? false;
+
+	/// Whether a blocking layer lies over [id], or over the page for null.
+	bool isCovered([String? id]) {
+		final top = _topBlocking;
+		if (top == null) return false;
+		final own = _entries[id];
+		if (own == null || own.priority < top.priority) return true;
+		if (own.priority > top.priority || own == top) return false;
+		// Tied priorities follow registration order, including banners.
+		return _entries.keys.skipWhile((key) => key != id).contains(top.id);
+	}
+
+	bool canRunVisuals([String? id]) {
+		final visible = _state == null ||
+			_state == AppLifecycleState.resumed ||
+			(_state == AppLifecycleState.inactive && _entries[id]?.runWhileInactive == true);
+		return visible && !isDark && (id == null || isActive(id)) && !isCovered(id);
 	}
 
 	/// Register a new overlay entry.
@@ -123,6 +164,7 @@ class OverlayManager extends ChangeNotifier {
 		String id, {
 		OverlayDisplayType? displayType,
 		bool? closable,
+		bool? dark,
 		Object? icon = _unset,
 		OverlayColorScheme? colorScheme,
 		bool? showProgress,
@@ -143,6 +185,10 @@ class OverlayManager extends ChangeNotifier {
 
 		if (displayType != null && entry.displayType != displayType) {
 			entry.displayType = displayType;
+			changed = true;
+		}
+		if (dark != null && entry.dark != dark) {
+			entry.dark = dark;
 			changed = true;
 		}
 		if (closable != null && entry.closable != closable) {

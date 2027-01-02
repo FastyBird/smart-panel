@@ -28,6 +28,7 @@ import 'package:fastybird_smart_panel/core/widgets/control_colors.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_details_sheet.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart'
@@ -82,7 +83,8 @@ typedef _Reported = ({Object? value, bool mixed, List<String> contributors});
 /// Whether the members are on.
 enum _Power { on, off, some, unknown }
 
-class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
+class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail>
+    with PanelVisibility<ActuatorGroupDeviceDetail> {
   /// How long a confirmed value is shown while the group's report of it is
   /// on its way: the gateway evaluates a group once a second.
   static const Duration _reportWait = Duration(seconds: 3);
@@ -164,8 +166,15 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
       final latest = _devices!.latestCompositeFor(widget.device.id);
       if (latest != null && !latest.terminal) _running = latest.requestId;
     }
-    _clock = Timer.periodic(const Duration(seconds: 1), (_) => _onChanged());
     unawaited(_state.refresh(explicit: true));
+  }
+
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    _clock?.cancel();
+    if (visible) {
+      _clock = Timer.periodic(const Duration(seconds: 1), (_) => _onChanged());
+    }
   }
 
   @override
@@ -180,7 +189,7 @@ class _ActuatorGroupDeviceDetailState extends State<ActuatorGroupDeviceDetail> {
   }
 
   void _onChanged() {
-    if (mounted) setState(() {});
+    if (mounted && panelVisible) setState(() {});
   }
 
   void _onState() {

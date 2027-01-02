@@ -127,6 +127,7 @@ class ModeScheduleRegistry {
   ModeScheduleRegistry({required Dio dio}) : _dio = dio;
   final Dio _dio;
   final Set<ModeScheduleRepository> _sessions = {};
+  final Set<ModeScheduleRepository> _visible = {};
   Timer? _timer;
   bool _disposed = false;
   bool _connected = true;
@@ -138,24 +139,44 @@ class ModeScheduleRegistry {
       isConnected: () => _connected,
     );
     _sessions.add(session);
-    _timer ??= Timer.periodic(const Duration(minutes: 1), (_) {
-      if (_connected) refresh();
-    });
+    _startPolling(session);
     return session;
   }
 
-  void release(ModeScheduleRepository session) {
-    if (_sessions.remove(session)) session.dispose();
-    if (_sessions.isEmpty) {
+  void _startPolling(ModeScheduleRepository session) {
+    _visible.add(session);
+    _timer ??= Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_connected) refresh();
+    });
+  }
+
+  /// Keep the binding for live state and invalidation. Only a visible
+  /// consumer needs periodic reads; resample once when it returns.
+  void setVisible(ModeScheduleRepository session, bool visible) {
+    if (!_sessions.contains(session) || _visible.contains(session) == visible) {
+      return;
+    }
+    if (visible) {
+      _startPolling(session);
+      if (_connected) unawaited(session.refresh());
+      return;
+    }
+    _visible.remove(session);
+    if (_visible.isEmpty) {
       _timer?.cancel();
       _timer = null;
     }
   }
 
+  void release(ModeScheduleRepository session) {
+    setVisible(session, false);
+    if (_sessions.remove(session)) session.dispose();
+  }
+
   Future<void> refresh([String? spaceId]) async {
     if (_disposed || !_connected) return;
     await Future.wait([
-      for (final session in _sessions.toList())
+      for (final session in _visible.toList())
         if (spaceId == null || session.spaceId == spaceId) session.refresh(),
     ]);
   }
@@ -187,6 +208,7 @@ class ModeScheduleRegistry {
     for (final session in _sessions.toList()) {
       session.dispose();
     }
+    _visible.clear();
     _sessions.clear();
   }
 }

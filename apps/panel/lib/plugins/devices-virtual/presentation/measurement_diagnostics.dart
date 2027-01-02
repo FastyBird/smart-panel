@@ -14,6 +14,7 @@ import 'package:fastybird_smart_panel/core/utils/unit_converter.dart';
 import 'package:fastybird_smart_panel/core/widgets/list_row.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/utils/device_state_rows.dart';
@@ -221,18 +222,26 @@ class VirtualMeasurementDiagnostics extends StatefulWidget {
 }
 
 class _VirtualMeasurementDiagnosticsState
-    extends State<VirtualMeasurementDiagnostics> {
+    extends State<VirtualMeasurementDiagnostics>
+    with PanelVisibility<VirtualMeasurementDiagnostics> {
   MeasurementDiagnostics? _data;
   bool _failed = false;
   bool _loading = false;
+  bool _refreshQueued = false;
   int _request = 0;
   Timer? _timer;
   int _ticks = 0;
 
   @override
-  void initState() {
-    super.initState();
-    _refresh();
+  void onPanelVisibilityChanged(bool visible) {
+    _timer?.cancel();
+    if (!visible) return;
+    _ticks = 0;
+    if (_loading) {
+      _refreshQueued = true;
+    } else {
+      _refresh();
+    }
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
       if (++_ticks % 5 == 0) _refresh();
@@ -251,29 +260,29 @@ class _VirtualMeasurementDiagnosticsState
   }
 
   Future<void> _refresh() async {
-    if (_loading) return;
+    if (!panelVisible || _loading) return;
     _loading = true;
+    _refreshQueued = false;
     final request = ++_request;
+    MeasurementDiagnostics? data;
     try {
-      final data = await (widget.loader ?? loadMeasurementDiagnostics)(
+      data = await (widget.loader ?? loadMeasurementDiagnostics)(
         widget.property.id,
       );
-      if (mounted && request == _request) {
-        setState(() {
-          _data = data;
-          _failed = false;
-        });
-      }
     } catch (_) {
-      if (mounted && request == _request) {
-        setState(() {
-          _data = null;
-          _failed = true;
-        });
-      }
-    } finally {
-      if (request == _request) _loading = false;
+      data = null;
     }
+    if (!mounted || request != _request) return;
+    _loading = false;
+    if (!panelVisible) return;
+    if (_refreshQueued) {
+      unawaited(_refresh());
+      return;
+    }
+    setState(() {
+      _data = data;
+      _failed = data == null;
+    });
   }
 
   @override

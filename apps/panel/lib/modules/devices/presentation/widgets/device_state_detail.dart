@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fastybird_smart_panel/core/utils/datetime.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/devices/mappers/device.dart'
     show buildDeviceIcon;
@@ -78,7 +79,9 @@ class DeviceStateDetail<T extends DeviceView> extends StatefulWidget {
 
 class _DeviceStateDetailState<T extends DeviceView>
     extends State<DeviceStateDetail<T>>
-    with DeviceStateCommands<DeviceStateDetail<T>> {
+    with
+        DeviceStateCommands<DeviceStateDetail<T>>,
+        PanelVisibility<DeviceStateDetail<T>> {
   Timer? _clock;
 
   @override
@@ -88,7 +91,12 @@ class _DeviceStateDetailState<T extends DeviceView>
     controlStateService?.addListener(_onChanged);
     // What the device reported while no page was there to see it.
     WidgetsBinding.instance.addPostFrameCallback((_) => _onChanged());
-    if (widget.tellsTime) {
+  }
+
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    _clock?.cancel();
+    if (visible && widget.tellsTime) {
       _clock = Timer.periodic(DeviceStateDetail._clockStep, (_) {
         if (mounted) setState(() {});
       });
@@ -117,7 +125,7 @@ class _DeviceStateDetailState<T extends DeviceView>
   void _onChanged() {
     if (!mounted || isCheckingCommands) return;
     checkCommands();
-    setState(() {});
+    if (panelVisible) setState(() {});
   }
 
   // --------------------------------------------------------------------------

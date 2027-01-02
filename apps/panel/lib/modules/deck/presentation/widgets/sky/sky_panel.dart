@@ -1,10 +1,10 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/number.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
+import 'package:fastybird_smart_panel/core/widgets/minute_builder.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/sky/sky_backdrop.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/sky/sky_look.dart';
@@ -597,8 +597,6 @@ class _SkyPanelState extends State<SkyPanel> {
   WeatherService? _weatherService;
   DisplayRepository? _displayRepository;
   ModuleConfigRepository<SystemConfigModel>? _systemConfig;
-  Timer? _clockTimer;
-  DateTime _now = DateTime.now();
 
   @override
   void initState() {
@@ -623,8 +621,6 @@ class _SkyPanelState extends State<SkyPanel> {
         // The system configuration is not loaded yet.
       }
     }
-
-    _scheduleTick();
   }
 
   @override
@@ -632,25 +628,19 @@ class _SkyPanelState extends State<SkyPanel> {
     _weatherService?.removeListener(_changed);
     _displayRepository?.removeListener(_changed);
     _systemConfig?.removeListener(_changed);
-    _clockTimer?.cancel();
     super.dispose();
   }
 
   void _changed() {
-    if (mounted) setState(() => _now = DateTime.now());
-  }
-
-  /// Ticks on the minute, so the clock turns over when the minute does.
-  void _scheduleTick() {
-    _clockTimer = Timer(skyUntilNextMinute(DateTime.now()), () {
-      if (!mounted) return;
-      setState(() => _now = DateTime.now());
-      _scheduleTick();
-    });
+    if (mounted && TickerMode.getValuesNotifier(context).value.enabled) {
+      setState(() {});
+    }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MinuteBuilder(builder: _buildAt);
+
+  Widget _buildAt(BuildContext context, DateTime now) {
     final localizations = AppLocalizations.of(context)!;
     final sizeClass = widget.sizeClass ?? locator<ScreenService>().sizeClass;
     final locale = localizations.localeName;
@@ -659,7 +649,7 @@ class _SkyPanelState extends State<SkyPanel> {
     );
 
     final part = skyDayPartAt(
-      _now,
+      now,
       sunrise: currentDay?.sunrise,
       sunset: currentDay?.sunset,
     );
@@ -679,7 +669,7 @@ class _SkyPanelState extends State<SkyPanel> {
           );
 
     final (time, meridiem) = skyClock(
-      _now,
+      now,
       locale: locale,
       twelveHour: _systemConfig?.data?.timeFormat == TimeFormat.twelveHour,
     );
@@ -691,7 +681,7 @@ class _SkyPanelState extends State<SkyPanel> {
         (sizeClass == ScreenSizeClass.compact
                 ? DateFormat.MMMEd(locale)
                 : DateFormat.MMMMEEEEd(locale))
-            .format(_now);
+            .format(now);
     final builder = widget.builder;
 
     if (builder != null) {
@@ -723,16 +713,7 @@ class _SkyPanelState extends State<SkyPanel> {
   }
 }
 
-/// How long until the next minute turns over: always positive, and computed
-/// from the current minute's offset, never from rebuilt local time, which is
-/// ambiguous in the hour repeated when the clocks go back.
-Duration skyUntilNextMinute(DateTime now) =>
-    const Duration(minutes: 1) -
-    Duration(
-      seconds: now.second,
-      milliseconds: now.millisecond,
-      microseconds: now.microsecond,
-    );
+Duration skyUntilNextMinute(DateTime now) => untilNextMinute(now);
 
 /// The clock's time and, on a 12-hour clock, its AM/PM: ("21:47", null) or
 /// ("9:47", "PM").

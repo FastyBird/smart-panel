@@ -7,6 +7,7 @@ import 'package:fastybird_smart_panel/core/widgets/hero_card.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_details_sheet.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/covers_state/covers_state.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/models/intent_result/intent_result.dart';
@@ -64,7 +65,8 @@ class GroupedCoversRoomControls extends StatefulWidget {
       _GroupedCoversRoomControlsState();
 }
 
-class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
+class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls>
+    with PanelVisibility<GroupedCoversRoomControls> {
   bool _busy = false;
   bool _available = true;
   CoversStateModel? _fresh;
@@ -89,8 +91,21 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
       'DevicesVirtual.LightGroup.ReportedStateChanged',
       _event,
     );
+  }
+
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    _timer?.cancel();
+    _coalesce?.cancel();
+    _coalesce = null;
+    if (!visible) {
+      _available = false;
+      return;
+    }
     unawaited(_refresh());
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refresh());
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!_loading) unawaited(_refresh());
+    });
   }
 
   @override
@@ -114,7 +129,7 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
       _available = false;
       _fresh = null;
     });
-    if (value) unawaited(_refresh());
+    if (value && panelVisible) unawaited(_refresh());
   }
 
   void _event(String event, Map<String, dynamic> payload) {
@@ -123,45 +138,40 @@ class _GroupedCoversRoomControlsState extends State<GroupedCoversRoomControls> {
     _loading = false;
     _refreshQueued = false;
     setState(() => _available = false);
+    if (!panelVisible) return;
     _coalesce = Timer(const Duration(milliseconds: 200), () {
       _coalesce = null;
       unawaited(_refresh());
     });
   }
 
-  /// Coalesces a follow-up read so a pre-command fetch cannot satisfy command refresh.
+  /// Coalesce follow-up reads after a command or a return to the room.
   Future<void> _refresh() async {
-    if (_socket?.isConnected == false || !mounted) return;
+    if (!mounted || !panelVisible || _socket?.isConnected == false) return;
     if (_loading) {
       _refreshQueued = true;
       return;
     }
     final generation = ++_generation;
     _loading = true;
+    _refreshQueued = false;
+    CoversStateModel? state;
     try {
-      final state = await widget.reload();
-      if (mounted && generation == _generation && !_refreshQueued) {
-        setState(() {
-          _fresh = state;
-          _available = state != null;
-        });
-      }
+      state = await widget.reload();
     } catch (_) {
-      if (mounted && generation == _generation) {
-        setState(() {
-          _available = false;
-          _fresh = null;
-        });
-      }
-    } finally {
-      if (generation == _generation) {
-        _loading = false;
-        if (_refreshQueued && mounted) {
-          _refreshQueued = false;
-          unawaited(_refresh());
-        }
-      }
+      state = null;
     }
+    if (!mounted || generation != _generation) return;
+    _loading = false;
+    if (!panelVisible) return;
+    if (_refreshQueued) {
+      unawaited(_refresh());
+      return;
+    }
+    setState(() {
+      _fresh = state;
+      _available = state != null;
+    });
   }
 
   CoversIntentResult? _result;

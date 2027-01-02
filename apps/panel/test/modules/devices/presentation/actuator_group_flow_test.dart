@@ -334,6 +334,65 @@ void main() {
     },
   );
   testWidgets(
+    'resume waits for fresh room controls after a pending cover read',
+    (tester) async {
+      final state = CoversStateModel.fromJson({
+        'has_covers': true,
+        'group_operations': [
+          {'operation': 'open', 'commandable': true, 'reasons': <String>[]},
+        ],
+      }, spaceId: 'room');
+      final reads = <Completer<CoversStateModel?>>[];
+      final view = localized(
+        Scaffold(
+          body: GroupedCoversRoomControls(
+            state: state,
+            reload: () {
+              reads.add(Completer());
+              return reads.last.future;
+            },
+            send: (_) async => null,
+          ),
+        ),
+      );
+      Future<void> show(bool enabled) =>
+          tester.pumpWidget(TickerMode(enabled: enabled, child: view));
+
+      await show(true);
+      reads.single.complete(state);
+      await tester.pumpAndSettle();
+      expect(coverButtonEnabled(tester, 'open'), isTrue);
+      await tester.pump(const Duration(seconds: 5));
+      await show(false);
+      await show(true);
+      expect(reads, hasLength(2));
+      reads.last.complete(state);
+      await tester.pumpAndSettle();
+      expect(reads, hasLength(3));
+      expect(coverButtonEnabled(tester, 'open'), isFalse);
+      // The next poll must not supersede a slow, fresh read.
+      await tester.pump(const Duration(seconds: 5));
+      reads.last.complete(state);
+      await tester.pumpAndSettle();
+      expect(reads, hasLength(3));
+      expect(coverButtonEnabled(tester, 'open'), isTrue);
+
+      await tester.pump(const Duration(seconds: 5));
+      await show(false);
+      await show(true);
+      await show(false);
+      reads.last.complete(state);
+      await tester.pump(const Duration(seconds: 10));
+      expect(reads, hasLength(4));
+      await show(true);
+      expect(reads, hasLength(5));
+      expect(coverButtonEnabled(tester, 'open'), isFalse);
+      await tester.pumpWidget(const SizedBox());
+      reads.last.complete(state);
+      await tester.pump();
+    },
+  );
+  testWidgets(
     'queues a fresh post-command room read behind an in-flight periodic read',
     (tester) async {
       CoversStateModel state(bool enabled) => CoversStateModel.fromJson({

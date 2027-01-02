@@ -78,6 +78,8 @@ class _AppBodyState extends State<AppBody> {
   void initState() {
     super.initState();
 
+    _overlayManager.observeLifecycle();
+
     // Initialize overlay providers early — _syncStateWithRepository uses them
     _connectionOverlayProvider = ConnectionOverlayProvider(
       overlayManager: _overlayManager,
@@ -366,56 +368,52 @@ class _AppBodyState extends State<AppBody> {
         ),
       ],
       builder: (context, child) {
-        return Stack(
-          children: [
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => _inactivityOverlayProvider.resetTimer(),
-              onPanDown: (DragDownDetails details) => _inactivityOverlayProvider.resetTimer(),
-              onPanStart: (details) {
-                // Reset flag at the start of each new gesture
-                _swipeActionTriggered = false;
-                _swipeStartPosition = details.globalPosition;
-              },
-              onPanUpdate: (details) {
-                if (_swipeStartPosition == null || _swipeActionTriggered) return;
+        return PanelLayers(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => _inactivityOverlayProvider.resetTimer(),
+            onPanDown: (DragDownDetails details) => _inactivityOverlayProvider.resetTimer(),
+            onPanStart: (details) {
+              // Reset flag at the start of each new gesture
+              _swipeActionTriggered = false;
+              _swipeStartPosition = details.globalPosition;
+            },
+            onPanUpdate: (details) {
+              if (_swipeStartPosition == null || _swipeActionTriggered) return;
 
-                final delta = details.globalPosition - _swipeStartPosition!;
-                // Check if the swipe is vertical enough
-                if (!_isSwipingVertically && delta.dy.abs() > delta.dx.abs()) {
-                  _isSwipingVertically = true;
-                }
+              final delta = details.globalPosition - _swipeStartPosition!;
+              // Check if the swipe is vertical enough
+              if (!_isSwipingVertically && delta.dy.abs() > delta.dx.abs()) {
+                _isSwipingVertically = true;
+              }
 
-                // Once confirmed vertical, decide swipe direction
-                if (_isSwipingVertically) {
-                  if (delta.dy > 20) {
-                    // Swipe down detected - only trigger once per gesture
-                    // Set flag immediately to prevent multiple triggers
-                    _swipeActionTriggered = true;
-                    // Check if settings is already open to prevent multiple navigations
-                    if (!_isSettingsOpen) {
-                      _navigator.navigateTo(AppRouteNames.settings);
-                    }
-                  } else if (delta.dy < -20) {
-                    // Swipe up detected
+              // Once confirmed vertical, decide swipe direction
+              if (_isSwipingVertically) {
+                if (delta.dy > 20) {
+                  // Swipe down detected - only trigger once per gesture
+                  // Set flag immediately to prevent multiple triggers
+                  _swipeActionTriggered = true;
+                  // Check if settings is already open to prevent multiple navigations
+                  if (!_isSettingsOpen) {
+                    _navigator.navigateTo(AppRouteNames.settings);
                   }
+                } else if (delta.dy < -20) {
+                  // Swipe up detected
                 }
-              },
-              onPanEnd: (_) {
-                _swipeStartPosition = null;
-                _isSwipingVertically = false;
-                _swipeActionTriggered = false;
-              },
-              onPanCancel: () {
-                _swipeStartPosition = null;
-                _isSwipingVertically = false;
-                _swipeActionTriggered = false;
-              },
-              child: child,
-            ),
-            // All overlays rendered through the unified OverlayManager
-            const OverlayRenderer(),
-          ],
+              }
+            },
+            onPanEnd: (_) {
+              _swipeStartPosition = null;
+              _isSwipingVertically = false;
+              _swipeActionTriggered = false;
+            },
+            onPanCancel: () {
+              _swipeStartPosition = null;
+              _isSwipingVertically = false;
+              _swipeActionTriggered = false;
+            },
+            child: child,
+          ),
         );
       },
       initialRoute: AppRouteNames.root,

@@ -61,6 +61,7 @@ import 'dart:math' as math;
 
 import 'package:event_bus/event_bus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/plugins/spaces-home-control/presentation/widgets/climate_temperature_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -381,7 +382,8 @@ class ClimateDomainViewPage extends StatefulWidget {
   State<ClimateDomainViewPage> createState() => _ClimateDomainViewPageState();
 }
 
-class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
+class _ClimateDomainViewPageState extends State<ClimateDomainViewPage>
+    with PanelVisibility<ClimateDomainViewPage> {
   final ScreenService _screenService = locator<ScreenService>();
 
   /// Optional services; resolved in initState. Listeners on Spaces, Devices, Intents.
@@ -829,6 +831,11 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
   static ClimateDevice? _heroDevice(List<ClimateDevice> devices) =>
       devices.where((d) => d.isPrimary).firstOrNull ?? devices.firstOrNull;
 
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    _comfort?.visible = visible;
+  }
+
   /// Follows the hero's own thermostat when it is virtual: its comfort
   /// presets and running override sit in the hero (spec §6). Any other
   /// device's comfort stays on its own screen.
@@ -851,7 +858,10 @@ class _ClimateDomainViewPageState extends State<ClimateDomainViewPage> {
     // unlocked, and the hero says why.
     final locked = _isLocked(view);
     if (comfort == null) {
-      _comfort = VirtualThermostatComfortController(deviceId: id)
+      _comfort = VirtualThermostatComfortController(
+        deviceId: id,
+        visible: panelVisible,
+      )
         ..disabled = locked
         ..addListener(_onComfortChanged);
     } else {

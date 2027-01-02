@@ -291,6 +291,28 @@ void main() {
     });
   });
 
+  test('a hidden picture ages without any callbacks, including offline', () {
+    _run((h) {
+      h.poller.setActive(true);
+      h.image();
+      h.poller.setActive(true, visible: false);
+      final told = h.told;
+      expect(h.async.pendingTimers, isEmpty);
+      h.async.elapse(const Duration(minutes: 1));
+      expect(h.told, told);
+      h.poller.setActive(false);
+      expect(h.poller.shownAge, const Duration(minutes: 1));
+      expect(h.told, told + 1);
+      h.poller.setActive(false, visible: false);
+      expect(h.async.pendingTimers, isEmpty);
+      h.async.elapse(const Duration(minutes: 5));
+      h.poller.setActive(false);
+      expect(h.poller.bytes, isNull);
+      expect(h.requests, hasLength(1));
+      expect(h.async.pendingTimers, isEmpty);
+    });
+  });
+
   test('a short pause does not ask sooner than the interval', () {
     _run((h) {
       h.poller.setActive(true);

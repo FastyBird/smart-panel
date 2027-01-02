@@ -26,6 +26,42 @@ void main() {
     });
   });
 
+  test(
+    'covering a lookup stops retries and never duplicates an in-flight read',
+    () {
+      fakeAsync((async) {
+        var reads = 0;
+        final first = Completer<bool>();
+        final lookup = CameraLookup(active: false)
+          ..start(() async {
+            reads++;
+            return reads == 1 ? first.future : false;
+          });
+        async.elapse(const Duration(minutes: 1));
+        expect(reads, 0);
+        lookup
+          ..active = true
+          ..active = false
+          ..active = true;
+        expect(reads, 1);
+        first.complete(false);
+        async.flushMicrotasks();
+        lookup.active = false;
+        expect(async.pendingTimers, isEmpty);
+        async.elapse(const Duration(minutes: 1));
+        expect(reads, 1);
+        lookup
+          ..active = true
+          ..active = true;
+        expect(reads, 2);
+        async.elapse(CameraLookup.firstDelay);
+        expect(reads, 3);
+        lookup.cancel();
+        expect(async.pendingTimers, isEmpty);
+      });
+    },
+  );
+
   test('a new request replaces the one before it', () {
     fakeAsync((async) {
       final first = Completer<bool>();

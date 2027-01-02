@@ -20,6 +20,7 @@ import 'package:fastybird_smart_panel/core/widgets/offline_note.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/deck/presentation/widgets/domain_state_view.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/device_detail_config.dart';
@@ -109,7 +110,8 @@ class SensorDetailView extends StatefulWidget {
   State<SensorDetailView> createState() => _SensorDetailViewState();
 }
 
-class _SensorDetailViewState extends State<SensorDetailView> {
+class _SensorDetailViewState extends State<SensorDetailView>
+    with PanelVisibility<SensorDetailView> {
   static const _ranges = [
     TimeRange.oneHour,
     TimeRange.oneDay,
@@ -149,6 +151,9 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   /// Whether a request is under way, a quiet one too.
   bool _inFlight = false;
 
+  /// A read started before the layer was covered cannot refresh it on return.
+  bool _reloadQueued = false;
+
   /// Whether the first value came while a request was under way, which may
   /// have missed it.
   bool _again = false;
@@ -173,9 +178,15 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   // --------------------------------------------------------------------------
 
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void onPanelVisibilityChanged(bool visible) {
+    _timer?.cancel();
+    if (!visible) return;
+    _ticks = 0;
+    if (_inFlight) {
+      _reloadQueued = true;
+    } else {
+      _load(quiet: _history != null && !_loading);
+    }
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
@@ -268,6 +279,13 @@ class _SensorDetailViewState extends State<SensorDetailView> {
   /// Loads the history of [_range]. A [quiet] load shows nothing until it is
   /// done, and keeps what there is when it fails.
   Future<void> _load({bool quiet = false}) async {
+    if (!panelVisible) {
+      if (!quiet) {
+        _request++;
+        _inFlight = false;
+      }
+      return;
+    }
     final sensor = _sensor;
     final property = sensor?.property;
     if (sensor == null || property == null) {
@@ -284,6 +302,7 @@ class _SensorDetailViewState extends State<SensorDetailView> {
     final range = _range;
     final known = _changes.toSet();
     _inFlight = true;
+    _reloadQueued = false;
     _again = false;
     if (!quiet) {
       _loading = true;
@@ -302,13 +321,18 @@ class _SensorDetailViewState extends State<SensorDetailView> {
       history = null;
     }
     if (!mounted || request != _request) return;
+    _inFlight = false;
+    if (!panelVisible) return;
+    if (_reloadQueued) {
+      unawaited(_load(quiet: quiet));
+      return;
+    }
     // While the gateway cannot read its history, it answers from memory, which
     // may have no points. What was there before still holds.
     final emptied =
         (history?.isEmpty ?? false) && !(_historyOf(sensor)?.isEmpty ?? true);
     if (quiet && emptied) history = null;
 
-    _inFlight = false;
     _changed(() {
       _loading = false;
       if (history != null) {

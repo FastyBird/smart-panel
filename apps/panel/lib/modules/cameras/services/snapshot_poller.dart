@@ -43,6 +43,7 @@ class SnapshotPoller extends ChangeNotifier {
   final DateTime Function() _clock;
 
   bool _active = false;
+  bool _visible = true;
   bool _disposed = false;
 
   /// The request on its way. An answer to any other one is too late.
@@ -88,8 +89,27 @@ class SnapshotPoller extends ChangeNotifier {
 
   /// Starts or stops asking. Stopping cancels the request on its way and
   /// keeps the picture, which goes on growing old.
-  void setActive(bool active) {
-    if (_disposed || active == _active) return;
+  /// A visible offline camera still shows its age. A hidden one needs no
+  /// age callbacks at all: recompute from the timestamp when it returns.
+  void setActive(bool online, {bool visible = true}) {
+    if (_disposed) return;
+    final resumingPicture = !_visible && visible && _bytes != null;
+    if (visible != _visible) {
+      _visible = visible;
+      _ageing?.cancel();
+      if (visible && _bytes != null) {
+        if (bytes == null) {
+          _dropPicture();
+        } else {
+          _scheduleAge();
+        }
+      }
+    }
+    final active = visible && online;
+    if (active == _active) {
+      if (resumingPicture) notifyListeners();
+      return;
+    }
     _active = active;
 
     if (!active) {
@@ -103,7 +123,7 @@ class SnapshotPoller extends ChangeNotifier {
     final before = status;
     _without = SnapshotStatus.loading;
     if (bytes == null) _dropPicture();
-    if (status != before) notifyListeners();
+    if (resumingPicture || status != before) notifyListeners();
 
     // The wall clock may have been set back in the meantime.
     final wait = _earliest?.difference(_clock()) ?? Duration.zero;

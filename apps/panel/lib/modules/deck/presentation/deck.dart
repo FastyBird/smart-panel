@@ -350,7 +350,10 @@ class _DeckDashboardScreenState extends State<DeckDashboardScreen>
                         });
                       },
                       itemCount: widgets.length,
-                      itemBuilder: (context, index) => widgets[index % widgets.length],
+                      itemBuilder: (context, index) => TickerMode(
+                        enabled: index == _currentIndex,
+                        child: widgets[index],
+                      ),
                     ),
                   );
 

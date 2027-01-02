@@ -57,7 +57,7 @@ class SecurityOverlayProvider {
 	String? _askNext;
 
 	/// Asks them one after the other, however many there are.
-	final CameraLookup _lookup = CameraLookup();
+	final CameraLookup _lookup = CameraLookup(active: false);
 	bool _isAsking = false;
 
 	bool _isInitialized = false;
@@ -90,6 +90,7 @@ class SecurityOverlayProvider {
 			colorScheme: OverlayColorScheme.error,
 		));
 
+		_overlayManager.addListener(_onVisibilityChanged);
 		_securityController.addListener(_onSecurityStateChanged);
 		_devicesService.addListener(_onCamerasChanged);
 		_cameras.addListener(_onCamerasChanged);
@@ -103,11 +104,16 @@ class SecurityOverlayProvider {
 		if (!_isInitialized) return;
 		_isInitialized = false;
 
+		_overlayManager.removeListener(_onVisibilityChanged);
 		_securityController.removeListener(_onSecurityStateChanged);
 		_devicesService.removeListener(_onCamerasChanged);
 		_cameras.removeListener(_onCamerasChanged);
 		_lookUp(const []);
 		_overlayManager.unregister(SecurityOverlayIds.alert);
+	}
+
+	void _onVisibilityChanged() {
+		_lookup.active = _overlayManager.canRunVisuals(SecurityOverlayIds.alert);
 	}
 
 	void _onSecurityStateChanged() {
@@ -182,6 +188,7 @@ class SecurityOverlayProvider {
 		_isAsking = true;
 		try {
 			while (true) {
+				if (!_lookup.active) return _unanswered.isEmpty;
 				final waiting = _unanswered.entries.where(
 					(e) => !asked.contains(e.value),
 				);

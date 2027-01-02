@@ -4,6 +4,7 @@ import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/screen.dart';
 import 'package:fastybird_smart_panel/core/utils/theme.dart';
 import 'package:fastybird_smart_panel/core/widgets/base_card.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_detection_pills.dart';
 import 'package:fastybird_smart_panel/modules/cameras/presentation/widgets/camera_snapshot_view.dart';
@@ -62,9 +63,10 @@ class CameraGrid extends StatefulWidget {
   State<CameraGrid> createState() => _CameraGridState();
 }
 
-class _CameraGridState extends State<CameraGrid> {
+class _CameraGridState extends State<CameraGrid>
+    with PanelVisibility<CameraGrid> {
   final CamerasRepository _repository = locator<CamerasRepository>();
-  final CameraLookup _all = CameraLookup();
+  final CameraLookup _all = CameraLookup(active: false);
 
   /// The lookups of single cameras, by device.
   final Map<String, CameraLookup> _single = {};
@@ -73,6 +75,17 @@ class _CameraGridState extends State<CameraGrid> {
   void initState() {
     super.initState();
     _all.start(_repository.fetchAll);
+  }
+
+  @override
+  bool get requireCurrentRoute => true;
+
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    _all.active = visible;
+    for (final lookup in _single.values) {
+      lookup.active = visible;
+    }
   }
 
   @override
@@ -85,9 +98,9 @@ class _CameraGridState extends State<CameraGrid> {
     for (final camera in widget.cameras) {
       final before = gone.remove(camera.id);
       if (setEquals(before, cameraChannelsOf(camera))) continue;
-      (_single[camera.id] ??= CameraLookup()).start(
-        () => _repository.fetchOne(camera.id),
-      );
+      (_single[camera.id] ??= CameraLookup(
+        active: panelVisible,
+      )).start(() => _repository.fetchOne(camera.id));
     }
     for (final id in gone.keys) {
       _single.remove(id)?.cancel();

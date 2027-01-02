@@ -14,6 +14,7 @@ import 'package:fastybird_smart_panel/core/widgets/mode_selector.dart';
 import 'package:fastybird_smart_panel/core/widgets/outcome_indicator.dart';
 import 'package:fastybird_smart_panel/core/widgets/page_header.dart';
 import 'package:fastybird_smart_panel/core/widgets/skeleton.dart';
+import 'package:fastybird_smart_panel/features/overlay/presentation/panel_visibility.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations.dart';
 import 'package:fastybird_smart_panel/l10n/app_localizations_en.dart';
 import 'package:fastybird_smart_panel/modules/devices/presentation/device_details/virtual_thermostat.dart';
@@ -42,7 +43,8 @@ class NativeThermostatDeviceDetail extends StatefulWidget {
 }
 
 class _NativeThermostatDeviceDetailState
-    extends State<NativeThermostatDeviceDetail> {
+    extends State<NativeThermostatDeviceDetail>
+    with PanelVisibility<NativeThermostatDeviceDetail> {
   static const _deadline = Duration(seconds: 10);
   static const _freshness = Duration(seconds: 15);
 
@@ -105,7 +107,16 @@ class _NativeThermostatDeviceDetailState
       _connected = _socket!.isConnected;
       _socket!.addConnectionListener(_connectionChanged);
     }
-    unawaited(_refresh());
+  }
+
+  @override
+  void onPanelVisibilityChanged(bool visible) {
+    _poll?.cancel();
+    _clock?.cancel();
+    if (!visible) return;
+    if (_seenFresh && !_fresh) _dropUnknown();
+    _seenFresh = _fresh;
+    if (_readToken == null) unawaited(_refresh());
     _poll = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!_guarded && !_busy && _readToken == null) unawaited(_refresh());
     });
@@ -225,7 +236,7 @@ class _NativeThermostatDeviceDetailState
     _failed = false;
     _uncertain = false;
     _refused = false;
-    unawaited(_refresh());
+    if (panelVisible) unawaited(_refresh());
   }
 
   void _connectionChanged(bool connected) {
@@ -236,7 +247,7 @@ class _NativeThermostatDeviceDetailState
       if (_busy) _uncertain = true;
       _fence();
     });
-    if (connected) unawaited(_refresh());
+    if (connected && panelVisible) unawaited(_refresh());
   }
 
   @override
