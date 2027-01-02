@@ -178,9 +178,7 @@
 			"loaded": "Ninguna entrada cargada | {count} entrada cargada | {count} entradas cargadas",
 			"stale": "No se pudo actualizar el registro. Estas líneas pueden estar desactualizadas."
 		},
-		"aboutLanguageSettings": "Configura el idioma de la interfaz, la zona horaria, el formato de hora y las unidades de medida del panel inteligente. Estos ajustes afectan cómo se muestran las fechas, horas, temperaturas y medidas en todo el sistema.",
-		"aboutSystemSettings": "Administra la configuración de registros a nivel de sistema. Selecciona qué niveles de severidad de registro monitorear y mostrar en los registros de la aplicación.",
-		"aboutHouseModeSettings": "Establece el modo actual de la casa para controlar cómo se comportan el panel inteligente y los dispositivos conectados. El modo Casa es para ocupación normal, el modo Ausente es para cuando no hay nadie en casa, y el modo Noche es para las horas de sueño.",
+		"aboutHouseModeSettings": "Lo usan las automatizaciones, las pantallas y Buddy.",
 		"aboutHouseLocation": "La latitud y la longitud de la casa. Con ellas el Smart Panel calcula por sí mismo, sin un servicio meteorológico, la salida y la puesta del sol para las tarjetas de automatización de amanecer, atardecer y día o noche. Deje ambos campos vacíos para quitar la ubicación."
 	},
 	"fields": {
@@ -324,7 +322,7 @@
 				}
 			},
 			"houseMode": {
-				"title": "Modo de la casa",
+				"title": "Modo actual",
 				"description": "Configuración actual del modo de la casa",
 				"placeholder": "Seleccionar modo de la casa",
 				"values": {

@@ -10,6 +10,8 @@ It’s designed to run on embedded devices (like Raspberry Pi), giving users a *
 
 Built with **Flutter**, it’s optimized for **performance**, **simplicity**, and **customization**.
 
+Before upgrading an Android installation, [check the signing certificate and migration steps](../../docs/android-release-signing.md).
+
 ---
 
 ## ✨ Key Features

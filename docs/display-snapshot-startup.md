@@ -23,7 +23,9 @@ after that publication. Configuration, system health, display settings and Buddy
 The scoped modules skip catalogue, child and control reads. Room observations, camera capabilities and
 media details load on demand. A display with the Security view requests the ten most recent events
 when the Events list first opens. A ring queued during startup expires after 60 seconds. Time spent
-in the queue counts against its on-screen lifetime.
+in the queue and a credible source-to-gateway delay both count against its on-screen lifetime.
+Snapshot alerts have no individual gateway IDs. Only group acknowledgement is offered until
+live security status provides real IDs.
 
 ## Publication and recovery
 

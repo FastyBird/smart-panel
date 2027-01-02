@@ -69,6 +69,9 @@ class _Weather extends ChangeNotifier implements WeatherService {
   final bool hasLoadedLocations;
 
   @override
+  bool get hasWeatherSelection => false;
+
+  @override
   final bool hasLocationsLoadFailed;
 
   @override

@@ -64,6 +64,8 @@ Configuration tests cover reordered or failed reads and house mode arriving befo
 A settings update during discovery keeps the negotiated versions. A deleted display loses them. A disposed
 display cannot restore listeners. Tests also cover private completions ahead of socket and REST responses,
 reports during the slider debounce and requested media endpoints across reconnects.
+Additional tests cover a media page opened while the stream is paused, disposal during a room batch,
+a failed second observation, delayed but valid intent creation and live mode changes around GET and PATCH.
 Widget tests cover failed pairing resets, local recovery, the Settings gesture, delayed rings and lazy loading of the Security events list.
 
 ## 6. Technical constraints

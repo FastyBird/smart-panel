@@ -112,6 +112,7 @@ class AutomationsRepository extends ChangeNotifier {
     if (_disposed) return;
 
     _changedAt[id] = ++_seq;
+    if (_readingSnapshot) _removedDuringRead.add(id);
 
     _replace({..._data}..remove(id));
     _prune();
@@ -127,20 +128,34 @@ class AutomationsRepository extends ChangeNotifier {
     }, notifyListeners);
   }
 
+  // Only one snapshot GET is active. Its tombstones must outlive the PATCH
+  // request itself, even when no other automation request remains in flight.
+  final _removedDuringRead = <String>{};
+  bool _readingSnapshot = false;
+
+  void beginSnapshot() {
+    _readingSnapshot = true;
+    _removedDuringRead.clear();
+  }
+
   void stageSnapshot(SnapshotBatch batch, Map<String, AutomationModel> next) {
     batch.replace(() {
-      _resetAt = ++_seq;
-      _changedAt.clear();
-      // A toggle can finish while the snapshot is in transit. Retain its
-      // newer revision only for an automation that is still in scope.
+      _readingSnapshot = false;
+      next.removeWhere((id, _) => _removedDuringRead.contains(id));
+      _removedDuringRead.clear();
+      // Keep compatible in-flight toggles. A scope exit or room change
+      // fences the old PATCH even if a later snapshot brings the ID back.
       for (final item in _data.values) {
         final row = next[item.id];
-        if (row != null && row.spaceId == item.spaceId &&
-            row.revision < item.revision) {
+        if (row == null || row.spaceId != item.spaceId) {
+          _changedAt[item.id] = ++_seq;
+        } else if (row.revision < item.revision) {
           next[item.id] = item;
         }
       }
+      _listAppliedFrom = ++_seq;
       _data = next;
+      _prune();
     }, notifyListeners);
   }
 
@@ -148,6 +163,8 @@ class AutomationsRepository extends ChangeNotifier {
     if (_disposed) return;
 
     _resetAt = ++_seq;
+    _readingSnapshot = false;
+    _removedDuringRead.clear();
 
     _replace({});
     _prune();
@@ -317,6 +334,7 @@ class AutomationsRepository extends ChangeNotifier {
     if (!_unchangedSince(id, startedAt) || !next.containsKey(id)) return;
 
     _changedAt[id] = startedAt;
+    if (_readingSnapshot) _removedDuringRead.add(id);
     next.remove(id);
   }
 

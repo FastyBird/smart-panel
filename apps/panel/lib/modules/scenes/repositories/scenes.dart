@@ -221,7 +221,20 @@ class ScenesRepository extends Repository<SceneModel> {
             : <CompositeCommandOutcome>[];
 
         if (requiresResults && composites.isEmpty && failureCount == 0) {
-          return TriggerSceneResult.unconfirmed();
+          // A hidden ordinary target also requires action results. A count
+          // alone or a malformed composite cannot confirm that operation.
+          if (!dispatchResult.success ||
+              actionResults is! List ||
+              actionResults.isEmpty ||
+              actionResults.length != successCount ||
+              !actionResults.every(
+                (row) =>
+                    row is Map &&
+                    row['success'] == true &&
+                    row['composite'] == null,
+              )) {
+            return TriggerSceneResult.unconfirmed();
+          }
         }
 
         return TriggerSceneResult(

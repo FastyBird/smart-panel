@@ -44,9 +44,6 @@ class DoorbellOverlayProvider {
   /// How long more rings of a doorbell are ignored after Dismiss or Details.
   static const Duration quietAfterAnswer = Duration(seconds: 10);
 
-  /// A ring that took longer than this to arrive is over.
-  static const Duration tooLate = ChannelInputOccurrencesService.ringLifetime;
-
   /// No ring takes longer than this to arrive: the source's clock is wrong.
   static const Duration wrongClock = Duration(minutes: 10);
 
@@ -109,10 +106,9 @@ class DoorbellOverlayProvider {
 
   void _onRing(ChannelInputOccurrence ring) {
     final deviceId = ring.deviceId;
-    final waited = _occurrences.bufferedFor(ring);
+    final waited = _occurrences.bufferedFor(ring) + _deliveryDelay(ring);
     if (!_isEnabled() ||
         waited >= visibleFor ||
-        _isLate(ring, waited) ||
         _isQuiet(deviceId) ||
         // The panel does not know it: it is hidden, or gone.
         _devicesService.getDevice(deviceId) == null) {
@@ -141,12 +137,12 @@ class DoorbellOverlayProvider {
 
   /// Only the source-to-backend delay can indicate clock skew. Local queue
   /// time is measured independently of either clock.
-  bool _isLate(ChannelInputOccurrence ring, Duration waited) {
+  Duration _deliveryDelay(ChannelInputOccurrence ring) {
     final happenedAt = ring.happenedAt;
-    if (happenedAt == null) return false;
+    if (happenedAt == null) return Duration.zero;
     final delay = ring.receivedAt.difference(happenedAt);
 
-    return !delay.isNegative && delay <= wrongClock && delay + waited > tooLate;
+    return !delay.isNegative && delay <= wrongClock ? delay : Duration.zero;
   }
 
   bool _isQuiet(String deviceId) {

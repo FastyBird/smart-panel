@@ -12,7 +12,6 @@ import 'package:flutter/services.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 
 enum _Setting {
-	speaker,
 	speakerVolume,
 	microphoneVolume,
 }
@@ -32,7 +31,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 	bool get _audioOutputSupported => _repository.audioOutputSupported;
 	bool get _audioInputSupported => _repository.audioInputSupported;
 
-	bool get _hasSpeakerEnabled => shown(_Setting.speaker, _repository.hasSpeakerEnabled);
+	bool get _hasSpeakerEnabled => shown(SettingChoices.speaker, _repository.hasSpeakerEnabled);
 	int get _speakerVolume => shown(_Setting.speakerVolume, _repository.speakerVolume);
 
 	bool get _hasMicrophoneEnabled => shown(SettingChoices.microphone, _repository.hasMicrophoneEnabled);
@@ -119,7 +118,7 @@ class _AudioSettingsPageState extends State<AudioSettingsPage>
 		HapticFeedback.lightImpact();
 
 		await saveSetting(
-			_Setting.speaker,
+			SettingChoices.speaker,
 			state,
 			save: _repository.setSpeakerState,
 			apply: _applySpeaker,

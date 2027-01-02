@@ -22,12 +22,16 @@ import 'package:fastybird_smart_panel/modules/dashboard/export.dart';
 import 'package:fastybird_smart_panel/modules/dashboard/module.dart';
 import 'package:fastybird_smart_panel/modules/deck/export.dart';
 import 'package:fastybird_smart_panel/modules/devices/export.dart';
+import 'package:fastybird_smart_panel/modules/devices/constants.dart';
 import 'package:fastybird_smart_panel/modules/devices/module.dart';
+import 'package:fastybird_smart_panel/modules/devices/services/channel_input_occurrences.dart';
 import 'package:fastybird_smart_panel/modules/displays/repositories/display.dart';
 import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
 import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
 import 'package:fastybird_smart_panel/modules/intents/module.dart';
 import 'package:fastybird_smart_panel/modules/scenes/export.dart';
+import 'package:fastybird_smart_panel/modules/security/constants.dart';
+import 'package:fastybird_smart_panel/modules/security/module.dart';
 import 'package:fastybird_smart_panel/modules/security/repositories/security_status.dart';
 import 'package:fastybird_smart_panel/modules/spaces/repositories/spaces.dart';
 import 'package:fastybird_smart_panel/modules/weather/module.dart';
@@ -159,6 +163,22 @@ Map<String, dynamic> _fixture(String name) {
   return jsonDecode(File('$directory/$name.json').readAsStringSync());
 }
 
+class _EventSocket extends SocketService {
+  final handlers = <String, void Function(String, Map<String, dynamic>)>{};
+
+  @override
+  void registerEventHandler(
+    String event,
+    void Function(String, Map<String, dynamic>) callback,
+  ) {
+    super.registerEventHandler(event, callback);
+    handlers[event] = callback;
+  }
+
+  void deliver(String event, Map<String, dynamic> body) =>
+      handlers[event]!(event, body);
+}
+
 class _Panel {
   _Panel(String name) : envelope = _fixture(name);
 
@@ -167,8 +187,9 @@ class _Panel {
   final requests = <String>[];
   final selections = <Map<String, dynamic>>[];
   int? rejectNext;
+  bool explicit = false;
   final dio = Dio(BaseOptions(headers: {'Authorization': 'Bearer test'}));
-  final socket = SocketService();
+  final socket = _EventSocket();
   late final DisplaySnapshotService snapshots;
   late final DeckService deck;
   Map<String, dynamic>? sceneResult;
@@ -211,6 +232,8 @@ class _Panel {
             _me => <String, dynamic>{
               'id': data['display_id'],
               'space_id': data['space_id'],
+              if (explicit) 'home_mode': 'explicit',
+              if (explicit) 'home_page_id': data['home']['page_id'],
               'mac_address': '00:00:00:00:00:01',
               'version': '1',
               'screen_width': 1280,
@@ -268,7 +291,9 @@ class _Panel {
     locator.registerSingleton(
       ConfigModuleService(apiClient: api, socketService: socket, dio: dio),
     );
-    locator.registerSingleton(SecurityStatusRepository(dio: dio));
+    final security = SecurityModuleService(dio: dio, socketService: socket);
+    locator.registerSingleton(security.statusRepository);
+    await security.initialize(scoped: true);
     locator.registerSingleton(
       EnergyRepository(service: EnergyService(dio: dio)),
     );
@@ -294,6 +319,7 @@ class _Panel {
       display: display,
       socket: socket,
       wait: (_) async {},
+      onBeginRead: security.statusRepository.beginRead,
     );
     locator.registerSingleton(snapshots);
     deck = DeckModuleService(
@@ -336,7 +362,7 @@ void scopedStartupTests() {
         locator<DashboardService>().pages.keys,
         orderedEquals(data.pages.map((p) => p.id)),
       );
-      expect(panel.deck.startItem?.id, data.home?.pageId);
+      expect(panel.deck.startItem, isA<SystemViewItem>());
       expect(locator<DeviceValidationRepository>().firstLoadComplete, isTrue);
       expect(
         locator<EnergyRepository>().headerSummaryFor('home', EnergyRange.today),
@@ -418,7 +444,6 @@ void scopedStartupTests() {
         // page. Give each independent selection exactly that page.
         final page = _fixture('nested')['data']['pages'].first;
         panel.data['pages'].insert(0, page);
-        final expectedHome = panel.data['home']['page_id'];
         await panel.start();
         final dashboard = locator<DashboardService>();
         final tile = dashboard.pages[page['id']]!.cards.single.tiles.single;
@@ -435,8 +460,71 @@ void scopedStartupTests() {
         expect(channel.properties.any((p) => p.id == source.property), isTrue);
         expect(panel.deck.scopedCounts?.lights, 1);
         expect(panel.deck.scopedCounts?.sensors, 0);
-        expect(panel.deck.startItem?.id, expectedHome);
+        expect(panel.deck.startItem, isA<SystemViewItem>());
         expect(panel.requests, hasLength(3));
+      },
+    );
+  }
+
+  test(
+    'only admitted doorbells ring, while an independent alarm outranks an older read',
+    () async {
+      final panel = _Panel('kitchen');
+      final bell = panel.data['devices'].first['id'];
+      panel.data['doorbell_device_ids'] = [bell];
+      await panel.start();
+      final occurrences = locator<ChannelInputOccurrencesService>();
+      void ring(String id) => panel.socket
+          .deliver(DevicesModuleConstants.channelInputOccurrenceEvent, {
+            'id': 'ring',
+            'deviceId': id,
+            'channelId': 'button',
+            'channelCategory': 'doorbell',
+            'event': 'single_press',
+            'timestamp': '2026-12-19T20:47:00.500Z',
+          });
+      ring('another-panel');
+      expect(occurrences.takeStartupRing(), isNull);
+      ring(bell);
+      expect(occurrences.takeStartupRing()?.deviceId, bell);
+      panel.snapshots.invalidate();
+      ring(bell);
+      expect(occurrences.takeStartupRing(), isNull);
+      final security = locator<SecurityStatusRepository>();
+      final loading = panel.snapshots.refresh();
+      panel.socket.deliver(SecurityModuleConstants.securityStatusEvent, {
+        'has_critical_alert': true,
+        'active_alerts': [
+          {
+            'type': 'smoke',
+            'severity': 'critical',
+            'timestamp': '2026-12-19T20:47:00Z',
+          },
+        ],
+      });
+      expect(security.status.hasCriticalAlert, isTrue);
+      expect(await loading, DisplaySnapshotResult.ready);
+      expect(security.status.hasCriticalAlert, isTrue);
+      panel.socket.deliver(SecurityModuleConstants.securityStatusEvent, {
+        'has_critical_alert': false,
+        'active_alerts': [],
+      });
+      expect(security.status.hasCriticalAlert, isFalse);
+    },
+  );
+
+  for (final mode in ['fallback', 'explicit']) {
+    test(
+      'an explicit preference opens only an explicitly resolved home page ($mode)',
+      () async {
+        final panel = _Panel('kitchen')..explicit = true;
+        panel.data['home']['resolution_mode'] = mode;
+        await panel.start();
+        if (mode == 'explicit') {
+          expect(panel.deck.startItem?.id, panel.data['home']['page_id']);
+        } else {
+          expect(panel.deck.startItem, isA<SystemViewItem>());
+        }
       },
     );
   }
@@ -464,7 +552,7 @@ void scopedStartupTests() {
         [if (type == 'entry') SystemViewType.entry],
       );
       expect(panel.deck.items.whereType<DomainViewItem>(), isEmpty);
-      expect(panel.deck.startItem?.id, panel.data['home']['page_id']);
+      expect(panel.deck.startItem, panel.deck.items.first);
     });
   }
 
@@ -496,11 +584,11 @@ void scopedStartupTests() {
       expect(panel.snapshots.current!.master!.openRoomId, id);
       expect(panel.deck.scopedCounts?.lights, 1);
       expect(panel.selections.last, {'protocol': '1', 'master_room_id': id});
+      await panel.snapshots.releaseMasterRoom('another-room');
+      expect(panel.snapshots.current!.master!.openRoomId, id);
       panel.envelope['data'] = overview;
-      expect(
-        await panel.snapshots.selectMasterRoom(null),
-        DisplaySnapshotResult.ready,
-      );
+      await panel.snapshots.releaseMasterRoom(id);
+      expect(panel.snapshots.current!.master!.openRoomId, isNull);
       expect(panel.selections.last, {'protocol': '1'});
       expect(panel.deck.scopedCounts, isNull);
       expect(
@@ -635,9 +723,21 @@ void scopedStartupTests() {
           expect(outcome.failureCount, 1);
         }
       }
+      for (final complete in [true, false]) {
+        panel.sceneResult = {
+          'successful_actions': 1,
+          'failed_actions': 0,
+          'action_results': [
+            if (complete) {'action_id': 'ordinary', 'success': true},
+          ],
+        };
+        final outcome = await repository.triggerScene(id);
+        expect(outcome.success, complete);
+        expect(outcome.unconfirmed, !complete);
+      }
       expect(
         panel.requests.skip(3),
-        List.filled(3, 'POST /modules/scenes/scenes/$id/trigger'),
+        List.filled(5, 'POST /modules/scenes/scenes/$id/trigger'),
       );
     },
   );
@@ -672,6 +772,27 @@ void scopedStartupTests() {
     expect(find.text('kitchen'), findsOneWidget);
     expect(panel.requests, hasLength(3));
   });
+
+  testWidgets(
+    'a configured board without active notices shows an empty state',
+    (tester) async {
+      final panel = _Panel('signage');
+      panel.data['board']['announcements'].single['active_until'] =
+          '2000-01-01T00:00:00Z';
+      await tester.runAsync(panel.start);
+      await tester.pumpWidget(
+        _screen(
+          SignageInfoPanelOverviewPage(
+            viewItem: panel.deck.items.single as SystemViewItem,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Active'), findsNothing);
+      expect(find.text('No active announcements'), findsOneWidget);
+      expect(find.text('Announcements are not set up'), findsNothing);
+    },
+  );
 
   testWidgets('scoped signage presents the active announcement alone', (
     tester,

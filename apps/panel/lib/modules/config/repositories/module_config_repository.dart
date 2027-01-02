@@ -13,7 +13,8 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
   T? _data;
   int _revision = 0;
   int _accepted = 0;
-  T Function(T)? _pendingChange;
+  int _changedAt = 0;
+  T Function(T)? _latestChange;
 
   ModuleConfigRepository({
     required String moduleName,
@@ -51,27 +52,29 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
   }
 
   void applyChange(T Function(T) update) {
+    // Protocol 1 sends an absolute mode. Keep only the latest assignment
+    // so an older PATCH can still contribute its other settings.
+    _latestChange = update;
+    _changedAt = ++_revision;
     final current = _data;
-    if (current == null) {
-      // The live delta is an absolute house mode. Keep only the latest
-      // value while the typed repository waits for its first full model.
-      _pendingChange = update;
-      _accepted = ++_revision;
-      return;
-    }
+    if (current == null) return;
     _data = update(current);
-    _accepted = ++_revision;
     notifyListeners();
   }
 
-  void insertConfiguration(Map<String, dynamic> json) => _accept(json, ++_revision);
+  void insertConfiguration(Map<String, dynamic> json) {
+    // A first seed has no request start time. Preserve any buffered delta.
+    _accept(json, _data == null ? 0 : ++_revision);
+  }
 
   void _accept(Map<String, dynamic> json, int revision) {
     try {
       final model = _fromJson(json);
-      final pending = _pendingChange;
-      final newData = pending == null ? model : pending(model);
-      _pendingChange = null;
+      final change = _latestChange;
+      final newData = change != null && revision < _changedAt
+          ? change(model)
+          : model;
+      if (revision >= _changedAt) _latestChange = null;
       if (revision > _accepted) _accepted = revision;
 
       if (_data != newData) {
@@ -125,7 +128,7 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
       final url = '/modules/config/config/module/$_moduleName';
 
       try {
-        // Make the PATCH request using the Dio instance
+        final revision = ++_revision;
         final response = await _dio.patch<Map<String, dynamic>>(
           url,
           data: body,
@@ -139,7 +142,7 @@ class ModuleConfigRepository<T extends Model> extends ChangeNotifier {
         if (rawResponse is Map<String, dynamic> &&
             rawResponse['data'] is Map<String, dynamic>) {
           final configData = rawResponse['data'] as Map<String, dynamic>;
-          insertConfiguration(configData);
+          if (revision > _accepted) _accept(configData, revision);
         }
 
         return true;

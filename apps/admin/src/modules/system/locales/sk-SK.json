@@ -178,9 +178,7 @@
 			"loaded": "Načítaných {count} záznamov | Načítaný {count} záznam | Načítané {count} záznamy | Načítaných {count} záznamov",
 			"stale": "Záznamy sa nepodarilo obnoviť. Tieto riadky môžu byť zastarané."
 		},
-		"aboutLanguageSettings": "Nakonfigurujte jazyk rozhrania, časové pásmo, formát času a merné jednotky pre Smart Panel. Tieto nastavenia ovplyvňujú spôsob zobrazovania dátumov, časov, teplôt a meraní v celom systéme.",
-		"aboutSystemSettings": "Spravujte celosystémovú konfiguráciu logovania. Vyberte, ktoré úrovne závažnosti logov sa majú monitorovať a zobrazovať v aplikačných logoch.",
-		"aboutHouseModeSettings": "Nastavte aktuálny režim domu na ovládanie správania Smart Panelu a pripojených zariadení. Režim Doma je pre bežné obývanie, režim Preč keď nie je nikto doma a režim Noc pre spánok.",
+		"aboutHouseModeSettings": "Používajú ho automatizácie, displeje a Buddy.",
 		"aboutHouseLocation": "Zemepisná šírka a dĺžka domu. Smart Panel z nich sám, bez služby počasia, počíta východ a západ slnka pre karty automatizácií východ slnka, západ slnka a deň alebo noc. Ak necháte obe polia prázdne, poloha sa odstráni."
 	},
 	"fields": {
@@ -324,7 +322,7 @@
 				}
 			},
 			"houseMode": {
-				"title": "Režim domu",
+				"title": "Aktuálny režim",
 				"description": "Aktuálne nastavenie režimu domu",
 				"placeholder": "Vyberte režim domu",
 				"values": {

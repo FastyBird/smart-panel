@@ -150,6 +150,12 @@ void stageSpaces(SnapshotBatch batch, DisplaysModuleDataSnapshot snapshot) {
           );
           addUnique(climate, item.id, item);
         case 'covers':
+          final type = channel?.properties
+              .where((p) => p.category.json == 'type')
+              .firstOrNull
+              ?.value
+              ?.value;
+          if (type is String) json['cover_type'] = type;
           final item = CoversTargetModel.fromJson(
             json,
             spaceId: domains.spaceId,

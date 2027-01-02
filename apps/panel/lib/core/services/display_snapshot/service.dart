@@ -308,6 +308,11 @@ class DisplaySnapshotService extends ChangeNotifier {
     }
   }
 
+  Future<void> releaseMasterRoom(String id) async {
+    if (_disposed || _room != id) return;
+    await selectMasterRoom(null);
+  }
+
   Future<DisplaySnapshotResult> selectMasterRoom(String? id) {
     if (_room != id) {
       _room = id;
@@ -316,10 +321,23 @@ class DisplaySnapshotService extends ChangeNotifier {
     return refresh();
   }
 
+  /// A GET in flight at the time of an acknowledgement may predate the write.
+  Future<DisplaySnapshotResult> refreshAfterWrite() async {
+    final pending = _reading;
+    if (pending != null) {
+      final result = await pending;
+      if (result == DisplaySnapshotResult.unauthorized ||
+          result == DisplaySnapshotResult.discarded) {
+        return result;
+      }
+    }
+    return refresh();
+  }
+
   Future<DisplaySnapshotResult> refresh() {
     if (_disposed) return Future.value(DisplaySnapshotResult.discarded);
     _started = true;
-    return _reading ??= _read()
+    return _reading ??= (live ? _read() : _readWithRenewal())
         .then((result) {
           if (_disposed) return DisplaySnapshotResult.discarded;
           // A failure leaves the last coherent maps intact but unavailable to
@@ -344,6 +362,26 @@ class DisplaySnapshotService extends ChangeNotifier {
             _recover();
           }
         });
+  }
+
+  Future<DisplaySnapshotResult> _readWithRenewal() async {
+    final displayId = _display.display?.id;
+    final token = _display.getCurrentToken();
+    final result = await _read();
+    final renewed = _display.getCurrentToken();
+    // Coalesced callers must wait for the replacement too. Allow one
+    // replacement per cycle, never following a reset or another pairing.
+    if (!_disposed &&
+        result == DisplaySnapshotResult.discarded &&
+        displayId != null &&
+        displayId == _display.display?.id &&
+        token != null &&
+        renewed != null &&
+        renewed != token) {
+      invalidate();
+      return _read();
+    }
+    return result;
   }
 
   Future<DisplaySnapshotResult> _read() async {

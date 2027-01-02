@@ -82,6 +82,10 @@
         "outDir": "dist"
       },
       {
+        "include": "modules/system/scripts/android_install.py",
+        "outDir": "dist"
+      },
+      {
         "include": "modules/system/scripts/**/*.sh",
         "outDir": "dist"
       },

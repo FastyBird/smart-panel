@@ -36,7 +36,7 @@ class _Socket extends SocketService {
 
 void main() {
   test(
-    'expired creation cannot replace a local overlay or a newer lock',
+    'expired and delayed creations cannot replace a local overlay or a newer lock',
     () async {
       await locator.reset();
       addTearDown(locator.reset);
@@ -82,6 +82,7 @@ void main() {
       var changes = 0;
       repository.addListener(() => changes++);
       created(older, const Duration(milliseconds: -1));
+      created(older, const Duration(seconds: 5));
       expect(changes, 0);
       expect(repository.getIntent(local.id), same(local));
       expect(
@@ -93,6 +94,8 @@ void main() {
       expect(repository.getIntent(local.id), isNull);
       changes = 0;
       created(older, const Duration(seconds: -5));
+      created(older, const Duration(seconds: 4));
+      repository.remove(older);
       expect(changes, 0);
       expect(
         repository.getIntentIdForProperty(device, channel, property),

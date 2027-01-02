@@ -1,7 +1,8 @@
-import { execFileSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, unlinkSync } from 'fs';
 import inquirer from 'inquirer';
 import { Command, CommandRunner, Option } from 'nest-commander';
+import { join } from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 
@@ -18,15 +19,16 @@ type PanelPlatform = 'flutter-pi-arm64' | 'linux' | 'android';
 interface UpdatePanelOptions {
 	platform?: string;
 	version?: string;
+	alpha?: boolean;
 	beta?: boolean;
+	serial?: string;
 	yes?: boolean;
 	installDir?: string;
 }
 
-const PANEL_ASSET_PATTERNS: Record<PanelPlatform, RegExp> = {
+const PANEL_ASSET_PATTERNS: Record<Exclude<PanelPlatform, 'android'>, RegExp> = {
 	'flutter-pi-arm64': /smart-panel-display-flutterpi-[\w.-]+-arm64\.tar\.gz/,
 	linux: /smart-panel-display-linux-[\w.-]+-x64\.tar\.gz/,
-	android: /smart-panel-display-android-[\w.-]+\.apk/,
 };
 
 const DEFAULT_INSTALL_DIR = '/opt/smart-panel-display';
@@ -52,6 +54,13 @@ export class UpdatePanelCommand extends CommandRunner {
 		console.log('\n\x1b[36m  FastyBird Smart Panel - Panel Update\x1b[0m');
 		console.log('\x1b[90m  ─────────────────────────────────────\x1b[0m\n');
 
+		if ((options?.serial !== undefined || options?.alpha) && options.platform !== 'android') {
+			printError('Use --platform android with --serial or --alpha.');
+			process.exitCode = 1;
+
+			return;
+		}
+
 		// Determine platform
 		let platform: PanelPlatform;
 
@@ -62,6 +71,12 @@ export class UpdatePanelCommand extends CommandRunner {
 		}
 
 		console.log(`  Platform:         \x1b[37m${platform}\x1b[0m`);
+
+		if (platform === 'android') {
+			this.updateAndroid(options ?? {});
+
+			return;
+		}
 
 		// Only the desktop Linux path replaces the local display bundle and restarts its unit, so
 		// only it can damage an install left behind by the retired eLinux build: the two share a
@@ -146,11 +161,7 @@ export class UpdatePanelCommand extends CommandRunner {
 
 		console.log();
 
-		if (platform === 'android') {
-			await this.updateAndroid(matchingAsset);
-		} else {
-			await this.updateLinuxPanel(matchingAsset, installDir, platform);
-		}
+		await this.updateLinuxPanel(matchingAsset, installDir, platform);
 
 		console.log(`\n  \x1b[32m✓\x1b[0m Panel (${platform}) updated to version \x1b[1m${panelInfo.latest}\x1b[0m\n`);
 
@@ -170,6 +181,23 @@ export class UpdatePanelCommand extends CommandRunner {
 		}
 
 		return val;
+	}
+
+	@Option({
+		flags: '--serial <serial>',
+		description: 'Required ADB serial for --platform android',
+	})
+	parseSerial(val: string, previous?: string): string {
+		// Reject multiple selectors instead of silently targeting the last one.
+		return previous === undefined ? val : '';
+	}
+
+	@Option({
+		flags: '--alpha',
+		description: 'Install the latest Android alpha release',
+	})
+	parseAlpha(): boolean {
+		return true;
 	}
 
 	@Option({
@@ -353,71 +381,21 @@ export class UpdatePanelCommand extends CommandRunner {
 		this.startDisplayService();
 	}
 
-	private async updateAndroid(asset: ReleaseAsset): Promise<void> {
-		// Check for ADB
-		try {
-			execFileSync('which', ['adb'], { stdio: 'pipe' });
-		} catch {
-			printError('ADB is not installed. Install with: apt-get install android-tools-adb');
-			process.exit(1);
-		}
+	private updateAndroid(options: UpdatePanelOptions): void {
+		// Use the same release resolver and device checks as the standalone display installer.
+		// The general panel release listing omits Android identity and checksum assets.
+		const args = ['-I', join(__dirname, '../scripts/android_install.py'), `--serial=${options.serial ?? ''}`];
 
-		// Check for connected devices
-		try {
-			const output = execFileSync('adb', ['devices'], { encoding: 'utf-8' });
-			const deviceLines = output.split('\n').filter((line) => line.includes('\tdevice')).length;
+		if (options.version !== undefined) args.push(`--version=${options.version}`);
+		if (options.alpha) args.push('--alpha');
+		if (options.beta) args.push('--beta');
+		if (options.yes) args.push('--yes');
 
-			if (deviceLines === 0) {
-				printError('No Android device connected via ADB.');
-				printError('Connect your device and enable USB debugging.');
-				process.exit(1);
-			}
-		} catch (error) {
-			const err = error as Error;
+		const result = spawnSync('python3', args, { stdio: 'inherit' });
 
-			printError(`ADB error: ${err.message}`);
-			process.exit(1);
-		}
-
-		const tmpFile = '/tmp/smart-panel-display.apk';
-
-		try {
-			// Download the APK
-			printStep('Downloading APK...');
-
-			const response = await fetch(asset.downloadUrl, {
-				headers: { 'User-Agent': 'FastyBird-SmartPanel' },
-				redirect: 'follow',
-			});
-
-			if (!response.ok || !response.body) {
-				throw new Error(`Download failed: HTTP ${response.status}`);
-			}
-
-			const fileStream = createWriteStream(tmpFile);
-			// eslint-disable-next-line @typescript-eslint/no-unsafe-argument
-			const nodeStream = Readable.fromWeb(response.body as any);
-
-			await pipeline(nodeStream, fileStream);
-
-			printSuccess('Download complete');
-
-			// Install via ADB
-			printStep('Installing APK via ADB...');
-
-			execFileSync('adb', ['install', '-r', tmpFile], { stdio: 'inherit' });
-			printSuccess('APK installed');
-		} catch (error) {
-			const err = error as Error;
-
-			printError(err.message);
-			process.exit(1);
-		} finally {
-			try {
-				unlinkSync(tmpFile);
-			} catch {
-				// Ignore
-			}
+		if (result.status !== 0) {
+			if (result.error) printError('Cannot start the Android installer. Check Python 3 and PATH.');
+			process.exitCode = 1;
 		}
 	}
 

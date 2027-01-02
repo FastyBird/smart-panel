@@ -211,6 +211,9 @@ class SpacesHomeControlPluginService {
     if (_mediaActivityRepository.hasRequestedEndpoints(space)) {
       unawaited(_mediaActivityRepository.fetchEndpoints(space));
     }
+    if (_mediaActivityRepository.hasRequestedBindings(space)) {
+      unawaited(_mediaActivityRepository.fetchBindings(space));
+    }
     refreshObservations(space, {
       if (!reconnecting) 'ActivityMode',
       ..._spaceStateRepository.requestedObservations(space),
@@ -340,6 +343,7 @@ class SpacesHomeControlPluginService {
       locator.unregister<MediaActivityService>();
     }
     if (locator.isRegistered<MediaActivityRepository>()) {
+      _mediaActivityRepository.dispose();
       locator.unregister<MediaActivityRepository>();
     }
     if (locator.isRegistered<SpaceStateRepository>()) {

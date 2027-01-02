@@ -3,6 +3,8 @@
 		"title": "Buddy"
 	},
 	"headings": {
+		"assistant": "Assistant",
+		"voice": "Voice",
 		"settings": "Buddy",
 		"chat": "Buddy Chat",
 		"chats": "Chats",

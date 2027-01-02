@@ -156,7 +156,9 @@ class ChannelPropertiesRepository extends Repository<ChannelPropertyModel> {
           _cancelWrite(entry.key, keepOutcome: true);
         } else if (_queuedCommands.containsKey(entry.key) ||
             _activeWrite(entry.key) != null) {
-          // A snapshot is not a command acknowledgement.
+          // The snapshot is a rollback point, not a command acknowledgement.
+          _valueBackup[entry.key] = replacement.valueState;
+          _activeWrite(entry.key)?.hasReport = true;
           next[entry.key] = replacement.copyWith(
             valueState: entry.value.valueState,
             clearValue: entry.value.valueState == null,

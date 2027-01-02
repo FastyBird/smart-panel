@@ -35,6 +35,7 @@ class EnergyRepository extends ChangeNotifier {
 	EnergyRange _selectedRange = EnergyRange.today;
 	EnergyRange? _dataRange;
 	int _fetchGeneration = 0;
+	String? _detailSpace;
 
 	EnergyRepository({required EnergyService service}) : _service = service;
 
@@ -49,6 +50,10 @@ class EnergyRepository extends ChangeNotifier {
 			_headerSummaries..clear()..addAll(next);
 			_isSupported = next.isNotEmpty;
 			_supportChecked = true;
+			// The range, charts and any outstanding detail GET belong to the
+			// open screen. Only a scope exit invalidates that separate request.
+			if (_detailSpace != null && next.keys.any((key) => key.$1 == _detailSpace)) return;
+			_detailSpace = null;
 			_fetchGeneration++;
 			_state = EnergyDataState.initial;
 			_summary = next[('home', EnergyRange.today)];
@@ -156,6 +161,7 @@ class EnergyRepository extends ChangeNotifier {
 	/// always shows the last selection. The previous data stays while the
 	/// fetch runs; a failed fetch clears it.
 	Future<void> fetchData(String spaceId) async {
+		_detailSpace = spaceId;
 		final rangeAtStart = _selectedRange;
 		final generation = ++_fetchGeneration;
 

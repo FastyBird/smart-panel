@@ -528,27 +528,52 @@ void main() {
   });
 
   test(
-    'late token changes, reset and read disposal discard the response',
+    'token rotation replaces a pending read for the same display only once',
     () async {
-      for (final action in ['token', 'reset', 'dispose']) {
-        final peer = _Peer();
-        await peer.pair();
-        peer.delayed = () async {
-          switch (action) {
-            case 'token':
-              peer.token = 'second';
-            case 'reset':
-              peer.display.setDisplay(null);
-            case 'dispose':
-              peer.service.dispose();
-          }
-        };
-        expect(await peer.service.refresh(), DisplaySnapshotResult.discarded);
-        expect(peer.commits, 0);
-        expect(peer.paths, [_me, _snapshot]);
-      }
+      final peer = _Peer();
+      await peer.pair();
+      peer.delayed = () async {
+        peer.token = 'second';
+        peer.delayed = null;
+      };
+      final read = peer.service.refresh();
+      expect(peer.service.refresh(), same(read));
+      expect(await read, DisplaySnapshotResult.ready);
+      expect(peer.commits, 1);
+      expect(peer.paths, [_me, _snapshot, _snapshot]);
     },
   );
+
+  test(
+    'an acknowledgement waits for a new read instead of joining an older GET',
+    () async {
+      final peer = _Peer();
+      await peer.pair();
+      final old = peer.service.refresh();
+      final current = peer.service.refreshAfterWrite();
+      expect(await old, DisplaySnapshotResult.ready);
+      expect(await current, DisplaySnapshotResult.ready);
+      expect(peer.paths, [_me, _snapshot, _snapshot]);
+    },
+  );
+
+  test('reset and read disposal discard the response', () async {
+    for (final action in ['reset', 'dispose']) {
+      final peer = _Peer();
+      await peer.pair();
+      peer.delayed = () async {
+        switch (action) {
+          case 'reset':
+            peer.display.setDisplay(null);
+          case 'dispose':
+            peer.service.dispose();
+        }
+      };
+      expect(await peer.service.refresh(), DisplaySnapshotResult.discarded);
+      expect(peer.commits, 0);
+      expect(peer.paths, [_me, _snapshot]);
+    }
+  });
 
   test(
     'invalid envelope, missing nullable section and mixed revisions are rejected',

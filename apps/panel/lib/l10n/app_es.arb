@@ -195,9 +195,11 @@
   "settings_general_settings_button_maintenance": "Mantenimiento",
   "settings_general_settings_button_voice_activation": "Activación por voz",
   "settings_voice_activation_settings_title": "Activación por voz",
-  "settings_voice_activation_enable_label": "Umbral de sonido",
-  "settings_voice_activation_enable_description": "Un sonido fuerte activa la grabación y el envío",
-  "settings_voice_activation_sensitivity_label": "Sensibilidad",
+  "settings_voice_activation_enable_label": "Frase de voz",
+  "settings_voice_activation_enable_description": "Envía lo que digas tras la frase",
+  "settings_voice_activation_manual": "Usa el micrófono de Buddy",
+  "settings_voice_activation_model_failed": "Falló el modelo. Usa el micrófono de Buddy",
+  "settings_voice_activation_input_failed": "Revisa el acceso al micrófono",
   "settings_voice_activation_status_label": "Estado",
   "settings_voice_activation_status_stopped": "Detenido",
   "settings_voice_activation_status_listening": "Escuchando",
@@ -1784,5 +1786,7 @@
   "room_selection_check_failed": "No se han cargado las habitaciones. Inténtalo de nuevo.",
   "signage_default_title": "Panel informativo",
   "signage_announcements": "Avisos",
+  "signage_announcements_empty": "No hay avisos activos",
+  "signage_announcements_empty_hint": "Los nuevos avisos aparecerán aquí.",
   "signage_announcements_not_set_up": "Los avisos no están configurados"
 }

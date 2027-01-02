@@ -66,18 +66,34 @@ class SpaceStateRepository extends ChangeNotifier {
   bool _scoped = false;
   bool _paused = false;
 
-  // One entry per requested room and domain. A null token keeps the demand
-  // across a disconnect while rejecting every outstanding reply.
-  final _observations = <(String, String), Object?>{};
+  // Track the last accepted observation, so a failed newer GET cannot
+  // suppress an older success. Null retains demand across disconnection.
+  final _observations = <(String, String), int?>{};
+  int _nextObservation = 0;
 
   Set<String> requestedObservations(String spaceId) => {
     for (final (id, hint) in _observations.keys)
       if (id == spaceId) hint,
   };
 
-  Object? _beginObservation((String, String) key) {
+  int? _beginObservation((String, String) key, {bool event = false}) {
     if (_disposed || (_scoped && key.$1 != _selectedSpace)) return null;
-    return _observations[key] = _paused ? null : Object();
+    if (_paused) {
+      _observations[key] = null;
+      return null;
+    }
+    // A resumed or re-selected room must reject pre-invalidation reads.
+    _observations[key] ??= _nextObservation;
+    final request = ++_nextObservation;
+    if (event) _observations[key] = request;
+    return request;
+  }
+
+  bool _acceptObservation((String, String) key, int request) {
+    final accepted = _observations[key];
+    if (accepted == null || accepted >= request) return false;
+    _observations[key] = request;
+    return true;
   }
 
   void invalidateReads() {
@@ -151,7 +167,10 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update lighting state from WebSocket event
   void updateLightingState(String spaceId, Map<String, dynamic> json) {
-    if (_beginObservation((spaceId, 'LightingStateChanged')) == null) return;
+    if (_beginObservation((spaceId, 'LightingStateChanged'), event: true) ==
+        null) {
+      return;
+    }
     try {
       final state = LightingStateModel.fromJson(json, spaceId: spaceId);
       _lightingStates[spaceId] = state;
@@ -179,10 +198,10 @@ class SpaceStateRepository extends ChangeNotifier {
         id: spaceId,
       );
 
-      if (_observations[key] != request) return null;
       if (response.response.statusCode == 200) {
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = LightingStateModel.fromJson(data, spaceId: spaceId);
+        if (!_acceptObservation(key, request)) return null;
         _lightingStates[spaceId] = state;
         notifyListeners();
         return state;
@@ -214,7 +233,10 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update climate state from WebSocket event
   void updateClimateState(String spaceId, Map<String, dynamic> json) {
-    if (_beginObservation((spaceId, 'ClimateStateChanged')) == null) return;
+    if (_beginObservation((spaceId, 'ClimateStateChanged'), event: true) ==
+        null) {
+      return;
+    }
     try {
       final state = ClimateStateModel.fromJson(json, spaceId: spaceId);
       _climateStates[spaceId] = state;
@@ -242,10 +264,10 @@ class SpaceStateRepository extends ChangeNotifier {
         id: spaceId,
       );
 
-      if (_observations[key] != request) return null;
       if (response.response.statusCode == 200) {
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = ClimateStateModel.fromJson(data, spaceId: spaceId);
+        if (!_acceptObservation(key, request)) return null;
         _climateStates[spaceId] = state;
         notifyListeners();
         return state;
@@ -277,7 +299,9 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update covers state from WebSocket event
   void updateCoversState(String spaceId, Map<String, dynamic> json) {
-    if (_beginObservation((spaceId, 'CoversStateChanged')) == null) return;
+    if (_beginObservation((spaceId, 'CoversStateChanged'), event: true) == null) {
+      return;
+    }
     try {
       final state = CoversStateModel.fromJson(json, spaceId: spaceId);
       _coversStates[spaceId] = state;
@@ -303,10 +327,10 @@ class SpaceStateRepository extends ChangeNotifier {
     try {
       final response = await _apiClient.getSpacesModuleSpaceCovers(id: spaceId);
 
-      if (_observations[key] != request) return null;
       if (response.response.statusCode == 200) {
         final data = response.response.data['data'] as Map<String, dynamic>;
         final state = CoversStateModel.fromJson(data, spaceId: spaceId);
+        if (!_acceptObservation(key, request)) return null;
         _coversStates[spaceId] = state;
         notifyListeners();
         return state;
@@ -338,7 +362,9 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Update sensor state from WebSocket event
   void updateSensorState(String spaceId, Map<String, dynamic> json) {
-    if (_beginObservation((spaceId, 'SensorStateChanged')) == null) return;
+    if (_beginObservation((spaceId, 'SensorStateChanged'), event: true) == null) {
+      return;
+    }
     try {
       final state = SensorStateModel.fromJson(json, spaceId: spaceId);
       _sensorStates[spaceId] = state;
@@ -366,7 +392,6 @@ class SpaceStateRepository extends ChangeNotifier {
         id: spaceId,
       );
 
-      if (_observations[key] != request) return null;
       if (response.response.statusCode == 200) {
         // Prefer typed response data and convert to JSON for existing model
         final apiData = response.data.data;
@@ -374,6 +399,7 @@ class SpaceStateRepository extends ChangeNotifier {
           apiData.toJson(),
           spaceId: spaceId,
         );
+        if (!_acceptObservation(key, request)) return null;
         _sensorStates[spaceId] = state;
         notifyListeners();
         return state;
@@ -1297,6 +1323,7 @@ class SpaceStateRepository extends ChangeNotifier {
 
   /// Fetch all state for a space
   Future<void> fetchAllState(String spaceId) async {
+    if (_disposed || (_scoped && _selectedSpace != spaceId)) return;
     _loadingCount++;
     notifyListeners();
 
@@ -1314,7 +1341,7 @@ class SpaceStateRepository extends ChangeNotifier {
       if (_loadingCount > 0) {
         _loadingCount--;
       }
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 

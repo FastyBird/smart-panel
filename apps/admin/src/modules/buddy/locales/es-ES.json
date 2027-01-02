@@ -3,6 +3,8 @@
 		"title": "Compañero"
 	},
 	"headings": {
+		"assistant": "Asistente",
+		"voice": "Voz",
 		"settings": "Compañero",
 		"chat": "Chat de Buddy",
 		"chats": "Charlas",

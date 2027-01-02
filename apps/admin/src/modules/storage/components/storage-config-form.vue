@@ -6,54 +6,53 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
+		<plugin-form-section
 			:title="t('storageModule.headings.aboutStorage')"
 			:description="t('storageModule.texts.aboutStorage')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('storageModule.fields.config.primaryStorage.title')"
-			prop="primaryStorage"
-			class="mt-3"
 		>
-			<el-select
-				v-model="model.primaryStorage"
-				:placeholder="t('storageModule.fields.config.primaryStorage.placeholder')"
-			>
-				<el-option
-					v-for="option in storagePluginOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
-					:disabled="option.disabled"
-				/>
-			</el-select>
-		</el-form-item>
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-5 tp:gap-x-4">
+				<el-form-item
+					:label="t('storageModule.fields.config.primaryStorage.title')"
+					prop="primaryStorage"
+				>
+					<el-select
+						v-model="model.primaryStorage"
+						:placeholder="t('storageModule.fields.config.primaryStorage.placeholder')"
+					>
+						<el-option
+							v-for="option in storagePluginOptions"
+							:key="option.value"
+							:label="option.label"
+							:value="option.value"
+							:disabled="option.disabled"
+						/>
+					</el-select>
+				</el-form-item>
 
-		<el-form-item
-			:label="t('storageModule.fields.config.fallbackStorage.title')"
-			prop="fallbackStorage"
-		>
-			<el-select
-				v-model="model.fallbackStorage"
-				:placeholder="t('storageModule.fields.config.fallbackStorage.placeholder')"
-			>
-				<el-option
-					key="none"
-					:label="t('storageModule.fields.config.fallbackStorage.none')"
-					value=""
-				/>
-				<el-option
-					v-for="option in storagePluginOptions"
-					:key="option.value"
-					:label="option.label"
-					:value="option.value"
-					:disabled="option.disabled"
-				/>
-			</el-select>
-		</el-form-item>
+				<el-form-item
+					:label="t('storageModule.fields.config.fallbackStorage.title')"
+					prop="fallbackStorage"
+				>
+					<el-select
+						v-model="model.fallbackStorage"
+						:placeholder="t('storageModule.fields.config.fallbackStorage.placeholder')"
+					>
+						<el-option
+							key="none"
+							:label="t('storageModule.fields.config.fallbackStorage.none')"
+							value=""
+						/>
+						<el-option
+							v-for="option in storagePluginOptions"
+							:key="option.value"
+							:label="option.label"
+							:value="option.value"
+							:disabled="option.disabled"
+						/>
+					</el-select>
+				</el-form-item>
+			</div>
+		</plugin-form-section>
 	</el-form>
 </template>
 
@@ -61,8 +60,9 @@
 import { reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElForm, ElFormItem, ElOption, ElSelect, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElOption, ElSelect, type FormRules } from 'element-plus';
 
+import { PluginFormSection } from '../../../common';
 import { FormResult, type FormResultType, Layout, useConfigModuleEditForm } from '../../config';
 import { useStoragePlugins } from '../composables/useStoragePlugins';
 import type { IStorageConfigEditForm } from '../schemas/config.types';

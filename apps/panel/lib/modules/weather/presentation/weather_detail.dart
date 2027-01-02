@@ -346,7 +346,7 @@ class WeatherDetailPage extends StatelessWidget {
           );
         }
 
-        if (!weatherService.hasLoadedLocations) {
+        if (!weatherService.hasLoadedLocations && !weatherService.hasWeatherSelection) {
           return const WeatherStatePage(loading: true);
         }
 

@@ -4,6 +4,7 @@
 			"title": "Scény"
 		},
 		"headings": {
+			"execution": "Spouštění scén",
 			"list": "Scény",
 			"add": "Přidat scénu",
 			"edit": "Upravit scénu",
@@ -56,7 +57,6 @@
 			"config": {
 				"executionTimeoutMs": {
 					"title": "Časový limit provedení (ms)",
-					"alertTitle": "Časový limit provedení",
 					"hint": "Maximální čas povolený pro provedení scény, než je považována za neúspěšnou. Pokud je dosažen časový limit, zbývající akce mohou být zrušeny v závislosti na zpracování chyb.",
 					"validation": {
 						"range": "Časový limit provedení musí být mezi 1000 a 300000 ms"
@@ -64,7 +64,6 @@
 				},
 				"maxConcurrentExecutions": {
 					"title": "Maximální počet souběžných provedení",
-					"alertTitle": "Maximální počet souběžných provedení",
 					"hint": "Omezuje, kolik provedení scény může běžet současně. Pomáhá předcházet přetížení při opakovaném nebo paralelním spouštění scén.",
 					"validation": {
 						"range": "Maximální počet souběžných provedení musí být mezi 1 a 100"
@@ -72,7 +71,6 @@
 				},
 				"continueOnActionFailure": {
 					"title": "Pokračovat při selhání akce",
-					"alertTitle": "Pokračovat při selhání akce",
 					"hint": "Je-li povoleno, scéna bude pokračovat v provádění zbývajících akcí, i když jedna akce selže. Je-li zakázáno, scéna se okamžitě zastaví při prvním selhání."
 				}
 			}

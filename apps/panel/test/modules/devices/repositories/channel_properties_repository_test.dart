@@ -7,12 +7,12 @@ import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
 import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/constants.dart';
-import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
+import 'package:fastybird_smart_panel/modules/devices/mappers/property.dart';
 import 'package:fastybird_smart_panel/modules/devices/models/properties/properties.dart';
+import 'package:fastybird_smart_panel/modules/devices/models/property_command.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/channel_properties.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/channels.dart';
 import 'package:fastybird_smart_panel/modules/devices/services/property_command_order.dart';
-import 'package:fastybird_smart_panel/modules/devices/mappers/property.dart';
 import 'package:fastybird_smart_panel/modules/devices/types/value_state.dart';
 import 'package:fastybird_smart_panel/plugins/devices-virtual/models/property.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -800,6 +800,25 @@ void main() {
         expect(repo.getItem(id)?.value?.value, isTrue);
       },
     );
+
+    test('a superseded write restores the latest snapshot value', () {
+      fakeAsync((async) {
+        final socket = _AnsweringSocketService([
+          SocketCommandResponseModel(
+            status: false,
+            message: supersededCommandReason,
+          ),
+        ], delay: const Duration(seconds: 1));
+        final repo = switchFor(socket);
+        repo.setValue(id, false);
+        async.elapse(const Duration(milliseconds: 500));
+        final batch = SnapshotBatch();
+        repo.stageSnapshot(batch, {id: repo.getItem(id)!});
+        batch.commit();
+        async.elapse(const Duration(seconds: 2));
+        expect(repo.getItem(id)?.value?.value, isFalse);
+      });
+    });
 
     test('a superseded write keeps a value the gateway reported since', () {
       fakeAsync((async) {

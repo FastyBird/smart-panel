@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
 import 'package:fastybird_smart_panel/modules/energy/models/energy_summary.dart';
 import 'package:fastybird_smart_panel/modules/energy/repositories/energy_repository.dart';
 import 'package:fastybird_smart_panel/modules/energy/services/energy_service.dart';
@@ -266,6 +267,31 @@ void main() {
 				when(() => mockService.fetchTimeseries('home', any())).thenAnswer((_) async => null);
 				when(() => mockService.fetchBreakdown('home', any(), limit: any(named: 'limit')))
 					.thenAnswer((_) async => null);
+			});
+
+			test('retains the open range and its pending read until the detail leaves scope', () async {
+				final week = Completer<EnergySummary?>();
+				when(() => mockService.fetchSummary('home', EnergyRange.week)).thenAnswer((_) => week.future);
+				void refresh({bool home = true}) {
+					final batch = SnapshotBatch();
+					repository.stageSnapshot(batch, {
+						if (home) ('home', EnergyRange.today): summary(4, 'today'),
+					});
+					batch.commit();
+				}
+
+				refresh();
+				final pending = repository.setRange('home', EnergyRange.week);
+				refresh();
+				expect(repository.state, EnergyDataState.loading);
+				week.complete(summary(30, 'week'));
+				await pending;
+				refresh();
+				expect(repository.dataRange, EnergyRange.week);
+				expect(repository.summary!.consumption, 30);
+				refresh(home: false);
+				expect(repository.dataRange, isNull);
+				expect(repository.summary, isNull);
 			});
 
 			test('keeps the previous range\'s data while the new one loads', () async {

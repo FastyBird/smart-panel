@@ -70,6 +70,7 @@ class _Reads extends Interceptor {
   final paths = <String>[];
   Completer<void>? hold;
   int value = 1;
+  bool reject = false;
 
   @override
   void onRequest(
@@ -80,9 +81,14 @@ class _Reads extends Interceptor {
     final id = parts[4];
     final endpoint = parts.skip(5).join('/');
     paths.add('$id/$endpoint');
+    if (reject) {
+      handler.reject(DioException(requestOptions: options));
+      return;
+    }
     const time = '2026-12-30T12:00:00Z';
     final data = switch (endpoint) {
-      'activity-modes' => [],
+      'activity-modes' || 'media/bindings' => [],
+      'suggestion' || 'undo' => null,
       'activity-modes/active' => {
         'id': 'mode',
         'space_id': id,
@@ -223,7 +229,7 @@ void main() {
   });
 
   tearDown(() async {
-    module.dispose();
+    if (locator.isRegistered<SpaceStateRepository>()) module.dispose();
     snapshots.dispose();
     locator<IntentsRepository>().dispose();
     await locator.reset();
@@ -390,6 +396,72 @@ void main() {
       clock.elapse(Duration.zero);
       expectLatest();
       updates.dispose();
+    });
+  });
+
+  test(
+    'failed newer observations preserve pending successes across domains',
+    () {
+      fakeAsync((clock) {
+        snapshots.publish('a');
+        reads.value = 2;
+        final earlier = reads.hold = Completer<void>();
+        module.refreshObservations('a', hints);
+        clock.elapse(Duration.zero);
+        reads.hold = null;
+        reads.reject = true;
+        module.refreshObservations('a', hints);
+        clock.elapse(Duration.zero);
+        earlier.complete();
+        clock.elapse(Duration.zero);
+        expect(reads.paths, hasLength(8));
+        expectLatest();
+      });
+    },
+  );
+
+  test('a state batch completing after module disposal stays silent', () {
+    fakeAsync((clock) {
+      snapshots.publish('a');
+      final pending = reads.hold = Completer<void>();
+      var finished = false;
+      state.fetchAllState('a').then((_) => finished = true);
+      clock.elapse(Duration.zero);
+      expect(reads.paths, hasLength(6));
+      module.dispose();
+      pending.complete();
+      clock.elapse(Duration.zero);
+      expect(finished, isTrue);
+      expect(state.getLightingState('a'), isNull);
+    });
+  });
+
+  test('opening media during recovery defers only the selected room', () {
+    fakeAsync((clock) {
+      snapshots.publish('a');
+      snapshots.invalidate();
+      media.fetchAllForSpace('a');
+      media.fetchAllForSpace('b');
+      clock.elapse(Duration.zero);
+      expect(reads.paths, isEmpty);
+      expect(media.hasRequestedEndpoints('b'), isFalse);
+      expect(media.hasRequestedBindings('b'), isFalse);
+      expect(media.hasRequestedActiveState('b'), isFalse);
+      snapshots.publish('a');
+      clock.elapse(Duration.zero);
+      expect(
+        reads.paths,
+        unorderedEquals([
+          'a/media/endpoints',
+          'a/media/bindings',
+          'a/media/activities/active',
+        ]),
+      );
+      expect(media.isLoaded('a'), isTrue);
+      reads.paths.clear();
+      snapshots.publish('b');
+      clock.elapse(Duration.zero);
+      expect(reads.paths, isEmpty);
     });
   });
 

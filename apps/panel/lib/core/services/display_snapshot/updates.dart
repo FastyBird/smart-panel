@@ -5,6 +5,7 @@ import 'package:fastybird_smart_panel/api/models/displays_module_data_snapshot_m
 import 'package:fastybird_smart_panel/api/models/weather_module_data_location_weather.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/display_snapshot/batch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/install.dart';
 import 'package:fastybird_smart_panel/core/services/display_snapshot/stream.dart';
 import 'package:fastybird_smart_panel/modules/automations/constants.dart';
 import 'package:fastybird_smart_panel/modules/automations/models/automation.dart';
@@ -142,11 +143,7 @@ class DisplayUpdates {
           ...p,
         });
         snapshot = snapshot.copyWith(weather: weather);
-        final primary =
-            snapshot.defaultWeatherLocationId ??
-            (snapshot.board?.showWeather == true
-                ? weather.single.locationId
-                : null);
+        final primary = snapshotWeatherPrimary(snapshot);
         locator<CurrentWeatherRepository>().stageSnapshot(
           batch,
           weather,

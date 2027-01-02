@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:fastybird_smart_panel/api/models/displays_module_data_snapshot_announcement.dart';
 import 'package:fastybird_smart_panel/api/models/displays_module_data_snapshot_board.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
@@ -296,7 +299,7 @@ class _SkyContent extends StatelessWidget {
 }
 
 /// Announcement text is read-only and carries no external feed URL.
-class _Announcements extends StatelessWidget {
+class _Announcements extends StatefulWidget {
   const _Announcements({required this.sizeClass, required this.board});
 
   final DisplaysModuleDataSnapshotBoard? board;
@@ -304,19 +307,78 @@ class _Announcements extends StatelessWidget {
   final ScreenSizeClass sizeClass;
 
   @override
+  State<_Announcements> createState() => _AnnouncementsState();
+}
+
+class _AnnouncementsState extends State<_Announcements>
+    with WidgetsBindingObserver {
+  Timer? _boundary;
+  List<DisplaysModuleDataSnapshotAnnouncement> _items = [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(_Announcements oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.board != oldWidget.board) _schedule();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(_schedule);
+  }
+
+  void _schedule() {
+    _boundary?.cancel();
+    final now = DateTime.now();
+    DateTime? next;
+    _items = [];
+    for (final item
+        in widget.board?.announcements ??
+            const <DisplaysModuleDataSnapshotAnnouncement>[]) {
+      final from = item.activeFrom;
+      final until = item.activeUntil;
+      if (until != null && !now.isBefore(until)) continue;
+      final upcoming = from != null && from.isAfter(now);
+      if (!upcoming) _items.add(item);
+      final boundary = upcoming ? from : until;
+      if (boundary != null && (next == null || boundary.isBefore(next))) {
+        next = boundary;
+      }
+    }
+    if (next != null) {
+      _boundary = Timer(next.difference(now), () => setState(_schedule));
+    }
+  }
+
+  @override
+  void dispose() {
+    _boundary?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final localizations = AppLocalizations.of(context)!;
+    final sizeClass = widget.sizeClass;
+    final configured = widget.board != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacings.scale(SignageMetrics.gapFor(sizeClass)),
       children: [
         SectionLabel(label: localizations.signage_announcements),
-        if (board case final active?)
+        if (_items.isNotEmpty)
           Expanded(
             child: ListView(
               children: [
-                for (final item in active.announcements)
+                for (final item in _items)
                   Padding(
                     padding: EdgeInsets.only(
                       bottom: AppSpacings.scale(
@@ -343,10 +405,15 @@ class _Announcements extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: StateTemplate(
-                  state: AppScreenState.notConfigured,
-                  title: localizations.signage_announcements_not_set_up,
-                  // Nothing to set up in the admin app yet.
-                  message: '',
+                  state: configured
+                      ? AppScreenState.empty
+                      : AppScreenState.notConfigured,
+                  title: configured
+                      ? localizations.signage_announcements_empty
+                      : localizations.signage_announcements_not_set_up,
+                  message: configured
+                      ? localizations.signage_announcements_empty_hint
+                      : '',
                   sizeClass: sizeClass,
                 ),
               ),

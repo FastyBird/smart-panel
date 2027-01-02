@@ -9,4 +9,6 @@ export type ConfigIdentityProps = {
 	status?: { status: StatusTagStatus; label: string } | null;
 	/** Whether the Enabled switch is shown; a module's settings have none */
 	toggleable?: boolean;
+	/** Holds the Enabled switch while a save runs */
+	disabled?: boolean;
 };

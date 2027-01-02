@@ -730,14 +730,22 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settings_voice_activation_settings_title => 'Hlasová aktivace';
 
   @override
-  String get settings_voice_activation_enable_label => 'Práh hlasitosti';
+  String get settings_voice_activation_enable_label => 'Aktivační fráze';
 
   @override
   String get settings_voice_activation_enable_description =>
-      'Hlasitý zvuk spustí nahrávání a odeslání';
+      'Odešle řeč po této frázi';
 
   @override
-  String get settings_voice_activation_sensitivity_label => 'Citlivost';
+  String get settings_voice_activation_manual => 'Použijte mikrofon v Buddy';
+
+  @override
+  String get settings_voice_activation_model_failed =>
+      'Chyba modelu. Použijte mikrofon v Buddy';
+
+  @override
+  String get settings_voice_activation_input_failed =>
+      'Ověřte přístup k mikrofonu';
 
   @override
   String get settings_voice_activation_status_label => 'Stav';
@@ -6088,6 +6096,13 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get signage_announcements => 'Oznámení';
+
+  @override
+  String get signage_announcements_empty => 'Žádná aktuální oznámení';
+
+  @override
+  String get signage_announcements_empty_hint =>
+      'Nová oznámení se zobrazí zde.';
 
   @override
   String get signage_announcements_not_set_up => 'Oznámení nejsou nastavena';

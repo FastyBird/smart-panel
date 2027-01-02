@@ -587,6 +587,16 @@ void main() {
 			}
 		});
 
+		testWidgets('a summary offers only the addressable acknowledgement', (tester) async {
+			controller.updateStatus(_status(
+				armed: ArmedState.armedAway,
+				alerts: [_alert('snapshot:time:0')],
+			));
+			await mount(tester, const Size(800, 480));
+			expect(find.text(_l10n.security_acknowledge), findsNothing);
+			expect(find.text(_l10n.security_acknowledge_all), findsOneWidget);
+		});
+
 		testWidgets('acknowledges one alert, and all of them', (tester) async {
 			controller.updateStatus(_status(
 				armed: ArmedState.armedAway,

@@ -1,6 +1,7 @@
 import 'package:fastybird_smart_panel/api/api_client.dart';
 import 'package:fastybird_smart_panel/app/locator.dart';
 import 'package:fastybird_smart_panel/core/services/command_dispatch.dart';
+import 'package:fastybird_smart_panel/core/services/display_snapshot/service.dart';
 import 'package:fastybird_smart_panel/core/services/socket.dart';
 import 'package:fastybird_smart_panel/modules/devices/constants.dart';
 import 'package:fastybird_smart_panel/modules/devices/repositories/channel_controls.dart';
@@ -214,6 +215,18 @@ class DevicesModuleService {
   }
 
   void _privateOccurrence(String event, Map<String, dynamic> payload) {
+    // A standalone socket lacks the live protocol's private audience filter.
+    if (locator.isRegistered<DisplaySnapshotService>()) {
+      final snapshots = locator<DisplaySnapshotService>();
+      if (!snapshots.live &&
+          (!snapshots.isCurrent ||
+              snapshots.current?.doorbellDeviceIds?.contains(
+                    payload['deviceId'],
+                  ) !=
+                  true)) {
+        return;
+      }
+    }
     _channelInputOccurrences.addPrivateRing(payload);
   }
 

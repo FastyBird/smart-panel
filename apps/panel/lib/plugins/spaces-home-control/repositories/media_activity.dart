@@ -41,6 +41,16 @@ class MediaActivityRepository extends ChangeNotifier {
 	int _lastFetch = 0;
 
 	bool _isLoading = false;
+	DisplaysModuleDataSnapshotDomains? _selection;
+	bool _disposed = false;
+
+	@override
+	void dispose() {
+		_disposed = true;
+		_fetches.clear();
+		_requests.clear();
+		super.dispose();
+	}
 
 	MediaActivityRepository({
 		required Dio dio,
@@ -66,9 +76,18 @@ class MediaActivityRepository extends ChangeNotifier {
 			}
 		}
 		batch.replace(() {
+			final previous = _selection;
+			_selection = domains;
+			if (domains != null && previous != null &&
+					space == previous.spaceId &&
+					listEquals(domains.memberDeviceIds, previous.memberDeviceIds) &&
+					listEquals(domains.mediaBindings, previous.mediaBindings) &&
+					_bindings.containsKey(space)) {
+				// Unchanged summary. Keep hydrated bindings and pending detail reads.
+				return;
+			}
 			invalidateReads();
-			_fetches.removeWhere((key, _) =>
-					space == null || (key != 'state:$space' && key != 'endpoints:$space'));
+			_fetches.removeWhere((key, _) => space == null || !key.endsWith(':$space'));
 			_endpoints.clear();
 			_bindings.clear();
 			if (space != null) _bindings[space] = bindings.values.toList();
@@ -86,7 +105,18 @@ class MediaActivityRepository extends ChangeNotifier {
 	bool hasRequestedActiveState(String spaceId) =>
 			_activeStates.containsKey(spaceId) || _fetches.containsKey('state:$spaceId');
 
-	int _beginFetch(String kind, String spaceId) => _fetches['$kind:$spaceId'] = ++_lastFetch;
+	bool hasRequestedBindings(String spaceId) => _fetches.containsKey('bindings:$spaceId');
+
+	int? _beginFetch(String kind, String spaceId) {
+		if (_disposed) return null;
+		final key = '$kind:$spaceId';
+		if (_admits?.call(spaceId) == false) {
+			// During recovery keep demand only for the last selected room.
+			if (_selection?.spaceId == spaceId) _fetches[key] = 0;
+			return null;
+		}
+		return _fetches[key] = ++_lastFetch;
+	}
 
 	bool _isLatestFetch(String kind, String spaceId, int fetch) => _fetches['$kind:$spaceId'] == fetch;
 
@@ -107,8 +137,8 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<List<MediaEndpointModel>> fetchEndpoints(String spaceId) async {
-		if (_admits?.call(spaceId) == false) return [];
 		final fetch = _beginFetch('endpoints', spaceId);
+		if (fetch == null) return [];
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/endpoints');
 			if (!_isLatestFetch('endpoints', spaceId, fetch)) return _endpoints[spaceId] ?? [];
@@ -156,6 +186,7 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	Future<List<MediaActivityBindingModel>> fetchBindings(String spaceId) async {
 		final fetch = _beginFetch('bindings', spaceId);
+		if (fetch == null) return [];
 		try {
 			final response = await _dio.get('/modules/spaces/spaces/$spaceId/media/bindings');
 			if (!_isLatestFetch('bindings', spaceId, fetch)) return _bindings[spaceId] ?? [];
@@ -194,8 +225,8 @@ class MediaActivityRepository extends ChangeNotifier {
 	}
 
 	Future<MediaActiveStateModel?> fetchActiveState(String spaceId) async {
-		if (_admits?.call(spaceId) == false) return null;
 		final fetch = _beginFetch('state', spaceId);
+		if (fetch == null) return null;
 		final before = _activeStates[spaceId];
 		final wasOpen = _requests[spaceId]?.isOpen ?? false;
 		try {
@@ -545,6 +576,7 @@ class MediaActivityRepository extends ChangeNotifier {
 
 	/// Fetch all media activity data for a space.
 	Future<void> fetchAllForSpace(String spaceId) async {
+		if (_disposed) return;
 		_isLoading = true;
 		notifyListeners();
 
@@ -556,12 +588,13 @@ class MediaActivityRepository extends ChangeNotifier {
 			]);
 		} finally {
 			_isLoading = false;
-			notifyListeners();
+			if (!_disposed) notifyListeners();
 		}
 	}
 
 	/// Clear all cached data.
 	void clearAll() {
+		_selection = null;
 		_endpoints.clear();
 		_bindings.clear();
 		_activeStates.clear();

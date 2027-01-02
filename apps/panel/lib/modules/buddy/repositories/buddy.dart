@@ -565,6 +565,7 @@ class BuddyRepository extends ChangeNotifier {
 		String mimeType, {
 		String placeholderText = 'Transcribing audio...',
 		CancelToken? cancelToken,
+		VoidCallback? onAnswered,
 	}) async {
 		_activeSendCount++;
 		_sendErrorType = null;
@@ -625,6 +626,10 @@ class BuddyRepository extends ChangeNotifier {
 
 				if (data is Map<String, dynamic>) {
 					final assistantMessage = BuddyMessageModel.fromJson(data);
+
+					// Observers may start playing this reply while the message list
+					// is still reconciling. The upload is no longer cancellable.
+					onAnswered?.call();
 
 					// A refresh during the send may have loaded it already.
 					if (_activeConversationId == conversationId &&
