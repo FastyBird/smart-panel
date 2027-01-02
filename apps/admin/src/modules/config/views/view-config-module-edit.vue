@@ -10,15 +10,16 @@
 		:on-back="onClose"
 	/>
 
-	<div :class="['flex flex-col', isPhone ? 'flex-[0_1_auto] min-h-0' : ['h-full min-h-0 gap-4', statusComponent ? 'max-w-[1200px]' : '']]">
-		<!-- How what the module runs is doing. On phone it scrolls away with the form, which needs the height -->
+	<!-- On phone the whole page scrolls; elsewhere only the form does, in a card as high as there is room for -->
+	<div :class="isPhone ? '' : ['flex flex-col h-full min-h-0 gap-4', statusComponent ? 'max-w-[1200px]' : '']">
+		<!-- How what the module runs is doing: it stands by itself, whatever becomes of reading the settings -->
 		<component
 			:is="statusComponent"
-			v-if="statusComponent && !isPhone"
-			class="shrink-0"
+			v-if="statusComponent"
+			:class="isPhone ? 'mx-4 mt-4' : 'shrink-0'"
 		/>
 
-		<div :class="isPhone ? 'flex flex-col flex-[0_1_auto] min-h-0' : 'flex items-start gap-6 flex-1 min-h-0'">
+		<div :class="isPhone ? '' : 'flex items-start gap-6 flex-1 min-h-0'">
 			<!-- Where there is room, a form of more than two sections gets a way to each of them -->
 			<config-sections-nav
 				v-if="!isPhone && !isTabletPortrait && sections.length > 2"
@@ -29,8 +30,8 @@
 
 			<section
 				:class="[
-					'flex flex-col min-h-0',
-					isPhone ? 'flex-[0_1_auto]' : 'flex-1 min-w-0 max-h-full box-border bg-surface border border-solid border-light rounded-lg overflow-hidden',
+					'flex flex-col',
+					isPhone ? '' : 'flex-1 min-w-0 min-h-0 max-h-full box-border bg-surface border border-solid border-light rounded-lg overflow-hidden',
 					// As wide as the status over it; the fields keep their width either way
 					isPhone || statusComponent ? '' : 'max-w-[760px]',
 				]"
@@ -65,16 +66,10 @@
 					<div
 						ref="scroller"
 						:inert="saving"
-						class="flex-[0_1_auto] min-h-0 overflow-y-auto"
+						:class="isPhone ? '' : 'flex-[0_1_auto] min-h-0 overflow-y-auto'"
 						data-test-id="config-form-scroll"
 					>
 						<div class="p-4 tp:p-5 max-w-[760px]">
-							<component
-								:is="statusComponent"
-								v-if="statusComponent && isPhone"
-								class="mb-5"
-							/>
-
 							<component
 								:is="formComponent"
 								:key="formVersion"
