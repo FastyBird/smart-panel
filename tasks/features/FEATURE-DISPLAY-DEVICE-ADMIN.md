@@ -5,7 +5,7 @@ Type: feature
 Scope: admin, backend
 Size: medium
 Parent: EPIC-DISPLAY-HARDWARE-INTEGRATION
-Status: planned
+Status: done
 Priority: P0
 Created: 2026-12-30
 GitHub: [#2068](https://github.com/FastyBird/smart-panel/issues/2068)
@@ -39,19 +39,28 @@ Mirroring the live screen, adding a separate generic device wizard or creating d
 
 ## 4. Acceptance criteria
 
-- [ ] Provide navigation in both directions. Keep managed identity, assignment and removal under the registered
+- [x] Provide navigation in both directions. Keep managed identity, assignment and removal under the registered
       display, and prevent conflicting edits in Devices.
-- [ ] Distinguish unsupported, missing permission, offline, stale and unavailable. Separate reported values,
+- [x] Distinguish unsupported, missing permission, offline, stale and unavailable. Separate reported values,
       pending requests and failures without presenting zero as a missing reading.
-- [ ] Show available version, connectivity, signal, last report and hardware diagnostics. Mark SoC temperature as
+- [x] Show available version, connectivity, signal, last report and hardware diagnostics. Mark SoC temperature as
       diagnostic, and use units and localization consistently.
-- [ ] Use current authorization and live settings flows. Provide a retry or recovery explanation on rejected
+- [x] Use current authorization and live settings flows. Provide a retry or recovery explanation on rejected
       writes, without revealing tokens or raw device identifiers in diagnostics.
 
 ## 5. Verification
 
-Vitest and admin interaction tests cover two simulated panels, unsupported controls, a lost permission, an offline
-device, a failed slider save and recovery after refresh.
+[Admin interaction tests](../../apps/admin/src/modules/displays/components/display-hardware.spec.ts) mount two
+simulated registrations with the same name and different permissions. They cover independent navigation and
+controls, zero and false readings, expiration, offline and revoked sessions, grant loss during a drag, a failed
+slider save, recovery after refresh and a rejected command. Queued settings tests cover mixed permissions and
+switching registrations during a save. The device editor tests cover read-only, write-only and read/write
+descriptors, blocked direct routes, ordinary light defaults and display categories owned by other integrations.
+
+The SQLite integration suites exercise [telemetry and the serialized response](../../apps/backend/src/plugins/devices-display/services/display-telemetry.integration.spec.ts)
+and [command isolation and disconnects](../../apps/backend/src/plugins/devices-display/services/display-command.integration.spec.ts),
+including retained outcomes while offline and their reset when a new command session starts.
+The fixtures use simulated clients. Physical execution and the end-to-end hardware matrix remain with DHI-7 and DHI-10.
 
 ## 6. Technical constraints
 

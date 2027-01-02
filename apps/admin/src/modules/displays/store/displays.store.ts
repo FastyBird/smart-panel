@@ -638,7 +638,7 @@ export const useDisplays = defineStore<'displays_module-displays', DisplaysStore
 						},
 					},
 					body: {
-						data: transformDisplayUpdateRequest(parsedEditedDisplay.data) as Record<string, unknown>,
+						data: transformDisplayUpdateRequest(parsedPayload.data.data) as Record<string, unknown>,
 					},
 				});
 

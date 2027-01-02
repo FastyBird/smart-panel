@@ -57,6 +57,7 @@
 			fixed="left"
 			:width="40"
 			:item-name="selectionName"
+			:selectable="(row: IDevice) => !isManagedDisplay(row)"
 		/>
 
 		<el-table-column
@@ -165,6 +166,7 @@
 		>
 			<template #default="scope">
 				<devices-row-actions
+					v-if="!isManagedDisplay(scope.row)"
 					kind="device"
 					:name="scope.row.name"
 					with-detail
@@ -191,6 +193,7 @@ import { DevicesModuleDeviceConnectionStatus } from '../../../../openapi.constan
 import { formatRelativeTime } from '../../../notifications/notifications.utils';
 import { deviceLastSeen } from '../../devices.last-seen';
 import { deviceStatusTag } from '../../devices.status';
+import { isManagedDisplay } from '../../managed-display';
 import type { IDevice } from '../../store/devices.store.types';
 import DevicesRowActions from '../devices-row-actions.vue';
 
@@ -243,13 +246,16 @@ const onSortData = ({
 };
 
 const onSelectionChange = (selected: IDevice[]): void => {
-	emit('selected-changes', selected);
+	emit(
+		'selected-changes',
+		selected.filter((item) => !isManagedDisplay(item))
+	);
 };
 
 // A row opens the record's primary view (spec section 5, list page)
 const { onRowActivate, tableRowActivation } = useListRowActivation<IDevice>({
 	primary: (row) => (): void => emit('detail', row.id),
-	edit: (row) => (): void => emit('edit', row.id),
+	edit: (row) => !isManagedDisplay(row) && (() => emit('edit', row.id)),
 });
 
 // The relative Last seen times move on while the list stays open

@@ -64,9 +64,10 @@ describe('SpaceAddDeviceDialog.vue', () => {
 		mockSpaceDevices.value = [];
 	});
 
-	it('does not offer a hidden device for a room', async () => {
+	it('keeps hidden devices and managed displays out of room reassignment', async () => {
 		mockDevices.value = [
 			{ id: 'visible', name: 'Visible device', roomId: null, hidden: false } as IDevice,
+			{ id: 'panel', name: 'Managed panel', roomId: null, hidden: false, type: 'devices-display' } as IDevice,
 			{ id: 'concealed', name: 'Concealed device', roomId: null, hidden: true } as IDevice,
 		];
 
@@ -87,6 +88,7 @@ describe('SpaceAddDeviceDialog.vue', () => {
 
 		expect(wrapper.text()).toContain('Visible device');
 		expect(wrapper.text()).not.toContain('Concealed device');
+		expect(wrapper.text()).not.toContain('Managed panel');
 	});
 
 	it('does not offer a hidden device for a zone', async () => {

@@ -1,4 +1,4 @@
-import { onBeforeUnmount, type Reactive, reactive, ref, toRaw, watch } from 'vue';
+import { type Reactive, onBeforeUnmount, reactive, ref, toRaw, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { FormInstance } from 'element-plus';
@@ -6,27 +6,21 @@ import { isEqual } from 'lodash';
 
 import { deepClone, injectStoresManager, useFlashMessage } from '../../../common';
 import type { NumberFormatSetting } from '../../../common/utils/number.utils';
+import { type HardwareSetting, hardwareSettings } from '../display-hardware';
 import { FormResult, type FormResultType } from '../displays.constants';
 import { DisplaysApiException, DisplaysValidationException } from '../displays.exceptions';
 import type { IDisplay } from '../store/displays.store.types';
 import { displaysStoreKey } from '../store/keys';
 
-import type {
-	DistanceUnit,
-	IDisplayEditForm,
-	IUseDisplayEditForm,
-	PrecipitationUnit,
-	PressureUnit,
-	TemperatureUnit,
-	WindSpeedUnit,
-} from './types';
+import type { DistanceUnit, IDisplayEditForm, IUseDisplayEditForm, PrecipitationUnit, PressureUnit, TemperatureUnit, WindSpeedUnit } from './types';
 
 interface IUseDisplayEditFormProps {
 	display: IDisplay;
+	canEditHardware?: (setting: HardwareSetting) => boolean;
 	messages?: { success?: string; error?: string };
 }
 
-export const useDisplayEditForm = ({ display, messages }: IUseDisplayEditFormProps): IUseDisplayEditForm => {
+export const useDisplayEditForm = ({ display, messages, canEditHardware }: IUseDisplayEditFormProps): IUseDisplayEditForm => {
 	const storesManager = injectStoresManager();
 
 	const displaysStore = storesManager.getStore(displaysStoreKey);
@@ -80,7 +74,9 @@ export const useDisplayEditForm = ({ display, messages }: IUseDisplayEditFormPro
 
 	const submit = async (): Promise<'saved'> => {
 		const errorMessage =
-			messages && messages.error ? messages.error : t('displaysModule.messages.notEdited', { display: display.name || display.macAddress });
+			messages && messages.error
+				? messages.error
+				: t('displaysModule.messages.notEdited', { display: display.name || t('displaysModule.menu.title') });
 
 		if (!formEl.value) {
 			throw new DisplaysValidationException('Form element is not available');
@@ -101,7 +97,7 @@ export const useDisplayEditForm = ({ display, messages }: IUseDisplayEditFormPro
 				unitSize?: number;
 				rows?: number;
 				cols?: number;
-				brightness: number;
+				brightness?: number;
 				screenLockDuration: number;
 				darkMode: boolean;
 				screenSaver: boolean;
@@ -126,7 +122,6 @@ export const useDisplayEditForm = ({ display, messages }: IUseDisplayEditFormPro
 				unitSize: model.unitSize,
 				rows: model.rows,
 				cols: model.cols,
-				brightness: model.brightness,
 				screenLockDuration: model.screenLockDuration,
 				darkMode: model.darkMode,
 				screenSaver: model.screenSaver,
@@ -145,16 +140,14 @@ export const useDisplayEditForm = ({ display, messages }: IUseDisplayEditFormPro
 				weatherLocationId: model.weatherLocationId || null,
 			};
 
-			// Only include audio settings if the display supports them
-			if (display.audioOutputSupported) {
-				updateData.speaker = model.speaker;
-				updateData.speakerVolume = model.speakerVolume;
+			// A rename or room change must never replay a preference. Recheck access after validation.
+			const changed = hardwareSettings.filter((key) => model[key] !== initialModel[key]);
+			const denied = changed.filter((key) => !canEditHardware?.(key));
+			if (denied.length) {
+				for (const key of denied) Object.assign(model, { [key]: initialModel[key] });
+				throw new DisplaysValidationException(t('displaysModule.hardware.recovery'));
 			}
-
-			if (display.audioInputSupported) {
-				updateData.microphone = model.microphone;
-				updateData.microphoneVolume = model.microphoneVolume;
-			}
+			for (const key of changed) Object.assign(updateData, { [key]: model[key] });
 
 			await displaysStore.edit({
 				id: display.id,
@@ -165,7 +158,7 @@ export const useDisplayEditForm = ({ display, messages }: IUseDisplayEditFormPro
 
 			timer = window.setTimeout(clear, 2000);
 
-			if (error instanceof DisplaysApiException && error.code === 422) {
+			if (error instanceof DisplaysValidationException || (error instanceof DisplaysApiException && error.code === 422)) {
 				flashMessage.error(error.message);
 			} else {
 				flashMessage.error(errorMessage);
@@ -180,7 +173,7 @@ export const useDisplayEditForm = ({ display, messages }: IUseDisplayEditFormPro
 
 		flashMessage.success(
 			t(messages && messages.success ? messages.success : 'displaysModule.messages.edited', {
-				display: display.name || display.macAddress,
+				display: display.name || t('displaysModule.menu.title'),
 			})
 		);
 

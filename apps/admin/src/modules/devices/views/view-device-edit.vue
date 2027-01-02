@@ -16,7 +16,7 @@
 		class="flex flex-col overflow-hidden h-full"
 	>
 		<el-scrollbar
-			v-if="device !== null"
+			v-if="device !== null && !managed"
 			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<component
@@ -105,6 +105,7 @@ import {
 } from '../../../common';
 import { DeviceEditForm } from '../components/components';
 import { useDevice, useDevicesPlugins } from '../composables/composables';
+import { useManagedDisplayRedirect } from '../composables/useManagedDisplayRedirect';
 import { FormResult, type FormResultType, RouteNames } from '../devices.constants';
 import { DevicesApiException, DevicesException } from '../devices.exceptions';
 import type { IDevicePluginsComponents, IDevicePluginsSchemas } from '../devices.types';
@@ -135,6 +136,7 @@ const { inDrawer } = useEditDrawer();
 const { isPhone } = useSizeClass();
 
 const { device, isLoading, fetchDevice } = useDevice({ id: props.id });
+const managed = useManagedDisplayRedirect(() => device.value);
 
 // Track if device was previously loaded to detect deletion
 const wasDeviceLoaded = ref<boolean>(false);

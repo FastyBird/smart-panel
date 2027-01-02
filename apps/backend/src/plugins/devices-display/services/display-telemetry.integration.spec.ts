@@ -1,3 +1,4 @@
+import { instanceToPlain } from 'class-transformer';
 import { useContainer } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import { Socket } from 'socket.io';
@@ -46,6 +47,7 @@ import { UserRole } from '../../../modules/users/users.constants';
 import { WebsocketGateway } from '../../../modules/websocket/gateway/websocket.gateway';
 import { CommandEventRegistryService } from '../../../modules/websocket/services/command-event-registry.service';
 import { WsEventType } from '../../../modules/websocket/websocket.constants';
+import { DisplayHardwareController } from '../controllers/display-hardware.controller';
 import { DevicesDisplayPlugin } from '../devices-display.plugin';
 import { REPORT_EVENT } from '../display-capability-report';
 import { TELEMETRY_EVENT } from '../display-telemetry-report';
@@ -53,6 +55,7 @@ import { DisplayDeviceEntity } from '../entities/devices-display.entity';
 
 import { DisplayCapabilitiesService } from './display-capabilities.service';
 import { DisplayDeviceLifecycleService } from './display-device-lifecycle.service';
+import { DisplayHardwareService } from './display-hardware.service';
 import { DisplayTelemetryFreshnessService } from './display-telemetry-freshness.service';
 import { DisplayTelemetryService } from './display-telemetry.service';
 
@@ -191,6 +194,12 @@ async function fixture() {
 
 	const tracker = module.get(AutomationStateTrackerService);
 	const gateway = new WebsocketGateway(registry, events, {} as never, {} as never, {} as never, {} as never);
+	const hardware = new DisplayHardwareService(
+		db,
+		module.get(DisplayCapabilitiesService),
+		{ session: () => undefined, feedback: () => undefined } as never,
+		module.get(DisplayTelemetryFreshnessService),
+	);
 	const close = async () => {
 		useContainer(undefined);
 		await module.close();
@@ -267,7 +276,7 @@ async function fixture() {
 			return graph.channels.find((c) => c.identifier === identifier).properties.find((p) => p.category === category);
 		};
 		const revoke = () => db.getRepository(LongLiveTokenEntity).update(tokenId, { revoked: true });
-		return { id, tokenId, read, connect, revoke, ...(await connect()) };
+		return { id, tokenId, read, connect, revoke, hardware, ...(await connect()) };
 	};
 	return {
 		panel,
@@ -316,6 +325,117 @@ describe('authenticated display telemetry on migrated SQLite', () => {
 	afterAll(async () => {
 		await app?.close();
 		jest.useRealTimers();
+	});
+
+	it('narrows event and command choices to the live grant while preserving references after permission loss', async () => {
+		const panel = await app.panel();
+		const entry = async (category: PropertyCategory) =>
+			(await panel.hardware.inspect(panel.id)).functions.find((item) => item.property === category);
+		await panel.declare([
+			button('left'),
+			{ category: 'screen', properties: [{ category: 'command', write: 'supported', values: ['wake'] }] },
+		]);
+		const event = await panel.read('button:left', PropertyCategory.EVENT);
+		const command = await panel.read('screen', PropertyCategory.COMMAND);
+		expect(await entry(PropertyCategory.EVENT)).toMatchObject({
+			propertyId: event.id,
+			permissions: ['ev'],
+			event: 'supported',
+			choices: ['press', 'up'],
+			value: null,
+		});
+		expect(await entry(PropertyCategory.COMMAND)).toMatchObject({
+			propertyId: command.id,
+			permissions: ['wo'],
+			write: 'supported',
+			choices: ['wake'],
+		});
+		await panel.declare([
+			{ category: 'button', identifier: 'left', properties: [{ category: 'event', event: 'permission_denied' }] },
+			{ category: 'screen', properties: [{ category: 'command', write: 'permission_denied' }] },
+		]);
+		expect(await entry(PropertyCategory.EVENT)).toMatchObject({
+			propertyId: event.id,
+			permissions: [],
+			choices: [],
+			event: 'permission_denied',
+		});
+		expect(await entry(PropertyCategory.COMMAND)).toMatchObject({
+			propertyId: command.id,
+			permissions: [],
+			choices: [],
+			write: 'permission_denied',
+		});
+		expect(await panel.read('button:left', PropertyCategory.EVENT)).toMatchObject({
+			id: event.id,
+			permissions: ['ev'],
+			format: ['press', 'up'],
+		});
+		expect(await panel.read('screen', PropertyCategory.COMMAND)).toMatchObject({
+			id: command.id,
+			permissions: ['wo'],
+			format: ['wake'],
+		});
+	});
+
+	it('exposes zero and false with their own leases, then stale, denied, revoked and offline diagnostics', async () => {
+		const panel = await app.panel();
+		const inspect = () => panel.hardware.inspect(panel.id);
+		await panel.declare([lux, proximity]);
+		const observedAt = Date.now();
+		expect(await panel.send(light(0))).toMatchObject(ok);
+		expect(await panel.send(near(false))).toMatchObject(ok);
+		const endpoint = new DisplayHardwareController(panel.hardware);
+		const wire = instanceToPlain(await endpoint.inspect(panel.id)) as { data: { functions: object[] } };
+		expect(wire.data).toMatchObject({ last_report: observedAt, server_time: observedAt });
+		expect(wire.data.functions).toContainEqual(
+			expect.objectContaining({ value: 0, observed_at: observedAt, fresh_until: observedAt + 30000 }),
+		);
+		expect(JSON.stringify(wire.data)).not.toContain(panel.socketId);
+		expect(JSON.stringify(wire.data)).not.toContain(panel.id);
+		const snapshot = await inspect();
+		expect(snapshot).toMatchObject({
+			state: 'connected',
+			ready: false,
+			lastReport: observedAt,
+		});
+		expect(snapshot.functions).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					property: 'illuminance',
+					permissions: ['ro'],
+					value: 0,
+					observedAt,
+					freshUntil: observedAt + 30000,
+				}),
+				expect.objectContaining({ property: 'detected', value: false }),
+			]),
+		);
+		jest.advanceTimersByTime(30000);
+		expect((await inspect()).functions.find((item) => item.property === PropertyCategory.ILLUMINANCE)).toMatchObject({
+			value: 0,
+			observedAt,
+			freshUntil: null,
+		});
+		await panel.declare([
+			{ category: 'illuminance', properties: [{ category: 'illuminance', read: 'permission_denied' }] },
+			{ category: 'screen', properties: [{ category: 'brightness', write: 'unsupported' }] },
+		]);
+		expect((await inspect()).functions).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					property: 'illuminance',
+					read: 'permission_denied',
+					permissions: [],
+					freshUntil: null,
+				}),
+				expect.objectContaining({ property: 'brightness', write: 'unsupported', permissions: [], propertyId: null }),
+			]),
+		);
+		await panel.revoke();
+		expect(await inspect()).toMatchObject({ state: 'revoked', ready: false });
+		await panel.disconnect();
+		expect(await inspect()).toMatchObject({ state: 'offline', ready: false });
 	});
 
 	it('retains the last good edge across an invalid reading for ordinary unguarded sources', async () => {

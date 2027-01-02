@@ -96,6 +96,7 @@ import { BUDDY_WHATSAPP_PLUGIN_PREFIX } from './plugins/buddy-whatsapp/buddy-wha
 import { BuddyWhatsappPlugin } from './plugins/buddy-whatsapp/buddy-whatsapp.plugin';
 import { DataSourcesDeviceChannelPlugin } from './plugins/data-sources-device-channel/data-sources-device-channel.plugin';
 import { DataSourcesWeatherPlugin } from './plugins/data-sources-weather/data-sources-weather.plugin';
+import { DEVICES_DISPLAY_PLUGIN_PREFIX } from './plugins/devices-display/devices-display.constants';
 import { DevicesDisplayPlugin } from './plugins/devices-display/devices-display.plugin';
 import { DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX } from './plugins/devices-home-assistant/devices-home-assistant.constants';
 import { DevicesHomeAssistantPlugin } from './plugins/devices-home-assistant/devices-home-assistant.plugin';
@@ -366,6 +367,10 @@ export class AppModule {
 							{
 								path: SPACES_SIGNAGE_INFO_PANEL_PLUGIN_PREFIX,
 								module: SpacesSignageInfoPanelPlugin,
+							},
+							{
+								path: DEVICES_DISPLAY_PLUGIN_PREFIX,
+								module: DevicesDisplayPlugin,
 							},
 							{
 								path: DEVICES_HOME_ASSISTANT_PLUGIN_PREFIX,

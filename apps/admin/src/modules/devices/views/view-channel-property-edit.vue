@@ -18,7 +18,7 @@
 		class="flex flex-col overflow-hidden h-full"
 	>
 		<el-scrollbar
-			v-if="property !== null"
+			v-if="property !== null && !managed && !isManagedDisplay(property)"
 			class="form-body grow-1 p-3 tp:p-6"
 		>
 			<component
@@ -107,9 +107,11 @@ import {
 } from '../../../common';
 import { ChannelPropertyEditForm } from '../components/components';
 import { useChannel, useChannelProperty, useChannelPropertyLabel, useChannelsPropertiesPlugins } from '../composables/composables';
+import { useManagedDisplayRedirect } from '../composables/useManagedDisplayRedirect';
 import { FormResult, type FormResultType, RouteNames } from '../devices.constants';
 import { DevicesApiException, DevicesException } from '../devices.exceptions';
 import type { IChannelPropertyPluginsComponents, IChannelPropertyPluginsSchemas } from '../devices.types';
+import { isManagedDisplay } from '../managed-display';
 import type { IChannelProperty } from '../store/channels.properties.store.types';
 import type { IChannel } from '../store/channels.store.types';
 
@@ -139,6 +141,7 @@ const { inDrawer } = useEditDrawer();
 const { isPhone } = useSizeClass();
 
 const { channel, isLoading: isLoadingChannel, fetchChannel } = useChannel({ id: props.channelId });
+const managed = useManagedDisplayRedirect(() => channel.value);
 const { property, isLoading, fetchProperty } = useChannelProperty({ channelId: props.channelId, id: props.id });
 
 // Track if entities were previously loaded to detect deletion

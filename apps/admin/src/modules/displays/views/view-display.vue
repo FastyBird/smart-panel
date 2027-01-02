@@ -104,6 +104,7 @@
 						<display-overview
 							ref="overview"
 							:key="display.id"
+							:active="activeTab === 'overview' && !showDrawer"
 							:display="display"
 							:disabled="showDrawer || openingEdit"
 						/>

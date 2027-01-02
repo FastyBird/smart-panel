@@ -5,8 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 
 import { StateView } from '../../../../common';
+import type { IChannelProperty } from '../../store/channels.properties.store.types';
 
 import ChannelsPropertiesTable from './channels-properties-table.vue';
+import DisplayPropertyPermission from './display-property-permission.vue';
+
+vi.mock('../../composables/useChannel', () => ({
+	useChannel: () => ({ channel: ref({ category: 'screen', type: 'devices-display' }) }),
+}));
 
 vi.mock('vue-i18n', () => ({
 	createI18n: () => ({ global: { locale: { value: 'en-US' }, getLocaleMessage: () => ({}), setLocaleMessage: () => {} } }),
@@ -37,6 +43,22 @@ const mountTable = (props: Record<string, unknown> = {}) =>
 	});
 
 describe('ChannelsPropertiesTable', () => {
+	it('keeps negotiated descriptors read-only and leaves ordinary property rows editable', async () => {
+		const managed = { type: 'devices-display', id: 'one', channel: 'screen', category: 'brightness' };
+		const wrapper = mountTable();
+		const table = wrapper.getComponent({ name: 'ElTable' });
+		table.vm.$emit('row-click', managed);
+		expect(wrapper.emitted('edit')).toBeUndefined();
+		table.vm.$emit('row-click', { ...managed, type: 'ordinary' });
+		expect(wrapper.emitted('edit')).toEqual([['one']]);
+		const property = (permissions: string[]) => ({ ...managed, permissions }) as IChannelProperty;
+		const column = mount(DisplayPropertyPermission, { props: { property: property(['ro']) } });
+		for (const permissions of [['ro'], ['wo'], ['rw'], ['ro', 'wo'], ['ev'], []]) {
+			await column.setProps({ property: property(permissions) });
+			expect(column.text()).toBe(permissions.length === 1 && permissions[0] !== 'ev' ? 'devicesModule.permissions.' + permissions[0] : '—');
+		}
+	});
+
 	it('tells loading, no properties yet and no results for the filters apart', async () => {
 		const loading = mountTable({ loading: true }).findComponent(StateView);
 

@@ -6,7 +6,12 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { SqliteDataSource } from '../../../common/database/sqlite-data-source';
 import { TokenOwnerType } from '../../../modules/auth/auth.constants';
 import { LongLiveTokenEntity } from '../../../modules/auth/entities/auth.entity';
-import { ConnectionState, DeviceCategory, PropertyCategory } from '../../../modules/devices/devices.constants';
+import {
+	ChannelCategory,
+	ConnectionState,
+	DeviceCategory,
+	PropertyCategory,
+} from '../../../modules/devices/devices.constants';
 import { DeviceCommandGraphService } from '../../../modules/devices/services/device-command-graph.service';
 import { DeviceStructureLockService } from '../../../modules/devices/services/device-structure-lock.service';
 import { PlatformRegistryService } from '../../../modules/devices/services/platform.registry.service';
@@ -49,6 +54,7 @@ import {
 import { DisplayCapabilitiesService } from './display-capabilities.service';
 import { DisplayCommandTransport } from './display-command-transport.service';
 import { DisplayCommandPlatform } from './display-command.platform';
+import { DisplayHardwareService } from './display-hardware.service';
 
 jest.setTimeout(60000);
 
@@ -304,6 +310,67 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		});
 		return release;
 	}
+
+	it('keeps command feedback scoped to one current registration and separate from observations', async () => {
+		const panel = await app.ready();
+		const peer = await app.panel();
+		await peer.connect('other');
+		const hardware = new DisplayHardwareService(db, app.capabilities, app.transport, { reading: () => null } as never);
+		const brightness = async (id: string) => {
+			const snapshot = await hardware.inspect(id);
+			return snapshot.functions.find(
+				(item) => item.channel === ChannelCategory.SCREEN && item.property === PropertyCategory.BRIGHTNESS,
+			);
+		};
+		const pending = panel.command('screen.brightness', 0);
+		const execution = await app.next();
+		expect(await brightness(panel.id)).toMatchObject({
+			result: 'pending',
+			requested: 0,
+			permissions: ['wo'],
+			value: null,
+		});
+		expect(await brightness(peer.id)).toMatchObject({ result: null, requested: null, value: null });
+		expect(await panel.answer(execution, 'rejected')).toEqual({ success: true });
+		await pending;
+		expect(await brightness(panel.id)).toMatchObject({ result: 'rejected', requested: 0, value: null });
+		const snapshot = await hardware.inspect(panel.id);
+		expect(snapshot.ready).toBe(true);
+		expect(JSON.stringify(snapshot)).not.toContain(panel.user.tokenId);
+		expect(JSON.stringify(snapshot)).not.toContain(execution.command_id);
+		expect(JSON.stringify(snapshot)).not.toContain(panel.id);
+		expect(await hardware.inspect(randomUUID())).toBeNull();
+	});
+
+	it.each(['applied', 'rejected', 'timed_out', 'superseded'] as const)(
+		'retains the last %s command across disconnect and negotiation until the next Ready',
+		async (status) => {
+			const panel = await app.ready();
+			const hardware = new DisplayHardwareService(db, app.capabilities, app.transport, {
+				reading: () => null,
+			} as never);
+			const command = panel.command('screen.command', 'wake');
+			expect(await panel.answer(await app.next(), status)).toEqual({ success: true });
+			await command;
+			const inspect = async () => {
+				const snapshot = await hardware.inspect(panel.id);
+				return {
+					ready: snapshot.ready,
+					action: snapshot.functions.find((item) => item.property === PropertyCategory.COMMAND),
+				};
+			};
+			const retained = { ready: false, action: { result: status, requested: 'wake', value: null, permissions: [] } };
+
+			app.connections.transition(panel.id, 'current', DisplayState.DISCONNECTED);
+			await app.transport.connectionChanged({ user: panel.user } as never);
+			expect(await inspect()).toMatchObject(retained);
+
+			const next = await panel.connect('new', 1, []);
+			expect(await inspect()).toMatchObject(retained);
+			expect(await next.ready()).toEqual({ success: true });
+			expect(await inspect()).toMatchObject({ ready: true, action: { result: null, requested: null } });
+		},
+	);
 
 	it('targets one socket and waits for execution even when the preference was saved', async () => {
 		const panel = await app.ready();
@@ -782,6 +849,10 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		app.connections.transition(panel.id, 'current', DisplayState.DISCONNECTED);
 		await app.transport.connectionChanged({ user: panel.user } as never);
 		expect(await pending).toMatchObject({ success: false, reason: 'Display command unconfirmed' });
+		const hardware = new DisplayHardwareService(db, app.capabilities, app.transport, { reading: () => null } as never);
+		const wakeRequest = async () =>
+			(await hardware.inspect(panel.id)).functions.find((item) => item.property === PropertyCategory.COMMAND);
+		expect(await wakeRequest()).toMatchObject({ result: 'unconfirmed', requested: 'wake', permissions: [] });
 		expect(await panel.command('screen.command', 'sleep')).toMatchObject({ success: false });
 		expect(await panel.command('screen.brightness', 94)).toMatchObject({ success: false });
 		expect(await panel.read()).toMatchObject({ brightness: 45 });
@@ -790,6 +861,7 @@ describe('Display commands across Displays, Devices, SQLite and two sockets', ()
 		const socket = await panel.connect('new', 1, [screen]);
 		expect(await socket.ready()).toEqual({ success: true });
 		await saving;
+		expect(await wakeRequest()).toMatchObject({ result: null, requested: null });
 		const sync = await app.next(1);
 		expect(sync).toMatchObject({
 			session_id: 'new',

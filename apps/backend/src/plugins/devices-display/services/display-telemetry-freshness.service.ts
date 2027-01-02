@@ -48,6 +48,11 @@ interface Acceptance {
 /** Retain the physical series but never expose stored history as current display telemetry. */
 @Injectable()
 export class DisplayTelemetryFreshnessService implements IPropertyValueSource, OnModuleInit, OnModuleDestroy {
+	// Only the latest admitted scalar per property. Never use this for automation or restore a lease from it.
+	private readonly last = new Map<
+		string,
+		{ displayId: string; value: DisplayTelemetryReport['value']; observedAt: number }
+	>();
 	private readonly live = new Map<string, LiveReading>();
 	private readonly pending = new Map<number, (id: string) => void>();
 
@@ -68,6 +73,20 @@ export class DisplayTelemetryFreshnessService implements IPropertyValueSource, O
 		for (const reading of this.live.values()) clearTimeout(reading.expire);
 		this.pending.clear();
 		this.live.clear();
+		this.last.clear();
+	}
+
+	reading(id: string) {
+		const last = this.last.get(id);
+		if (!last) return null;
+		return { value: last.value, observedAt: last.observedAt, current: this.live.get(id)?.current() === true };
+	}
+
+	@OnEvent(EventType.CHANNEL_PROPERTY_DELETED)
+	propertyDeleted({ id }: { id: string }): void {
+		this.last.delete(id);
+		clearTimeout(this.live.get(id)?.expire);
+		this.live.delete(id);
 	}
 
 	getType(): string {
@@ -121,6 +140,7 @@ export class DisplayTelemetryFreshnessService implements IPropertyValueSource, O
 				if (this.live.get(id)?.expire === expire) this.invalidate(id);
 			}, expires - Date.now());
 			expire.unref?.();
+			this.last.set(id, { displayId, value: report.value, observedAt: report.observedAt });
 			this.live.set(id, { displayId, socketId, property, current, expire });
 			admitted = true;
 		});
@@ -177,6 +197,7 @@ export class DisplayTelemetryFreshnessService implements IPropertyValueSource, O
 	@OnEvent(DisplayEvent.DISPLAY_DELETED)
 	removed({ id }: { id: string }): void {
 		this.invalidateDisplay(id);
+		for (const [key, sample] of this.last) if (sample.displayId === id) this.last.delete(key);
 	}
 
 	@OnEvent(EventType.DEVICE_CONNECTION_CHANGED)

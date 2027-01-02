@@ -11,7 +11,10 @@
 			@back="onClose"
 		>
 			<template #actions>
-				<div class="flex items-center gap-2">
+				<div
+					v-if="!isManagedDisplay(channel)"
+					class="flex items-center gap-2"
+				>
 					<el-button
 						data-test-id="channel-edit"
 						@click="onChannelEdit"
@@ -173,6 +176,7 @@ import {
 } from '../composables/composables';
 import { RouteNames } from '../devices.constants';
 import { DevicesApiException } from '../devices.exceptions';
+import { isManagedDisplay } from '../managed-display';
 import type { IChannelProperty } from '../store/channels.properties.store.types';
 import type { IChannel } from '../store/channels.store.types';
 
@@ -438,7 +442,7 @@ const onChannelRemove = async (): Promise<void> => {
 
 // The app bar takes two actions, so Edit stays on its own and the rest goes to the menu, as on the device
 const phoneActions = computed<AppBarAction[]>((): AppBarAction[] =>
-	channel.value
+	channel.value && !isManagedDisplay(channel.value)
 		? [
 				{ icon: 'mdi:pencil-outline', label: t('devicesModule.buttons.edit.title'), handler: () => void onChannelEdit() },
 				{

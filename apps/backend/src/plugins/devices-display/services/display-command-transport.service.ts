@@ -5,6 +5,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import { TokenOwnerType } from '../../../modules/auth/auth.constants';
 import type { PropertyCommandOrder } from '../../../modules/devices/services/property-command-order.registry';
+import { EventType as DisplayEvent } from '../../../modules/displays/displays.constants';
 import { DisplayConnectionStateService } from '../../../modules/displays/services/display-connection-state.service';
 import { ClientUserDto } from '../../../modules/websocket/dto/client-user.dto';
 import { WsClientDto } from '../../../modules/websocket/dto/ws-client.dto';
@@ -29,6 +30,11 @@ import {
 } from '../display-command';
 
 import { DisplayCapabilitiesService } from './display-capabilities.service';
+
+interface CommandFeedback {
+	status: DisplayCommandStatus | 'pending';
+	value: DisplayAction['value'];
+}
 
 export interface DisplayCommandSession {
 	readonly header: DisplayCommandHeader;
@@ -62,6 +68,9 @@ const denied = { success: false, reason: 'Invalid or expired display command' };
 export class DisplayCommandTransport implements OnModuleDestroy {
 	private readonly sessions = new WeakMap<object, DisplayCommandSession>();
 	private readonly pending = new Map<string, PendingCommand>();
+	// Retain the last result per slot through disconnect, including an interrupted request.
+	// A new Ready handshake starts with an empty set. Never retain the socket or token here.
+	private readonly results = new Map<string, Map<string, CommandFeedback>>();
 	private stopped = false;
 
 	constructor(
@@ -98,6 +107,7 @@ export class DisplayCommandTransport implements OnModuleDestroy {
 					applied: previous?.applied ?? new Set(),
 				};
 				this.sessions.set(connection, session);
+				this.results.set(user.id, new Map());
 				this.expire(user.id);
 			}
 			// Concurrent retries share the same sync and time origin, including before its acknowledgement.
@@ -153,6 +163,15 @@ export class DisplayCommandTransport implements OnModuleDestroy {
 		return connection?.socketId === client.id ? connection : undefined;
 	}
 
+	feedback(displayId: string, channel: string, property: string): Readonly<CommandFeedback> | undefined {
+		return this.results.get(displayId)?.get(channel + '.' + property);
+	}
+
+	@OnEvent(DisplayEvent.DISPLAY_DELETED)
+	removed({ id }: { id: string }): void {
+		this.results.delete(id);
+	}
+
 	session(displayId: string): DisplayCommandSession | undefined {
 		const connection = this.connections.currentSession(displayId);
 		return connection && this.sessions.get(connection);
@@ -202,10 +221,18 @@ export class DisplayCommandTransport implements OnModuleDestroy {
 			if (pending.session === session && actionKey(action) === actionKey(pending.action)) pending.finish('superseded');
 		}
 		const id = randomUUID();
+		const key = action.channel + '.' + action.property;
+		const result: CommandFeedback = {
+			status: 'pending',
+			value: action.value,
+		};
+		// Finishing an older command mutates only its own result, never a newer request for that property.
+		this.results.get(session.header.display_id)?.set(key, result);
 		return new Promise((resolve) => {
 			const finish = (status: DisplayCommandStatus) => {
 				clearTimeout(timer);
 				this.pending.delete(id);
+				result.status = status;
 				resolve(status);
 			};
 			const timer = setTimeout(() => finish(this.current(session) ? 'timed_out' : 'unconfirmed'), timeout);
@@ -250,6 +277,7 @@ export class DisplayCommandTransport implements OnModuleDestroy {
 
 	onModuleDestroy(): void {
 		this.stopped = true;
+		this.results.clear();
 		for (const command of this.pending.values()) command.finish('unconfirmed');
 	}
 }

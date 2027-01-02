@@ -59,6 +59,76 @@ describe('useDisplayLiveSettings', () => {
 		expect(error).not.toHaveBeenCalled();
 	});
 
+	it('drops a queued change when the display loses write permission during a save', async () => {
+		let allowed = true;
+		let finish!: () => void;
+		edit.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const { save, settled, pending, failed, settings } = useDisplayLiveSettings(
+			() => display.value,
+			() => allowed
+		);
+		save({ darkMode: true });
+		save({ brightness: 70 });
+		expect(pending.value).toEqual(['darkMode', 'brightness']);
+		allowed = false;
+		finish();
+		await settled();
+		expect(edit.mock.calls).toEqual([[{ id: 'd1', data: { darkMode: true } }]]);
+		expect(failed.value).toEqual(['brightness']);
+		expect(pending.value).toEqual([]);
+		expect(settings.value.brightness).toBe(50);
+	});
+
+	it('saves permitted changes before reporting a queued setting that lost access', async () => {
+		let granted = true;
+		let finishFirst!: () => void;
+		let finishSecond!: () => void;
+		edit
+			.mockImplementationOnce(() => new Promise<void>((resolve) => (finishFirst = resolve)))
+			.mockImplementationOnce(() => new Promise<void>((resolve) => (finishSecond = resolve)));
+		const { save, settled, failed, pending, settings } = useDisplayLiveSettings(
+			() => display.value,
+			(key) => key !== 'brightness' || granted
+		);
+		save({ screenSaver: true });
+		save({ brightness: 70, darkMode: false });
+		save({ darkMode: true });
+		granted = false;
+		finishFirst();
+		await flushPromises();
+
+		expect(edit).toHaveBeenNthCalledWith(2, { id: 'd1', data: { darkMode: true } });
+		expect(pending.value).toEqual(['darkMode']);
+		expect(settings.value.brightness).toBe(50);
+		expect(error).not.toHaveBeenCalled();
+		save({ screenPowerOff: true });
+		finishSecond();
+		await settled();
+		expect(edit).toHaveBeenNthCalledWith(3, { id: 'd1', data: { screenPowerOff: true } });
+		expect(failed.value).toEqual(['brightness']);
+		expect(pending.value).toEqual([]);
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(error).toHaveBeenCalledWith('displaysModule.messages.partiallyEdited');
+
+		granted = true;
+		await save({ brightness: 80 });
+		expect(failed.value).toEqual([]);
+	});
+
+	it('does not send queued settings to either registration after switching displays', async () => {
+		let current = display.value;
+		let finish!: () => void;
+		edit.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const { save, settled, failed } = useDisplayLiveSettings(() => current);
+		save({ screenSaver: true });
+		save({ brightness: 70, darkMode: true });
+		current = { ...display.value, id: 'd2' };
+		finish();
+		await settled();
+		expect(edit).toHaveBeenCalledTimes(1);
+		expect(failed.value).toEqual(['brightness', 'darkMode']);
+	});
+
 	it('reports a failed save, shows the saved values again and can save the next change', async () => {
 		edit.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
 

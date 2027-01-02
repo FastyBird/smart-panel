@@ -22,9 +22,15 @@ import { DisplaysService } from '../../modules/displays/services/displays.servic
 import { ExtensionsModule } from '../../modules/extensions/extensions.module';
 import { ExtensionsService } from '../../modules/extensions/services/extensions.service';
 import { ManagedServiceManagerService } from '../../modules/extensions/services/managed-service-manager.service';
+import { ApiTag } from '../../modules/swagger/decorators/api-tag.decorator';
 import { WebsocketModule } from '../../modules/websocket/websocket.module';
 
-import { DEVICES_DISPLAY_PLUGIN_NAME, DEVICES_DISPLAY_TYPE } from './devices-display.constants';
+import { DisplayHardwareController } from './controllers/display-hardware.controller';
+import {
+	DEVICES_DISPLAY_PLUGIN_API_TAG_NAME,
+	DEVICES_DISPLAY_PLUGIN_NAME,
+	DEVICES_DISPLAY_TYPE,
+} from './devices-display.constants';
 import {
 	DisplayChannelEntity,
 	DisplayChannelPropertyEntity,
@@ -34,6 +40,7 @@ import { DisplayCapabilitiesService } from './services/display-capabilities.serv
 import { DisplayCommandTransport } from './services/display-command-transport.service';
 import { DisplayCommandPlatform } from './services/display-command.platform';
 import { DisplayDeviceLifecycleService } from './services/display-device-lifecycle.service';
+import { DisplayHardwareService } from './services/display-hardware.service';
 import { DisplayTelemetryFreshnessService } from './services/display-telemetry-freshness.service';
 import { DisplayTelemetryService } from './services/display-telemetry.service';
 
@@ -49,6 +56,11 @@ function refuseStructuralUpdate(): never {
 	throw new DevicesNotAllowedException('Change the registered display through Displays.');
 }
 
+@ApiTag({
+	tagName: DEVICES_DISPLAY_PLUGIN_NAME,
+	displayName: DEVICES_DISPLAY_PLUGIN_API_TAG_NAME,
+	description: 'Registered display hardware, permissions and command outcomes.',
+})
 @Module({
 	imports: [
 		TypeOrmModule.forFeature([DisplayDeviceEntity, DisplayChannelEntity, DisplayChannelPropertyEntity]),
@@ -58,9 +70,11 @@ function refuseStructuralUpdate(): never {
 		ExtensionsModule,
 		WebsocketModule,
 	],
+	controllers: [DisplayHardwareController],
 	providers: [
 		DisplayDeviceLifecycleService,
 		DisplayCapabilitiesService,
+		DisplayHardwareService,
 		DisplayTelemetryFreshnessService,
 		DisplayTelemetryService,
 		DisplayCommandTransport,

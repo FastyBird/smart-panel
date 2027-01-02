@@ -67,6 +67,15 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
+it('patches just the requested preference without replaying unrelated hardware or assignment', async () => {
+	setActivePinia(createPinia());
+	const store = useDisplays();
+	await seed(store);
+	mockBackendClient.PATCH.mockResolvedValueOnce(displayResponse('Kitchen'));
+	await store.edit({ id: ID, data: { brightness: 0 } });
+	expect(JSON.parse(JSON.stringify(mockBackendClient.PATCH.mock.calls[0][1].body))).toEqual({ data: { brightness: 0 } });
+});
+
 describe('Displays store remove', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia());

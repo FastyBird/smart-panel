@@ -13,6 +13,7 @@ import {
 import { FormResult, type FormResultType } from '../devices.constants';
 import { DevicesApiException, DevicesValidationException } from '../devices.exceptions';
 import { channelChannelsPropertiesSpecificationMappers } from '../devices.mapping';
+import { isManagedDisplay } from '../managed-display';
 import { ChannelPropertyEditFormSchema } from '../schemas/channels.properties.schemas';
 import type { IChannelPropertyEditForm } from '../schemas/channels.properties.types';
 import type { IChannelProperty } from '../store/channels.properties.store.types';
@@ -87,7 +88,7 @@ export const useChannelPropertyEditForm = <TForm extends IChannelPropertyEditFor
 
 	const mappedCategories = computed<{ required: DevicesModuleChannelPropertyCategory[]; optional: DevicesModuleChannelPropertyCategory[] } | null>(
 		(): { required: DevicesModuleChannelPropertyCategory[]; optional: DevicesModuleChannelPropertyCategory[] } | null => {
-			if (!channel.value) {
+			if (!channel.value || isManagedDisplay(property) || isManagedDisplay(channel.value)) {
 				return null;
 			}
 
@@ -112,7 +113,7 @@ export const useChannelPropertyEditForm = <TForm extends IChannelPropertyEditFor
 	);
 
 	const channelsOptions = computed<{ value: IChannel['id']; label: string }[]>((): { value: IChannel['id']; label: string }[] => {
-		return channels.value.map((channel) => ({ value: channel.id, label: channel.name }));
+		return channels.value.filter((channel) => !isManagedDisplay(channel)).map((channel) => ({ value: channel.id, label: channel.name }));
 	});
 
 	const permissionsOptions: { value: DevicesModuleChannelPropertyPermissions; label: string }[] = Object.values(
@@ -146,6 +147,10 @@ export const useChannelPropertyEditForm = <TForm extends IChannelPropertyEditFor
 	const formChanged = ref<boolean>(false);
 
 	const submit = async (): Promise<'added' | 'saved'> => {
+		if (isManagedDisplay(property) || isManagedDisplay(channel.value)) {
+			throw new DevicesValidationException('Display descriptors belong to Displays.');
+		}
+
 		const isDraft = property.draft;
 
 		const errorMessage =

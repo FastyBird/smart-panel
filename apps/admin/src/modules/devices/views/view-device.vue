@@ -28,6 +28,7 @@
 					</el-button>
 
 					<el-button
+						v-if="!managed"
 						class="ml-0!"
 						data-test-id="device-edit"
 						@click="onDeviceEdit"
@@ -40,6 +41,7 @@
 					</el-button>
 
 					<el-tooltip
+						v-if="!managed"
 						:content="t('devicesModule.buttons.more.title')"
 						placement="top"
 					>
@@ -61,6 +63,7 @@
 							<template #dropdown>
 								<el-dropdown-menu>
 									<el-dropdown-item
+										v-if="!managed"
 										command="add-channel"
 										:disabled="!canAddAnotherChannel"
 										data-test-id="device-more-add-channel"
@@ -242,7 +245,7 @@
 									/>
 
 									<device-live-state
-										v-if="categorySections.length === 0"
+										v-if="!managed && categorySections.length === 0"
 										:key="device.id"
 										:device="device"
 										:channels="sortedChannels"
@@ -252,7 +255,7 @@
 
 								<div class="flex flex-col flex-[1_1_280px] gap-4 min-w-0">
 									<device-live-state
-										v-if="categorySections.length > 0"
+										v-if="!managed && categorySections.length > 0"
 										:key="device.id"
 										:device="device"
 										by-channel
@@ -296,6 +299,7 @@
 						>
 							<div class="flex items-center justify-end">
 								<el-button
+									v-if="!managed"
 									:disabled="!canAddAnotherChannel"
 									data-test-id="device-add-channel"
 									@click="onChannelAdd"
@@ -331,6 +335,7 @@
 							>
 								<template #action>
 									<el-button
+										v-if="!managed"
 										type="primary"
 										plain
 										:disabled="!canAddAnotherChannel"
@@ -532,6 +537,7 @@ import {
 import { RouteNames } from '../devices.constants';
 import { DevicesApiException } from '../devices.exceptions';
 import { deviceChannelsSpecificationOrder } from '../devices.mapping';
+import { isManagedDisplay } from '../managed-display';
 import type { IChannelProperty } from '../store/channels.properties.store.types';
 import type { IChannel } from '../store/channels.store.types';
 import type { IDevice } from '../store/devices.store.types';
@@ -558,6 +564,7 @@ const deviceId = computed(() => props.id);
 
 const { device, isLoading, fetchDevice } = useDevice({ id: deviceId });
 const { getElement: getDevicePluginElement } = useDevicesPlugins();
+const managed = computed(() => isManagedDisplay(device.value));
 const categorySections = useDeviceCategorySections(device);
 // Where a category section's module shows the device as well: a camera on the Cameras page
 const sectionLinks = computed(() =>
@@ -890,20 +897,24 @@ const onPropertyRemove = (_channelId: IChannel['id'], id: IChannelProperty['id']
 
 // The phone app bar has room for two actions (spec section 4) and hides the header slot: Edit, and a more menu that
 // keeps Add channel and Control reachable on phone
-const phoneActions = computed<AppBarAction[]>((): AppBarAction[] => [
-	{ icon: 'mdi:pencil-outline', label: t('devicesModule.buttons.edit.title'), handler: onDeviceEdit },
-	{
-		icon: 'mdi:dots-horizontal',
-		label: t('devicesModule.buttons.more.title'),
-		menu: [
-			...sectionLinks.value.map(({ icon, label, to }) => ({ icon, label, handler: () => void onSectionLink(to) })),
-			...(isDeviceRoute.value && canAddAnotherChannel.value
-				? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.addChannel.title'), handler: () => void onChannelAdd() }]
-				: []),
-			{ icon: 'mdi:tune-variant', label: t('devicesModule.buttons.control.title'), handler: () => void onDeviceControl() },
-		],
-	},
-]);
+const phoneActions = computed<AppBarAction[]>((): AppBarAction[] =>
+	managed.value
+		? sectionLinks.value.map(({ icon, label, to }) => ({ icon, label, handler: () => void onSectionLink(to) }))
+		: [
+				{ icon: 'mdi:pencil-outline', label: t('devicesModule.buttons.edit.title'), handler: onDeviceEdit },
+				{
+					icon: 'mdi:dots-horizontal',
+					label: t('devicesModule.buttons.more.title'),
+					menu: [
+						...sectionLinks.value.map(({ icon, label, to }) => ({ icon, label, handler: () => void onSectionLink(to) })),
+						...(isDeviceRoute.value && canAddAnotherChannel.value
+							? [{ icon: 'mdi:plus', label: t('devicesModule.buttons.addChannel.title'), handler: () => void onChannelAdd() }]
+							: []),
+						{ icon: 'mdi:tune-variant', label: t('devicesModule.buttons.control.title'), handler: () => void onDeviceControl() },
+					],
+				},
+			]
+);
 
 // The header's more menu
 const onHeaderCommand = (command: 'add-channel' | 'control'): void => {

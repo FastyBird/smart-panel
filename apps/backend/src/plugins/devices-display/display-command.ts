@@ -11,7 +11,7 @@ export const EXECUTE_EVENT = 'DisplaysModule.DisplayCommand.Execute';
 export const RESULT_EVENT = 'DisplaysModule.DisplayCommand.Result';
 export const COMMAND_TIMEOUT_MS = 5000;
 
-const outcomes = ['applied', 'rejected', 'unconfirmed', 'timed_out', 'superseded'] as const;
+export const outcomes = ['applied', 'rejected', 'unconfirmed', 'timed_out', 'superseded'] as const;
 export type DisplayCommandStatus = (typeof outcomes)[number];
 
 export interface DisplayCommandHeader {

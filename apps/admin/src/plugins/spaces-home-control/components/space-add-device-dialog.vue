@@ -109,6 +109,7 @@ import { Icon } from '@iconify/vue';
 
 import { StateView, useFlashMessage } from '../../../common';
 import { useDevices } from '../../../modules/devices/composables/composables';
+import { isManagedDisplay } from '../../../modules/devices/managed-display';
 import type { IDevice } from '../../../modules/devices/store/devices.store.types';
 import { useSpaceDevices, useSpaces } from '../../../modules/spaces/composables';
 import { SpaceType } from '../../../modules/spaces/spaces.constants';
@@ -152,7 +153,7 @@ const availableDevices = computed(() => {
 		.filter((device) => {
 			// The backend refuses a placement change on a hidden device, so offering one here would
 			// only produce a validation error after the fact — leave it out of the picker entirely.
-			if (device.hidden) {
+			if (device.hidden || isManagedDisplay(device)) {
 				return false;
 			}
 			// For zones, filter out devices already in this zone

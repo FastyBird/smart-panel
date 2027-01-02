@@ -105,7 +105,14 @@
 			:min-width="120"
 		>
 			<template #default="scope">
-				<span class="block text-help truncate">
+				<display-property-permission
+					v-if="isManagedDisplay(scope.row)"
+					:property="scope.row"
+				/>
+				<span
+					v-else
+					class="block text-help truncate"
+				>
 					{{ scope.row.permissions.map((permission: string) => t(`devicesModule.permissions.${permission}`)).join(', ') }}
 				</span>
 			</template>
@@ -151,6 +158,7 @@
 		>
 			<template #default="scope">
 				<devices-row-actions
+					v-if="!isManagedDisplay(scope.row)"
 					kind="property"
 					:name="propertyLabel(scope.row)"
 					@edit="emit('edit', scope.row.id)"
@@ -172,6 +180,7 @@ import { Icon } from '@iconify/vue';
 import { StateView, useListRowActivation, useNumberFormat, vTableRowActivation } from '../../../../common';
 import { DevicesModuleChannelPropertyDataType } from '../../../../openapi.constants';
 import { useChannelPropertyLabel } from '../../composables/composables';
+import { isManagedDisplay } from '../../managed-display';
 import type { IChannelProperty } from '../../store/channels.properties.store.types';
 import DevicesRowActions from '../devices-row-actions.vue';
 
@@ -180,6 +189,7 @@ import ChannelsPropertiesTableColumnDataType from './channels-properties-table-c
 import ChannelsPropertiesTableColumnIcon from './channels-properties-table-column-icon.vue';
 import ChannelsPropertiesTableColumnValue from './channels-properties-table-column-value.vue';
 import type { IChannelsPropertiesTableProps } from './channels-properties-table.types';
+import DisplayPropertyPermission from './display-property-permission.vue';
 
 defineOptions({
 	name: 'ChannelsPropertiesTable',
@@ -210,7 +220,7 @@ const onSortData = ({ prop, order }: { prop: 'name' | 'category'; order: 'ascend
 
 // Properties have no detail page: a row opens the Edit drawer
 const { onRowActivate, tableRowActivation } = useListRowActivation<IChannelProperty>({
-	edit: (row) => (): void => emit('edit', row.id),
+	edit: (row) => !isManagedDisplay(row) && (() => emit('edit', row.id)),
 });
 
 // The limits of a number or the options of an enumeration, as the property defines them

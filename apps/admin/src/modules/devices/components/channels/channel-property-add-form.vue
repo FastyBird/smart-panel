@@ -1,5 +1,6 @@
 <template>
 	<el-form
+		v-if="!isManagedDisplay(props) && !isManagedDisplay(props.channel)"
 		ref="formEl"
 		:model="model"
 		:rules="rules"
@@ -235,6 +236,7 @@ import { PluginFormSection } from '../../../../common';
 import { DevicesModuleChannelCategory, DevicesModuleChannelPropertyDataType } from '../../../../openapi.constants';
 import { useChannelPropertyAddForm } from '../../composables/composables';
 import { FormResult, type FormResultType } from '../../devices.constants';
+import { isManagedDisplay } from '../../managed-display';
 import type { IChannelPropertyAddForm } from '../../schemas/channels.properties.types';
 
 import type { IChannelPropertyAddFormProps } from './channel-property-add-form.types';
@@ -244,7 +246,6 @@ import ChannelPropertyFormInvalid from './channel-property-form-invalid.vue';
 import ChannelPropertyFormMinMax from './channel-property-form-min-max.vue';
 import ChannelPropertyFormPermissions from './channel-property-form-permissions.vue';
 import ChannelPropertyFormStep from './channel-property-form-step.vue';
-
 
 defineOptions({
 	name: 'ChannelPropertyAddForm',

@@ -20,6 +20,10 @@ vi.mock('../../../common', async () => ({
 	useFlashMessage: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
 
+vi.mock('../composables/useDisplayHardware', () => ({
+	useDisplayHardware: () => ({ snapshot: ref(null) }),
+}));
+
 vi.mock('../../dashboard/composables/composables', () => ({
 	usePages: () => ({ pages: ref([]), fetchPages: vi.fn().mockResolvedValue(undefined) }),
 }));
