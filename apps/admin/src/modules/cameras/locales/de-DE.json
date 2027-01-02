@@ -119,60 +119,69 @@
 		"otherCameras": "Weitere Kameras"
 	},
 	"config": {
-		"about": {
-			"title": "Über die Kameraeinstellungen",
-			"text": "Die Live-Ansicht wird über ein go2rtc-Relay bereitgestellt. Schnappschüsse funktionieren auch bei ausgeschaltetem Relay."
+		"sections": {
+			"relay": {
+				"title": "Video-Relay",
+				"description": "Das Relay wandelt Kamerastreams in Videos um, die der Browser abspielen kann."
+			},
+			"sessions": {
+				"title": "Sitzungslimits",
+				"description": "Jeder Zuschauer öffnet eine Sitzung."
+			}
 		},
 		"fields": {
 			"mode": {
 				"title": "Relay-Modus"
 			},
 			"binaryPath": {
-				"title": "Pfad zur go2rtc-Binärdatei",
+				"title": "go2rtc-Binärdatei",
+				"hint": "Absoluter Pfad zur go2rtc-Binärdatei.",
 				"validation": {
 					"invalid": "Geben Sie einen absoluten Pfad zu einer Datei ein, deren Name mit go2rtc beginnt."
 				}
 			},
 			"externalUrl": {
 				"title": "go2rtc-URL",
+				"hint": "Die Adresse, unter der dieser Server go2rtc erreicht.",
 				"validation": {
 					"required": "Geben Sie die go2rtc-URL ein.",
 					"invalid": "Geben Sie eine http- oder https-URL ohne Zugangsdaten, Abfrage oder Fragment ein."
 				}
 			},
 			"maxSessions": {
-				"title": "Maximale Live-Ansichten",
+				"title": "Max. Sitzungen",
 				"validation": {
 					"range": "Geben Sie eine ganze Zahl von 1 bis 32 ein."
 				}
 			},
 			"maxSessionsPerCamera": {
-				"title": "Maximale Live-Ansichten pro Kamera",
+				"title": "Max. Sitzungen pro Kamera",
 				"validation": {
 					"range": "Geben Sie eine ganze Zahl von 1 bis 16 ein."
 				}
-			}
+			},
+			"range": "{min} bis {max}"
 		},
 		"modes": {
-			"managed": "Verwaltet (vom Panel gestartet)",
-			"external": "Extern (eigenes go2rtc)",
+			"managed": "Verwaltet",
+			"external": "Extern",
 			"disabled": "Deaktiviert"
 		},
+		"modeHints": {
+			"managed": "Smart Panel betreibt go2rtc für Sie. Empfohlen.",
+			"external": "Ein go2rtc verwenden, das bereits läuft, z. B. in Home Assistant.",
+			"disabled": "Keine Live-Ansicht. Schnappschüsse funktionieren weiterhin."
+		},
 		"relayStates": {
-			"running": "Läuft",
-			"starting": "Startet",
-			"disabled": "Aus",
-			"unavailable": "Nicht verfügbar",
-			"error": "Fehler"
+			"running": "Video-Relay läuft",
+			"starting": "Video-Relay startet",
+			"disabled": "Video-Relay ist ausgeschaltet",
+			"unavailable": "Video-Relay ist nicht verfügbar",
+			"error": "Video-Relay hat einen Fehler"
 		},
 		"relayPanel": {
-			"title": "Relay-Status",
-			"mode": "Modus",
-			"state": "Status",
-			"version": "Version",
-			"sessions": "Live-Ansichten",
-			"maxPerCamera": "Limit pro Kamera",
-			"sessionsValue": "{active} von {max}"
+			"meter": "Live-Sitzungen",
+			"sessions": "{active} von {max} Live-Sitzungen · max. {perCamera} pro Kamera"
 		},
 		"messages": {
 			"edited": "Die Kameraeinstellungen wurden gespeichert.",

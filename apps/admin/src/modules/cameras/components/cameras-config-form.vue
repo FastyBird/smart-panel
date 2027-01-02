@@ -6,115 +6,117 @@
 		label-position="top"
 		status-icon
 	>
-		<el-alert
-			type="info"
-			:title="t('camerasModule.config.about.title')"
-			:description="t('camerasModule.config.about.text')"
-			:closable="false"
-		/>
-
-		<el-form-item
-			:label="t('camerasModule.config.fields.mode.title')"
-			prop="go2rtc.mode"
-			class="mt-3"
+		<plugin-form-section
+			:title="t('camerasModule.config.sections.relay.title')"
+			:description="t('camerasModule.config.sections.relay.description')"
 		>
-			<el-radio-group
-				v-model="model.go2rtc.mode"
-				name="mode"
+			<el-form-item
+				prop="go2rtc.mode"
+				class="relay-modes"
 			>
-				<el-radio
-					v-for="mode in modes"
-					:key="mode"
-					:value="mode"
+				<el-radio-group
+					v-model="model.go2rtc.mode"
+					:aria-label="t('camerasModule.config.fields.mode.title')"
+					name="mode"
+					class="grid! grid-cols-1 tp:grid-cols-3 gap-2.5 w-full"
 				>
-					{{ t(`camerasModule.config.modes.${mode}`) }}
-				</el-radio>
-			</el-radio-group>
-		</el-form-item>
+					<el-radio
+						v-for="mode in modes"
+						:key="mode"
+						:value="mode"
+						border
+					>
+						<span class="flex flex-col gap-1">
+							<span class="text-card-title">{{ t(`camerasModule.config.modes.${mode}`) }}</span>
+							<span class="text-help font-400">{{ t(`camerasModule.config.modeHints.${mode}`) }}</span>
+						</span>
+					</el-radio>
+				</el-radio-group>
+			</el-form-item>
 
-		<el-form-item
-			v-if="model.go2rtc.mode === CamerasModuleDataGo2rtcConfigMode.managed"
-			:label="t('camerasModule.config.fields.binaryPath.title')"
-			prop="go2rtc.binaryPath"
+			<el-form-item
+				v-if="model.go2rtc.mode === CamerasModuleDataGo2rtcConfigMode.managed"
+				:label="t('camerasModule.config.fields.binaryPath.title')"
+				prop="go2rtc.binaryPath"
+			>
+				<el-input
+					v-model="model.go2rtc.binaryPath"
+					name="binaryPath"
+					placeholder="/usr/local/lib/smart-panel/go2rtc/go2rtc"
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"
+					class="font-mono"
+				/>
+				<span class="mt-1 text-help">{{ t('camerasModule.config.fields.binaryPath.hint') }}</span>
+			</el-form-item>
+
+			<el-form-item
+				v-if="model.go2rtc.mode === CamerasModuleDataGo2rtcConfigMode.external"
+				:label="t('camerasModule.config.fields.externalUrl.title')"
+				prop="go2rtc.externalUrl"
+			>
+				<el-input
+					v-model="externalUrl"
+					name="externalUrl"
+					placeholder="http://192.168.1.5:1984"
+					inputmode="url"
+					autocomplete="off"
+					autocapitalize="off"
+					autocorrect="off"
+					spellcheck="false"
+					class="font-mono"
+				/>
+				<span class="mt-1 text-help">{{ t('camerasModule.config.fields.externalUrl.hint') }}</span>
+			</el-form-item>
+		</plugin-form-section>
+
+		<plugin-form-section
+			:title="t('camerasModule.config.sections.sessions.title')"
+			:description="t('camerasModule.config.sections.sessions.description')"
 		>
-			<el-input
-				v-model="model.go2rtc.binaryPath"
-				name="binaryPath"
-				placeholder="/usr/local/lib/smart-panel/go2rtc/go2rtc"
-				autocomplete="off"
-				autocapitalize="off"
-				spellcheck="false"
-			/>
-		</el-form-item>
+			<div class="grid grid-cols-1 tp:grid-cols-2 gap-5 tp:gap-x-4">
+				<el-form-item
+					:label="t('camerasModule.config.fields.maxSessions.title')"
+					prop="maxSessions"
+				>
+					<el-input-number
+						v-model="model.maxSessions"
+						:min="1"
+						:max="32"
+						name="maxSessions"
+					/>
+					<span class="mt-1 w-full text-help">{{ t('camerasModule.config.fields.range', { min: 1, max: 32 }) }}</span>
+				</el-form-item>
 
-		<el-form-item
-			v-if="model.go2rtc.mode === CamerasModuleDataGo2rtcConfigMode.external"
-			:label="t('camerasModule.config.fields.externalUrl.title')"
-			prop="go2rtc.externalUrl"
-		>
-			<el-input
-				v-model="externalUrl"
-				name="externalUrl"
-				placeholder="http://192.168.1.5:1984"
-				inputmode="url"
-				autocomplete="off"
-				autocapitalize="off"
-				autocorrect="off"
-				spellcheck="false"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('camerasModule.config.fields.maxSessions.title')"
-			prop="maxSessions"
-		>
-			<el-input-number
-				v-model="model.maxSessions"
-				:min="1"
-				:max="32"
-				name="maxSessions"
-			/>
-		</el-form-item>
-
-		<el-form-item
-			:label="t('camerasModule.config.fields.maxSessionsPerCamera.title')"
-			prop="maxSessionsPerCamera"
-		>
-			<el-input-number
-				v-model="model.maxSessionsPerCamera"
-				:min="1"
-				:max="16"
-				name="maxSessionsPerCamera"
-			/>
-		</el-form-item>
-
-		<el-divider />
-
-		<strong>{{ t('camerasModule.config.relayPanel.title') }}</strong>
-
-		<relay-status-panel
-			:status="relayStatus"
-			:stale="relayStatusStore.stale"
-			class="mt-2"
-		/>
+				<el-form-item
+					:label="t('camerasModule.config.fields.maxSessionsPerCamera.title')"
+					prop="maxSessionsPerCamera"
+				>
+					<el-input-number
+						v-model="model.maxSessionsPerCamera"
+						:min="1"
+						:max="16"
+						name="maxSessionsPerCamera"
+					/>
+					<span class="mt-1 w-full text-help">{{ t('camerasModule.config.fields.range', { min: 1, max: 16 }) }}</span>
+				</el-form-item>
+			</div>
+		</plugin-form-section>
 	</el-form>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, watch } from 'vue';
+import { computed, nextTick, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { ElAlert, ElDivider, ElForm, ElFormItem, ElInput, ElInputNumber, ElRadio, ElRadioGroup, type FormRules } from 'element-plus';
+import { ElForm, ElFormItem, ElInput, ElInputNumber, ElRadio, ElRadioGroup, type FormRules } from 'element-plus';
 
-import { deepClone, injectStoresManager, useFlashMessage } from '../../../common';
+import { PluginFormSection, deepClone, useFlashMessage } from '../../../common';
 import { CamerasModuleDataGo2rtcConfigMode } from '../../../openapi.constants';
 import { FormResult, type FormResultType, Layout, type LayoutType, useConfigModuleEditForm } from '../../config';
 import type { IConfigModule } from '../../config/store/config-modules.store.types';
 import { type ICamerasConfigEditForm, isValidGo2rtcBinaryPath, isValidGo2rtcExternalUrl } from '../schemas/config.schemas';
-import { relayStatusStoreKey } from '../store/keys';
-import type { IRelayStatus } from '../store/relay-status.store.types';
-
-import RelayStatusPanel from './relay-status-panel.vue';
 
 defineOptions({
 	name: 'CamerasConfigForm',
@@ -167,22 +169,6 @@ const externalUrl = computed<string>({
 	set: (value: string): void => {
 		model.go2rtc.externalUrl = value;
 	},
-});
-
-const relayStatusStore = injectStoresManager().getStore(relayStatusStoreKey);
-
-const relayStatus = computed<IRelayStatus | null>(() => relayStatusStore.status);
-
-let releasePolling: (() => void) | null = null;
-
-onMounted((): void => {
-	releasePolling = relayStatusStore.startPolling();
-});
-
-onBeforeUnmount((): void => {
-	releasePolling?.();
-
-	releasePolling = null;
 });
 
 const rules = reactive<FormRules<ICamerasConfigEditForm>>({
@@ -262,3 +248,35 @@ watch(
 	}
 );
 </script>
+
+<style scoped>
+/* A mode is a card that tells what it does; the chosen one is told by its border and fill, so the dot is left out */
+.relay-modes :deep(.el-radio) {
+	align-items: flex-start;
+	height: auto;
+	margin: 0;
+	padding: 12px;
+	border-radius: 8px;
+	white-space: normal;
+}
+
+.relay-modes :deep(.el-radio__input) {
+	position: absolute;
+	opacity: 0;
+}
+
+.relay-modes :deep(.el-radio__label) {
+	padding: 0;
+}
+
+.relay-modes :deep(.el-radio.is-checked) {
+	border-color: var(--el-color-primary);
+	box-shadow: inset 0 0 0 1px var(--el-color-primary);
+	background: var(--fb-status-primary-soft);
+}
+
+.relay-modes :deep(.el-radio:has(:focus-visible)) {
+	outline: 2px solid var(--el-color-primary);
+	outline-offset: 2px;
+}
+</style>

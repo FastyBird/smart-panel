@@ -119,60 +119,69 @@
 		"otherCameras": "Other cameras"
 	},
 	"config": {
-		"about": {
-			"title": "About Cameras settings",
-			"text": "Live view is served by a go2rtc relay. Snapshots keep working when the relay is off."
+		"sections": {
+			"relay": {
+				"title": "Video relay",
+				"description": "The relay turns camera streams into video the browser can play."
+			},
+			"sessions": {
+				"title": "Session limits",
+				"description": "Each viewer opens one session."
+			}
 		},
 		"fields": {
 			"mode": {
 				"title": "Relay mode"
 			},
 			"binaryPath": {
-				"title": "go2rtc binary path",
+				"title": "go2rtc binary",
+				"hint": "Absolute path to the go2rtc binary.",
 				"validation": {
 					"invalid": "Enter an absolute path to a file whose name starts with go2rtc."
 				}
 			},
 			"externalUrl": {
 				"title": "go2rtc URL",
+				"hint": "The address this server reaches go2rtc at.",
 				"validation": {
 					"required": "Enter the go2rtc URL.",
 					"invalid": "Enter an http or https URL without credentials, query or fragment."
 				}
 			},
 			"maxSessions": {
-				"title": "Maximum live views",
+				"title": "Max sessions",
 				"validation": {
 					"range": "Enter a whole number from 1 to 32."
 				}
 			},
 			"maxSessionsPerCamera": {
-				"title": "Maximum live views per camera",
+				"title": "Max sessions per camera",
 				"validation": {
 					"range": "Enter a whole number from 1 to 16."
 				}
-			}
+			},
+			"range": "{min} to {max}"
 		},
 		"modes": {
-			"managed": "Managed (run by the panel)",
-			"external": "External (your own go2rtc)",
+			"managed": "Managed",
+			"external": "External",
 			"disabled": "Disabled"
 		},
+		"modeHints": {
+			"managed": "Smart Panel runs go2rtc for you. Recommended.",
+			"external": "Use a go2rtc you already run, e.g. in Home Assistant.",
+			"disabled": "No live view. Snapshots keep working."
+		},
 		"relayStates": {
-			"running": "Running",
-			"starting": "Starting",
-			"disabled": "Off",
-			"unavailable": "Unavailable",
-			"error": "Error"
+			"running": "Video relay is running",
+			"starting": "Video relay is starting",
+			"disabled": "Video relay is turned off",
+			"unavailable": "Video relay is unavailable",
+			"error": "Video relay has an error"
 		},
 		"relayPanel": {
-			"title": "Relay status",
-			"mode": "Mode",
-			"state": "State",
-			"version": "Version",
-			"sessions": "Live views",
-			"maxPerCamera": "Limit per camera",
-			"sessionsValue": "{active} of {max}"
+			"meter": "Live sessions",
+			"sessions": "{active} of {max} live sessions · max {perCamera} per camera"
 		},
 		"messages": {
 			"edited": "Cameras settings were saved.",

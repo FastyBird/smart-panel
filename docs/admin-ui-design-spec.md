@@ -269,9 +269,11 @@ open, so the two never save against each other. The Access tokens tab counts its
 **Configuration.** Two tabs, Modules and Plugins, each with its count. Modules is a table of the modules that have
 settings (template 1): what each one does, whether it is on ("Always on" for the core ones, a switch for the others that
 applies at once), and a gear to its settings. A module's settings are a page of their own under the same tabs, in a card
-of at most 760 px. Its form is made of `plugin-form-section`s, as a plugin's is. When there is more than one, a 180 px list of
+of at most 760 px. Its form is made of `plugin-form-section`s, as a plugin's is. When there are more than two, a 180 px list of
 them stands at the left of the card from tablet landscape up: a click brings the section into view, and the mark follows
-what is read or edited. Plugins has its list at the left, 260 px (300 px at wide), grouped by family with a search field and a
+what is read or edited. A module that runs something can show how it is doing in a banner over the card (Cameras: the video
+relay); the page is then up to 1200 px wide, and the fields keep their 760 px. A module with a page of its own has a button
+to it in the header ("Open Cameras"). Plugins has its list at the left, 260 px (300 px at wide), grouped by family with a search field and a
 dot per plugin: green runs, or is on without a service of its own; amber does not respond; red has an error; grey is off
 or stopped. The settings open beside it. On tablet portrait the list is a picker above the settings; on phone the settings
 replace the list and have an app bar with Close and Save. After Save the settings stay open and say "All changes saved";
@@ -472,7 +474,7 @@ stream is listed with live view off. Backend reference: [`cameras-architecture.m
 | Cameras grid | Cameras | tiles `minmax(320px, 1fr)` (300 px on tablet), space filter chips, relay chip; snapshots refresh every 10 s |
 | Live view | dialog over the grid, `/cameras?camera=<device id>` opens it; full screen on tablet landscape | the camera stage; under it a button per camera to switch to, and "Open device" |
 | Device detail camera section | device detail of any camera or doorbell | the camera stage; a Stream profiles card with resolution, fps, video and audio codec (a column nothing is known for is left out), the state, and the unavailable reason as a sentence |
-| Cameras module settings | Configuration › Modules › Cameras | relay mode Managed / External / Disabled, binary path, external URL, sessions 1–32 (default 8), per camera 1–16 (default 4), relay status panel |
+| Cameras module settings | Configuration › Modules › Cameras | the relay status banner; relay mode as three cards (Managed / External / Disabled), then the binary path in managed mode or the URL in external mode; sessions 1–32 (default 8), per camera 1–16 (default 4); "Open Cameras" in the header |
 | Protect settings | Configuration › Plugins › UniFi Protect | discovered consoles, host and port, write-only API key, certificate trust, collapsed Advanced section, Test connection, connection status panel |
 | Protect adoption wizard | Devices › Adopt from UniFi Protect | space and stream quality per device, non-blocking warnings, partial success with retry |
 | Elsewhere | Notifications, Automations, Overview, Onboarding | notification rows with an "Open camera" link; "Front door: person detected" block summary; Overview panel with snapshots and relay state (no live streams); Protect pre-ticked in onboarding when discovered |
@@ -491,7 +493,9 @@ go2rtc relay); WebRTC is off.
 
 **Relay status.** The status API returns `mode`, `state`, `reason`, `version`, `active`, `max` and
 `max_per_camera`, nothing else: no uptime, restart, crash count or log link. The banner title is the state; the
-line under it comes from `reason`:
+line under it comes from `reason`, or is the mode and version when there is none. At the right a running relay shows its
+live sessions with a meter, a problem its reason code. Green is running; amber starting, or external mode without a URL;
+red unavailable or error; grey disabled, or a status that could not be refreshed, which claims no state:
 
 | Reason code | Banner text |
 | --- | --- |

@@ -8,8 +8,12 @@ import type { IRelayStatus } from '../store/relay-status.store.types';
 import RelayStatusPanel from './relay-status-panel.vue';
 
 vi.mock('vue-i18n', () => ({
-	useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key) }),
+	I18nT: { template: '<span><slot name="active" /> / <slot name="max" /> / <slot name="perCamera" /></span>' },
+	useI18n: () => ({ t: (key: string) => key }),
 }));
+
+const State = CamerasModuleDataRelayStatusState;
+const Reason = CamerasModuleDataRelayStatusReason;
 
 const status = (
 	state: CamerasModuleDataRelayStatusState,
@@ -20,67 +24,70 @@ const status = (
 	sessions: { active: 2, max: 8, maxPerCamera: 4 },
 });
 
-const mountPanel = (value: IRelayStatus | null, stale = false) => mount(RelayStatusPanel, { props: { status: value, stale } });
+const mountPanel = (value: IRelayStatus | null, stale = false) => {
+	const wrapper = mount(RelayStatusPanel, { props: { status: value, stale }, global: { stubs: { Icon: true } } });
+	const part = (name: string) => wrapper.find(`[data-test-id="relay-status-${name}"]`);
+
+	return { panel: part('panel'), title: part('title'), text: part('text'), sessions: part('sessions'), code: part('code') };
+};
 
 describe('RelayStatusPanel', () => {
-	it.each(Object.values(CamerasModuleDataRelayStatusReason))('shows the banner text for %s', (reason) => {
-		const wrapper = mountPanel(status(CamerasModuleDataRelayStatusState.error, reason));
+	it('tells how a running relay runs and how many live views it serves', () => {
+		const { panel, title, text, sessions, code } = mountPanel(status(State.running, null, '1.9.9'));
 
-		expect(wrapper.find('[data-test-id="relay-status-reason"]').text()).toBe(`camerasModule.relayReasons.${reason}`);
+		expect(panel.classes()).toContain('bg-success-soft');
+		expect(title.text()).toBe('camerasModule.config.relayStates.running');
+		expect(text.text()).toBe('camerasModule.config.modes.managed · go2rtc 1.9.9');
+		expect(sessions.text()).toBe('2 / 8 / 4');
+		expect(sessions.find('[role="meter"]').attributes()).toMatchObject({ 'aria-valuenow': '2', 'aria-valuemin': '0', 'aria-valuemax': '8' });
+		expect(sessions.find('[role="meter"] > div').attributes('style')).toBe('width: 25%;');
+		expect(code.exists()).toBe(false);
 	});
 
-	it('shows no banner without a reason', () => {
-		expect(mountPanel(status(CamerasModuleDataRelayStatusState.running)).find('[data-test-id="relay-status-reason"]').exists()).toBe(false);
+	it('keeps the meter within its range while more live views are open than a lowered limit allows', () => {
+		const { sessions } = mountPanel({ ...status(State.running), sessions: { active: 5, max: 3, maxPerCamera: 2 } });
+
+		expect(sessions.text()).toBe('5 / 3 / 2');
+		expect(sessions.find('[role="meter"]').attributes()).toMatchObject({ 'aria-valuenow': '3', 'aria-valuemax': '3' });
+		expect(sessions.find('[role="meter"] > div').attributes('style')).toBe('width: 100%;');
 	});
 
-	it('says when the status could not be refreshed and keeps the last known values', () => {
-		const wrapper = mountPanel(status(CamerasModuleDataRelayStatusState.running), true);
-
-		expect(wrapper.find('[data-test-id="relay-status-stale"]').text()).toBe('camerasModule.relayStale');
-		expect(wrapper.findAll('dd')[1].text()).toBe('camerasModule.config.relayStates.running');
+	it('leaves out a version the relay does not report', () => {
+		expect(mountPanel(status(State.running)).text.text()).toBe('camerasModule.config.modes.managed');
 	});
 
-	it('says so when the first status read failed and there is no last known value', () => {
-		const wrapper = mountPanel(null, true);
+	it.each(Object.values(Reason))('tells in words why: %s', (reason) => {
+		const { text, sessions, code } = mountPanel(status(State.error, reason));
 
-		expect(wrapper.find('[data-test-id="relay-status-stale"]').text()).toBe('camerasModule.relayStale');
-		expect(wrapper.find('dl').exists()).toBe(false);
+		expect(text.text()).toBe(`camerasModule.relayReasons.${reason}`);
+		expect(code.text()).toBe(reason);
+		expect(sessions.exists()).toBe(false);
 	});
 
-	it('renders nothing without a status that is current', () => {
-		expect(mountPanel(null).find('[data-test-id="relay-status-panel"]').exists()).toBe(false);
+	it.each([
+		[State.unavailable, Reason.binary_missing, 'bg-danger-soft'],
+		[State.error, Reason.port_in_use, 'bg-danger-soft'],
+		[State.unavailable, Reason.external_url_missing, 'bg-warning-soft'],
+		[State.starting, Reason.crashed, 'bg-warning-soft'],
+		[State.disabled, Reason.mode_disabled, 'bg-info-soft'],
+	])('%s for %s is shown in its colour', (state, reason, colour) => {
+		expect(mountPanel(status(state, reason)).panel.classes()).toContain(colour);
 	});
 
-	it('shows no stale line for a current status', () => {
-		expect(mountPanel(status(CamerasModuleDataRelayStatusState.running)).find('[data-test-id="relay-status-stale"]').exists()).toBe(false);
+	it('shows no code for a relay that is turned off, which is no problem to look up', () => {
+		expect(mountPanel(status(State.disabled, Reason.mode_disabled)).code.exists()).toBe(false);
 	});
 
-	it('shows nothing but the allowed fields', () => {
-		const wrapper = mountPanel(status(CamerasModuleDataRelayStatusState.running, null, '1.9.9'));
-		const labels = wrapper.findAll('dt').map((node) => node.text());
-		const values = wrapper.findAll('dd').map((node) => node.text());
+	it.each([null, status(State.running)])('claims nothing when the status could not be refreshed', (last) => {
+		const { panel, title, text, sessions } = mountPanel(last, true);
 
-		expect(labels).toEqual([
-			'camerasModule.config.relayPanel.mode',
-			'camerasModule.config.relayPanel.state',
-			'camerasModule.config.relayPanel.version',
-			'camerasModule.config.relayPanel.sessions',
-			'camerasModule.config.relayPanel.maxPerCamera',
-		]);
-		expect(values).toEqual([
-			'camerasModule.config.modes.managed',
-			'camerasModule.config.relayStates.running',
-			'1.9.9',
-			'camerasModule.config.relayPanel.sessionsValue:{"active":2,"max":8}',
-			'4',
-		]);
+		expect(panel.classes()).toContain('bg-info-soft');
+		expect(title.text()).toBe('camerasModule.relayChip.unknown');
+		expect(text.text()).toBe('camerasModule.relayStale');
+		expect(sessions.exists()).toBe(false);
 	});
 
-	it('omits the version row when the relay reports none', () => {
-		expect(mountPanel(status(CamerasModuleDataRelayStatusState.disabled)).findAll('dt')).toHaveLength(4);
-	});
-
-	it('renders nothing without a status', () => {
-		expect(mountPanel(null).find('[data-test-id="relay-status-panel"]').exists()).toBe(false);
+	it('renders nothing before the first status', () => {
+		expect(mountPanel(null).panel.exists()).toBe(false);
 	});
 });

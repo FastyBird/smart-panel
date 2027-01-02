@@ -1,15 +1,16 @@
 /*
 eslint-disable @typescript-eslint/no-empty-object-type
 */
-import type { ComponentOptionsMixin, DefineComponent } from 'vue';
+import type { Component, ComponentOptionsMixin, DefineComponent } from 'vue';
+import type { RouteLocationRaw } from 'vue-router';
 
 import type { FormResultType } from './config.constants';
-import type { ConfigPluginEditFormSchema } from './schemas/plugins.schemas';
 import type { ConfigModuleEditFormSchema } from './schemas/modules.schemas';
-import { ConfigPluginSchema, ConfigPluginUpdateReqSchema } from './store/config-plugins.store.schemas';
-import type { IConfigPlugin } from './store/config-plugins.store.types';
+import type { ConfigPluginEditFormSchema } from './schemas/plugins.schemas';
 import { ConfigModuleSchema, ConfigModuleUpdateReqSchema } from './store/config-modules.store.schemas';
 import type { IConfigModule } from './store/config-modules.store.types';
+import { ConfigPluginSchema, ConfigPluginUpdateReqSchema } from './store/config-plugins.store.schemas';
+import type { IConfigPlugin } from './store/config-plugins.store.types';
 
 export interface IConfigFormFieldError {
 	field: string;
@@ -76,6 +77,10 @@ export type IModulesComponents = {
 		ComponentOptionsMixin,
 		typeof moduleConfigEditFormEmits
 	>;
+	/** How what the module runs is doing, over its settings. It takes no props */
+	moduleConfigStatus?: Component;
+	/** A button in the header of the settings that opens the module's own page; `label` is a locale key */
+	moduleConfigLink?: { label: string; icon: string; to: RouteLocationRaw };
 };
 
 export type IModulesSchemas = {

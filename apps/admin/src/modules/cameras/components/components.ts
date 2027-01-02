@@ -4,6 +4,7 @@ export { default as CameraPlayer } from './camera-player.vue';
 export { default as CameraProfilesTable } from './camera-profiles-table.vue';
 export { default as CameraTile } from './camera-tile.vue';
 export { default as CamerasConfigForm } from './cameras-config-form.vue';
+export { default as CamerasConfigStatus } from './cameras-config-status.vue';
 export { default as CamerasGrid } from './cameras-grid.vue';
 export { default as CamerasOverview } from './cameras-overview.vue';
 export { default as RelayStatusChip } from './relay-status-chip.vue';

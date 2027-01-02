@@ -119,60 +119,69 @@
 		"otherCameras": "Inne kamery"
 	},
 	"config": {
-		"about": {
-			"title": "O ustawieniach kamer",
-			"text": "Podgląd na żywo obsługuje relay go2rtc. Zdjęcia działają także przy wyłączonym relay."
+		"sections": {
+			"relay": {
+				"title": "Relay wideo",
+				"description": "Relay zamienia strumienie z kamer w wideo, które odtworzy przeglądarka."
+			},
+			"sessions": {
+				"title": "Limity sesji",
+				"description": "Każdy widz otwiera jedną sesję."
+			}
 		},
 		"fields": {
 			"mode": {
 				"title": "Tryb relay"
 			},
 			"binaryPath": {
-				"title": "Ścieżka do pliku go2rtc",
+				"title": "Plik go2rtc",
+				"hint": "Bezwzględna ścieżka do pliku go2rtc.",
 				"validation": {
 					"invalid": "Podaj bezwzględną ścieżkę do pliku, którego nazwa zaczyna się od go2rtc."
 				}
 			},
 			"externalUrl": {
 				"title": "Adres go2rtc",
+				"hint": "Adres, pod którym ten serwer znajdzie go2rtc.",
 				"validation": {
 					"required": "Podaj adres go2rtc.",
 					"invalid": "Podaj adres http lub https bez danych logowania, zapytania i fragmentu."
 				}
 			},
 			"maxSessions": {
-				"title": "Maksymalna liczba podglądów na żywo",
+				"title": "Maks. liczba sesji",
 				"validation": {
 					"range": "Podaj liczbę całkowitą od 1 do 32."
 				}
 			},
 			"maxSessionsPerCamera": {
-				"title": "Maksymalna liczba podglądów na żywo na kamerę",
+				"title": "Maks. liczba sesji na kamerę",
 				"validation": {
 					"range": "Podaj liczbę całkowitą od 1 do 16."
 				}
-			}
+			},
+			"range": "Od {min} do {max}"
 		},
 		"modes": {
-			"managed": "Zarządzany (uruchamia panel)",
-			"external": "Zewnętrzny (własny go2rtc)",
+			"managed": "Zarządzany",
+			"external": "Zewnętrzny",
 			"disabled": "Wyłączony"
 		},
+		"modeHints": {
+			"managed": "Smart Panel sam uruchamia go2rtc. Zalecane.",
+			"external": "Użyj go2rtc, które już u Ciebie działa, np. w Home Assistant.",
+			"disabled": "Bez podglądu na żywo. Zdjęcia nadal działają."
+		},
 		"relayStates": {
-			"running": "Działa",
-			"starting": "Uruchamianie",
-			"disabled": "Wyłączony",
-			"unavailable": "Niedostępny",
-			"error": "Błąd"
+			"running": "Relay wideo działa",
+			"starting": "Relay wideo się uruchamia",
+			"disabled": "Relay wideo jest wyłączony",
+			"unavailable": "Relay wideo jest niedostępny",
+			"error": "Relay wideo zgłasza błąd"
 		},
 		"relayPanel": {
-			"title": "Stan relay",
-			"mode": "Tryb",
-			"state": "Stan",
-			"version": "Wersja",
-			"sessions": "Podglądy na żywo",
-			"maxPerCamera": "Limit na kamerę",
-			"sessionsValue": "{active} z {max}"
+			"meter": "Sesje na żywo",
+			"sessions": "Sesje na żywo: {active} z {max} · maks. {perCamera} na kamerę"
 		},
 		"messages": {
 			"edited": "Ustawienia kamer zostały zapisane.",

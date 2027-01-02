@@ -8,7 +8,23 @@
 		:subtitle="openModule ? t('configModule.subHeadings.configModule') : t('configModule.subHeadings.config')"
 		:icon="openModule ? configModuleIcon(openModule.type) : 'mdi:cog-outline'"
 		:back="openModule ? { name: RouteNames.CONFIG_MODULES } : undefined"
-	/>
+	>
+		<template
+			v-if="openModuleLink"
+			#actions
+		>
+			<el-button
+				data-test-id="config-module-link"
+				@click="router.push(openModuleLink.to)"
+			>
+				<template #icon>
+					<icon :icon="openModuleLink.icon" />
+				</template>
+
+				{{ t(openModuleLink.label) }}
+			</el-button>
+		</template>
+	</view-header>
 
 	<div :class="['flex flex-col gap-4 flex-1 min-h-0 box-border', isPhone && isEditRoute ? '' : 'page-pad']">
 		<el-alert
@@ -185,9 +201,11 @@ import { useServices } from '../../extensions/composables/useServices';
 import { extensionsStoreKey } from '../../extensions/store/keys';
 import { ConfigFormOutlet, type ConfigModuleItem, ConfigModulesTable, type ConfigPluginGroup, ConfigPluginsNav } from '../components/components';
 import { useConfigPlugins } from '../composables/useConfigPlugins';
+import { useModule } from '../composables/useModule';
 import { useModules } from '../composables/useModules';
 import { usePlugins } from '../composables/usePlugins';
 import { RouteNames } from '../config.constants';
+import type { IModulesComponents } from '../config.types';
 import { configPluginsStoreKey } from '../store/keys';
 import { CONFIG_PLUGIN_FAMILIES, configModuleIcon, configPluginFamily } from '../utils/config-families';
 import { CONFIG_PLUGIN_STATE_TAG, configPluginState } from '../utils/config-plugin-status';
@@ -240,6 +258,10 @@ const openModule = computed<{ type: string; name: string } | null>((): { type: s
 
 	return type === null ? null : { type, name: modules.value.find((module) => module.type === type)?.name ?? type };
 });
+
+const { element: openModuleElement } = useModule({ name: computed<string>((): string => openModule.value?.type ?? '') });
+
+const openModuleLink = computed<IModulesComponents['moduleConfigLink']>(() => openModuleElement.value?.components?.moduleConfigLink);
 
 const openPlugin = computed<string | null>((): string | null => (route.name === RouteNames.CONFIG_PLUGIN_EDIT ? routeParam('plugin') : null));
 
