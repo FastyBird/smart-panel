@@ -66,6 +66,8 @@ Tests also correct the clock through a different sensor after a lost reply or tr
 check that the next observation stays in order without replaying gestures.
 Clock rollback tests exercise a queued gesture, a correction during silence and a gateway clock change
 before receipt or while a report is in flight. They distinguish processing delays from clock changes.
+A simulated hour of silence with 72 ms of relative drift preserves queued gestures. A later
+backward step after synchronization still renews the grant.
 SQLite verifies that a new grant recovers live state without a false edge, replayed input or a reset
 of the socket's rate limit. A cold read rejects replays and revoked reports against future history.
 An equal reading repairs a future cache timestamp only after final authorization. Duration tests
@@ -77,6 +79,7 @@ Cold-reader tests cover both buffered and shared history writes after credential
 SQLite verifies that expiry or revocation during a history write invalidates the reading after
 the automation tracker sees the accepted threshold crossing exactly once.
 The tracker tests distinguish recovered level waits from edges and exercise both hysteresis directions.
+Recovery can confirm a level inside the hysteresis band even when it beats the old expiry timer.
 Physical Android input is covered by [AWP-3](FEATURE-ANDROID-DISPLAY-PERIPHERALS.md).
 
 ## 6. Technical constraints

@@ -333,6 +333,43 @@ void main() {
     });
   });
 
+  test(
+    'clock drift during silence preserves queued gestures and retimes the next report',
+    () {
+      fakeAsync((clock) {
+        final panel = _Panel(clock);
+        final socket = panel.socket;
+        final original = socket.serverClock;
+        clock.elapse(const Duration(hours: 1));
+        // The gateway gained 72 ms less than the panel (20 ppm).
+        socket.serverClock = () => original()! - 72;
+        socket.busy = Completer<void>();
+        panel.press('1');
+        panel.press('2');
+        expect(
+          socket.messages.single['observed_at'],
+          lessThanOrEqualTo(socket.serverClock()!),
+        );
+        socket.busy!.complete();
+        clock.flushMicrotasks();
+        expect(socket.messages.map((m) => m['occurrence_id']), ['1', '2']);
+        expect(socket.messages.last['observed_at'], socket.serverClock());
+        // Once synchronized, a sudden step must be compared to the new anchor.
+        clock.elapse(const Duration(seconds: 1));
+        socket.serverClock = () => original()! - 172;
+        panel.press('3');
+        panel.press('4');
+        expect(socket.messages.map((m) => m['capability_sequence']), [
+          1,
+          1,
+          1,
+          2,
+        ]);
+        panel.publisher.dispose();
+      });
+    },
+  );
+
   for (final rollback in [4000, 60000]) {
     test(
       'a rejected report after a ${rollback}ms gateway rollback renews the grant',
@@ -765,7 +802,10 @@ void main() {
       clock.flushMicrotasks();
       expect(panel.socket.messages, hasLength(1));
       panel.lux(20);
-      expect(panel.socket.messages.last['observed_at'], 1800000005000);
+      // The late reply cannot refresh the clock. Five seconds without an
+      // ACK leave two full milliseconds of uncertainty on the new reading.
+      expect(panel.socket.messages.last['observed_at'], 1800000004998);
+      expect(panel.socket.messages.last['value'], 20);
       expect(panel.socket.messages, hasLength(2));
       panel.publisher.dispose();
     });

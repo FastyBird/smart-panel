@@ -36,8 +36,11 @@ estimated server time = local measurement time + low + floor((high − low) / 2)
 ```
 
 An outbound delay can shift the midpoint ahead of the gateway. At dispatch, the panel caps
-the estimate at the latest server time it can establish from an acknowledgement and the
-monotonic time elapsed since receipt. The grant time anchors older servers. This keeps the
+the estimate using the last confirmed server send time and monotonic time since local receipt.
+Allow one millisecond of relative drift for every two full seconds without a tighter timing
+sample (500 ppm), up to one second. This leaves room in the five-second freshness window
+after a long silence. A tighter reply resets the allowance. A slow return path cannot move
+the bound backwards. The grant time anchors older servers. This keeps the
 first gesture valid even if it arrives immediately. A slow return path can make a new observation
 appear older until the next acknowledgement tightens the estimate.
 
@@ -53,7 +56,7 @@ timestamp alone never triggers a refresh. Reporting resumes with new measurement
 
 The panel also checks gateway timing on accepted and refused reports. It requests a fresh grant
 if the gateway received the report before the grant, sent its reply before receiving the report,
-or received it more than one millisecond before the lower bound at dispatch. Comparing at dispatch
+or received it more than one millisecond before the drift-adjusted bound at dispatch. Comparing at dispatch
 allows for processing and return delays. The new grant keeps the socket's gesture history and rate
 limit. Its first live measurement establishes a baseline without firing a transition. A revalidated
 live measurement can replace a timestamp that is now in the gateway's future, including after a

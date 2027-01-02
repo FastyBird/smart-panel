@@ -405,6 +405,22 @@ describe('StateTracker', () => {
 	});
 
 	describe('baseline', () => {
+		it('reconfirms a level inside the hysteresis band when recovery beats the expiry timer', () => {
+			const spec = { propertyId: 'lux', below: 10, hysteresis: 2 };
+			const level = jest.fn();
+			tracker.watch(spec, fire);
+			tracker.watch({ ...spec, mode: 'level' }, level);
+			report('lux', 9);
+			expect(level).toHaveBeenCalledTimes(1);
+
+			// The source lost continuity before the tracker received an offline notification.
+			tracker.report('lux', { value: 11, baseline: true });
+			expect(level).toHaveBeenLastCalledWith({ propertyId: 'lux', from: 9, to: 11 });
+			report('lux', 9);
+			expect(level).toHaveBeenCalledTimes(2);
+			expect(fired).toEqual([]);
+		});
+
 		it('resumes a wait registered offline on a fresh baseline without emitting an edge', () => {
 			tracker.watch({ propertyId: 'occ', to: true }, fire);
 			report('occ', false);

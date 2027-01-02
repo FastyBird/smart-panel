@@ -143,7 +143,8 @@ class DisplayTelemetryPublisher {
   late DateTime _lastWallTime;
   late final int _acceptedAt;
   late int _offsetMs;
-  late Duration _gatewayEpoch;
+  late int _gatewayTime;
+  late Duration _gatewayReceipt;
   int? _bestTransitMs;
   DateTime? _lastSync;
   bool _closed = false;
@@ -160,7 +161,8 @@ class DisplayTelemetryPublisher {
     _lastWallTime = localAck;
     _elapsedAtStart = budget._elapsed();
     _acceptedAt = serverAck;
-    _gatewayEpoch = Duration(milliseconds: serverAck) - _elapsedAtStart;
+    _gatewayTime = serverAck;
+    _gatewayReceipt = _elapsedAtStart;
     _offsetMs = serverAck - localAck.millisecondsSinceEpoch;
     _synchronize(sent, localAck, timing);
     if (_grants.isEmpty) return;
@@ -169,6 +171,16 @@ class DisplayTelemetryPublisher {
       // Never forward native error details. Missing observations expire.
       onError: (Object _) {},
     );
+  }
+
+  // Start at server send time on local receipt. Neither network leg can
+  // make the server earlier. Allow 500 ppm of relative clock drift until
+  // another ACK tightens the bound. Limit the adjustment to one second
+  // so even a long idle period cannot consume the whole freshness window.
+  int _gatewayFloor(Duration elapsed) {
+    final age = (elapsed - _gatewayReceipt).inMilliseconds;
+    final drift = (age ~/ 2000).clamp(0, 1000);
+    return _gatewayTime + age - drift;
   }
 
   // Compare a report's ingress with the lower bound at dispatch. Comparing
@@ -206,11 +218,12 @@ class DisplayTelemetryPublisher {
     final high = ingress - sent.millisecondsSinceEpoch;
     final transit = high - low;
     if (transit < 0 || transit >= _maxAge.inMilliseconds) return;
-    // At local receipt the gateway has at least reached its send time.
-    // Advance that lower bound monotonically, independently of wall time
-    // and of the midpoint used to date measurements that waited in the queue.
-    final anchor = Duration(milliseconds: egress) - budget._elapsed();
-    if (anchor > _gatewayEpoch) _gatewayEpoch = anchor;
+    // A reply with a long return path must not move the bound backwards.
+    final elapsed = budget._elapsed();
+    if (egress >= _gatewayFloor(elapsed)) {
+      _gatewayTime = egress;
+      _gatewayReceipt = elapsed;
+    }
     // Prefer a tight estimate. Replace it on drift or after one freshness
     // window, even if a slower route has become the new normal.
     if (_lastSync != null &&
@@ -342,7 +355,7 @@ class DisplayTelemetryPublisher {
         }
         // A slow outbound handshake can put the midpoint ahead of the
         // gateway. The next report may arrive with no transport delay.
-        final gatewayNow = (_gatewayEpoch + budget._elapsed()).inMilliseconds;
+        final gatewayNow = _gatewayFloor(budget._elapsed());
         final converted = estimate > gatewayNow ? gatewayNow : estimate;
         final observed = previous?.orderedStamp(sample, converted) ?? converted;
         var delay = budget._delay(sessionId);

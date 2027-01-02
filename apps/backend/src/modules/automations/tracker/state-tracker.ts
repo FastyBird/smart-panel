@@ -412,6 +412,10 @@ export class StateTracker {
 		entry.hasGood = true;
 		entry.lastGood = value;
 
+		// A fresh baseline can reach us before the previous lease's expiry notification.
+		// Break continuous time and confirmation, keeping the hysteresis and fired latches.
+		if (snapshot.baseline) this.suspend(entry);
+
 		// Copy: a fire callback may add or remove watches
 		for (const watch of [...entry.watches]) {
 			if (!entry.watches.has(watch)) continue;
@@ -423,8 +427,6 @@ export class StateTracker {
 			watch.holding = holding;
 
 			if (spec.forSeconds !== undefined) {
-				// A gap breaks continuous time, but does not rearm a fired watch inside its hysteresis band.
-				if (snapshot.baseline) this.cancelTimer(watch);
 				if (!holding) {
 					// Really left the target state: the next stay is a new one
 					this.cancelTimer(watch);
